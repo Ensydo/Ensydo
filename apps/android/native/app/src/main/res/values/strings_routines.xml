@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Routines page and a routine's details: the web's messages of the same name. -->
+<resources>
+    <string name="habits_subtitle">All your routines in one view</string>
+    <string name="habits_empty">No routines yet. Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.</string>
+    <string name="habits_all_hidden">All routines are hidden</string>
+    <string name="routines_shared_with_me">Shared with me</string>
+    <string name="routines_shared_with_people">Shared with people</string>
+    <string name="habit_only_me">Only me</string>
+    <string name="habit_archived">Archived</string>
+    <string name="routine_kind_build">Do</string>
+    <string name="routine_kind_avoid">Avoid</string>
+    <string name="routine_kind_chore">Chore</string>
+    <plurals name="often_times_day">
+        <item quantity="one">Once a day</item>
+        <item quantity="other">%1$d times a day</item>
+    </plurals>
+    <plurals name="often_times_month">
+        <item quantity="one">Once a month</item>
+        <item quantity="other">%1$d times a month</item>
+    </plurals>
+    <plurals name="often_at_most_day">
+        <item quantity="one">At most once a day</item>
+        <item quantity="other">At most %1$d a day</item>
+    </plurals>
+    <plurals name="often_at_most_week">
+        <item quantity="one">At most once a week</item>
+        <item quantity="other">At most %1$d a week</item>
+    </plurals>
+    <plurals name="often_at_most_month">
+        <item quantity="one">At most once a month</item>
+        <item quantity="other">At most %1$d a month</item>
+    </plurals>
+    <string name="often_weekdays">On weekdays</string>
+    <string name="often_every_week">Every week</string>
+    <string name="often_every_month">Every month</string>
+    <plurals name="often_every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="often_every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="often_every_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <string name="often_after_done_label">%1$s, after it\'s done</string>
+    <string name="routine_streak">Streak</string>
+    <plurals name="streak_days">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <plurals name="streak_weeks">
+        <item quantity="one">week in a row</item>
+        <item quantity="other">weeks in a row</item>
+    </plurals>
+    <plurals name="routine_card_streak_months">
+        <item quantity="one">month in a row</item>
+        <item quantity="other">months in a row</item>
+    </plurals>
+    <plurals name="routine_card_streak_times">
+        <item quantity="one">time in a row</item>
+        <item quantity="other">times in a row</item>
+    </plurals>
+    <string name="stat_best">Best</string>
+    <string name="stat_total">Check-ins</string>
+    <string name="stat_rate_days">Last 30 days</string>
+    <string name="stat_rate_weeks">Last 12 weeks</string>
+    <string name="stat_this_month">This month</string>
+    <string name="stat_this_week">This week</string>
+    <string name="routine_card_on_time">On time</string>
+    <string name="routine_card_slips">Slips</string>
+    <plurals name="routine_card_days_without">
+        <item quantity="one">%1$d day without</item>
+        <item quantity="other">%1$d days without</item>
+    </plurals>
+    <plurals name="routine_card_best_days">
+        <item quantity="one">Best: %1$d day</item>
+        <item quantity="other">Best: %1$d days</item>
+    </plurals>
+    <string name="routine_card_due_today">Due today</string>
+    <plurals name="routine_card_due_in">
+        <item quantity="one">Due in %1$d day</item>
+        <item quantity="other">Due in %1$d days</item>
+    </plurals>
+    <plurals name="routine_card_overdue">
+        <item quantity="one">%1$d day overdue</item>
+        <item quantity="other">%1$d days overdue</item>
+    </plurals>
+    <string name="view_habits">Routines</string>
+    <plurals name="goal_label_weekly">
+        <item quantity="one">Once a week</item>
+        <item quantity="other">%1$d times a week</item>
+    </plurals>
+    <string name="goal_label_daily">Every day</string>
+    <string name="often_never">Never</string>
+    <string name="often_twice_day">Twice a day</string>
+    <string name="repeat_on_schedule">On schedule</string>
+    <string name="amount_value">%1$s %2$s</string>
+    <plurals name="amount_unit_times">
+        <item quantity="one">time</item>
+        <item quantity="other">times</item>
+    </plurals>
+    <plurals name="amount_unit_pages">
+        <item quantity="one">page</item>
+        <item quantity="other">pages</item>
+    </plurals>
+    <string name="amount_unit_min">min</string>
+    <string name="amount_unit_km">km</string>
+    <plurals name="amount_unit_glasses">
+        <item quantity="one">glass</item>
+        <item quantity="other">glasses</item>
+    </plurals>
+    <string name="amount_unit_ml">ml</string>
+    <string name="amount_hours_minutes">%1$s h %2$s</string>
+    <string name="amount_hours">%1$s h</string>
+    <string name="routine_card_at_most">At most %1$s %2$s</string>
+    <string name="routine_card_per_day">a day</string>
+    <string name="routine_card_per_week">a week</string>
+    <string name="routine_card_per_month">a month</string>
+    <string name="often_few_days">Every few days</string>
+</resources>

@@ -401,9 +401,17 @@ function facts(h: Habit, me: string | null, ws: 0 | 1, people: string[] | null) 
     week: Array.from({ length: 7 }, (_, i) =>
       routineDayState(h.data, shiftDate(TODAY, i - 6), TODAY, ws),
     ),
+    // routine-view.ts dayPie's degrees, on the part-done days
+    pies: Array.from({ length: 7 }, (_, i) => {
+      const d = shiftDate(TODAY, i - 6);
+      return routineDayState(h.data, d, TODAY, ws) === 'partial'
+        ? Math.round(Math.min(1, dayProgress(h.data, d).fraction) * 360)
+        : null;
+    }),
     period: period ? `${period.times}/${period.need}` : null,
     month: { done, due, slips },
     canSkip: r.kind === 'build' && day.amount < day.need,
+    daysDone: Object.keys(h.data.checkins).filter((d) => doneOn(h, d)).length,
     year: Array.from({ length: 53 * 7 }, (_, i) =>
       routineDayState(h.data, shiftDate(first, i), TODAY, ws),
     ).join(' '),

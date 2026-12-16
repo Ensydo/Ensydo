@@ -1,0 +1,268 @@
+package com.ensydo.nativeapp.screens.routines
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The Routines page and a routine's details as the core publishes them
+ * (crates/ensydo-core/src/screens/routines_page.rs `RoutinesPage`, `RoutineDetails`). Facts only:
+ * the words ("Every day", "3 days in a row") are the screen's, from the app's strings.
+ */
+
+/** A day of a routine's history: its date and how it went (`done`, `partial`, `missed`, `open`, `overdue`, `off`, `skipped`, `kept`, `slip`, `over`, `none`). */
+@Immutable
+data class RoutineDay(
+    val date: String,
+    val state: String,
+    /** A part-done day: its pie's degrees (0–360). */
+    val pie: Int? = null,
+    /** After today: an outline. */
+    val ahead: Boolean = false,
+)
+
+/** A column of the table's day header (the core's `TableDay`): [weekday] 0 = Sunday, [day] of the month. */
+@Immutable
+data class DayHead(val date: String, val weekday: Int, val day: Int, val today: Boolean)
+
+/** How much of a period is done: times ("4/6") or an amount in a unit ("12 / 20 pages"). */
+@Immutable
+data class Progress(val done: Double, val need: Double, val unit: String?)
+
+/** How often, as the words to say it (the core's `OftenSays`): each is one message. */
+@Immutable
+sealed interface OftenSays {
+    data object Daily : OftenSays
+
+    data object Weekdays : OftenSays
+
+    data object TwiceADay : OftenSays
+
+    data object FewDays : OftenSays
+
+    data object Never : OftenSays
+
+    data object EveryWeek : OftenSays
+
+    data object EveryMonth : OftenSays
+
+    data class TimesWeek(val count: Int) : OftenSays
+
+    data class TimesMonth(val count: Int) : OftenSays
+
+    data class TimesDay(val count: Int) : OftenSays
+
+    /** On some weekdays (0 = Sunday, in the week's order), [count] times a day. */
+    data class OnDays(val count: Int, val days: List<Int>) : OftenSays
+
+    /** At most [count] a [per] (`day`, `week`, `month`). */
+    data class AtMost(val count: Int, val per: String) : OftenSays
+
+    /** At most [amount] [unit] a [per]. */
+    data class AtMostAmount(val amount: Double, val unit: String, val per: String) : OftenSays
+
+    /** Every [n] [unit]s, then "after it's done" or " · On schedule". */
+    data class Every(val n: Int, val unit: String, val afterDone: Boolean, val onSchedule: Boolean) : OftenSays
+}
+
+/** A routine on the page (the core's `RoutineCard`). */
+@Immutable
+data class Routine(
+    val id: String,
+    val name: String,
+    val icon: String?,
+    val color: String?,
+    /** `build`, `avoid` or `chore`. */
+    val kind: String,
+    /** Someone else's routine the user only watches: shown, not checked. */
+    val watching: Boolean,
+    val done: Boolean,
+    val progress: Progress?,
+    val streak: Double?,
+    val best: Double?,
+    /** What the streak counts: `day`, `week`, `month`, `interval`, `time`. */
+    val streakUnit: String?,
+    val total: Double,
+    val onTime: Pair<Double, Double>?,
+    val rate: Double?,
+    /** A chore: days until it's due (negative: overdue). */
+    val dueIn: Long?,
+    /** A chore in a list: whose turn it is (a user id). */
+    val turn: String?,
+    /** The table's days, oldest first, today last: the screen shows the last as many as fit. */
+    val recent: List<RoutineDay>,
+    val often: OftenSays,
+)
+
+/** What a group of the page is; its heading comes from the app's strings or the group's name. */
+@Immutable
+sealed interface GroupHead {
+    /** The routines without a category: no heading. */
+    data object None : GroupHead
+
+    data class Category(val name: String, val color: String?) : GroupHead
+
+    data object Shared : GroupHead
+
+    data object Mine : GroupHead
+
+    data class List(val name: String) : GroupHead
+
+    data object People : GroupHead
+}
+
+@Immutable
+data class RoutineGroup(val key: String, val head: GroupHead, val routines: List<Routine>)
+
+@Immutable
+data class ArchivedRoutine(val id: String, val name: String, val icon: String?, val color: String?)
+
+/** The Routines page. */
+@Immutable
+data class RoutinesModel(
+    val groups: List<RoutineGroup>,
+    /** Headings for the groups that aren't categories. */
+    val headed: Boolean,
+    /** There are routines, and the filters hide every one. */
+    val allHidden: Boolean,
+    val archived: List<ArchivedRoutine>,
+    /** There's a routine at all. */
+    val any: Boolean,
+    /** The table's day header: the days of the routines' [Routine.recent], oldest first. */
+    val days: List<DayHead>,
+) {
+    companion object {
+        fun parse(json: JSONObject): RoutinesModel {
+            val groups = json.getJSONArray("groups").objects().map { g ->
+                RoutineGroup(g.getString("key"), head(g.getJSONObject("kind")), g.getJSONArray("routines").objects().map(::routine))
+            }
+            val archived = (json.optJSONArray("archived") ?: JSONArray()).objects().map {
+                ArchivedRoutine(it.getString("id"), it.getString("name"), it.str("icon"), it.str("color"))
+            }
+            return RoutinesModel(
+                groups = groups,
+                headed = json.optBoolean("headed"),
+                allHidden = json.optBoolean("allHidden"),
+                archived = archived,
+                any = json.optBoolean("any"),
+                days = (json.optJSONArray("days") ?: JSONArray()).objects().map {
+                    DayHead(it.getString("date"), it.getInt("weekday"), it.getInt("day"), it.optBoolean("today"))
+                },
+            )
+        }
+
+        private fun head(k: JSONObject): GroupHead = when (k.getString("type")) {
+            "category" -> GroupHead.Category(k.getString("name"), k.str("color"))
+            "shared" -> GroupHead.Shared
+            "mine" -> GroupHead.Mine
+            "list" -> GroupHead.List(k.getString("name"))
+            "people" -> GroupHead.People
+            else -> GroupHead.None
+        }
+
+    }
+}
+
+/** A routine's details (the core's `RoutineDetails`). */
+@Immutable
+data class RoutineDetailsModel(
+    val routine: Routine,
+    val description: String,
+    val archived: Boolean,
+    /** Do, times a week or a month: this period's times. */
+    val period: Progress?,
+    val monthDone: Int,
+    val monthDue: Int,
+    val monthSlips: Double,
+    val todayAmount: Double,
+    val todayNeed: Double,
+    val skipped: Boolean,
+    /** Whole weeks, oldest first, a week's days in a row: the screen shows the last weeks that fit. */
+    val year: List<RoutineDay>,
+    /** How many days it was done (a chore's Total when nothing can be late). */
+    val daysDone: Int,
+    /** A routine of times a period: `day`, `week` or `month`; null for one every N. */
+    val per: String?,
+) {
+    companion object {
+        fun parse(json: JSONObject): RoutineDetailsModel {
+            val month = json.getJSONObject("month")
+            return RoutineDetailsModel(
+                routine = routine(json.getJSONObject("card")),
+                description = json.optString("description"),
+                archived = json.optBoolean("archived"),
+                period = json.optJSONObject("period")?.let(::progress),
+                monthDone = month.getInt("done"),
+                monthDue = month.getInt("due"),
+                monthSlips = month.getDouble("slips"),
+                todayAmount = json.optDouble("todayAmount", 0.0),
+                todayNeed = json.optDouble("todayNeed", 1.0),
+                skipped = json.optBoolean("skipped"),
+                year = days(json.optJSONArray("year")),
+                daysDone = json.optInt("daysDone"),
+                per = json.str("per"),
+            )
+        }
+    }
+}
+
+internal fun routine(c: JSONObject): Routine {
+    val stats = c.getJSONObject("stats")
+    return Routine(
+        id = c.getString("id"),
+        name = c.getString("name"),
+        icon = c.str("icon"),
+        color = c.str("color"),
+        kind = c.getString("kind"),
+        watching = c.optBoolean("watching"),
+        done = c.optBoolean("done"),
+        progress = c.optJSONObject("progress")?.let(::progress),
+        streak = stats.num("streak"),
+        best = stats.num("best"),
+        streakUnit = stats.str("unit"),
+        total = stats.optDouble("total", 0.0),
+        onTime = stats.optJSONObject("onTime")?.let { it.getDouble("count") to it.getDouble("of") },
+        rate = stats.num("rate"),
+        dueIn = if (c.isNull("dueIn")) null else c.getLong("dueIn"),
+        turn = c.str("turn"),
+        recent = days(c.optJSONArray("recent")),
+        often = often(c.optJSONObject("often")),
+    )
+}
+
+private fun progress(p: JSONObject) = when (p.getString("type")) {
+    "amount" -> Progress(p.getDouble("amount"), p.getDouble("need"), p.getString("unit"))
+    else -> Progress(p.getDouble("done"), p.getDouble("need"), null)
+}
+
+private fun often(o: JSONObject?): OftenSays {
+    fun n(k: String) = o!!.getDouble(k).toInt()
+    return when (o?.optString("say")) {
+        "weekdays" -> OftenSays.Weekdays
+        "twiceADay" -> OftenSays.TwiceADay
+        "fewDays" -> OftenSays.FewDays
+        "never" -> OftenSays.Never
+        "everyWeek" -> OftenSays.EveryWeek
+        "everyMonth" -> OftenSays.EveryMonth
+        "timesWeek" -> OftenSays.TimesWeek(n("count"))
+        "timesMonth" -> OftenSays.TimesMonth(n("count"))
+        "timesDay" -> OftenSays.TimesDay(n("count"))
+        "onDays" -> OftenSays.OnDays(n("count"), o.getJSONArray("days").let { a -> List(a.length()) { a.getInt(it) } })
+        "atMost" -> OftenSays.AtMost(n("count"), o.getString("per"))
+        "atMostAmount" -> OftenSays.AtMostAmount(o.getDouble("amount"), o.getString("unit"), o.getString("per"))
+        "every" -> OftenSays.Every(n("n"), o.getString("unit"), o.optBoolean("afterDone"), o.optBoolean("onSchedule"))
+        else -> OftenSays.Daily
+    }
+}
+
+private fun days(a: JSONArray?): List<RoutineDay> =
+    (a ?: JSONArray()).objects().map {
+        RoutineDay(it.getString("date"), it.getString("state"), if (it.isNull("pie")) null else it.getInt("pie"), it.optBoolean("ahead"))
+    }
+
+private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
+
+/** A string field; null when missing or null. */
+private fun JSONObject.str(key: String): String? = if (isNull(key)) null else getString(key)
+
+private fun JSONObject.num(key: String): Double? = if (isNull(key)) null else getDouble(key)

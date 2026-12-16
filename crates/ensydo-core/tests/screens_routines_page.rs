@@ -6,7 +6,7 @@
 
 use ensydo_core::screens::routines::Progress;
 use ensydo_core::screens::routines_page::{
-    GroupBy, GroupKind, Label, RoutineCard, RoutinesLook, details, page,
+    GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesLook, details, page,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -142,6 +142,8 @@ fn cards_and_details_are_the_webs() {
             got["month"] =
                 json!({ "done": d.month.done, "due": d.month.due, "slips": d.month.slips });
             got["canSkip"] = d.can_skip.into();
+            got["daysDone"] = d.days_done.into();
+            got["pies"] = d.card.week.iter().map(|d| d.pie).collect::<Vec<_>>().into();
             got["year"] = d
                 .year
                 .iter()
@@ -268,6 +270,12 @@ fn a_routine_that_isnt_there_has_no_details() {
     let old = details(&v, &cx, "old", &|_| None).unwrap();
     assert!(old.archived);
     assert_eq!(old.year.len(), 53 * 7);
+    // The year runs to the end of this week: the days after today are ahead.
+    let today = fx["today"].as_str().unwrap();
+    for d in &old.year {
+        assert_eq!(d.ahead, d.date.as_str() > today, "{}", d.date);
+    }
+    assert!(old.year.last().unwrap().ahead || old.year.last().unwrap().date == today);
 }
 
 #[test]
@@ -278,4 +286,219 @@ fn the_look_round_trips_and_stays_small() {
         serde_json::from_value(json!({ "by": "list", "todayOnly": true })).unwrap();
     assert_eq!(l.by, GroupBy::List);
     assert!(l.today_only);
+}
+
+#[test]
+fn a_card_has_the_tables_days() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let cx = cx(today, &fx["cases"][0]);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    let cards: Vec<&RoutineCard> = p.groups.iter().flat_map(|g| &g.routines).collect();
+    assert!(!cards.is_empty());
+    for c in cards {
+        // The 14 days ending today, the card's week its last 7.
+        assert_eq!(
+            c.recent.len(),
+            usize::try_from(RECENT_DAYS).unwrap(),
+            "{}",
+            c.id
+        );
+        assert_eq!(c.recent.last().unwrap().date, today);
+        assert_eq!(c.recent[7..], c.week[..], "{}", c.id);
+        // The details name a times routine's period (none stored: a Do routine of its goal's).
+        let d = details(&v, &cx, &c.id, &|_| None).unwrap();
+        let h = v.habits.iter().find(|h| h["id"] == c.id.as_str()).unwrap();
+        let often = &h["data"]["routine"]["often"];
+        match often["type"].as_str() {
+            Some("every") => assert_eq!(d.per, None, "{}", c.id),
+            Some(_) => assert_eq!(d.per.as_deref(), often["per"].as_str(), "{}", c.id),
+            None => assert!(d.per.is_some(), "{}", c.id),
+        }
+    }
+}
+
+#[test]
+fn the_table_header_names_the_cards_days() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let cx = cx(today, &fx["cases"][0]);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    assert_eq!(p.days.len(), usize::try_from(RECENT_DAYS).unwrap());
+    let card = p.groups.iter().flat_map(|g| &g.routines).next().unwrap();
+    for (d, r) in p.days.iter().zip(&card.recent) {
+        assert_eq!(d.date, r.date);
+        assert_eq!(d.today, d.date == today);
+    }
+    // 2026-12-16 is a Wednesday, the 16th.
+    let cx = self::cx("2026-12-16", &fx["cases"][0]);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    let last = p.days.last().unwrap();
+    assert_eq!((last.weekday, last.day, last.today), (3, 16, true));
+    let first = &p.days[0];
+    assert_eq!(
+        (first.date.as_str(), first.weekday, first.day),
+        ("2026-12-03", 4, 3)
+    );
+}
+
+/// The editor's and the card's `oftenLabel`: a preset says its own words, the rest by kind.
+#[test]
+fn how_often_picks_the_webs_words() {
+    use OftenSays as S;
+    use ensydo_kernel::routines::{Kind, Often, Period};
+    let times = |per, count, days: Option<&[f64]>| Often::Times {
+        per,
+        count,
+        days: days.map(<[f64]>::to_vec),
+    };
+    let every = |n, unit, from_done| Often::Every { n, unit, from_done };
+    let say = |kind, often: Often, unit: &str| OftenSays::of(kind, &often, unit, 10.0, 1);
+    let s = |x: &str| x.to_owned();
+    let cases = [
+        (
+            say(Kind::Build, times(Period::Day, 1.0, None), "times"),
+            S::Daily,
+        ),
+        (
+            say(
+                Kind::Build,
+                times(Period::Day, 1.0, Some(&[5.0, 1.0, 3.0, 2.0, 4.0])),
+                "times",
+            ),
+            S::Weekdays,
+        ),
+        (
+            say(Kind::Build, times(Period::Day, 2.0, None), "times"),
+            S::TwiceADay,
+        ),
+        (
+            say(Kind::Build, every(3.0, Period::Day, true), "times"),
+            S::FewDays,
+        ),
+        (
+            say(
+                Kind::Build,
+                times(Period::Day, 1.0, Some(&[0.0, 5.0, 1.0, 3.0])),
+                "times",
+            ),
+            S::OnDays {
+                count: 1.0,
+                days: vec![1, 3, 5, 0],
+            },
+        ),
+        (
+            say(
+                Kind::Build,
+                times(Period::Day, 2.0, Some(&[1.0, 3.0])),
+                "times",
+            ),
+            S::OnDays {
+                count: 2.0,
+                days: vec![1, 3],
+            },
+        ),
+        (
+            say(
+                Kind::Build,
+                times(Period::Day, 1.0, Some(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0])),
+                "times",
+            ),
+            S::Daily,
+        ),
+        (
+            say(Kind::Build, times(Period::Week, 3.0, None), "times"),
+            S::TimesWeek { count: 3.0 },
+        ),
+        (
+            say(Kind::Build, times(Period::Month, 4.0, None), "times"),
+            S::TimesMonth { count: 4.0 },
+        ),
+        (
+            say(Kind::Build, times(Period::Day, 3.0, None), "times"),
+            S::TimesDay { count: 3.0 },
+        ),
+        (
+            say(Kind::Build, every(10.0, Period::Day, true), "times"),
+            S::Every {
+                n: 10.0,
+                unit: s("day"),
+                after_done: true,
+                on_schedule: false,
+            },
+        ),
+        (
+            say(Kind::Build, every(2.0, Period::Week, false), "times"),
+            S::Every {
+                n: 2.0,
+                unit: s("week"),
+                after_done: false,
+                on_schedule: false,
+            },
+        ),
+        (
+            say(Kind::Avoid, times(Period::Day, 0.0, None), "times"),
+            S::Never,
+        ),
+        (
+            say(Kind::Avoid, times(Period::Week, 3.0, None), "times"),
+            S::AtMost {
+                count: 3.0,
+                per: s("week"),
+            },
+        ),
+        (
+            say(Kind::Avoid, times(Period::Day, 3.0, None), "min"),
+            S::AtMostAmount {
+                amount: 30.0,
+                unit: s("min"),
+                per: s("day"),
+            },
+        ),
+        (
+            say(Kind::Chore, every(1.0, Period::Week, true), "times"),
+            S::EveryWeek,
+        ),
+        (
+            say(Kind::Chore, every(1.0, Period::Month, true), "times"),
+            S::EveryMonth,
+        ),
+        (
+            say(Kind::Chore, every(2.0, Period::Week, true), "times"),
+            S::Every {
+                n: 2.0,
+                unit: s("week"),
+                after_done: false,
+                on_schedule: false,
+            },
+        ),
+        (
+            say(Kind::Chore, every(3.0, Period::Day, false), "times"),
+            S::Every {
+                n: 3.0,
+                unit: s("day"),
+                after_done: false,
+                on_schedule: true,
+            },
+        ),
+    ];
+    for (i, (got, want)) in cases.into_iter().enumerate() {
+        assert_eq!(got, want, "case {i}");
+    }
+    // A week from Sunday names Sunday first.
+    assert_eq!(
+        OftenSays::of(
+            Kind::Build,
+            &times(Period::Day, 1.0, Some(&[1.0, 0.0])),
+            "times",
+            1.0,
+            0
+        ),
+        S::OnDays {
+            count: 1.0,
+            days: vec![0, 1]
+        }
+    );
 }
