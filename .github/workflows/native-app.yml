@@ -34,11 +34,14 @@ jobs:
         with:
           workspaces: crates
           shared-key: native-app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load).
+      # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load). Like the
+      # Rust cache, saved on main only, by the nightly's full run (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md).
       - name: Gradle cache
+        id: gradle-cache
         timeout-minutes: 5
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -71,6 +74,16 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" :shared:testDebugUnitTest :app:verifyRoborazziRelease :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+
+      - name: Save the Gradle cache
+        timeout-minutes: 5
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Upload the APK
         timeout-minutes: 5

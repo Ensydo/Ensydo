@@ -37,8 +37,9 @@ jobs:
   # on the same files, so they don't run again (packages/release src/same-tree.ts). The key, as the
   # `test` job's marker names it: apps/android, this workflow, what the install reads (the lockfile,
   # the workspace, patches, packages/core) and apps/desktop's serve.ts (`cap sync`'s CSP). Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
-  # when main already has `test`'s Gradle and pnpm caches for these files (pull requests read
-  # main's): else the push runs to write them (packages/release src/cache-warm.ts).
+  # when main already has `test`'s Android SDK, Gradle and pnpm caches for these files (pull requests
+  # read main's, and only main saves them): else the push runs to write them (packages/release
+  # src/cache-warm.ts).
   reuse:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,6 +78,7 @@ jobs:
             echo 'list<<EOF'
             echo "gradle $gradle"
             echo "pnpm pnpm-android-$LOCK"
+            echo "sdk android-sdk-13114758-36-35.0.0"
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
@@ -90,7 +92,7 @@ jobs:
 
       - name: Same files as a passed run?
         id: same
-        if: github.event_name == 'push' && steps.missing.outputs.gradle == 'false' && steps.missing.outputs.pnpm == 'false'
+        if: github.event_name == 'push' && steps.missing.outputs.gradle == 'false' && steps.missing.outputs.pnpm == 'false' && steps.missing.outputs.sdk == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           SAME_WORKFLOW: .github/workflows/android-unit.yml
@@ -130,10 +132,10 @@ jobs:
       - name: Cache the Android SDK
         timeout-minutes: 5
         id: sdk
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /opt/android-sdk
-          # Same tools and packages as apps/android/Dockerfile (and release.yml's key)
+          # Same tools and packages as apps/android/Dockerfile (and release.yml's key); `reuse` checks main has it.
           key: android-sdk-13114758-36-35.0.0
 
       - name: Android SDK
@@ -147,6 +149,14 @@ jobs:
           # Not `yes |`: under pipefail its SIGPIPE fails the step (exit 141).
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses < <(yes) >/dev/null
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
+
+      - name: Save the Android SDK
+        timeout-minutes: 5
+        if: github.ref == 'refs/heads/main' && steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/android-sdk
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
 
       # The cache key from the build files, worked out here: hashFiles() runs on the host, and in this
       # container job its post step fails on the files the build leaves (as release.yml's android
@@ -164,8 +174,9 @@ jobs:
       # Gradle and Robolectric write; with `~` the cache was never saved (zmX0we10: every run
       # downloaded Gradle and every dependency from Maven Central, which answered 429).
       - name: Cache Gradle
+        id: gradle-cache
         timeout-minutes: 5
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             /root/.gradle/caches
@@ -183,8 +194,9 @@ jobs:
           echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache the pnpm store
+        id: pnpm-cache
         timeout-minutes: 10
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-android-${{ hashFiles('pnpm-lock.yaml') }}
@@ -195,9 +207,28 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile --filter '@ensydo/android...'
 
+      - name: Save the pnpm store
+        timeout-minutes: 10
+        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+
       - name: Unit tests
         timeout-minutes: 20
         run: apps/android/scripts/unit-tests.sh
+
+      - name: Save Gradle's cache
+        timeout-minutes: 5
+        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /root/.gradle/caches
+            /root/.gradle/wrapper
+            /root/.m2
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Upload the reports
         timeout-minutes: 5
