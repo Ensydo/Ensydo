@@ -73,9 +73,11 @@ data class UiState(
     val twoStep: Boolean = false,
     /** The core's Browse: the Inbox and the lists, with their names. */
     val browse: BrowseModel? = null,
+    /** A list page has its first content (the core's list screen is Ready). */
+    val pagePainted: Boolean = false,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
-    val listPainted: Boolean get() = phase == Phase.Ready && spaceId != null && !loading
+    val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
 }
 
 /**
@@ -490,6 +492,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         twoStep = null
         closeDriver()
         state = state.copy(twoStep = false, signingIn = false, signInError = null)
+    }
+
+    /** The shown list page has its first content: what the cold-start metric waits for. */
+    fun pagePainted() {
+        if (!state.pagePainted) state = state.copy(pagePainted = true)
     }
 
     /** Opens a list (a space) and remembers it for the next cold start. */

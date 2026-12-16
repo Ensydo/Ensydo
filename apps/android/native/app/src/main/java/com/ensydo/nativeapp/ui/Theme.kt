@@ -115,6 +115,7 @@ class EnsydoColors(val dark: Boolean) {
     val accent = t.accent
     val muted = t.muted
     val mutedForeground = t.mutedForeground
+    val subtleForeground = t.subtleForeground
     val border = t.border
     val sidebarAccent = t.sidebarAccent
     val fillQuiet = t.fillQuiet
