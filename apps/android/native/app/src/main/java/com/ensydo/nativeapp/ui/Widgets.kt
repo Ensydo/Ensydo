@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A lucide icon as an ImageVector: stroke 2 (or [stroke]), round caps and joins, 24 viewport. */
-fun lucide(paths: List<String>, stroke: Float = 2f): ImageVector {
+fun lucide(paths: List<String>, stroke: Float = 2f, fillAlpha: Float = 0f): ImageVector {
     val b = ImageVector.Builder(
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
@@ -49,7 +49,7 @@ fun lucide(paths: List<String>, stroke: Float = 2f): ImageVector {
     for (d in paths) {
         b.addPath(
             pathData = PathParser().parsePathString(d).toNodes(),
-            fill = null,
+            fill = if (fillAlpha > 0f) SolidColor(Color.Black.copy(alpha = fillAlpha)) else null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = stroke,
             strokeLineCap = StrokeCap.Round,
@@ -61,8 +61,8 @@ fun lucide(paths: List<String>, stroke: Float = 2f): ImageVector {
 
 /** Draws a lucide icon in [color]. */
 @Composable
-fun Ico(paths: List<String>, color: Color, size: Dp = 20.dp, stroke: Float = 2f, modifier: Modifier = Modifier) {
-    val vector = remember(paths, stroke) { lucide(paths, stroke) }
+fun Ico(paths: List<String>, color: Color, size: Dp = 20.dp, stroke: Float = 2f, modifier: Modifier = Modifier, fillAlpha: Float = 0f) {
+    val vector = remember(paths, stroke, fillAlpha) { lucide(paths, stroke, fillAlpha) }
     Image(
         painter = rememberVectorPainter(vector),
         contentDescription = null,

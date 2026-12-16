@@ -86,9 +86,9 @@ class ListModelTest {
     @Test
     fun aFoldedSectionHidesItsRowsAndMovesTheHeadingIndices() {
         val m = ListModel.parse(screen("section", listOf(row("a", "s1"), row("b", "s1")).joinToString(",")))
-        // The page's header and the filter bar, then s1's heading, its two rows, then s2's heading.
-        assertEquals(listOf(2, 5), headingIndices(m, emptySet()))
-        assertEquals(listOf(2, 3), headingIndices(m, setOf("s1")))
+        // The page's header and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
+        assertEquals(listOf(3, 7), headingIndices(m, emptySet()))
+        assertEquals(listOf(3, 5), headingIndices(m, setOf("s1")))
     }
 
     @Test
