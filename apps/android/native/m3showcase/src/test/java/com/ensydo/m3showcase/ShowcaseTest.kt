@@ -52,10 +52,6 @@ class ShowcaseTest {
     @Test fun swipeLeft_light() = shot("02b-swipe-left", false, { drag(-320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
     @Test fun swipeLeft_dark() = shot("02b-swipe-left", true, { drag(-320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
 
-    @Test fun card_light() = shot("03-card", false) { TaskCardSheet(false) }
-    @Test fun card_dark() = shot("03-card", true) { TaskCardSheet(false) }
-    @Test fun cardExpanded_light() = shot("03b-card-expanded", false) { TaskCardSheet(true) }
-    @Test fun cardExpanded_dark() = shot("03b-card-expanded", true) { TaskCardSheet(true) }
 
     @Test fun nav_light() = shot("04-nav", false) { ListScreen(bottomBar = { BottomNav() }) }
     @Test fun nav_dark() = shot("04-nav", true) { ListScreen(bottomBar = { BottomNav() }) }
@@ -79,4 +75,8 @@ class ShowcaseTest {
     @Test fun quickadd_dark() = shot("06c-quickadd", true) { QuickAddScreen() }
     @Test fun fab_light() = shot("06d-fab", false) { FabScreen() }
     @Test fun fab_dark() = shot("06d-fab", true) { FabScreen() }
+    @Test fun toolbar_light() = shot("07-toolbar", false) { ToolbarScreen(false) }
+    @Test fun toolbar_dark() = shot("07-toolbar", true) { ToolbarScreen(false) }
+    @Test fun toolbarFab_light() = shot("07b-toolbar-fab", false) { ToolbarScreen(true) }
+    @Test fun toolbarFab_dark() = shot("07b-toolbar-fab", true) { ToolbarScreen(true) }
 }

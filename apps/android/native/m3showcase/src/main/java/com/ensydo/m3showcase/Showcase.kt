@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Layers
@@ -509,3 +510,38 @@ fun QuickAddScreen() {
 }
 
 @Suppress("unused") private val keepBadge: @Composable () -> Unit = { Badge() }
+
+// ---------- 7. M3 Expressive floating toolbars, with the web pill's items ----------
+
+private val pillItems = listOf(
+    "Inbox" to Icons.Outlined.Inbox, "Today" to Icons.Outlined.EventAvailable, "Search" to Icons.Outlined.Search,
+    "Routines" to Icons.Outlined.Repeat, "Browse" to Icons.Filled.Menu,
+)
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PillButtons() = pillItems.forEachIndexed { i, (label, icon) ->
+    if (i == 0) androidx.compose.material3.FilledTonalIconButton(onClick = {}) { Icon(icon, label) }
+    else IconButton(onClick = {}) { Icon(icon, label) }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolbarScreen(withFab: Boolean) {
+    Box(Modifier.fillMaxSize()) {
+        ListScreen()
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) {
+            if (withFab) {
+                androidx.compose.material3.HorizontalFloatingToolbar(
+                    expanded = true,
+                    floatingActionButton = {
+                        androidx.compose.material3.FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = {}) { Icon(Icons.Filled.Add, "New task") }
+                    },
+                    colors = androidx.compose.material3.FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                ) { PillButtons() }
+            } else {
+                androidx.compose.material3.HorizontalFloatingToolbar(expanded = true) { PillButtons() }
+            }
+        }
+    }
+}
