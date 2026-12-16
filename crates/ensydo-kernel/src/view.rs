@@ -406,12 +406,14 @@ fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
 }
 
 mod index;
+mod patch;
 #[cfg(test)]
 mod reference;
 #[cfg(test)]
 mod tests;
 
 use index::{Bag, Index, Keyed, Part, Tree, in_order, part_of, under};
+pub use patch::{TaskChange, ViewDelta};
 
 /// `taskOf`'s check of an item's kind: a task or a note, not a kind this version doesn't know.
 fn item_is_known(f: &Obj) -> bool {
@@ -565,10 +567,12 @@ struct Entry {
     part: Part,
 }
 
-/// `view.ts` `ViewBuilder`: keeps the records, filed by what each is in the view, and works the
-/// view out of them. The TS patches what a change touched; this works it all out again (the same
-/// view: `project` is what the TS checks its patching against), and the shell keeps the objects
-/// of what didn't change.
+/// `view.ts` `ViewBuilder`: keeps the records, filed by what each is in the view, and the view of
+/// them. [`ViewBuilder::add`] and [`ViewBuilder::remove`] note what a record touches;
+/// [`ViewBuilder::update`] (or [`ViewBuilder::apply`]) patches only that into the view it keeps
+/// ([`ViewBuilder::view`]) and says what changed ([`ViewDelta`]), so a change costs what it
+/// touched, not the size of the account. [`ViewBuilder::build`] works the view out at once (what
+/// `project` does, and what the tests hold every patched view to).
 #[derive(Debug, Clone, Default)]
 pub struct ViewBuilder {
     /// The records by ID
@@ -581,6 +585,10 @@ pub struct ViewBuilder {
     personal_guess: Option<String>,
     /// The records filed by their parts
     index: Index,
+    /// What changed since the view was last brought up to date ([`ViewBuilder::update`])
+    dirty: patch::Dirty,
+    /// The view as of the last `update`, with what it was worked out from
+    live: Option<Box<patch::Live>>,
 }
 
 impl ViewBuilder {
@@ -609,6 +617,13 @@ impl ViewBuilder {
 
     /// A record is gone: whether it was there.
     pub fn remove(&mut self, id: &str) -> bool {
+        let Some(e) = self.entries.get(id) else {
+            return false;
+        };
+        if self.live.is_some() {
+            let (record, part) = (e.record.clone(), e.part.clone());
+            self.mark(&record, &part);
+        }
         let Some(e) = self.entries.remove(id) else {
             return false;
         };
@@ -628,6 +643,9 @@ impl ViewBuilder {
         let part = part_of(&r);
         self.index.file(&r, stamp, &part);
         self.order.insert(stamp, r.id.clone());
+        if self.live.is_some() {
+            self.mark(&r, &part);
+        }
         self.entries.insert(
             r.id.clone(),
             Entry {
@@ -713,6 +731,22 @@ impl ViewBuilder {
         Some(task)
     }
 
+    /// A list as shown, but its tasks: its own fields, the Inbox's name, its parent and sections.
+    fn list_fields(
+        &self,
+        id: &str,
+        mut fields: Obj,
+        parent: Option<String>,
+        inbox_name: &str,
+    ) -> Obj {
+        if truthy(fields.get("inbox")) {
+            fields.insert("name".into(), inbox_name.into());
+        }
+        fields.insert("parent".into(), parent.map_or(Value::Null, Value::String));
+        fields.insert("sections".into(), self.sections(id));
+        fields
+    }
+
     /// A list's sections, by order.
     fn sections(&self, list: &str) -> Value {
         let mut sections: Vec<Obj> = self
@@ -759,19 +793,8 @@ impl ViewBuilder {
             .collect();
         let parents = self.list_parents(&metas);
         for (id, meta) in &metas {
-            let mut fields = meta.clone();
-            if truthy(meta.get("inbox")) {
-                fields.insert("name".into(), options.inbox_name.into());
-            }
-            fields.insert(
-                "parent".into(),
-                parents
-                    .get(*id)
-                    .cloned()
-                    .flatten()
-                    .map_or(Value::Null, Value::String),
-            );
-            fields.insert("sections".into(), self.sections(id));
+            let parent = parents.get(*id).cloned().flatten();
+            let fields = self.list_fields(id, meta.clone(), parent, options.inbox_name);
             let tasks = under(&self.index.tasks_of, id).filter_map(|t| out.tasks.get(t));
             let (open, done, trashed) = buckets(tasks);
             out.all_lists.insert(
@@ -785,8 +808,12 @@ impl ViewBuilder {
             );
         }
         lists_in_order(&mut out);
+        out.trashed_tasks = trashed_tasks(&out);
 
-        self.habits(&metas, options, &mut out);
+        let shows = |list: &str| metas.get(list).is_some_and(|l| !truthy(l.get("deletedAt")));
+        let cache = self.habit_cache(&shows, options);
+        (out.habits, out.archived_habits) = self.arrange_habits(&cache);
+        out.habit_categories = self.categories();
 
         let sorted = |bag: &Bag, of: fn(&Record) -> Obj| {
             let mut v: Vec<Obj> = self.records(in_order(Some(bag))).map(of).collect();
@@ -800,61 +827,83 @@ impl ViewBuilder {
             .records(in_order(Some(&self.index.profiles)))
             .map(|r| (r.space_id.clone(), profile_of(r)))
             .collect();
-        out.follows = self.keyed(Keyed::Follow, false);
-        out.notify_levels = self.keyed(Keyed::Notify, false);
-        out.devices = self.keyed(Keyed::Device, false);
-        out.seen = self.keyed(Keyed::Seen, true);
-        out.looked = self.keyed(Keyed::Looked, true);
-        out.reminders_seen = self.keyed(Keyed::ReminderSeen, true);
-        // Of several contacts for one user, the one with the largest record ID counts.
-        let mut spaces: IndexMap<&str, (&str, &Value)> = IndexMap::new();
-        for r in self.records(in_order(Some(&self.index.contacts))) {
-            let f = fields_of(r);
-            let (Some(user), Some(profile)) = (key(f, "userId"), f.get("profile")) else {
-                continue;
-            };
-            if spaces
-                .get(user)
-                .is_none_or(|(had, _)| cmp_utf16(&r.id, had) == Ordering::Greater)
-            {
-                spaces.insert(user, (&r.id, profile));
-            }
-        }
+        out.follows = self.keyed(Keyed::Follow);
+        out.notify_levels = self.keyed(Keyed::Notify);
+        out.devices = self.keyed(Keyed::Device);
+        out.seen = self.keyed(Keyed::Seen);
+        out.looked = self.keyed(Keyed::Looked);
+        out.reminders_seen = self.keyed(Keyed::ReminderSeen);
+        let mut spaces: Vec<(u64, &String, Value)> = self
+            .index
+            .contacts_of
+            .keys()
+            .filter_map(|user| {
+                let (first, profile) = self.profile_space(user)?;
+                Some((first, user, profile))
+            })
+            .collect();
+        spaces.sort_by_key(|(first, _, _)| *first);
         out.profile_spaces = spaces
             .into_iter()
-            .map(|(user, (_, profile))| (user.to_owned(), profile.clone()))
+            .map(|(_, user, profile)| (user.clone(), profile))
             .collect();
         out
     }
 
-    /// One of the keyed kinds, by key in the order the keys came: the last record's value, or
-    /// (`furthest`) the largest number (of equal ones the first; none above -1: left out).
-    fn keyed(&self, kind: Keyed, furthest: bool) -> IndexMap<String, Value> {
+    /// One of the keyed kinds, by key in the order the keys came.
+    fn keyed(&self, kind: Keyed) -> IndexMap<String, Value> {
+        let mut keys: Vec<(u64, &String, Value)> = self
+            .index
+            .keyed
+            .get(&kind)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, bag)| {
+                let (first, n) = self.keyed_value(kind, Some(bag))?;
+                Some((first, k, n))
+            })
+            .collect();
+        keys.sort_by_key(|(first, _, _)| *first);
+        keys.into_iter().map(|(_, k, n)| (k.clone(), n)).collect()
+    }
+
+    /// The value of one key of a keyed kind, with the stamp its key came in at: the last
+    /// record's, or for `seen`, `looked` and `remindersSeen` the largest number (of equal ones
+    /// the first; none above -1: left out).
+    fn keyed_value(&self, kind: Keyed, bag: Option<&Bag>) -> Option<(u64, Value)> {
+        let furthest = matches!(kind, Keyed::Seen | Keyed::Looked | Keyed::ReminderSeen);
         let (_, v) = kind.fields();
-        let mut keys: Vec<(u64, &String, &Value)> = Vec::new();
-        for (k, bag) in self.index.keyed.get(&kind).into_iter().flatten() {
-            let mut best: Option<(u64, &Value)> = None;
-            for (stamp, id) in bag {
-                let Some(r) = self.get(id) else { continue };
-                let n = val(fields_of(r), v);
-                best = match best {
-                    None if !furthest || to_number(Some(n)) > -1.0 => Some((*stamp, n)),
-                    Some((first, had))
-                        if !furthest || to_number(Some(n)) > to_number(Some(had)) =>
-                    {
-                        Some((first, n))
-                    }
-                    other => other,
-                };
-            }
-            if let Some((first, n)) = best {
-                keys.push((first, k, n));
+        let mut best: Option<(u64, &Value)> = None;
+        for (stamp, id) in bag.into_iter().flatten() {
+            let Some(r) = self.get(id) else { continue };
+            let n = val(fields_of(r), v);
+            best = match best {
+                None if !furthest || to_number(Some(n)) > -1.0 => Some((*stamp, n)),
+                Some((first, had)) if !furthest || to_number(Some(n)) > to_number(Some(had)) => {
+                    Some((first, n))
+                }
+                other => other,
+            };
+        }
+        best.map(|(first, n)| (first, n.clone()))
+    }
+
+    /// The profile space of a user's contacts, with the stamp the first came in at: of several,
+    /// the one with the largest record ID counts.
+    fn profile_space(&self, user: &str) -> Option<(u64, Value)> {
+        let mut first: Option<u64> = None;
+        let mut best: Option<&Entry> = None;
+        for id in under(&self.index.contacts_of, user) {
+            let Some(e) = self.entries.get(id) else {
+                continue;
+            };
+            first = Some(first.map_or(e.stamp, |f| f.min(e.stamp)));
+            if best.is_none_or(|b| cmp_utf16(&e.record.id, &b.record.id) == Ordering::Greater) {
+                best = Some(e);
             }
         }
-        keys.sort_by_key(|(first, _, _)| *first);
-        keys.into_iter()
-            .map(|(_, k, n)| (k.clone(), n.clone()))
-            .collect()
+        let profile = fields_of(&best?.record).get("profile")?.clone();
+        Some((first?, profile))
     }
 
     /// Each list's parent as shown: the shared parent if that's a list there (not in the trash),
@@ -904,33 +953,59 @@ impl ViewBuilder {
         parents
     }
 
-    /// `habits`, `archivedHabits` and `habitCategories`.
-    fn habits(&self, metas: &IndexMap<&str, Obj>, options: &ViewOptions<'_>, out: &mut ViewData) {
-        let mut habits: Vec<Obj> = self
-            .records(in_order(Some(&self.index.habits)))
-            .filter_map(|r| self.habit(r, metas, options))
+    /// The habits that show, by ID.
+    fn habit_cache(
+        &self,
+        shows: &dyn Fn(&str) -> bool,
+        options: &ViewOptions<'_>,
+    ) -> BTreeMap<String, Obj> {
+        self.records(in_order(Some(&self.index.habits)))
+            .filter_map(|r| Some((r.id.clone(), self.habit(r, shows, options)?)))
+            .collect()
+    }
+
+    /// The habit with this ID as shown, if it shows.
+    fn habit_of(
+        &self,
+        id: &str,
+        shows: &dyn Fn(&str) -> bool,
+        options: &ViewOptions<'_>,
+    ) -> Option<Obj> {
+        if !self.is(id, &Part::Habit) {
+            return None;
+        }
+        self.habit(self.get(id)?, shows, options)
+    }
+
+    /// `habits` and `archivedHabits` of the habits that show, sorted from the order their records
+    /// came in (`resolveHabit`'s order may be missing, so the sort's input order counts).
+    fn arrange_habits(&self, cache: &BTreeMap<String, Obj>) -> (Vec<Obj>, Vec<Obj>) {
+        let mut habits: Vec<Obj> = in_order(Some(&self.index.habits))
+            .filter_map(|id| cache.get(id).cloned())
             .collect();
         habits.sort_by(by_order);
-        let (archived, active): (Vec<Obj>, Vec<Obj>) = habits
+        let (mut archived, active): (Vec<Obj>, Vec<Obj>) = habits
             .into_iter()
             .partition(|h| truthy(h.get("archivedAt")));
-        let mut archived = archived;
         archived.sort_by(|a, b| newest_first("archivedAt", a, b));
+        (active, archived)
+    }
+
+    /// `habitCategories`.
+    fn categories(&self) -> Vec<Obj> {
         let mut categories: Vec<Obj> = self
             .records(in_order(Some(&self.index.categories)))
             .map(category_of)
             .collect();
         categories.sort_by(by_order);
-        out.habits = active;
-        out.archived_habits = archived;
-        out.habit_categories = categories;
+        categories
     }
 
     /// A habit as shown, or `None` while its list is in the trash (or not synced yet).
     fn habit(
         &self,
         r: &Record,
-        metas: &IndexMap<&str, Obj>,
+        shows: &dyn Fn(&str) -> bool,
         options: &ViewOptions<'_>,
     ) -> Option<Obj> {
         let id = r.id.as_str();
@@ -943,7 +1018,7 @@ impl ViewBuilder {
         };
         // A list in the trash (or not synced yet) takes its habits along.
         if let Some(list) = list_id
-            && metas.get(list).is_none_or(|l| truthy(l.get("deletedAt")))
+            && !shows(list)
         {
             return None;
         }
@@ -1046,7 +1121,7 @@ fn buckets<'a>(tasks: impl Iterator<Item = &'a Obj>) -> (Vec<String>, Vec<String
     (ids(open), ids(done), ids(trashed))
 }
 
-/// `lists`, `archivedLists`, `trashedLists`, `inbox` and `trashedTasks` of `all_lists`.
+/// `lists`, `archivedLists`, `trashedLists` and `inbox` of `all_lists`.
 fn lists_in_order(out: &mut ViewData) {
     let fields = |id: &String| out.all_lists.get(id).map(|l| &l.fields);
     let by = |a: &String, b: &String| match (fields(a), fields(b)) {
@@ -1085,21 +1160,25 @@ fn lists_in_order(out: &mut ViewData) {
     archived.sort_by(newest("archivedAt"));
     let mut trashed: Vec<String> = all.into_iter().filter(|id| is(id, "deletedAt")).collect();
     trashed.sort_by(newest("deletedAt"));
-    let mut trashed_tasks: Vec<&Obj> = not_trashed
-        .iter()
-        .filter_map(|id| out.all_lists.get(id))
-        .flat_map(|l| l.trashed.iter().filter_map(|t| out.tasks.get(t)))
-        .collect();
-    trashed_tasks.sort_by(|a, b| newest_first("deletedAt", a, b));
-    let trashed_tasks = trashed_tasks
-        .into_iter()
-        .map(|t| str_of(t, "id").to_owned())
-        .collect();
     out.inbox = inbox;
     out.lists = lists;
     out.archived_lists = archived;
     out.trashed_lists = trashed;
-    out.trashed_tasks = trashed_tasks;
+}
+
+/// `trashedTasks` of `all_lists`: the trash of every list not in the trash, newest deletion first.
+fn trashed_tasks(out: &ViewData) -> Vec<String> {
+    let mut tasks: Vec<&Obj> = out
+        .all_lists
+        .values()
+        .filter(|l| !truthy(l.fields.get("deletedAt")))
+        .flat_map(|l| l.trashed.iter().filter_map(|t| out.tasks.get(t)))
+        .collect();
+    tasks.sort_by(|a, b| newest_first("deletedAt", a, b));
+    tasks
+        .into_iter()
+        .map(|t| str_of(t, "id").to_owned())
+        .collect()
 }
 
 /// `view.ts` `project`: the view of these records, built at once.

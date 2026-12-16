@@ -5,7 +5,7 @@
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use super::{Record, ViewBuilder, ViewData, ViewOptions, reference};
+use super::{Record, ViewBuilder, ViewData, ViewOptions, project, reference};
 
 /// A small deterministic random source (xorshift64*), so a failing seed replays.
 pub(super) struct Rng(u64);
@@ -97,10 +97,13 @@ pub(super) fn record(rng: &mut Rng) -> Record {
             };
             f.insert("kind".into(), kind);
             f.insert("title".into(), json!(format!("Task {n}")));
+            // (Mostly among a few tasks, so parents loop, through three or more too.)
             let parent = if rng.one_in(6) {
                 json!("")
-            } else {
+            } else if rng.one_in(3) {
                 json!(rng.pick(TASKS))
+            } else {
+                json!(rng.pick(&TASKS[..3]))
             };
             set(&mut f, rng, "parent", parent);
             if rng.one_in(3) {
@@ -116,11 +119,13 @@ pub(super) fn record(rng: &mut Rng) -> Record {
                     json!({ "x": { "fields": { "text": "a", "done": rng.one_in(2), "order": "a0" } } }),
                 );
             }
-            (
-                "item",
-                task,
-                if rng.one_in(8) { ME.to_owned() } else { list },
-            )
+            // (Mostly in two lists, so a parent is in its task's list.)
+            let list = match rng.below(8) {
+                0 => ME.to_owned(),
+                1..=2 => list,
+                _ => (*rng.pick(&LISTS[..2])).to_owned(),
+            };
+            ("item", task, list)
         }
         9..=10 => {
             f.insert("item".into(), json!(task));
@@ -274,6 +279,37 @@ fn orders(v: &ViewData) -> Vec<Vec<String>> {
     ]
 }
 
+/// Asserts two views are the same, field by field (so a failure names the field).
+pub(super) fn same(a: &ViewData, b: &ViewData, at: &str) {
+    macro_rules! fields {
+        ($($f:ident),*) => { $(assert_eq!(a.$f, b.$f, "{} at {at}", stringify!($f));)* };
+    }
+    fields!(
+        tasks,
+        subtasks,
+        all_lists,
+        inbox,
+        lists,
+        archived_lists,
+        trashed_lists,
+        trashed_tasks,
+        habits,
+        archived_habits,
+        habit_categories,
+        calendars,
+        filters,
+        templates,
+        profiles,
+        profile_spaces,
+        follows,
+        notify_levels,
+        seen,
+        looked,
+        reminders_seen,
+        devices
+    );
+}
+
 /// Random options: who the user is, which lists they watch.
 pub(super) fn options(rng: &mut Rng) -> (Option<&'static str>, IndexMap<String, Option<String>>) {
     let me = *rng.pick(&[None, Some(ME), Some("la")]);
@@ -309,7 +345,7 @@ fn the_indexed_build_is_the_old_one() {
             let records: Vec<&Record> = b.ids().filter_map(|id| b.get(id)).collect();
             let old = reference::build(&records, &options);
             let new = b.build(&options);
-            assert_eq!(new, old, "seed {seed}, step {step}");
+            same(&new, &old, &format!("seed {seed}, step {step}"));
             assert_eq!(orders(&new), orders(&old), "seed {seed}, step {step}");
         }
         let ids: Vec<String> = b.ids().map(str::to_owned).collect();
@@ -317,5 +353,209 @@ fn the_indexed_build_is_the_old_one() {
             b.remove(&id);
         }
         assert!(super::index::is_empty(&b.index), "seed {seed}");
+    }
+}
+
+/// What changed between two views, as a [`super::ViewDelta`] names it.
+fn changes(a: &ViewData, b: &ViewData) -> super::ViewDelta {
+    let keys = |x: &IndexMap<String, Value>, y: &IndexMap<String, Value>| x != y;
+    let mut d = super::ViewDelta::default();
+    let mut ids: Vec<&String> = a.tasks.keys().chain(b.tasks.keys()).collect();
+    ids.sort();
+    ids.dedup();
+    for id in ids {
+        if a.tasks.get(id) != b.tasks.get(id) {
+            d.tasks.push(super::TaskChange {
+                id: id.clone(),
+                before: None,
+                after: None,
+            });
+        }
+    }
+    for id in a.subtasks.keys().chain(b.subtasks.keys()) {
+        if a.subtasks.get(id) != b.subtasks.get(id) {
+            d.subtasks.insert(id.clone());
+        }
+    }
+    for id in a.all_lists.keys().chain(b.all_lists.keys()) {
+        if a.all_lists.get(id) != b.all_lists.get(id) {
+            d.lists.insert(id.clone());
+        }
+    }
+    d.list_order = (&a.inbox, &a.lists, &a.archived_lists, &a.trashed_lists)
+        != (&b.inbox, &b.lists, &b.archived_lists, &b.trashed_lists);
+    d.trashed_tasks = a.trashed_tasks != b.trashed_tasks;
+    d.habits = (&a.habits, &a.archived_habits, &a.habit_categories)
+        != (&b.habits, &b.archived_habits, &b.habit_categories);
+    d.calendars = a.calendars != b.calendars;
+    d.filters = a.filters != b.filters;
+    d.templates = a.templates != b.templates;
+    d.profiles = a.profiles != b.profiles;
+    d.profile_spaces = keys(&a.profile_spaces, &b.profile_spaces);
+    d.follows = keys(&a.follows, &b.follows);
+    d.notify_levels = keys(&a.notify_levels, &b.notify_levels);
+    d.seen = keys(&a.seen, &b.seen);
+    d.looked = keys(&a.looked, &b.looked);
+    d.reminders_seen = keys(&a.reminders_seen, &b.reminders_seen);
+    d.devices = keys(&a.devices, &b.devices);
+    d
+}
+
+#[test]
+fn the_patched_view_is_the_view_built_at_once() {
+    for seed in 0..400 {
+        let mut rng = Rng::new(seed);
+        let mut b = ViewBuilder::new();
+        let (mut me, mut watched) = options(&mut rng);
+        let mut inbox = "Inbox";
+        for step in 0..80 {
+            let ids: Vec<String> = b.ids().map(str::to_owned).collect();
+            let most = if rng.one_in(5) { 12 } else { 2 };
+            for _ in 0..=rng.below(most) {
+                if !ids.is_empty() && rng.one_in(6) {
+                    b.remove(rng.pick(&ids));
+                } else {
+                    b.add(record(&mut rng));
+                }
+            }
+            if rng.one_in(8) {
+                (me, watched) = options(&mut rng);
+            }
+            if rng.one_in(10) {
+                inbox = *rng.pick(&["Inbox", "Eingang"]);
+            }
+            let guess = b.personal_guess().map(str::to_owned);
+            let options = ViewOptions {
+                inbox_name: inbox,
+                me: me.or(guess.as_deref()),
+                watched: &watched,
+            };
+            let before = b.view().clone();
+            let delta = b.update(&options);
+            let records: Vec<Record> = b.ids().filter_map(|id| b.get(id)).cloned().collect();
+            let at_once = project(records, &options);
+            same(b.view(), &at_once, &format!("seed {seed}, step {step}"));
+            if delta.full {
+                continue;
+            }
+            // Everything that changed is named, each task once.
+            let named: Vec<&String> = delta.tasks.iter().map(|t| &t.id).collect();
+            let mut unique = named.clone();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(named.len(), unique.len(), "seed {seed}, step {step}");
+            let want = changes(&before, b.view());
+            for t in &want.tasks {
+                assert!(
+                    named.contains(&&t.id),
+                    "task {} seed {seed}, step {step}",
+                    t.id
+                );
+            }
+            for t in &delta.tasks {
+                assert_eq!(t.before.is_some(), before.tasks.contains_key(&t.id));
+                assert_eq!(t.after.is_some(), b.view().tasks.contains_key(&t.id));
+            }
+            assert!(
+                want.subtasks.is_subset(&delta.subtasks),
+                "seed {seed}, step {step}"
+            );
+            assert!(
+                want.lists.is_subset(&delta.lists),
+                "seed {seed}, step {step}"
+            );
+            let flags = |d: &super::ViewDelta| {
+                [
+                    d.list_order,
+                    d.trashed_tasks,
+                    d.habits,
+                    d.calendars,
+                    d.filters,
+                    d.templates,
+                    d.profiles,
+                    d.profile_spaces,
+                    d.follows,
+                    d.notify_levels,
+                    d.seen,
+                    d.looked,
+                    d.reminders_seen,
+                    d.devices,
+                ]
+            };
+            for (i, (w, got)) in flags(&want).into_iter().zip(flags(&delta)).enumerate() {
+                assert!(!w || got, "flag {i} seed {seed}, step {step}");
+            }
+        }
+    }
+}
+
+/// A task as the loop test makes it.
+fn looped(id: &str, parent: &str) -> Record {
+    let fields = json!({ "kind": "task", "title": id, "order": "a0", "parent": parent });
+    Record {
+        id: id.into(),
+        space_id: "la".into(),
+        payload: json!({ "type": "item", "t": "00000000100aa", "fields": fields })
+            .as_object()
+            .cloned(),
+    }
+}
+
+#[test]
+fn breaking_a_loop_moves_the_task_that_was_on_top() {
+    let watched = IndexMap::new();
+    let options = ViewOptions {
+        inbox_name: "Inbox",
+        me: None,
+        watched: &watched,
+    };
+    let mut b = ViewBuilder::new();
+    // a → b → c → a: a, the smallest, is on top.
+    b.apply(
+        [looped("a", "b"), looped("b", "c"), looped("c", "a")],
+        [],
+        &options,
+    );
+    let parent = |b: &ViewBuilder, id: &str| {
+        b.view()
+            .tasks
+            .get(id)
+            .and_then(|t| t.get("parent"))
+            .cloned()
+    };
+    assert_eq!(parent(&b, "a"), Some(Value::Null));
+    // c leaves the loop: a shows under b again, though only c's record changed.
+    let delta = b.apply([looped("c", "")], [], &options);
+    assert_eq!(parent(&b, "a"), Some(json!("b")));
+    assert!(delta.tasks.iter().any(|t| t.id == "a"));
+    assert_eq!(b.view().subtasks.get("b"), Some(&vec!["a".to_owned()]));
+    // And back.
+    b.apply([looped("c", "a")], [], &options);
+    assert_eq!(parent(&b, "a"), Some(Value::Null));
+}
+
+#[test]
+fn a_tree_that_loops_and_unloops_patches_as_built() {
+    let watched = IndexMap::new();
+    let options = ViewOptions {
+        inbox_name: "Inbox",
+        me: None,
+        watched: &watched,
+    };
+    let ids = ["a", "b", "c", "d"];
+    for seed in 0..200 {
+        let mut rng = Rng::new(seed);
+        let mut b = ViewBuilder::new();
+        for step in 0..60 {
+            let id = *rng.pick(&ids);
+            let parent = if rng.one_in(5) { "" } else { *rng.pick(&ids) };
+            b.apply([looped(id, parent)], [], &options);
+            let records: Vec<Record> = b.ids().filter_map(|id| b.get(id)).cloned().collect();
+            same(
+                b.view(),
+                &project(records, &options),
+                &format!("seed {seed}, step {step}"),
+            );
+        }
     }
 }

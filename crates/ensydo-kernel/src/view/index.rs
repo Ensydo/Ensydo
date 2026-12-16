@@ -188,6 +188,8 @@ pub(super) struct Index {
     pub sections_of: Sets,
     /// Placements by list
     pub placements_of: Sets,
+    /// Contacts by user
+    pub contacts_of: Sets,
 }
 
 /// Files `id` under `key`.
@@ -266,6 +268,7 @@ impl Index {
             Part::Read(item) => put(&mut self.reads_of, item, id),
             Part::Section => put(&mut self.sections_of, &r.space_id, id),
             Part::Placement(list) => put(&mut self.placements_of, list, id),
+            Part::Contact(user) => put(&mut self.contacts_of, user, id),
             _ => {}
         }
     }
@@ -295,6 +298,7 @@ impl Index {
             Part::Read(item) => take(&mut self.reads_of, item, id),
             Part::Section => take(&mut self.sections_of, &r.space_id, id),
             Part::Placement(list) => take(&mut self.placements_of, list, id),
+            Part::Contact(user) => take(&mut self.contacts_of, user, id),
             _ => {}
         }
     }
@@ -337,6 +341,7 @@ pub(super) fn is_empty(i: &Index) -> bool {
             &i.reads_of,
             &i.sections_of,
             &i.placements_of,
+            &i.contacts_of,
         ]
         .iter()
         .all(|s| s.is_empty())
