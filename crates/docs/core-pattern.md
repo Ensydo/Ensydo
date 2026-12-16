@@ -665,7 +665,10 @@ it on the core's thread; ending the step between batches needs a request the she
 run: `Attach` (`addAttachment`: seal, upload, record), `Open` (`readAttachment`: download and
 open, with the name and type from the record), `Cancel`, `Remove` (`setAttachmentDeleted`
 only: the file stays on the server, so a `Restore` has something to open),
-`Restore`, `MoveItem` (the kernel's `moveItem`, which copies the files through the engine; "until
+`Restore`, `MoveItem` (the kernel's `moveTree`: a task with its subtasks,
+under an optional `parent`, dropping an assignee who isn't in `members`; the files are copied
+through the engine, a failed copy undoes the move, and `Moved` lists each old and new id; the web's
+other steps, such as turning a task moved into a notebook into a note, stay the shell's; "until
 an items feature owns moves") and `Tidy` (`deleteRemovedFiles`, the web's daily sweep). Each ends
 with one `Effect::Files(FilesOp::Done { call, result })` whose `Outcome` the shell switches on;
 an engine that isn't open fails them with `not_open`. `Remove` and `Restore` of an id the item
