@@ -212,7 +212,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
-        val listState = remember(place) { LazyListState() }
+        // One per list: another list opens at its top.
+        val listState = remember(place, state.spaceId) { LazyListState() }
         WithRouteOwner(stack, route) {
             Destination(
                 route = route,
@@ -278,6 +279,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             cards = cards,
                             place = place,
                             onOpenInbox = { openPlace(Place.Inbox) },
+                            onOpenList = { id ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                if (state.spaceId != id) vm.open(id)
+                                vm.nav.go(Route.List(id))
+                            },
                         )
                     },
                     search = {

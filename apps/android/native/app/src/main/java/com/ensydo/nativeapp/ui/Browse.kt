@@ -47,6 +47,7 @@ fun BrowseCard(
     cards: BarCardState,
     place: Place,
     onOpenInbox: () -> Unit,
+    onOpenList: (String) -> Unit,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -107,10 +108,25 @@ fun BrowseCard(
                 .verticalScroll(scroll)
                 .padding(bottom = 6.dp),
         ) {
-            BrowseRow(ui, "place:inbox", "Inbox", LucidePaths.Inbox, c.info, 0, place == Place.Inbox) { onOpenInbox() }
-            Spacer(Modifier.height(8.dp))
-            // The other lists aren't in the native app yet.
-            Txt(NOT_YET, Type.body, c.mutedForeground, Modifier.padding(horizontal = 14.dp, vertical = 8.dp).testTag("browse-not-yet"))
+            val browse = state.browse
+            // The list page shows the open list: the Inbox, or the one picked here.
+            val open = if (place == Place.Inbox) state.spaceId else null
+            val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
+            BrowseRow(ui, "place:inbox", "Inbox", LucidePaths.Inbox, c.info, browse?.inbox?.late ?: 0, inboxOpen) { onOpenInbox() }
+            for (area in browse?.areas.orEmpty()) {
+                if (area.lists.isEmpty()) continue
+                if (browse?.headings == true) {
+                    val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
+                    Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                }
+                for (list in area.lists) {
+                    BrowseRow(ui, "list:${list.id}", list.name, LucidePaths.List, c.foreground, list.late, open == list.id) {
+                        onOpenList(list.id)
+                    }
+                }
+            }
         }
     }
 }
