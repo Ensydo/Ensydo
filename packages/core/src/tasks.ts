@@ -396,12 +396,20 @@ export function completedGroups(view: View, cancelled = false): { day: string; t
 export function recentTasks(view: View, limit = 8): Task[] {
   const top: Task[] = [];
   if (limit <= 0) return top;
+  // The same lists (a new array whenever a list's tasks change): the same tasks, without a walk
+  // over every list on each call (a list switch at many lists, mTrFyq8z).
+  const had = recentViews.get(view.lists);
+  if (had && had.limit === limit) return [...had.top];
   // (Each part's first `limit`, in the order sorting all would give them: put in as they come,
   // the whole view's are what sorting all would give too, ties in list order.)
   for (const l of view.lists)
     for (const part of [l.open, l.done]) pickRecent(top, recentOf(part, limit), limit);
+  recentViews.set(view.lists, { limit, top: [...top] });
   return top;
 }
+
+/** `recentTasks`' last answer for a view's lists */
+const recentViews = new WeakMap<readonly List[], { limit: number; top: Task[] }>();
 
 /** A part's (a list's open or done tasks) most recently changed, kept while the part is the same array */
 const recentParts = new WeakMap<readonly Task[], { limit: number; top: Task[] }>();

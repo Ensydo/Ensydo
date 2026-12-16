@@ -570,6 +570,26 @@ describe('completed and recent tasks', () => {
     expect(keys.filter((k) => !['touched', 'toJSON'].includes(k))).toEqual([]);
   });
 
+  it('reads no list again for the same lists (a list switch at many lists, mTrFyq8z)', () => {
+    let reads = 0;
+    const lists = Array.from({ length: 50 }, (_, i) =>
+      list(`l${i}`, [t(`l${i}-a`, { touched: String(i).padStart(2, '0') })]),
+    );
+    const counted = new Proxy(lists, {
+      get(a, k, r) {
+        if (typeof k === 'string' && /^\d+$/.test(k)) reads++;
+        return Reflect.get(a, k, r) as unknown;
+      },
+    });
+    const v = { ...viewOf(), lists: counted };
+    expect(ids(recentTasks(v, 2))).toEqual(['l49-a', 'l48-a']);
+    const first = reads;
+    expect(ids(recentTasks(v, 2))).toEqual(['l49-a', 'l48-a']);
+    expect(reads).toBe(first);
+    // Another limit: worked out again.
+    expect(ids(recentTasks(v, 1))).toEqual(['l49-a']);
+  });
+
   it("doesn't read an unchanged list's tasks again, not even which they are (mTrFyq8z)", () => {
     const many = (id: string) =>
       list(
