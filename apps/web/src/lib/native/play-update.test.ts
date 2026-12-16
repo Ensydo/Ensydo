@@ -56,8 +56,8 @@ describe('playPlan', () => {
     expect(plan({ state: 'failed' }, null)).toBe('none');
     expect(plan({ ...available, immediate: false }, null)).toBe('none');
   });
-  it('is always immediate while Ensydo is pre-public (2026-12-03)', () => {
-    expect(ALWAYS_IMMEDIATE).toBe(true);
+  it('only offers a newer version, never forces it (2026-12-16)', () => {
+    expect(ALWAYS_IMMEDIATE).toBe(false);
   });
 });
 
@@ -81,29 +81,35 @@ describe('checkPlayUpdate', () => {
 
   it('at start: stores what’s typed, then Play’s screen; once more only after an hour', async () => {
     info = available;
-    expect(await checkPlayUpdate({ now: 5 * HOUR })).toBe('started');
+    expect(await checkPlayUpdate({ now: 5 * HOUR, alwaysImmediate: true })).toBe('started');
     expect(storePending).toHaveBeenCalledBefore(startPlayUpdate);
     // Left without updating: coming back soon after doesn't show it again.
-    expect(await checkPlayUpdate({ now: 5 * HOUR + 10 * 60_000 })).toBe('none');
+    expect(await checkPlayUpdate({ now: 5 * HOUR + 10 * 60_000, alwaysImmediate: true })).toBe(
+      'none',
+    );
     expect(startPlayUpdate).toHaveBeenCalledTimes(1);
-    expect(await checkPlayUpdate({ now: 6 * HOUR })).toBe('started');
+    expect(await checkPlayUpdate({ now: 6 * HOUR, alwaysImmediate: true })).toBe('started');
     expect(startPlayUpdate).toHaveBeenCalledTimes(2);
     expect(feedback.update).toBeNull();
   });
 
   it('keeps its hour across a reload (sessionStorage), not across a start', async () => {
     info = available;
-    expect(await checkPlayUpdate({ now: 30 * HOUR })).toBe('started');
+    expect(await checkPlayUpdate({ now: 30 * HOUR, alwaysImmediate: true })).toBe('started');
     vi.resetModules();
     const again = await import('./play-update');
-    expect(await again.checkPlayUpdate({ now: 30 * HOUR + 60_000 })).toBe('none');
+    expect(await again.checkPlayUpdate({ now: 30 * HOUR + 60_000, alwaysImmediate: true })).toBe(
+      'none',
+    );
     sessionStorage.clear();
-    expect(await again.checkPlayUpdate({ now: 30 * HOUR + 120_000 })).toBe('started');
+    expect(await again.checkPlayUpdate({ now: 30 * HOUR + 120_000, alwaysImmediate: true })).toBe(
+      'started',
+    );
   });
 
   it('offers it in the account menu with the switch off; the offer stores, then opens Play', async () => {
     info = available;
-    expect(await checkPlayUpdate({ now: 40 * HOUR, alwaysImmediate: false })).toBe('offered');
+    expect(await checkPlayUpdate({ now: 40 * HOUR })).toBe('offered');
     expect(startPlayUpdate).not.toHaveBeenCalled();
     await feedback.update?.run();
     expect(storePending).toHaveBeenCalledBefore(startPlayUpdate);
@@ -112,6 +118,6 @@ describe('checkPlayUpdate', () => {
   it('says none when Play didn’t start its screen after all', async () => {
     info = available;
     startPlayUpdate.mockResolvedValueOnce('failed');
-    expect(await checkPlayUpdate({ now: 20 * HOUR })).toBe('none');
+    expect(await checkPlayUpdate({ now: 20 * HOUR, alwaysImmediate: true })).toBe('none');
   });
 });

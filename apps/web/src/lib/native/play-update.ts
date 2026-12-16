@@ -12,12 +12,12 @@ import { native, type PlayUpdateInfo } from './bridge';
  */
 
 /**
- * While Ensydo isn't public yet, every newer version shows Play's full-screen "Update available"
- * (the immediate flow) at once (2026-12-03). At public launch set this to false: a newer
- * version is then only offered in the account menu ("Update the app"), which starts the same
- * screen when tapped.
+ * Whether every newer version shows Play's full-screen "Update available" (the immediate flow) at
+ * once. Off since 2026-12-16 (it was on while Ensydo wasn't public, from 2026-12-03; the user
+ * turned it off): a newer version is only offered in the account menu ("Update the app"), which
+ * starts the same screen when tapped. An update left half way is still resumed (`playPlan`).
  */
-export const ALWAYS_IMMEDIATE = true;
+export const ALWAYS_IMMEDIATE = false;
 // (play-update.test.ts pins it: flipping it means editing that test too.)
 
 /**
