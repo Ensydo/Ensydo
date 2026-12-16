@@ -5,26 +5,37 @@
 
 # rust-toolchain.toml's compiler, on musl: a static binary for distroless/static. Bump it with that
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
-# file's clippy and rustfmt. The WASM target and wasm-bindgen's CLI (the version Cargo.lock pins,
-# which the crate must match) for the web app's kernel.
-FROM rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS rust
+# file's clippy and rustfmt. The server builds on this alone, so it starts at once, in parallel with
+# the WASM's tools and build below.
+FROM rust:1.100.1-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS toolchain
 ENV RUSTUP_TOOLCHAIN=1.100.1
-RUN rustup target add wasm32-unknown-unknown
-COPY crates/Cargo.lock /tmp/Cargo.lock
-RUN want=$(grep -A1 '^name = "wasm-bindgen"$' /tmp/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p') \
-    && cargo install --locked --root /usr/local wasm-bindgen-cli --version "$want" \
-    && rm -rf /usr/local/cargo/registry
 WORKDIR /src
 
+# The wasm-bindgen version Cargo.lock pins (the crate must match its CLI), alone in a file: the CLI's
+# install below is rebuilt when that version changes, not on every change to Cargo.lock.
+FROM toolchain AS bindgen-version
+COPY crates/Cargo.lock /tmp/Cargo.lock
+RUN grep -A1 '^name = "wasm-bindgen"$' /tmp/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p' > /wasm-bindgen-version \
+    && test -s /wasm-bindgen-version
+
+# The WASM target and wasm-bindgen's CLI for the web app's kernel.
+FROM toolchain AS rust
+RUN rustup target add wasm32-unknown-unknown
+COPY --from=bindgen-version /wasm-bindgen-version /tmp/wasm-bindgen-version
+RUN cargo install --locked --root /usr/local wasm-bindgen-cli --version "$(cat /tmp/wasm-bindgen-version)" \
+    && rm -rf /usr/local/cargo/registry
+
 # The kernel's WASM and its JS glue (crates/ensydo-wasm/shim/build.sh --app: crates/target/shim-pkg).
+# Each Rust stage has its own registry cache: a shared `sharing=locked` one would hold the server's
+# build until the WASM's had finished.
 FROM rust AS wasm
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+RUN --mount=type=cache,id=ensydo-wasm-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=ensydo-wasm-target,target=/src/crates/target \
     crates/ensydo-wasm/shim/build.sh --app && cp -r crates/target/shim-pkg /shim-pkg
 
 # The server; build.rs embeds the migrations from apps/server/migrations.
-FROM rust AS server
+FROM toolchain AS server
 COPY apps/server/migrations apps/server/migrations
 COPY crates crates
 WORKDIR /src/crates
@@ -32,7 +43,7 @@ WORKDIR /src/crates
 # (argon2's lanes run one after another here, where node-argon2 used threads) and a panic that
 # ends one request, not the process.
 ENV CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_PANIC=unwind
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+RUN --mount=type=cache,id=ensydo-server-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=ensydo-server-target,target=/src/crates/target \
     cargo build --locked --release -p ensydo-server && \
     cp target/release/ensydo-server /ensydo-server && \
@@ -80,17 +91,27 @@ RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce ENSYDO_CORE=rust 
 # Android app and the extension bundle the same build and would only carry the copies along.
 RUN node apps/server/src/precompress.ts apps/web/build
 
+# What the image takes from the server's and the web app's builds, alone. CI builds each on a
+# runner of its own and hands them to the image's build as named contexts (ci.yml `image-server`,
+# `image-web`), which then skips the stages behind them.
+FROM scratch AS server-out
+COPY --from=server /ensydo-server /ensydo-server
+COPY --from=server /owned /owned
+
+FROM scratch AS web-out
+COPY --from=build /app/apps/web/build /public
+
 # Distroless: no shell, no package manager, no Node; just the server's static binary. The base has
 # CA certificates (outbound HTTPS), time zones, /tmp and the user nonroot (65532), which the server
 # runs as.
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
-COPY --from=server /ensydo-server /ensydo-server
+COPY --from=server-out /ensydo-server /ensydo-server
 # /data/files for attachments (FILES_DIR): a volume mounted there starts out owned by the server's
 # user. The `volume-owner` service (compose.example.yaml, the deployment's compose file) reads that
 # user from here.
-COPY --from=server --chown=65532:65532 /owned /
+COPY --from=server-out --chown=65532:65532 /owned /
 WORKDIR /app
-COPY --from=build /app/apps/web/build ./public
+COPY --from=web-out /public ./public
 ARG VERSION=dev
 # The image's commit, shown by /api/health (CI's; VERSION when not given).
 ARG COMMIT=
