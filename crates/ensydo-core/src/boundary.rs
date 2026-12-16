@@ -124,6 +124,30 @@ pub enum StorageOp {
     Clear,
 }
 
+impl StorageOp {
+    /// Whether the op only reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`,
+    /// `Dirty`, `Pending`, `GetMeta`): a shell may answer it on a second connection.
+    #[must_use]
+    pub const fn is_read(&self) -> bool {
+        match self {
+            Self::BySpace { .. }
+            | Self::GetMany { .. }
+            | Self::All
+            | Self::ListRecords
+            | Self::ChildrenOf { .. }
+            | Self::Dirty
+            | Self::Pending
+            | Self::GetMeta { .. } => true,
+            Self::PutIfUnchanged { .. }
+            | Self::Remove { .. }
+            | Self::RemoveUnchanged { .. }
+            | Self::SetMeta { .. }
+            | Self::SetMetaIf { .. }
+            | Self::Clear => false,
+        }
+    }
+}
+
 /// One row of [`StorageOp::RemoveUnchanged`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevOf {

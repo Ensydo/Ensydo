@@ -711,6 +711,7 @@ dependencies = [
  "chacha20",
  "ensydo-kernel",
  "ensydo-types",
+ "getrandom 0.4.4",
  "indexmap",
  "jiff",
  "serde",

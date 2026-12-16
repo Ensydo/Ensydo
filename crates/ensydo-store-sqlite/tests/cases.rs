@@ -688,3 +688,99 @@ fn keeps_content_sealed_and_fails_what_doesnt_open() {
     drop(db);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The reader (`SqliteStore::reader`, "A big pull without stale screens"): a read on it returns
+/// while a write transaction holds the store's connection, and sees only what was committed;
+/// once the write commits, the next read sees it. A read left open doesn't hold up a commit and
+/// keeps its snapshot. Both need WAL, which is checked. It answers only reads.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn a_read_on_the_reader_returns_while_a_write_is_open() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-reader-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let path = path.to_str().unwrap();
+    let s = file(path);
+    let reader = s.reader().unwrap();
+    // Both connections run in WAL: it's what lets a read pass a write (and a commit pass a read).
+    assert_eq!(s.journal_mode().unwrap(), "wal");
+    assert_eq!(reader.journal_mode().unwrap(), "wal");
+    // Both connections run in WAL: it's what lets a read pass a write (and a commit pass a read).
+
+    store(&s, &[record("a", "L", item(json!({ "title": "old" })))]);
+    let title = |r: &Option<LocalRecord>| {
+        r.as_ref().and_then(|r| r.payload.as_ref()).unwrap()["fields"]["title"].clone()
+    };
+    let ids = vec!["a".to_owned(), "b".to_owned()];
+    // One write transaction: `a` is written first, and while it's open (on this thread, so a
+    // read that waited for it would never return) the reader reads both.
+    let mut seen = Vec::new();
+    s.modify(&ids, &mut |_, id| {
+        if id == "b" {
+            seen.push(reader.answer_read(StorageOp::GetMany { ids: ids.clone() }));
+            seen.push(reader.answer_read(StorageOp::BySpace {
+                space_id: "L".into(),
+            }));
+        }
+        Ok(Some(record(id, "L", item(json!({ "title": "new" })))))
+    })
+    .unwrap();
+    let [
+        Ok(Answer::Many { records }),
+        Ok(Answer::Records { records: by_space }),
+    ] = seen.as_slice()
+    else {
+        panic!("{seen:?}")
+    };
+    assert_eq!(title(&records[0]), "old", "only what was committed");
+    assert_eq!(records[1], None);
+    assert_eq!(by_space.len(), 1);
+    // Committed: the reader's next read has it.
+    let Ok(Answer::Many { records }) = reader.answer_read(StorageOp::GetMany { ids }) else {
+        panic!("not read")
+    };
+    assert_eq!(
+        (title(&records[0]), title(&records[1])),
+        ("new".into(), "new".into())
+    );
+    // It opens rows with the same key as the store, meta too.
+    s.set_meta("cursor", "7").unwrap();
+    assert_eq!(reader.get_meta("cursor").unwrap(), Some("7".into()));
+    // Writes go back to the store's connection.
+    assert_eq!(reader.answer_read(StorageOp::Clear), Err(StorageOp::Clear));
+    // The other way round: a read in progress doesn't hold up a commit, and keeps its snapshot.
+    let snapshot = s.open_snapshot().unwrap();
+    assert_eq!(snapshot.count().unwrap(), 2);
+    // The wall clock is the point here: a commit that waited out the busy timeout took 5 s.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "measures a wait, not a time of day"
+    )]
+    let started = std::time::Instant::now();
+    store(&s, &[record("c", "L", item(json!({ "title": "third" })))]);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "the commit waited for the read: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        snapshot.count().unwrap(),
+        2,
+        "the read keeps what it began with"
+    );
+    drop(snapshot);
+    let Ok(Answer::Many { records }) = reader.answer_read(StorageOp::GetMany {
+        ids: vec!["c".to_owned()],
+    }) else {
+        panic!("not read")
+    };
+    assert_eq!(title(&records[0]), "third");
+    drop((reader, s));
+    // A store in memory has no file to share.
+    assert!(memory().reader().is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

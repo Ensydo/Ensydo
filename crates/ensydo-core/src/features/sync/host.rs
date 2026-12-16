@@ -37,8 +37,14 @@ use crate::exec::{TaskId, yield_now};
 /// A request's number inside the bridge, in the order the futures asked.
 pub type Ticket = u64;
 
-/// `MODIFY_PART`: records per transaction of `modifyInSteps` (the web's `storage.ts`).
-pub const MODIFY_PART: usize = 100;
+/// `MODIFY_PART`: records per part of `modifyInSteps`, each its own transaction (the web's
+/// `storage.ts` has 100) and its own `Received` ([`HostStorage::modify_in_steps`]). 200, not
+/// the web's 100: there a part is bounded by a frame of the page's main thread (sealing, and
+/// IndexedDB copying the rows); here the store writes off the app's main thread, and what each
+/// part costs is the screens reading it again and building their view again whole. 200 keeps a
+/// full pulled page (2,000 records) at 10 rebuilds, and its first records show after a tenth of
+/// it (`crates/docs/core-pattern.md`, "A big pull without stale screens").
+pub const MODIFY_PART: usize = 200;
 
 /// Tries of one compare-and-set (`modify`, `updateMeta`) before it gives up: each conflict means
 /// something else wrote those rows in between, which a store settles within a try or two.
@@ -117,6 +123,9 @@ pub struct Bridge {
     answers: RefCell<BTreeMap<Ticket, Answer>>,
     /// Tickets whose future went away: their answers are dropped.
     dropped: RefCell<BTreeSet<Ticket>>,
+    /// Records told as [`SyncOp::Received`] part by part in the current merge
+    /// ([`HostStorage::modify_in_steps`]): its `onReceived` leaves them out.
+    told: RefCell<BTreeSet<String>>,
 }
 
 impl fmt::Debug for Bridge {
@@ -127,6 +136,7 @@ impl fmt::Debug for Bridge {
             .field("outbox", &self.outbox.borrow().len())
             .field("answers", &self.answers.borrow().len())
             .field("dropped", &self.dropped.borrow().len())
+            .field("told", &self.told.borrow().len())
             .finish_non_exhaustive()
     }
 }
@@ -319,25 +329,64 @@ impl StorageAdapter for HostStorage {
     async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError> {
         self.records(StorageOp::Pending).await
     }
+    /// A merge that isn't in steps starts here too: what an earlier one told part by part no
+    /// longer counts ([`HostShell::on_received`]). (Another write meanwhile, while a merge in
+    /// steps runs, makes that merge's end tell its records again: read twice, never missed.)
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+        self.0.told.borrow_mut().clear();
         self.modify_once(ids, f).await
     }
     /// The web's `modifyInSteps`: parts of [`MODIFY_PART`], each its own compare-and-set, with
     /// `pause` between them. A part that fails ends it; the parts before stay written.
+    ///
+    /// Each part written tells [`SyncOp::Received`] with the records whose payload it changed
+    /// (one there now that differs from the one stored before), so the screens read the part
+    /// again while the next is merged. TS tells `onReceived` once, after the last part (the
+    /// web's view follows each part's transaction by itself, through Dexie): this is the host's
+    /// own, and the engine's `onReceived` at the end leaves out what was told here. Only the
+    /// engine's merge (`mergeStored`) writes in steps.
     async fn modify_in_steps(
         &self,
         ids: &[String],
         f: Modify<'_>,
         steps: &mut impl Steps,
     ) -> Option<Result<(), StorageError>> {
+        self.0.told.borrow_mut().clear();
         for (n, part) in ids.chunks(MODIFY_PART).enumerate() {
             if n > 0
                 && let Err(e) = steps.pause().await
             {
+                self.0.told.borrow_mut().clear();
                 return Some(Err(e));
             }
-            if let Err(e) = self.modify_once(part, &mut *f).await {
+            // By id, as `f`'s own callers keep it: a part tried again calls `f` again, the last
+            // call counts.
+            let mut changed: BTreeSet<String> = BTreeSet::new();
+            let mut watch = |cur: Option<LocalRecord>, id: &str| {
+                let before = cur.as_ref().and_then(|c| c.payload.clone());
+                let next = f(cur, id);
+                match &next {
+                    Ok(Some(r)) if r.payload.is_some() && r.payload != before => {
+                        changed.insert(id.to_owned());
+                    }
+                    _ => {
+                        changed.remove(id);
+                    }
+                }
+                next
+            };
+            if let Err(e) = self.modify_once(part, &mut watch).await {
+                self.0.told.borrow_mut().clear();
                 return Some(Err(e));
+            }
+            let ids: Vec<String> = part
+                .iter()
+                .filter(|id| changed.contains(*id))
+                .cloned()
+                .collect();
+            if !ids.is_empty() {
+                self.0.told.borrow_mut().extend(ids.iter().cloned());
+                self.0.tell(Effect::Sync(SyncOp::Received { ids }));
             }
         }
         Some(Ok(()))
@@ -512,9 +561,18 @@ impl Shell for HostShell {
             error: error.map(str::to_owned),
         }));
     }
+    /// What a merge in steps told part by part ([`HostStorage::modify_in_steps`]) isn't told
+    /// again; the rest is, as one `Received`.
     fn on_received(&self, records: &[Received]) {
-        let ids = records.iter().map(|r| r.id.clone()).collect();
-        self.bridge.tell(Effect::Sync(SyncOp::Received { ids }));
+        let told = std::mem::take(&mut *self.bridge.told.borrow_mut());
+        let ids: Vec<String> = records
+            .iter()
+            .filter(|r| !told.contains(&r.id))
+            .map(|r| r.id.clone())
+            .collect();
+        if !ids.is_empty() {
+            self.bridge.tell(Effect::Sync(SyncOp::Received { ids }));
+        }
     }
     fn on_paused(&self, space_ids: &[String]) {
         self.bridge.tell(Effect::Sync(SyncOp::Paused {
@@ -548,7 +606,9 @@ impl Shell for HostShell {
             _ => Err(ShellError("the wrong kind of answer".to_owned())),
         }
     }
-    /// The other tasks get a turn.
+    /// The other tasks get a turn. The core's step doesn't end here: it ends at the next part's
+    /// read, which the shell answers, so the shell's other events and answers come in between
+    /// the parts anyway.
     async fn pause_for_page(&self) {
         yield_now().await;
     }

@@ -33,6 +33,9 @@ tzdb = ["screens", "jiff/tzdb-bundle-always"]
 [dev-dependencies]
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 
+# The tests that play the shell draw their keys (not for the WASM probes, built with these).
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+getrandom = { workspace = true }
 
 [lints]
 workspace = true

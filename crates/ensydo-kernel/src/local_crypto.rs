@@ -54,6 +54,9 @@ pub enum LocalError {
 const MAX_TAGS: usize = 50_000;
 
 /// `LocalKey`: the storage key and the key its index hashes are made with. Never printed.
+/// Cloned for a second connection to the same store (a native store's reader): each copy keeps
+/// its own tags and wipes its keys when dropped.
+#[derive(Clone)]
 pub struct LocalKey {
     key: Key,
     index: Key,
