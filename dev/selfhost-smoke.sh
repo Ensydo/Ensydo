@@ -12,6 +12,9 @@
 set -eu
 
 app_image=${1:?usage: dev/selfhost-smoke.sh <ensydo image>}
+# The example's postgres:18-alpine, from CI's copy (dev/mirror-images): Docker Hub answers shared
+# runners with 429.
+db_image=ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d)
 project=ensydo-selfhost-$(basename "$dir" | tr -cd 'a-z0-9')
@@ -42,6 +45,8 @@ services:
     image: $app_image
     build: !reset null
     ports: !reset []
+  db:
+    image: $db_image
 EOF
 
 echo "--- starting the stack ($project)"

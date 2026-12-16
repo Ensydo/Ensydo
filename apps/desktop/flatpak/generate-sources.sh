@@ -30,7 +30,7 @@ if [ "$mode" != node ] && grep -q '^source = "git+' "$lock"; then
 fi
 # flatpak-builder-tools master (pnpm mode with pnpm 12's lockfiles).
 tools=9d86d336a39b9af38b86f114b6ce5820fe260f91
-image=mirror.gcr.io/library/python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+image=ghcr.io/ensydo/mirror/docker.io/library/python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
 docker run --rm -i -e TOOLS="$tools" -e MODE="$mode" "$image" bash -c '
   set -euo pipefail
   mkdir /w && cd /w

@@ -2,7 +2,7 @@
 # image (dev/compose.e2e.yaml). The repo is copied in rather than bind-mounted, so it also runs
 # where the Docker daemon can't see the checkout (a CI runner's job containers).
 # BASE=ensydo-android-emu: the same with the Android emulator (dev/android-emu.Dockerfile).
-ARG BASE=mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+ARG BASE=ghcr.io/ensydo/mirror/mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
 FROM $BASE
 WORKDIR /repo
 # Node 26 (Playwright's image since 1.65) ships no corepack (--force: over the image's own yarn).

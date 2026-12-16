@@ -70,6 +70,13 @@ const jobsOf = (code: string) =>
 /** The one workflow that may hold secrets (P0eiKjae); every other one keeps the strict rules. */
 const RELEASE_FILE = 'release.yml';
 
+/**
+ * The image mirror (T8Da0JOu): its copy job may write packages (GITHUB_TOKEN, no secret), as nothing
+ * but a push, the clock or a maintainer starts it: never a pull request, so no stranger's code.
+ */
+const MIRROR_FILE = 'mirror.yml';
+const MIRROR_TRIGGERS = new Set(['push', 'schedule', 'workflow_dispatch']);
+
 /** What breaks the rules in one workflow's text; empty when it keeps them. */
 function problems(text: string, file = ''): string[] {
   const out: string[] = [];
@@ -77,8 +84,22 @@ function problems(text: string, file = ''): string[] {
   const on = triggers(code);
   const release =
     file === RELEASE_FILE && on.length > 0 && on.every((t) => RELEASE_TRIGGERS.has(t));
+  const mirror = file === MIRROR_FILE && on.length > 0 && on.every((t) => MIRROR_TRIGGERS.has(t));
   if (/^\s*secrets:\s*inherit/m.test(code)) out.push('uses secrets');
-  if (!release) {
+  if (mirror) {
+    // Only `packages: write`, only in a job, never next to a build; no secret at all.
+    if (SECRETS.test(code)) out.push('uses secrets');
+    const head = code.slice(0, code.search(/^jobs:\n/m));
+    if (WRITE.test(head)) out.push('a write permission for the whole workflow');
+    for (const job of jobsOf(code)) {
+      const name = job.trim().split(':')[0];
+      const writes = [...job.matchAll(/^\s*([\w-]+):\s*write\b/gm)].map((m) => m[1]);
+      if (writes.some((w) => w !== 'packages'))
+        out.push(`job ${name}: a write permission other than packages`);
+      if (writes.length && (BUILD.test(job) || FILTERED_INSTALL.test(job)))
+        out.push(`job ${name}: a write permission next to a build`);
+    }
+  } else if (!release) {
     // Signing keys, tokens: none of it belongs in public CI. Not even GITHUB_TOKEN by
     // name: actions/checkout uses the job's read-only token by itself.
     if (SECRETS.test(code.replace(PUBLIC_SECRET, ''))) out.push('uses secrets');
@@ -143,7 +164,7 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, native store and start spike, the native app, the nightlies, Rust, the API suite, a branch image', () => {
+  it('are there: CI, the Android unit tests, native store and start spike, the native app, the nightlies, Rust, the API suite, a branch image, the image mirror', () => {
     expect(files.sort()).toEqual([
       'android-native.yml',
       'android-startspike.yml',
@@ -151,6 +172,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'api.yml',
       'ci.yml',
       'image.yml',
+      'mirror.yml',
       'native-app.yml',
       'nightly.yml',
       'release.yml',
@@ -777,6 +799,41 @@ jobs:
     expect(
       problems(relGood.replace('    steps:', '    secrets: inherit\n    steps:'), 'release.yml'),
     ).toContain('uses secrets');
+  });
+  // T8Da0JOu: the image mirror writes its packages, from a push, the clock or by hand only.
+  it('the image mirror: packages: write in a job, never from a pull request, no secret', () => {
+    const mirror = good
+      .replace(
+        'on: push',
+        'on:\n  push:\n  schedule:\n    - cron: "0 4 * * *"\n  workflow_dispatch:',
+      )
+      .replace(
+        '    timeout-minutes: 5\n',
+        '    timeout-minutes: 5\n    permissions:\n      contents: read\n      packages: write\n',
+      )
+      .replace('REF: ${{ github.head_ref }}', 'TOKEN: ${{ github.token }}');
+    expect(problems(mirror, 'mirror.yml')).toEqual([]);
+    // Any other workflow keeps the strict rules.
+    expect(problems(mirror, 'image.yml')).toEqual(['asks for a write permission']);
+    // A pull request (anyone's code) takes the strict rules too.
+    expect(problems(mirror.replace('  push:', '  pull_request:'), 'mirror.yml')).toEqual([
+      'asks for a write permission',
+    ]);
+    expect(problems(mirror.replace('packages: write', 'contents: write'), 'mirror.yml')).toEqual([
+      'job a: a write permission other than packages',
+    ]);
+    expect(
+      problems(
+        mirror.replace('permissions:\n  contents: read\n', 'permissions:\n  packages: write\n'),
+        'mirror.yml',
+      ),
+    ).toContain('a write permission for the whole workflow');
+    expect(problems(mirror.replace('echo "$REF"', 'pnpm install'), 'mirror.yml')).toEqual([
+      'job a: a write permission next to a build',
+    ]);
+    expect(
+      problems(mirror.replace('${{ github.token }}', '${{ secrets.GITHUB_TOKEN }}'), 'mirror.yml'),
+    ).toEqual(['uses secrets']);
   });
   // XKrr5gi5: the release built and signed in one job, and every build could write to the repo.
   it('a release workflow: no secret or write permission next to a build', () => {

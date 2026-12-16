@@ -66,7 +66,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       # The TS server's image (apps/server/Dockerfile), kept buildable and on the suite for a
       # rollback until the Rust switch is done (RTiwfx33): the app's image (Dockerfile) is the
@@ -99,7 +99,7 @@ jobs:
             -e API_CREEM_URL=http://localhost:8087 \
             -e API_CREEM_SECRET=api-suite-webhook-secret \
             -e API_MAILPIT_URL=http://localhost:8025 \
-            mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
+            ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
             sh -c 'corepack enable && pnpm install --frozen-lockfile --filter "@ensydo/server..." && pnpm --filter @ensydo/server test:api'
 
       - name: The servers' logs
@@ -125,7 +125,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Build the Rust server's image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -154,7 +154,7 @@ jobs:
             -e API_CREEM_URL=http://localhost:8087 \
             -e API_CREEM_SECRET=api-suite-webhook-secret \
             -e API_MAILPIT_URL=http://localhost:8025 \
-            mirror.gcr.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
+            ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40 \
             sh -c 'corepack enable && pnpm install --frozen-lockfile --filter "@ensydo/server..." && pnpm --filter @ensydo/server test:api'
 
       - name: The server's logs

@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Only the Docker images (Dockerfiles, compose files, the workflows' job and service images): npm stays manual, with CI's pnpm audit gate (docs/decisions/renovate-updates-the-docker-images-only.md).",
   "extends": ["config:best-practices"],
-  "enabledManagers": ["dockerfile", "docker-compose", "github-actions"],
+  "enabledManagers": ["dockerfile", "docker-compose", "github-actions", "custom.regex"],
   "ignorePaths": ["compose.example.yaml"],
   "schedule": ["* 21-23 * * 0"],
   "minimumReleaseAge": "3 days",
@@ -12,6 +12,18 @@
   "semanticCommitScope": "deps",
   "automerge": true,
   "platformAutomerge": true,
+  "prCreation": "status-success",
+  "customManagers": [
+    {
+      "description": "The BuildKit image of docker/setup-buildx-action (driver-opts), which the github-actions manager doesn't read",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "driver-opts: image=(?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Actions stay pinned to a full commit SHA, with the version in a comment",
@@ -25,7 +37,10 @@
     },
     {
       "description": "Must match @playwright/test from the lockfile; updated together by hand",
-      "matchPackageNames": ["mcr.microsoft.com/playwright"],
+      "matchPackageNames": [
+        "mcr.microsoft.com/playwright",
+        "ghcr.io/ensydo/mirror/mcr.microsoft.com/playwright"
+      ],
       "enabled": false
     },
     {
@@ -39,9 +54,9 @@
       "enabled": false
     },
     {
-      "description": "CI pulls Docker Hub images through Google's Docker Hub mirror (mirror.gcr.io), as Docker Hub answers shared runners with 429; updates are looked up on Docker Hub, and the mirror serves the same digests",
-      "matchPackageNames": ["mirror.gcr.io/**"],
-      "overridePackageName": "{{{replace 'mirror.gcr.io/' '' packageName}}}"
+      "description": "CI pulls every third-party image from our copies in ghcr.io/ensydo/mirror/<registry>/<repository> (dev/mirror-images, .github/workflows/mirror.yml), at the same digests: updates are looked up at the source. Pull requests open only once their branch's checks pass (prCreation), the Mirror images run among them, so the new digest is copied before CI pulls it",
+      "matchPackageNames": ["ghcr.io/ensydo/mirror/**"],
+      "overridePackageName": "{{{replace 'ghcr.io/ensydo/mirror/' '' packageName}}}"
     }
   ]
 }

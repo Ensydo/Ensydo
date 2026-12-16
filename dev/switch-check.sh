@@ -53,7 +53,7 @@ psql() { docker exec "$db" psql -U ensydo -d ensydo -tAc "$1"; }
 
 docker network create "$net" >/dev/null
 docker run -d --name "$db" --network "$net" -e POSTGRES_USER=ensydo -e POSTGRES_PASSWORD="$password" \
-  -e POSTGRES_DB=ensydo postgres:18-alpine >/dev/null
+  -e POSTGRES_DB=ensydo ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 >/dev/null
 i=0
 until docker exec "$db" pg_isready -h 127.0.0.1 -U ensydo -d ensydo >/dev/null 2>&1; do
   i=$((i + 1))

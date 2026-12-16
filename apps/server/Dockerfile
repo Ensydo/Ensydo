@@ -1,5 +1,5 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+# syntax=ghcr.io/ensydo/mirror/docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM ghcr.io/ensydo/mirror/docker.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -47,7 +47,7 @@ RUN mkdir /native && cd /native \
 # libgcc); argon2's prebuilt module needs no others. No pg_dump: dumps are the deployment's, taken
 # with the database's own tools. /lib is a link to /usr/lib in the final image (merged /usr), so
 # what Alpine has in /lib (the musl loader) goes to /usr/lib.
-FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
+FROM ghcr.io/ensydo/mirror/docker.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
 RUN set -eu; mkdir -p /rootfs/usr/local/bin /rootfs/usr/lib /owned/data/files; \
     cp /usr/local/bin/node /rootfs/usr/local/bin/; \
     ldd /usr/local/bin/node \
@@ -58,7 +58,7 @@ RUN set -eu; mkdir -p /rootfs/usr/local/bin /rootfs/usr/lib /owned/data/files; \
 
 # Distroless: no shell, no package manager, not even npm; just what the server runs. The base has
 # CA certificates, time zones, /tmp and the user nonroot (65532), which the server runs as.
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
+FROM ghcr.io/ensydo/mirror/gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 COPY --from=runtime /rootfs /
 # /data/files for attachments: a volume mounted there starts out owned by the server's user. The
 # `volume-owner` service (compose.example.yaml, the deployment's compose file) reads that user from here.
