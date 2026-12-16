@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,13 +108,14 @@ fun ListScreen(
             if (!state.loading) item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
         } else {
             items(state.tasks, key = { it.id }) { t ->
-                TaskRow(
+                SwipeRow(
                     task = t,
                     ui = ui,
-                    onOpen = { onOpenTask(t) },
                     onCheck = onCheck,
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
-                )
+                ) {
+                    TaskRow(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
+                }
             }
         }
     }
@@ -344,7 +346,8 @@ fun TaskRow(
     LaunchedEffect(ui.checkOff) {
         if (ui.checkOff == task.id) {
             ui.checkOff = null
-            checkOff()
+            // In the row's own scope: clearing the key restarts this effect, which would cancel the animation.
+            scope.launch { checkOff() }
         }
     }
     LaunchedEffect(ui.flash) {
@@ -355,11 +358,14 @@ fun TaskRow(
         }
     }
 
+    // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
+    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id) } }
+    val shift = LocalRowShift.current
     Box(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot() }
+            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
             .graphicsLayer { alpha = if (hidden) 0f else 1f }
             .clip(RoundedCornerShape(EnsydoTokens.radius.row))
             .drawBehind {

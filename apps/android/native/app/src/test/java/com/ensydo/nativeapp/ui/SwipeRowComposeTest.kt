@@ -1,0 +1,84 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.up
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A swipe on a task row, on Robolectric with the real row. */
+class SwipeRowComposeTest : NotesComposeTest() {
+    private val task = TaskRow("t1", "Call the dentist", false, "inbox")
+    private val checked = mutableListOf<Pair<String, Boolean>>()
+    private var opened = 0
+
+    private fun show() {
+        rule.setContent {
+            EnsydoTheme {
+                val ui = remember { Chrome() }
+                Box(Modifier.fillMaxWidth()) {
+                    SwipeRow(task, ui, { t, d -> checked += t.id to d }) {
+                        TaskRow(task, ui, onOpen = { opened++ }, onCheck = { t, d -> checked += t.id to d })
+                    }
+                }
+            }
+        }
+    }
+
+    private fun swipe(dx: Float, fromX: Float = 300f) = rule.onNodeWithTag("task-t1").performTouchInput {
+        down(Offset(fromX, 20f))
+        moveBy(Offset(dx / 2f, 0f))
+        moveBy(Offset(dx / 2f, 0f))
+        up()
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun a_right_swipe_completes_the_task_and_does_not_open_it() {
+        show()
+        swipe(600f)
+        await { checked.isNotEmpty() }
+        assertEquals(listOf("t1" to true), checked)
+        assertEquals(0, opened)
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun a_short_swipe_does_nothing() {
+        show()
+        swipe(40f)
+        rule.waitForIdle()
+        assertTrue(checked.isEmpty())
+        assertEquals(0, opened)
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun a_left_swipe_has_no_action_yet() {
+        show()
+        swipe(-900f)
+        rule.waitForIdle()
+        assertTrue(checked.isEmpty())
+        assertEquals(0, count("nothing"))
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun a_swipe_from_the_checkbox_is_not_a_swipe() {
+        show()
+        swipe(600f, fromX = 30f)
+        rule.waitForIdle()
+        assertTrue(checked.isEmpty())
+    }
+}

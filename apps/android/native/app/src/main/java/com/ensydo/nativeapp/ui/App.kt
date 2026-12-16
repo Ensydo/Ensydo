@@ -203,7 +203,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     fun openTask(task: TaskRow) {
         ui.barCard = null
         val rect = ui.rowBounds[task.id]
-        val onScreen = rect != null && state.tasks.any { it.id == task.id } && rect.top > 0f
+        // A row on screen (list page or Today) has bounds; rows leaving the screen remove theirs.
+        val onScreen = rect != null && rect.top > 0f
         ui.cardTaskId = if (onScreen) task.id else null
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None)
     }
@@ -374,7 +375,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.checkOff = id
                         }
                     },
-                    onUncheck = { id -> vm.setDone(id, false) },
+                    onUncheck = { id -> vm.setDone(id, false, req.task?.listId) },
                 )
             }
         }
@@ -492,7 +493,7 @@ private fun Destination(
         Route.Today -> TodayScreen(
             vm = viewModel { TodayViewModel(vm.screens) },
             ui = ui,
-            onOpenTask = { vm.nav.go(Route.Card(it.id)) },
+            onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
         )
         Route.Upcoming, Route.Routines, Route.Settings -> StubScreen(route, ui)

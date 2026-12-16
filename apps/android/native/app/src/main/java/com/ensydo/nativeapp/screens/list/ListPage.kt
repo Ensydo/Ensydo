@@ -65,6 +65,7 @@ import com.ensydo.nativeapp.ui.SheetKind
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -213,16 +214,22 @@ private fun LazyListScope.list(
             }
         }
         if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { "task" }) { row ->
-            TaskRowView(
+            SwipeRow(
                 task = row.task,
                 ui = ui,
-                onOpen = { onOpenTask(row.task) },
                 onCheck = onCheck,
-                // Subtasks sit under their parent, indented.
-                modifier = Modifier
-                    .animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null)
-                    .padding(start = INDENT * row.depth),
-            )
+                inset = INDENT * row.depth,
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+            ) {
+                TaskRowView(
+                    task = row.task,
+                    ui = ui,
+                    onOpen = { onOpenTask(row.task) },
+                    onCheck = onCheck,
+                    // Subtasks sit under their parent, indented.
+                    modifier = Modifier.padding(start = INDENT * row.depth),
+                )
+            }
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.height(PINNED_GAP)) }
     }
