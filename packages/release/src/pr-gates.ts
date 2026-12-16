@@ -2,8 +2,8 @@
  * What GitHub's CI (.github/workflows/ci.yml, bCYc3fwG) runs for a pull request, a merge-queue
  * group or a push to main: the e2e specs the diff can break (affected.ts, with the nightly coverage
  * map), whether the screenshots run, what motion:check plays, whether the Android emulator runs and
- * whether the core's tests run on the Rust kernel (the WASM shim) and whether the web e2e
- * suite runs on it too.
+ * whether the core's tests run on the Rust kernel (the WASM shim), whether the Rust workspace's
+ * fmt, clippy and tests run (`rust`), and whether the web e2e suite runs on the kernel too.
  * Only the diff base..head decides: no forge, no commit statuses, no carried passes, so a fork's
  * pull request gets the same answer as a maintainer's. `full`
  * (the nightly, a release) runs all of it.
@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust_e2e`, `full_rust_e2e`, `tokens`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust`, `rust_e2e`, `full_rust_e2e`, `tokens`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -64,6 +64,14 @@ export const SHIM_SEES = [
 ];
 
 /**
+ * What the Rust workspace's fmt, clippy and tests (ci.yml `rust-lint`, `rust-test`) see: the
+ * workspace, its docs too (a doc test can include them), and the server's migrations, which
+ * ensydo-server's build embeds. Under `gate`, so the merge queue runs them on the group's commit:
+ * two pull requests each green alone can't break the workspace's build on main.
+ */
+export const RUST_SEES = [/^crates\//, /^apps\/server\/migrations\//];
+
+/**
  * What the native Android app's smoke run sees (native-app.yml, YAFjltcK): the app, the Capacitor
  * app's shared Kotlin it builds on, the crates (the core it binds, the Rust server it signs in to),
  * the CLI (its second device) with the packages it builds from and the dependencies, and the
@@ -109,6 +117,8 @@ export interface Plan {
   native: boolean;
   /** The core's tests on the Rust kernel (the WASM shim), every one of which must pass */
   shim: boolean;
+  /** The Rust workspace's fmt, clippy and tests (`cargo test --workspace`) */
+  rust: boolean;
   /**
    * The whole web e2e suite on the Rust kernel too (crates/AGENTS.md, "The WASM shim"), a gate on
    * pull requests like `e2e`. In full runs and when the kernel, its shim or the switch changed.
@@ -231,6 +241,14 @@ export function plan(
       : 'shim: neither the core nor the kernel changed',
   );
 
+  const forWorkspace = changed.filter((f) => RUST_SEES.some((re) => re.test(f)));
+  const rust = full || own.length > 0 || forWorkspace.length > 0;
+  why.push(
+    rust
+      ? `rust: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forWorkspace.slice(0, 3).join(', ')}`}`
+      : 'rust: neither the crates nor the migrations changed',
+  );
+
   const forRust = changed.filter((f) => RUST_E2E_SEES.some((re) => re.test(f)));
   const rustE2e = full || own.length > 0 || forRust.length > 0;
   why.push(
@@ -264,6 +282,7 @@ export function plan(
     android,
     native,
     shim,
+    rust,
     rustE2e,
     fullRustE2e,
     tokens,
@@ -287,11 +306,12 @@ function pushPlan(): Plan {
     android: false,
     native: false,
     shim: false,
+    rust: false,
     rustE2e: false,
     fullRustE2e: false,
     tokens: false,
     why: [
-      `e2e, screenshots, motion, android, native app, shim, tokens, e2e on Rust: skipped (${why})`,
+      `e2e, screenshots, motion, android, native app, shim, rust, tokens, e2e on Rust: skipped (${why})`,
     ],
   };
 }
@@ -383,6 +403,7 @@ export function outputs(p: Plan): Record<string, string> {
     android: String(p.android),
     native: String(p.native),
     shim: String(p.shim),
+    rust: String(p.rust),
     rust_e2e: String(p.rustE2e),
     full_rust_e2e: String(p.fullRustE2e),
     tokens: String(p.tokens),

@@ -30,6 +30,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       android: false,
       native: false,
       shim: false,
+      rust: false,
       tokens: false,
     });
     expect(p.motion.run).toBe(false);
@@ -127,6 +128,20 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(shim('crates/ensydo-server/src/main.rs')).toBe(false);
     expect(shim('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
     expect(shim('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
+  });
+
+  it('rust: the workspace and the migrations it embeds, CI, full runs; not a push', () => {
+    const rust = (...changed: string[]) => plan(changed, sel([]), none).rust;
+    expect(rust('crates/ensydo-core/tests/batch.rs')).toBe(true);
+    expect(rust('crates/ensydo-server/src/main.rs')).toBe(true);
+    expect(rust('crates/Cargo.lock')).toBe(true);
+    expect(rust('crates/docs/core-pattern.md')).toBe(true);
+    expect(rust('apps/server/migrations/0042_x.sql')).toBe(true);
+    expect(rust('.github/workflows/ci.yml')).toBe(true);
+    expect(rust('apps/web/src/lib/x.ts', 'packages/core/src/keys.ts')).toBe(false);
+    expect(plan(['docs/x.md'], sel([]), none, { full: true }).rust).toBe(true);
+    expect(plan(['crates/ensydo-core/src/x.rs'], sel([]), none, { push: true }).rust).toBe(false);
+    expect(outputs(plan(['crates/ensydo-core/src/x.rs'], sel([]), none)).rust).toBe('true');
   });
 
   it('tokens: the web CSS, the tint table, the generator, its output, dependencies, CI; full runs', () => {

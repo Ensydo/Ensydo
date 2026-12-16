@@ -72,11 +72,13 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
 From `crates/`: `dev/fmt.sh` (rustfmt on every file, [why](#module-lists)),
 `cargo clippy --all-targets -- -D warnings`, `cargo test`,
 `cargo deny check` (install: `cargo install --locked cargo-deny`), `dev/wasm-size.sh`,
-`dev/guardrails.sh`. CI runs them all (`.github/workflows/rust.yml`), on pull requests that touch
-`crates/` or the workflow. It isn't a required check (a path-filtered one can't be): read it
-before a pull request merges, as Android unit's. Two exceptions run in ci.yml, under `gate`: the
-shim (below), and `test-rust-server` (the shipped server's clippy, tests and `cargo deny`, on
-every run).
+`dev/guardrails.sh`. CI runs them all. ci.yml runs rustfmt, clippy and the tests (`rust-lint`,
+`rust-test`) when `crates/` or the migrations change, `test-rust-server` (the shipped server's
+clippy, tests and `cargo deny`) on every run, and the shim (below), all under `gate`, so the merge
+queue runs them on the group's commit too. The rest (the WASM budget, the guardrails, the CLI on
+the kernel, the core's web and Kotlin shells) is `.github/workflows/rust.yml`'s, on pull requests
+that touch `crates/` or the workflow. It isn't a required check (a path-filtered one can't be):
+read it before a pull request merges, as Android unit's.
 
 ## The guardrails, and why
 
@@ -170,7 +172,7 @@ the checkout's path lands in the bindings' panic locations. That's fine for the 
 build ships, but not for the kernel: `ensydo-kernel`'s `lib.rs` keeps its hand-written list.
 
 `cargo fmt` doesn't follow `include!`, so it would skip every binding: `dev/fmt.sh` runs rustfmt on
-each `.rs` file instead (rust.yml's `fmt`, and `guardrails.sh` checks it fires).
+each `.rs` file instead (ci.yml's `rust-lint`, and `guardrails.sh` checks it fires).
 
 ## Fixtures
 

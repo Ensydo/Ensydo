@@ -29,7 +29,9 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
   (`ANDROID_SEES`); **the core's tests on the Rust kernel** (`shim`, every one must pass:
   [crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) when `packages/core` or `crates/` (but
-  the Rust server) changed (`SHIM_SEES`); **the native Android app's** emulator smoke
+  the Rust server) changed (`SHIM_SEES`); **the Rust workspace's** rustfmt, clippy and tests
+  (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
+  migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** emulator smoke
   (`native-app.yml`, called by ci.yml's `native`) when the app, its shared Kotlin, the crates or the
   CLI changed (`NATIVE_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
