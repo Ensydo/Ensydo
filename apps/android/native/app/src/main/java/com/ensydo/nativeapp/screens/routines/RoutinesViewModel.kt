@@ -21,6 +21,19 @@ class RoutinesViewModel(screens: ScreenSource) : ScreenViewModel<RoutinesModel>(
 
     /** The day a sheet shows, while it's open. */
     fun day(id: String, date: String) = RoutineDayViewModel(screens, id, date)
+
+    /** A routine's month while its details show: [month] (`YYYY-MM`), null for today's. */
+    fun month(id: String, month: String?) = RoutineMonthViewModel(screens, id, month)
+}
+
+/** A routine's month calendar: the core's `{"screen":"routineMonth","id":…,"month":…}`. */
+class RoutineMonthViewModel(screens: ScreenSource, id: String, month: String?) : ScreenViewModel<RoutineMonthModel>(screens, key(id, month)) {
+    override fun parse(json: JSONObject) = RoutineMonthModel.parse(json)
+
+    companion object {
+        fun key(id: String, month: String?): String = JSONObject().put("screen", "routineMonth").put("id", id)
+            .apply { if (month != null) put("month", month) }.toString()
+    }
 }
 
 /** A routine's details: the core's `{"screen":"routine","id":…}`, watched while its sheet is open. */

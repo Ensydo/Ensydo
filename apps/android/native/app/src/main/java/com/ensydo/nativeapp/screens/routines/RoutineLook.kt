@@ -88,7 +88,7 @@ private fun EnsydoColors.plainFill(state: String, ink: RoutineInk, slip: Color):
 /**
  * A day as a mark: [shape] filled by its state, not-due days outlined, today ringed (light: in the
  * routine's colour, a done day with a gap; dark: in the text's colour), and a tick on a done day
- * of a routine to do.
+ * of a routine to do, or [content] in its place (the month's day numbers).
  */
 @Composable
 fun DayMark(
@@ -100,6 +100,7 @@ fun DayMark(
     size: Dp,
     shape: Shape,
     modifier: Modifier = Modifier,
+    content: (@Composable () -> Unit)? = null,
 ) {
     val full = day.state in FULL || day.state == "over"
     var m = modifier.size(size)
@@ -126,7 +127,9 @@ fun DayMark(
             }
         }
         Box(fill, contentAlignment = Alignment.Center) {
-            if (day.state == "done" && kind != "avoid" && size >= 20.dp) {
+            if (content != null) {
+                content()
+            } else if (day.state == "done" && kind != "avoid" && size >= 20.dp) {
                 Ico(LucidePaths.Check, ink.on, 14.dp, stroke = 3f)
             }
         }

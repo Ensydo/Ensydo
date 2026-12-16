@@ -1,8 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
-import android.graphics.BitmapFactory
 import android.text.format.DateFormat
-import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -48,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
@@ -108,28 +106,31 @@ private fun title(sheet: DaySheet, d: RoutineDayModel): String = when (sheet) {
     DaySheet.Slip -> stringResource(R.string.routine_card_slip_log)
     DaySheet.Who -> stringResource(R.string.routine_card_who_title, d.turn?.let { nameOf(it) } ?: "")
     DaySheet.Change -> stringResource(R.string.routine_card_who_did)
-    DaySheet.Add -> d.name.ifEmpty { stringResource(R.string.untitled) } + " · " + dayLabel(d)
+    DaySheet.Add -> d.name.ifEmpty { stringResource(R.string.untitled) } + " · " + dayLabel(d.date, d.days, d.thisYear)
 }
 
 /** The user is "You", the others by name. */
 @Composable
 private fun nameOf(p: DayPerson): String = if (p.you) stringResource(R.string.habit_you) else p.name.ifEmpty { stringResource(R.string.untitled) }
 
-/** `dayLabel`: Today, Yesterday, a weekday this coming week, else "14 Dec" (with the year when it isn't this one). */
+/**
+ * `dayLabel`: Today, Yesterday, a weekday this coming week, else "14 Dec" (with the year when it
+ * isn't this one): [date], [days] from today (the core's).
+ */
 @Composable
-private fun dayLabel(d: RoutineDayModel): String {
+internal fun dayLabel(date: String, days: Long, thisYear: Boolean): String {
     val locale = LocalConfiguration.current.locales[0]
     return when {
-        d.days == 0L -> stringResource(R.string.day_today)
-        d.days == 1L -> stringResource(R.string.day_tomorrow)
-        d.days == -1L -> stringResource(R.string.day_yesterday)
+        days == 0L -> stringResource(R.string.day_today)
+        days == 1L -> stringResource(R.string.day_tomorrow)
+        days == -1L -> stringResource(R.string.day_yesterday)
         else -> {
-            val date = LocalDate.parse(d.date)
-            if (d.days in 2..6) {
-                date.dayOfWeek.getDisplayName(JTextStyle.FULL, locale)
+            val day = LocalDate.parse(date)
+            if (days in 2..6) {
+                day.dayOfWeek.getDisplayName(JTextStyle.FULL, locale)
             } else {
-                val skeleton = if (d.thisYear) "dMMM" else "dMMMy"
-                date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
+                val skeleton = if (thisYear) "dMMM" else "dMMMy"
+                day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
             }
         }
     }
@@ -224,23 +225,20 @@ private fun Change(d: RoutineDayModel, c: EnsydoColors, onPick: (String) -> Unit
     }
 }
 
-/** A person's circle (`MemberAvatar`, 28 dp): their picture, else their letters on their colour, else the person glyph. */
+/** A person's circle (`MemberAvatar`, 28 dp here): their picture, else their letters on their colour, else the person glyph. */
 @Composable
-private fun Face(a: PersonAvatar?, c: EnsydoColors) {
-    val picture = remember(a?.picture) {
-        a?.picture?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }?.let {
-            runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
-                ?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
-        }
-    }
-    val m = Modifier.size(28.dp).clip(CircleShape)
+internal fun Face(a: PersonAvatar?, c: EnsydoColors, size: Dp = 28.dp) {
+    // Decoded when the screen was parsed ([Pictures]).
+    val picture = Pictures[a?.picture]
+    val m = Modifier.size(size).clip(CircleShape)
+    val small = size < 20.dp
     when {
         picture != null -> Image(picture, null, m, contentScale = ContentScale.Crop)
         a != null && a.letters.isNotEmpty() -> {
             val tone = c.tintTone(a.color)
-            Box(m.background(tone.solid), contentAlignment = Alignment.Center) { Txt(a.letters, Type.label, tone.onText) }
+            Box(m.background(tone.solid), contentAlignment = Alignment.Center) { Txt(a.letters, if (small) RoutineType.microSemibold else Type.label, tone.onText) }
         }
-        else -> Box(m.background(c.foreground.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.foreground, 15.dp) }
+        else -> Box(m.background(c.foreground.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.foreground, size * 15 / 28) }
     }
 }
 

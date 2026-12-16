@@ -134,7 +134,7 @@ data class RoutineDayModel(
                 id = p.getString("id"),
                 name = p.getString("name"),
                 you = p.optBoolean("you"),
-                avatar = PersonAvatar(if (a.isNull("picture")) null else a.getString("picture"), a.getString("color"), a.optString("letters")),
+                avatar = PersonAvatar(Pictures.decode(if (a.isNull("picture")) null else a.getString("picture")), a.getString("color"), a.optString("letters")),
             )
         }
 
