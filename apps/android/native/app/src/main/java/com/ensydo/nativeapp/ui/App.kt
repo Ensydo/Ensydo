@@ -152,8 +152,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.barCard = null
         ui.headerMenu = null
         place = p
-        // The Inbox is the personal space: the list the account's id names.
-        if (p == Place.Inbox) state.session?.userId?.let { if (state.spaceId != it) vm.open(it) }
+        // The Inbox is a list of its own, which the core's Browse names; the account's id until then.
+        if (p == Place.Inbox) (state.inboxId ?: state.session?.userId)?.let { if (state.spaceId != it) vm.open(it) }
     }
 
     fun openTask(task: TaskRow) {
