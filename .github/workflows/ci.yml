@@ -2000,6 +2000,13 @@ jobs:
       - name: The shim's own tests
         run: pnpm exec vitest run --root crates/ensydo-wasm/shim
 
+      # A change to a large account costs what it costs in a small one (iwSTm6K1): the same
+      # changes to the kernel's view at 2,000 and 20,000 tasks touch the same entries, in about
+      # the same time. Release only (a debug build skips it).
+      - name: The view's scale check
+        working-directory: crates
+        run: cargo test --locked --release -p ensydo-kernel --test view_scale
+
   # The Android emulator's layer checks (dev/android-smoke.sh: card-frames and keyboard-card in
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
   # the emulator takes ~7 GB of the 16. Its images are built with the plain Docker builder: the
