@@ -13,6 +13,7 @@ use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::files::{
     Call, Event as FilesEvent, FileName, FileSource, FilesOp, Outcome, failure_of,
 };
+use ensydo_core::features::sync::host::Expects;
 use ensydo_core::features::sync::{Call as SyncCall, Event as SyncEvent};
 use ensydo_core::{
     Answer, Bytes, Core, Effect, Event, Request, RequestId, Secrets, ServerOp, StorageOp, SyncOp,
@@ -1059,22 +1060,194 @@ fn a_file_comes_down_streamed_and_opens_to_a_plain_temporary() {
 }
 
 #[test]
-fn a_file_that_doesnt_open_is_corrupt_and_leaves_no_temporary() {
+fn a_changed_file_is_corrupt_and_leaves_no_temporary() {
     let mut w = World::with_task();
     let id = stored(&mut w, &bytes(200_000));
     let path = w.server.keys().next().unwrap().clone();
-    // A flipped byte, a cut-off file and a file that isn't one.
-    let mut flipped = w.server[&path].clone();
-    flipped[100_000] ^= 1;
-    let mut cut = w.server[&path].clone();
-    cut.truncate(70_000);
-    for (n, served) in [flipped, cut, vec![1, 2, 3]].into_iter().enumerate() {
+    // A flipped byte in a middle chunk, in the last chunk, and a chunk too many.
+    let mut middle = w.server[&path].clone();
+    middle[100_000] ^= 1;
+    let mut last = w.server[&path].clone();
+    let end = last.len() - 5;
+    last[end] ^= 1;
+    let mut longer = w.server[&path].clone();
+    longer.extend_from_slice(&[0; 40]);
+    for (n, served) in [middle, last, longer].into_iter().enumerate() {
         w.files.clear();
         w.open_file(&id, &format!("c{n}"));
         w.download(200, b"", Some(served));
         assert_eq!(failed(w.flow_outcome()), &Failure::code("corrupt"), "{n}");
         assert!(w.temps().is_empty(), "{n}: {:?}", w.temps());
     }
+}
+
+#[test]
+fn a_download_cut_short_is_incomplete_not_corrupt() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, &bytes(200_000));
+    let path = w.server.keys().next().unwrap().clone();
+    let whole = w.server[&path].clone();
+    // Mid-chunk (where a dropped connection lands), right after a whole chunk (no final tag),
+    // inside the header, and nothing at all.
+    let cuts = [70_000, 24 + 65_536 + 17, 3, 0];
+    for (n, at) in cuts.into_iter().enumerate() {
+        w.files.clear();
+        w.open_file(&id, &format!("i{n}"));
+        w.download(200, b"", Some(whole[..at].to_vec()));
+        assert_eq!(
+            failed(w.flow_outcome()),
+            &Failure::code("incomplete"),
+            "cut at {at}"
+        );
+        assert!(w.temps().is_empty(), "{n}: {:?}", w.temps());
+    }
+    // The whole file still opens.
+    w.files.clear();
+    w.open_file(&id, "whole");
+    w.download(200, b"", Some(whole));
+    assert!(matches!(w.flow_outcome(), Outcome::Opened { .. }));
+}
+
+#[test]
+fn a_file_error_after_a_lost_answer_deletes_what_the_server_may_hold() {
+    let mut w = World::with_task();
+    w.attach(b"x");
+    // The first try's answer is lost (the server may have stored the file), the second can't
+    // read the sealed file.
+    let r = w.next();
+    w.answer(
+        r.id.unwrap(),
+        Answer::Failed {
+            message: "offline".into(),
+        },
+    );
+    w.wait(1_000);
+    let r = w.next();
+    w.answer(
+        r.id.unwrap(),
+        Answer::FileFailed {
+            message: "gone".into(),
+        },
+    );
+    w.expect_delete();
+    assert_eq!(failed(w.outcome()).code, "file_io");
+    assert!(w.temps().is_empty());
+    assert!(w.open.is_empty(), "{:?}", w.open);
+}
+
+#[test]
+fn a_cancel_wins_over_a_file_error() {
+    let mut w = World::with_task();
+    w.attach(b"x");
+    w.cancel(T1);
+    let r = w.next();
+    w.answer(
+        r.id.unwrap(),
+        Answer::FileFailed {
+            message: "unreadable".into(),
+        },
+    );
+    // That try never left, so there is nothing to delete.
+    assert_eq!(failed(w.flow_outcome()), &Failure::code("cancelled"));
+    assert!(w.temps().is_empty());
+    assert!(w.open.is_empty(), "{:?}", w.open);
+}
+
+#[test]
+fn only_transfers_take_a_file_failure() {
+    let file_failed = Answer::FileFailed {
+        message: "x".into(),
+    };
+    assert!(Expects::Transfer.fits(&file_failed));
+    assert!(Expects::Transfer.fits(&Answer::Response {
+        status: 200,
+        body: Vec::new()
+    }));
+    // A fetch the shell answers so is its bug, refused rather than read as the network's.
+    assert!(!Expects::Response.fits(&file_failed));
+}
+
+#[test]
+fn a_cut_on_the_last_whole_chunk_of_an_exact_multiple_is_incomplete() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, &bytes(2 * 65_536));
+    let path = w.server.keys().next().unwrap().clone();
+    let whole = w.server[&path].clone();
+    assert_eq!(whole.len(), 24 + 2 * (65_536 + 17));
+    w.open_file(&id, "m1");
+    w.download(200, b"", Some(whole[..24 + 65_536 + 17].to_vec()));
+    assert_eq!(failed(w.flow_outcome()), &Failure::code("incomplete"));
+}
+
+#[test]
+fn without_a_size_only_a_missing_final_chunk_is_incomplete() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, &bytes(200_000));
+    let path = w.server.keys().next().unwrap().clone();
+    let whole = w.server[&path].clone();
+    let task = w.records.get_mut(TASK).unwrap();
+    let entry = &mut task.payload.as_mut().unwrap()["fields"]["attachments"][&id]["fields"];
+    entry.as_object_mut().unwrap().remove("size");
+    // Mid-chunk can't be told from a change without the size; on a chunk boundary it can.
+    for (n, (at, code)) in [(70_000, "corrupt"), (24 + 65_553, "incomplete")]
+        .into_iter()
+        .enumerate()
+    {
+        w.files.clear();
+        w.open_file(&id, &format!("s{n}"));
+        w.download(200, b"", Some(whole[..at].to_vec()));
+        assert_eq!(
+            failed(w.flow_outcome()),
+            &Failure::code(code),
+            "cut at {at}"
+        );
+    }
+}
+
+#[test]
+fn a_sealed_file_the_shell_cannot_write_fails_file_io() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    w.open_file(&id, "t2");
+    let r = w.next();
+    assert!(matches!(
+        r.effect,
+        Effect::Transfer(TransferOp::Download { .. })
+    ));
+    w.answer(
+        r.id.unwrap(),
+        Answer::FileFailed {
+            message: "disk full".into(),
+        },
+    );
+    let failure = failed(w.flow_outcome());
+    assert_eq!(failure.code, "file_io");
+    assert_eq!(failure.message.as_deref(), Some("disk full"));
+    assert!(w.temps().is_empty());
+}
+
+#[test]
+fn an_upload_whose_file_cannot_be_read_is_not_tried_again() {
+    let mut w = World::with_task();
+    w.attach(b"x");
+    let r = w.next();
+    assert!(matches!(
+        r.effect,
+        Effect::Transfer(TransferOp::Upload { .. })
+    ));
+    w.answer(
+        r.id.unwrap(),
+        Answer::FileFailed {
+            message: "unreadable".into(),
+        },
+    );
+    // No `Wait`, no second try and no delete (nothing went out): it fails at once.
+    assert!(w.open.is_empty(), "no retry: {:?}", w.open);
+    let failure = failed(w.outcome());
+    assert_eq!(failure.code, "file_io");
+    assert_eq!(failure.message.as_deref(), Some("unreadable"));
+    assert!(w.temps().is_empty());
+    assert!(w.server.is_empty());
 }
 
 #[test]
