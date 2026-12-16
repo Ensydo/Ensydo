@@ -530,9 +530,52 @@ describe('completed and recent tasks', () => {
     const l2b = { ...l2, open: [...l2.open, t('new', { touched: '99' })] };
     expect(ids(recentTasks(viewOf(l1Counted, l2b), 3))).toEqual(['new', 'l1-49', 'l1-99']);
   });
+
+  it("doesn't read an unchanged list's tasks again, not even which they are (mTrFyq8z)", () => {
+    const many = (id: string) =>
+      list(
+        id,
+        Array.from({ length: 300 }, (_, i) => t(`${id}-${i}`, { touched: String(i % 50) })),
+      );
+    const [l1, l2] = [many('l1'), many('l2')];
+    let reads = 0;
+    const open = new Proxy(l1.open, {
+      get(a, k, r) {
+        if (typeof k === 'string' && /^\d+$/.test(k)) reads++;
+        return Reflect.get(a, k, r) as unknown;
+      },
+    });
+    const v = viewOf({ ...l1, open }, l2);
+    recentTasks(v, 3);
+    const first = reads;
+    expect(first).toBeGreaterThanOrEqual(300);
+    recentTasks(v, 3);
+    expect(reads - first).toBe(0);
+  });
 });
 
 describe('search', () => {
+  it('reads only what it searches of a task, as search warms up over every task (mTrFyq8z)', () => {
+    const read = new Set<string>();
+    const task = new Proxy(
+      t('a', {
+        title: 'Buy milk',
+        body: 'at the café',
+        tags: ['errands'],
+        checklist: [{ text: 'Milk' }] as Task['checklist'],
+      }),
+      {
+        get(o, k, r) {
+          if (typeof k === 'string') read.add(k);
+          return Reflect.get(o, k, r) as unknown;
+        },
+      },
+    );
+    prepareSearch(task);
+    const searched = ['title', 'tags', 'body', 'checklist', 'text', 'attachments', 'name'];
+    expect([...read].filter((k) => ![...searched, 'comments', 'toJSON'].includes(k))).toEqual([]);
+  });
+
   const v = viewOf(
     list('l1', [
       t('a', { title: 'Buy milk', body: 'at the café' }),
