@@ -114,6 +114,48 @@ pub struct RowGroup {
     pub rows: Vec<ListRow>,
 }
 
+/// What a part's heading says (the shell words it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum PartHead {
+    /// The pinned tasks.
+    Pinned,
+    /// A section of the list.
+    Section {
+        /// The section's id.
+        id: String,
+        /// Its name.
+        name: String,
+    },
+    /// A group of a grouping other than by section.
+    Group {
+        /// Which.
+        key: GroupKey,
+    },
+    /// The completed tasks, as a section ([`DoneMode::Section`]).
+    Completed,
+}
+
+/// A run of rows under one heading, as the page draws it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListPart {
+    /// A key for it that stays while the list changes (`pinned`, `none`, `sec:<id>`, `grp:<n>`,
+    /// `done`).
+    pub key: String,
+    /// Its heading; `None` for the tasks without a section, or grouping `none`.
+    pub head: Option<PartHead>,
+    /// Its rows, each task followed by its subtasks.
+    pub rows: Vec<ListRow>,
+    /// The heading's count: how many of its top-level tasks are open; for Completed, how many
+    /// tasks it has.
+    pub open: u32,
+}
+
 /// A list's screen, laid out as its View options say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -149,6 +191,10 @@ pub struct ListScreen {
     pub done_subtasks: u32,
     /// The share of its top-level tasks done, as thousandths (0 to 1000).
     pub progress: u32,
+    /// What the page draws, in order: by section, Pinned, the tasks without a section and every
+    /// section (empty ones too); any other grouping, its groups; then Completed when
+    /// [`DoneMode::Section`] and there are completed tasks.
+    pub parts: Vec<ListPart>,
 }
 
 pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
@@ -365,6 +411,8 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
         reason = "0..=1000"
     )]
     let progress = (share * 1000.0).round().clamp(0.0, 1000.0) as u32;
+    let done: Vec<TaskRow> = list_done.into_iter().map(row).collect();
+    let parts = parts_of(config.group, done_mode, &sections, &rows, &groups, &done);
     Some(ListScreen {
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
@@ -383,8 +431,105 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
         sections,
         rows,
         groups,
-        done: list_done.into_iter().map(row).collect(),
+        done,
         done_subtasks: u32::try_from(done_sub.len()).unwrap_or(u32::MAX),
         progress,
+        parts,
     })
+}
+
+/// How many of `rows`' top-level tasks are open.
+fn open_of(rows: &[ListRow]) -> u32 {
+    u32::try_from(rows.iter().filter(|r| r.depth == 0 && !r.task.done).count()).unwrap_or(u32::MAX)
+}
+
+/// The screen's [`ListPart`]s from its rows, groups and completed tasks.
+fn parts_of(
+    group: Grouping,
+    done_mode: DoneMode,
+    sections: &[Section],
+    rows: &[ListRow],
+    groups: &[RowGroup],
+    done: &[TaskRow],
+) -> Vec<ListPart> {
+    let part = |key: String, head: Option<PartHead>, rows: Vec<ListRow>| ListPart {
+        key,
+        head,
+        open: open_of(&rows),
+        rows,
+    };
+    let mut out = Vec::new();
+    if group == Grouping::Section {
+        // Pinned, the tasks without a section, each section: a subtask under its parent goes
+        // where its parent is, one apart from it where its own section is.
+        let mut pinned = Vec::new();
+        let mut loose = Vec::new();
+        let mut by_section: Vec<Vec<ListRow>> = vec![Vec::new(); sections.len()];
+        #[derive(Clone, Copy)]
+        enum At {
+            Pinned,
+            Loose,
+            Section(usize),
+        }
+        let mut at = At::Loose;
+        for r in rows {
+            if r.depth == 0 || r.apart.is_some() {
+                at = if r.pinned {
+                    At::Pinned
+                } else {
+                    r.section
+                        .as_deref()
+                        .and_then(|id| sections.iter().position(|s| s.id == id))
+                        .map_or(At::Loose, At::Section)
+                };
+            }
+            let to = match at {
+                At::Pinned => &mut pinned,
+                At::Section(i) => by_section.get_mut(i).unwrap_or(&mut loose),
+                At::Loose => &mut loose,
+            };
+            to.push(r.clone());
+        }
+        if !pinned.is_empty() {
+            out.push(part("pinned".into(), Some(PartHead::Pinned), pinned));
+        }
+        if !loose.is_empty() {
+            out.push(part("none".into(), None, loose));
+        }
+        for (s, rows) in sections.iter().zip(by_section) {
+            let head = PartHead::Section {
+                id: s.id.clone(),
+                name: s.name.clone(),
+            };
+            out.push(part(format!("sec:{}", s.id), Some(head), rows));
+        }
+    } else {
+        for (i, g) in groups.iter().enumerate() {
+            let head = match &g.key {
+                GroupKey::Pinned => Some(PartHead::Pinned),
+                GroupKey::All => None,
+                key => Some(PartHead::Group { key: key.clone() }),
+            };
+            out.push(part(format!("grp:{i}"), head, g.rows.clone()));
+        }
+    }
+    if done_mode == DoneMode::Section && !done.is_empty() {
+        let rows = done
+            .iter()
+            .map(|t| ListRow {
+                section: None,
+                pinned: false,
+                depth: 0,
+                apart: None,
+                task: t.clone(),
+            })
+            .collect::<Vec<_>>();
+        out.push(ListPart {
+            key: "done".into(),
+            head: Some(PartHead::Completed),
+            open: u32::try_from(rows.len()).unwrap_or(u32::MAX),
+            rows,
+        });
+    }
+    out
 }
