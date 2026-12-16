@@ -6,6 +6,8 @@ crates/ensydo-core/fixtures/markdown/
 crates/target/
 # The native notes editor's sample note and the core's answer for it, byte for byte
 apps/android/native/app/src/test/resources/notes-*sample.*
+# The calendar's month as the core gives it (`tests/screens_calendar_page.rs` writes it), byte for byte
+apps/android/native/app/src/test/resources/calendar-month.json
 dist/
 dist-firefox/
 .svelte-kit/

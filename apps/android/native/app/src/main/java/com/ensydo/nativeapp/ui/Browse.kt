@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import kotlin.math.roundToInt
 
@@ -48,6 +50,9 @@ fun BrowseCard(
     place: Place,
     onOpenInbox: () -> Unit,
     onOpenList: (String) -> Unit,
+    /** The calendar shows (none of the lists is current then). */
+    calendar: Boolean = false,
+    onOpenCalendar: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -110,8 +115,11 @@ fun BrowseCard(
         ) {
             val browse = state.browse
             // The list page shows the open list: the Inbox, or the one picked here.
-            val open = if (place == Place.Inbox) state.spaceId else null
+            val open = if (place == Place.Inbox && !calendar) state.spaceId else null
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
+            // The calendar, as the web's phone has it among Browse's tools.
+            // @feature:calendar.views
+            BrowseRow(ui, "tool:calendar", stringResource(R.string.tool_calendar), LucidePaths.CalendarDays, c.foreground, 0, calendar, onClick = onOpenCalendar)
             BrowseRow(ui, "place:inbox", "Inbox", LucidePaths.Inbox, c.info, browse?.inbox?.late ?: 0, inboxOpen) { onOpenInbox() }
             for (area in browse?.areas.orEmpty()) {
                 if (area.lists.isEmpty()) continue

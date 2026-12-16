@@ -118,6 +118,8 @@ class EnsydoColors(val dark: Boolean) {
     val mutedForeground = t.mutedForeground
     val subtleForeground = t.subtleForeground
     val border = t.border
+    /** A task's fill when its list has no colour (`bg-neutral-solid`). */
+    val neutralSolid = t.neutralSolid
     val sidebarAccent = t.sidebarAccent
     val fillQuiet = t.fillQuiet
     val outline = t.outline
@@ -212,6 +214,9 @@ class EnsydoColors(val dark: Boolean) {
 
     /** A stored colour that names a tint (null and unknown names don't): a routine without one is [routineNeutral]. */
     fun hasTint(stored: String?): Boolean = parseTint(stored) != null
+
+    /** A stored colour's tones, or null for none or one this app doesn't know (the calendar's neutral task, an event's blue). */
+    fun tone(stored: String?): TintTone? = if (hasTint(stored)) tintTone(stored) else null
 
     private enum class Strength { Vivid, Soft, Gray }
 
@@ -366,6 +371,15 @@ object Type {
     val xs = s(TextSizes.textXs, LineHeights.textXs)
     val label = s(TextSizes.textXs, LineHeights.textXs, FontWeights.fontSemibold)
     val bar = s(TextSizes.textMicro, 12.1.sp, FontWeights.fontMedium)
+    /** The calendar's weekday names (text-micro). */
+    val micro = s(TextSizes.textMicro, 12.1.sp)
+    /** The calendar's day numbers (text-micro, medium, tabular figures). */
+    val microNumber = s(TextSizes.textMicro, 12.1.sp, FontWeights.fontMedium).copy(fontFeatureSettings = "tnum")
+    /** The calendar month's chips and bars (text-tiny on a 15 px line). */
+    val chip = s(TextSizes.textTiny, 15.sp)
+    val chipMedium = s(TextSizes.textTiny, 15.sp, FontWeights.fontMedium)
+    /** Today's date in the calendar's Today icon (the web's TodayIcon: 9.5 of the icon's 24 units, bold). */
+    val todayIcon = s(9.5.sp, 11.sp, FontWeights.fontBold, -0.03f)
 }
 
 /**
