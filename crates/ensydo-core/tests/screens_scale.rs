@@ -1,6 +1,6 @@
 //! A change to a large account costs the screens what it costs in a small one (iwSTm6K1): with
-//! Today, a list, a task's card, Upcoming, Browse, a search, Someday, a saved filter and Notes
-//! shown, a task changed and read again takes about as long at 2,000 tasks as at 20,000 (the
+//! Today, a list, a task's card, Upcoming, Browse, a search, Someday, a saved filter, Notes and
+//! the calendar's month shown, a task changed and read again takes about as long at 2,000 tasks as at 20,000 (the
 //! screens it can't concern keep their models; those it does pick only from its list again).
 //! Every record read again with one changed (as after a sync) is timed too. CI's `shim` job runs
 //! it in release (`cargo test --release -p ensydo-core --features screens --test screens_scale`);
@@ -43,13 +43,14 @@ fn record(id: &str, space: &str, payload: &Value, rev: u64) -> LocalRecord {
 }
 
 /// Task `t`, its title `title`: a third done, one in four with a start: the first 160 around
-/// today (Today shows as many at every size), the others next year.
+/// today (Today and the month show as many at every size), the others next year from February
+/// (past the month's last week).
 /// `huge`: every task in list 0 (one huge list, as an Inbox can be).
 fn task_in(t: usize, title: &str, rev: u64, huge: bool) -> LocalRecord {
     let date = if t < 160 {
         format!("2026-12-{:02}", 10 + t % 10)
     } else {
-        format!("2027-{:02}-{:02}", 1 + t % 12, 1 + t % 28)
+        format!("2027-{:02}-{:02}", 2 + t % 11, 1 + t % 28)
     };
     let start = t
         .is_multiple_of(4)
@@ -125,6 +126,7 @@ fn start() -> Event {
             day_first: true,
         },
         week_starts_on: None,
+        email: None,
     })
 }
 
@@ -164,6 +166,7 @@ fn shown() -> Vec<ScreenKey> {
             look: look(),
         },
         ScreenKey::Notes { look: look() },
+        ScreenKey::Calendar { month: None },
     ]
 }
 
@@ -319,6 +322,7 @@ fn every() -> Vec<ScreenKey> {
             look: look(),
         },
         ScreenKey::Notes { look: look() },
+        ScreenKey::Calendar { month: None },
     ]
 }
 

@@ -79,6 +79,7 @@ fn cx() -> Cx {
         inbox_name: "Inbox".into(),
         language: Language::default(),
         week_start: 1,
+        email: None,
     }
 }
 

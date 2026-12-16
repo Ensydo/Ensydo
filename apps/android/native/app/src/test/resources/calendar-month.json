@@ -1,0 +1,598 @@
+{
+  "screen": "calendar",
+  "month": "2026-12",
+  "prev": "2026-11",
+  "next": "2027-01",
+  "thisMonth": "2026-12",
+  "today": "2026-12-15",
+  "nextDayAt": 1797375600000,
+  "weekdays": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    0
+  ],
+  "weeks": [
+    {
+      "days": [
+        {
+          "date": "2026-11-30",
+          "day": 30,
+          "inMonth": false,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-01",
+          "day": 1,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "water",
+              "kind": "task",
+              "taskId": "water",
+              "title": "Water the plants",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "rent",
+              "kind": "task",
+              "taskId": "rent",
+              "title": "Pay rent",
+              "color": "green",
+              "free": false,
+              "done": true,
+              "due": false
+            },
+            {
+              "key": "home/sync/2026-12-01T09:00:00.000Z",
+              "kind": "event",
+              "taskId": null,
+              "title": "Team sync",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-02",
+          "day": 2,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": []
+        },
+        {
+          "date": "2026-12-03",
+          "day": 3,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": []
+        },
+        {
+          "date": "2026-12-04",
+          "day": 4,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-05",
+          "day": 5,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-06",
+          "day": 6,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        }
+      ],
+      "bars": [
+        {
+          "key": "span:conf",
+          "start": 2,
+          "end": 3,
+          "line": 0,
+          "cutStart": false,
+          "cutEnd": false,
+          "taskId": "conf",
+          "title": "Conference",
+          "color": "blue",
+          "free": false
+        }
+      ]
+    },
+    {
+      "days": [
+        {
+          "date": "2026-12-07",
+          "day": 7,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-08",
+          "day": 8,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "rep:water:2026-12-08",
+              "kind": "ghost",
+              "taskId": "water",
+              "title": "Water the plants",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "home/sync/2026-12-08T09:00:00.000Z",
+              "kind": "event",
+              "taskId": null,
+              "title": "Team sync",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-09",
+          "day": 9,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "home/dentist",
+              "kind": "event",
+              "taskId": null,
+              "title": "Dentist",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-10",
+          "day": 10,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-11",
+          "day": 11,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "dl:q",
+              "kind": "deadline",
+              "taskId": "q",
+              "title": "Quarterly report",
+              "color": "blue",
+              "free": false,
+              "done": false,
+              "due": true
+            }
+          ]
+        },
+        {
+          "date": "2026-12-12",
+          "day": 12,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-13",
+          "day": 13,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        }
+      ],
+      "bars": []
+    },
+    {
+      "days": [
+        {
+          "date": "2026-12-14",
+          "day": 14,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "sprint",
+              "kind": "task",
+              "taskId": "sprint",
+              "title": "Plan the sprint",
+              "color": "blue",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-15",
+          "day": 15,
+          "inMonth": true,
+          "today": true,
+          "barLines": [],
+          "items": [
+            {
+              "key": "pr",
+              "kind": "task",
+              "taskId": "pr",
+              "title": "Review PR",
+              "color": "blue",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "mom",
+              "kind": "task",
+              "taskId": "mom",
+              "title": "Call mom",
+              "color": null,
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "rep:water:2026-12-15",
+              "kind": "ghost",
+              "taskId": "water",
+              "title": "Water the plants",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "home/sync/2026-12-15T09:00:00.000Z",
+              "kind": "event",
+              "taskId": null,
+              "title": "Team sync",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "home/lunch",
+              "kind": "event",
+              "taskId": null,
+              "title": "Lunch with Sam",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-16",
+          "day": 16,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "rel",
+              "kind": "task",
+              "taskId": "rel",
+              "title": "Release",
+              "color": "blue",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-17",
+          "day": 17,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-18",
+          "day": 18,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "home/party",
+              "kind": "event",
+              "taskId": null,
+              "title": "Holiday party",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "day": 19,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "gifts",
+              "kind": "task",
+              "taskId": "gifts",
+              "title": "Buy gifts",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-20",
+          "day": 20,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "dl:flights",
+              "kind": "deadline",
+              "taskId": "flights",
+              "title": "Book flights",
+              "color": null,
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        }
+      ],
+      "bars": []
+    },
+    {
+      "days": [
+        {
+          "date": "2026-12-21",
+          "day": 21,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-22",
+          "day": 22,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": [
+            {
+              "key": "rep:water:2026-12-22",
+              "kind": "ghost",
+              "taskId": "water",
+              "title": "Water the plants",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "home/sync/2026-12-22T09:00:00.000Z",
+              "kind": "event",
+              "taskId": null,
+              "title": "Team sync",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-23",
+          "day": 23,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-24",
+          "day": 24,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-25",
+          "day": 25,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-26",
+          "day": 26,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": []
+        },
+        {
+          "date": "2026-12-27",
+          "day": 27,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": []
+        }
+      ],
+      "bars": [
+        {
+          "key": "home/ski",
+          "start": 5,
+          "end": 6,
+          "line": 0,
+          "cutStart": false,
+          "cutEnd": true,
+          "taskId": null,
+          "title": "Ski trip",
+          "color": "violet",
+          "free": false
+        }
+      ]
+    },
+    {
+      "days": [
+        {
+          "date": "2026-12-28",
+          "day": 28,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": []
+        },
+        {
+          "date": "2026-12-29",
+          "day": 29,
+          "inMonth": true,
+          "today": false,
+          "barLines": [
+            0
+          ],
+          "items": [
+            {
+              "key": "rep:water:2026-12-29",
+              "kind": "ghost",
+              "taskId": "water",
+              "title": "Water the plants",
+              "color": "green",
+              "free": false,
+              "done": false,
+              "due": false
+            },
+            {
+              "key": "home/sync/2026-12-29T09:00:00.000Z",
+              "kind": "event",
+              "taskId": null,
+              "title": "Team sync",
+              "color": "violet",
+              "free": false,
+              "done": false,
+              "due": false
+            }
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "day": 30,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2026-12-31",
+          "day": 31,
+          "inMonth": true,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2027-01-01",
+          "day": 1,
+          "inMonth": false,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2027-01-02",
+          "day": 2,
+          "inMonth": false,
+          "today": false,
+          "barLines": [],
+          "items": []
+        },
+        {
+          "date": "2027-01-03",
+          "day": 3,
+          "inMonth": false,
+          "today": false,
+          "barLines": [],
+          "items": []
+        }
+      ],
+      "bars": [
+        {
+          "key": "home/ski",
+          "start": 0,
+          "end": 1,
+          "line": 0,
+          "cutStart": true,
+          "cutEnd": false,
+          "taskId": null,
+          "title": "Ski trip",
+          "color": "violet",
+          "free": false
+        }
+      ]
+    }
+  ]
+}

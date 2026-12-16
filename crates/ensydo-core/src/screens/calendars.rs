@@ -768,6 +768,73 @@ fn day_events<'a>(
     out
 }
 
+/// An event the calendar page shows: an occurrence with its calendar's id and colour.
+pub(super) struct RangeEvent<'a> {
+    /// The calendar's id.
+    pub calendar_id: String,
+    /// The calendar's colour.
+    pub color: String,
+    /// The occurrence.
+    pub occ: &'a CalendarOccurrence,
+    /// The user declined it (`Calendars.declined`): an attendee who declined is one of their
+    /// addresses, the calendar's name as they gave it or as its feed has it.
+    pub declined: bool,
+}
+
+/// `Calendars.between(from, to)`: the shown calendars' occurrences overlapping these local days
+/// (`to` exclusive), not cancelled, by start, then title. From what's parsed (never parses).
+pub(super) fn between<'a>(
+    s: &'a Calendars,
+    view: &ViewData,
+    from: &str,
+    to: &str,
+    tz: &Tz,
+    email: Option<&str>,
+) -> Vec<RangeEvent<'a>> {
+    let start = tz.local_ms(from, "00:00");
+    let end = tz.local_ms(to, "00:00");
+    let mut out = Vec::new();
+    for c in calendars_of(view).into_iter().filter(|c| !c.hidden) {
+        let Some(parsed) = s.parsed.get(&c.id) else {
+            continue;
+        };
+        // `Calendars.own`: the account's address, the calendar's name and its feed's.
+        let own: Vec<String> = [email, Some(c.name.as_str()), parsed.name.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(|a| a.trim().to_lowercase())
+            .filter(|a| !a.is_empty())
+            .collect();
+        for o in &parsed.occurrences {
+            if o.status == "cancelled" {
+                continue;
+            }
+            let overlaps = match (&o.start, &o.end) {
+                (When::Date(a), When::Date(b)) if o.all_day => {
+                    cmp_utf16(a, to).is_lt() && cmp_utf16(b, from).is_gt()
+                }
+                (When::Ms(a), When::Ms(b)) if !o.all_day => *a < end && (*b > start || *a >= start),
+                _ => false,
+            };
+            if overlaps {
+                out.push(RangeEvent {
+                    calendar_id: c.id.clone(),
+                    color: c.color.clone(),
+                    occ: o,
+                    declined: o.declined_by.iter().any(|a| own.contains(a)),
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        ms_of(&a.occ.start, tz)
+            .partial_cmp(&ms_of(&b.occ.start, tz))
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| collate(&a.occ.title, &b.occ.title))
+    });
+    out
+}
+
 /// Today's events, from what's parsed (never parses).
 pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
     let cals = calendars_of(view);

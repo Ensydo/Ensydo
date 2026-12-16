@@ -86,6 +86,7 @@ fn shown_with(keys: &[ScreenKey], window: Option<(u32, u32)>) -> Core {
             day_first: true,
         },
         week_starts_on: None,
+        email: None,
     }));
     let id = |out: &[Request], all: bool| {
         out.iter()

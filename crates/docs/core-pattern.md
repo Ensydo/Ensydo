@@ -319,7 +319,7 @@ others, with two differences: its state holds the kernel's `ViewBuilder`, so it 
 binding turns on (the web works its screens out in TS and would carry the view builder and quick
 add's parser for nothing).
 
-- `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
+- `screens::Event::Start { now, zone, me, inboxName, language, weekStartsOn, email }` reads every record once
   (`StorageOp::All`) and builds the view. Again with a new user or zone. Before that it reads the
   models kept at the last `Keep` (the app went to the background: the shown screens' and
   Today's, as JSON in the store's sealed meta, `keptScreens`), and a shown screen shows its kept
@@ -331,7 +331,7 @@ add's parser for nothing).
   their events. So a large account's cold start shows Today in milliseconds instead of after
   seconds of reading and opening every record.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
-  `browse`, `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
+  `calendar` with its month, `browse`, `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the
   query changes.
 - A list's key carries its `look`, this device's choices for it (View options' grouping and
@@ -409,8 +409,9 @@ add's parser for nothing).
   list shows only on its turn's taker's Today, among the list's people now: while Today is
   shown, the core asks for those lists' people as for a members screen (once per showing, kept
   while either needs them and through a new start); until they're known, the routine's own order of people decides, as
-  on the web before its members are fetched. The week starts as the shell's `weekStartsOn`
-  says (Monday when not given). Checked against `fixtures/routines.fixture.json`, which
+  on the web before its members are fetched. The week starts as the settings record's
+  `weekStart` says ("mon", "sun"), else ("auto") as the shell's `weekStartsOn` (its region's;
+  Monday when not given), as `format.svelte.ts` `weekStartsOn`. Checked against `fixtures/routines.fixture.json`, which
   `apps/web/src/lib/rust-routines-fixtures.test.ts` writes.
 - The Routines page (`{"screen":"routines","look":{…}}`, `screens/routines_page.rs`) groups by
   category or by list as the web's page (`routine-groups.ts`), after the sidebar's switches,
@@ -478,6 +479,16 @@ add's parser for nothing).
   due one, keeps the files sealed through its own storage ops (`Calendars`, `PutCalendar`,
   `TouchCalendar`, `RemoveCalendars`), and parses each file once per day and zone in its step.
   Today's model carries the day's `events`; `calendars` is Settings' screen.
+- The calendar's month (`screens/calendar_page.rs`, `ScreenKey::Calendar { month }`, this month's
+  without one): the web phone's Month (`CalendarPhone.svelte`), its whole weeks with each day's
+  items in the web's order (deadlines, open tasks by priority, done ones, coming repeats, then
+  timed ones by start), the bars of what covers whole days on their lines (the web's `spanBars`),
+  and the layers Settings hides (`calendarHidden`). An event is declined when one of the user's
+  own addresses declined it: the account's (`Start`'s `email`), the calendar's name or its feed's
+  (the web's `Calendars.own`). Each month is a `Picker`, so a change to a
+  task outside its weeks costs it nothing. The shell only fits it: as many chip lines as a row
+  has room for, "+n" for the rest. Checked against the web by `fixtures/calendar-month.fixture.json`
+  (`apps/web/src/lib/rust-calendar-month-fixtures.test.ts`).
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the

@@ -74,6 +74,7 @@ fn cx() -> Cx {
         inbox_name: "Inbox".into(),
         language: ensydo_core::screens::Language::default(),
         week_start: 1,
+        email: None,
     }
 }
 

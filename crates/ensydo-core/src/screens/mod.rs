@@ -28,6 +28,7 @@
 pub mod arrange;
 pub mod board;
 pub mod browse;
+pub mod calendar_page;
 pub mod calendars;
 mod kept;
 pub mod list;
@@ -103,6 +104,10 @@ pub enum Event {
         /// not given), 0 Sunday.
         #[serde(default)]
         week_starts_on: Option<u8>,
+        /// The account's email, `None` before sign-in: one of the user's own addresses in a
+        /// calendar's events (an event they declined).
+        #[serde(default)]
+        email: Option<String>,
     },
     /// The time now: on resume, before showing the Reminders tool or a task card after a while,
     /// and at the earliest time a shown screen names ([`today::Today::next_day_at`], Today's
@@ -207,6 +212,12 @@ pub enum ScreenKey {
     },
     /// The external calendars and how their fetching goes (Settings).
     Calendars,
+    /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
+    Calendar {
+        /// The month, `YYYY-MM`; none: today's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        month: Option<String>,
+    },
     /// The Routines page.
     Routines {
         /// How this device shows it (grouping, switches, Relevant today) and which lists the
@@ -242,6 +253,8 @@ pub enum ScreenKey {
 enum Picker {
     Upcoming,
     View(views::ViewKind),
+    /// The calendar's month (none: today's).
+    Calendar(Option<String>),
 }
 
 impl Picker {
@@ -249,6 +262,7 @@ impl Picker {
         match key {
             ScreenKey::Upcoming => Some(Self::Upcoming),
             ScreenKey::View { view, .. } => Some(Self::View(view.clone())),
+            ScreenKey::Calendar { month } => Some(Self::Calendar(month.clone())),
             _ => None,
         }
     }
@@ -258,6 +272,7 @@ impl Picker {
         match self {
             Self::Upcoming => upcoming::picks_of(view, cx, list),
             Self::View(kind) => views::picks_of(view, cx, kind, list),
+            Self::Calendar(month) => calendar_page::picks_of(view, cx, month.as_deref(), list),
         }
     }
 
@@ -266,6 +281,7 @@ impl Picker {
         match self {
             Self::Upcoming => upcoming::concerns(cx, t),
             Self::View(kind) => views::concerns(view, cx, kind, t),
+            Self::Calendar(month) => calendar_page::concerns(t, cx, month.as_deref()),
         }
     }
 }
@@ -359,6 +375,8 @@ pub enum Screen {
     Members(Box<members::MembersScreen>),
     /// [`ScreenKey::Calendars`].
     Calendars(Box<calendars::CalendarsScreen>),
+    /// [`ScreenKey::Calendar`].
+    Calendar(Box<calendar_page::CalendarMonth>),
     /// [`ScreenKey::Routines`].
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
@@ -425,6 +443,8 @@ pub struct Cx {
     pub language: Language,
     /// The first day of the week: 1 Monday, 0 Sunday (`format.svelte.ts` `weekStartsOn`).
     pub week_start: i64,
+    /// The account's email (`app.me.email`), `None` before sign-in.
+    pub email: Option<String>,
 }
 
 impl Cx {
@@ -468,6 +488,7 @@ fn fallback_cx(now: i64) -> Cx {
             day_first: false,
         },
         week_start: 1,
+        email: None,
     }
 }
 
@@ -544,6 +565,9 @@ pub struct Screens {
     /// a backup of another account was restored): the first by id is read, where the web keeps
     /// the first it read.
     settings_ids: BTreeSet<String>,
+    /// The first day of the week the shell sent ([`Event::Start`]): its region's, or the
+    /// settings' as the shell read them; the settings record's `weekStart` goes first.
+    shell_week_start: i64,
 }
 
 /// What the screens know of a list's people ([`people`]).
@@ -762,17 +786,23 @@ impl Screens {
             }
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
-                let fields = self
-                    .settings_ids
-                    .iter()
-                    .find_map(|id| self.builder.get(id))
-                    .and_then(|r| r.payload.as_ref())
-                    .and_then(|p| p.get("fields"))
-                    .and_then(serde_json::Value::as_object);
-                Screen::Settings(Box::new(settings::build(v, fields)))
+                Screen::Settings(Box::new(settings::build(v, self.settings_fields())))
             }
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
+            }
+            ScreenKey::Calendar { month } => {
+                let layers = calendar_page::Layers::of(self.settings_fields());
+                let picks = self.picks(&Picker::Calendar(month.clone()), v, cx);
+                let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
+                Screen::Calendar(Box::new(calendar_page::build(
+                    v,
+                    cx,
+                    &self.calendars,
+                    &layers,
+                    month.as_deref(),
+                    &picks,
+                )))
             }
             ScreenKey::List { id, look } => list::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |l| Screen::List(Box::new(l))),
@@ -824,7 +854,39 @@ impl Screens {
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
             ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
+            ScreenKey::Calendar { month } => {
+                any(&|t| calendar_page::concerns(t, cx, month.as_deref()))
+            }
             _ => true,
+        }
+    }
+
+    /// The settings record's fields: the first by id, as the web keeps the first it read.
+    fn settings_fields(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        self.settings_ids
+            .iter()
+            .find_map(|id| self.builder.get(id))
+            .and_then(|r| r.payload.as_ref())
+            .and_then(|p| p.get("fields"))
+            .and_then(serde_json::Value::as_object)
+    }
+
+    /// Sets the week's first day as `format.svelte.ts` `weekStartsOn`: the settings record's
+    /// `weekStart` ("mon", "sun"), else ("auto") the shell's. A change picks every list again.
+    fn follow_week_start(&mut self) {
+        let week_start = match self
+            .settings_fields()
+            .and_then(|f| f.get("weekStart"))
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("sun") => 0,
+            Some("mon") => 1,
+            _ => self.shell_week_start,
+        };
+        if let Some(cx) = self.cx.as_mut().filter(|cx| cx.week_start != week_start) {
+            cx.week_start = week_start;
+            self.today_picked = None;
+            self.view_picked = None;
         }
     }
 
@@ -841,6 +903,7 @@ impl Screens {
         also: BTreeSet<ScreenKey>,
         touched: Option<&Touched>,
     ) {
+        self.follow_week_start();
         if self.shown.contains_key(&ScreenKey::Today) {
             self.pick_today();
         }
@@ -1182,9 +1245,11 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             inbox_name,
             language,
             week_starts_on,
+            email,
         } => {
             let tz = Tz::named(&zone);
             s.zone = zone;
+            s.shell_week_start = i64::from(week_starts_on.unwrap_or(1).min(1));
             s.kept.clear();
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let now = now as f64;
@@ -1195,7 +1260,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 me,
                 inbox_name,
                 language,
-                week_start: i64::from(week_starts_on.unwrap_or(1).min(1)),
+                week_start: s.shell_week_start,
+                email,
             });
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
