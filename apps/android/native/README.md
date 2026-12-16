@@ -17,7 +17,9 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   add, which reads the title's dates and tags and picks the task's order, like the web.
 - **The notes editor** (`notes/`, AhwwSInz, first version): `NotesEditor(markdown, onChange)` shows a
   note's Markdown as the core's rows (`markdown_open`, `markdown_edit`: paragraphs, headings, lists,
-  nested checklists, quotes, inline marks; code blocks and tables read only) and sends what the
+  nested checklists, quotes, inline marks, code blocks and tables: a table is a grid of cells that
+  are fields, scrolling sideways when wider than the note, and Tab and Shift+Tab move between its
+  cells, Tab in the last one adding a row, as on the web) and sends what the
   user types, Enter, Backspace, Tab, a checkbox and a paste to the core, which does the edit as the
   web's editor does and answers with the new rows and the Markdown. `NotesEditorState` calls the
   core on its own thread, in order, and shows only the answer that counts every edit sent. The task

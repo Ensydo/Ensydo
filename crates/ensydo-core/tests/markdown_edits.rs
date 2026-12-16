@@ -17,6 +17,9 @@ struct Scenario {
     steps: Vec<Edit>,
     at: Vec<String>,
     out: String,
+    /// Where the selection's other end is after each step, when a step in the scenario selects.
+    #[serde(default)]
+    anchors: Vec<Option<usize>>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the test reads its fixture file")]
@@ -77,6 +80,7 @@ fn take_caret(node: &mut Node, path: &mut Vec<usize>) -> Option<Caret> {
             path: path.clone(),
             offset,
             stored: None,
+            anchor: None,
         });
     }
     for (i, child) in node.content.iter_mut().enumerate() {
@@ -189,6 +193,15 @@ fn edits_as_tiptap_does() {
                 ));
                 break;
             }
+            if let Some(want) = s.anchors.get(i)
+                && &caret.anchor != want
+            {
+                failures.push(format!(
+                    "{:?} step {i}: selection from {want:?} vs {:?}",
+                    s.md, caret.anchor
+                ));
+                break;
+            }
             if i + 1 == s.steps.len() && got != s.out {
                 failures.push(format!("{:?}: out {:?} vs {got:?}", s.md, s.out));
             }
@@ -209,6 +222,7 @@ fn a_caret_outside_a_textblock_is_an_error() {
         path: vec![],
         offset: 0,
         stored: None,
+        anchor: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Enter).unwrap_err(),
@@ -223,6 +237,7 @@ fn a_backspace_inside_a_text_is_an_error() {
         path: vec![0],
         offset: 1,
         stored: None,
+        anchor: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Backspace).unwrap_err(),
@@ -252,6 +267,7 @@ fn last_caret(doc: &Node) -> Caret {
         path,
         offset: node.content.iter().map(units).sum(),
         stored: None,
+        anchor: None,
     }
 }
 
@@ -290,6 +306,7 @@ fn a_long_paste_is_read_in_linear_time() {
         path: vec![0],
         offset: 0,
         stored: None,
+        anchor: None,
     };
     let text = "**a ".repeat(400_000);
     assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());

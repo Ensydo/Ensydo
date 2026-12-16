@@ -170,6 +170,42 @@ mod tests {
     }
 
     #[test]
+    fn a_table_is_cells_to_edit_and_tab_moves_between_them() {
+        let open: serde_json::Value =
+            serde_json::from_str(&markdown_open("| a | b |\n| --- | --- |\n| 1 | 2 |", ""))
+                .unwrap();
+        let rows = open["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[3]["cell"]["row"], 1);
+        assert_eq!(rows[3]["cell"]["col"], 1);
+        assert_eq!(rows[3]["cell"]["cols"], 2);
+        assert!(rows[3].get("readOnly").is_none());
+        // Tab selects the text of the next cell: the caret has its other end (`anchor`).
+        let out = markdown_edit(
+            &open["doc"].to_string(),
+            r#"{"path":[0,1,0,0],"offset":1}"#,
+            r#"{"op":"tab"}"#,
+            "",
+        )
+        .unwrap();
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["caret"]["path"], serde_json::json!([0, 1, 1, 0]));
+        assert_eq!(out["caret"]["offset"], 1);
+        assert_eq!(out["caret"]["anchor"], 0);
+        // A plain caret has none, and an answer's caret goes back in as it is.
+        let back = markdown_edit(
+            &out["doc"].to_string(),
+            &out["caret"].to_string(),
+            r#"{"op":"replace","from":0,"to":1,"text":"x"}"#,
+            "",
+        )
+        .unwrap();
+        let back: serde_json::Value = serde_json::from_str(&back).unwrap();
+        assert!(back["caret"].get("anchor").is_none());
+        assert!(back["markdown"].as_str().unwrap().contains("| 1   | x   |"));
+    }
+
+    #[test]
     fn rows_know_the_links_to_the_servers_tasks() {
         let md = "[a](https://app.ensydo.com/t/AbCd1234) https://example.com";
         let rows = |server: &str| -> serde_json::Value {

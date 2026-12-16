@@ -146,7 +146,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                     org.json.JSONArray().put(
                         org.json.JSONObject()
                             .put("path", org.json.JSONArray(listOf(0))).put("kind", "paragraph").put("level", 0).put("depth", 0)
-                            .put("quote", 0).put("readOnly", false).put("marker", org.json.JSONObject().put("type", "none"))
+                            .put("quote", 0).put("marker", org.json.JSONObject().put("type", "none"))
                             .put("text", url).put("spans", org.json.JSONArray())
                             .put(
                                 "links",

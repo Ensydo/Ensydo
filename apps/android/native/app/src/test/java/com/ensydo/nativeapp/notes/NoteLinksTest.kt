@@ -40,7 +40,7 @@ class NoteLinkParseTest {
                 JSONArray().put(
                     JSONObject()
                         .put("path", JSONArray(listOf(0))).put("kind", "paragraph").put("level", 0).put("depth", 0).put("quote", 0)
-                        .put("readOnly", false).put("marker", JSONObject().put("type", "none")).put("text", "abc").put("spans", JSONArray())
+                        .put("marker", JSONObject().put("type", "none")).put("text", "abc").put("spans", JSONArray())
                         .put(
                             "links",
                             JSONArray()
@@ -58,7 +58,7 @@ class NoteLinkParseTest {
     fun aRowWithoutLinksHasNone() {
         val row = JSONObject()
             .put("path", JSONArray(listOf(0))).put("kind", "paragraph").put("level", 0).put("depth", 0).put("quote", 0)
-            .put("readOnly", false).put("marker", JSONObject().put("type", "none")).put("text", "").put("spans", JSONArray())
+            .put("marker", JSONObject().put("type", "none")).put("text", "").put("spans", JSONArray())
         val model = NotesModel.parseOpen(JSONObject().put("doc", JSONObject()).put("rows", JSONArray().put(row)).toString(), "")
         assertEquals(emptyList<NoteLink>(), model.rows.single().links)
     }
@@ -166,7 +166,7 @@ class ChipTransformationTest {
 class NoteLinksComposeTest : NotesComposeTest() {
     private val url = "https://app.ensydo.com/t/Tr1pPl4n"
     private val row = { index: Int, text: String, links: List<NoteLink> ->
-        NoteRow(listOf(index), RowKind.Paragraph, 0, 0, NoteMarker.None, 0, false, text, links.map { NoteSpan(it.from, it.to, listOf(NoteMark.Link(it.href))) }, links)
+        NoteRow(listOf(index), RowKind.Paragraph, 0, 0, NoteMarker.None, 0, null, text, links.map { NoteSpan(it.from, it.to, listOf(NoteMark.Link(it.href))) }, links)
     }
 
     private fun show(model: NotesModel, ctx: NoteLinkContext) {

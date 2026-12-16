@@ -29,8 +29,8 @@ The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular t
   times them. `src/markdown/` (feature `markdown`, the native binding's) is the native notes
   editor's document: a note's Markdown read (pulldown-cmark) and written (a port of
   `@tiptap/markdown`'s serializer) as the web's editor does, byte for byte, and its edits
-  (`markdown::apply`: typing with the input rules, Enter, Backspace, Tab, a checkbox, a paste, as
-  Tiptap's keymaps and rules do them) and the rows it draws (`markdown::rows`: one per textblock) ([decision](../docs/decisions/2026-12-16-the-native-notes-editor-writes-tiptap-s-markdown-from-rust.md)).
+  (`markdown::apply`: typing with the input rules, Enter, Backspace, Tab (also between table cells, selecting a cell's text), a checkbox, a paste, as
+  Tiptap's keymaps and rules do them) and the rows it draws (`markdown::rows`: one per textblock, a table cell's rows saying where in the table they are) ([decision](../docs/decisions/2026-12-16-the-native-notes-editor-writes-tiptap-s-markdown-from-rust.md)).
 - `dev/cli-kernel.sh`: ensydo-wasm for the CLI (apps/cli): the shim's crate with web glue and no
   name section, into `target/cli-kernel/`, which the CLI's build embeds (the CLI runs on it, see
   [the shim](#the-wasm-shim)) and its tests load (rust.yml's `cli-kernel` job; the release's `cli`

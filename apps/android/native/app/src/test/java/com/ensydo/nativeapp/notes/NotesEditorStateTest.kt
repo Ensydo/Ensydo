@@ -216,7 +216,7 @@ class NotesEditorStateTest {
     }
 
     @Test
-    fun nothingIsRedirectedIntoARowThatIsOnlyShown() {
+    fun aKeystrokeLandsInACodeRowTheCaretMovedInto() {
         val c = FakeNotesCore(
             caretAfter = { listOf(1) to 0 },
             rowsAfter = { listOf(Triple(listOf(0), "p", false), Triple(listOf(1), "code", true)) },
@@ -227,9 +227,29 @@ class NotesEditorStateTest {
         settle()
         s.send(listOf(0), EditOp.Replace(1, 1, "x"), basis = 1)
         settle()
-        assertEquals(1, c.calls.size)
-        assertEquals(3, s.model.value?.seq) // answered, as refused: the fields drop the "x"
-        assertEquals(listOf("md1"), heard)
+        assertEquals(2, c.calls.size)
+        assertEquals(1, org.json.JSONObject(c.calls.last().second).getJSONArray("path").getInt(0))
+    }
+
+    // Tab into a cell selects its text; what is typed before the core's answer reaches the field replaces it.
+    // @feature:tasks.description
+    @Test
+    fun aKeystrokeAfterTabReplacesTheSelectedTextOfTheNextCell() {
+        val c = FakeNotesCore(
+            caretAfter = { listOf(1) to 2 },
+            anchorAfter = { 0 },
+            rowsAfter = { listOf(Triple(listOf(0), "a", false), Triple(listOf(1), "b2", false)) },
+        )
+        val s = state(core = c)
+        settle()
+        s.send(listOf(0), EditOp.Tab(1), basis = 1)
+        settle()
+        s.send(listOf(0), EditOp.Replace(1, 1, "x"), basis = 1)
+        settle()
+        val last = org.json.JSONObject(c.calls.last().third)
+        assertEquals(0, last.getInt("from"))
+        assertEquals(2, last.getInt("to"))
+        assertEquals(listOf(1), org.json.JSONObject(c.calls.last().second).getJSONArray("path").let { listOf(it.getInt(0)) })
     }
 
     @Test

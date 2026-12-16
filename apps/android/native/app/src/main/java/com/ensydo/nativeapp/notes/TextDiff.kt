@@ -30,9 +30,18 @@ sealed interface EditOp {
 /**
  * This edit as made at the caret the core gave after the edits before it, when those moved the caret
  * to another row (Enter, Backspace, Tab, an input rule that made a list): what was typed meanwhile
- * goes where the caret is now, at [offset] of that row, whose text is [rowText].
+ * goes where the caret is now, at [offset] of that row, whose text is [rowText]; over the selection
+ * from [anchor] to [offset] when the core selected a stretch of the row (Tab into a table cell).
  */
-fun EditOp.atCaret(offset: Int, rowText: String): EditOp = when (this) {
+fun EditOp.atCaret(offset: Int, rowText: String, anchor: Int? = null): EditOp = when {
+    anchor != null && anchor != offset && (this is EditOp.Replace || this == EditOp.Backspace) -> {
+        val text = (this as? EditOp.Replace)?.text.orEmpty()
+        EditOp.Replace(minOf(anchor, offset), maxOf(anchor, offset), text)
+    }
+    else -> atCaretIn(offset, rowText)
+}
+
+private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this) {
     is EditOp.Replace ->
         if (text.isNotEmpty()) EditOp.Replace(offset, offset, text)
         else EditOp.Replace(backBy(rowText, offset, to - from), offset, "")

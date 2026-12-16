@@ -3,7 +3,8 @@
 //! (`path`, as [`Caret::path`](super::Caret)), what it is, how deep it sits in lists and quotes,
 //! the marker beside it, its text and the marks on that text. Offsets are UTF-16 code units, a
 //! `hardBreak` is `\n` and an `image` is U+FFFC in `text`, one unit each, so they are the
-//! [`Caret`](super::Caret)'s offsets.
+//! [`Caret`](super::Caret)'s offsets. A row in a table says which cell it is in (`cell`): the
+//! rows of one cell follow each other, and so do the cells of a table, row by row.
 
 use serde::Serialize;
 
@@ -76,6 +77,30 @@ pub struct Span {
     pub marks: Vec<SpanMark>,
 }
 
+/// Where a table cell is: what a shell needs to lay the cells of a table out as a grid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CellPlace {
+    /// The child indices from the document to the table.
+    pub table: Vec<usize>,
+    /// The cell's row in the table.
+    pub row: usize,
+    /// The cell's column in its row.
+    pub col: usize,
+    /// How many rows the table has.
+    pub rows: usize,
+    /// How many columns it has (its widest row's cells).
+    pub cols: usize,
+    /// How the column's text is lined up (`left`, `center`, `right`), as the table's Markdown says
+    /// it: the first cell of the column that has an alignment gives it.
+    pub align: Option<String>,
+    /// The block quotes around the table: drawn once around the grid, not in every cell (the
+    /// cells' own rows count from zero inside it).
+    pub quote: usize,
+    /// The list levels around the table, likewise.
+    pub depth: usize,
+}
+
 /// One textblock of the document, as the editor draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,10 +117,11 @@ pub struct Row {
     pub marker: Marker,
     /// How many quotes enclose it.
     pub quote: usize,
-    /// Whether the editor shows it but doesn't edit it yet (code blocks, tables).
-    pub read_only: bool,
     /// Its text.
     pub text: String,
+    /// The cell of a table it is in (none outside tables).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<CellPlace>,
     /// The marks on the text.
     pub spans: Vec<Span>,
     /// Its links: where they open, and the tasks they point to (chips).
@@ -108,7 +134,9 @@ struct Around<'a> {
     origins: &'a Origins,
     depth: usize,
     quote: usize,
-    table: Option<bool>,
+    cell: Option<&'a CellPlace>,
+    /// Whether the cell is a header cell.
+    header: bool,
 }
 
 /// The rows of a document: one per textblock, in document order. No link points to a task of
@@ -130,7 +158,8 @@ pub fn rows_for(doc: &Node, origins: &Origins) -> Vec<Row> {
             origins,
             depth: 0,
             quote: 0,
-            table: None,
+            cell: None,
+            header: false,
         },
         &mut out,
     );
@@ -203,15 +232,45 @@ fn visit(
             }
         }
         "table" => {
+            let cols = node
+                .content
+                .iter()
+                .map(|r| r.content.len())
+                .max()
+                .unwrap_or(0);
+            let align = |col: usize| {
+                node.content.iter().find_map(|r| {
+                    match r.content.get(col)?.attr("align")?.as_str()? {
+                        a @ ("left" | "center" | "right") => Some(a.to_owned()),
+                        _ => None,
+                    }
+                })
+            };
             for (r, tr) in node.content.iter().enumerate() {
                 path.push(r);
                 for (c, cell) in tr.content.iter().enumerate() {
                     path.push(c);
-                    let header = Around {
-                        table: Some(cell.kind == "tableHeader"),
+                    let place = CellPlace {
+                        table: path
+                            .get(..path.len().saturating_sub(2))
+                            .unwrap_or_default()
+                            .to_vec(),
+                        row: r,
+                        col: c,
+                        rows: node.content.len(),
+                        cols,
+                        align: align(c),
+                        quote: around.quote,
+                        depth: around.depth,
+                    };
+                    let inside = Around {
+                        cell: Some(&place),
+                        quote: 0,
+                        depth: 0,
                         ..around
                     };
-                    children(cell, path, header, out);
+                    let header = cell.kind == "tableHeader";
+                    children(cell, path, Around { header, ..inside }, out);
                     path.pop();
                 }
                 path.pop();
@@ -227,11 +286,11 @@ fn visit(
 fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row {
     let (text, spans, links) = inline(block, around.origins);
     let code = block.kind == "codeBlock";
-    let kind = match (block.kind.as_str(), around.table) {
-        ("heading", _) => RowKind::Heading,
-        ("codeBlock", _) => RowKind::Code,
-        (_, Some(true)) => RowKind::TableHeader,
-        (_, Some(false)) => RowKind::TableCell,
+    let kind = match (block.kind.as_str(), around.cell.is_some(), around.header) {
+        ("heading", ..) => RowKind::Heading,
+        ("codeBlock", ..) => RowKind::Code,
+        (_, true, true) => RowKind::TableHeader,
+        (_, true, false) => RowKind::TableCell,
         _ => RowKind::Paragraph,
     };
     let level = if kind == RowKind::Heading {
@@ -249,7 +308,7 @@ fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row 
         depth: around.depth,
         marker,
         quote: around.quote,
-        read_only: code || around.table.is_some(),
+        cell: around.cell.cloned(),
         text,
         spans: if code { Vec::new() } else { spans },
         links: if code { Vec::new() } else { links },
@@ -489,11 +548,11 @@ mod tests {
     }
 
     #[test]
-    fn code_and_tables_are_read_only() {
+    fn code_and_tables_are_rows_like_the_others() {
         let r = of("```\nlet x = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |");
         assert_eq!(r[0].kind, RowKind::Code);
-        assert!(r[0].read_only);
         assert_eq!(r[0].text, "let x = 1;");
+        assert!(r[0].cell.is_none());
         let cells: Vec<_> = r[1..].iter().map(|r| (r.kind, r.text.as_str())).collect();
         assert_eq!(
             cells,
@@ -504,7 +563,92 @@ mod tests {
                 (RowKind::TableCell, "2")
             ]
         );
-        assert!(r[1..].iter().all(|r| r.read_only));
+    }
+
+    #[test]
+    fn a_table_cell_says_where_it_is() {
+        let r = of("x\n\n| a | b |\n|:--|--:|\n| 1 | 2 |\n| 3 | 4 |");
+        let places: Vec<_> = r[1..]
+            .iter()
+            .map(|r| {
+                let c = r.cell.as_ref().unwrap();
+                (
+                    c.table.clone(),
+                    c.row,
+                    c.col,
+                    c.rows,
+                    c.cols,
+                    c.align.clone(),
+                )
+            })
+            .collect();
+        let left = Some("left".to_owned());
+        let right = Some("right".to_owned());
+        assert_eq!(
+            places,
+            vec![
+                (vec![1], 0, 0, 3, 2, left.clone()),
+                (vec![1], 0, 1, 3, 2, right.clone()),
+                (vec![1], 1, 0, 3, 2, left.clone()),
+                (vec![1], 1, 1, 3, 2, right.clone()),
+                (vec![1], 2, 0, 3, 2, left),
+                (vec![1], 2, 1, 3, 2, right),
+            ]
+        );
+        // The row's path leads to the cell's paragraph, below the table's.
+        assert_eq!(r[2].path, vec![1, 0, 1, 0]);
+        assert!(r[0].cell.is_none());
+        let json = serde_json::to_value(&r[1]).unwrap();
+        assert_eq!(json["cell"]["table"], serde_json::json!([1]));
+        assert!(serde_json::to_value(&r[0]).unwrap().get("cell").is_none());
+    }
+
+    #[test]
+    fn a_table_in_a_quote_or_a_list_keeps_its_bars_and_indent_out_of_its_cells() {
+        let r = of("> | a |\n> |---|\n> | 1 |");
+        assert!(!r.is_empty());
+        for row in &r {
+            let c = row.cell.as_ref().unwrap();
+            assert_eq!((row.quote, row.depth), (0, 0));
+            assert_eq!((c.quote, c.depth), (1, 0));
+        }
+        let r = of("- x\n\n  | a |\n  |---|\n  | 1 |");
+        let cells: Vec<_> = r.iter().filter(|r| r.cell.is_some()).collect();
+        assert_eq!(cells.len(), 2);
+        for row in cells {
+            let c = row.cell.as_ref().unwrap();
+            assert_eq!((row.quote, row.depth, c.quote, c.depth), (0, 0, 0, 1));
+        }
+    }
+
+    #[test]
+    fn a_cell_with_blocks_has_a_row_for_each() {
+        use crate::markdown::{Caret, Edit, apply};
+        let doc = parse("| a | b |\n|---|---|\n| 1 | 2 |");
+        let at = |path: Vec<usize>, offset| Caret {
+            path,
+            offset,
+            stored: None,
+            anchor: None,
+        };
+        let (doc, caret) = apply(&doc, &at(vec![0, 1, 0, 0], 1), &Edit::Enter).unwrap();
+        let (doc, _) = apply(
+            &doc,
+            &caret,
+            &Edit::Replace {
+                from: 0,
+                to: 0,
+                text: "x".into(),
+            },
+        )
+        .unwrap();
+        let r = rows(&doc);
+        let cell: Vec<_> = r
+            .iter()
+            .filter(|r| r.cell.as_ref().is_some_and(|c| (c.row, c.col) == (1, 0)))
+            .map(|r| (r.path.clone(), r.text.as_str()))
+            .collect();
+        assert_eq!(cell, vec![(vec![0, 1, 0, 0], "1"), (vec![0, 1, 0, 1], "x")]);
     }
 
     #[test]
@@ -516,6 +660,7 @@ mod tests {
                 path: row.path,
                 offset: 0,
                 stored: None,
+                anchor: None,
             };
             assert!(apply(&doc, &caret, &Edit::ToggleCheck).is_ok());
         }

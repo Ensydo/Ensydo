@@ -164,9 +164,6 @@ impl Ed {
             self.clear_node();
             return;
         }
-        if self.in_code() {
-            return;
-        }
         let Some((parent_path, index)) = self.split_path().map(|(p, i)| (p.to_vec(), i)) else {
             return;
         };
@@ -266,8 +263,12 @@ impl Ed {
         self.stored = None;
     }
 
-    /// Tab.
+    /// Tab: in a table, to the next cell (the table's key is tried before the list's and the code
+    /// block's); else a list item sinks.
     pub(super) fn tab(&mut self) {
+        if self.go_to_cell(true) {
+            return;
+        }
         if self.in_code() {
             return;
         }
@@ -279,8 +280,11 @@ impl Ed {
         }
     }
 
-    /// Shift-Tab.
+    /// Shift-Tab: in a table, to the previous cell; else a list item lifts.
     pub(super) fn shift_tab(&mut self) {
+        if self.go_to_cell(false) {
+            return;
+        }
         if self.in_code() {
             return;
         }

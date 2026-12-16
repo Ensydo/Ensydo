@@ -11,7 +11,8 @@
 //! (tests/markdown_edits.rs).
 //!
 //! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
-//! rule), table cells' keys, node selections, Backspace at the start of a paragraph with text
+//! rule), table cells' selections beyond the cell's text and what a table-wide selection does (the
+//! delete keys, a paste of cells), node selections, Backspace at the start of a paragraph with text
 //! right after a table (the web puts a hard break into the last cell; an empty paragraph there is
 //! handled), a plain-text list with letters or roman numerals as markers (the web makes a list
 //! with a `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
@@ -26,6 +27,7 @@ mod keys;
 mod lists;
 mod paste;
 mod rules;
+mod table;
 mod tlds;
 mod tree;
 
@@ -47,6 +49,11 @@ pub struct Caret {
     /// `None`: those of the text next to the caret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stored: Option<Vec<Mark>>,
+    /// The other end of a selection in the same textblock (the caret is its head): `None` for a
+    /// plain caret. Only an answer has one: Tab and Shift-Tab select the text of the cell they
+    /// move to, as the web's editor does (`goToNextCell`), so typing replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<usize>,
 }
 
 /// One edit: what a key or the typing did.
@@ -107,6 +114,8 @@ pub(super) struct Ed {
     pub(super) path: Vec<usize>,
     pub(super) offset: usize,
     pub(super) stored: Option<Vec<Mark>>,
+    /// The selection's other end, when an edit leaves one (see [`Caret::anchor`]).
+    pub(super) anchor: Option<usize>,
 }
 
 /// An edit of the document at a caret, as the web's editor makes it (`@tiptap/core`'s keymap,
@@ -121,6 +130,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         path: caret.path.clone(),
         offset: caret.offset,
         stored: caret.stored.clone(),
+        anchor: None,
     };
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
     if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
@@ -148,6 +158,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             path: ed.path,
             offset: ed.offset,
             stored: ed.stored,
+            anchor: ed.anchor,
         },
     ))
 }

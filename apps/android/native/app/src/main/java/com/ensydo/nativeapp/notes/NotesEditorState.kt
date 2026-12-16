@@ -94,15 +94,14 @@ class NotesEditorState(
             var refused = false
             if (moved && caret != null) {
                 val target = before.rows.firstOrNull { it.path == caret.path }
-                // (Code and tables aren't edited yet.)
-                if (target == null || target.readOnly) refused = true else {
+                if (target == null) refused = true else {
                     at = caret.path
-                    edit = op.atCaret(caret.offset, target.text)
+                    edit = op.atCaret(caret.offset, target.text, caret.anchor)
                 }
             }
             val stored = caret?.takeIf { it.path == at }?.stored
             val m = try {
-                if (refused) error("not into a row that is only shown")
+                if (refused) error("no row at the caret")
                 NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored), edit.toJson()), seq)
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.

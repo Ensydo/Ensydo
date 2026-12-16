@@ -120,7 +120,18 @@ impl Ed {
     pub(super) fn lift_target(&self) -> Option<usize> {
         let n = self.path.len();
         let kind = self.kind();
-        (0..n.saturating_sub(1)).rev().find(|&depth| {
+        // A table cell is isolating: nothing lifts out of it (`liftTarget` stops there, its own
+        // level the last it considers).
+        let floor = (0..n)
+            .rev()
+            .find(|&depth| {
+                self.path
+                    .get(..depth)
+                    .and_then(|p| self.node(p))
+                    .is_some_and(|node| super::table::is_cell(&node.kind))
+            })
+            .unwrap_or(0);
+        (floor..n.saturating_sub(1)).rev().find(|&depth| {
             let node = self.path.get(..depth).and_then(|p| self.node(p));
             let index = self.path.get(depth).copied().unwrap_or(0);
             node.is_some_and(|n| holds_textblock(&n.kind, index, kind))
