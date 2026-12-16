@@ -69,6 +69,8 @@ data class UiState(
     val inboxId: String? = null,
     /** The list [tasks] are from: while another opens, the rows on screen are still this one's. */
     val tasksSpace: String? = null,
+    /** The sign-in asks for its second step's code. */
+    val twoStep: Boolean = false,
     /** The core's Browse: the Inbox and the lists, with their names. */
     val browse: BrowseModel? = null,
 ) {
@@ -297,18 +299,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun signedIn(f: Flow.SignIn, note: AccountNote) {
-        if (note !is AccountNote.SignedIn) {
-            val code = when (note) {
-                is AccountNote.Failed -> note.code
-                // Two-step sign-in (a code or a passkey after the password) isn't in this app yet.
-                AccountNote.TwoStep -> "two_step"
-                else -> "failed"
-            }
-            Log.w(TAG, "sign-in failed: $code")
-            closeDriver()
-            state = state.copy(signingIn = false, signInError = code)
+        if (note is AccountNote.TwoStep) {
+            // The password was right; the code from the authenticator app (or a backup code)
+            // comes next, on the same core, which keeps the sign-in it started.
+            twoStep = f to note.challenge
+            state = state.copy(signingIn = false, signInError = null, twoStep = true)
             return
         }
+        if (note !is AccountNote.SignedIn) {
+            val code = (note as? AccountNote.Failed)?.code ?: "failed"
+            Log.w(TAG, "sign-in failed: $code")
+            // A wrong code (or offline) may be typed again; anything else starts over.
+            if (twoStep != null && code in CODE_AGAIN) {
+                state = state.copy(signingIn = false, signInError = code)
+                return
+            }
+            twoStep = null
+            closeDriver()
+            state = state.copy(signingIn = false, signInError = code, twoStep = false)
+            return
+        }
+        twoStep = null
+        state = state.copy(twoStep = false)
         val session = Session(f.server, f.email, note.userId, note.token)
         // From now on the shell sends the session's token with every request.
         http?.token = note.token
@@ -442,7 +454,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun signIn(server: String, email: String, password: String) {
         if (state.signingIn) return
-        state = state.copy(signingIn = true, signInError = null)
+        twoStep = null
+        state = state.copy(signingIn = true, signInError = null, twoStep = false)
         val e = email.trim()
         val at = now()
         viewModelScope.launch {
@@ -456,6 +469,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .put("device", device ?: JSONObject.NULL)
             }
         }
+    }
+
+    /** The sign-in waiting for its second step, and the challenge it gave. */
+    private var twoStep: Pair<Flow.SignIn, String>? = null
+
+    /** The second step of a sign-in: the code (`{"feature":"account","event":"twoStep"}`). */
+    fun signInCode(code: String) {
+        val (f, challenge) = twoStep ?: return
+        if (state.signingIn || code.isBlank()) return
+        state = state.copy(signingIn = true, signInError = null)
+        flow = f
+        val at = now()
+        val c = code.filterNot(Char::isWhitespace)
+        driver?.send { event("account", "twoStep").put("now", at).put("challenge", challenge).put("code", c) }
+    }
+
+    /** Back from the code to the password: the sign-in starts over. */
+    fun cancelTwoStep() {
+        twoStep = null
+        closeDriver()
+        state = state.copy(twoStep = false, signingIn = false, signInError = null)
     }
 
     /** Opens a list (a space) and remembers it for the next cold start. */
@@ -559,6 +593,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = "lastSpace"
         private const val INBOX = "inboxId"
+
+        /** Failures of the second step after which the code may be typed again. */
+        private val CODE_AGAIN = setOf("wrong_code", "unreachable")
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
         private const val DEVICE_PREFIX = "device:"

@@ -339,7 +339,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         EnsydoSheet(visible = ui.sheet == SheetKind.SignIn, onDismiss = { ui.sheet = null }) {
-            SignInBody(state) { server, email, password -> vm.signIn(server, email, password) }
+            if (state.twoStep) {
+                TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
+            } else {
+                SignInBody(state) { server, email, password -> vm.signIn(server, email, password) }
+            }
         }
     }
 }
@@ -518,6 +522,51 @@ private fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, on
     }
 }
 
+/** What a sign-in's failure code means, in words (the code stays for anything unexpected). */
+internal fun signInMessage(code: String): String = when (code) {
+    "invalid_credentials", "wrong_password" -> "The email or password is wrong."
+    "wrong_code" -> "That code isn't right. Try again."
+    "expired" -> "This sign-in expired. Sign in again."
+    "too_many_attempts" -> "Too many tries. Sign in again."
+    "unreachable" -> "Can't reach the server. Check its address and your connection."
+    "locked" -> "This device was signed out. Sign in again."
+    else -> "Couldn't sign in ($code)."
+}
+
+@Composable
+private fun SignInError(code: String?) {
+    code ?: return
+    Txt(signInMessage(code), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
+}
+
+/** The second step: the code from the authenticator app, or a backup code. */
+@Composable
+private fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    SheetTitle("Two-step sign-in")
+    Txt(
+        "Enter the code from your authenticator app, or a backup code.",
+        Type.body,
+        LocalColors.current.mutedForeground,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        maxLines = 3,
+    )
+    SheetField("Code", code, { code = it.trim() }, "signin-code", KeyboardType.Ascii, ImeAction.Done)
+    SignInError(state.signInError)
+    PrimaryButton(
+        if (state.signingIn) "Signing in…" else "Continue",
+        "signin-code-submit",
+        enabled = !state.signingIn && code.isNotBlank(),
+    ) { onSubmit(code) }
+    Txt(
+        "Back",
+        Type.row,
+        LocalColors.current.mutedForeground,
+        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onBack).testTag("signin-code-back"),
+    )
+    Spacer(Modifier.height(8.dp))
+}
+
 @Composable
 private fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, String) -> Unit) {
     var server by remember { mutableStateOf("https://app.ensydo.com") }
@@ -527,9 +576,7 @@ private fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, St
     SheetField("Server", server, { server = it.trim() }, "signin-server", KeyboardType.Uri)
     SheetField("Email", email, { email = it.trim() }, "signin-email", KeyboardType.Email)
     SheetField("Password", password, { password = it }, "signin-password", KeyboardType.Password, ImeAction.Done, secret = true)
-    state.signInError?.let {
-        Txt("Couldn't sign in ($it)", Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
-    }
+    SignInError(state.signInError)
     PrimaryButton(
         if (state.signingIn) "Signing in…" else "Sign in",
         "signin-submit",

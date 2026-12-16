@@ -56,8 +56,10 @@ sealed interface AccountNote {
         override fun toString() = "SignedIn"
     }
 
-    /** The sign-in needs a second step (not in this app yet). */
-    data object TwoStep : AccountNote
+    /** The sign-in needs its second step: the code, sent with [challenge]. */
+    class TwoStep(val challenge: String) : AccountNote {
+        override fun toString() = "TwoStep"
+    }
 
     /** The cold start's unlock: whether the master key opened. */
     @Immutable
@@ -273,7 +275,7 @@ class Driver(
                 result.getString("token"),
                 result.optString("device").ifEmpty { null },
             )
-            "twoStep" -> AccountNote.TwoStep
+            "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
             "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
             "failed" -> AccountNote.Failed(result.optString("code").ifEmpty { "failed" })
             else -> AccountNote.Other
