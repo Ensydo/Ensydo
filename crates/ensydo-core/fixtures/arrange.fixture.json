@@ -1,0 +1,6321 @@
+{
+  "today": "2026-12-15",
+  "records": [
+    {
+      "id": "l",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn81kyo000dev1",
+        "type": "list",
+        "fields": {
+          "name": "L",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "m",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn82v9c000dev1",
+        "type": "list",
+        "fields": {
+          "name": "M",
+          "order": "a1",
+          "deletedAt": null,
+          "view": {
+            "group": "priority",
+            "sort": "title",
+            "dir": "desc"
+          }
+        }
+      }
+    },
+    {
+      "id": "s1",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn845k0000dev1",
+        "type": "section",
+        "fields": {
+          "name": "One",
+          "order": "a0"
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn85fuo000dev1",
+        "type": "section",
+        "fields": {
+          "name": "Two",
+          "order": "a1"
+        }
+      }
+    },
+    {
+      "id": "a",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn86q5c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Écrire",
+          "order": "a0",
+          "priority": 2,
+          "tags": ["Work"],
+          "start": {
+            "date": "2026-12-15",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "b",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn880g0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "banana",
+          "order": "a1",
+          "priority": 0,
+          "deadline": {
+            "date": "2026-12-13",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "c",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn89aqo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Apple",
+          "order": "a2",
+          "priority": 3,
+          "tags": ["work", "home"],
+          "start": {
+            "date": "2026-12-18",
+            "time": "09:00"
+          }
+        }
+      }
+    },
+    {
+      "id": "d",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8al1c000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "[zebra](https://zebra.example) z",
+          "order": "a3",
+          "start": {
+            "date": "2027-01-14",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "e",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8bvc0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "cherry",
+          "order": "a4",
+          "priority": 1,
+          "tags": ["home"],
+          "pinnedAt": "2026-12-10T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "f",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8d5mo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "date",
+          "order": "a5",
+          "section": "s1",
+          "start": {
+            "date": "2026-12-11",
+            "time": null
+          },
+          "deadline": {
+            "date": "2026-12-16",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "g",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8efxc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Elder",
+          "order": "a6",
+          "section": "s1",
+          "priority": 2,
+          "deadline": {
+            "date": "2026-12-21",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "h",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8fq80000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "fig",
+          "order": "a7",
+          "section": "s2",
+          "tags": ["Home"],
+          "start": {
+            "date": "2026-12-22",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "i",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8h0io000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "grape",
+          "order": "a8",
+          "section": "gone",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "j",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8iatc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "honeydew",
+          "order": "a9",
+          "pinnedAt": "2026-12-09T00:00:00.000Z",
+          "section": "s2"
+        }
+      }
+    },
+    {
+      "id": "k",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8jl40000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "kiwi",
+          "order": "b0",
+          "parent": "c"
+        }
+      }
+    },
+    {
+      "id": "n",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8kveo000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "nut",
+          "order": "b1",
+          "parent": "c",
+          "completedAt": "2026-12-14T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "o",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8m5pc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "olive",
+          "order": "b2",
+          "parent": "f",
+          "section": "s2"
+        }
+      }
+    },
+    {
+      "id": "p",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8ng00000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "plum",
+          "order": "a35",
+          "completedAt": "2026-12-13T10:00:00.000Z",
+          "priority": 3
+        }
+      }
+    },
+    {
+      "id": "q",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8oqao000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "quince",
+          "order": "a55",
+          "section": "s1",
+          "completedAt": "2026-12-14T09:00:00.000Z",
+          "tags": ["Work"],
+          "deadline": {
+            "date": "2026-12-14",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "r",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8q0lc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Raisin",
+          "order": "a65",
+          "completedAt": "2026-12-12T10:00:00.000Z",
+          "start": {
+            "date": "2026-12-17",
+            "time": null
+          }
+        }
+      }
+    },
+    {
+      "id": "s",
+      "spaceId": "l",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8raw0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "sloe",
+          "order": "b3",
+          "parent": "r",
+          "completedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "t",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8sl6o000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "tangerine",
+          "order": "a0",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "u",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8tvhc000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Ugli",
+          "order": "a1",
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "v",
+      "spaceId": "m",
+      "payload": {
+        "schema": 4,
+        "t": "0mxn8v5s0000dev1",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "vanilla",
+          "order": "a2",
+          "priority": 2
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "p",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "r",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "s",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "q",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "section",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "rows": [
+          {
+            "id": "j",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "e",
+            "section": null,
+            "pinned": true
+          },
+          {
+            "id": "a",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "b",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "c",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "d",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "i",
+            "section": null,
+            "pinned": false
+          },
+          {
+            "id": "f",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "g",
+            "section": "s1",
+            "pinned": false
+          },
+          {
+            "id": "h",
+            "section": "s2",
+            "pinned": false
+          },
+          {
+            "id": "o",
+            "section": "s2",
+            "pinned": false
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "f", "g", "h", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "p", "f", "q", "g", "r", "h", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "f", "g", "h", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["i", "h", "g", "f", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["s", "i", "h", "r", "g", "q", "f", "p", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["i", "h", "g", "f", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "a", "f", "c", "g", "h", "d", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "q", "a", "f", "r", "c", "g", "h", "d", "p", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "a", "f", "c", "g", "h", "d", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "h", "g", "c", "f", "a", "b", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "h", "g", "c", "r", "f", "a", "q", "b", "s", "i", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "h", "g", "c", "f", "a", "b", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "a", "g", "i", "b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "p", "a", "g", "i", "b", "d", "f", "q", "r", "h", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "a", "g", "i", "b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "d", "f", "h", "i", "a", "g", "c"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "d", "f", "q", "r", "h", "s", "i", "a", "g", "c", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["b", "d", "f", "h", "i", "a", "g", "c"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "b", "f", "a", "g", "h", "i", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "b", "f", "a", "g", "h", "i", "p", "q", "r", "s", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["c", "b", "f", "a", "g", "h", "i", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "i", "h", "g", "a", "f", "b", "c"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "s", "r", "q", "p", "i", "h", "g", "a", "f", "b", "c"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["d", "i", "h", "g", "a", "f", "b", "c"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["i", "h", "g", "f", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["s", "r", "q", "p", "i", "h", "g", "f", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["i", "h", "g", "f", "d", "c", "b", "a"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "f", "g", "h", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "f", "g", "h", "i", "p", "q", "r", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "none",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "all",
+            "ids": ["a", "b", "c", "d", "f", "g", "h", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["p", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["s", "i", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["p", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["s", "i", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["p", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["s", "i", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i", "p", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["s", "p", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["s", "p", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["f", "a"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["h", "d"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-14",
+            "ids": ["q"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-17",
+            "ids": ["r"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i", "p", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "due",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "overdue",
+            "ids": ["b"]
+          },
+          {
+            "key": "2026-12-15",
+            "ids": ["a", "f"]
+          },
+          {
+            "key": "2026-12-18",
+            "ids": ["c"]
+          },
+          {
+            "key": "2026-12-21",
+            "ids": ["g"]
+          },
+          {
+            "key": "later",
+            "ids": ["d", "h"]
+          },
+          {
+            "key": "none",
+            "ids": ["i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "q", "r", "h", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["h", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["p", "c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["s", "h", "r", "q", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["h", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "q", "f", "r", "h", "d", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "r", "f", "q", "b", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "q", "r", "h", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "q", "r", "h", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "q", "r", "s", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "f", "h", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["p", "c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "s", "r", "q", "h", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["d", "h", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["h", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["p", "c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["s", "r", "q", "h", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["g", "a"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["h", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c", "p"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h", "q", "r", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "priority",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "p3",
+            "ids": ["c"]
+          },
+          {
+            "key": "p2",
+            "ids": ["a", "g"]
+          },
+          {
+            "key": "p1",
+            "ids": ["i"]
+          },
+          {
+            "key": "p0",
+            "ids": ["b", "d", "f", "h"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c", "q"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "p", "f", "g", "r", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["i", "g", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["q", "c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["s", "i", "r", "g", "f", "p", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "manual",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["i", "g", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "d", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["q", "a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "r", "g", "d", "p", "i", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "d", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "g", "f", "b", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a", "q"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "g", "r", "f", "b", "s", "i", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "due",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "g", "f", "b", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["g", "i", "b", "d", "f"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a", "q"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["p", "g", "i", "b", "d", "f", "r", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["g", "i", "b", "d", "f"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "i", "g"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["q", "a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "r", "s", "i", "g", "p"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "priority",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "i", "g"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "i", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a", "q"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "i", "p", "r", "s", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "f", "g", "i", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "i", "g", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["q", "a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "s", "r", "p", "i", "g", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "title",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["d", "i", "g", "f", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["i", "g", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["q", "c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["s", "r", "p", "i", "g", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "asc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["c", "a"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["i", "g", "f", "d", "b"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "off",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "inline",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c", "q"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i", "p", "r", "s"]
+          }
+        ]
+      }
+    },
+    {
+      "config": {
+        "group": "tag",
+        "sort": "changed",
+        "dir": "desc"
+      },
+      "mode": "section",
+      "laid": {
+        "groups": [
+          {
+            "key": "pinned",
+            "ids": ["j", "e"]
+          },
+          {
+            "key": "#home",
+            "ids": ["h"]
+          },
+          {
+            "key": "#work",
+            "ids": ["a", "c"]
+          },
+          {
+            "key": "no-tag",
+            "ids": ["b", "d", "f", "g", "i"]
+          }
+        ]
+      }
+    }
+  ],
+  "recorded": {
+    "groups": [
+      {
+        "key": "p2",
+        "ids": ["v"]
+      },
+      {
+        "key": "p1",
+        "ids": ["u", "t"]
+      }
+    ]
+  }
+}

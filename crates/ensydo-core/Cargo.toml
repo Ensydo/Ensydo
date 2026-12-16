@@ -25,11 +25,13 @@ thiserror.workspace = true
 jiff = { workspace = true, optional = true }
 # Reads a note's Markdown (src/markdown/); only with `markdown`.
 pulldown-cmark = { workspace = true, optional = true }
+# Sorting by title without case and accents (screens/arrange.rs).
+unicode-normalization = { workspace = true, optional = true }
 
 [features]
 # The screens' view models (src/screens/): the native binding's. Off for the web's build, which
 # works its screens out in TS (and would carry the view builder and quick add's parser for nothing).
-screens = ["dep:jiff"]
+screens = ["dep:jiff", "dep:unicode-normalization"]
 # Bundles the IANA time zone database, so a native host's dates don't depend on its own zone
 # data (the native binding turns it on; the web asks its host's Intl).
 tzdb = ["screens", "jiff/tzdb-bundle-always"]
