@@ -1,7 +1,7 @@
-//! Bulk actions on the tasks selected (wACw0oRv): the bulk bar's Done, Delete and Date, as the
-//! web's `workspace/batch.svelte.ts` `BatchActions.actions` runs them (`ondone` through
-//! `TaskActions.completeAll`, `ondelete`, `ondue` with a start), through the kernel's
-//! `complete_item`, `trash_tree` and `update_items`. The shell sends the ids of the selection's
+//! Bulk actions on the tasks selected (wACw0oRv): the bulk bar's Done, Delete, Date and Move, as
+//! the web's `workspace/batch.svelte.ts` `BatchActions.actions` runs them (`ondone` through
+//! `TaskActions.completeAll`, `ondelete`, `ondue` with a start, `onmove`), through the kernel's
+//! `complete_item`, `trash_tree`, `update_items` and `move_tree`. The shell sends the ids of the selection's
 //! screen ([`crate::screens::selection`]); the screens follow the writes as they follow any.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with the
@@ -16,7 +16,9 @@ use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::complete::complete_item;
-use ensydo_kernel::repo::items::{trash_tree, update_items};
+use ensydo_kernel::repo::items::{
+    Moved, RandomIds, move_tree, trash_tree, update_items, with_subtasks_along,
+};
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
@@ -62,6 +64,30 @@ pub enum Event {
         /// The new start, `{ "date": "2026-12-16", "time": null }`, or `None`.
         start: Option<Value>,
     },
+    /// Move: puts them into section `section` of list `list_id` (`None`: no section), each with
+    /// its subtasks; a subtask whose parent is picked too goes along with it. Within its list
+    /// only the section changes (the subtasks with it follow, `withSubtasksAlong`); to another
+    /// list it's copied with new ids (`moveTree`), the copy at the top, into a notebook a note.
+    /// Those already there stay as they are.
+    Move {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// The list they go to.
+        list_id: String,
+        /// The section there; none: no section.
+        #[serde(default)]
+        section: Option<String>,
+        /// The shell shows that list as a notebook (`notebooks.ts` `isNotebook`, a look kept on
+        /// the device): a task moved there becomes a note (`intoNotebook`).
+        #[serde(default)]
+        notebook: bool,
+        /// The user ids of that list's members, when the shell knows them: an assignee who isn't
+        /// one is dropped (`moveItem`'s `members`); none keeps assignees.
+        #[serde(default)]
+        members: Option<Vec<String>>,
+    },
 }
 
 /// The tasks a Done is completing now: another Done skips them (a double tap would move a
@@ -92,7 +118,10 @@ pub fn update(
     fx: &mut Effects<'_>,
 ) {
     let now = match &event {
-        Event::Complete { now, .. } | Event::Trash { now, .. } | Event::Date { now, .. } => *now,
+        Event::Complete { now, .. }
+        | Event::Trash { now, .. }
+        | Event::Date { now, .. }
+        | Event::Move { now, .. } => *now,
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
@@ -126,12 +155,36 @@ pub fn update(
 
 /// A task's fields as stored, when it is one and not in the trash.
 async fn fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
+    Ok(stored(engine, id).await?.map(|(_, f)| f))
+}
+
+/// A task's list and fields as stored, when it is one and not in the trash.
+async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, Obj)>, String> {
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
-    Ok(record
-        .and_then(|r| r.payload)
-        .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
-        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
-        .filter(|f| !truthy(f.get("deletedAt"))))
+    Ok(record.and_then(|r| {
+        let fields = r
+            .payload
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
+            .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+            .filter(|f| !truthy(f.get("deletedAt")))?;
+        Some((r.space_id, fields))
+    }))
+}
+
+/// A string field (`None` when missing or null).
+fn text<'f>(fields: &'f Obj, key: &str) -> Option<&'f str> {
+    fields.get(key).and_then(Value::as_str)
+}
+
+/// Collects the ids [`move_tree`] moves, the copy's after the original's.
+struct Pairs(Vec<String>);
+
+impl Moved for Pairs {
+    async fn moved(&mut self, from: &str, to: &str) -> ensydo_kernel::repo::Result<()> {
+        self.0.push(from.to_owned());
+        self.0.push(to.to_owned());
+        Ok(())
+    }
 }
 
 /// The engine task; `wrote` gets the ids of the records written, also those written before a
@@ -188,6 +241,84 @@ async fn run(
                     .await
                     .map_err(|e| e.to_string())?;
                 wrote.extend(ids);
+            }
+        }
+        Event::Move {
+            ids,
+            list_id,
+            section,
+            notebook,
+            members,
+            ..
+        } => {
+            // Those already there stay as they are.
+            let mut tasks = Vec::new();
+            for id in ids {
+                if let Some((list, f)) = stored(engine, &id).await?
+                    && (list != list_id || text(&f, "section") != section.as_deref())
+                {
+                    tasks.push((id, list, f));
+                }
+            }
+            // Subtasks go along with their parent.
+            let picked: BTreeSet<String> = tasks.iter().map(|(id, ..)| id.clone()).collect();
+            let section = section.map_or(Value::Null, Value::String);
+            for (id, list, f) in tasks {
+                if text(&f, "parent").is_some_and(|p| picked.contains(p)) {
+                    continue;
+                }
+                // One whose grandparent (or one further up) was picked went along with it
+                // already: moved to another list, it's gone.
+                if stored(engine, &id).await?.is_none() {
+                    continue;
+                }
+                let mut put = Obj::new();
+                put.insert("section".into(), section.clone());
+                // Within its list, only the section changes (the subtasks with it follow).
+                if list == list_id {
+                    let updates = with_subtasks_along(engine, vec![(id, put)])
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+                    update_items(engine, updates, false)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    wrote.extend(ids);
+                    continue;
+                }
+                let mut moved = Pairs(Vec::new());
+                let copy = move_tree(
+                    engine,
+                    &id,
+                    &list_id,
+                    None,
+                    &mut moved,
+                    members.as_deref(),
+                    &mut RandomIds(&engine.shell),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                wrote.extend(moved.0.iter().cloned());
+                // (1Gbh2nbZ) Into a notebook a task becomes a note.
+                if notebook {
+                    let mut notes = Vec::new();
+                    for to in moved.0.iter().skip(1).step_by(2) {
+                        let task = fields(engine, to).await?;
+                        if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
+                            let mut c = Obj::new();
+                            c.insert("kind".into(), Value::from("note"));
+                            notes.push((to.clone(), c));
+                        }
+                    }
+                    if !notes.is_empty() {
+                        update_items(engine, notes, false)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+                update_items(engine, vec![(copy, put)], true)
+                    .await
+                    .map_err(|e| e.to_string())?;
             }
         }
     }
