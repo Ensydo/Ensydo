@@ -15,8 +15,10 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +62,8 @@ data class UiState(
      * order, which must not reach a real account. CI's smoke test turns it on.
      */
     val canAdd: Boolean = false,
+    /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
+    val inboxId: String? = null,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && spaceId != null && !loading
@@ -151,6 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, spaceId = space, loading = true)
         d.send { event("list", "open").put("spaceId", space) }
+        startScreens(session.userId)
         val at = now()
         d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
     }
@@ -160,6 +165,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = now()
         driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
         driver?.send { event("sync", "sync").put("now", at) }
+    }
+
+    /**
+     * The core's screens, from the store: for now only Browse, for the Inbox's id (the Inbox is a
+     * list of its own, not the account's personal space).
+     */
+    private fun startScreens(userId: String) {
+        val at = now()
+        val zone = ZoneId.systemDefault().id
+        val locale = Locale.getDefault()
+        driver?.send {
+            event("screens", "start").put("now", at).put("zone", zone).put("me", userId).put("inboxName", "Inbox")
+                .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
+        }
+        driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -213,6 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             unlockedAs = session
             state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, loading = true, signingIn = false)
             driver?.send { event("list", "open").put("spaceId", session.userId) }
+            startScreens(session.userId)
             startSync(session.userId)
         }
     }
@@ -284,6 +305,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
                     SyncNote.Other -> Unit
                 }
+            }
+        }
+
+        override fun onInbox(spaceId: String) {
+            viewModelScope.launch {
+                val fallback = state.session?.userId
+                state = state.copy(inboxId = spaceId)
+                // Still on the fallback (nothing picked yet): the Inbox it stood for.
+                if (state.phase == Phase.Ready && (state.spaceId == null || state.spaceId == fallback)) open(spaceId)
             }
         }
 
@@ -381,6 +411,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "Ensydo"
+
+        /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
+        private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = "lastSpace"
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
