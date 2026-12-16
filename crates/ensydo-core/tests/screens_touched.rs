@@ -1,0 +1,355 @@
+//! A screen a change can't concern keeps its model without being worked out again (iwSTm6K1):
+//! after each of many changes to tasks (one at a time and several together: retitled, done and
+//! open again, moved, dated, put off, tagged, assigned, made a note or a subtask, trashed, new),
+//! every shown screen is what a core that read all the records afresh shows.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::get_unwrap,
+    reason = "a test: a panic fails it"
+)]
+
+use ensydo_core::screens::{self, Language, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Map, Value, json};
+
+/// 2026-12-15 12:00 in Berlin.
+const NOON: i64 = 1_797_332_400_000;
+const LISTS: usize = 4;
+const TASKS: usize = 40;
+
+fn record(id: &str, space: &str, payload: &Value, rev: u64) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: payload.as_object().cloned(),
+        seq: 1,
+        dirty: false,
+        rev,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn task(list: usize, fields: &Map<String, Value>, rev: u64, id: &str) -> LocalRecord {
+    record(
+        id,
+        &format!("list{list}"),
+        &json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                 "fields": fields }),
+        rev,
+    )
+}
+
+/// Task `t`'s first fields: some done, dated around today, tagged, put off, notes.
+fn first(t: usize) -> Map<String, Value> {
+    let mut f = Map::new();
+    f.insert(
+        "kind".into(),
+        json!(if t % 9 == 4 { "note" } else { "task" }),
+    );
+    f.insert("title".into(), json!(format!("Task {t}")));
+    f.insert("order".into(), json!(format!("b{t:04}")));
+    if t % 3 == 1 {
+        f.insert(
+            "completedAt".into(),
+            json!(format!("2026-12-{:02}T10:00:00.000Z", 10 + t % 6)),
+        );
+    }
+    if t.is_multiple_of(4) {
+        f.insert(
+            "start".into(),
+            json!({ "date": format!("2026-12-{:02}", 12 + t % 8), "time": null }),
+        );
+    }
+    if t % 5 == 2 {
+        f.insert("tags".into(), json!(["work"]));
+    }
+    if t % 7 == 3 {
+        f.insert("someday".into(), json!(true));
+    }
+    f
+}
+
+fn records(tasks: &[(usize, Map<String, Value>, u64)]) -> Vec<LocalRecord> {
+    let mut out: Vec<LocalRecord> = (0..LISTS)
+        .map(|l| {
+            let id = format!("list{l}");
+            record(
+                &id,
+                &id,
+                &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                         "fields": { "name": format!("List {l}"), "order": format!("a{l}") } }),
+                1,
+            )
+        })
+        .collect();
+    out.push(record(
+        "filter0",
+        "list0",
+        &json!({ "type": "filter", "schema": 4, "t": "0000000070000dev1",
+                 "fields": { "name": "Work", "order": "a0",
+                             "rules": { "tags": ["work"], "lists": [], "priorities": [], "status": "open" } } }),
+        1,
+    ));
+    // A filter without rules: every open task.
+    out.push(record(
+        "filter1",
+        "list0",
+        &json!({ "type": "filter", "schema": 4, "t": "0000000070000dev1",
+                 "fields": { "name": "All", "order": "a1" } }),
+        1,
+    ));
+    out.extend(
+        tasks
+            .iter()
+            .enumerate()
+            .map(|(t, (list, f, rev))| task(*list, f, *rev, &format!("task{t}"))),
+    );
+    out
+}
+
+fn start() -> Event {
+    Event::Screens(screens::Event::Start {
+        now: NOON,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: None,
+    })
+}
+
+fn asked(requests: &[Request]) -> (u32, StorageOp) {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .unwrap()
+}
+
+fn shown() -> Vec<ScreenKey> {
+    let look = screens::list::ListLook::default;
+    vec![
+        ScreenKey::Today,
+        ScreenKey::List {
+            id: "list0".into(),
+            look: look(),
+        },
+        ScreenKey::List {
+            id: "list2".into(),
+            look: look(),
+        },
+        ScreenKey::Board {
+            id: "list1".into(),
+            look: look(),
+        },
+        ScreenKey::Upcoming,
+        ScreenKey::Browse,
+        ScreenKey::Search {
+            query: "task 1".into(),
+        },
+        ScreenKey::Search {
+            query: "in:list".into(),
+        },
+        ScreenKey::Search {
+            query: "is:open".into(),
+        },
+        ScreenKey::Search {
+            query: "chnaged".into(),
+        },
+        ScreenKey::View {
+            view: screens::views::ViewKind::Anytime,
+            look: look(),
+        },
+        ScreenKey::View {
+            view: screens::views::ViewKind::Someday,
+            look: look(),
+        },
+        ScreenKey::View {
+            view: screens::views::ViewKind::Filter {
+                id: "filter0".into(),
+            },
+            look: look(),
+        },
+        ScreenKey::View {
+            view: screens::views::ViewKind::Filter {
+                id: "filter1".into(),
+            },
+            look: look(),
+        },
+        ScreenKey::Notes { look: look() },
+    ]
+}
+
+/// A core showing every screen of [`shown`], with `records` read.
+fn loaded(records: Vec<LocalRecord>) -> Core {
+    let mut core = Core::new();
+    let (id, _) = asked(&core.update(start()));
+    for key in shown() {
+        core.update(Event::Screens(screens::Event::Show { key }));
+    }
+    core.resolve(id, Answer::Records { records }).unwrap();
+    core
+}
+
+/// A small generator, the same every run.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % n
+    }
+}
+
+/// Changes task `t`'s fields one of many ways.
+fn change(dice: &mut Dice, t: usize, list: &mut usize, f: &mut Map<String, Value>, step: usize) {
+    match dice.roll(14) {
+        0 => {
+            f.insert("title".into(), json!(format!("Changed {step}")));
+        }
+        1 => {
+            f.insert("title".into(), json!(format!("Task 1{step}")));
+        }
+        2 => {
+            f.insert(
+                "completedAt".into(),
+                json!(format!("2026-12-15T{:02}:00:00.000Z", step % 12)),
+            );
+        }
+        3 => {
+            f.remove("completedAt");
+        }
+        4 => *list = dice.roll(LISTS),
+        5 => {
+            let day = 10 + dice.roll(20);
+            f.insert(
+                "start".into(),
+                json!({ "date": format!("2026-12-{day:02}"), "time": null }),
+            );
+        }
+        6 => {
+            f.remove("start");
+            f.insert(
+                "deadline".into(),
+                json!({ "date": format!("2026-12-{:02}", 10 + dice.roll(20)), "time": null }),
+            );
+        }
+        7 => {
+            let on = f.get("someday") != Some(&json!(true));
+            f.insert("someday".into(), json!(on));
+        }
+        8 => {
+            let tags = if dice.roll(2) == 0 {
+                json!(["work"])
+            } else {
+                json!([])
+            };
+            f.insert("tags".into(), tags);
+        }
+        9 => {
+            let who = if dice.roll(2) == 0 {
+                json!("u1")
+            } else {
+                json!(null)
+            };
+            f.insert("assignee".into(), who);
+        }
+        10 => {
+            let kind = if f.get("kind") == Some(&json!("note")) {
+                "task"
+            } else {
+                "note"
+            };
+            f.insert("kind".into(), json!(kind));
+        }
+        11 => {
+            // A subtask of another task of the list (or none).
+            let parent = (t + 1 + dice.roll(TASKS - 1)) % TASKS;
+            let to = if dice.roll(3) == 0 {
+                json!(null)
+            } else {
+                json!(format!("task{parent}"))
+            };
+            f.insert("parent".into(), to);
+        }
+        12 => {
+            if f.contains_key("deletedAt") {
+                f.remove("deletedAt");
+            } else {
+                f.insert("deletedAt".into(), json!("2026-12-15T11:00:00.000Z"));
+            }
+        }
+        _ => {
+            f.insert("order".into(), json!(format!("a{step:04}")));
+        }
+    }
+}
+
+/// `steps` changes made by dice thrown from `seed`, each checked.
+fn changes(seed: u64, steps: usize) {
+    let mut tasks: Vec<(usize, Map<String, Value>, u64)> =
+        (0..TASKS).map(|t| (t % LISTS, first(t), 1)).collect();
+    let mut core = loaded(records(&tasks));
+    let mut dice = Dice(seed);
+    for step in 0..steps {
+        // One task mostly, sometimes a few together, sometimes a new one.
+        let many = if dice.roll(5) == 0 {
+            2 + dice.roll(3)
+        } else {
+            1
+        };
+        let mut ids = Vec::new();
+        for _ in 0..many {
+            let t = if dice.roll(25) == 0 {
+                tasks.push((dice.roll(LISTS), first(tasks.len()), 1));
+                tasks.len() - 1
+            } else {
+                dice.roll(tasks.len())
+            };
+            let (list, f, rev) = tasks.get_mut(t).unwrap();
+            change(&mut dice, t, list, f, step);
+            *rev += 1;
+            let id = format!("task{t}");
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        let (id, op) =
+            asked(&core.update(Event::Screens(screens::Event::Changed { ids: ids.clone() })));
+        assert_eq!(op, StorageOp::GetMany { ids: ids.clone() });
+        let all = records(&tasks);
+        let read: Vec<Option<LocalRecord>> = ids
+            .iter()
+            .map(|id| all.iter().find(|r| &r.id == id).cloned())
+            .collect();
+        core.resolve(id, Answer::Many { records: read }).unwrap();
+
+        let fresh = loaded(all);
+        for key in shown() {
+            assert_eq!(
+                core.screens().shown().get(&key),
+                fresh.screens().shown().get(&key),
+                "seed {seed}, step {step}, {ids:?}: {key:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_screen_is_as_read_afresh_after_each_change() {
+    for seed in [1, 3, 7] {
+        changes(seed, 400);
+    }
+}

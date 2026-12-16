@@ -2,6 +2,7 @@
 //! with the default config: grouped by list, sorted by date).
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use ensydo_kernel::dates::compare_due;
 use ensydo_kernel::evening::is_evening;
@@ -115,23 +116,61 @@ fn manual(view: &ViewData, a: &Obj, b: &Obj) -> Ordering {
 /// `arrange.ts` `sortTasks` with sort `due`, ascending: by the date that matters (`whenOf`), the
 /// same date putting higher priorities first, then the manual order. (Not `byDue`: it has no
 /// start-date step.)
-pub(super) fn sort_by_date(view: &ViewData, tasks: &mut [&Obj], today: &str) {
+pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &str) {
+    struct Keys<'a, 'b> {
+        task: &'a Obj,
+        when: Option<&'b Obj>,
+        priority: f64,
+        list: usize,
+        order: &'b str,
+        id: &'b str,
+    }
     let day = today_due(today);
-    tasks.sort_by(|a, b| {
-        let (wa, wb) = (
-            pick(a, when_of(a, today), &day),
-            pick(b, when_of(b, today), &day),
-        );
+    // Each task's keys once, not per comparison: Upcoming sorts thousands.
+    let lists: BTreeMap<&str, usize> = view
+        .lists
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, l)| (l.as_str(), i))
+        .collect();
+    let text =
+        |t: &'a Obj, k: &str| -> &'a str { t.get(k).and_then(Value::as_str).unwrap_or_default() };
+    let mut keyed: Vec<Keys<'_, '_>> = tasks
+        .iter()
+        .map(|&t| Keys {
+            task: t,
+            when: pick(t, when_of(t, today), &day),
+            priority: priority(t),
+            list: t
+                .get("listId")
+                .and_then(Value::as_str)
+                .and_then(|id| lists.get(id).copied())
+                .unwrap_or(0),
+            order: text(t, "order"),
+            id: text(t, "id"),
+        })
+        .collect();
+    keyed.sort_by(|a, b| {
         // Tasks without a date go last.
-        match (wa.is_some(), wb.is_some()) {
+        match (a.when.is_some(), b.when.is_some()) {
             (true, false) => return Ordering::Less,
             (false, true) => return Ordering::Greater,
             _ => {}
         }
-        compare_due(wa, wb)
-            .then_with(|| higher_first(a, b))
-            .then_with(|| manual(view, a, b))
+        compare_due(a.when, b.when)
+            .then_with(|| {
+                b.priority
+                    .partial_cmp(&a.priority)
+                    .unwrap_or(Ordering::Equal)
+            })
+            .then_with(|| a.list.cmp(&b.list))
+            .then_with(|| cmp_utf16(a.order, b.order))
+            .then_with(|| cmp_utf16(a.id, b.id))
     });
+    for (slot, k) in tasks.iter_mut().zip(keyed) {
+        *slot = k.task;
+    }
 }
 
 /// `arrange.ts` `arrangeToday`'s Overdue group for sort `due`, ascending: by priority, then
@@ -197,6 +236,14 @@ pub(super) fn picks_of(view: &ViewData, cx: &Cx, id: &str) -> (Vec<String>, Vec<
         pick(&l.open, &|t| in_today(t, today)),
         pick(&l.done, &|t| done_today(t, today, &|iso| day_of(cx, iso))),
     )
+}
+
+/// Whether [`picks_of`] can pick task `t` (as it was or is now): a change to tasks it can't,
+/// before and after, leaves a list's picks as they were (the others keep their order).
+pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
+    // (`open` picks by `in_today`, `done` by `done_today`: a list's buckets.)
+    let open = !truthy(t.get("completedAt")) && !truthy(t.get("deletedAt"));
+    (open && in_today(t, &cx.today)) || (!open && done_today(t, &cx.today, &|iso| day_of(cx, iso)))
 }
 
 /// [`build`] of the tasks [`picks_of`] picked from every shown list, in the lists' order.

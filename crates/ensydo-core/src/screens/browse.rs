@@ -173,6 +173,20 @@ pub(crate) fn sidebar_lists(view: &ViewData, mine: &dyn Fn(&str) -> bool) -> Vec
         .collect()
 }
 
+/// Whether task `t` (as it was or is now) counts on Browse: an open one of Today's (its counts) or
+/// assigned to me (whether Assigned shows). A change to tasks that don't, before and after,
+/// leaves Browse as it was (its lists change only with list records).
+pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
+    // (Only open tasks count: a list's `open`.)
+    let open = !ensydo_kernel::js::truthy(t.get("completedAt"))
+        && !ensydo_kernel::js::truthy(t.get("deletedAt"));
+    open && ((t.get("kind").and_then(Value::as_str) == Some("task") && in_today(t, &cx.today))
+        || cx
+            .me
+            .as_deref()
+            .is_some_and(|me| t.get("assignee").and_then(Value::as_str) == Some(me)))
+}
+
 /// Browse's model.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx) -> Browse {

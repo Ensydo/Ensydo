@@ -12,6 +12,7 @@ use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{Obj, When, missed_deadline, pinned_tasks, when_of};
 use ensydo_kernel::view::ViewData;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use unicode_normalization::UnicodeNormalization as _;
@@ -334,19 +335,35 @@ pub(super) fn fold(s: &str) -> String {
 /// Each task's keys (its list's place, folded title, last activity) are worked out once, not
 /// per comparison: a list can hold thousands.
 pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, today: &str) {
-    struct Keys {
+    struct Keys<'a> {
         list: usize,
+        order: &'a str,
+        id: &'a str,
+        when: Option<&'a Obj>,
+        priority: f64,
         title: String,
         activity: f64,
     }
     let today = day(today);
-    let keys: Vec<Keys> = tasks
+    let lists: IndexMap<&str, usize> = view
+        .lists
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, l)| (l.as_str(), i))
+        .collect();
+    let keys: Vec<Keys<'_>> = tasks
         .iter()
         .map(|t| Keys {
-            list: {
-                let id = text(t, "listId");
-                view.lists.iter().position(|l| l == id).unwrap_or(0)
+            list: lists.get(text(t, "listId")).copied().unwrap_or(0),
+            order: text(t, "order"),
+            id: text(t, "id"),
+            when: if sort == Sorting::Due {
+                when(t, &today)
+            } else {
+                None
             },
+            priority: priority(t),
             title: if sort == Sorting::Title {
                 fold(&plain_title(text(t, "title")))
             } else {
@@ -359,35 +376,34 @@ pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, 
             },
         })
         .collect();
-    let manual = |a: (&Obj, &Keys), b: (&Obj, &Keys)| {
-        a.1.list
-            .cmp(&b.1.list)
-            .then_with(|| cmp_utf16(text(a.0, "order"), text(b.0, "order")))
-            .then_with(|| cmp_utf16(text(a.0, "id"), text(b.0, "id")))
+    let manual = |a: &Keys<'_>, b: &Keys<'_>| {
+        a.list
+            .cmp(&b.list)
+            .then_with(|| cmp_utf16(a.order, b.order))
+            .then_with(|| cmp_utf16(a.id, b.id))
     };
-    let by = |a: (&Obj, &Keys), b: (&Obj, &Keys)| -> Ordering {
+    let by = |a: &Keys<'_>, b: &Keys<'_>| -> Ordering {
         let higher = || {
-            priority(b.0)
-                .partial_cmp(&priority(a.0))
+            b.priority
+                .partial_cmp(&a.priority)
                 .unwrap_or(Ordering::Equal)
         };
         match sort {
             Sorting::Manual => manual(a, b),
             // Tasks without a date go last either way; the same date puts higher priorities first.
-            Sorting::Due => compare_due(when(a.0, &today), when(b.0, &today)).then_with(higher),
+            Sorting::Due => compare_due(a.when, b.when).then_with(higher),
             Sorting::Priority => higher(),
-            Sorting::Title => cmp_utf16(&a.1.title, &b.1.title),
-            Sorting::Changed => {
-                b.1.activity
-                    .partial_cmp(&a.1.activity)
-                    .unwrap_or(Ordering::Equal)
-            }
+            Sorting::Title => cmp_utf16(&a.title, &b.title),
+            Sorting::Changed => b
+                .activity
+                .partial_cmp(&a.activity)
+                .unwrap_or(Ordering::Equal),
         }
     };
-    let mut order: Vec<(&Obj, &Keys)> = tasks.iter().copied().zip(keys.iter()).collect();
-    order.sort_by(|&a, &b| {
+    let mut order: Vec<(&Obj, &Keys<'_>)> = tasks.iter().copied().zip(keys.iter()).collect();
+    order.sort_by(|&(_, a), &(_, b)| {
         if sort == Sorting::Due {
-            let (da, db) = (when(a.0, &today).is_some(), when(b.0, &today).is_some());
+            let (da, db) = (a.when.is_some(), b.when.is_some());
             if da != db {
                 return if da {
                     Ordering::Less
