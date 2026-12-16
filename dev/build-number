@@ -1,6 +1,6 @@
 #!/bin/sh
 # dev/build-number [<commit>]: a commit's build number, the Android versionCode (the release's
-# `ensydo-build:`, the image's BUILD, /api/health). The commit count of its history plus the
+# `ensydo-build:`, the image's BUILD, /api/version). The commit count of its history plus the
 # dev/build-offset in that commit: the public history starts from one squashed commit
 # (docs/landing.md, "The squash"), and the offset keeps the number going up from the old history's
 # count, so Play takes the next bundle and installed apps see it as an update. Run from anywhere:

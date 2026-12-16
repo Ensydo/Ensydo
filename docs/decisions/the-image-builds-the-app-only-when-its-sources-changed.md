@@ -7,7 +7,7 @@
   app was a new layer, and the app was built again.
 - **The build's VERSION is the newest commit that changed those sources**, not the pushed commit
   (CI's `image`, `dev/build-sources.sh` run on its own); the image's own commit is the build arg
-  `COMMIT`, which `/api/health` reports (`ENSYDO_VERSION`). Settings shows the build's commit, as
+  `COMMIT`, which `/api/version` reports (`ENSYDO_VERSION`). Settings shows the build's commit, as
   `dev/build-cached.sh` does locally. **Why:** with the commit sha in `RUN pnpm build`, no push
   ever took the build from the registry cache, though about a quarter of commits change none of
   the build's sources.

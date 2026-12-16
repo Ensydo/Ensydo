@@ -327,7 +327,7 @@ pub fn viewer_html(index_html: &str) -> String {
 }
 
 /// static.ts `webBuild`: SvelteKit's version (its build time) from `_app/version.json`;
-/// `/api/health` reports it. `None` without a directory or a readable version.
+/// `/api/version` reports it. `None` without a directory or a readable version.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,

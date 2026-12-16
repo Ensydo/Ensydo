@@ -46,6 +46,7 @@ pub fn api(state: AppRef) -> Result<Api, BuildError> {
     let releases_state = Arc::clone(&state);
     Api::new(state)
         .route("GET /api/health", health)?
+        .route("GET /api/version", version)?
         .route_with_limit("POST /api/auth/signup/code", 4096, auth::signup_code)?
         .route_with_limit(
             "POST /api/auth/signup/code/check",
@@ -115,8 +116,8 @@ fn agent_routes(api: Api) -> Result<Api, BuildError> {
 }
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
-/// it doesn't, Docker's health check); `version` and `build` are the running code's. `web` is
-/// the web build it serves (static.ts `webBuild`), left out without one.
+/// it doesn't, Docker's health check). Public and on any host, so nothing about the running code:
+/// that's [`version`].
 pub async fn health(State(state): State<AppRef>) -> Response {
     let state = Arc::clone(&state);
     let check = async {
@@ -133,14 +134,19 @@ pub async fn health(State(state): State<AppRef>) -> Response {
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     };
+    (status, Json(serde_json::json!({ "ok": db, "db": db }))).into_response()
+}
+
+/// `/api/version`, signed in only: the running code's `version` and `build`, and `web`, the web
+/// build it serves (static.ts `webBuild`), left out without one. For Settings and the release a
+/// page reports.
+pub async fn version(State(state): State<AppRef>) -> Response {
     let mut body = serde_json::json!({
-        "ok": db,
         "version": state.version,
         "build": state.build,
-        "db": db,
     });
     if let (Some(web), Some(map)) = (&state.web, body.as_object_mut()) {
         map.insert("web".to_owned(), serde_json::Value::String(web.clone()));
     }
-    (status, Json(body)).into_response()
+    Json(body).into_response()
 }

@@ -3,7 +3,10 @@ import { BatchSpanProcessor, InMemorySpanExporter, TracerProvider } from '@opent
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRelease } from './telemetry-release';
 
-const health = (body: unknown) => () => Promise.resolve(Response.json(body));
+const served =
+  (body: unknown, status = 200) =>
+  () =>
+    Promise.resolve(Response.json(body, { status }));
 const never = () => new Promise<Response>(() => {});
 /** A page that stays visible */
 const visible = () => () => {};
@@ -22,16 +25,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('buildRelease', () => {
   it("takes the server's release when the server serves this build", async () => {
-    expect(await buildRelease('1764', health({ version: '0.677.0', web: '1764' }))).toBe('0.677.0');
+    expect(await buildRelease('1764', served({ version: '0.677.0', web: '1764' }))).toBe('0.677.0');
   });
 
   it('has none for an older build the service worker still runs, or an older server', async () => {
-    expect(await buildRelease('1700', health({ version: '0.677.0', web: '1764' }))).toBeUndefined();
-    expect(await buildRelease('1764', health({ version: '0.677.0' }))).toBeUndefined();
+    expect(await buildRelease('1700', served({ version: '0.677.0', web: '1764' }))).toBeUndefined();
+    expect(await buildRelease('1764', served({ version: '0.677.0' }))).toBeUndefined();
+  });
+
+  it('has none for a signed-out page', async () => {
+    expect(await buildRelease('1764', served({ error: 'unauthenticated' }, 401))).toBeUndefined();
   });
 
   it('has none for a commit (a dev build) or a failed answer', async () => {
-    expect(await buildRelease('1764', health({ version: '9c35434', web: '1764' }))).toBeUndefined();
+    expect(await buildRelease('1764', served({ version: '9c35434', web: '1764' }))).toBeUndefined();
     expect(
       await buildRelease('1764', () => Promise.reject(new TypeError('offline'))),
     ).toBeUndefined();

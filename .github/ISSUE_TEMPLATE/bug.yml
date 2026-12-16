@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Settings › About shows it; a self-hosted server's is in `/api/health`.
+      description: Settings › About shows it (signed in, a self-hosted server also answers `/api/version`).
       placeholder: 0.689.0
     validations:
       required: true

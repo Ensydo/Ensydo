@@ -10,11 +10,11 @@ export const appVersion = $state({
 /**
  * In the browser the release (0.570.0) comes from the server serving these files: an image is
  * built once per commit and released by re-tagging it, so the build itself knows only its commit.
- * Not in local mode: that sends nothing to a server.
+ * Settings is signed in, as /api/version wants. Not in local mode: that sends nothing to a server.
  */
 export function loadAppVersion() {
   if (!isNative && !__APP_TAG__ && !app.local)
-    void fetch('/api/health')
+    void fetch('/api/version')
       .then((r) => r.json() as Promise<{ version?: string }>)
       .then((h) => {
         if (h.version && /^\d+\.\d+\.\d+$/.test(h.version)) appVersion.served = h.version;

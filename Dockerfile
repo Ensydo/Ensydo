@@ -108,9 +108,9 @@ COPY --from=server-out --chown=65532:65532 /owned /
 WORKDIR /app
 COPY --from=web-out /public ./public
 ARG VERSION=dev
-# The image's commit, shown by /api/health (CI's; VERSION when not given).
+# The image's commit, shown by /api/version (CI's; VERSION when not given).
 ARG COMMIT=
-# The commit count on main (/api/health; /api/app/latest offers no APK newer than this).
+# The commit count on main (/api/version; /api/app/latest offers no APK newer than this).
 ARG BUILD=0
 # ENSYDO_: the app's prefix (ENV_PREFIX in packages/core).
 ENV ENSYDO_VERSION=${COMMIT:-$VERSION} \

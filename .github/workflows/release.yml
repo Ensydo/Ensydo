@@ -1292,7 +1292,7 @@ jobs:
         run: node packages/release/src/gh-release.ts tag "$SHA" "$TAG"
 
   # ghcr.io/<owner>/<repo>:X.Y.Z, :X.Y and :latest: the image the gates tested with only
-  # ENSYDO_VERSION added (shown by /api/health and in Settings); -site the same. Only after the
+  # ENSYDO_VERSION added (shown by /api/version and in Settings); -site the same. Only after the
   # tag: a red run before it pushes no image of a version that the next run may give another
   # commit; after it the next run repeats this commit (gh-release.ts `version`).
   images:
