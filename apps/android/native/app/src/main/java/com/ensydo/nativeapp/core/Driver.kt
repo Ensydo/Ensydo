@@ -71,6 +71,9 @@ interface DriverListener {
 
     /** How an account flow ended (sign-in, unlock). */
     fun onAccount(note: AccountNote)
+
+    /** The Inbox's list (its space id), as the core's Browse screen names it. */
+    fun onInbox(spaceId: String)
 }
 
 /**
@@ -173,6 +176,7 @@ class Driver(
                     kind == "render" -> render = true
                     id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
                     id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
+                    id == null && kind == "screens" -> inbox(JSONObject(effect))?.let(listener::onInbox)
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "storage" -> queue.add(Call(id) { core.resolve(id, storageAnswer(effect, batch.bytes)) })
                     kind == "server" -> try {
@@ -230,6 +234,22 @@ class Driver(
             "failed" -> AccountNote.Failed(result.optString("code").ifEmpty { "failed" })
             else -> AccountNote.Other
         }
+    }
+
+    /**
+     * The Inbox's id when Browse changed (`{"effect":"screens","changed":[{"screen":"browse"}]}`):
+     * read from the core's published Browse model, on the core's thread.
+     */
+    private fun inbox(effect: JSONObject): String? {
+        val changed = effect.optJSONArray("changed") ?: return null
+        if ((0 until changed.length()).none { changed.optJSONObject(it)?.optString("screen") == "browse" }) return null
+        val browse = try {
+            core.screen(BROWSE)
+        } catch (e: CoreException) {
+            Log.w(TAG, "Browse couldn't be read: ${e::class.simpleName}")
+            null
+        } ?: return null
+        return JSONObject(browse).optJSONObject("inbox")?.optString("id")?.ifEmpty { null }
     }
 
     private fun listView(json: String): ListView {
@@ -319,6 +339,9 @@ class Driver(
         private const val TAG = "EnsydoDriver"
         private const val SLOW_MS = 200L
         private const val ANSWER_DONE = """{"answer":"done"}"""
+
+        /** Browse's screen key: the places, the Inbox among them. */
+        const val BROWSE = """{"screen":"browse"}"""
 
         /** `Answer::Failed`, for developers (no content: [message] names a kind, never a value). */
         fun failed(message: String): String = JSONObject().put("answer", "failed").put("message", message).toString()
