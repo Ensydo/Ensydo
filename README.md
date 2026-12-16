@@ -2,8 +2,9 @@
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark.dark.svg">
-  <img alt="Ensydo" src="docs/readme/wordmark.light.svg" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/wordmark.dark.png 1x, docs/readme/wordmark.dark@2x.png 2x">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/wordmark.light.png 1x, docs/readme/wordmark.light@2x.png 2x">
+  <img alt="Ensydo" src="docs/readme/wordmark.light@2x.png" width="287" height="80">
 </picture>
 <br>
 <picture>

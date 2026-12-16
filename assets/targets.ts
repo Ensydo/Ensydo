@@ -52,7 +52,25 @@ export type Target =
       note: string;
     }
   /** apps/server's mail icon: the PNG at `from` as base64 in a .ts module */
-  | { kind: 'mail'; out: string; from: string };
+  | { kind: 'mail'; out: string; from: string }
+  /** the README's lockup (LOCKUP): the cube and the name, drawn `scale` times LOCKUP.height high */
+  | { kind: 'lockup'; out: string; theme: keyof typeof LOCKUP.themes; scale: number };
+
+/** The README's lockup: mark.svg and the name's outlines (wordmark/ensydo.svg, Plus Jakarta Sans
+ *  700), in the units of the name's own view box. The cube is `mark` high with `pad` round it and
+ *  `gap` between it and the name, whose capitals sit centred on it. `height` is the PNG's height
+ *  in CSS px at scale 1. Each theme's PNG is made for its page colour (`bg`): its edges are
+ *  blended in linear light as if over it, so light-on-dark diagonals don't look stepped. */
+export const LOCKUP = {
+  mark: 130,
+  pad: 4,
+  gap: 24,
+  height: 80,
+  themes: {
+    light: { text: '#1F2E5B', bg: '#FFFFFF' },
+    dark: { text: '#EEEEF1', bg: '#0D1117' },
+  },
+} as const;
 
 const web = 'apps/web/static/';
 const site = 'apps/site/public/';
@@ -225,6 +243,15 @@ export const TARGETS: Target[] = [
     'inter-latin-ext-wght-normal.woff2',
     'Inter-LICENSE.txt',
   ].map((f): Target => ({ kind: 'copy', out: site + 'fonts/' + f, from: 'fonts/' + f })),
+  // The README's lockup (README.md <picture>): a PNG per GitHub theme, at 1x and 2x
+  ...(['light', 'dark'] as const).flatMap((theme) =>
+    [1, 2].map((scale): Target => ({
+      kind: 'lockup',
+      out: `docs/readme/wordmark.${theme}${scale > 1 ? `@${scale}x` : ''}.png`,
+      theme,
+      scale,
+    })),
+  ),
 ];
 
 /** The files under assets/ the targets are made from */
@@ -232,6 +259,7 @@ export const SOURCES = [
   'icon/mark.svg',
   'icon/mono.svg',
   'icon/settings.json',
+  'wordmark/ensydo.svg',
   'fonts/inter-latin-wght-normal.woff2',
   'fonts/inter-latin-ext-wght-normal.woff2',
   'fonts/Inter-LICENSE.txt',

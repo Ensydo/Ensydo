@@ -9,11 +9,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frame } from './frame.ts';
-import { FRAMES, SOURCES, TARGETS, type Source, type Target } from './targets.ts';
+import { lockup } from './lockup.ts';
+import { FRAMES, LOCKUP, SOURCES, TARGETS, type Source, type Target } from './targets.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
 const file = (s: 'mark' | 'mono') => readFileSync(join(here, 'icon', s + '.svg'), 'utf8');
+const name = () => readFileSync(join(here, 'wordmark/ensydo.svg'), 'utf8');
 const svgOf = (s: Source) =>
   s === 'mark' || s === 'mono' ? file(s) : frame(file('mark'), FRAMES[s]);
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -67,6 +69,77 @@ const png = async (t: Png): Promise<Buffer> => {
       return btoa(s);
     },
     [svgOf(t.from), t] as const,
+  );
+  return Buffer.from(b64, 'base64');
+};
+
+// The README's lockup, drawn at 8x and brought down in linear light. A browser blends a shape's
+// edge pixels in sRGB, which makes a light shape's diagonals on a dark page look stepped; here
+// each edge pixel's alpha is chosen so that the browser's sRGB blend over the theme's page colour
+// gives what the linear-light blend would.
+type Lockup = Extract<Target, { kind: 'lockup' }>;
+const lockupPng = async (t: Lockup): Promise<Buffer> => {
+  const l = lockup(file('mark'), name(), t.theme, t.scale);
+  const b64 = await page.evaluate(
+    async ([svg, w, h, bgHex]) => {
+      const img = await new Promise<HTMLImageElement>((ok, fail) => {
+        const i = new Image();
+        i.onload = () => ok(i);
+        i.onerror = fail;
+        i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      });
+      const k = 8,
+        big = new OffscreenCanvas(w * k, h * k),
+        bg2 = big.getContext('2d')!;
+      bg2.drawImage(img, 0, 0, w * k, h * k);
+      const src = bg2.getImageData(0, 0, w * k, h * k).data;
+      const lin = new Float64Array(256).map((_, i) => {
+        const c = i / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const enc = (x: number) =>
+        255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.min(1, x) ** (1 / 2.4) - 0.055);
+      const bg = [1, 3, 5].map((i) => parseInt(bgHex.slice(i, i + 2), 16));
+      const out = new ImageData(w, h),
+        o = out.data;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          let a = 0;
+          const c = [0, 0, 0];
+          for (let v = 0; v < k; v++)
+            for (let u = 0; u < k; u++) {
+              const i = ((y * k + v) * w * k + x * k + u) * 4,
+                al = src[i + 3]! / 255;
+              a += al;
+              for (let n = 0; n < 3; n++) c[n]! += lin[src[i + n]!]! * al;
+            }
+          const j = (y * w + x) * 4;
+          if (a === 0) continue;
+          const C = c.map((v) => enc(v / a)),
+            al = a / (k * k);
+          let fa = al;
+          if (al < 1) {
+            // the colour the linear blend gives over the page, and the alpha that gets there in sRGB
+            const want = c.map((v, n) => enc(lin[bg[n]!]! * (1 - al) + (v / a) * al));
+            let num = 0,
+              den = 0;
+            for (let n = 0; n < 3; n++) {
+              num += (want[n]! - bg[n]!) * (C[n]! - bg[n]!);
+              den += (C[n]! - bg[n]!) ** 2;
+            }
+            if (den > 1) fa = Math.min(1, Math.max(0, num / den));
+          }
+          o.set([...C.map(Math.round), Math.round(fa * 255)], j);
+        }
+      const c = new OffscreenCanvas(w, h);
+      c.getContext('2d')!.putImageData(out, 0, 0);
+      const a = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let s = '';
+      for (let i = 0; i < a.length; i += 0x8000)
+        s += String.fromCharCode(...a.subarray(i, i + 0x8000));
+      return btoa(s);
+    },
+    [l.svg, l.width, l.height, LOCKUP.themes[t.theme].bg] as const,
   );
   return Buffer.from(b64, 'base64');
 };
@@ -168,7 +241,9 @@ try {
             ? await png(t)
             : t.kind === 'vector'
               ? vector(t)
-              : mail(t.from);
+              : t.kind === 'lockup'
+                ? await lockupPng(t)
+                : mail(t.from);
     write(t.out, data);
     outputs[t.out] = sha(data);
   }
