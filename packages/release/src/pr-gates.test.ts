@@ -28,6 +28,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       shards: [],
       screenshots: false,
       android: false,
+      native: false,
       shim: false,
     });
     expect(p.motion.run).toBe(false);
@@ -93,6 +94,27 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(ci.motion.run).toBe(true);
   });
 
+  it("the native app's smoke runs for the app, its shared Kotlin, the crates, the CLI and its workflow", () => {
+    const native = (...changed: string[]) => plan(changed, sel([]), none).native;
+    expect(native('apps/android/native/app/src/main/java/x/Driver.kt')).toBe(true);
+    expect(native('apps/android/android/shared/src/x.kt')).toBe(true);
+    expect(native('apps/android/android/variables.gradle')).toBe(true);
+    expect(native('crates/ensydo-core-uniffi/src/lib.rs')).toBe(true);
+    expect(native('crates/ensydo-server/src/main.rs')).toBe(true);
+    expect(native('apps/cli/src/x.ts')).toBe(true);
+    expect(native('packages/core/src/sync.ts')).toBe(true);
+    expect(native('packages/client/src/index.ts')).toBe(true);
+    expect(native('pnpm-lock.yaml')).toBe(true);
+    expect(native('.github/workflows/native-app.yml')).toBe(true);
+    expect(native('.github/workflows/ci.yml')).toBe(true);
+    expect(native('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
+    expect(
+      native('apps/android/android/app/src/x.kt', 'apps/web/src/lib/x.ts', 'apps/server/src/x.ts'),
+    ).toBe(false);
+    expect(plan(['apps/android/native/x.kt'], sel([]), none, { push: true }).native).toBe(false);
+    expect(outputs(plan(['apps/cli/src/x.ts'], sel([]), none)).native).toBe('true');
+  });
+
   it("the shim runs for the core and the crates it builds, not the Rust server's", () => {
     const shim = (...changed: string[]) => plan(changed, sel([]), none).shim;
     expect(shim('packages/core/src/keys.ts')).toBe(true);
@@ -148,7 +170,13 @@ describe('pr-gates (bCYc3fwG)', () => {
 
   it("full runs all of it, motion's bug guards too", () => {
     const p = plan([], sel([]), none, { full: true });
-    expect(p).toMatchObject({ e2e: 'all', screenshots: true, android: true, shim: true });
+    expect(p).toMatchObject({
+      e2e: 'all',
+      screenshots: true,
+      android: true,
+      native: true,
+      shim: true,
+    });
     expect(p.motion).toEqual({ run: true, scope: 'all', surfaces: '', specs: '' });
   });
 

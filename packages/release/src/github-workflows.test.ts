@@ -115,9 +115,13 @@ function problems(text: string, file = ''): string[] {
   for (const [, label = ''] of code.matchAll(/^\s*runs-on:\s*(.*)$/gm))
     if (!HOSTED.has(label.trim())) out.push(`runs-on ${label.trim()}: not a GitHub-hosted runner`);
   // A tag can be moved to other code; a commit can't. This repo's own actions (.github/actions)
-  // are the run's own commit.
+  // and workflows (a job that calls one) are the run's own commit.
   for (const [, action = ''] of code.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm))
-    if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$|^\.\/\.github\/actions\/[\w-]+$/.test(action))
+    if (
+      !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$|^\.\/\.github\/(actions\/[\w-]+|workflows\/[\w-]+\.yml)$/.test(
+        action,
+      )
+    )
       out.push(`uses ${action}: not pinned to a commit`);
   // Script injection: an expression inside a run block is pasted into the shell as code (a
   // branch name, a title), in a shell comment too (a newline ends it). Values go through env:,
@@ -127,11 +131,13 @@ function problems(text: string, file = ''): string[] {
   ))
     if ((line + block).includes('${{'))
       out.push(`an expression in a run block: ${line || block.trim().split('\n')[0]}`);
-  // Every job ends: a hung one would otherwise hold a runner for 6 hours.
+  // Every job ends: a hung one would otherwise hold a runner for 6 hours. A job that calls one of
+  // this repo's workflows takes none (GitHub refuses it there): the called workflow's jobs carry
+  // theirs, which this checks in that file.
   const jobs = jobsOf(code);
   if (!jobs.length) out.push('no jobs');
   for (const job of jobs)
-    if (!/^ {4}timeout-minutes:/m.test(job))
+    if (!/^ {4}timeout-minutes:/m.test(job) && !/^ {4}uses: \.\/\.github\/workflows\//m.test(job))
       out.push(`job ${job.trim().split(':')[0]}: no timeout-minutes`);
   return out;
 }
@@ -751,5 +757,13 @@ jobs:
       .replace('    timeout-minutes: 5\n', '')
       .replace('  a:\n', '  a: # first\n');
     expect(problems(commented)).toEqual(['job a: no timeout-minutes']);
+  });
+  it("a job that calls this repo's workflow: no timeout of its own, someone else's isn't pinned", () => {
+    const calls = (wf: string) => `${good}  b:\n    needs: a\n    uses: ${wf}\n`;
+    expect(problems(calls('./.github/workflows/native-app.yml'))).toEqual([]);
+    expect(problems(calls('someone/else/.github/workflows/x.yml@main'))).toEqual([
+      'uses someone/else/.github/workflows/x.yml@main: not pinned to a commit',
+      'job b: no timeout-minutes',
+    ]);
   });
 });
