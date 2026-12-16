@@ -311,8 +311,9 @@ add's parser for nothing).
 - `screens::Event::Start { now, zone, me, inboxName, language }` reads every record once
   (`StorageOp::All`) and builds the view. Again with a new user or zone.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
-  `browse`, `list`, `task`, `search` with its query). The core keeps a model per shown key; a
-  search is a new key per query, so the shell hides the old one as the query changes.
+  `browse`, `list`, `task`, `search` with its query, `members` with its list). The core keeps a
+  model per shown key; a search is a new key per query, so the shell hides the old one as the
+  query changes.
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a
   `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
   didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the
@@ -339,6 +340,17 @@ add's parser for nothing).
   thread and reads). `update` and `resolve` wait for their step: call them off the main thread.
   Changes are told once per step, not per record: a sync page arrives as one `received` and is
   read again as one batch.
+- A shared list's people (`members`, the share dialog's rows) come from the server: each time
+  the screen is shown, as the dialog's `load()`, the core sends the sharing feature's `Members`
+  itself and takes its answer; again after a flow changed the people (an invite, a role, a
+  removal), and again after an answer that was on its way during such a change. Meanwhile it
+  keeps its rows (`fetch`: `loading`, `ready`, `refreshing`, `failed`); one ask is on its way per
+  list at a time, also when the screen is hidden and shown again. A failed ask (offline, or no
+  open engine) has no rows and isn't repeated until the screen is shown again. The screen is
+  told once per step, after the ask. The rows carry what the dialog decides (the role, "you", an agent, the name or the
+  address, the avatar's colour and letters, the security code, whether Remove, Withdraw or
+  Make owner is offered); names, letters and colours are checked against
+  `fixtures/people.fixture.json`, which `apps/web/src/lib/rust-people-fixtures.test.ts` writes.
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
 - The zone comes from a database the core carries (jiff's bundled tzdb, the `tzdb` feature the

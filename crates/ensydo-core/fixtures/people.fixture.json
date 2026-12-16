@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "input": null,
+      "displayName": "",
+      "initials": "?",
+      "autoPersonColor": "blue"
+    },
+    {
+      "input": "",
+      "displayName": "",
+      "initials": "?",
+      "autoPersonColor": "blue"
+    },
+    {
+      "input": "carol.miller@example.com",
+      "displayName": "carol.miller",
+      "initials": "CM",
+      "autoPersonColor": "purple"
+    },
+    {
+      "input": "bob@example.com",
+      "displayName": "bob",
+      "initials": "B",
+      "autoPersonColor": "orange"
+    },
+    {
+      "input": "@example.com",
+      "displayName": "@example.com",
+      "initials": "@C",
+      "autoPersonColor": "pink"
+    },
+    {
+      "input": "no-at-sign",
+      "displayName": "no-at-sign",
+      "initials": "NA",
+      "autoPersonColor": "pink"
+    },
+    {
+      "input": "Ada Lovelace",
+      "displayName": "Ada Lovelace",
+      "initials": "AL",
+      "autoPersonColor": "pink"
+    },
+    {
+      "input": "Ada  Lovelace-Byron",
+      "displayName": "Ada  Lovelace-Byron",
+      "initials": "AL",
+      "autoPersonColor": "indigo"
+    },
+    {
+      "input": "jean_luc.picard@enterprise.org",
+      "displayName": "jean_luc.picard",
+      "initials": "JL",
+      "autoPersonColor": "green"
+    },
+    {
+      "input": "..",
+      "displayName": "..",
+      "initials": "?",
+      "autoPersonColor": "amber"
+    },
+    {
+      "input": "-_-",
+      "displayName": "-_-",
+      "initials": "?",
+      "autoPersonColor": "amber"
+    },
+    {
+      "input": "ölaf.ßtrand@example.de",
+      "displayName": "ölaf.ßtrand",
+      "initials": "ÖSS",
+      "autoPersonColor": "red"
+    },
+    {
+      "input": "émile zola",
+      "displayName": "émile zola",
+      "initials": "ÉZ",
+      "autoPersonColor": "teal"
+    },
+    {
+      "input": " leading space",
+      "displayName": " leading space",
+      "initials": "LS",
+      "autoPersonColor": "purple"
+    },
+    {
+      "input": "tab\tseparated",
+      "displayName": "tab\tseparated",
+      "initials": "TS",
+      "autoPersonColor": "teal"
+    },
+    {
+      "input": "zero nbsp",
+      "displayName": "zero nbsp",
+      "initials": "ZN",
+      "autoPersonColor": "indigo"
+    },
+    {
+      "input": "bom﻿split",
+      "displayName": "bom﻿split",
+      "initials": "BS",
+      "autoPersonColor": "red"
+    },
+    {
+      "input": "nelkept",
+      "displayName": "nelkept",
+      "initials": "N",
+      "autoPersonColor": "amber"
+    },
+    {
+      "input": "Ωmega Ψ",
+      "displayName": "Ωmega Ψ",
+      "initials": "ΩΨ",
+      "autoPersonColor": "blue"
+    },
+    {
+      "input": "a@b@c",
+      "displayName": "a",
+      "initials": "A",
+      "autoPersonColor": "indigo"
+    },
+    {
+      "input": "u1",
+      "displayName": "u1",
+      "initials": "U",
+      "autoPersonColor": "orange"
+    },
+    {
+      "input": "u2",
+      "displayName": "u2",
+      "initials": "U",
+      "autoPersonColor": "amber"
+    },
+    {
+      "input": "u3",
+      "displayName": "u3",
+      "initials": "U",
+      "autoPersonColor": "green"
+    },
+    {
+      "input": "0f8e5a3c-6c1b-4bde-9d6f-0a1b2c3d4e5f",
+      "displayName": "0f8e5a3c-6c1b-4bde-9d6f-0a1b2c3d4e5f",
+      "initials": "06",
+      "autoPersonColor": "pink"
+    },
+    {
+      "input": "Ωmega Ψ",
+      "displayName": "Ωmega Ψ",
+      "initials": "ΩΨ",
+      "autoPersonColor": "blue"
+    },
+    {
+      "input": "李 小龍",
+      "displayName": "李 小龍",
+      "initials": "李小",
+      "autoPersonColor": "indigo"
+    }
+  ]
+}
