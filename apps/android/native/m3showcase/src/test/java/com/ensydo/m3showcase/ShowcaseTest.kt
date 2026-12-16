@@ -1,0 +1,82 @@
+package com.ensydo.m3showcase
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xhdpi")
+class ShowcaseTest {
+    @get:Rule val rule = createComposeRule()
+    private val out = System.getProperty("showcaseOut") ?: "build/showcase"
+
+    private fun shot(name: String, dark: Boolean, act: () -> Unit = {}, content: @Composable () -> Unit) {
+        rule.setContent {
+            StockTheme(dark) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        act()
+        rule.mainClock.advanceTimeBy(1000)
+        captureScreenRoboImage("$out/$name-stock-${if (dark) "dark" else "light"}.png")
+    }
+
+
+    @Test fun list_light() = shot("01-list", false) { ListScreen() }
+    @Test fun list_dark() = shot("01-list", true) { ListScreen() }
+    @Test fun listCollapsed_light() = shot("01b-list-collapsed", false, { collapse() }) { ListScreen() }
+    @Test fun listCollapsed_dark() = shot("01b-list-collapsed", true, { collapse() }) { ListScreen() }
+    private fun collapse() { rule.onNodeWithTag("list").performTouchInput { swipeUp(startY = bottom - 50f, endY = top + 50f) } }
+
+    private fun drag(dx: Float) { rule.onNodeWithTag("swipe").performTouchInput { down(center); moveBy(Offset(dx / 2, 0f)); moveBy(Offset(dx / 2, 0f)) } }
+    @Test fun swipeRight_light() = shot("02-swipe-right", false, { drag(320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
+    @Test fun swipeRight_dark() = shot("02-swipe-right", true, { drag(320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
+    @Test fun swipeLeft_light() = shot("02b-swipe-left", false, { drag(-320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
+    @Test fun swipeLeft_dark() = shot("02b-swipe-left", true, { drag(-320f) }) { ListScreen(swipeRow = { SwipeRow(it) }) }
+
+    @Test fun card_light() = shot("03-card", false) { TaskCardSheet(false) }
+    @Test fun card_dark() = shot("03-card", true) { TaskCardSheet(false) }
+    @Test fun cardExpanded_light() = shot("03b-card-expanded", false) { TaskCardSheet(true) }
+    @Test fun cardExpanded_dark() = shot("03b-card-expanded", true) { TaskCardSheet(true) }
+
+    @Test fun nav_light() = shot("04-nav", false) { ListScreen(bottomBar = { BottomNav() }) }
+    @Test fun nav_dark() = shot("04-nav", true) { ListScreen(bottomBar = { BottomNav() }) }
+    @Test fun drawer_light() = shot("04b-drawer", false) { DrawerScreen() }
+    @Test fun drawer_dark() = shot("04b-drawer", true) { DrawerScreen() }
+
+    @Test fun date_light() = shot("05-date", false) { DateScreen() }
+    @Test fun date_dark() = shot("05-date", true) { DateScreen() }
+    @Test fun time_light() = shot("05b-time", false) { TimeScreen() }
+    @Test fun time_dark() = shot("05b-time", true) { TimeScreen() }
+    @Test fun menu_light() = shot("05c-menu", false) { MenuScreen() }
+    @Test fun menu_dark() = shot("05c-menu", true) { MenuScreen() }
+    @Test fun options_light() = shot("05d-listoptions", false) { ListOptionsSheet() }
+    @Test fun options_dark() = shot("05d-listoptions", true) { ListOptionsSheet() }
+
+    @Test fun search_light() = shot("06-search", false) { SearchScreen() }
+    @Test fun search_dark() = shot("06-search", true) { SearchScreen() }
+    @Test fun snackbar_light() = shot("06b-snackbar", false) { SnackbarScreen() }
+    @Test fun snackbar_dark() = shot("06b-snackbar", true) { SnackbarScreen() }
+    @Test fun quickadd_light() = shot("06c-quickadd", false) { QuickAddScreen() }
+    @Test fun quickadd_dark() = shot("06c-quickadd", true) { QuickAddScreen() }
+    @Test fun fab_light() = shot("06d-fab", false) { FabScreen() }
+    @Test fun fab_dark() = shot("06d-fab", true) { FabScreen() }
+}

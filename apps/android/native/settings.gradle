@@ -12,3 +12,4 @@ include ':app'
 // Platform Kotlin shared with the Capacitor app (Keystore, …): apps/android/README.md
 include ':shared'
 project(':shared').projectDir = new File(settingsDir, '../android/shared')
+include ':m3showcase'
