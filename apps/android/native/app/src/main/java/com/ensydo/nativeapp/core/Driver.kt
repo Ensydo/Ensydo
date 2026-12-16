@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
@@ -80,8 +81,8 @@ interface DriverListener {
     /** How an account flow ended (sign-in, unlock). */
     fun onAccount(note: AccountNote)
 
-    /** The Inbox's list (its space id), as the core's Browse screen names it. */
-    fun onInbox(spaceId: String)
+    /** The core's Browse model changed: the Inbox's list and the areas' lists. */
+    fun onBrowse(browse: BrowseModel)
 
     /** The core's screens whose models changed (`{"effect":"screens","changed":[keys]}`): for [ScreenHub.changed]. */
     fun onScreens(changed: JSONArray)
@@ -209,7 +210,7 @@ class Driver(
                     id == null && kind == "screens" -> {
                         val note = JSONObject(effect)
                         note.optJSONArray("changed")?.let(listener::onScreens)
-                        inbox(note)?.let(listener::onInbox)
+                        browse(note)?.let(listener::onBrowse)
                     }
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "storage" -> queue.add(Call(id) { core.resolve(id, storageAnswer(effect, batch.bytes)) })
@@ -279,11 +280,8 @@ class Driver(
         }
     }
 
-    /**
-     * The Inbox's id when Browse changed (`{"effect":"screens","changed":[{"screen":"browse"}]}`):
-     * read from the core's published Browse model, on the core's thread.
-     */
-    private fun inbox(effect: JSONObject): String? {
+    /** The core's Browse model when it changed (read on the core's thread); null otherwise. */
+    private fun browse(effect: JSONObject): BrowseModel? {
         val changed = effect.optJSONArray("changed") ?: return null
         if ((0 until changed.length()).none { changed.optJSONObject(it)?.optString("screen") == "browse" }) return null
         val browse = try {
@@ -292,7 +290,12 @@ class Driver(
             Log.w(TAG, "Browse couldn't be read: ${e::class.simpleName}")
             null
         } ?: return null
-        return JSONObject(browse).optJSONObject("inbox")?.optString("id")?.ifEmpty { null }
+        return try {
+            BrowseModel.parse(JSONObject(browse))
+        } catch (e: JSONException) {
+            Log.w(TAG, "Browse didn't parse: ${e::class.simpleName}")
+            null
+        }
     }
 
     private fun listView(json: String): ListView {

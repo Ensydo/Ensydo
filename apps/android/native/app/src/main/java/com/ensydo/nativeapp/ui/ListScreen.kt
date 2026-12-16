@@ -71,11 +71,12 @@ data class PageHead(val title: String, val icon: List<String>, val color: Color)
 fun pageHead(state: UiState, place: Place): PageHead {
     val c = LocalColors.current
     return when (place) {
-        // The personal space is the Inbox; there are no other lists in the native app yet.
-        Place.Inbox -> if (state.spaceId == null || state.spaceId == state.session?.userId) {
+        // The Inbox (or, before the core named it, the account's space that stands for it), else
+        // the open list, named as Browse names it.
+        Place.Inbox -> if (state.spaceId == null || state.spaceId == state.inboxId || state.spaceId == state.session?.userId) {
             PageHead("Inbox", LucidePaths.Inbox, c.info)
         } else {
-            PageHead("List", LucidePaths.List, c.foreground)
+            PageHead(state.browse?.name(state.spaceId) ?: "List", LucidePaths.List, c.foreground)
         }
         Place.Today -> PageHead("Today", LucidePaths.CalendarCheck, c.amber500)
         Place.Upcoming -> PageHead("Upcoming", LucidePaths.CalendarRange, c.red500)

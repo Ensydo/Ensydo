@@ -41,8 +41,8 @@ sealed interface Route {
         override val tag = "route-settings"
     }
 
-    /** A list (a space). */
-    data class List(val id: String) : Route {
+    /** A list (a space); opened from Browse, it starts a new stack like the nav bar's places. */
+    data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""
         override val tag = "route-list"
     }

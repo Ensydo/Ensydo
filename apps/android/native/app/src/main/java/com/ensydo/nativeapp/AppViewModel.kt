@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
@@ -19,6 +20,7 @@ import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.nav.Nav
+import com.ensydo.nativeapp.nav.Route
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -67,6 +69,8 @@ data class UiState(
     val inboxId: String? = null,
     /** The list [tasks] are from: while another opens, the rows on screen are still this one's. */
     val tasksSpace: String? = null,
+    /** The core's Browse: the Inbox and the lists, with their names. */
+    val browse: BrowseModel? = null,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && spaceId != null && !loading
@@ -182,7 +186,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * key's device copy, else the session); the sync engine opens once that's done.
      */
     private suspend fun start(session: Session) {
-        val space = withContext(Dispatchers.IO) { prefs.getString(LAST_SPACE, null) } ?: session.userId
+        val (last, inbox) = withContext(Dispatchers.IO) { prefs.getString(LAST_SPACE, null) to prefs.getString(INBOX, null) }
+        val space = last ?: inbox ?: session.userId
+        // The Inbox as the last Browse named it, so a cold start's header says Inbox before Browse comes.
+        state = state.copy(inboxId = inbox)
         val d = openCore(session.server, session.token) ?: return
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, spaceId = space, loading = true)
@@ -404,12 +411,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onScreens(changed: JSONArray) = screens.changed(changed)
 
-        override fun onInbox(spaceId: String) {
+        override fun onBrowse(browse: BrowseModel) {
             viewModelScope.launch {
                 val fallback = state.session?.userId
-                state = state.copy(inboxId = spaceId)
+                val inbox = browse.inbox?.id
+                if (inbox != null && inbox != state.inboxId) {
+                    viewModelScope.launch(Dispatchers.IO) { prefs.edit().putString(INBOX, inbox).apply() }
+                }
+                state = state.copy(browse = browse, inboxId = inbox ?: state.inboxId)
                 // Still on the fallback (nothing picked yet): the Inbox it stood for.
-                if (state.phase == Phase.Ready && (state.spaceId == null || state.spaceId == fallback)) open(spaceId)
+                if (inbox != null && state.phase == Phase.Ready && (state.spaceId == null || state.spaceId == fallback)) open(inbox)
             }
         }
 
@@ -461,11 +472,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun addTask(title: String) {
         if (title.isBlank() || unlockedAs == null) return
-        val space = state.tasksSpace ?: state.spaceId
+        // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
+        // starting today), Upcoming (the Inbox, from tomorrow), else the Inbox.
+        val route = nav.current
+        val space = if (route == Route.Inbox || route is Route.List) state.tasksSpace ?: state.spaceId else null
         val at = now()
         driver?.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
-            val from = if (space == null) JSONObject().put("from", "other") else JSONObject().put("from", "list").put("id", space)
+            val from = when {
+                space != null -> JSONObject().put("from", "list").put("id", space)
+                route == Route.Today -> JSONObject().put("from", "today")
+                route == Route.Upcoming -> JSONObject().put("from", "upcoming")
+                else -> JSONObject().put("from", "other")
+            }
             JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from).put("notebooks", JSONArray())
         }
     }
@@ -530,6 +549,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = "lastSpace"
+        private const val INBOX = "inboxId"
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
         private const val DEVICE_PREFIX = "device:"

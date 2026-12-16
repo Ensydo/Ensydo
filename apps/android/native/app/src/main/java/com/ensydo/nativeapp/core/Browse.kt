@@ -1,0 +1,47 @@
+package com.ensydo.nativeapp.core
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A list in Browse: the Inbox or an area's list, with its open count (crates/ensydo-core/src/screens/browse.rs). */
+@Immutable
+data class BrowsePlace(val id: String, val name: String, val late: Int, val today: Int)
+
+/** An area and its lists; [name] null for "Shared with you" ([shared]) and the unnamed personal one. */
+@Immutable
+data class BrowseArea(val id: String?, val name: String?, val shared: Boolean, val lists: List<BrowsePlace>)
+
+/** The core's Browse model, as the app draws it: the Inbox and the areas' lists. */
+@Immutable
+data class BrowseModel(val inbox: BrowsePlace?, val areas: List<BrowseArea>, val headings: Boolean) {
+    /** A list's name by its id (the Inbox's too), for the page that shows it. */
+    fun name(id: String?): String? = when (id) {
+        null -> null
+        inbox?.id -> inbox.name
+        else -> areas.firstNotNullOfOrNull { a -> a.lists.firstOrNull { it.id == id }?.name }
+    }
+
+    companion object {
+        /** Null for anything but a Browse model (the core's `loading`). */
+        fun parse(json: JSONObject): BrowseModel? {
+            if (!json.has("areas")) return null
+            val areas = json.getJSONArray("areas").objects().map { a ->
+                BrowseArea(
+                    id = a.optString("id").takeUnless { a.isNull("id") },
+                    name = a.optString("name").takeUnless { a.isNull("name") },
+                    shared = a.optBoolean("shared"),
+                    lists = a.getJSONArray("lists").objects().map(::place),
+                )
+            }
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"))
+        }
+
+        private fun place(p: JSONObject): BrowsePlace {
+            val count = p.optJSONObject("count")
+            return BrowsePlace(p.getString("id"), p.getString("name"), count?.optInt("late") ?: 0, count?.optInt("today") ?: 0)
+        }
+
+        private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+    }
+}
