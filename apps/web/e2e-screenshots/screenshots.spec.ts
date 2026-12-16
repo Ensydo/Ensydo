@@ -761,11 +761,20 @@ async function desktop(browser: Browser, user: string) {
   // Settings, one section at a time.
   await part(a, 'settings', async () => {
     await account(a, 'Settings');
-    // Their accessible names (the profile's row shows the name and email).
+    // Their names: the profile's aria-label (its row shows the name and email), else the first
+    // text (a row may show its value after it, e.g. Appearance's theme).
     const names = (
       await a
         .getByRole('tab')
-        .evaluateAll((tabs) => tabs.map((t) => t.getAttribute('aria-label') ?? t.textContent ?? ''))
+        .evaluateAll((tabs) =>
+          tabs.map(
+            (t) =>
+              t.getAttribute('aria-label') ??
+              t.querySelector('span')?.textContent ??
+              t.textContent ??
+              '',
+          ),
+        )
     )
       .map((t) => t.trim())
       .filter(Boolean);
