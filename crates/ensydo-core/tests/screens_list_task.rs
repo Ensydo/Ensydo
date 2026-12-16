@@ -479,3 +479,133 @@ fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
             .is_empty()
     );
 }
+
+/// Each part as (key, its rows' ids, its open count).
+fn parts(s: &ListScreen) -> Vec<(String, Vec<String>, u32)> {
+    s.parts
+        .iter()
+        .map(|p| {
+            let rows = p.rows.iter().map(|r| r.task.id.clone()).collect();
+            (p.key.clone(), rows, p.open)
+        })
+        .collect()
+}
+
+#[test]
+fn parts_by_section_pinned_then_no_section_then_every_section_then_completed() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        section("s1", "l", "One", "a0"),
+        section("s2", "l", "Two", "a1"),
+        section("s3", "l", "Empty", "a2"),
+        item("a", "l", &json!({ "order": "a0", "section": "s2" })),
+        item("b", "l", &json!({ "order": "a1" })),
+        item("bk", "l", &json!({ "order": "a0", "parent": "b" })),
+        // A section that isn't the list's: without a section.
+        item("e", "l", &json!({ "order": "a4", "section": "gone" })),
+        // A pinned task's subtask is under it, in Pinned.
+        item("dk", "l", &json!({ "order": "a0", "parent": "d" })),
+        item("c", "l", &json!({ "order": "a2", "section": "s1" })),
+        item(
+            "d",
+            "l",
+            &json!({ "order": "a3", "pinnedAt": "0000000000001" }),
+        ),
+        // A subtask in another section than its parent goes to its own.
+        item(
+            "ck",
+            "l",
+            &json!({ "order": "a0", "parent": "b", "section": "s1" }),
+        ),
+        item(
+            "x",
+            "l",
+            &json!({ "order": "a5", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+    ]);
+    let look = list::ListLook {
+        show_done: Some(true),
+        done_section: Some(true),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx(), "l", &look).unwrap();
+    let ids = |x: &[&str]| x.iter().map(|&i| i.to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        parts(&s),
+        [
+            ("pinned".to_owned(), ids(&["d", "dk"]), 1),
+            ("none".to_owned(), ids(&["b", "bk", "e"]), 2),
+            ("sec:s1".to_owned(), ids(&["ck", "c"]), 2),
+            ("sec:s2".to_owned(), ids(&["a"]), 1),
+            ("sec:s3".to_owned(), ids(&[]), 0),
+            // Completed counts its tasks.
+            ("done".to_owned(), ids(&["x"]), 1),
+        ]
+    );
+    assert_eq!(s.parts[0].head, Some(list::PartHead::Pinned));
+    assert_eq!(s.parts[1].head, None);
+    assert_eq!(
+        s.parts[4].head,
+        Some(list::PartHead::Section {
+            id: "s3".into(),
+            name: "Empty".into()
+        })
+    );
+    assert_eq!(s.parts[5].head, Some(list::PartHead::Completed));
+    let json = serde_json::to_value(&s.parts).unwrap();
+    assert_eq!(json[1]["head"], Value::Null);
+    assert_eq!(
+        json[2]["head"],
+        json!({ "kind": "section", "id": "s1", "name": "One" })
+    );
+    assert_eq!(json[5]["head"], json!({ "kind": "completed" }));
+    // Shown inline, completed tasks aren't counted as open.
+    let inline = list::build(
+        &v,
+        &cx(),
+        "l",
+        &list::ListLook {
+            show_done: Some(true),
+            done_section: Some(false),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let none = inline.parts.iter().find(|p| p.key == "none").unwrap();
+    assert!(none.rows.iter().any(|r| r.task.id == "x"));
+    assert_eq!(none.open, 2);
+    // Completed tasks not shown as a section: no Completed part.
+    assert!(screen(&v, "l").parts.iter().all(|p| p.key != "done"));
+}
+
+#[test]
+fn parts_of_another_grouping_are_its_groups() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        item("hi", "l", &json!({ "order": "a0", "priority": 3 })),
+        item("lo", "l", &json!({ "order": "a1" })),
+        item(
+            "p",
+            "l",
+            &json!({ "order": "a2", "pinnedAt": "0000000000001" }),
+        ),
+    ]);
+    let look = list::ListLook {
+        view: Some(
+            serde_json::from_value(json!({ "group": "priority", "sort": "manual", "dir": "asc" }))
+                .unwrap(),
+        ),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx(), "l", &look).unwrap();
+    let keys: Vec<_> = s.parts.iter().map(|p| p.key.as_str()).collect();
+    assert_eq!(keys.len(), s.groups.len());
+    assert_eq!(s.parts[0].head, Some(list::PartHead::Pinned));
+    for (p, g) in s.parts.iter().zip(&s.groups).skip(1) {
+        assert_eq!(p.head, Some(list::PartHead::Group { key: g.key.clone() }));
+        assert_eq!(p.rows, g.rows);
+    }
+    let json = serde_json::to_value(&s.parts[1]).unwrap();
+    assert_eq!(json["head"]["kind"], "group");
+    assert_eq!(json["head"]["key"]["kind"], "priority");
+}
