@@ -11,7 +11,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 - **Sign in** with email and password to an account another device set up (the core derives the
   login keys and opens the key blob; creating an account comes with the core's account flow).
 - **The last opened list**, read from local storage before anything touches the network, so a
-  cold start shows it offline too; then the sync engine opens and syncs in the background.
+  cold start shows it offline too; then the sync engine opens and syncs in the background. A
+  list is read by windows (`screens/list/`, iwSTm6K1): the core publishes its parts and the rows
+  of the window the page asked for (`window`, moved as it scrolls; a row not read yet is an empty
+  row of its height), so a change to a list of 20,000 tasks costs about what one of 2,000 does
+  (`ListScaleRealCoreTest`, on the real core: about 1.5 ms at 2,000, 2.4 ms at 20,000; read
+  whole, it is about 20 ms and 280 ms).
 - **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
   the menu. Other devices' changes arrive with each sync. A new task goes through the core's quick
   add, which reads the title's dates and tags and picks the task's order, like the web.

@@ -16,8 +16,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class ListViewModelTest {
-    private class Fake : ScreenSource {
+    private open class Fake : ScreenSource {
         val watched = CopyOnWriteArrayList<String>()
+        val sent = CopyOnWriteArrayList<JSONObject>()
         val closed = CopyOnWriteArrayList<String>()
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
@@ -26,13 +27,15 @@ class ListViewModelTest {
             return AutoCloseable { closed.add(key) }
         }
 
-        override fun read(key: String): String {
+        override fun read(key: String): String? {
             val showDone = JSONObject(key).optJSONObject("look")?.optBoolean("showDone") == true
             return """{"screen":"list","id":"l","name":"Work","options":{"group":"section","sort":"manual","dir":"asc","doneMode":"${if (showDone) "inline" else "off"}",""" +
-                """"groupings":[],"sortings":[]},"sections":[],"rows":[],"groups":[],"done":[],"doneSubtasks":0}"""
+                """"groupings":[],"sortings":[]},"sections":[],"rows":[],"groups":[],"done":[],"doneSubtasks":0,"parts":[]}"""
         }
 
-        override fun send(event: () -> JSONObject) = Unit
+        override fun send(event: () -> JSONObject) {
+            sent.add(event())
+        }
     }
 
     private class Mem(var look: ListLook = ListLook(), var foldedKeys: Set<String> = emptySet()) : ListStore {
@@ -98,5 +101,49 @@ class ListViewModelTest {
         wait { if (store.look == ListLook(showDone = true, doneSection = true)) true else null }
         vm.cycleDone()
         wait { if (store.look.showDone == false) true else null }
+    }
+
+    /** A list of 300 rows without sections, read by windows. */
+    private class Long : Fake() {
+        override fun read(key: String): String = """{"screen":"list","id":"l","name":"Work","options":{"group":"section","sort":"manual","dir":"asc",""" +
+            """"doneMode":"off","groupings":[],"sortings":[]},"sections":[],"doneSubtasks":0,"count":300,"doneCount":0,"from":0,""" +
+            """"parts":[{"key":"none","head":null,"at":0,"rows":300,"open":300}],"items":[]}"""
+    }
+
+    private fun windows(f: Fake) = f.sent.filter { it.getString("event") == "window" }.map { it.getInt("from") to it.getInt("to") }
+
+    @Test
+    fun aListAsksForAWindowBeforeItsShownAndMovesItAsThePageScrolls() {
+        val screens = Long()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        assertEquals(listOf(0 to 60), windows(screens))
+        assertEquals(JSONObject(listKey("l", ListLook())).toString(), screens.sent.first().getJSONObject("key").toString())
+        // Rows within the window, with room to spare: nothing to ask.
+        vm.window(10, 25)
+        assertEquals(1, windows(screens).size)
+        vm.window(100, 115)
+        assertEquals(listOf(0 to 60, 60 to 155), windows(screens))
+        vm.window(101, 116)
+        assertEquals(2, windows(screens).size)
+        // The end: the window may stop at the count.
+        vm.window(285, 300)
+        vm.window(286, 300)
+        assertEquals(listOf(245 to 340), windows(screens).drop(2))
+        // A new look: its key is asked for the rows where the page is, not from the top.
+        vm.cycleDone()
+        val inline = JSONObject(listKey("l", ListLook(showDone = true, doneSection = false))).toString()
+        val asked = wait { screens.sent.lastOrNull { it.getString("event") == "window" && it.getJSONObject("key").toString() == inline } }
+        assertEquals(245 to 340, asked.getInt("from") to asked.getInt("to"))
+    }
+
+    @Test
+    fun aWholeModelAsksForTheWindowAgain() {
+        val screens = Fake()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        // The fake's core had no window: asked again.
+        wait { if (windows(screens).size >= 2) true else null }
+        assertEquals(0 to 60, windows(screens).last())
     }
 }
