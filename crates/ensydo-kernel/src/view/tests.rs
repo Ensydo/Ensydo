@@ -178,7 +178,7 @@ pub(super) fn record(rng: &mut Rng) -> Record {
             let day = format!("2026-01-0{}", n + 1);
             f.insert(
                 "days".into(),
-                json!({ day: { "t": "00000000100aa", "v": rng.below(3) } }),
+                json!({ day: { "t": "00000000100aa", "fields": { "count": rng.below(3) } } }),
             );
             f.insert("user".into(), json!(rng.pick(&[ME, "u1"])));
             (
