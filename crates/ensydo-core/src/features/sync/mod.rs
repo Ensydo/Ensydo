@@ -181,6 +181,22 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Category`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    RoutineCategory {
+        /// What it did.
+        act: crate::features::routine::CategoryAct,
+        /// The category's id (a new one's once it's written: the shell opens its name field);
+        /// none when an Add failed.
+        id: Option<String>,
+        /// The toast's Undo ("Category deleted"), sent back as
+        /// [`crate::features::routine::Event::Category`]; none: no toast.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<crate::features::routine::CategoryAct>,
+        /// The record it wrote: the screens read it again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
     /// [`crate::features::routine::Event::Join`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineJoined {
