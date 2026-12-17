@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -652,11 +654,25 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 ui.sheet = null
             },
         ) {
-            if (state.twoStep) {
-                TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
-            } else {
-                SignInBody(state) { server, email, password -> vm.signIn(server, email, password) }
+            val password = remember { mutableStateOf("") }
+            when {
+                state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
+                // @feature:account.sign-up
+                state.signUpCodeTo != null ->
+                    SignUpCodeBody(state, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
+                else -> SignInBody(
+                    state,
+                    onSubmit = { server, email, password -> vm.signIn(server, email, password) },
+                    onSignUp = vm::signUp,
+                    onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
+                    passwordState = password,
+                )
             }
+        }
+        // @feature:account.sign-up
+        // Only "I saved it" closes it: a back press or a swipe would lose the one copy of the key.
+        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
+            state.recoveryKey?.let { RecoveryKeyBody(it, onDone = vm::recoveryKeyDone) }
         }
     }
 }
@@ -918,9 +934,9 @@ internal fun signInMessage(code: String): String = when (code) {
 }
 
 @Composable
-private fun SignInError(code: String?) {
+internal fun SignInError(code: String?, signUp: Boolean = false) {
     code ?: return
-    Txt(signInMessage(code), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
+    Txt(signUpMessage(code, signUp) ?: signInMessage(code), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
 }
 
 /** The second step: the code from the authenticator app, or a backup code. */
@@ -956,19 +972,58 @@ internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit,
 internal val EmailKind = ContentType.Username + ContentType.EmailAddress
 
 @Composable
-internal fun ColumnScope.SignInBody(state: UiState, onSubmit: (String, String, String) -> Unit) {
-    var server by remember { mutableStateOf("https://app.ensydo.com") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    SheetTitle("Sign in")
+internal fun ColumnScope.SignInBody(
+    state: UiState,
+    onSignUp: (String, String, String) -> Unit = { _, _, _ -> },
+    /** To "Create account" (true, with the server to ask) or back to signing in. */
+    onMode: (Boolean, String) -> Unit = { _, _ -> },
+    /** The typed password, held by the sheet so the code step's Back finds it again (never saved state). */
+    passwordState: MutableState<String> = remember { mutableStateOf("") },
+    onSubmit: (String, String, String) -> Unit,
+) {
+    var server by rememberSaveable { mutableStateOf("https://app.ensydo.com") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by passwordState
+    val up = state.signingUp
+    SheetTitle(if (up) stringResource(R.string.login_title_signup) else "Sign in")
     SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
     SheetField("Email", email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
-    SheetField("Password", password, { password = it }, "signin-password", ContentType.Password, KeyboardType.Password, ImeAction.Done, secret = true)
-    SignInError(state.signInError)
-    PrimaryButton(
-        if (state.signingIn) "Signing in…" else "Sign in",
-        "signin-submit",
-        enabled = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty(),
-    ) { onSubmit(server, email, password) }
+    SheetField(
+        "Password",
+        password,
+        { password = it },
+        "signin-password",
+        if (up) ContentType.NewPassword else ContentType.Password,
+        KeyboardType.Password,
+        ImeAction.Done,
+        secret = true,
+    )
+    if (up) {
+        Txt(
+            stringResource(R.string.login_password_hint),
+            Type.xs,
+            LocalColors.current.mutedForeground,
+            Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("signup-password-hint"),
+            maxLines = 3,
+        )
+    }
+    SignInError(state.signInError, signUp = up)
+    val ready = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty()
+    if (up) {
+        PrimaryButton(stringResource(R.string.login_create_account), "signup-submit", enabled = ready) {
+            onSignUp(server, email, password)
+        }
+    } else {
+        PrimaryButton(if (state.signingIn) "Signing in…" else "Sign in", "signin-submit", enabled = ready) {
+            onSubmit(server, email, password)
+        }
+    }
+    // @feature:account.sign-up
+    Txt(
+        stringResource(if (up) R.string.login_to_login else R.string.login_to_signup),
+        Type.row,
+        LocalColors.current.mutedForeground,
+        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = { onMode(!up, server) }).testTag("signin-mode"),
+    )
     Spacer(Modifier.height(8.dp))
 }

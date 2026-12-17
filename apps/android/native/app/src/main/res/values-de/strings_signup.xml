@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Creating an account and its recovery key (W3vTuRs0). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="login_title_signup">Konto erstellen</string>
+    <string name="login_create_account">Konto erstellen</string>
+    <string name="login_password_hint">Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwort-Manager auf.</string>
+    <string name="login_to_signup">Noch kein Konto? Erstelle eins</string>
+    <string name="login_to_login">Schon ein Konto? Melde dich an</string>
+    <string name="login_email_taken">Mit dieser E-Mail gibt es schon ein Konto.</string>
+    <string name="login_signup_disabled">Auf diesem Server kann man kein Konto erstellen.</string>
+    <string name="login_invalid_invite">Dieser Einladungslink funktioniert nicht mehr.</string>
+    <string name="login_invite_only">Neue Konten brauchen eine Einladung</string>
+    <string name="signup_code_title">Schau in deine E-Mails</string>
+    <string name="signup_code_sub">Wir haben einen 6-stelligen Code an %1$s geschickt. Gib ihn hier ein, um weiterzumachen.</string>
+    <string name="signup_code_none">Keine E-Mail?</string>
+    <string name="email_code_label">Code aus der E-Mail</string>
+    <string name="email_code_again">Neuen Code schicken</string>
+    <string name="email_code_wrong">Der Code passt nicht. Schau in die neueste E-Mail von Ensydo.</string>
+    <string name="email_code_expired">Der Code ist abgelaufen. Lass dir einen neuen schicken.</string>
+    <string name="rk_title">Wiederherstellungsschlüssel speichern</string>
+    <string name="rk_desc_password">Wenn du dein Passwort vergisst, ist dieser Schlüssel der einzige Weg zurück zu deinen Aufgaben. Niemand sonst kann sie wiederherstellen, auch nicht der Admin des Servers.</string>
+    <string name="rk_saved_next">Ich habe ihn gespeichert</string>
+    <string name="login_too_many">Zu viele Versuche. Warte 15 Minuten, dann versuch es noch einmal.</string>
+    <string name="login_password_disabled">Auf diesem Server kann man sich nicht mit Passwort anmelden.</string>
+    <string name="login_blocked">Dieses Konto ist gesperrt. Frag den Admin des Servers.</string>
+</resources>

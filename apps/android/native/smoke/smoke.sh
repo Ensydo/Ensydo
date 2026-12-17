@@ -385,6 +385,39 @@ done
 grep -q 'resource-id="signin-email"' "$OUT/ui.xml" || { echo "no sign-in sheet after logging out" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
 shot 08-logged-out
 
+# @feature:account.sign-up
+# A second account, made in the app: the server's methods, then (this server mails no code) the
+# sign-up itself, and its recovery key shown once.
+fill signin-server "$app_server"
+tap signin-mode
+new_email="smoke-new-$(date +%s)-$RANDOM@example.test"
+fill signin-email "$new_email"
+fill signin-password "$password" secret
+for _ in $(seq 1 60); do
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="rk-key"' "$OUT/ui.xml" && break
+  if grep -q 'resource-id="signup-code"' "$OUT/ui.xml"; then
+    echo "the server asked for an emailed code: the smoke's server mails none" >&2
+    exit 1
+  fi
+  if grep -q 'resource-id="signin-error"' "$OUT/ui.xml"; then
+    echo "sign-up failed: $(python3 "$HERE/uiattr.py" "$OUT/ui.xml" signin-error text)" >&2
+    exit 1
+  fi
+  # Until the server's methods are in, the button waits; a tap while signing up does nothing.
+  grep -q 'resource-id="signup-submit"' "$OUT/ui.xml" && tap signup-submit
+  sleep 2
+done
+grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || { echo "no recovery key after signing up" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
+tap rk-next
+for _ in $(seq 1 30); do
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || break
+  sleep 1
+done
+grep -q 'resource-id="rk-key"' "$OUT/ui.xml" && { echo "the recovery key didn't close" >&2; exit 1; }
+shot 09-signed-up
+
 sorted=$(printf '%s\n' "${times[@]}" | sort -n)
 median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")
 {

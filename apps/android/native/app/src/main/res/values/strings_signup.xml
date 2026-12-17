@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Creating an account and its recovery key (W3vTuRs0). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="login_title_signup">Create your account</string>
+    <string name="login_create_account">Create an account</string>
+    <string name="login_password_hint">At least 8 characters. It also unlocks your tasks, so keep it in a password manager.</string>
+    <string name="login_to_signup">No account yet? Create one</string>
+    <string name="login_to_login">Already have an account? Log in</string>
+    <string name="login_email_taken">There\'s already an account with this email.</string>
+    <string name="login_signup_disabled">This server doesn\'t allow creating accounts.</string>
+    <string name="login_invalid_invite">This invitation link doesn\'t work anymore.</string>
+    <string name="login_invite_only">New accounts need an invitation</string>
+    <string name="signup_code_title">Check your email</string>
+    <string name="signup_code_sub">We sent a 6-digit code to %1$s. Type it here to go on.</string>
+    <string name="signup_code_none">No email?</string>
+    <string name="email_code_label">Code from the email</string>
+    <string name="email_code_again">Send a new code</string>
+    <string name="email_code_wrong">That code doesn\'t match. Check the newest email from Ensydo.</string>
+    <string name="email_code_expired">That code has run out. Send a new one.</string>
+    <string name="rk_title">Save your recovery key</string>
+    <string name="rk_desc_password">If you forget your password, this key is the only way back to your tasks. Nobody else can recover them, not even the server\'s admin.</string>
+    <string name="rk_saved_next">I saved it</string>
+    <string name="login_too_many">Too many attempts. Wait 15 minutes, then try again.</string>
+    <string name="login_password_disabled">This server doesn\'t allow logging in with a password.</string>
+    <string name="login_blocked">This account is blocked. Ask the server\'s admin.</string>
+</resources>
