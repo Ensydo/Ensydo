@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Group
+import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.Rule
@@ -24,7 +25,7 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
-/** A section's heading on the page (Appearance's, Notifications'). */
+/** A section's heading on the page (Appearance's, Notifications', Language & region's). */
 @Composable
 private fun Heading(text: String, tag: String) {
     Txt(
@@ -169,3 +170,37 @@ private fun nudgeLabel(d: NudgeChoice, words: RowWords): String {
     val days = stringResource(if (d.days == "weekdays") R.string.nudge_weekdays else R.string.nudge_daily)
     return "$days, ${words.time(time)}"
 }
+
+/**
+ * Settings › Language & region (GeneralPage.svelte): the app's language on this device. Not
+ * shown without a choice ([language] `null`: before Android 13, the app speaks the system's).
+ */
+internal fun LazyListScope.language(language: LanguageChoice?, onLanguage: (LanguageChoice) -> Unit) {
+    if (language == null) return
+    item(key = "general", contentType = "heading") {
+        Heading(stringResource(R.string.settings_general), "settings-general")
+    }
+    item(key = "language", contentType = "group") {
+        Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
+            // @feature:settings.language
+            SelectRow(
+                stringResource(R.string.settings_language),
+                LanguageChoice.entries,
+                language,
+                "settings-language",
+                label = { languageLabel(it) },
+                key = { it.key },
+            ) { onLanguage(it) }
+        }
+    }
+}
+
+/** Each language in its own name; the system's in the app's. */
+@Composable
+private fun languageLabel(l: LanguageChoice) = stringResource(
+    when (l) {
+        LanguageChoice.System -> R.string.language_system_app
+        LanguageChoice.English -> R.string.language_en
+        LanguageChoice.Deutsch -> R.string.language_de
+    },
+)

@@ -239,7 +239,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.formats', title: 'Choose time (12/24 h), date format and week start', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.get-apps', title: 'Apps & devices: get the Android app, extension, install, see connected devices', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.help', title: 'Help section: tour, tips, guide', web: 'done', android: 'gap:FBi7xRUQ' },
-  { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'gap:FBi7xRUQ' },
+  { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'gap:FBi7xRUQ' },
