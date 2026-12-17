@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Views of tasks from every list (a tag's, Anytime, Someday): the web's messages of the same name. -->
+<!-- Views of tasks from every list (a tag's, Anytime, Someday, a saved filter): the web's messages of the same name. -->
 <resources>
     <string name="empty_tag">No open tasks with this tag.</string>
     <string name="view_anytime">Anytime</string>
     <string name="view_anytime_subtitle">Everything you can do whenever it suits you</string>
     <string name="view_someday_subtitle">Ideas and plans for later</string>
+    <string name="empty_filter">No tasks match this filter.</string>
 </resources>

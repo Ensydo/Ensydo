@@ -30,6 +30,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlin.math.roundToInt
@@ -75,6 +78,9 @@ fun BrowseCard(
     view: Route.View? = null,
     onOpenPlace: (Place) -> Unit = {},
     onOpenView: (Route.View) -> Unit = {},
+    /** The saved filter whose page shows (none of the lists is current then). */
+    openFilter: String? = null,
+    onOpenFilter: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -141,7 +147,7 @@ fun BrowseCard(
         ) {
             val browse = state.browse
             // The list page shows the open list: the Inbox, or the one picked here.
-            val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null && view == null) state.spaceId else null
+            val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
             // The calendar, as the web's phone has it among Browse's tools.
             // @feature:calendar.views
@@ -198,6 +204,18 @@ fun BrowseCard(
                     0,
                     view?.kind == kind,
                 ) { onOpenView(Route.View(kind)) }
+            }
+            // The saved filters, as the web's sidebar lists them (a page each, with its description).
+            // @feature:notes.list-description
+            for (f in browse?.filters.orEmpty()) {
+                BrowseRow(
+                    ui,
+                    "filter:${f.id}",
+                    f.name.ifEmpty { stringResource(R.string.untitled) },
+                    { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
+                    0,
+                    openFilter == f.id,
+                ) { onOpenFilter(f.id) }
             }
             for (area in browse?.areas.orEmpty()) {
                 if (area.lists.isEmpty()) continue
@@ -330,7 +348,7 @@ internal fun BrowseRow(
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).testTag(tag ?: key).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,

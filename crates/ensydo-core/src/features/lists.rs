@@ -1,7 +1,8 @@
 //! Making and changing lists (YAFjltcK): the web's `workspace/list-actions.svelte.ts`
 //! `ListActions.newList` (a plain list or a board, at the end, no template or area), `saveList`
 //! for one that exists (its name, icon and colour), `ListDescription.svelte`'s field under the
-//! list's title (`data.updateList(id, { description })`), `#archive` (a list, not an area) and
+//! list's title (`data.updateList(id, { description })`) and under a saved filter's
+//! (`describeFilter`, through the kernel's `update_fields` as `updateFilter`), `#archive` (a list, not an area) and
 //! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; `duplicateList`
 //! through the kernel's `duplicate_list` (the copy is `made`); and a section's
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
@@ -27,6 +28,7 @@ use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
 use ensydo_kernel::repo::templates::duplicate_list;
+use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -97,6 +99,17 @@ pub enum Event {
             skip_serializing_if = "Option::is_none"
         )]
         description: Option<Option<String>>,
+    },
+    /// A saved filter's description, from the field under its title (`ListActions.describeFilter`:
+    /// `updateFilter(engine, id, { description })`), as markdown; the web's field saves an
+    /// emptied one as `""`.
+    DescribeFilter {
+        /// The time (ms).
+        now: i64,
+        /// The saved filter.
+        id: String,
+        /// Its description.
+        description: String,
     },
     /// Archive (`archived`) or take it out of the archive (`archiveList` on a list, not an area).
     Archive {
@@ -276,6 +289,7 @@ impl Event {
         match self {
             Self::Create { now, .. }
             | Self::Edit { now, .. }
+            | Self::DescribeFilter { now, .. }
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
             | Self::Duplicate { now, .. }
@@ -473,6 +487,19 @@ async fn run(
                 changes.insert("description".into(), or_null(description));
             }
             update_list(engine, &id, changes).await.map_err(err)?;
+            wrote.push(id);
+        }
+        Event::DescribeFilter {
+            id, description, ..
+        } => {
+            update_fields(
+                engine,
+                "filter",
+                &id,
+                one("description", Value::String(description)),
+            )
+            .await
+            .map_err(err)?;
             wrote.push(id);
         }
         Event::Archive { now, id, archived } => {

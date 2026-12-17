@@ -98,6 +98,11 @@ pub struct ViewScreen {
     pub view: ViewKind,
     /// A saved filter's name.
     pub name: Option<String>,
+    /// A saved filter's description as stored (markdown; `ListDescription.svelte`'s
+    /// `filter.description ?? ''`), none when it has none or it's empty, as a list's
+    /// ([`super::list::ListScreen::description`]). Anytime, Someday and a tag have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// View options as they apply (`groupings` without sections).
     pub options: ListOptions,
     /// The groups in order, pinned first.
@@ -141,14 +146,30 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, kind: &ViewKind, t: &Obj) -> bo
     }
 }
 
+/// A saved filter's record; `None` for another view, or one that isn't there.
+fn filter_of<'a>(view: &'a ViewData, kind: &ViewKind) -> Option<&'a Obj> {
+    let ViewKind::Filter { id } = kind else {
+        return None;
+    };
+    view.filters
+        .iter()
+        .find(|f| f.get("id").and_then(Value::as_str) == Some(id.as_str()))
+}
+
+/// A saved filter's description, none when it has none or it's empty.
+fn description_of(view: &ViewData, kind: &ViewKind) -> Option<String> {
+    filter_of(view, kind)?
+        .get("description")
+        .and_then(Value::as_str)
+        .filter(|d| !d.is_empty())
+        .map(str::to_owned)
+}
+
 /// A saved filter's name and rules; `None` when it isn't there. Anytime, Someday and a tag have none.
 fn rules_of(view: &ViewData, kind: &ViewKind) -> Option<(Option<String>, Option<Obj>)> {
     match kind {
-        ViewKind::Filter { id } => {
-            let f = view
-                .filters
-                .iter()
-                .find(|f| f.get("id").and_then(Value::as_str) == Some(id.as_str()))?;
+        ViewKind::Filter { .. } => {
+            let f = filter_of(view, kind)?;
             let rules = f
                 .get("rules")
                 .and_then(Value::as_object)
@@ -406,6 +427,7 @@ pub(super) fn build_from(
     Some(ViewScreen {
         view: kind.clone(),
         name,
+        description: description_of(view, kind),
         options: ListOptions::of(
             config,
             done_mode,
