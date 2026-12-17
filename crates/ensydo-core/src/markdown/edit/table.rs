@@ -191,7 +191,7 @@ impl Ed {
 }
 
 /// An empty body cell (`cell.createAndFill()`).
-fn empty_cell() -> Node {
+pub(super) fn empty_cell() -> Node {
     Node::new("tableCell").with_content(vec![paragraph()])
 }
 

@@ -284,9 +284,24 @@ function play(editor: Editor, step: Step, html = '') {
     case 'cut':
       copied = clipboard(editor, step.op);
       return;
-    case 'replace':
+    case 'replace': {
+      // Typed over a range of cells: prosemirror-view's keypress on a selection that isn't text
+      // (the input rules first, else `insertText` over the selection, which `CellSelection` takes).
+      const { selection } = editor.state;
+      if (selection instanceof CellSelection && step.text) {
+        const { from, to } = selection;
+        const handled = someProp(
+          editor,
+          'handleTextInput',
+          (g: (v: unknown, a: number, b: number, c: string, d: () => unknown) => boolean) =>
+            g(editor.view, from, to, step.text, () => editor.state.tr.insertText(step.text)),
+        );
+        if (!handled) editor.view.dispatch(editor.state.tr.insertText(step.text));
+        return;
+      }
       typeInto(editor, step.from, step.to, step.text);
       return;
+    }
     case 'enter':
       press(editor, 'Enter');
       return;
@@ -397,8 +412,10 @@ function scenario(md: string, plans: Plan[]): Scenario {
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor));
     copied = null;
+    // A paste over a range of cells keeps one over the pasted cells (`insertCells`).
+    const overCells = editor.state.selection instanceof CellSelection;
     play(editor, step, 'html' in plan ? plan.html : '');
-    if (step.op === 'paste') caretAfterPastedCells(editor);
+    if (step.op === 'paste' && !overCells) caretAfterPastedCells(editor);
     if (!(editor.state.selection instanceof CellSelection)) inCells.delete(editor);
     cells.push(cellAnchor(editor));
     copies.push(copied);
@@ -943,6 +960,34 @@ const scenarios: [string, Plan[]][] = [
   ],
   [T3.replace('a ', 'a‸ ') + '\n\nq', [shift('right'), shift('down'), shift('down'), back]],
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), mark('bold')]],
+  // Typing, Enter, Tab or a paste over a range of cells. (A paste over the header row isn't
+  // here: prosemirror-tables puts body cells there, and the Markdown then gets an empty header.)
+  [T3.replace('a ', 'a‸ '), [shift('right'), { type: 'X' }]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), { type: 'XY' }]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), { type: 'X' }]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), { type: 'X' }]],
+  [T3.replace(' z', ' ‸z'), [shift('left'), shift('up'), { type: 'X' }]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), enter]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shiftEnter]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), enter]],
+  [T3.replace(' z', ' ‸z'), [shift('left'), shift('up'), enter]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), tab]],
+  [T3.replace(' z', ' ‸z'), [shift('left'), shift('up'), tab]],
+  [T3.replace(' z', ' ‸z'), [shift('left'), shift('up'), shiftTab]],
+  [T3.replace(' z', ' ‸z'), [shift('left'), shift('up'), paste('Z')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), paste('p\n\nq')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), paste('**Z**')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), paste('Z'), { type: 'W' }]],
+  [
+    T3.replace('1 ', '1‸ '),
+    [shift('right'), shift('down'), paste('| p | q |\n| --- | --- |\n| r | s |')],
+  ],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), paste('| p |\n| --- |\n| r |\n| t |')]],
+  [
+    T3.replace('1 ', '1‸ '),
+    [shift('right'), shift('down'), paste('| p | q | o |\n| --- | --- | --- |')],
+  ],
+  [T3.replace('1 ', '1‸ '), [shift('right'), paste('Z'), enter]],
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), mark('bold'), mark('bold')]],
   [T3.replace('1 ', '1‸ '), [shift('right'), mark('bold')]],
   [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('italic')]],

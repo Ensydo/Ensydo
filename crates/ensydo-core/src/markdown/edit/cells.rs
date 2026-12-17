@@ -2,7 +2,9 @@
 //! Shift and an arrow at the edge of a cell or on a range (`shiftArrow`), a drag across cells
 //! (`handleMouseDown`), an arrow leaving the range (`arrow`), and what the keys do on it: Backspace
 //! empties the cells (`deleteCellSelection`), or deletes the table when they are all of it
-//! (Tiptap's `deleteTableWhenAllCellsSelected`); a cut empties them all (`CellSelection.replace`);
+//! (Tiptap's `deleteTableWhenAllCellsSelected`); a cut empties them all (`CellSelection.replace`),
+//! and typing too, into the head cell; Enter and Tab act from a cell of it; a paste fills each
+//! (`handlePaste`);
 //! the marks' shortcuts toggle a mark over their text (Tiptap's `toggleMark` over the ranges); a
 //! copy gives their text (Tiptap's `ClipboardTextSerializer`).
 //!
@@ -278,6 +280,120 @@ impl Ed {
             self.path = end;
         }
         self.stored = None;
+    }
+
+    /// Typing over a range (prosemirror-view's keypress on a selection that isn't text): every
+    /// cell emptied and the text typed into the head cell, the range gone; nothing typed is
+    /// Backspace.
+    pub(super) fn type_over_cells(&mut self, text: &str) {
+        if text.is_empty() {
+            self.delete_cells();
+            return;
+        }
+        self.cut_cells();
+        self.replace(self.offset, self.offset, text);
+    }
+
+    /// The caret at the end of a cell's text.
+    fn caret_to_end(&mut self, table: &[usize], (row, col): (usize, usize)) {
+        let mut cell = table.to_vec();
+        cell.extend([row, col]);
+        if let Some(end) = self.edge_textblock(&cell, false) {
+            self.offset = self.node(&end).map_or(0, |b| inline::len(&b.content));
+            self.path = end;
+        }
+        self.stored = None;
+    }
+
+    /// Enter on a range: the cells as they are, an empty paragraph after the head cell's last
+    /// block and the caret in it (the keymap's `createParagraphNear` on a `CellSelection`), the
+    /// range gone.
+    pub(super) fn enter_on_cells(&mut self) {
+        let Some(head) = self.caret_cell() else {
+            return;
+        };
+        let mut cell = head.table;
+        cell.extend([head.row, head.col]);
+        let Some(node) = self.node_mut(&cell) else {
+            return;
+        };
+        node.content.push(paragraph());
+        cell.push(node.content.len() - 1);
+        self.path = cell;
+        self.offset = 0;
+        self.stored = None;
+    }
+
+    /// Tab or Shift-Tab on a range: from the later of its two end cells (`prosemirror-tables`'
+    /// `selectionCell`), as from a caret in it.
+    pub(super) fn tab_on_cells(&mut self, back: bool) {
+        if let (Some(anchor), Some(head)) = (self.cells_in, self.caret_cell()) {
+            let later = (anchor[0], anchor[1]).max((head.row, head.col));
+            self.caret_to_end(&head.table, later);
+        }
+        if back {
+            self.shift_tab();
+        } else {
+            self.tab();
+        }
+    }
+
+    /// A paste on a range (`prosemirror-tables`' `handlePaste`): a table's cells (`pastedCells`),
+    /// else the text fitted to one cell, repeated or cut to the range's size (`clipCells`) and put
+    /// over its cells (`insertCells`); the range stays, from its top left to its bottom right.
+    pub(super) fn paste_over_cells(&mut self, text: &str) {
+        let Some((table, cells)) = self.range() else {
+            return;
+        };
+        let (Some(&(top, left)), Some(&(bottom, right))) = (cells.first(), cells.last()) else {
+            return;
+        };
+        let text_lf = text.replace("\r\n", "\n").replace('\r', "\n");
+        let pasted = super::paste::looks_like_markdown(text)
+            .then(|| super::super::parse(&text_lf).content)
+            .and_then(|blocks| match <[Node; 1]>::try_from(blocks) {
+                Ok([t]) if t.kind == "table" => Some(t),
+                _ => None,
+            });
+        if let Some(pasted) = pasted {
+            let rows: Vec<&Vec<Node>> = pasted.content.iter().map(|r| &r.content).collect();
+            let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+            if width > 0 {
+                let clipped = Node::new("table").with_content(
+                    (0..=bottom - top)
+                        .map(|i| {
+                            let row = rows.get(i % rows.len()).copied();
+                            Node::new("tableRow").with_content(
+                                (0..=right - left)
+                                    .map(|j| {
+                                        row.and_then(|r| r.get(j % width))
+                                            .cloned()
+                                            .unwrap_or_else(super::table::empty_cell)
+                                    })
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                );
+                self.select_range(&table, [top, left], (top, left));
+                self.insert_cells(&clipped);
+                self.select_range(&table, [top, left], (bottom, right));
+                return;
+            }
+        }
+        self.empty_cells(&table, &cells);
+        for &(r, c) in &cells {
+            let mut cell = table.clone();
+            cell.extend([r, c]);
+            let Some(first) = self.edge_textblock(&cell, true) else {
+                continue;
+            };
+            self.path = first;
+            self.offset = 0;
+            self.stored = None;
+            self.paste(text);
+        }
+        self.select_range(&table, [top, left], (bottom, right));
     }
 
     /// A mark's shortcut on a range (Tiptap's `toggleMark`): off when all their text has it (text
