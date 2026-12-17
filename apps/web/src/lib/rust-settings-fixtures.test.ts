@@ -4,6 +4,7 @@ import { formatHlc, PAYLOAD_SCHEMA, project, type LocalRecord } from '@ensydo/co
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCENT } from './appearance';
 import { SyncedSettings } from './app/synced-settings.svelte';
+import { SWIPE_ACTIONS, swipeFits, type SwipeAction } from './swipe';
 import { allTags } from './tasks';
 
 vi.mock('./report', () => ({ reportError: vi.fn() }));
@@ -158,6 +159,15 @@ describe('settings.fixture.json', () => {
         timeFormat: fields?.timeFormat ?? 'auto',
         dateFormat: fields?.dateFormat ?? 'auto',
         weekStart: fields?.weekStart ?? 'auto',
+        // Settings › Gestures' choices, and what each direction does on a row of each kind
+        // (TaskRow.svelte `swiped`: `swipeFits`, else nothing).
+        swipeOptions: SWIPE_ACTIONS.map((a) => a.value),
+        swipes: Object.fromEntries(
+          ['task', 'note'].map((kind) => {
+            const on = (a: SwipeAction) => (swipeFits(a, kind) ? a : 'none');
+            return [kind, { right: on(prefs.swipeRight), left: on(prefs.swipeLeft) }];
+          }),
+        ),
         tags: allTags(view).map(({ tag, open }) => ({
           tag,
           open,
