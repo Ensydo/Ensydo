@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The jump menu (feature views.jump-menu), as the web words it (jump_menu, scroll_to_*). -->
+<resources>
+    <string name="jump_menu">Jump in this list</string>
+    <string name="scroll_to_top">Scroll to the top</string>
+    <string name="scroll_to_bottom">Scroll to the bottom</string>
+</resources>

@@ -351,7 +351,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'partial:6mdGTUh4' },
-  { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'gap:6mdGTUh4' },
+  { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'partial:6mdGTUh4' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'partial:wACw0oRv' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'gap:6mdGTUh4' },
