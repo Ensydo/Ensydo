@@ -16,11 +16,15 @@ class SettingsViewModel(screens: ScreenSource) : ScreenViewModel<SettingsModel>(
     override fun parse(json: JSONObject) = SettingsModel.parse(json)
 
     /** Sets the synced preference [name] (the record's field, as the web names it) to [value]. */
-    fun set(name: String, value: Any) {
+    fun set(name: String, value: Any) = setAll(mapOf(name to value))
+
+    /** Sets several synced preferences in one change (a picker that writes two fields). */
+    fun setAll(changes: Map<String, Any>) {
         val at = System.currentTimeMillis()
         screens.send {
-            JSONObject().put("feature", "settings").put("event", "update").put("now", at)
-                .put("changes", JSONObject().put(name, value))
+            val fields = JSONObject()
+            for ((name, value) in changes) fields.put(name, value)
+            JSONObject().put("feature", "settings").put("event", "update").put("now", at).put("changes", fields)
         }
     }
 }
