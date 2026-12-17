@@ -458,6 +458,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onUncheck = { id -> vm.setDone(id, false, req.task?.listId) },
                     dates = card?.dates,
                     onWhen = { whenPage = it },
+                    // An existing task's place opens Move to (a new one goes where quick add puts it).
+                    placeMenu = req.task?.let { task ->
+                        state.browse?.let { lists ->
+                            { expanded, dismiss, moved ->
+                                MoveToMenu(expanded, lists, cardList, dismiss) { listId ->
+                                    if (listId == cardList) {
+                                        dismiss()
+                                    } else {
+                                        moved { vm.moveTask(task.id, listId) }
+                                    }
+                                }
+                            }
+                        }
+                    },
                 )
                 WhenSheet(
                     model = card?.dates,

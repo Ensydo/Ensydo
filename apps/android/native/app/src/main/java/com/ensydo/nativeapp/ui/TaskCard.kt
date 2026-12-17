@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -33,6 +34,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
@@ -315,6 +319,13 @@ fun TaskCardOverlay(
     dates: WhenModel? = null,
     /** A tap on a date button: the picker opens on this page. */
     onWhen: (WhenPage) -> Unit = {},
+    /**
+     * The band's place (its list's tile and name) opens this menu when given, as the web's
+     * `detail-place` opens Move to: drawn [expanded] under the place, [dismiss] closes it, [moved]
+     * closes it and the card, then runs its `send` (the move): after the card's own writes (a
+     * changed title, the notes), so they reach the task before it moves under a new id.
+     */
+    placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -530,6 +541,8 @@ fun TaskCardOverlay(
                     onSave = { close() },
                     dates = if (isNew) null else dates,
                     onWhen = onWhen,
+                    placeMenu = placeMenu,
+                    onMoved = { send -> close(send) },
                 )
             },
         ) { ms, cons ->
@@ -637,6 +650,8 @@ private fun CardContent(
     onSave: () -> Unit,
     dates: WhenModel?,
     onWhen: (WhenPage) -> Unit,
+    placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
+    onMoved: (send: () -> Unit) -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -765,12 +780,33 @@ private fun CardContent(
                 .padding(start = 13.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
-                // In the text's colour (ListIcon with no list colour), the Inbox's too.
-                ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
+            // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
+            var placing by remember { mutableStateOf(false) }
+            Box(Modifier.weight(1f)) {
+                // @feature:tasks.move
+                Row(
+                    if (placeMenu != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(EnsydoTokens.radius.tile))
+                            .clickable(onClickLabel = stringResource(R.string.move_to)) { placing = true }
+                            .testTag("card-place")
+                    } else {
+                        Modifier
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
+                        // In the text's colour (ListIcon with no list colour), the Inbox's too.
+                        ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false).padding(end = 8.dp))
+                }
+                placeMenu?.invoke(placing, { placing = false }) { send ->
+                    placing = false
+                    onMoved(send)
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Txt(listName, Type.row, c.foreground, Modifier.weight(1f))
             if (dates != null) {
                 WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
             }

@@ -1,0 +1,75 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.notes.FakeNotesCore
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The card's place opens Move to (the web's `detail-place`): a list picked moves the task and closes the card. */
+class TaskCardMoveTest : NotesComposeTest() {
+    private val task = TaskRow("t1", "Write the report", done = false, listId = "inbox")
+    private val lists = BrowseModel(
+        BrowsePlace("inbox", "Inbox", 0, 0),
+        listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))),
+        headings = false,
+    )
+    private val moved = mutableListOf<Pair<String, String>>()
+    private val renamed = mutableListOf<String>()
+    private var closed = 0
+
+    private fun show() = rule.setContent {
+        EnsydoTheme {
+            TaskCardOverlay(
+                req = CardRequest(task, CardOrigin.None),
+                listName = "Inbox",
+                inInbox = true,
+                rowRect = { null },
+                onSave = {},
+                onRename = { _, title -> renamed += title },
+                notesCore = FakeNotesCore(),
+                onDone = { closed++ },
+                onCheckOff = {},
+                onUncheck = {},
+                placeMenu = { expanded, dismiss, done ->
+                    MoveToMenu(expanded, lists, task.listId, dismiss) { id ->
+                        done { moved += task.id to id }
+                    }
+                },
+            )
+        }
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun aListPickedFromThePlaceMovesTheTaskAndClosesTheCard() {
+        show()
+        rule.onNodeWithTag("card-place").performClick()
+        rule.onNodeWithTag("move-menu").assertExists()
+        rule.onNodeWithTag("move-to-work").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(listOf("t1" to "work"), moved)
+        assertEquals(1, closed)
+    }
+
+    // A title changed and not saved yet is written before the move (which gives the task a new id).
+    @Test
+    fun aChangedTitleIsSavedBeforeTheMove() {
+        show()
+        rule.onNodeWithTag("card-title").performTextReplacement("Write the final report")
+        rule.onNodeWithTag("card-place").performClick()
+        rule.onNodeWithTag("move-to-work").performClick()
+        assertEquals(listOf("Write the final report"), renamed)
+        assertEquals(emptyList<Pair<String, String>>(), moved)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(listOf("t1" to "work"), moved)
+    }
+}
