@@ -431,6 +431,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             done: Vec::new(),
             view: v.view.clone(),
             name: v.name.clone(),
+            description: v.description.clone(),
             options: v.options.clone(),
             offers_done: v.offers_done,
         })),

@@ -33,6 +33,7 @@ import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 
@@ -60,9 +61,12 @@ class BrowseRowsScope(
     val onOpenView: (Route.View) -> Unit,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     val areas: AreaMenus? = null,
+    /** The saved filter whose page shows (none of the lists is current then). */
+    val openFilter: String? = null,
+    val onOpenFilter: (String) -> Unit = {},
 ) {
     val browse = state.browse
-    val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null) state.spaceId else null
+    val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
     val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
 }
 
@@ -76,7 +80,7 @@ typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
 
 /** Browse's rows on the sheet, top to bottom: each feature's rows are one entry, defined below. */
-internal val browseRows: List<BrowseRows> by lazy { listOf(inboxRow, smartRows, viewRows, areaRows, toolRows) }
+internal val browseRows: List<BrowseRows> by lazy { listOf(inboxRow, smartRows, viewRows, filterRows, areaRows, toolRows) }
 
 /** Routines. */
 private val routinesRow: BrowseRows = {
@@ -174,6 +178,27 @@ private val viewRows: BrowseRows = {
     }
 }
 
+/** The saved filters under their heading, as the web's sidebar has them (a page each, with its description). */
+private val filterRows: BrowseRows = {
+    val c = LocalColors.current
+    val filters = browse?.filters.orEmpty()
+    // @feature:notes.list-description
+    if (filters.isNotEmpty()) {
+        Txt(stringResource(R.string.view_filters), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+        for (f in filters) {
+            BrowseRow(
+                ui,
+                "filter:${f.id}",
+                f.name.ifEmpty { stringResource(R.string.untitled) },
+                { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
+                0,
+                openFilter == f.id,
+                tag = "filter:${f.id}",
+            ) { onOpenFilter(f.id) }
+        }
+    }
+}
+
 /** The lists, under their areas' headings. */
 private val areaRows: BrowseRows = {
     val c = LocalColors.current
@@ -212,7 +237,7 @@ private val areaRows: BrowseRows = {
             Spacer(Modifier.height(8.dp))
         }
         for (list in area.lists) {
-            BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today) {
+            BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today, tag = "list:${list.id}") {
                 onOpenList(list.id)
             }
         }
