@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -30,7 +31,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -38,6 +41,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +88,7 @@ fun TaskRow(
     val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
     val hidden = ui.cardTaskId == task.id
+    val pickLabel = stringResource(R.string.swipe_select)
 
     suspend fun checkOff() {
         if (checking) return
@@ -182,6 +189,52 @@ fun TaskRow(
                 )
             }
             RowBody(task, showList, lines, Modifier.weight(1f))
+            // Once a task is selected, every row has a round box at its end that picks or lets go
+            // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
+            val selection = LocalRowSelection.current
+            val pick = selection.toggle
+            if (pick != null && selection.picked.isNotEmpty()) {
+                val picked = task.id in selection.picked
+                Box(
+                    Modifier
+                        .width(30.dp)
+                        .height(30.dp)
+                        .toggleable(picked, interactionSource = null, indication = null, role = Role.Checkbox) { pick(task.id) }
+                        .semantics { contentDescription = pickLabel }
+                        .testTag("pick-${task.id}"),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    PickBox(picked, Modifier.offset(y = (-0.5).dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The pick box (TaskRow.svelte's `pick-box`): round, so it isn't taken for the task's own
+ * checkbox; a 1.5 dp ring at 30 % of the text colour, filled with the state colour and a tick
+ * when picked.
+ */
+@Composable
+private fun PickBox(picked: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    Canvas(modifier.size(19.dp)) {
+        val r = size.minDimension / 2f
+        if (picked) {
+            drawCircle(c.state, r)
+            // Lucide's check at 14 dp, stroke 3 of 24.
+            val k = 14.dp.toPx() / 24f
+            val o = (size.minDimension - 14.dp.toPx()) / 2f
+            val tick = Path().apply {
+                moveTo(o + 20 * k, o + 6 * k)
+                lineTo(o + 9 * k, o + 17 * k)
+                lineTo(o + 4 * k, o + 12 * k)
+            }
+            drawPath(tick, c.stateForeground, style = Stroke(width = 3 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        } else {
+            val w = 1.5.dp.toPx()
+            drawCircle(c.foreground.copy(alpha = 0.30f), r - w / 2, style = Stroke(width = w))
         }
     }
 }
