@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use common::{Clock, Phone, Server};
 use ensydo_core::features::account::{
-    EmailCodePurpose, Event as AccountEvent, Handover, Outcome, ResetStep, Sensitive,
+    EmailCodePurpose, Event as AccountEvent, Handover, Outcome, ResetStep, Sensitive, safety_code,
 };
 use ensydo_kernel::keys::unwrap_recovery_slot;
 use ensydo_kernel::sodium::Key;
@@ -488,6 +488,25 @@ fn signed_up_with_keys(server: &Server, clock: &Clock, name: &str) -> (Phone, St
     let master = unwrap_recovery_slot(&blob.recovery, &recovery).unwrap();
     let master: [u8; 32] = master.as_slice().try_into().unwrap();
     (phone, email, Zeroizing::new(master))
+}
+
+/// The safety code Settings shows is the one of the keys the account's master key derives (the
+/// same people see in its list's members).
+#[test]
+fn safety_code_of_the_signed_in_account() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, _, master) = signed_up_with_keys(&server, &clock, "one");
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::SafetyCode { now });
+    assert_eq!(
+        out,
+        Outcome::SafetyCode {
+            code: safety_code(master.as_slice()).unwrap()
+        }
+    );
 }
 
 #[test]

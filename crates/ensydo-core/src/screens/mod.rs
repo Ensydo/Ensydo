@@ -39,6 +39,7 @@ pub mod calendar_layers;
 pub mod calendar_page;
 pub mod calendars;
 pub mod colors;
+pub mod delete_account;
 mod kept;
 pub mod list;
 pub mod list_filter;
@@ -89,6 +90,7 @@ use self::zone::Tz;
 use crate::boundary::{Answer, Effect, Request, StorageOp, SyncOp, ViewError};
 use crate::core::Model;
 use crate::feature::{Effects, WrongAnswer};
+use crate::features::account;
 use crate::features::sharing;
 use crate::features::sync::Call;
 
@@ -341,6 +343,15 @@ pub enum ScreenKey {
     },
     /// Settings: the settings record's preferences, and the tags.
     Settings,
+    /// Delete account: the shared lists the user owns, each handed to a member or deleted
+    /// ([`delete_account`]); the core asks the server for their people while it's shown.
+    /// Picking is a new key: hide the old one.
+    DeleteAccount {
+        /// What's picked for a list (`to` none: deleted); a list without a pick goes to its
+        /// first member.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        picks: Vec<account::Handover>,
+    },
     /// The tasks selected for a bulk action, in the order picked ([`selection`]). Selecting or
     /// unselecting one is a new key: hide the old one.
     Selection {
@@ -509,6 +520,8 @@ pub enum Screen {
     View(Box<views::ViewScreen>),
     /// [`ScreenKey::Members`].
     Members(Box<members::MembersScreen>),
+    /// [`ScreenKey::DeleteAccount`].
+    DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
     Calendars(Box<calendars::CalendarsScreen>),
     /// [`ScreenKey::Calendar`].
@@ -698,6 +711,8 @@ pub struct Screens {
     /// role and how many are in it. Read while a routine's Move sheet is shown; empty before a
     /// pull, or until read.
     spaces: Vec<ensydo_types::protocol::SpaceInfo>,
+    /// [`Self::spaces`] were read since the start.
+    spaces_read: bool,
     /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.
@@ -847,6 +862,13 @@ fn wanted_people(
             _ => None,
         })
         .collect();
+    // Delete account: every shared list the user owns.
+    if shown
+        .keys()
+        .any(|k| matches!(k, ScreenKey::DeleteAccount { .. }))
+    {
+        out.extend(delete_account::wanted(spaces));
+    }
     // Kept through a start (the view read again is the last one meanwhile), so a start
     // doesn't ask again. Only the chores Today could show: the user's, taking turns.
     let me = cx.and_then(|cx| cx.me.as_ref());
@@ -1254,6 +1276,26 @@ impl Screens {
                 let fetch = slot.map_or(members::Fetch::Loading, |p| p.fetch(asking));
                 let people = slot.and_then(|p| p.data.as_ref());
                 Screen::Members(Box::new(members::build(v, cx, list, people, fetch)))
+            }
+            ScreenKey::DeleteAccount { picks } => {
+                let people = |list: &str| self.people.get(list)?.data.as_ref();
+                let fetch = |list: &str| {
+                    let asking = self.asking.contains(list);
+                    self.people
+                        .get(list)
+                        .map_or(members::Fetch::Loading, |p| p.fetch(asking))
+                };
+                let known = delete_account::Known {
+                    spaces: self.spaces_read.then_some(self.spaces.as_slice()),
+                    people: &people,
+                    fetch: &fetch,
+                };
+                Screen::DeleteAccount(Box::new(delete_account::build(
+                    v,
+                    cx.me.as_deref(),
+                    picks,
+                    &known,
+                )))
             }
         }
     }
@@ -1729,7 +1771,9 @@ impl Screens {
         if !self.shown.keys().any(|k| {
             matches!(
                 k,
-                ScreenKey::RoutineMove { .. } | ScreenKey::RoutineShare { .. }
+                ScreenKey::RoutineMove { .. }
+                    | ScreenKey::RoutineShare { .. }
+                    | ScreenKey::DeleteAccount { .. }
             )
         }) {
             return;
@@ -1792,6 +1836,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             });
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
+            s.spaces_read = false;
             s.stale.clear();
             // The kept screens first, then every record.
             fx.ask(
@@ -1869,7 +1914,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let screen = s.compute(&key);
             let spaces = matches!(
                 key,
-                ScreenKey::RoutineMove { .. } | ScreenKey::RoutineShare { .. }
+                ScreenKey::RoutineMove { .. }
+                    | ScreenKey::RoutineShare { .. }
+                    | ScreenKey::DeleteAccount { .. }
             );
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
@@ -2039,8 +2086,9 @@ pub fn resolve(
                 let spaces = value
                     .and_then(|v| serde_json::from_str(&v).ok())
                     .unwrap_or_default();
-                if spaces != s.spaces {
+                if spaces != s.spaces || !s.spaces_read {
                     s.spaces = spaces;
+                    s.spaces_read = true;
                     s.refresh(fx);
                 }
             }
@@ -2183,6 +2231,21 @@ pub(crate) fn people(
                 {
                     slot.stale = true;
                     changed = true;
+                }
+                continue;
+            }
+            // The server refused a delete over the shared lists (their people changed meanwhile):
+            // the lists again, as they are now, as the web's `open()` after `shared_lists`.
+            if let Effect::Account(account::AccountOp::Done {
+                call: account::Call::DeleteAccount,
+                result: account::Outcome::Failed(failure),
+            }) = &r.effect
+            {
+                if failure.code == "shared_lists" {
+                    for slot in s.people.values_mut() {
+                        slot.stale = true;
+                        changed = true;
+                    }
                 }
                 continue;
             }

@@ -5,6 +5,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
+  import { DELETE_FOR_ALL, handovers, ownedLists, pickOf as pickIn } from '#lib/delete-account.js';
   import { m } from '#lib/i18n.js';
   import { ReauthCancelled } from '#lib/reauth.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -28,22 +29,13 @@
   /** Names of the shared lists this user owns, read from the local data when the form opens */
   let names = $state<Record<string, string>>({});
 
-  const DELETE_FOR_ALL = '';
   const word = $derived(m.delete_account_word());
   const me = $derived(app.me?.id);
 
   /** Shared lists this user owns, with the people who could take them over. */
-  const owned = $derived(
-    app.spaces
-      .filter((s) => s.kind === 'list' && s.role === 'owner' && s.members > 1)
-      .map((s) => ({
-        id: s.id,
-        heirs: app.membersOf(s.id).filter((p) => p.id !== me && !p.agentOf),
-      }))
-      .filter((l) => l.heirs.length),
-  );
+  const owned = $derived(ownedLists(app.spaces, app.membersOf, me));
 
-  const pickOf = (l: (typeof owned)[number]) => picks[l.id] ?? l.heirs[0]!.id;
+  const pickOf = (l: (typeof owned)[number]) => pickIn(l, picks);
 
   async function open() {
     editing = true;
@@ -82,10 +74,7 @@
     busy = true;
     error = null;
     try {
-      const lists = owned.map((l) => {
-        const to = pickOf(l);
-        return { list: l.id, to: to === DELETE_FOR_ALL ? null : to };
-      });
+      const lists = handovers(owned, picks);
       const failed = await app.deleteAccount(secret, lists);
       // The lists again, as they are now, with the message under them.
       if (failed === 'shared_lists') await open();
