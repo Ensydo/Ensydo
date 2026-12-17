@@ -20,6 +20,8 @@ pub mod records;
 pub mod reminder;
 #[cfg(feature = "screens")]
 pub mod routine;
+#[cfg(feature = "screens")]
+pub mod settings;
 pub mod sharing;
 pub mod sync;
 #[cfg(feature = "screens")]

@@ -548,7 +548,11 @@ add's parser for nothing).
   tasks and its colour, picked or automatic. What lives on the device (theme, language, the
   bottom bar, sign-in, backups) stays with the shell. Checked against
   `fixtures/settings.fixture.json`, which `apps/web/src/lib/rust-settings-fixtures.test.ts`
-  writes.
+  writes. A change is one event of the `settings` feature (`features/settings.rs`):
+  `{"feature":"settings","event":"update","now":…,"changes":{…}}` merges the fields into the
+  settings record (`updateSettings`, the record made on the first change; `null` is a value,
+  e.g. the neutral accent). Its `Done` is `call: batch` with the record's id, so Settings reads
+  it again.
 - The selection (`{"screen":"selection","ids":[…]}`, `screens/selection.rs`) is what the bulk
   bar shows for the tasks selected (the web's `SelectionBar` over `sel.pickedTasks`): those
   still there, their one list if they share it, how many are open and whether all are pinned.
