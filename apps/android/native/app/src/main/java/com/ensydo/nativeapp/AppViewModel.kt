@@ -1926,6 +1926,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "date").put("now", at).put("ids", JSONArray().put(id)).put("start", JSONObject().put("days", days)) }
     }
 
+    /** Renames tag [from] to [to] on every task, its colour along (Settings → Tags; the core cleans [to]). Undoable. */
+    // @feature:tags.settings
+    fun renameTag(from: String, to: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "renameTag").put("now", at).put("from", from).put("to", to) }
+    }
+
+    /** Takes [tag] off every task (Settings → Tags). Undoable. */
+    // @feature:tags.settings
+    fun removeTag(tag: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "removeTag").put("now", at).put("tag", tag) }
+    }
+
+    /** Picks [tag]'s colour; null: its automatic one (Settings → Tags). */
+    // @feature:tags.settings
+    fun colorTag(tag: String, color: String?) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "colorTag").put("now", at).put("tag", tag).put("color", color ?: JSONObject.NULL) }
+    }
+
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
     fun sync() {
         syncPoll?.run()

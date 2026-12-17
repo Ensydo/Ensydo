@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings → Tags (TagSettings.svelte) and its toasts. -->
+<resources>
+    <string name="settings_tags">Tags</string>
+    <string name="settings_tags_desc">Benenne einen Tag um oder ändere seine Farbe. Beim Umbenennen ändert er sich an jeder Aufgabe, die ihn hat.</string>
+    <string name="settings_tags_empty">Noch keine Tags. Gib einer Aufgabe einen Tag, dann erscheint er hier.</string>
+    <string name="settings_tags_rename_note">Beim Umbenennen ändert sich der Tag an jeder Aufgabe, die ihn hat. Gibt es den Namen schon, werden beide zusammengeführt.</string>
+    <string name="tag_name">Tag-Name</string>
+    <string name="delete_tag">Von allen Aufgaben entfernen</string>
+    <plurals name="toast_tag_renamed">
+        <item quantity="one">Tag in %2$s umbenannt auf %1$d Aufgabe</item>
+        <item quantity="other">Tag in %2$s umbenannt auf %1$d Aufgaben</item>
+    </plurals>
+    <plurals name="toast_tag_removed">
+        <item quantity="one">Tag von %1$d Aufgabe entfernt</item>
+        <item quantity="other">Tag von %1$d Aufgaben entfernt</item>
+    </plurals>
+</resources>
