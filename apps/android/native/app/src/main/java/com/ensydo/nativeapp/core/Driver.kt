@@ -40,7 +40,7 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
-    /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast) the editor's (`{"call":"routineSaved",…}`) or a Move's (`{"call":"routineMoved",…}`), as the core's JSON. */
+    /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast), the editor's (`{"call":"routineSaved",…}`), a Move's (`{"call":"routineMoved",…}`) or Share's (`{"call":"routineShared",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
     /** A lists Create ended without an error; [made] is the list it made. */
@@ -126,6 +126,9 @@ interface DriverListener {
 
     /** The attachment flows' progress and outcomes. */
     fun onFiles(note: FilesNote) = Unit
+
+    /** A sharing flow ended (`{"effect":"sharing","op":"done",…}`), as the core's JSON. */
+    fun onSharing(done: String) = Unit
 }
 
 /**
@@ -337,6 +340,8 @@ class Driver(
                         note.optJSONArray("changed")?.let(listener::onScreens)
                         browse(note)?.let(listener::onBrowse)
                     }
+                    // A sharing flow's end (an invitation the routine's Share asked about, sent again).
+                    id == null && kind == "sharing" -> if (JSONObject(effect).optString("op") == "done") listener.onSharing(effect)
                     id == null && kind == "files" -> runCatching { FilesNote.parse(JSONObject(effect)) }.getOrNull()?.let(listener::onFiles)
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "transfer" -> transfer(id, JSONObject(effect), batch.bytes)
@@ -368,7 +373,7 @@ class Driver(
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
             // An Undo's end: the number it was sent with (the core's `undid`).
             val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
-            val routine = call == "checkin" || call == "routineSet" || call == "routineSaved" || call == "routineMoved"
+            val routine = call == "checkin" || call == "routineSet" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
             when {
                 // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                 error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())

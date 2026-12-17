@@ -109,3 +109,6 @@ fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit
 
 /** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
 const val UNDO_MS = 6000L
+
+/** How long a note stays, a toast without an Undo (feedback.svelte.ts `NOTE_MS`). */
+const val NOTE_MS = 2500L

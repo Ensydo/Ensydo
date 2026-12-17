@@ -696,6 +696,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         override fun onScreens(changed: JSONArray) = screens.changed(changed)
         override fun onFiles(note: FilesNote) = files.note(note)
 
+        // What a routine's Share asked about, sent again: to the routines' screen, as its writes' ends.
+        override fun onSharing(done: String) = screens.checkin(done)
+
         override fun onBrowse(browse: BrowseModel) {
             viewModelScope.launch {
                 val fallback = state.session?.userId

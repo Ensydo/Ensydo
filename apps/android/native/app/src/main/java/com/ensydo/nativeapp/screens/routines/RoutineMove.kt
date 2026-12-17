@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -32,23 +32,26 @@ import com.ensydo.nativeapp.ui.lucide.Users
  * A routine's Move to a list… (the "In a list" way of `HabitMoveDialog.svelte`, its `MoveToMenu`
  * and `HabitModeChoice`), in the app's stock sheet, drawn from the core's `routineMove` with the
  * sheet's picks: Only me when the core offers it (it's shared now), then the lists in the core's
- * order (others in it: Users), a check on the one picked; the mode choice (Together · Each of us)
+ * order (others in it: Users), a check on the one picked; Who counts? (Together · Each of us)
  * when the core shows it; the button words the core's action (Move to Home, Move to Only me, Save,
  * or Move, off). A pick goes to [onPick] (the core works out the sheet anew); the button sends
- * [onMove] with the core's pick.
+ * [onMove] with the core's pick. Without its [title] it's the Share sheet's In a list.
  */
 // @feature:habits.move
 @Composable
-fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, onMove: (MovePick) -> Unit) {
+fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, title: Boolean = true, onMove: (MovePick) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().weight(1f, fill = false).navigationBarsPadding().padding(bottom = 8.dp).testTag("routine-move")) {
-        Txt(
-            stringResource(R.string.habit_move),
-            Type.sheetTitle,
-            c.foreground,
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
-        )
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        if (title) {
+            Txt(
+                stringResource(R.string.habit_move),
+                Type.sheetTitle,
+                c.foreground,
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+            )
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+            // (4 dp and the item's own 12: its icon on the sheet's 16 dp edge, as the title and tabs.)
             if (m.onlyMe) {
                 Place(LucidePaths.Lock, stringResource(R.string.habit_only_me), m.onlyMePicked, "routine-move-me") {
                     onPick(MovePick(null, m.pick.mode))
@@ -65,9 +68,7 @@ fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, onM
         }
         if (m.modeShown) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Choice(listOf("together", "each"), m.pick.mode, "routine-move-mode", label = {
-                    stringResource(if (it == "each") R.string.habit_mode_each else R.string.habit_mode_together)
-                }) { onPick(MovePick(m.pick.list, it)) }
+                WhoCounts(m.pick.mode, "routine-move-mode") { onPick(MovePick(m.pick.list, it)) }
             }
         }
         val label = when (val a = m.action) {
@@ -77,6 +78,16 @@ fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, onM
             is MoveAction.MoveTo -> stringResource(R.string.habit_move_to_list, a.name.ifEmpty { stringResource(R.string.untitled) })
         }
         PrimaryButton(label, "routine-move-save", enabled = m.action != MoveAction.None) { onMove(m.pick) }
+    }
+}
+
+/** "Who counts?" and its choice (`HabitModeChoice`), the same in Move and both of Share's ways. */
+@Composable
+internal fun WhoCounts(mode: String, tag: String, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Txt(stringResource(R.string.habit_who_counts), Type.rowMedium, c.foreground)
+        ModeChoice(mode, tag, onPick)
     }
 }
 

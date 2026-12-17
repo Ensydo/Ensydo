@@ -895,7 +895,9 @@ private fun Destination(
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
-        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
+        // `local`: the profile has no account (no session): the core refuses a Share, and the page
+        // says the change wasn't saved.
+        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui, local = state.session == null)
         Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) }, onOpen = onOpenTask)
         Route.Upcoming -> UpcomingScreen(
             vm = viewModel { UpcomingViewModel(vm.screens) },
@@ -1052,7 +1054,8 @@ internal fun SheetField(
 internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalColors.current
     PressBox(
-        onClick = { if (enabled) onClick() },
+        onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()

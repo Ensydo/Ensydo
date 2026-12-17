@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine's Share sheet (With people, In a list) and what Share did: the web's messages of the same name. -->
+<resources>
+    <string name="habit_share_button">Routine teilen</string>
+    <string name="habit_share_title">„%1$s“ teilen</string>
+    <string name="habit_share_desc">Wer die Routine sieht: nur du oder die Leute einer Liste</string>
+    <string name="routine_share_way_people">Mit Personen</string>
+    <string name="routine_share_way_list">In einer Liste</string>
+    <string name="habit_share_action">Teilen</string>
+    <string name="routine_share_someone_new">Jemand Neues …</string>
+    <string name="share_email_placeholder">E-Mail-Adresse</string>
+    <string name="share_add">Hinzufügen</string>
+    <string name="routine_role_does">Macht mit</string>
+    <string name="routine_role_watches">Schaut zu</string>
+    <string name="routine_role_of">%1$s: macht mit oder schaut zu</string>
+    <string name="routine_share_with_one">Mit %1$s teilen</string>
+    <string name="routine_share_with_many">Mit %1$s Personen teilen</string>
+    <string name="routine_share_by_email">Eine Einladung geht an %1$s, sobald du teilst.</string>
+    <string name="routine_share_widen">Stattdessen %1$s zu ganz %2$s hinzufügen</string>
+    <string name="routine_share_widen_desc">Dann sehen sie jede Aufgabe darin.</string>
+    <string name="routine_share_invited">%1$s zu „%2$s“ eingeladen</string>
+    <string name="routine_share_invite_failed">Nicht alle konnten eingeladen werden: teile sie gleich noch einmal mit ihnen.</string>
+    <string name="share_key_changed">Der Schlüssel von %1$s hat sich seit dem letzten Teilen geändert. Das kann ein neues Konto bedeuten, oder dass sich jemand als diese Person ausgibt.</string>
+    <string name="share_security_code">Sicherheitscode</string>
+    <string name="share_security_hint">Derselbe Code auf ihrem Handy (Einstellungen › Profil)? Dann ist es wirklich die Person.</string>
+    <string name="share_trust_and_invite">Neuem Schlüssel vertrauen und einladen</string>
+    <string name="share_new_none">Niemand mit der bestätigten E-Mail %1$s nutzt Ensydo hier bisher.</string>
+    <string name="share_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Liste von selbst.</string>
+    <string name="share_new_email">Per E-Mail einladen</string>
+    <!-- The note under Share, With people (HabitMoveDialog.svelte `note()`) -->
+    <string name="routine_share_loses">„%2$s“ ist dann für %1$s nicht mehr zu sehen.</string>
+    <string name="routine_share_leaves">Sie zieht aus %1$s aus, in eine eigene Liste mit %2$s. Ihr bisheriger Verlauf kommt mit, deren Check-ins auch.</string>
+    <string name="routine_share_role_moves">Wer mitmacht und wer zuschaut, gilt für ganz %3$s. Darum zieht „%1$s“ dort aus, in eine eigene Liste mit %2$s. Alle Check-ins kommen mit. Der Rest von %3$s bleibt, wie er ist.</string>
+    <string name="routine_share_not_in_one">%1$s ist nicht in %2$s.</string>
+    <string name="routine_share_not_in_many">%1$s sind nicht in %2$s.</string>
+    <string name="routine_share_own_list">Darum zieht „%1$s“ dort aus, in eine eigene Liste mit %2$s. Alle Check-ins kommen mit. Der Rest von %3$s bleibt, wie er ist.</string>
+    <string name="habit_move_sees">%1$s sehen sie und ihren Verlauf.</string>
+    <string name="habit_move_sees_nobody">In dieser Liste ist noch niemand sonst: sobald du sie teilst, sehen ihre Mitglieder die Routine und ihren Verlauf.</string>
+    <string name="routine_share_does_now">%1$s machen dann mit und haken selbst ab.</string>
+    <string name="habit_move_yours">Deine bisherigen Check-ins kommen als deine mit.</string>
+    <string name="routine_share_stays">Bei dir bleibt sie in %1$s; die anderen legen sie ab, wo sie wollen.</string>
+    <string name="habit_move_prefs">Erinnerungen und ihr Platz auf deiner Routinen-Seite bleiben deine.</string>
+    <string name="habit_move_out">Nur du siehst sie dann. Die Spur, die du jetzt siehst, kommt mit.</string>
+    <string name="routine_share_watch">%1$s sehen „%2$s“ und die Check-ins in ihrer App. Abhaken oder ändern können sie hier nichts.</string>
+</resources>

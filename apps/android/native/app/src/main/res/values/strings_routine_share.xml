@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine's Share sheet (With people, In a list) and what Share did: the web's messages of the same name. -->
+<resources>
+    <string name="habit_share_button">Share routine</string>
+    <string name="habit_share_title">Share “%1$s”</string>
+    <string name="habit_share_desc">Who sees the routine: only you, or the people in a list</string>
+    <string name="routine_share_way_people">With people</string>
+    <string name="routine_share_way_list">In a list</string>
+    <string name="habit_share_action">Share</string>
+    <string name="routine_share_someone_new">Someone new…</string>
+    <string name="share_email_placeholder">Email address</string>
+    <string name="share_add">Add</string>
+    <string name="routine_role_does">Does it too</string>
+    <string name="routine_role_watches">Watches</string>
+    <string name="routine_role_of">%1$s: does it too or watches</string>
+    <string name="routine_share_with_one">Share with %1$s</string>
+    <string name="routine_share_with_many">Share with %1$s people</string>
+    <string name="routine_share_by_email">An invitation goes to %1$s when you share.</string>
+    <string name="routine_share_widen">Add %1$s to all of %2$s instead</string>
+    <string name="routine_share_widen_desc">They\'d see every task in it.</string>
+    <string name="routine_share_invited">Invited %1$s to “%2$s”</string>
+    <string name="routine_share_invite_failed">Not everyone could be invited: share it with them again in a moment.</string>
+    <string name="share_key_changed">The key of %1$s changed since you last shared with them. This can mean a new account, or someone pretending to be them.</string>
+    <string name="share_security_code">Security code</string>
+    <string name="share_security_hint">Same code on their phone (Settings › Profile)? Then it\'s really them.</string>
+    <string name="share_trust_and_invite">Trust the new key and invite</string>
+    <string name="share_new_none">No one with a confirmed email %1$s uses Ensydo here yet.</string>
+    <string name="share_new_email_desc">They get a link to sign up with that address. Once they have, the list\'s invitation goes to them by itself.</string>
+    <string name="share_new_email">Email them an invite</string>
+    <!-- The note under Share, With people (HabitMoveDialog.svelte `note()`) -->
+    <string name="routine_share_loses">%1$s won\'t see “%2$s” any more.</string>
+    <string name="routine_share_leaves">It moves out of %1$s into its own list with %2$s. Its history so far comes along, their check-ins too.</string>
+    <string name="routine_share_role_moves">Who does it and who watches counts for all of %3$s. So “%1$s” moves out of it into its own list, with %2$s. Everyone\'s check-ins come along. The rest of %3$s stays as it is.</string>
+    <string name="routine_share_not_in_one">%1$s isn\'t in %2$s.</string>
+    <string name="routine_share_not_in_many">%1$s aren\'t in %2$s.</string>
+    <string name="routine_share_own_list">So “%1$s” moves out of it into its own list, with %2$s. Everyone\'s check-ins come along. The rest of %3$s stays as it is.</string>
+    <string name="habit_move_sees">%1$s will see it and its history.</string>
+    <string name="habit_move_sees_nobody">Nobody else is in this list yet: once you share it, its members see the routine and its history.</string>
+    <string name="routine_share_does_now">%1$s will do it too, with a check.</string>
+    <string name="habit_move_yours">Your check-ins so far come along as yours.</string>
+    <string name="routine_share_stays">It stays in %1$s for you; they file it where they like.</string>
+    <string name="habit_move_prefs">Reminders and where it sits on your Routines page stay yours.</string>
+    <string name="habit_move_out">Only you will see it. The track you see now comes along.</string>
+    <string name="routine_share_watch">%1$s will see “%2$s” and its check-ins in their app. They can\'t check in or change it here.</string>
+</resources>
