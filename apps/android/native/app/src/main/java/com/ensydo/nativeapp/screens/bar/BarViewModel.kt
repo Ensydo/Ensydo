@@ -38,6 +38,9 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
     private val _state = MutableStateFlow<BarModel?>(null)
     val state: StateFlow<BarModel?> = _state.asStateFlow()
 
+    /** Saves the places one after another, so the last one written is the newest. */
+    private val saving = Dispatchers.IO.limitedParallelism(1)
+
     init {
         viewModelScope.launch(Dispatchers.IO) { _slots.compareAndSet(null, store.load()) }
         viewModelScope.launch(Dispatchers.Default) {
@@ -73,6 +76,6 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
         val next = BarModel.withSlot(base, i, value)
         last = next
         _slots.value = next
-        viewModelScope.launch(Dispatchers.IO) { store.save(next) }
+        viewModelScope.launch(saving) { store.save(next) }
     }
 }
