@@ -6,8 +6,9 @@ crates/ensydo-core/fixtures/markdown/
 crates/target/
 # The native notes editor's sample note and the core's answer for it, byte for byte
 apps/android/native/app/src/test/resources/notes-*sample.*
-# The calendar's month as the core gives it (`tests/screens_calendar_page.rs` writes it), byte for byte
+# The calendar's month and layers as the core gives them (`tests/screens_calendar_page.rs` writes it), byte for byte
 apps/android/native/app/src/test/resources/calendar-month.json
+apps/android/native/app/src/test/resources/calendar-layers.json
 # A routine's day, month, writes and editor as the core gives them (`tests/routine.rs` writes them), byte for byte
 apps/android/native/app/src/test/resources/routine-*.json
 # The icon picker's Lucide and emoji data as `pnpm icons:android` writes them (icons.test.ts checks they're fresh)

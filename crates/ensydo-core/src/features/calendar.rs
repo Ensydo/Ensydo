@@ -11,7 +11,10 @@ use std::rc::Rc;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::items::{item_changes, update_item};
-use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
+use ensydo_kernel::repo::settings::{
+    default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
+};
+use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,6 +23,7 @@ use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::when::as_viewed;
+use crate::screens::calendar_layers::{Changes, calendars_after, hidden_after};
 use crate::screens::calendar_page::SNAP;
 
 /// Minutes in a day.
@@ -55,6 +59,14 @@ pub enum Event {
         id: String,
         /// Minutes from midnight, unsnapped.
         end: i64,
+    },
+    /// What the calendar shows, changed (`CalendarLayers.setMany`): the keys as a row or group
+    /// of the `calendarLayers` screen carries them.
+    Layers {
+        /// The time (ms).
+        now: i64,
+        /// Keys to show and to hide.
+        changes: Changes,
     },
 }
 
@@ -106,6 +118,7 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
             }
             json!({ "duration": duration })
         }
+        Event::Layers { .. } => return None,
     };
     match c {
         Value::Object(o) => Some(o),
@@ -115,7 +128,12 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
 
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
-    let (Event::Move { now, ref id, .. } | Event::Resize { now, ref id, .. }) = event;
+    if let Event::Layers { now, changes } = event {
+        return layers(host, now, changes, fx);
+    }
+    let (Event::Move { now, ref id, .. } | Event::Resize { now, ref id, .. }) = event else {
+        return;
+    };
     let id = id.clone();
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
@@ -166,6 +184,79 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
         .await
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Writes [`Event::Layers`]: `calendarHidden` on the settings record when it changes, and each
+/// switched calendar's own `hidden` (`updateCalendar`).
+fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_>) {
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => write_layers(&engine, &changes).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (wrote, error) = match done {
+            Ok(ids) => (ids, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !wrote.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids: wrote,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+async fn write_layers(engine: &Rc<Engine>, changes: &Changes) -> Result<Vec<String>, String> {
+    let engine = engine.as_ref();
+    let e = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let mut ids = Vec::new();
+    let fields = settings_fields(engine).await.map_err(e)?;
+    let current: Vec<String> = fields
+        .as_ref()
+        .and_then(|f| f.get("calendarHidden"))
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(hidden) = hidden_after(&current, changes) {
+        let mut c = Obj::new();
+        c.insert("calendarHidden".into(), json!(hidden));
+        update_settings(engine, &c).await.map_err(e)?;
+        ids.push(settings_record_id(engine).await.map_err(e)?);
+    }
+    for (id, hidden) in calendars_after(changes) {
+        // Only a calendar that's there and switches (`c.hidden === on`): Show all leaves the
+        // shown ones as they are.
+        let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
+        let Some(fields) = record
+            .and_then(|r| r.payload)
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("calendar"))
+            .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+            .filter(|f| !truthy(f.get("deletedAt")))
+        else {
+            continue;
+        };
+        if truthy(fields.get("hidden")) == hidden {
+            continue;
+        }
+        let mut c = Obj::new();
+        c.insert("hidden".into(), json!(hidden));
+        update_fields(engine, "calendar", &id, c).await.map_err(e)?;
+        ids.push(id);
+    }
+    Ok(ids)
 }
 
 #[cfg(test)]

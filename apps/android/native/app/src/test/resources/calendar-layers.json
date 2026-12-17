@@ -1,0 +1,405 @@
+{
+  "screen": "calendarLayers",
+  "groups": [
+    {
+      "id": "lists",
+      "heading": false,
+      "rows": [
+        {
+          "key": "list:u1",
+          "name": null,
+          "mark": {
+            "kind": "list",
+            "icon": {
+              "kind": "lucide",
+              "name": "inbox"
+            },
+            "inbox": true,
+            "color": null
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "list:u1"
+            ]
+          },
+          "only": {
+            "show": [
+              "list:u1"
+            ],
+            "hide": [
+              "list:house",
+              "list:garden",
+              "list:work",
+              "deadlines"
+            ]
+          }
+        },
+        {
+          "key": "deadlines",
+          "name": null,
+          "mark": {
+            "kind": "deadlines"
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "deadlines"
+            ]
+          },
+          "only": {
+            "show": [
+              "deadlines"
+            ],
+            "hide": [
+              "list:u1",
+              "list:house",
+              "list:garden",
+              "list:work"
+            ]
+          }
+        },
+        {
+          "key": "area:personal",
+          "name": "Personal",
+          "mark": {
+            "kind": "area",
+            "shared": false
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "list:house",
+              "list:garden"
+            ]
+          },
+          "only": null
+        },
+        {
+          "key": "list:house",
+          "name": "Home",
+          "mark": {
+            "kind": "list",
+            "icon": {
+              "kind": "lucide",
+              "name": "house"
+            },
+            "inbox": false,
+            "color": "orange"
+          },
+          "shown": true,
+          "nested": true,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "list:house"
+            ]
+          },
+          "only": {
+            "show": [
+              "list:house"
+            ],
+            "hide": [
+              "list:u1",
+              "list:garden",
+              "list:work",
+              "deadlines"
+            ]
+          }
+        },
+        {
+          "key": "list:garden",
+          "name": "Garden",
+          "mark": {
+            "kind": "list",
+            "icon": {
+              "kind": "lucide",
+              "name": "leaf"
+            },
+            "inbox": false,
+            "color": "green"
+          },
+          "shown": true,
+          "nested": true,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "list:garden"
+            ]
+          },
+          "only": {
+            "show": [
+              "list:garden"
+            ],
+            "hide": [
+              "list:u1",
+              "list:house",
+              "list:work",
+              "deadlines"
+            ]
+          }
+        },
+        {
+          "key": "area:workarea",
+          "name": "Work",
+          "mark": {
+            "kind": "area",
+            "shared": false
+          },
+          "shown": false,
+          "nested": false,
+          "toggle": {
+            "show": [
+              "list:work"
+            ],
+            "hide": []
+          },
+          "only": null
+        },
+        {
+          "key": "list:work",
+          "name": "",
+          "mark": {
+            "kind": "list",
+            "icon": {
+              "kind": "emoji",
+              "emoji": "💼"
+            },
+            "inbox": false,
+            "color": null
+          },
+          "shown": false,
+          "nested": true,
+          "toggle": {
+            "show": [
+              "list:work"
+            ],
+            "hide": []
+          },
+          "only": {
+            "show": [
+              "list:work"
+            ],
+            "hide": [
+              "list:u1",
+              "list:house",
+              "list:garden",
+              "deadlines"
+            ]
+          }
+        }
+      ],
+      "allHidden": false,
+      "eye": null,
+      "showAll": {
+        "show": [
+          "list:u1",
+          "list:house",
+          "list:garden",
+          "list:work",
+          "deadlines"
+        ],
+        "hide": []
+      },
+      "hideAll": {
+        "show": [],
+        "hide": [
+          "list:u1",
+          "list:house",
+          "list:garden",
+          "list:work",
+          "deadlines"
+        ]
+      }
+    },
+    {
+      "id": "habits",
+      "heading": true,
+      "rows": [
+        {
+          "key": "habit:read",
+          "name": "Read",
+          "mark": {
+            "kind": "habit",
+            "icon": "emoji:📚",
+            "color": "violet"
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "habit:read"
+            ]
+          },
+          "only": {
+            "show": [
+              "habit:read"
+            ],
+            "hide": [
+              "habit:run"
+            ]
+          }
+        },
+        {
+          "key": "habit:run",
+          "name": "Run",
+          "mark": {
+            "kind": "habit",
+            "icon": "lucide:target",
+            "color": "blue"
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "habit:run"
+            ]
+          },
+          "only": {
+            "show": [
+              "habit:run"
+            ],
+            "hide": [
+              "habit:read"
+            ]
+          }
+        }
+      ],
+      "allHidden": false,
+      "eye": {
+        "show": [],
+        "hide": [
+          "habit:read",
+          "habit:run"
+        ]
+      },
+      "showAll": {
+        "show": [
+          "habit:read",
+          "habit:run"
+        ],
+        "hide": []
+      },
+      "hideAll": {
+        "show": [],
+        "hide": [
+          "habit:read",
+          "habit:run"
+        ]
+      }
+    },
+    {
+      "id": "calendars",
+      "heading": true,
+      "rows": [
+        {
+          "key": "calendar:home",
+          "name": "Team",
+          "mark": {
+            "kind": "calendar",
+            "color": "green"
+          },
+          "shown": true,
+          "nested": false,
+          "toggle": {
+            "show": [],
+            "hide": [
+              "calendar:home"
+            ]
+          },
+          "only": {
+            "show": [
+              "calendar:home"
+            ],
+            "hide": [
+              "calendar:holidays"
+            ]
+          }
+        },
+        {
+          "key": "calendar:holidays",
+          "name": "Holidays",
+          "mark": {
+            "kind": "calendar",
+            "color": "green"
+          },
+          "shown": false,
+          "nested": false,
+          "toggle": {
+            "show": [
+              "calendar:holidays"
+            ],
+            "hide": []
+          },
+          "only": {
+            "show": [
+              "calendar:holidays"
+            ],
+            "hide": [
+              "calendar:home"
+            ]
+          }
+        }
+      ],
+      "allHidden": false,
+      "eye": {
+        "show": [],
+        "hide": [
+          "calendar:home",
+          "calendar:holidays"
+        ]
+      },
+      "showAll": {
+        "show": [
+          "calendar:home",
+          "calendar:holidays"
+        ],
+        "hide": []
+      },
+      "hideAll": {
+        "show": [],
+        "hide": [
+          "calendar:home",
+          "calendar:holidays"
+        ]
+      }
+    }
+  ],
+  "hidden": 2,
+  "showEverything": {
+    "show": [
+      "list:u1",
+      "list:house",
+      "list:garden",
+      "list:work",
+      "deadlines",
+      "habit:read",
+      "habit:run",
+      "calendar:home",
+      "calendar:holidays"
+    ],
+    "hide": []
+  },
+  "hideEverything": {
+    "show": [],
+    "hide": [
+      "list:u1",
+      "list:house",
+      "list:garden",
+      "list:work",
+      "deadlines",
+      "habit:read",
+      "habit:run",
+      "calendar:home",
+      "calendar:holidays"
+    ]
+  }
+}

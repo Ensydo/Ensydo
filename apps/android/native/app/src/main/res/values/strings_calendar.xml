@@ -20,4 +20,18 @@
     <string name="calendar_event_answer_pending">no answer</string>
     <string name="calendar_event_join">Join video call</string>
     <string name="calendar_event_open_link">Open link</string>
+    <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
+    <string name="calendar_layers">Show in calendar</string>
+    <string name="calendar_lists">Lists</string>
+    <string name="calendar_habits">Routines</string>
+    <string name="calendar_calendars">Calendars</string>
+    <string name="calendar_deadlines">Deadlines</string>
+    <string name="area_default">Personal</string>
+    <string name="area_shared_with_you">Shared with you</string>
+    <string name="calendar_show_all_in">Show all %1$s</string>
+    <string name="calendar_hide_all_in">Hide all %1$s</string>
+    <string name="show_row_only">Show only this</string>
+    <string name="show_row_hidden">%1$d hidden</string>
+    <string name="show_status_show_all">Show all</string>
+    <string name="show_status_hide_all">Hide all</string>
 </resources>

@@ -87,4 +87,34 @@ class CalendarScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun eventDark() = captureEvent("calendar-event-dark")
+
+    private val layers = CalendarLayersModel.parse(json("calendar-layers.json"))
+
+    /** The layers' sheet content on the sheet's colour: lists with an area, routines, calendars, two hidden. */
+    private fun captureLayers(name: String) = run {
+        // Routines' Lucide icons are read off the main thread; read them first, so the capture doesn't depend on the tests' order.
+        kotlinx.coroutines.runBlocking {
+            com.ensydo.nativeapp.ui.Icons.lucide(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        }
+        captureLayersNow(name)
+    }
+
+    private fun captureLayersNow(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = com.ensydo.nativeapp.ui.LocalColors.current
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.background(c.popover).padding(vertical = 16.dp),
+            ) { CalendarLayers(layers, {}) }
+        }
+    }
+
+    // @feature:calendar.layers
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun layersLight() = captureLayers("calendar-layers-light")
+
+    // @feature:calendar.layers
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun layersDark() = captureLayers("calendar-layers-dark")
 }
