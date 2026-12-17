@@ -105,13 +105,17 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
     fun pin() = batch("pin", keep = true) { it }
 
     /** Priority: 0 (none) to 3 (high); they stay selected, as on the web. */
-    fun priority(priority: Int) = batch("priority", keep = true) { it.put("priority", priority) }
+    fun priority(priority: Int) {
+        BatchEvents.priority(screens, _state.value?.ids ?: return, priority)
+    }
 
     /**
      * Turn into: open tasks into notes ([note]) or notes into tasks; they stay selected, as on the
      * web. No notebooks: the native app doesn't show any.
      */
-    fun convert(note: Boolean) = batch("kind", keep = true) { it.put("kind", if (note) "note" else "task") }
+    fun convert(note: Boolean) {
+        BatchEvents.convert(screens, _state.value?.ids ?: return, note)
+    }
 
     /** When: one tap in the When picker, made to each of them; they stay selected, as on the web. */
     fun editWhen(edit: WhenEdit) = batch("when", keep = true) { it.also(edit::into) }

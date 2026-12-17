@@ -282,6 +282,7 @@ class WhenTest {
     }
 
     // @feature:tasks.due-date
+    // @feature:tasks.this-evening
     @Test
     fun quickDaysSetTheStart() {
         show(emptyCard)
@@ -293,8 +294,9 @@ class WhenTest {
     }
 
     // @feature:tasks.due-date
+    // @feature:tasks.clear-dates
     @Test
-    fun theTimePageSetsATime() {
+    fun clearTakesEveryDateAndTheTimePageSetsATime() {
         show(sampleCard)
         compose.onNodeWithTag("when-clear").performClick()
         assertEquals(WhenEdit.Clear, sent.last())

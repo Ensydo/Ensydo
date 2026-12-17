@@ -47,7 +47,7 @@ class CardMenuTest {
     private var task = TaskRow("t1", "Send the invoice", done = false, listId = "inbox")
     private val calls = mutableListOf<String>()
 
-    private fun show(startMore: Boolean = false, pinned: Boolean = false) {
+    private fun show(startMore: Boolean = false, pinned: Boolean = false, priority: Int = 0, actions: Boolean = false) {
         compose.setContent {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -60,7 +60,7 @@ class CardMenuTest {
                             rowRect = { null },
                             onSave = {},
                             onRename = { _, _ -> },
-                            facts = CardFacts(pinned = pinned),
+                            facts = CardFacts(pinned = pinned, priority = priority),
                             onDone = { flash ->
                                 calls += "closed:$flash"
                                 open = false
@@ -69,6 +69,8 @@ class CardMenuTest {
                             onUncheck = { calls += "undone:$it" },
                             onPin = { t, on -> calls += "pin:${t.id}:$on" },
                             onDelete = { calls += "delete:${it.id}" },
+                            onPriority = if (actions) { t, p -> calls += "priority:${t.id}:$p" } else null,
+                            onConvert = if (actions) { t, note -> calls += "convert:${t.id}:$note" } else null,
                             // Another feature's entry, as the lists worker's Move to.
                             moreEntries = listOf(CardMenuEntry("move", "Move to…", LucidePaths.FolderInput) { calls += "move" }),
                             startMore = startMore,
@@ -119,6 +121,76 @@ class CardMenuTest {
         // Closed first, fading (no row to flash: it goes), then deleted.
         assertEquals(listOf("closed:null", "delete:t1"), calls)
         compose.onNodeWithTag("card-title").assertDoesNotExist()
+    }
+
+    // @feature:tasks.complete
+    @Test
+    fun doneClosesTheCardAndTicksItOff() {
+        show()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-done", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("closed:null", "done:t1"), calls)
+    }
+
+    // @feature:tasks.priority
+    @Test
+    fun withNoPriorityMoreOffersThePickerAndTheCardStays() {
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("priority-menu", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("menu-priority-3", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("priority:t1:3"), calls)
+        compose.onNodeWithTag("card-title").assertExists()
+    }
+
+    // @feature:tasks.priority
+    @Test
+    fun aSetPrioritysChipOpensThePickerAndCanClearIt() {
+        show(priority = 2, actions = true)
+        compose.onNodeWithTag("detail-priority").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-priority-0", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("priority:t1:0"), calls)
+        // Set: the chip picks it, so ⋯ doesn't offer it twice.
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-priority", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    // @feature:tasks.convert-note
+    @Test
+    fun anOpenTaskTurnsIntoANote() {
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("convert:t1:true"), calls)
+    }
+
+    // @feature:tasks.convert-note
+    @Test
+    fun aNoteTurnsBackIntoATask() {
+        task = task.copy(kind = "note")
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-to-task", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("convert:t1:false"), calls)
+    }
+
+    // @feature:tasks.convert-note
+    @Test
+    fun aDoneTaskOffersNoTurnInto() {
+        task = task.copy(done = true)
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -96,6 +96,9 @@ import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.SquareCheck
+import com.ensydo.nativeapp.ui.lucide.StickyNote
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.User
@@ -359,6 +362,10 @@ fun TaskCardOverlay(
     onWontDo: (task: Task, series: Boolean) -> Unit = { _, _ -> },
     /** Its tags chip: the tag sheet (App.kt's). */
     onTags: (() -> Unit)? = null,
+    /** Sets its priority, 0 (none) to 3 (high): its chip and ⋯ → Priority open the picker. */
+    onPriority: ((task: Task, priority: Int) -> Unit)? = null,
+    /** Turns it into a note ([toNote]) or back into a task (⋯, an open one only, as on the web). */
+    onConvert: ((task: Task, toNote: Boolean) -> Unit)? = null,
     /** Its assignee chip: the member picker; null where the list doesn't let the user assign. */
     onAssignee: (() -> Unit)? = null,
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
@@ -496,6 +503,7 @@ fun TaskCardOverlay(
 
     var moreOpen by remember { mutableStateOf(startMore) }
     var wontDoAsking by remember { mutableStateOf(false) }
+    var priorityOpen by remember { mutableStateOf(false) }
     val menu = if (task == null || !moreOpen) emptyList() else buildList {
         add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
@@ -507,6 +515,15 @@ fun TaskCardOverlay(
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
         if (facts.assignee == null && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if (facts.tags.isEmpty() && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
+        if (facts.priority == 0 && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag) { priorityOpen = true })
+        if (onConvert != null && !task.done) {
+            val note = task.kind == "note"
+            add(
+                CardMenuEntry(if (note) "to-task" else "to-note", stringResource(if (note) R.string.batch_to_task else R.string.batch_to_note), if (note) LucidePaths.SquareCheck else LucidePaths.StickyNote) {
+                    onConvert(task, !note)
+                },
+            )
+        }
         addAll(moreEntries)
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
@@ -562,6 +579,21 @@ fun TaskCardOverlay(
             if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
         },
         onDismiss = { moreOpen = false },
+    )
+    // @feature:tasks.priority
+    val priorities = if (task == null || onPriority == null || !priorityOpen) emptyList() else listOf(3, 2, 1, 0).map { p ->
+        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) { onPriority(task, p) }
+    }
+    CardMoreSheet(
+        visible = priorityOpen && geo.phase != CardPhase.Closing,
+        entries = priorities,
+        onPick = { e ->
+            priorityOpen = false
+            e.onClick()
+        },
+        onDismiss = { priorityOpen = false },
+        heading = R.string.batch_priority,
+        headingTag = "priority-menu",
     )
     WontDoSheet(
         visible = wontDoAsking && task != null && geo.phase != CardPhase.Closing,
@@ -666,6 +698,7 @@ fun TaskCardOverlay(
                     onWhen = onWhen,
                     onTags = if (isNew) null else onTags,
                     onAssignee = if (isNew) null else onAssignee,
+                    onPriorityChip = if (isNew || onPriority == null) null else ({ priorityOpen = true }),
                     placeMenu = placeMenu,
                     onMoved = { send -> close(then = send) },
                     onMore = if (task == null) null else ({ moreOpen = true }),
@@ -803,6 +836,8 @@ private fun CardContent(
     onWhen: (WhenPage) -> Unit,
     onTags: (() -> Unit)?,
     onAssignee: (() -> Unit)?,
+    /** The priority chip: the priority picker. */
+    onPriorityChip: (() -> Unit)?,
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
     onMoved: (send: () -> Unit) -> Unit = {},
     /** ⋯: the task's menu (null on a new task's card). */
@@ -942,6 +977,7 @@ private fun CardContent(
                 onWhen = dates?.let { { onWhen(WhenPage.Main) } },
                 onTags = onTags,
                 onAssignee = onAssignee,
+                onPriority = onPriorityChip,
             )
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
