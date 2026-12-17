@@ -80,7 +80,8 @@ enum class DoneMode(val wire: String) {
  * device keeps it per list and sends it in the list's screen key. Only what the phone can
  * set is here; unset parts fall back as the core says. [defaultView] is this device's View
  * options for lists (Use for new lists, the web's `ensydo:list-defaults`): kept once for every
- * list ([ListStore.defaultView]), not with each list's look, and put in each list's key.
+ * list ([ListStore.defaultView]), not with each list's look, and put in each list's key; so is
+ * [defaultColumnWidth], this device's board column width ([ListStore.defaultColumnWidth]).
  */
 @Immutable
 data class ListLook(
@@ -92,6 +93,9 @@ data class ListLook(
     val defaultView: ViewConfig? = null,
     /** View options' List or Board (the core's `layout`, `list` or `board`); unset: the list's own. */
     val layout: String? = null,
+    /** A board's column width chosen for this list (dp, View options' Column width); unset: the device's. */
+    val columnWidth: Int? = null,
+    val defaultColumnWidth: Int? = null,
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -102,7 +106,8 @@ data class ListLook(
         }
 
     val isEmpty: Boolean get() =
-        view == null && showDone == null && doneSection == null && defaultView == null && layout == null && (filter == null || filter.isEmpty)
+        view == null && showDone == null && doneSection == null && defaultView == null && layout == null &&
+            columnWidth == null && defaultColumnWidth == null && (filter == null || filter.isEmpty)
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -121,6 +126,8 @@ data class ListLook(
         showDone?.let { o.put("showDone", it) }
         doneSection?.let { o.put("doneSection", it) }
         layout?.let { o.put("layout", it) }
+        columnWidth?.let { o.put("columnWidth", it) }
+        defaultColumnWidth?.let { o.put("defaultColumnWidth", it) }
         if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
     }
 
@@ -131,6 +138,8 @@ data class ListLook(
             showDone = if (o.has("showDone")) o.optBoolean("showDone") else null,
             doneSection = if (o.has("doneSection")) o.optBoolean("doneSection") else null,
             layout = o.optString("layout").takeIf { it == "list" || it == "board" },
+            columnWidth = o.optInt("columnWidth", 0).takeIf { it > 0 },
+            defaultColumnWidth = o.optInt("defaultColumnWidth", 0).takeIf { it > 0 },
         )
     }
 }

@@ -162,6 +162,7 @@ fun ListPageScreen(
         onLayout = vm::setLayout,
         columnWidth = columnWidth,
         onColumnWidth = vm::setColumnWidth,
+        onColumnWidthDrag = vm::dragColumnWidth,
     )
 }
 
@@ -195,8 +196,11 @@ fun ListContent(
     onLayout: ((String) -> Unit)? = null,
     columnWidth: Int? = null,
     onColumnWidth: ((Int) -> Unit)? = null,
+    onColumnWidthDrag: (Int) -> Unit = {},
 ) {
     val model = (state as? ScreenState.Ready)?.model
+    // A board's columns' width: the slider's while it's dragged, else the core's (the list's own, else the device's).
+    val width = columnWidth ?: model?.options?.columnWidth ?: COLUMN_WIDTH
     val menus = remember(sections) { sections?.let(::SectionMenus) }
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -372,7 +376,7 @@ fun ListContent(
                                 // @feature:board.cards
                                 onDrop = onDrop,
                                 menus = menus,
-                                columnWidth = columnWidth,
+                                columnWidth = width,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
@@ -395,8 +399,9 @@ fun ListContent(
             ViewOptionsCard(
                 last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout,
                 // A phone's columns are its width: only a tablet's take a width (the web's slider, there for any width).
-                columnWidth = if (isPhone()) null else columnWidth ?: COLUMN_WIDTH,
+                columnWidth = if (isPhone()) null else width,
                 onColumnWidth = onColumnWidth,
+                onColumnWidthDrag = onColumnWidthDrag,
             )
         }
     }
@@ -404,7 +409,9 @@ fun ListContent(
     // A section's ⋯ (wACw0oRv), from the model on screen: one that went (deleted elsewhere) closes it.
     val open = menus?.open?.let { id -> model?.parts?.firstNotNullOfOrNull { (it.head as? PartHead.Section)?.takeIf { s -> s.id == id } } }
     LaunchedEffect(menus?.open != null && open == null) { if (open == null) menus?.open = null }
-    EnsydoSheet(visible = open != null, onDismiss = { menus?.open = null }) {
+    // A tablet's board drops its column's ⋯ down from the ⋯ itself (BoardView); else the sheet.
+    val dropdown = model?.board == true && !isPhone()
+    EnsydoSheet(visible = open != null && !dropdown, onDismiss = { menus?.open = null }) {
         if (open != null && menus != null) SectionMenu(open.name, open.first, open.last, sideways = model?.board == true) { menus.pick(open, it) }
     }
 }

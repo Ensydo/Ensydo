@@ -66,31 +66,45 @@ class ListViewModel(
     private val asked = AtomicReference<Asked?>(null)
 
     /**
-     * The board's columns' width on this device (dp), the web's look `columnWidth`: kept apart
-     * from the look, which re-keys the core's screen, while it only changes the columns' layout.
+     * View options' Column width while its slider is dragged (dp), null otherwise: only the
+     * columns follow it; the look (whose width the core applies, [ListOptions.columnWidth]) takes
+     * it once the drag ends ([setColumnWidth]), and it's dropped when the core's model has it.
      */
     private val _columnWidth = MutableStateFlow<Int?>(null)
     val columnWidth: StateFlow<Int?> = _columnWidth.asStateFlow()
 
-    /** View options' Column width: [width] in dp, as the web clamps and rounds it. */
+    /** The slider's value as it's dragged, within the web's range: shown, not kept. */
+    // @feature:board.column-width
+    fun dragColumnWidth(width: Int) {
+        _columnWidth.value = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+    }
+
+    /** The drag's end: [width] becomes this list's own on this device (the look's `columnWidth`). */
     // @feature:board.column-width
     fun setColumnWidth(width: Int) {
         val w = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
-        if (_columnWidth.value == w) return
+        val look = _look.value ?: return
+        // Already the look's: its model has it.
+        if (look.columnWidth == w) {
+            _columnWidth.value = null
+            return
+        }
         _columnWidth.value = w
-        viewModelScope.launch(io) { store.saveColumnWidth(listId, w) }
+        setLook(look.copy(columnWidth = w))
     }
 
     init {
         viewModelScope.launch(io) {
             _folded.value = store.folded()
-            _columnWidth.value = store.columnWidth(listId)?.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
             // This device's defaults for lists travel in every list's look (the core measures against them).
-            _look.value = store.look(listId).copy(defaultView = store.defaultView())
+            _look.value = store.look(listId).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
         }
         // Use for new lists on another list (this one kept open behind it) re-keys this one too.
         viewModelScope.launch(io) {
             store.defaultViews.collect { view -> _look.update { it?.copy(defaultView = view) } }
+        }
+        viewModelScope.launch(io) {
+            store.defaultColumnWidths.collect { w -> _look.update { it?.copy(defaultColumnWidth = w) } }
         }
         viewModelScope.launch(Dispatchers.Default) {
             look.filterNotNull().collectLatest { look ->
@@ -173,6 +187,8 @@ class ListViewModel(
                 "missing" -> ScreenState.Missing.also { isBoard?.value = false }
                 else -> ScreenState.Ready(ListModel.parse(requireNotNull(json))).also {
                     isBoard?.value = it.model.board
+                    // The core applies the width the drag ended on: the columns follow its model again.
+                    _columnWidth.compareAndSet(it.model.options.columnWidth, null)
                     // A whole model: the core didn't have the window (it opened anew, or the ask
                     // went before it was there): ask again.
                     val a = asked.get()
@@ -209,7 +225,7 @@ class ListViewModel(
     /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
     fun setLook(next: ListLook) {
         _look.value = next
-        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null)) }
+        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null, defaultColumnWidth = null)) }
     }
 
     /** The Completed chip's next stop, from the stored look (so quick taps still go round). */
@@ -255,17 +271,29 @@ class ListViewModel(
         setLook(look.copy(filter = next.takeIf { !it.isEmpty }))
     }
 
-    /** View options' Reset: the look's view set to what the core said ([ListOptions.reset]), or cleared. */
+    /**
+     * View options' Reset (`model.svelte.ts` `resetLook`): the look's view set to what the core
+     * said ([ListOptions.reset]), or cleared, and a board's own column width cleared.
+     */
     fun resetView(reset: ViewConfig?) {
         val look = _look.value ?: return
-        setLook(look.copy(view = reset))
+        _columnWidth.value = null
+        setLook(look.copy(view = reset, columnWidth = null))
     }
 
-    /** Use for new lists: the options as they apply ([ListOptions.view]) become this device's defaults for lists. */
+    /**
+     * Use for new lists: the options as they apply ([ListOptions.view]) become this device's
+     * defaults for lists, and a board's own column width this device's for boards.
+     */
     fun useForNewLists(view: ViewConfig) {
         val look = _look.value ?: return
-        _look.value = look.copy(defaultView = view)
-        viewModelScope.launch(io) { store.saveDefaultView(view) }
+        val board = (_state.value as? ScreenState.Ready)?.model?.board == true
+        val width = look.columnWidth?.takeIf { board }
+        _look.value = look.copy(defaultView = view, defaultColumnWidth = width ?: look.defaultColumnWidth)
+        viewModelScope.launch(io) {
+            store.saveDefaultView(view)
+            width?.let(store::saveDefaultColumnWidth)
+        }
     }
 
     fun toggleFold(key: String) {

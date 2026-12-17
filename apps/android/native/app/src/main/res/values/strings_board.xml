@@ -8,4 +8,6 @@
     <string name="section_move_left">Move left</string>
     <string name="section_move_right">Move right</string>
     <string name="board_column_width">Column width</string>
+    <!-- View options' Column width with its value: "Column width · 280 px" (the web's label and "280 px"). -->
+    <string name="board_column_width_value">%1$s · %2$d px</string>
 </resources>

@@ -46,9 +46,10 @@ class ListViewModelTest {
         override fun saveDefaultView(view: ViewConfig) { defaults = view; defaultViews.tryEmit(view) }
         override fun folded() = foldedKeys
         override fun saveFolded(keys: Set<String>) { foldedKeys = keys }
-        var widths = mutableMapOf<String, Int>()
-        override fun columnWidth(listId: String) = widths[listId]
-        override fun saveColumnWidth(listId: String, width: Int) { widths[listId] = width }
+        var defaultWidth: Int? = null
+        override fun defaultColumnWidth() = defaultWidth
+        override val defaultColumnWidths = kotlinx.coroutines.flow.MutableSharedFlow<Int>(replay = 1)
+        override fun saveDefaultColumnWidth(width: Int) { defaultWidth = width; defaultColumnWidths.tryEmit(width) }
     }
 
     private fun <T> wait(check: () -> T?): T = runBlocking {
@@ -123,24 +124,61 @@ class ListViewModelTest {
         assertEquals(setOf("s2"), vm.folded.value)
     }
 
-    // The board's column width is the device's, per list, kept within the web's 200–640, and
-    // changing it doesn't re-key the core's screen.
+    // The slider's drag only moves the columns (no new key, nothing kept); its end puts the width,
+    // within the web's 200–640, in the list's look, which the core applies.
     // @feature:board.column-width
     @Test
-    fun aBoardsColumnWidthIsKeptOnTheDeviceWithinItsRange() {
-        val store = Mem().apply { widths["l"] = 400 }
+    fun aBoardsColumnWidthIsKeptInTheLookOnceTheDragEnds() {
+        val store = Mem(ListLook(columnWidth = 400))
         val f = Fake()
         val vm = ListViewModel(f, "l", store, Dispatchers.Default)
-        assertEquals(400, wait { vm.columnWidth.value })
-        wait { f.watched.toList().takeIf { it.isNotEmpty() } }
+        wait { if (f.watched.contains(listKey("l", ListLook(columnWidth = 400)))) true else null }
         val watched = f.watched.toList()
-        vm.setColumnWidth(900)
+        vm.dragColumnWidth(900)
         assertEquals(640, vm.columnWidth.value)
-        wait { if (store.widths["l"] == 640) true else null }
-        vm.setColumnWidth(120)
+        vm.dragColumnWidth(120)
         assertEquals(200, vm.columnWidth.value)
-        wait { if (store.widths["l"] == 200) true else null }
+        Thread.sleep(50)
         assertEquals(watched, f.watched.toList())
+        assertEquals(400, store.look.columnWidth)
+        vm.setColumnWidth(120)
+        wait { if (store.look.columnWidth == 200) true else null }
+        wait { if (f.watched.contains(listKey("l", ListLook(columnWidth = 200)))) true else null }
+    }
+
+    // Reset clears a board's own width with its view; Use for new lists makes it the device's, which every open list's key carries.
+    // @feature:board.column-width
+    @Test
+    fun resetClearsAColumnWidthAndUseForNewListsMakesItTheDevices() {
+        val store = Mem(ListLook(layout = "board", columnWidth = 280))
+        val f = Boards()
+        val other = ListViewModel(f, "o", store, Dispatchers.Default)
+        wait { other.look.value }
+        val vm = ListViewModel(f, "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready && it.model.board } } }
+        val applied = ViewConfig("section", "manual", "asc")
+        vm.useForNewLists(applied)
+        wait { if (store.defaultWidth == 280) true else null }
+        wait { if (other.look.value?.defaultColumnWidth == 280) true else null }
+        // Kept once for the device, not with each list's look.
+        assertEquals(null, store.look.defaultColumnWidth)
+        vm.resetView(null)
+        wait { if (store.look == ListLook(layout = "board")) true else null }
+        assertEquals(null, vm.columnWidth.value)
+        assertEquals(280, vm.look.value?.defaultColumnWidth)
+    }
+
+    // On a list laid out as rows, Use for new lists leaves the device's column width alone (the web's).
+    // @feature:board.column-width
+    @Test
+    fun useForNewListsOnAListLeavesTheColumnWidth() {
+        val store = Mem(ListLook(columnWidth = 280))
+        val vm = ListViewModel(Fake(), "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        vm.useForNewLists(ViewConfig("section", "manual", "asc"))
+        wait { store.defaults }
+        Thread.sleep(50)
+        assertEquals(null, store.defaultWidth)
     }
 
     // @feature:views.options @feature:views.sort-group

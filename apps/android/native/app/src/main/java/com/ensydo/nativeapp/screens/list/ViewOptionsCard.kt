@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ internal fun ViewOptionsCard(
     onLayout: ((String) -> Unit)? = null,
     columnWidth: Int? = null,
     onColumnWidth: ((Int) -> Unit)? = null,
+    onColumnWidthDrag: (Int) -> Unit = {},
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
@@ -150,7 +152,7 @@ internal fun ViewOptionsCard(
                             label = { if (it == "hidden") hidden else column },
                         ) { onView(o.view.copy(done = it)) }
                     }
-                    if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidth)
+                    if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidthDrag, onColumnWidth)
                 }
             }
         }
@@ -161,12 +163,22 @@ internal fun ViewOptionsCard(
 /** A board's columns, all as wide (the web's View options › Column width slider, xzcBUHPB). */
 // @feature:board.column-width
 @Composable
-private fun ColumnWidth(width: Int, onWidth: (Int) -> Unit) {
+private fun ColumnWidth(width: Int, onDrag: (Int) -> Unit, onWidth: (Int) -> Unit) {
     val label = stringResource(R.string.board_column_width)
-    Field("$label · $width") {
+    // The value the drag is at, kept when it ends (a set from accessibility ends it at once, before the live value comes back).
+    val shown by rememberUpdatedState(width)
+    val at = remember { intArrayOf(0) }
+    Field(stringResource(R.string.board_column_width_value, label, width)) {
         Slider(
             value = width.toFloat(),
-            onValueChange = { onWidth((it / COLUMN_WIDTH_STEP).roundToInt() * COLUMN_WIDTH_STEP) },
+            onValueChange = {
+                at[0] = (it / COLUMN_WIDTH_STEP).roundToInt() * COLUMN_WIDTH_STEP
+                onDrag(at[0])
+            },
+            onValueChangeFinished = {
+                onWidth(at[0].takeIf { it > 0 } ?: shown)
+                at[0] = 0
+            },
             valueRange = MIN_COLUMN_WIDTH.toFloat()..MAX_COLUMN_WIDTH.toFloat(),
             modifier = Modifier.fillMaxWidth().testTag("view-column-width").semantics { contentDescription = label },
         )
@@ -354,6 +366,7 @@ private fun changeLabel(change: String): String? = when (change) {
     "description" -> stringResource(R.string.view_description)
     "boardDone" -> stringResource(R.string.board_done)
     "cards" -> stringResource(R.string.board_cards)
+    "columnWidth" -> stringResource(R.string.board_column_width)
     else -> null
 }
 

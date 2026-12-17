@@ -8,4 +8,5 @@
     <string name="section_move_left">Nach links</string>
     <string name="section_move_right">Nach rechts</string>
     <string name="board_column_width">Spaltenbreite</string>
+    <string name="board_column_width_value">%1$s · %2$d px</string>
 </resources>
