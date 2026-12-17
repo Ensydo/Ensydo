@@ -408,8 +408,11 @@ pub struct ListScreen {
     pub id: String,
     /// Its name (the Inbox's in the app's language).
     pub name: String,
-    /// Its description, empty when it has none.
-    pub description: String,
+    /// Its description as stored (markdown; `ListDescription.svelte`'s `list.description ?? ''`),
+    /// none when it has none or it's empty (the view fills a missing one in as `""`, and the
+    /// web's field saves an emptied one as `""`: both show the field empty).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// It's the Inbox.
     pub inbox: bool,
     /// Its icon (Edit list's, and the header's).
@@ -724,7 +727,7 @@ pub(super) fn build_with(
     Some(ListScreen {
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
-        description: text(f, "description").unwrap_or_default(),
+        description: text(f, "description").filter(|d| !d.is_empty()),
         inbox: truthy(f.get("inbox")),
         icon: ListIcon::of(text(f, "icon").as_deref(), truthy(f.get("inbox"))),
         color: text(f, "color").filter(|c| !c.is_empty()),

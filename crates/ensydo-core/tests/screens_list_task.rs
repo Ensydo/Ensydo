@@ -117,12 +117,16 @@ fn list_facts_and_sections_in_order() {
         section("s1", "l", "Now", "a0"),
     ]);
     let s = screen(&v, "l");
-    assert_eq!((s.name.as_str(), s.description.as_str()), ("l", "About"));
+    assert_eq!(
+        (s.name.as_str(), s.description.as_deref()),
+        ("l", Some("About"))
+    );
     assert!(s.archived && !s.inbox && !s.trashed);
     let names: Vec<_> = s.sections.iter().map(|x| x.name.as_str()).collect();
     assert_eq!(names, ["Now", "Later"]);
     let inbox = screen(&v, "inbox");
     assert!(inbox.inbox);
+    assert_eq!(inbox.description, None);
     assert_eq!(inbox.name, "Inbox");
 }
 
