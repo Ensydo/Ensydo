@@ -121,6 +121,29 @@ class SelectionViewModelTest {
         assertEquals(3, screens.sent.size)
     }
 
+    // @feature:tasks.batch-actions
+    @Test
+    fun pinAndPrioritySendTheirEventsAndKeepTheSelection() {
+        val screens = Fake()
+        val vm = SelectionViewModel(screens)
+        vm.toggle("a")
+        vm.toggle("b")
+        wait { vm.state.value?.ids?.takeIf { it.size == 2 } }
+        vm.pin()
+        val pin = wait { screens.sent.firstOrNull() }
+        assertEquals("batch", pin.getString("feature"))
+        assertEquals("pin", pin.getString("event"))
+        assertEquals(listOf("a", "b"), pin.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
+        vm.priority(3)
+        val priority = wait { screens.sent.getOrNull(1) }
+        assertEquals("priority", priority.getString("event"))
+        assertEquals(3, priority.getInt("priority"))
+        assertEquals(listOf("a", "b"), priority.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
+        // Still selected, as on the web: another action can follow.
+        assertEquals(listOf("a", "b"), vm.state.value?.ids)
+        assertTrue(vm.active)
+    }
+
     @Test
     fun whenEveryPickedTaskIsGoneNothingIsSelectedAndTheNextPickStartsAnew() {
         val screens = Fake(gone = setOf("a"))

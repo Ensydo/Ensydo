@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,9 +30,13 @@ import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
+import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Pin
+import com.ensydo.nativeapp.ui.lucide.PinOff
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -39,7 +44,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 /**
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
  * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
- * the count, then Done (when some are open), Move to a list (their own one marked), Delete.
+ * the count, then Done (when some are open), Move to a list (their own one marked), Delete, and
+ * More: Pin (Unpin when every one is pinned) and a priority, which keep the selection, as on the web.
  */
 // @feature:tasks.selection
 @Composable
@@ -50,10 +56,13 @@ fun BulkBar(
     onDone: () -> Unit,
     onMove: (String) -> Unit,
     onDelete: () -> Unit,
+    onPin: () -> Unit,
+    onPriority: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
     var moving by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     BottomAppBar(modifier.testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground) }
         Text(
@@ -91,8 +100,56 @@ fun BulkBar(
             }
         }
         BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
+        Box {
+            BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, c.mutedForeground) }
+            DropdownMenu(
+                expanded = more,
+                onDismissRequest = { more = false },
+                shape = RoundedCornerShape(Radii.radiusXl),
+                modifier = Modifier.testTag("bulk-more-menu"),
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (selection.pinned) R.string.batch_unpin else R.string.batch_pin)) },
+                    leadingIcon = { Ico(if (selection.pinned) LucidePaths.PinOff else LucidePaths.Pin, c.mutedForeground, 18.dp) },
+                    onClick = {
+                        more = false
+                        onPin()
+                    },
+                    modifier = Modifier.testTag("bulk-pin"),
+                )
+                HorizontalDivider()
+                Text(
+                    stringResource(R.string.batch_priority),
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = c.mutedForeground,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                for (p in listOf(3, 2, 1, 0)) {
+                    val tone = c.priority(p)
+                    DropdownMenuItem(
+                        text = { Text(priorityName(p)) },
+                        leadingIcon = { Ico(LucidePaths.Flag, tone ?: c.mutedForeground, 18.dp, fillAlpha = if (tone != null) 1f else 0f) },
+                        onClick = {
+                            more = false
+                            onPriority(p)
+                        },
+                        modifier = Modifier.testTag("bulk-priority-$p"),
+                    )
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun priorityName(p: Int): String = stringResource(
+    when (p) {
+        3 -> R.string.priority_high
+        2 -> R.string.priority_medium
+        1 -> R.string.priority_low
+        else -> R.string.priority_none
+    },
+)
 
 /** A stock icon button with its label for screen readers and a tag for the smoke run. */
 @Composable
@@ -108,7 +165,7 @@ private fun BulkBarPreview() {
         BulkBar(
             SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
             BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
-            {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {},
         )
     }
 }

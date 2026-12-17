@@ -860,3 +860,151 @@ fn the_move_event_as_json() {
         })
     );
 }
+
+fn pin(ids: &[&str]) -> BatchEvent {
+    BatchEvent::Pin {
+        now: NOON,
+        ids: ids.iter().map(|&s| s.into()).collect(),
+    }
+}
+
+fn pinned_at(w: &World, id: &str) -> Value {
+    w.fields(id).get("pinnedAt").cloned().unwrap_or(Value::Null)
+}
+
+#[test]
+fn pin_pins_them_all_when_some_arent_pinned() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "b",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(pin(&["a", "b"]));
+    done_well(&notes);
+    assert_eq!(wrote(&notes), vec!["a".to_owned(), "b".to_owned()]);
+    for id in ["a", "b"] {
+        let at = pinned_at(&w, id);
+        assert!(at.as_str().is_some_and(|s| s.ends_with('Z')), "{id}: {at}");
+        assert_ne!(at, json!("2026-01-01T00:00:00.000Z"), "{id}");
+    }
+    assert_eq!(pinned_at(&w, "c"), Value::Null);
+}
+
+#[test]
+fn pin_unpins_them_when_every_one_is_pinned() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item(
+                "b",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-02T00:00:00.000Z" }),
+            ),
+            item(
+                "c",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-03T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(pin(&["a", "b"])));
+    assert_eq!(pinned_at(&w, "a"), Value::Null);
+    assert_eq!(pinned_at(&w, "b"), Value::Null);
+    assert_eq!(pinned_at(&w, "c"), json!("2026-01-03T00:00:00.000Z"));
+}
+
+#[test]
+fn a_trashed_one_counts_for_nothing_in_pin() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item(
+                "gone",
+                "l1",
+                &json!({ "deletedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(pin(&["a", "gone"]));
+    // The one still there is pinned: Pin unpins it, and the trashed one isn't written.
+    assert_eq!(wrote(&notes), vec!["a".to_owned()]);
+    assert_eq!(pinned_at(&w, "a"), Value::Null);
+}
+
+#[test]
+fn priority_sets_it_on_each() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "priority": 1 })),
+            item(
+                "b",
+                "l1",
+                &json!({ "completedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item("c", "l1", &json!({ "priority": 2 })),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        priority: 3,
+    }));
+    assert_eq!(w.fields("a")["priority"], json!(3));
+    assert_eq!(w.fields("b")["priority"], json!(3));
+    assert_eq!(w.fields("c")["priority"], json!(2));
+    done_well(&w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec!["a".into()],
+        priority: 0,
+    }));
+    assert_eq!(w.fields("a")["priority"], json!(0));
+}
+
+#[test]
+fn the_pin_and_priority_events_as_json() {
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "pin", "now": 1, "ids": ["a"] }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Pin {
+            now: 1,
+            ids: vec!["a".into()]
+        })
+    );
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "priority", "now": 1, "ids": ["a"], "priority": 2 }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Priority {
+            now: 1,
+            ids: vec!["a".into()],
+            priority: 2
+        })
+    );
+}

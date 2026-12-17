@@ -5,4 +5,8 @@
     <string name="batch_clear">Aufheben</string>
     <string name="batch_done">Erledigt</string>
     <string name="batch_move">Verschieben</string>
+    <string name="batch_more">Mehr</string>
+    <string name="batch_pin">Anheften</string>
+    <string name="batch_unpin">Lösen</string>
+    <string name="batch_priority">Priorität</string>
 </resources>
