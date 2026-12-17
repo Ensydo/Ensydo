@@ -290,7 +290,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, day, pinned group or calendar slot to add exactly there', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.add-hold-menu', title: 'Hold + to choose Task, Note, Routine, Section', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.batch-actions', title: 'Batch bar: done, move, date, tag, priority, pin, assign, convert, delete', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'tasks.checklist', title: 'Add checklist lines to a task, tick, reorder and delete them with Undo', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.checklist-mode', title: 'Turn a description into a checklist and back', web: 'done', android: 'gap:YAFjltcK' },

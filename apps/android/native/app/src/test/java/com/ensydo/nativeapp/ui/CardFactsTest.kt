@@ -16,8 +16,8 @@ import org.robolectric.RobolectricTestRunner
 class CardFactsTest {
     private val words = RowWords("Today", "Tomorrow", "Yesterday", { if (it == 1) "1 day left" else "$it days left" }, Locale.UK, hours24 = true)
 
-    private fun card(row: String, `when`: String) = JSONObject(
-        """{"row":{"id":"t","title":"T","done":false,"listId":"l","priority":0,"pinned":false,"tags":[],"comments":0,"unread":0,$row},"when":$`when`}""",
+    private fun card(row: String, `when`: String, more: String = "") = JSONObject(
+        """{"row":{"id":"t","title":"T","done":false,"listId":"l","priority":0,"pinned":false,"tags":[],"comments":0,"unread":0,$row},"when":$`when`$more}""",
     )
 
     @Test
@@ -55,5 +55,24 @@ class CardFactsTest {
         val allDay = DateFact("2026-12-16", null, 1, "tomorrow")
         assertEquals("Tomorrow – Friday", words.span(allDay, null, DateFact("2026-12-18", null, 3, "weekday")))
         assertEquals("Tomorrow, 16:30", words.span(start, null, null))
+    }
+
+    // @feature:tasks.assign
+    @Test
+    fun parsesWhoItsAssignedTo() {
+        val none = """{"day":null,"tone":null,"chip":null}"""
+        assertNull(CardFacts.parse(card(""""x":0""", none, ""","assignee":null""")).assignee)
+        val f = CardFacts.parse(
+            card(
+                """"x":0""",
+                none,
+                ""","assignee":{"id":"u2","name":"Sam Lee","you":false,"avatar":{"picture":null,"color":"teal","letters":"SL"}}""",
+            ),
+        )
+        val a = f.assignee!!
+        assertEquals(listOf("u2", "Sam Lee", "teal", "SL"), listOf(a.id, a.name, a.color, a.letters))
+        assertFalse(a.you)
+        assertNull(a.picture)
+        assertFalse(f.isEmpty)
     }
 }

@@ -1,6 +1,10 @@
 package com.ensydo.nativeapp
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.ensydo.nativeapp.TaskRow.Companion.date
 import com.ensydo.nativeapp.TaskRow.Companion.text
 import org.json.JSONObject
@@ -60,8 +64,10 @@ data class CardFacts(
     val comments: Int = 0,
     /** Some comments are new: the chip is tinted. */
     val unread: Boolean = false,
+    /** Who it's assigned to; null when nobody is. */
+    val assignee: CardAssignee? = null,
 ) {
-    val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0
+    val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0 && assignee == null
 
     companion object {
         /** What the row already knows, until the core's card arrives (its When chip comes with it). */
@@ -85,7 +91,36 @@ data class CardFacts(
                 tags = row.tags,
                 comments = row.comments,
                 unread = row.unread > 0,
+                assignee = card.optJSONObject("assignee")?.let(CardAssignee::parse),
             )
+        }
+    }
+}
+
+/**
+ * Who a task is assigned to (the core's `Assignee`): their name (empty without a shared profile),
+ * whether it's the user, and the avatar (`MemberAvatar.svelte`): the picture, else the letters on
+ * their colour, else the person glyph.
+ */
+@Immutable
+data class CardAssignee(
+    val id: String,
+    val name: String,
+    val you: Boolean,
+    /** A palette colour's name. */
+    val color: String,
+    val letters: String,
+    /** Their picture, decoded with the card (off the main thread). */
+    val picture: ImageBitmap? = null,
+) {
+    companion object {
+        fun parse(j: JSONObject): CardAssignee {
+            val a = j.getJSONObject("avatar")
+            val picture = a.text("picture")?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }?.let {
+                runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
+                    ?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
+            }
+            return CardAssignee(j.getString("id"), j.optString("name"), j.optBoolean("you"), a.optString("color"), a.optString("letters"), picture)
         }
     }
 }

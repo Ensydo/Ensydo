@@ -41,6 +41,15 @@ class TaskCardScreenshotTest {
         priority = 3,
     )
 
+    /** The web's "Plan the trip" (card-full at 412 px): assigned, two tags, an unread comment. */
+    private val trip = TaskRow("t3", "Plan the trip", done = false, listId = "inbox")
+    private val tripFacts = CardFacts(
+        tags = listOf("work", "travel"),
+        comments = 1,
+        unread = true,
+        assignee = com.ensydo.nativeapp.CardAssignee("u2", "Sam Lee", you = false, color = "teal", letters = "SL"),
+    )
+
     private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts()) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -83,4 +92,9 @@ class TaskCardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun fullDark() = capture("task-card-full-dark", short, body = null, full = true, facts = shortFacts)
+
+    // @feature:tasks.assign
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun chipsLight() = capture("task-card-chips-light", trip, body = null, facts = tripFacts)
 }
