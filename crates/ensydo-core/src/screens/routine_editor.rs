@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::colors::{self, ColorChange, PALETTE, hue_of};
+pub use super::colors::{ColorPanel, CustomHue, Swatch};
 use super::members::{self, Fetch, People};
 use super::routine_day::Person;
 use super::routine_taps::MAX_DAY_AMOUNT;
@@ -768,38 +770,6 @@ pub struct CustomPanel {
     pub days: Vec<DayPick>,
 }
 
-/// A colour swatch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Swatch {
-    /// Its name, as stored.
-    pub color: String,
-    /// Picked.
-    pub on: bool,
-}
-
-/// A custom colour: its hue and strength.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CustomHue {
-    /// 0–355, in steps of 5.
-    pub hue: i64,
-    /// Soft, else vivid.
-    pub soft: bool,
-}
-
-/// The colour's swatches: No colour, the palette, Custom (with its hue and strength when picked).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ColorPanel {
-    /// No colour is picked.
-    pub none: bool,
-    /// The palette's swatches.
-    pub swatches: Vec<Swatch>,
-    /// The custom colour, when it's picked.
-    pub custom: Option<CustomHue>,
-}
-
 /// A list a new routine can go into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1168,75 +1138,6 @@ fn new_draft(view: &ViewData, now: i64) -> Draft {
     }
 }
 
-/// `colors.ts` `PALETTE`: name, hue, soft (gray left out: it reads as no colour).
-const PALETTE: [(&str, i64, bool); 21] = [
-    ("red", 25, false),
-    ("orange", 50, false),
-    ("amber", 75, false),
-    ("yellow", 100, false),
-    ("lime", 125, false),
-    ("green", 145, false),
-    ("emerald", 165, false),
-    ("teal", 185, false),
-    ("cyan", 210, false),
-    ("sky", 235, false),
-    ("blue", 255, false),
-    ("indigo", 275, false),
-    ("violet", 290, false),
-    ("purple", 305, false),
-    ("magenta", 330, false),
-    ("pink", 350, false),
-    ("rose", 5, false),
-    ("sand", 75, true),
-    ("sage", 145, true),
-    ("slate", 235, true),
-    ("mauve", 320, true),
-];
-
-/// The swatches in the picker's order (`colors.ts` `PALETTE`, gray last).
-pub const SWATCHES: [&str; 22] = [
-    "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
-    "indigo", "violet", "purple", "magenta", "pink", "rose", "sand", "sage", "slate", "mauve",
-    "gray",
-];
-
-/// `customColor`: a hue (snapped to steps of 5, within a turn) as stored.
-fn custom_color(hue: i64, soft: bool) -> String {
-    let h = (((hue + 2).div_euclid(5)) * 5).rem_euclid(360);
-    if soft {
-        format!("hue:{h}:soft")
-    } else {
-        format!("hue:{h}")
-    }
-}
-
-/// A stored custom colour (`hue:…`): its hue and strength.
-fn custom_of(color: Option<&str>) -> Option<CustomHue> {
-    let c = color?;
-    if !c.starts_with("hue:") {
-        return None;
-    }
-    Some(CustomHue {
-        hue: hue_of(c)?,
-        soft: c.ends_with(":soft"),
-    })
-}
-
-/// `parseColor`'s hue of a stored colour (none for gray, none or one this version doesn't know).
-fn hue_of(color: &str) -> Option<i64> {
-    if let Some(&(_, hue, _)) = PALETTE.iter().find(|c| c.0 == color) {
-        return Some(hue);
-    }
-    let rest = color.strip_prefix("hue:")?;
-    let digits = rest.strip_suffix(":soft").unwrap_or(rest);
-    if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let h: i64 = digits.parse().ok()?;
-    // `snap`: steps of 5, within a turn.
-    Some((((h + 2) / 5) * 5).rem_euclid(360))
-}
-
 /// `freshColor`: one of the palette's, preferring a hue none of `used` has, else one used the
 /// fewest times; `now` picks among those (the web's `Math.random`).
 fn fresh_color<'a>(used: impl Iterator<Item = &'a str>, now: i64) -> &'static str {
@@ -1256,6 +1157,11 @@ fn fresh_color<'a>(used: impl Iterator<Item = &'a str>, now: i64) -> &'static st
     let n = u64::try_from(pick.len().max(1)).unwrap_or(1);
     let i = usize::try_from(now.unsigned_abs() % n).unwrap_or(0);
     pick.get(i).copied().unwrap_or("blue")
+}
+
+/// The draft's colour after a pick of the colour's swatches.
+fn recolor(d: &mut Draft, change: ColorChange) {
+    d.color = colors::apply(d.color.take(), change);
 }
 
 /// The shape Custom… shows: the one picked, else the value's.
@@ -1457,28 +1363,11 @@ fn changed(mut d: Draft, change: Change, at: &Places) -> Draft {
             }
         }
         Change::RemoveReminder { time } => d.reminders.retain(|t| *t != time),
-        Change::Color { color } => match color {
-            None => d.color = None,
-            Some(c) if SWATCHES.contains(&c.as_str()) => d.color = Some(c),
-            Some(_) => {}
-        },
-        Change::CustomColor => {
-            if custom_of(d.color.as_deref()).is_none() {
-                let hue = match d.color.as_deref() {
-                    Some("gray") => 285,
-                    c => c.and_then(hue_of).unwrap_or(200),
-                };
-                d.color = Some(custom_color(hue, false));
-            }
-        }
-        Change::Hue { hue } => {
-            let soft = custom_of(d.color.as_deref()).is_some_and(|c| c.soft);
-            d.color = Some(custom_color(hue, soft));
-        }
-        Change::Soft { soft } => {
-            let hue = custom_of(d.color.as_deref()).map_or(200, |c| c.hue);
-            d.color = Some(custom_color(hue, soft));
-        }
+        // The colour's swatches, as the list editor's (`colors::apply`).
+        Change::Color { color } => recolor(&mut d, ColorChange::Color { color }),
+        Change::CustomColor => recolor(&mut d, ColorChange::CustomColor),
+        Change::Hue { hue } => recolor(&mut d, ColorChange::Hue { hue }),
+        Change::Soft { soft } => recolor(&mut d, ColorChange::Soft { soft }),
         // An edit's list isn't changed here (Move is the details').
         Change::List { list } if d.id.is_none() => match list {
             None => d.list = None,
@@ -1598,17 +1487,7 @@ fn shown(d: Draft, ws: i64, at: Places) -> Editor {
             max_step: MAX_DAY,
         },
         can_add_reminder: d.reminders.len() < MAX_REMINDERS,
-        colors: ColorPanel {
-            none: d.color.is_none(),
-            swatches: SWATCHES
-                .iter()
-                .map(|&c| Swatch {
-                    color: c.to_owned(),
-                    on: d.color.as_deref() == Some(c),
-                })
-                .collect(),
-            custom: custom_of(d.color.as_deref()),
-        },
+        colors: colors::panel(d.color.as_deref()),
         description_max: DESCRIPTION_MAX,
         show_list: d.id.is_none() && !at.lists.is_empty(),
         in_list: at.in_list,
@@ -1732,7 +1611,7 @@ pub fn changes(d: &Draft, at: &Setting) -> Option<Obj> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Anchor, DraftAmount, DraftOften, Kind, Per, fresh_color, hue_of, one_line, switched_often,
+        Anchor, DraftAmount, DraftOften, Kind, Per, fresh_color, one_line, switched_often,
     };
 
     #[test]
@@ -1796,8 +1675,5 @@ mod tests {
         // Rose (5) and mauve (320) are the hues left; the soft ones share their vivid twins'.
         assert_eq!(fresh_color(used.iter().copied(), 0), "rose");
         assert_eq!(fresh_color(used.iter().copied(), 1), "mauve");
-        assert_eq!(hue_of("hue:202:soft"), Some(200));
-        assert_eq!(hue_of("hue:x"), None);
-        assert_eq!(hue_of("gray"), None);
     }
 }
