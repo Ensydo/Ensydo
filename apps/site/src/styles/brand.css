@@ -20,3 +20,9 @@
 .brand-icon {
   border-radius: 22.5%;
 }
+/* The logo PNGs are each made for one theme's page colour (assets/targets.ts): show the one for
+   the theme on screen */
+html:not([data-theme='dark']) .brand-icon.on-dark,
+[data-theme='dark'] .brand-icon.on-light {
+  display: none;
+}

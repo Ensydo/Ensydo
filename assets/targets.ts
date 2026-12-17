@@ -32,7 +32,7 @@ export type Target =
   /** a source's SVG as build.ts has it (a framing of mark.svg) */
   | { kind: 'svg'; out: string; from: keyof typeof FRAMES }
   /** a PNG of `size` px: the source drawn `pad` px inside it, over `bg`, clipped to a circle (the
-   *  one inside the padding) */
+   *  one inside the padding); a transparent one made for the page colour `tune` (build.ts) */
   | {
       kind: 'png';
       out: string;
@@ -41,6 +41,7 @@ export type Target =
       pad?: number;
       bg?: string;
       circle?: boolean;
+      tune?: string;
     }
   /** an Android vector drawable of the mono glyph: `fit` places it like the foreground's cube
    *  (the themed icon) or centred in `glyph` dp of a `size` dp square (the notification icon) */
@@ -71,6 +72,9 @@ export const LOCKUP = {
     dark: { text: '#EEEEF1', bg: '#0D1117' },
   },
 } as const;
+
+/** The site's page colour per theme (apps/site/src/styles/tokens.css --bg) */
+const SITE_BG = { light: '#FCFCFD', dark: '#111114' };
 
 const web = 'apps/web/static/';
 const site = 'apps/site/public/';
@@ -120,6 +124,8 @@ export const TARGETS: Target[] = [
   // The badge next to web push notifications on Android: one colour, the system tints it
   { kind: 'png', out: web + 'icons/badge-96.png', from: 'mono', size: 96 },
   { kind: 'mail', out: 'apps/server/src/mail-icon.ts', from: web + 'icons/icon-192.png' },
+  // the Rust server's copy of the same mail icon (crates/ensydo-server/src/mail.rs)
+  { kind: 'png', out: 'crates/ensydo-server/assets/mail-icon.png', from: 'mark', size: 192 },
   // The desktop app's .exe, installer and Flatpak: desktops show icons as shapes
   { kind: 'png', out: 'apps/desktop/icons/icon-512.png', from: 'mark', size: 512 },
   // The browser extension: the toolbar ones fill their square; the 128 px one is the store icon
@@ -243,6 +249,19 @@ export const TARGETS: Target[] = [
     'inter-latin-ext-wght-normal.woff2',
     'Inter-LICENSE.txt',
   ].map((f): Target => ({ kind: 'copy', out: site + 'fonts/' + f, from: 'fonts/' + f })),
+  // The site's logo in the nav (30 px) and the footer (20 px), a PNG per theme for its page colour
+  // (apps/site tokens.css --bg), at 1x to 3x (layouts/Base.astro)
+  ...[30, 20].flatMap((px) =>
+    (['light', 'dark'] as const).flatMap((theme) =>
+      [1, 2, 3].map((scale): Target => ({
+        kind: 'png',
+        out: `${site}brand/mark-${px}.${theme}${scale > 1 ? `@${scale}x` : ''}.png`,
+        from: 'mark',
+        size: px * scale,
+        tune: SITE_BG[theme],
+      })),
+    ),
+  ),
   // The README's lockup (README.md <picture>): a PNG per GitHub theme, at 1x and 2x
   ...(['light', 'dark'] as const).flatMap((theme) =>
     [1, 2].map((scale): Target => ({
