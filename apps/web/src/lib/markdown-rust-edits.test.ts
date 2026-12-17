@@ -102,6 +102,25 @@ function afterSelectedTable(editor: Editor): number | null {
   return start + selection.$anchorCell.node(-1).nodeSize + 1;
 }
 
+/**
+ * After a table pasted into a cell (`prosemirror-tables`' `insertCells` selects the pasted cells):
+ * the caret at the end of the last one's text, where the native editor puts it.
+ */
+function caretAfterPastedCells(editor: Editor) {
+  const { selection, doc } = editor.state;
+  if (!(selection instanceof CellSelection)) return;
+  const $cell = selection.$headCell;
+  const cell = $cell.nodeAfter;
+  if (!cell) return;
+  let end = -1;
+  cell.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    end = $cell.pos + 1 + pos + 1 + node.content.size;
+    return false;
+  });
+  if (end >= 0) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(doc, end)));
+}
+
 /** The description, the caret marked where it is (typed in as text would be) */
 function written(editor: Editor): string {
   const { state } = editor;
@@ -273,6 +292,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor));
     play(editor, step, 'html' in plan ? plan.html : '');
+    if (step.op === 'paste') caretAfterPastedCells(editor);
     steps.push(step);
     at.push(written(editor));
     anchors.push(anchor(editor));
@@ -556,6 +576,16 @@ const scenarios: [string, Plan[]][] = [
   ['x\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸y', [back, back, typed('z')]],
   ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸**x** y', [back]],
   ['| a | b |\n| --- | --- |\n| 1 | |\n\n‸x', [back]],
+  // Tables: a table pasted into a cell goes over the cells from there, the table growing
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('| x | y |\n| --- | --- |\n| 3 | 4 |')]],
+  ['| a | b |\n| --- | --- |\n| ‸1 | 2 |', [paste('| x |\n| --- |\n| 3 |')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2‸ |', [paste('| x | y |\n| --- | --- |\n| 3 | 4 |')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [paste('| x | y |\n| --- | --- |\n| 3 | 4 |')]],
+  [
+    '| a | b |\n| --- | --- |\n| 1‸ | 2 |',
+    [paste('| x | y |\n| --- | --- |\n| 3 | 4 |'), typed('!')],
+  ],
+  ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [paste('| x | y | z |\n| --- | --- | --- |\n| 3 |')]],
   // Tables: Tab and Shift-Tab
   ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab]],
   ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab, typed('x')]],

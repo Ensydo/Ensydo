@@ -546,10 +546,18 @@ impl Ed {
             self.replace_selection_with(list);
             return;
         }
-        // (A table pasted into a table's cell is the web's cell paste, which is left out: its text
-        // comes in line by line.)
-        let parsed = looks_like_markdown(text)
-            .then(|| parse(&text_lf).content)
+        let parsed = looks_like_markdown(text).then(|| parse(&text_lf).content);
+        // A table alone pasted into a table's cell: its cells go over the table's from that cell on
+        // (`prosemirror-tables`' `handlePaste`). With other blocks around it, its text comes in
+        // line by line.
+        if self.cell_depth().is_some()
+            && let Some([table]) = parsed.as_deref()
+            && table.kind == "table"
+            && self.insert_cells(table)
+        {
+            return;
+        }
+        let parsed = parsed
             .filter(|b| self.cell_depth().is_none() || !b.iter().any(|b| contains(b, "table")));
         let blocks: Vec<Node> = if let Some(parsed) = parsed {
             parsed

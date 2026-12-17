@@ -171,4 +171,16 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         await { count("notes-table") == 0 }
         assertEquals("x", heard.last().trim())
     }
+
+    // A table pasted into a cell goes over the cells from there, the table growing to fit, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun aTablePastedIntoACellGoesOverItsCells() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |")
+        rule.onNodeWithTag("notes-row-2").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-2").performTextInput("| x |\n| --- |\n| 3 |")
+        settle(1)
+        val cells = heard.last().lines().filter { it.isNotBlank() }.map { row -> row.trim('|').split('|').map { it.trim() } }
+        assertEquals(listOf(listOf("a", "b"), listOf("---", "---"), listOf("x", "2"), listOf("3", "")), cells)
+    }
 }
