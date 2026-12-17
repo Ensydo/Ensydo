@@ -63,8 +63,13 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   Capacitor app's richer body lines (due label, routine progress) and the test notification.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
-- The navigation and look of the spike (`spike/rust-android`): Search is there but finds nothing
-  yet.
+- **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
+  (the results stay until the next text's are in). The bar's card shows the recently changed tasks
+  and the tags; the lifted field the tags, lists and tasks found, each task with its marked words
+  and where else they are (description, checklist, tag, file). Filters are typed words (`#tag`,
+  `in:list`, `@me`, `is:done`); a tag's chip filters by it. Not yet: filter chips, recent searches,
+  a comment's author, older completed tasks, events and the related tasks.
+- The navigation and look of the spike (`spike/rust-android`).
 
 ## How it's built
 

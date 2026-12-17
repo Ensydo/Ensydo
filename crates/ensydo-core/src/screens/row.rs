@@ -10,7 +10,7 @@ use std::sync::Arc;
 use ensydo_kernel::dates::days_from_civil;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tags::tag_key;
-use ensydo_kernel::tasks::{Obj, missed_deadline, unread_comments};
+use ensydo_kernel::tasks::{Obj, SearchText, missed_deadline, search_text, unread_comments};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -398,7 +398,8 @@ pub type Row = Arc<TaskRow>;
 
 /// Each task's row, kept between computes until its task changes (iwSTm6K1): the screens forget
 /// the tasks a change touched (their parents among them: a row counts its subtasks), and every
-/// row when it touched more or the day or the user is another.
+/// row when it touched more or the day or the user is another. With them, each task's text as
+/// search reads it (folded), so a letter typed doesn't fold every task's text again.
 #[derive(Debug, Default)]
 pub(super) struct RowCache {
     /// The day and the user the rows are of.
@@ -406,6 +407,8 @@ pub(super) struct RowCache {
     rows: BTreeMap<String, Row>,
     /// Rows in a group about a day (Upcoming's days: [`task_row_on`]), with the day.
     on_days: BTreeMap<String, (String, Row)>,
+    /// The tasks' texts for search (of neither the day nor the user).
+    texts: BTreeMap<String, Arc<SearchText>>,
 }
 
 impl RowCache {
@@ -414,6 +417,7 @@ impl RowCache {
         for id in ids {
             self.rows.remove(id);
             self.on_days.remove(id);
+            self.texts.remove(id);
         }
     }
 
@@ -421,6 +425,7 @@ impl RowCache {
     pub(super) fn clear(&mut self) {
         self.rows.clear();
         self.on_days.clear();
+        self.texts.clear();
     }
 }
 
@@ -502,6 +507,23 @@ impl<'a> Rows<'a> {
                 .map(|(_, r)| r),
         };
         row
+    }
+
+    /// Task `t`'s text as search reads it (`searchText`).
+    pub(super) fn text(&self, t: &Obj) -> Arc<SearchText> {
+        let make = || Arc::new(search_text(t));
+        let (Some(cache), Some(id)) = (self.cache, t.get("id").and_then(Value::as_str)) else {
+            return make();
+        };
+        let Ok(mut cache) = cache.try_borrow_mut() else {
+            return make();
+        };
+        if let Some(text) = cache.texts.get(id) {
+            return Arc::clone(text);
+        }
+        let text = make();
+        cache.texts.insert(id.to_owned(), Arc::clone(&text));
+        text
     }
 }
 

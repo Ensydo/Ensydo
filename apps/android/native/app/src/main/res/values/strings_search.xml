@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search's words, from apps/web/messages/en.json (same names). -->
+<resources>
+    <string name="search_placeholder">Search</string>
+    <string name="search_none">No tasks found.</string>
+    <string name="search_recent">Recently changed</string>
+    <string name="search_in_description">Description</string>
+    <string name="search_in_checklist">Checklist</string>
+    <string name="search_in_tag">Tag</string>
+    <string name="search_list_section">Section %1$s</string>
+    <string name="tool_tasks">Tasks</string>
+    <string name="tags">Tags</string>
+    <string name="nav_lists">Lists</string>
+</resources>

@@ -881,7 +881,9 @@ impl Screens {
                 views::build_from(&rows, v, cx, view, look, &picks)
                     .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
             }
-            ScreenKey::Search { query } => Screen::Search(Box::new(search::build(v, cx, query))),
+            ScreenKey::Search { query } => {
+                Screen::Search(Box::new(search::build_from(&rows, v, cx, query)))
+            }
             ScreenKey::Selection { ids } => Screen::Selection(Box::new(selection::build(v, ids))),
             ScreenKey::Members { list } => {
                 let slot = self.people.get(list);

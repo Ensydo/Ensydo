@@ -14,15 +14,15 @@ use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::matching::{Word, count_hits, folded, has_any, ranges};
 use ensydo_kernel::tags::{TagNode, build_tag_tree, tag_key, visible_tag_rows};
 use ensydo_kernel::tasks::{
-    Obj, all_tags, count_matches, may_match, recent_tasks, search_lists, search_tags, search_tasks,
-    search_text,
+    Obj, SearchText, all_tags, count_matches, may_match, recent_tasks, search_lists, search_tags,
+    search_tasks_in, search_text,
 };
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
-use super::row::{TaskRow, task_row};
+use super::row::{Rows, TaskRow, task_row};
 
 /// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
 const MOST_TASKS: usize = 50;
@@ -610,6 +610,17 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, query: &str, t: &Obj) -> bool {
 /// The search's model for `query`: [`SearchResults`].
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
+    build_from(
+        &Rows::fresh(view, &cx.today, cx.me.as_deref()),
+        view,
+        cx,
+        query,
+    )
+}
+
+/// [`build`] with the tasks' texts kept in `rows`' cache between searches: typing a letter
+/// searches again without folding every task's text again.
+pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
     // Each shown list's open tasks, then its done ones (`allTags`'s and `recentTasks`' parts).
@@ -660,7 +671,9 @@ pub fn build(view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
         .flat_map(|p| p.iter().copied())
         .collect();
     let (order, found_words) = if has_text {
-        search_tasks(&all, &words)
+        let texts: Vec<std::sync::Arc<SearchText>> = all.iter().map(|t| rows.text(t)).collect();
+        let refs: Vec<&SearchText> = texts.iter().map(AsRef::as_ref).collect();
+        search_tasks_in(&all, &refs, &words)
     } else {
         ((0..all.len()).collect(), Vec::new())
     };

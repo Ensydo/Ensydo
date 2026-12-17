@@ -84,6 +84,7 @@ import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.list.ListPageScreen
+import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
@@ -239,6 +240,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None)
     }
 
+    // Search: the bar's card and the lifted field share one search (what's typed carries over).
+    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens) }
+    val searchPick = remember(vm) {
+        SearchPick(
+            onOpenTask = { t -> openTask(t) },
+            onOpenList = { id ->
+                ui.barCard = null
+                ui.headerMenu = null
+                if (vm.states.value.spaceId != id) vm.open(id)
+                vm.nav.go(Route.List(id))
+            },
+        )
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
@@ -362,7 +377,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     search = {
                         SearchCard(
-                            ui = ui,
+                            search = search,
+                            pick = searchPick,
                             onLift = {
                                 ui.barCard = null
                                 ui.searchLifted = true
@@ -380,7 +396,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         HeaderMenuLayer(ui, state, vm)
 
         if (ui.searchLifted) {
-            FloatSearch(onClose = { ui.searchLifted = false })
+            FloatSearch(search, searchPick, onClose = { ui.searchLifted = false })
         }
 
         ui.card?.let { req ->
