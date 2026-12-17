@@ -56,6 +56,7 @@ class SelectionViewModelTest {
         }
     }
 
+    // @feature:tasks.selection
     @Test
     fun pickingShowsTheCoresSelectionAndANewPickReKeys() {
         val screens = Fake()
@@ -77,6 +78,7 @@ class SelectionViewModelTest {
         wait { if (key("a", "b") in screens.hidden) true else null }
     }
 
+    // @feature:tasks.batch-actions @feature:tasks.selection
     @Test
     fun theBarsActionsSendTheCoresBatchEventsForTheTasksStillThereAndEndTheSelection() {
         val screens = Fake(gone = setOf("x"))
