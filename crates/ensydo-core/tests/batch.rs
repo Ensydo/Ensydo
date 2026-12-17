@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::batch::{Event as BatchEvent, ItemKind};
+use ensydo_core::features::batch::{Event as BatchEvent, ItemKind, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -495,15 +495,7 @@ fn the_screens_follow_what_it_wrote() {
         now: NOON,
         ids: vec!["a".into()],
     });
-    assert!(
-        notes.contains(&SyncOp::Done {
-            call: Call::Batch {
-                ids: vec!["a".into(), "a1".into()]
-            },
-            error: None
-        }),
-        "{notes:?}"
-    );
+    assert_eq!(wrote(&notes), ["a", "a1"]);
     assert_eq!(ids(&w), ["b"]);
 }
 
@@ -534,7 +526,7 @@ fn a_second_done_while_the_first_runs_skips_its_tasks() {
         .iter()
         .filter_map(|n| match n {
             SyncOp::Done {
-                call: Call::Batch { ids },
+                call: Call::Batch { ids, .. },
                 error: None,
             } => Some(ids.clone()),
             _ => None,
@@ -557,7 +549,7 @@ fn wrote(notes: &[SyncOp]) -> Vec<String> {
         .iter()
         .find_map(|n| match n {
             SyncOp::Done {
-                call: Call::Batch { ids },
+                call: Call::Batch { ids, .. },
                 error: None,
             } => Some(ids.clone()),
             _ => None,
@@ -808,7 +800,7 @@ fn a_shared_lists_members_that_cant_be_fetched_stop_the_move() {
     let notes = w.batch(move_to("l2", None, &["a", "b"]));
     assert_eq!(w.asked, 1);
     let failed = notes.iter().any(|n| {
-        matches!(n, SyncOp::Done { call: Call::Batch { ids }, error: Some(_) } if ids.is_empty())
+        matches!(n, SyncOp::Done { call: Call::Batch { ids, .. }, error: Some(_) } if ids.is_empty())
     });
     assert!(failed, "{notes:?}");
     // Nothing moved.
@@ -1193,4 +1185,438 @@ fn when_clear_takes_every_date_away() {
     assert!(w.fields("a")["start"].is_null());
     assert!(w.fields("a")["deadline"].is_null());
     assert!(w.fields("b").get("start").is_none_or(Value::is_null));
+}
+
+// Undo (YAFjltcK): each action keeps its inverse, as the web's toasts' Undo puts it back
+// (`actions.svelte.ts` `toggle`/`remove`/`move`, `batch.svelte.ts`).
+
+/// The toast and Undo the batch ended with.
+fn undoable(notes: &[SyncOp]) -> Undoable {
+    notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Batch { undo, .. },
+                error: None,
+            } => undo.clone(),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no undo: {notes:?}"))
+}
+
+fn undo(w: &mut World, u: &Undoable) -> Vec<SyncOp> {
+    w.batch(BatchEvent::Undo {
+        now: NOON,
+        undo: u.undo,
+    })
+}
+
+/// Field `key` of task `id`, null when missing.
+fn field(w: &World, id: &str, key: &str) -> Value {
+    w.fields(id).get(key).cloned().unwrap_or(Value::Null)
+}
+
+#[test]
+fn undo_of_a_done_reopens_and_puts_a_repeating_one_back_without_its_copy() {
+    let line = json!({ "c1": { "t": "00000000100aadev1",
+                               "fields": { "text": "milk", "done": true, "order": "a0" } } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "r",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null },
+                         "deadline": { "date": "2026-12-18", "time": null },
+                         "snoozedUntil": "2026-12-16T08:00:00.000Z",
+                         "repeat": { "freq": "daily", "interval": 1 },
+                         "checklist": line }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Complete {
+        now: NOON,
+        ids: vec!["a".into(), "r".into()],
+    });
+    let copy = wrote(&notes)[2].clone();
+    let u = undoable(&notes);
+    assert_eq!(
+        u.toast,
+        Toast::Done {
+            count: 2,
+            moved_on: false,
+            next: None
+        }
+    );
+    assert!(
+        field(&w, &copy, "completedAt").is_string(),
+        "the completed copy"
+    );
+    done_well(&undo(&mut w, &u));
+    assert!(field(&w, "a", "completedAt").is_null());
+    // As `undoComplete`: the dates, the snooze and the ticks back, the copy gone.
+    assert_eq!(field(&w, "r", "start")["date"], json!("2026-12-16"));
+    assert_eq!(field(&w, "r", "deadline")["date"], json!("2026-12-18"));
+    assert_eq!(
+        field(&w, "r", "snoozedUntil"),
+        json!("2026-12-16T08:00:00.000Z")
+    );
+    assert_eq!(
+        field(&w, "r", "checklist")["c1"]["fields"]["done"],
+        json!(true)
+    );
+    assert!(
+        w.records.get(&copy).is_none_or(|r| r.payload.is_none()),
+        "the copy is gone"
+    );
+    // Once: a second Undo does nothing.
+    let again = undo(&mut w, &u);
+    assert!(wrote(&again).is_empty());
+    assert!(undoable_none(&again));
+}
+
+fn undoable_none(notes: &[SyncOp]) -> bool {
+    notes.iter().all(|n| {
+        !matches!(
+            n,
+            SyncOp::Done {
+                call: Call::Batch { undo: Some(_), .. },
+                ..
+            }
+        )
+    })
+}
+
+#[test]
+fn a_repeating_ones_done_alone_says_its_next_start() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "r",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null },
+                         "repeat": { "freq": "daily", "interval": 1 } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(BatchEvent::Complete {
+        now: NOON,
+        ids: vec!["r".into()],
+    }));
+    let Toast::Done {
+        count: 1,
+        moved_on: true,
+        next: Some(next),
+    } = u.toast
+    else {
+        panic!("{:?}", u.toast);
+    };
+    assert_eq!((next.date.as_str(), next.days), ("2026-12-17", 1));
+}
+
+#[test]
+fn undo_of_a_delete_puts_back_each_with_its_subtasks() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(BatchEvent::Trash {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+    }));
+    assert_eq!(u.toast, Toast::Trashed { count: 2 });
+    done_well(&undo(&mut w, &u));
+    for id in ["a", "a1", "b"] {
+        assert!(field(&w, id, "deletedAt").is_null(), "{id}");
+    }
+}
+
+#[test]
+fn undo_of_a_date_puts_back_the_start_and_the_snooze() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": "09:30" },
+                         "snoozedUntil": "2026-12-17T08:00:00.000Z" }),
+            ),
+            item("b", "l1", &json!({})),
+        ],
+        &json!(15),
+    );
+    let u = undoable(&w.batch(BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        start: Some(json!({ "date": "2026-12-20", "time": "18:00" })),
+    }));
+    assert_eq!(u.toast, Toast::Dated { count: 2 });
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-10", "time": "09:30" })
+    );
+    assert_eq!(
+        field(&w, "a", "snoozedUntil"),
+        json!("2026-12-17T08:00:00.000Z")
+    );
+    assert!(field(&w, "b", "start").is_null());
+    // The automatic reminder the time brought goes too.
+    assert!(field(&w, "b", "reminders").is_null() || field(&w, "b", "reminders") == json!([]));
+}
+
+#[test]
+fn undo_of_a_move_within_the_list_puts_back_the_sections() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            section("s2", "l1"),
+            item("a", "l1", &json!({ "section": "s2" })),
+            item("a1", "l1", &json!({ "parent": "a", "section": "s2" })),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(move_to("l1", Some("s1"), &["a", "c"])));
+    assert_eq!(
+        u.toast,
+        Toast::Moved {
+            count: 2,
+            list: "l1".into(),
+            inbox: false
+        }
+    );
+    assert_eq!(field(&w, "a1", "section"), json!("s1"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "section"), json!("s2"));
+    assert_eq!(field(&w, "a1", "section"), json!("s2"));
+    assert!(field(&w, "c", "section").is_null());
+}
+
+#[test]
+fn undo_of_a_move_to_another_list_moves_the_tree_back_as_it_was() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l1"),
+            section("s2", "l2"),
+            item("p", "l1", &json!({})),
+            item("a", "l1", &json!({ "parent": "p", "section": "s1" })),
+            item("a1", "l1", &json!({ "parent": "a", "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let mut e = move_to("l2", Some("s2"), &["a"]);
+    if let BatchEvent::Move { notebook, .. } = &mut e {
+        *notebook = true;
+    }
+    let u = undoable(&w.batch(e));
+    assert_eq!(
+        u.toast,
+        Toast::Moved {
+            count: 1,
+            list: "l2".into(),
+            inbox: false
+        }
+    );
+    assert_eq!(in_list(&w, "l2").len(), 2);
+    done_well(&undo(&mut w, &u));
+    assert!(in_list(&w, "l2").is_empty());
+    let back = in_list(&w, "l1");
+    assert_eq!(back.len(), 3);
+    let by = |title: &str| {
+        back.iter()
+            .find(|f| f["title"] == json!(title))
+            .cloned()
+            .unwrap_or_else(|| panic!("no {title}"))
+    };
+    let (a, a1) = (by("a"), by("a1"));
+    // Under its parent again, in its section, a task again; its subtask under it.
+    assert_eq!(a["parent"], json!("p"));
+    assert_eq!(a["section"], json!("s1"));
+    assert_eq!(a["kind"], json!("task"));
+    assert_eq!(a1["section"], json!("s1"));
+    assert_eq!(a1["kind"], json!("task"));
+    let a_id = w
+        .records
+        .values()
+        .find(|r| r.space_id == "l1" && w.fields(&r.id)["title"] == json!("a"))
+        .map(|r| r.id.clone())
+        .unwrap();
+    assert_eq!(a1["parent"], json!(a_id));
+}
+
+#[test]
+fn only_the_last_twenty_undos_are_kept() {
+    let mut w = world(&[list("l1"), item("a", "l1", &json!({}))], &json!("unset"));
+    let first = undoable(&w.batch(BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into()],
+        start: Some(json!({ "date": "2026-12-01", "time": null })),
+    }));
+    let mut last = first.clone();
+    for day in 2..=21 {
+        last = undoable(&w.batch(BatchEvent::Date {
+            now: NOON,
+            ids: vec!["a".into()],
+            start: Some(json!({ "date": format!("2026-12-{day:02}"), "time": null })),
+        }));
+    }
+    assert!(wrote(&undo(&mut w, &first)).is_empty());
+    assert_eq!(field(&w, "a", "start")["date"], json!("2026-12-21"));
+    done_well(&undo(&mut w, &last));
+    assert_eq!(field(&w, "a", "start")["date"], json!("2026-12-20"));
+}
+
+#[test]
+fn the_undo_event_and_its_toast_as_json() {
+    let e: Event =
+        serde_json::from_value(json!({ "feature": "batch", "event": "undo", "now": 1, "undo": 3 }))
+            .unwrap();
+    assert_eq!(e, Event::Batch(BatchEvent::Undo { now: 1, undo: 3 }));
+    let u = Undoable {
+        undo: 3,
+        toast: Toast::Moved {
+            count: 1,
+            list: "Work".into(),
+            inbox: false,
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(&u).unwrap(),
+        json!({ "undo": 3, "toast": { "kind": "moved", "count": 1, "list": "Work", "inbox": false } })
+    );
+}
+
+#[test]
+fn undo_of_a_move_out_of_a_shared_list_works_when_its_members_cant_be_fetched() {
+    let mut w = world(
+        &[list("l1"), list("l2"), item("a", "l2", &json!({}))],
+        &json!("unset"),
+    );
+    // l2 is shared; the server doesn't answer (503).
+    l2_has(&mut w, 2);
+    let u = undoable(&w.batch(move_to("l1", None, &["a"])));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(w.asked, 1, "it asked, and went on without them");
+    assert_eq!(in_list(&w, "l2").len(), 1);
+    assert!(in_list(&w, "l1").is_empty());
+}
+
+#[test]
+fn undo_of_a_pin_and_of_a_priority_puts_back_each_ones() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "priority": 1 })),
+            item(
+                "b",
+                "l1",
+                &json!({ "pinnedAt": "2026-01-01T00:00:00.000Z", "priority": 3 }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(pin(&["a", "b"])));
+    assert_eq!(
+        u.toast,
+        Toast::Pinned {
+            count: 2,
+            unpinned: false
+        }
+    );
+    undo(&mut w, &u);
+    assert_eq!(field(&w, "a", "pinnedAt"), Value::Null);
+    assert_eq!(
+        field(&w, "b", "pinnedAt"),
+        json!("2026-01-01T00:00:00.000Z")
+    );
+
+    let u = undoable(&w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        priority: 2,
+    }));
+    assert_eq!(u.toast, Toast::Prioritized { count: 2 });
+    assert_eq!(field(&w, "a", "priority"), json!(2));
+    undo(&mut w, &u);
+    assert_eq!(
+        (field(&w, "a", "priority"), field(&w, "b", "priority")),
+        (json!(1), json!(3))
+    );
+}
+
+#[test]
+fn unpinning_them_all_says_so() {
+    let at = json!({ "pinnedAt": "2026-01-01T00:00:00.000Z" });
+    let mut w = world(&[list("l1"), item("a", "l1", &at)], &json!("unset"));
+    let u = undoable(&w.batch(pin(&["a"])));
+    assert_eq!(
+        u.toast,
+        Toast::Pinned {
+            count: 1,
+            unpinned: true
+        }
+    );
+    undo(&mut w, &u);
+    assert_eq!(field(&w, "a", "pinnedAt"), at["pinnedAt"]);
+}
+
+#[test]
+fn undo_of_a_turn_into_puts_back_each_ones_kind() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item("n", "l1", &json!({ "kind": "note" })),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(turn(ItemKind::Note, &["a", "n"], &[])));
+    assert_eq!(
+        u.toast,
+        Toast::Kinded {
+            count: 1,
+            into: ItemKind::Note
+        }
+    );
+    assert_eq!(kind_of(&w, "a"), json!("note"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(kind_of(&w, "a"), json!("task"));
+    assert_eq!(kind_of(&w, "n"), json!("note"));
+    assert_eq!(
+        serde_json::to_value(&u.toast).unwrap(),
+        json!({ "kind": "kinded", "count": 1, "into": "note" })
+    );
+}
+
+#[test]
+fn undo_of_the_when_pickers_day_puts_back_each_ones_dates() {
+    let a = json!({ "start": { "date": "2026-12-10", "time": "09:30" }, "reminders": [0] });
+    let mut w = world(
+        &[list("l1"), item("a", "l1", &a), item("b", "l1", &json!({}))],
+        &json!(15),
+    );
+    let u = undoable(&w.batch(when(
+        &["a", "b"],
+        &json!({ "edit": "start", "date": "2026-12-24" }),
+    )));
+    assert_eq!(u.toast, Toast::Dated { count: 2 });
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "start"), a["start"]);
+    assert_eq!(field(&w, "a", "reminders"), a["reminders"]);
+    assert_eq!(field(&w, "b", "start"), Value::Null);
+    assert_eq!(field(&w, "b", "reminders"), Value::Null);
 }

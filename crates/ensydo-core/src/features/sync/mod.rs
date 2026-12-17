@@ -108,6 +108,9 @@ pub enum Call {
     Batch {
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
+        /// The toast and its Undo, when it wrote (none for an Undo itself).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<crate::features::batch::Undoable>,
     },
     /// [`crate::features::routine::Event::Checkin`] (`screens` feature).
     #[cfg(feature = "screens")]
