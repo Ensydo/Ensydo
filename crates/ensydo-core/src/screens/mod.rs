@@ -15,8 +15,8 @@
 //!   [`Effect::Screens`] with their keys; the shell reads them with [`crate::Core::screen`].
 //! - [`Event::Tick`] moves the clock: the screens are worked out again when the day changed
 //!   (each [`today::Today`] says when that is), or a shown screen's `next_change_at` came (Today's
-//!   events, the Reminders tool, a task card's evening chips). Only a tick moves it: the shell
-//!   ticks before showing a screen that reads the clock after a while unseen.
+//!   and Upcoming's events, the Reminders tool, a task card's evening chips). Only a tick moves
+//!   it: the shell ticks before showing a screen that reads the clock after a while unseen.
 //!
 //! The kernel's builder patches its view with what changed (`ViewBuilder::update`), and after a
 //! sync only the records whose `rev` or `seq` moved, or that went, are handed to it: a change
@@ -138,8 +138,8 @@ pub enum Event {
         server: Option<String>,
     },
     /// The time now: on resume, before showing the Reminders tool or a task card after a while,
-    /// and at the earliest time a shown screen names ([`today::Today::next_day_at`], Today's
-    /// events', the Reminders tool's and a task card's `next_change_at`).
+    /// and at the earliest time a shown screen names ([`today::Today::next_day_at`], Today's and
+    /// Upcoming's events', the Reminders tool's and a task card's `next_change_at`).
     Tick {
         /// The time (ms).
         now: i64,
@@ -1229,7 +1229,9 @@ impl Screens {
             ScreenKey::Upcoming => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-                Screen::Upcoming(Box::new(upcoming::build_from(&rows, v, cx, &picks)))
+                let mut u = upcoming::build_from(&rows, v, cx, &picks);
+                u.events = calendars::upcoming(&self.calendars, v, cx);
+                Screen::Upcoming(Box::new(u))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
             ScreenKey::Bar { slots, opens } => {
@@ -1443,6 +1445,33 @@ impl Screens {
                 && touched.is_none_or(|t| linked.touched_by(&t.tasks))
             {
                 changed.push(key.clone());
+            }
+        }
+        if !changed.is_empty() {
+            fx.tell(Effect::Screens { changed });
+        }
+    }
+
+    /// Works out again only the events of shown Today and Upcoming (an event ended, nothing else
+    /// moved), telling those that changed; their tasks are kept as they are.
+    fn refresh_events(&mut self, fx: &mut Effects<'_>) {
+        let Some(cx) = self.cx.as_ref() else {
+            return;
+        };
+        let view = self.builder.view();
+        let mut changed = Vec::new();
+        if let Some(Screen::Today(t)) = self.shown.get_mut(&ScreenKey::Today) {
+            let events = calendars::today(&self.calendars, view, cx);
+            if t.events != events {
+                t.events = events;
+                changed.push(ScreenKey::Today);
+            }
+        }
+        if let Some(Screen::Upcoming(u)) = self.shown.get_mut(&ScreenKey::Upcoming) {
+            let events = calendars::upcoming(&self.calendars, view, cx);
+            if u.events != events {
+                u.events = events;
+                changed.push(ScreenKey::Upcoming);
             }
         }
         if !changed.is_empty() {
@@ -1864,10 +1893,13 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             // told again even when it's the same.
             s.calendars.wake_at = None;
             let changed = s.calendars_step(fx);
-            // Today's events turn past as the clock moves.
+            // Today's and Upcoming's events turn past as the clock moves.
             let event_ended = matches!(
                 s.shown.get(&ScreenKey::Today),
                 Some(Screen::Today(t)) if t.events.next_change_at.is_some_and(|at| at <= now_ms)
+            ) || matches!(
+                s.shown.get(&ScreenKey::Upcoming),
+                Some(Screen::Upcoming(u)) if u.events.next_change_at.is_some_and(|at| at <= now_ms)
             );
             // A reminder comes due, or a missed one leaves the week.
             let reminder_moved = matches!(
@@ -1887,15 +1919,11 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let card_moved = s.shown.values().any(
                 |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
             );
-            if new_day
-                || changed
-                || event_ended
-                || reminder_moved
-                || alarm_came
-                || card_moved
-                || note_aged
-            {
+            if new_day || changed || reminder_moved || alarm_came || card_moved || note_aged {
                 s.refresh(fx);
+            } else if event_ended {
+                // Only the events moved: the tasks' parts stay as they are.
+                s.refresh_events(fx);
             }
         }
         Event::Show { key } => {

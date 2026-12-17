@@ -56,6 +56,8 @@ class TodayModelTest {
         assertTrue(e.rows[0].past && !e.rows[1].past)
         assertTrue(e.rows[1].joinUrl != null && e.rows[3].free)
         assertEquals("home/a", e.rows[1].key)
+        // The heading's count, as the core counted.
+        assertEquals(7, e.count)
         // The next tick: lunch's end (13:00), before the day's.
         assertEquals(e.nextChangeAt, model.nextTickAt)
         assertTrue(model.nextTickAt!! < model.nextDayAt!!)

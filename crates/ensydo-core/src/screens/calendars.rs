@@ -1,6 +1,6 @@
 //! External calendars' events (`apps/web` `workspace/calendars.svelte.ts` and `calendars.ts`):
 //! when each calendar is fetched, what's kept of it on the device, its occurrences, and the
-//! events Today shows.
+//! events Today and Upcoming show (the Schedule).
 //!
 //! - **The shell only fetches.** The core asks [`CalendarOp::Fetch`] with the link (`webcal://`
 //!   already `https://`; any other scheme fails as `invalid_url` without asking) and the kept
@@ -662,7 +662,8 @@ pub(super) fn refresh(s: &mut Calendars, id: Option<&str>, view: &ViewData) {
 
 // ---- What the screens show ----
 
-/// An event as Today shows it: facts, which the shell words.
+/// An event as a day of the Schedule shows it (Today's, or one of Upcoming's): facts, which the
+/// shell words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventRow {
@@ -688,13 +689,13 @@ pub struct EventRow {
     pub start_date: Option<String>,
     /// The last date it covers (the exclusive end's day before).
     pub last_date: Option<String>,
-    /// It began before today.
+    /// It began before its day (today on Today).
     pub began_before: bool,
-    /// It goes on after today.
+    /// It goes on after its day.
     pub ends_after: bool,
     /// A timed event that has ended.
     pub past: bool,
-    /// When, seen from today (`calendars.ts` `eventTime(e, today)`): the row's time at its end.
+    /// When, seen from its day (`calendars.ts` `eventTime(e, day)`): the row's time at its end.
     pub time: EventTime,
 }
 
@@ -707,8 +708,40 @@ pub struct TodayEvents {
     pub chips: Vec<EventRow>,
     /// The rest.
     pub rows: Vec<EventRow>,
+    /// How many (chips and rows): the Schedule heading's count.
+    #[serde(default)]
+    pub count: usize,
     /// When one of them ends (and shows as past): send a `tick` then. The model changes only
     /// then; a "now" line between starts is the shell's to move.
+    pub next_change_at: Option<i64>,
+}
+
+/// A day of Upcoming's schedule (`ScheduleBlock`'s `byDay` entry): its events as Today's, seen
+/// from that day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleDay {
+    /// The day, `YYYY-MM-DD`.
+    pub date: String,
+    /// How far from today (0 is today, 1 tomorrow): the shell words its heading (`dayLabel`).
+    pub days: i64,
+    /// All-day ones and those that began before the day.
+    pub chips: Vec<EventRow>,
+    /// The rest, by start, then title.
+    pub rows: Vec<EventRow>,
+}
+
+/// Upcoming's events (`ScheduleBlock` with seven days): the days from today on that have any.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingEvents {
+    /// The week's days with events, in order.
+    pub days: Vec<ScheduleDay>,
+    /// How many events the days show (an event on two days counts twice): the Schedule
+    /// heading's count.
+    #[serde(default)]
+    pub count: usize,
+    /// When one of them ends (and shows as past), or the day does: send a `tick` then.
     pub next_change_at: Option<i64>,
 }
 
@@ -731,41 +764,65 @@ fn date_of(w: &When) -> &str {
     }
 }
 
-/// The occurrences of the shown calendars that overlap `day` (`between(day, day + 1)` with the
-/// filter `inToday`), not cancelled, by start, then title.
-fn day_events<'a>(
+/// Whether occurrence `o` overlaps the local days from `from` to `to` (exclusive), which start
+/// at `start` and end at `end` (ms): `Calendars.between`'s test.
+fn overlaps(o: &CalendarOccurrence, from: &str, to: &str, start: f64, end: f64) -> bool {
+    match (&o.start, &o.end) {
+        (When::Date(a), When::Date(b)) if o.all_day => {
+            cmp_utf16(a, to).is_lt() && cmp_utf16(b, from).is_gt()
+        }
+        (When::Ms(a), When::Ms(b)) if !o.all_day => *a < end && (*b > start || *a >= start),
+        _ => false,
+    }
+}
+
+/// The occurrences of the shown calendars on each of the `count` days from `first`: for each
+/// day, its date and those that overlap it (`between(day, day + 1)` with the filter `inToday`),
+/// not cancelled, by start, then title. One pass over the occurrences: those that overlap the
+/// days at all go to each day they overlap.
+fn days_events<'a>(
     s: &'a Calendars,
     cals: &'a [Cal],
-    day: &str,
+    first: &str,
+    count: u32,
     tz: &Tz,
-) -> Vec<(&'a Cal, &'a CalendarOccurrence)> {
-    let next = add_days(day, 1.0);
-    let start = tz.local_ms(day, "00:00");
-    let end = tz.local_ms(&next, "00:00");
-    let mut out = Vec::new();
+) -> Vec<(String, Vec<(&'a Cal, &'a CalendarOccurrence)>)> {
+    // The days' bounds: `count + 1` midnights.
+    let dates: Vec<String> = (0..=count).map(|i| add_days(first, f64::from(i))).collect();
+    let bounds: Vec<f64> = dates.iter().map(|d| tz.local_ms(d, "00:00")).collect();
+    let (Some(last), Some(&end)) = (dates.last(), bounds.last()) else {
+        return Vec::new();
+    };
+    let start = bounds.first().copied().unwrap_or(end);
+    let mut out: Vec<(String, Vec<(&Cal, &CalendarOccurrence)>)> = dates
+        .iter()
+        .take(dates.len().saturating_sub(1))
+        .map(|d| (d.clone(), Vec::new()))
+        .collect();
     for c in cals.iter().filter(|c| !c.hidden && c.in_today) {
         let Some(parsed) = s.parsed.get(&c.id) else {
             continue;
         };
         for o in &parsed.occurrences {
-            if o.status == "cancelled" {
+            if o.status == "cancelled" || !overlaps(o, first, last, start, end) {
                 continue;
             }
-            let overlaps = match (&o.start, &o.end) {
-                (When::Date(a), When::Date(b)) if o.all_day => {
-                    cmp_utf16(a, &next).is_lt() && cmp_utf16(b, day).is_gt()
+            let days = dates.windows(2).zip(bounds.windows(2));
+            for ((d, b), (_, found)) in days.zip(out.iter_mut()) {
+                if let ([day, next], [from, to]) = (d, b)
+                    && overlaps(o, day, next, *from, *to)
+                {
+                    found.push((c, o));
                 }
-                (When::Ms(a), When::Ms(b)) if !o.all_day => *a < end && (*b > start || *a >= start),
-                _ => false,
-            };
-            if overlaps {
-                out.push((c, o));
             }
         }
     }
-    out.sort_by(|(_, a), (_, b)| {
-        cmp_num(ms_of(&a.start, tz), ms_of(&b.start, tz)).then_with(|| collate(&a.title, &b.title))
-    });
+    for (_, found) in &mut out {
+        found.sort_by(|(_, a), (_, b)| {
+            cmp_num(ms_of(&a.start, tz), ms_of(&b.start, tz))
+                .then_with(|| collate(&a.title, &b.title))
+        });
+    }
     out
 }
 
@@ -853,14 +910,7 @@ pub(super) fn between<'a>(
             if o.status == "cancelled" {
                 continue;
             }
-            let overlaps = match (&o.start, &o.end) {
-                (When::Date(a), When::Date(b)) if o.all_day => {
-                    cmp_utf16(a, to).is_lt() && cmp_utf16(b, from).is_gt()
-                }
-                (When::Ms(a), When::Ms(b)) if !o.all_day => *a < end && (*b > start || *a >= start),
-                _ => false,
-            };
-            if overlaps {
+            if overlaps(o, from, to, start, end) {
                 out.push(RangeEvent {
                     calendar_id: c.id.clone(),
                     color: c.color.clone(),
@@ -880,11 +930,58 @@ pub(super) fn between<'a>(
 /// Today's events, from what's parsed (never parses).
 pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
     let cals = calendars_of(view);
-    let day = cx.today.as_str();
+    let mut out = TodayEvents::default();
+    for (day, found) in days_events(s, &cals, &cx.today, 1, &cx.tz) {
+        let (chips, rows) = schedule_of(found, &day, cx, &mut out.next_change_at);
+        out.count = chips.len() + rows.len();
+        out.chips = chips;
+        out.rows = rows;
+    }
+    out
+}
+
+/// The week Upcoming shows (`ScheduleBlock` with seven days): each day from today on with events,
+/// its chips and rows as Today's, their times seen from that day. From what's parsed.
+pub(super) fn upcoming(s: &Calendars, view: &ViewData, cx: &Cx) -> UpcomingEvents {
+    let cals = calendars_of(view);
+    // The week moves on at midnight: a day leaves, another comes, each is a day nearer.
+    let mut out = UpcomingEvents {
+        next_change_at: cx.tz.next_midnight(cx.now),
+        ..UpcomingEvents::default()
+    };
+    let week = days_events(s, &cals, &cx.today, WEEK, &cx.tz);
+    for (days, (date, found)) in (0..).zip(week) {
+        if found.is_empty() {
+            continue;
+        }
+        let (chips, rows) = schedule_of(found, &date, cx, &mut out.next_change_at);
+        out.count += chips.len() + rows.len();
+        out.days.push(ScheduleDay {
+            date,
+            days,
+            chips,
+            rows,
+        });
+    }
+    out
+}
+
+/// Upcoming's days (`ScheduleBlock`'s `days={7}`).
+const WEEK: u32 = 7;
+
+/// Day `day`'s events (`ScheduleBlock`'s `byDay` entry) from those [`days_events`] `found` on
+/// it: its chips and its rows, each seen from `day` (`eventTime(e, day)`); `next` is lowered to
+/// when one of them ends that hasn't yet.
+fn schedule_of(
+    found: Vec<(&Cal, &CalendarOccurrence)>,
+    day: &str,
+    cx: &Cx,
+    next: &mut Option<i64>,
+) -> (Vec<EventRow>, Vec<EventRow>) {
     let tz = &cx.tz;
     let now = cx.now;
     let mut out = TodayEvents::default();
-    for (c, o) in day_events(s, &cals, day, tz) {
+    for (c, o) in found {
         let start = ms_of(&o.start, tz);
         let end = ms_of(&o.end, tz);
         let (began_before, ends_after, start_date, last_date) = if o.all_day {
@@ -935,7 +1032,7 @@ pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
         let past = !o.all_day && end <= now;
         if !o.all_day && !past {
             let at = ms_i(end);
-            out.next_change_at = Some(out.next_change_at.map_or(at, |n| n.min(at)));
+            *next = Some(next.map_or(at, |n| n.min(at)));
         }
         let row = EventRow {
             key: format!("{}/{}", c.id, o.key),
@@ -954,14 +1051,14 @@ pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
             past,
             time,
         };
-        // `coversDay`: all-day, or a timed one that began before today
+        // `coversDay`: all-day, or a timed one that began before the day
         if o.all_day || began_before {
             out.chips.push(row);
         } else {
             out.rows.push(row);
         }
     }
-    out
+    (out.chips, out.rows)
 }
 
 /// A calendar in Settings, with how its fetching goes (`CalendarState`).

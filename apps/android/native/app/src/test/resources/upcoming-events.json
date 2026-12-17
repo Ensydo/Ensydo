@@ -1,0 +1,171 @@
+{
+  "screen": "upcoming",
+  "today": "2026-12-15",
+  "pinned": [],
+  "groups": [],
+  "done": [],
+  "events": {
+    "days": [
+      {
+        "date": "2026-12-15",
+        "days": 0,
+        "chips": [],
+        "rows": [
+          {
+            "key": "home/l",
+            "calendarId": "home",
+            "title": "Lunch",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": false,
+            "startMs": 1797332400000,
+            "endMs": 1797336000000,
+            "startDate": null,
+            "lastDate": null,
+            "beganBefore": false,
+            "endsAfter": false,
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
+          },
+          {
+            "key": "home/p",
+            "calendarId": "home",
+            "title": "Party",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": false,
+            "startMs": 1797364800000,
+            "endMs": 1797382800000,
+            "startDate": null,
+            "lastDate": null,
+            "beganBefore": false,
+            "endsAfter": true,
+            "past": false,
+            "time": {
+              "kind": "from",
+              "start": 1260
+            }
+          }
+        ]
+      },
+      {
+        "date": "2026-12-16",
+        "days": 1,
+        "chips": [
+          {
+            "key": "home/p",
+            "calendarId": "home",
+            "title": "Party",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": false,
+            "startMs": 1797364800000,
+            "endMs": 1797382800000,
+            "startDate": null,
+            "lastDate": null,
+            "beganBefore": true,
+            "endsAfter": false,
+            "past": false,
+            "time": {
+              "kind": "untilTime",
+              "end": 120
+            }
+          }
+        ],
+        "rows": []
+      },
+      {
+        "date": "2026-12-17",
+        "days": 2,
+        "chips": [
+          {
+            "key": "home/f",
+            "calendarId": "home",
+            "title": "Fair",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": true,
+            "startMs": 1797462000000,
+            "endMs": 1797634800000,
+            "startDate": "2026-12-17",
+            "lastDate": "2026-12-18",
+            "beganBefore": false,
+            "endsAfter": true,
+            "past": false,
+            "time": {
+              "kind": "until",
+              "day": "2026-12-18",
+              "days": 1,
+              "thisYear": true
+            }
+          }
+        ],
+        "rows": []
+      },
+      {
+        "date": "2026-12-18",
+        "days": 3,
+        "chips": [
+          {
+            "key": "home/f",
+            "calendarId": "home",
+            "title": "Fair",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": true,
+            "startMs": 1797462000000,
+            "endMs": 1797634800000,
+            "startDate": "2026-12-17",
+            "lastDate": "2026-12-18",
+            "beganBefore": true,
+            "endsAfter": false,
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
+          }
+        ],
+        "rows": []
+      },
+      {
+        "date": "2026-12-21",
+        "days": 6,
+        "chips": [],
+        "rows": [
+          {
+            "key": "home/s",
+            "calendarId": "home",
+            "title": "Last",
+            "color": "green",
+            "free": false,
+            "joinUrl": null,
+            "allDay": false,
+            "startMs": 1797843600000,
+            "endMs": 1797847200000,
+            "startDate": null,
+            "lastDate": null,
+            "beganBefore": false,
+            "endsAfter": false,
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 600,
+              "end": 660
+            }
+          }
+        ]
+      }
+    ],
+    "count": 6,
+    "nextChangeAt": 1797336000000
+  }
+}

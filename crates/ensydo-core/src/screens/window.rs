@@ -11,7 +11,8 @@
 //!   (`{"done":{"count"}}`) and rows (`{"task":…}`);
 //! - Upcoming: its pinned tasks under a pinned group's heading, then each group's heading
 //!   (`{"day":{"kind","date","days"}}`) and rows (`{"task":…}`). Its completed tasks aren't
-//!   items (the web shows them only with the Completed chip): `doneCount` counts them.
+//!   items (the web shows them only with the Completed chip): `doneCount` counts them. Its
+//!   week's events are in the head (`events`).
 //! - an area's page: each of its lists' heading (`{"sublist":{"id","name","icon","color","open"}}`)
 //!   and rows (`{"row":{…ListRow}}`).
 //!
@@ -337,6 +338,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             pinned: Vec::new(),
             groups: Vec::new(),
             done: Vec::new(),
+            events: u.events.clone(),
         })),
         Screen::Area(a) => Screen::Area(Box::new(AreaScreen {
             lists: Vec::new(),

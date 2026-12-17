@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.upcoming
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.TitleLink
+import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.list.PartHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -77,6 +78,59 @@ class UpcomingModelTest {
         assertEquals(1..2, coreRange(model, 0, 4))
         assertEquals(2..5, coreRange(model, 4, 8))
         assertNull(coreRange(model, 0, 2))
+    }
+
+    /** The core's Upcoming with a calendar's week (upcoming-events.json, written by the core's test). */
+    // @feature:calendars.events-in-today
+    @Test
+    fun readsTheWeeksEventsByDayAsTheCoreSentThem() {
+        val model = UpcomingModel.parse(JSONObject(javaClass.getResource("/upcoming-events.json")!!.readText()))
+        val e = model.events
+        assertEquals(listOf("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"), e.days.map { it.date })
+        assertEquals(listOf(0L, 1L, 2L, 3L, 6L), e.days.map { it.days })
+        val today = e.days[0].events
+        assertEquals(listOf("Lunch", "Party"), today.rows.map { it.title })
+        assertEquals(EventTime.From(21 * 60), today.rows[1].time)
+        // Tomorrow, the party began the day before: a chip, until 02:00.
+        val tomorrow = e.days[1].events
+        assertEquals(listOf("Party"), tomorrow.chips.map { it.title })
+        assertEquals(EventTime.UntilTime(2 * 60), tomorrow.chips[0].time)
+        assertEquals(EventTime.Until("2026-12-18", 1, true), e.days[2].events.chips[0].time)
+        assertEquals(6, e.count)
+        // The next tick: lunch's end (13:00 in Berlin).
+        assertEquals(1_797_336_000_000L, e.nextChangeAt)
+        assertTrue(model.empty)
+    }
+
+    /** Read by windows, the week's events come in the head; the page's items under them move down. */
+    // @feature:calendars.events-in-today
+    @Test
+    fun readsTheEventsInAWindowedHead() {
+        val event = """{"key":"home/l","calendarId":"home","title":"Lunch","color":"green","free":false,"joinUrl":null,""" +
+            """"allDay":false,"startMs":10,"endMs":20,"startDate":null,"lastDate":null,"beganBefore":false,"endsAfter":false,""" +
+            """"past":false,"time":{"kind":"between","start":720,"end":780}}"""
+        val json = JSONObject(
+            """{"screen":"upcoming","today":"2026-12-16","count":10,"doneCount":0,"from":0,""" +
+                """"events":{"days":[{"date":"2026-12-16","days":0,"chips":[],"rows":[$event]},""" +
+                """{"date":"2026-12-18","days":2,"chips":[$event],"rows":[]}],"count":2,"nextChangeAt":20},""" +
+                """"parts":[{"head":{"group":{"key":{"kind":"pinned"},"listName":null}},"at":1,"rows":2,"open":2}],"items":[]}""",
+        )
+        val model = UpcomingModel.parse(json)
+        assertEquals(listOf(0L, 2L), model.events.days.map { it.days })
+        assertEquals(20L, model.events.nextChangeAt)
+        assertEquals(2, model.events.count)
+        // 0 header, 1 Schedule's heading, 2-3 its days, 4 gap, 5 pinned heading, 6-7 its rows.
+        assertEquals(listOf(5), headingIndices(model))
+        assertEquals(1..2, coreRange(model, 0, 7))
+    }
+
+    // @feature:calendars.events-in-today
+    @Test
+    fun noEventsIsAnEmptySchedule() {
+        val json = JSONObject("""{"screen":"upcoming","today":"2026-12-16","pinned":[],"groups":[],"done":[]}""")
+        val e = UpcomingModel.parse(json).events
+        assertEquals(0, e.count)
+        assertNull(e.nextChangeAt)
     }
 
     /** A row's title links come with the tasks they link to, whole or by windows, as on List and Today. */

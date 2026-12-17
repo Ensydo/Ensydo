@@ -41,8 +41,9 @@ data class TodayEvents(
     val rows: List<TodayEvent> = emptyList(),
     /** When one of them ends (ms): the core wants a `tick` then. */
     val nextChangeAt: Long? = null,
+    /** How many (the core's): the Schedule heading's count; 0 shows no Schedule. */
+    val count: Int = 0,
 ) {
-    val count: Int get() = chips.size + rows.size
 
     companion object {
         fun parse(json: JSONObject?): TodayEvents {
@@ -64,7 +65,7 @@ data class TodayEvents(
                 }
             }
             val next = if (json.isNull("nextChangeAt")) null else json.getLong("nextChangeAt")
-            return TodayEvents(rows("chips"), rows("rows"), next)
+            return TodayEvents(rows("chips"), rows("rows"), next, json.optInt("count"))
         }
     }
 }

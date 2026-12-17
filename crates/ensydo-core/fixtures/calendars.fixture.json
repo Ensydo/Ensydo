@@ -590,7 +590,576 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-12-15",
+          "days": 0,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797202800000,
+              "endMs": 1797462000000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "until",
+                "day": "2026-12-16",
+                "days": 1,
+                "thisYear": true
+              }
+            },
+            {
+              "key": "home/night",
+              "calendarId": "home",
+              "title": "Night shift",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797285600000,
+              "endMs": 1797292800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            },
+            {
+              "key": "work/conf",
+              "calendarId": "work",
+              "title": "Conference",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797289200000,
+              "endMs": 1797375600000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/day",
+              "calendarId": "home",
+              "title": "Holiday",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797289200000,
+              "endMs": 1797375600000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/midnight",
+              "calendarId": "home",
+              "title": "At midnight",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797289200000,
+              "endMs": 1797289200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "at",
+                "start": 0
+              }
+            },
+            {
+              "key": "home/daily/2026-12-15T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797314400000,
+              "endMs": 1797315300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            },
+            {
+              "key": "home/breakfast",
+              "calendarId": "home",
+              "title": "Breakfast",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797318000000,
+              "endMs": 1797319800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 480,
+                "end": 510
+              }
+            },
+            {
+              "key": "home/call",
+              "calendarId": "home",
+              "title": "Standup",
+              "color": "green",
+              "free": false,
+              "joinUrl": "https://meet.google.com/abc-defg-hij",
+              "allDay": false,
+              "startMs": 1797323400000,
+              "endMs": 1797324300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 570,
+                "end": 585
+              }
+            },
+            {
+              "key": "home/lunch",
+              "calendarId": "home",
+              "title": "Lunch",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797332400000,
+              "endMs": 1797336000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "work/lunch",
+              "calendarId": "work",
+              "title": "Lunch",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797332400000,
+              "endMs": 1797336000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "home/free",
+              "calendarId": "home",
+              "title": "Focus",
+              "color": "green",
+              "free": true,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797339600000,
+              "endMs": 1797343200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 840,
+                "end": 900
+              }
+            },
+            {
+              "key": "home/b4",
+              "calendarId": "home",
+              "title": "",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b3",
+              "calendarId": "home",
+              "title": "apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b2",
+              "calendarId": "home",
+              "title": "Apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b1",
+              "calendarId": "home",
+              "title": "banana",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/utc",
+              "calendarId": "home",
+              "title": "In UTC",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797357600000,
+              "endMs": 1797359400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 1140,
+                "end": 1170
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797372000000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "from",
+                "start": 1380
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-16",
+          "days": 1,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797202800000,
+              "endMs": 1797462000000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797372000000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/after",
+              "calendarId": "home",
+              "title": "Starts tomorrow",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797375600000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 0,
+                "end": 60
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-17",
+          "days": 2,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-17T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797487200000,
+              "endMs": 1797488100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-18",
+          "days": 3,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-18T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797573600000,
+              "endMs": 1797574500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "days": 4,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-19T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797660000000,
+              "endMs": 1797660900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-20",
+          "days": 5,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-20T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797746400000,
+              "endMs": 1797747300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-21",
+          "days": 6,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-21T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797832800000,
+              "endMs": 1797833700000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "berlin-morning",
@@ -954,7 +1523,576 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-12-15",
+          "days": 0,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797202800000,
+              "endMs": 1797462000000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "until",
+                "day": "2026-12-16",
+                "days": 1,
+                "thisYear": true
+              }
+            },
+            {
+              "key": "home/night",
+              "calendarId": "home",
+              "title": "Night shift",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797285600000,
+              "endMs": 1797292800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            },
+            {
+              "key": "work/conf",
+              "calendarId": "work",
+              "title": "Conference",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797289200000,
+              "endMs": 1797375600000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/day",
+              "calendarId": "home",
+              "title": "Holiday",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797289200000,
+              "endMs": 1797375600000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/midnight",
+              "calendarId": "home",
+              "title": "At midnight",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797289200000,
+              "endMs": 1797289200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "at",
+                "start": 0
+              }
+            },
+            {
+              "key": "home/daily/2026-12-15T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797314400000,
+              "endMs": 1797315300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            },
+            {
+              "key": "home/breakfast",
+              "calendarId": "home",
+              "title": "Breakfast",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797318000000,
+              "endMs": 1797319800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 480,
+                "end": 510
+              }
+            },
+            {
+              "key": "home/call",
+              "calendarId": "home",
+              "title": "Standup",
+              "color": "green",
+              "free": false,
+              "joinUrl": "https://meet.google.com/abc-defg-hij",
+              "allDay": false,
+              "startMs": 1797323400000,
+              "endMs": 1797324300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 570,
+                "end": 585
+              }
+            },
+            {
+              "key": "home/lunch",
+              "calendarId": "home",
+              "title": "Lunch",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797332400000,
+              "endMs": 1797336000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "work/lunch",
+              "calendarId": "work",
+              "title": "Lunch",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797332400000,
+              "endMs": 1797336000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "home/free",
+              "calendarId": "home",
+              "title": "Focus",
+              "color": "green",
+              "free": true,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797339600000,
+              "endMs": 1797343200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 840,
+                "end": 900
+              }
+            },
+            {
+              "key": "home/b4",
+              "calendarId": "home",
+              "title": "",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b3",
+              "calendarId": "home",
+              "title": "apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b2",
+              "calendarId": "home",
+              "title": "Apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b1",
+              "calendarId": "home",
+              "title": "banana",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797346800000,
+              "endMs": 1797350400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/utc",
+              "calendarId": "home",
+              "title": "In UTC",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797357600000,
+              "endMs": 1797359400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 1140,
+                "end": 1170
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797372000000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "from",
+                "start": 1380
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-16",
+          "days": 1,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797202800000,
+              "endMs": 1797462000000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797372000000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/after",
+              "calendarId": "home",
+              "title": "Starts tomorrow",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797375600000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 0,
+                "end": 60
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-17",
+          "days": 2,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-17T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797487200000,
+              "endMs": 1797488100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-18",
+          "days": 3,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-18T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797573600000,
+              "endMs": 1797574500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "days": 4,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-19T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797660000000,
+              "endMs": 1797660900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-20",
+          "days": 5,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-20T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797746400000,
+              "endMs": 1797747300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-21",
+          "days": 6,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-21T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797832800000,
+              "endMs": 1797833700000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "berlin-next-day",
@@ -1027,7 +2165,245 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-12-16",
+          "days": 0,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797202800000,
+              "endMs": 1797462000000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797372000000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/after",
+              "calendarId": "home",
+              "title": "Starts tomorrow",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797375600000,
+              "endMs": 1797379200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 0,
+                "end": 60
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-17",
+          "days": 1,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-17T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797487200000,
+              "endMs": 1797488100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-18",
+          "days": 2,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-18T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797573600000,
+              "endMs": 1797574500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "days": 3,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-19T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797660000000,
+              "endMs": 1797660900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-20",
+          "days": 4,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-20T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797746400000,
+              "endMs": 1797747300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-21",
+          "days": 5,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-21T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797832800000,
+              "endMs": 1797833700000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-22",
+          "days": 6,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-22T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797919200000,
+              "endMs": 1797920100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "berlin-later",
@@ -1060,7 +2436,205 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-12-22",
+          "days": 0,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-22T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797919200000,
+              "endMs": 1797920100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-23",
+          "days": 1,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-23T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798005600000,
+              "endMs": 1798006500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-24",
+          "days": 2,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-24T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798092000000,
+              "endMs": 1798092900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-25",
+          "days": 3,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-25T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798178400000,
+              "endMs": 1798179300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-26",
+          "days": 4,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-26T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798264800000,
+              "endMs": 1798265700000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-27",
+          "days": 5,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-27T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798351200000,
+              "endMs": 1798352100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-28",
+          "days": 6,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-28T06:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1798437600000,
+              "endMs": 1798438500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "new-york-day",
@@ -1424,7 +2998,576 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-12-15",
+          "days": 0,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797224400000,
+              "endMs": 1797483600000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "until",
+                "day": "2026-12-16",
+                "days": 1,
+                "thisYear": true
+              }
+            },
+            {
+              "key": "home/night",
+              "calendarId": "home",
+              "title": "Night shift",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797307200000,
+              "endMs": 1797314400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            },
+            {
+              "key": "work/conf",
+              "calendarId": "work",
+              "title": "Conference",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797310800000,
+              "endMs": 1797397200000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/day",
+              "calendarId": "home",
+              "title": "Holiday",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797310800000,
+              "endMs": 1797397200000,
+              "startDate": "2026-12-15",
+              "lastDate": "2026-12-15",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/midnight",
+              "calendarId": "home",
+              "title": "At midnight",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797310800000,
+              "endMs": 1797310800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "at",
+                "start": 0
+              }
+            },
+            {
+              "key": "home/daily/2026-12-15T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797336000000,
+              "endMs": 1797336900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            },
+            {
+              "key": "home/breakfast",
+              "calendarId": "home",
+              "title": "Breakfast",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797339600000,
+              "endMs": 1797341400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 480,
+                "end": 510
+              }
+            },
+            {
+              "key": "home/call",
+              "calendarId": "home",
+              "title": "Standup",
+              "color": "green",
+              "free": false,
+              "joinUrl": "https://meet.google.com/abc-defg-hij",
+              "allDay": false,
+              "startMs": 1797345000000,
+              "endMs": 1797345900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 570,
+                "end": 585
+              }
+            },
+            {
+              "key": "home/lunch",
+              "calendarId": "home",
+              "title": "Lunch",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797354000000,
+              "endMs": 1797357600000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "work/lunch",
+              "calendarId": "work",
+              "title": "Lunch",
+              "color": "blue",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797354000000,
+              "endMs": 1797357600000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 720,
+                "end": 780
+              }
+            },
+            {
+              "key": "home/utc",
+              "calendarId": "home",
+              "title": "In UTC",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797357600000,
+              "endMs": 1797359400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 780,
+                "end": 810
+              }
+            },
+            {
+              "key": "home/free",
+              "calendarId": "home",
+              "title": "Focus",
+              "color": "green",
+              "free": true,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797361200000,
+              "endMs": 1797364800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 840,
+                "end": 900
+              }
+            },
+            {
+              "key": "home/b4",
+              "calendarId": "home",
+              "title": "",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797368400000,
+              "endMs": 1797372000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b3",
+              "calendarId": "home",
+              "title": "apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797368400000,
+              "endMs": 1797372000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b2",
+              "calendarId": "home",
+              "title": "Apple",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797368400000,
+              "endMs": 1797372000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/b1",
+              "calendarId": "home",
+              "title": "banana",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797368400000,
+              "endMs": 1797372000000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 960,
+                "end": 1020
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797393600000,
+              "endMs": 1797400800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": true,
+              "past": false,
+              "time": {
+                "kind": "from",
+                "start": 1380
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-16",
+          "days": 1,
+          "chips": [
+            {
+              "key": "home/trip",
+              "calendarId": "home",
+              "title": "Trip",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1797224400000,
+              "endMs": 1797483600000,
+              "startDate": "2026-12-14",
+              "lastDate": "2026-12-16",
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            },
+            {
+              "key": "home/late",
+              "calendarId": "home",
+              "title": "Late show",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797393600000,
+              "endMs": 1797400800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": true,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "untilTime",
+                "end": 60
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "home/after",
+              "calendarId": "home",
+              "title": "Starts tomorrow",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797397200000,
+              "endMs": 1797400800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 0,
+                "end": 60
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-17",
+          "days": 2,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-17T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797508800000,
+              "endMs": 1797509700000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-18",
+          "days": 3,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-18T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797595200000,
+              "endMs": 1797596100000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "days": 4,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-19T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797681600000,
+              "endMs": 1797682500000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-20",
+          "days": 5,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-20T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797768000000,
+              "endMs": 1797768900000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-21",
+          "days": 6,
+          "chips": [],
+          "rows": [
+            {
+              "key": "home/daily/2026-12-21T12:00:00.000Z",
+              "calendarId": "home",
+              "title": "Daily",
+              "color": "green",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1797854400000,
+              "endMs": 1797855300000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 420,
+                "end": 435
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "berlin-spring",
@@ -1498,7 +3641,78 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-03-29",
+          "days": 0,
+          "chips": [
+            {
+              "key": "spring/sunday",
+              "calendarId": "spring",
+              "title": "Sunday",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1774738800000,
+              "endMs": 1774821600000,
+              "startDate": "2026-03-29",
+              "lastDate": "2026-03-29",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "spring/early",
+              "calendarId": "spring",
+              "title": "Early",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1774742400000,
+              "endMs": 1774749600000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 60,
+                "end": 240
+              }
+            },
+            {
+              "key": "spring/evening",
+              "calendarId": "spring",
+              "title": "Evening",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1774807200000,
+              "endMs": 1774810800000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 1200,
+                "end": 1260
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "new-york-spring",
@@ -1572,7 +3786,78 @@
             }
           }
         ]
-      }
+      },
+      "upcoming": [
+        {
+          "date": "2026-03-29",
+          "days": 0,
+          "chips": [
+            {
+              "key": "spring/sunday",
+              "calendarId": "spring",
+              "title": "Sunday",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": true,
+              "startMs": 1774756800000,
+              "endMs": 1774843200000,
+              "startDate": "2026-03-29",
+              "lastDate": "2026-03-29",
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "allDay"
+              }
+            }
+          ],
+          "rows": [
+            {
+              "key": "spring/early",
+              "calendarId": "spring",
+              "title": "Early",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1774760400000,
+              "endMs": 1774771200000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": true,
+              "time": {
+                "kind": "between",
+                "start": 60,
+                "end": 240
+              }
+            },
+            {
+              "key": "spring/evening",
+              "calendarId": "spring",
+              "title": "Evening",
+              "color": "violet",
+              "free": false,
+              "joinUrl": null,
+              "allDay": false,
+              "startMs": 1774828800000,
+              "endMs": 1774832400000,
+              "startDate": null,
+              "lastDate": null,
+              "beganBefore": false,
+              "endsAfter": false,
+              "past": false,
+              "time": {
+                "kind": "between",
+                "start": 1200,
+                "end": 1260
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.today
 
-import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
@@ -8,18 +7,15 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.ScreenViewModel
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
+import com.ensydo.nativeapp.screens.calendar.EventHold
 import com.ensydo.nativeapp.screens.list.ListStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -48,52 +44,19 @@ class TodayViewModel(
         if (store != null) viewModelScope.launch(this.io) { _routinesFolded.value = ROUTINES_FOLD in store.folded() }
     }
 
-    /** The event whose details are open: its key, its watch and its model. */
-    private class Open(val key: String, val watch: AutoCloseable, val job: Job, val state: StateFlow<ScreenState<CalendarEventModel>>)
-
-    private var open: Open? = null
+    /** The event whose details are open over the Schedule. */
+    private val events = EventHold(screens, viewModelScope)
 
     /**
      * Event [key]'s details (the core's `calendarEvent` screen), watched until [releaseEvent]:
      * one at a time, as Today opens one sheet.
      */
-    fun holdEvent(key: String): StateFlow<ScreenState<CalendarEventModel>> {
-        open?.takeIf { it.key == key }?.let { return it.state }
-        open?.let(::close)
-        val coreKey = Route.Calendar.eventKeyOf(key)
-        val changes = MutableStateFlow(0L)
-        val state = MutableStateFlow<ScreenState<CalendarEventModel>>(ScreenState.Loading)
-        val watch = screens.watch(coreKey) { changes.update { it + 1 } }
-        val job = viewModelScope.launch(Dispatchers.Default) {
-            changes.collectLatest {
-                val json = screens.read(coreKey)?.let(::JSONObject)
-                state.value = try {
-                    when (json?.optString("screen")) {
-                        null, "loading" -> ScreenState.Loading
-                        "missing" -> ScreenState.Missing
-                        else -> ScreenState.Ready(CalendarEventModel.parse(json))
-                    }
-                } catch (e: JSONException) {
-                    Log.w(TAG, "an event's model didn't parse: ${e::class.simpleName}")
-                    ScreenState.Failed
-                }
-            }
-        }
-        return Open(key, watch, job, state.asStateFlow()).also { open = it }.state
-    }
+    fun holdEvent(key: String): StateFlow<ScreenState<CalendarEventModel>> = events.hold(key)
 
-    fun releaseEvent(key: String) {
-        open?.takeIf { it.key == key }?.let(::close)
-    }
-
-    private fun close(o: Open) {
-        o.job.cancel()
-        o.watch.close()
-        if (open === o) open = null
-    }
+    fun releaseEvent(key: String) = events.release(key)
 
     override fun onCleared() {
-        open?.let(::close)
+        events.close()
         super.onCleared()
     }
 
@@ -108,7 +71,5 @@ class TodayViewModel(
     companion object {
         /** Today's routines' fold key (the web's `habits:today`). */
         const val ROUTINES_FOLD = "habits:today"
-
-        private const val TAG = "EnsydoScreen"
     }
 }

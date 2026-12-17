@@ -8,15 +8,50 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
+import com.ensydo.nativeapp.screens.today.TodayEvents
 import org.json.JSONArray
 import org.json.JSONObject
+
+/**
+ * A day of Upcoming's Schedule (calendars.rs `ScheduleDay`): its [date] and how far from today
+ * ([days]: the heading's words), its [events] as Today's, seen from that day (their `count` is
+ * Upcoming's, in [UpcomingEvents.count]).
+ */
+@Immutable
+data class ScheduleDay(val date: String, val days: Long, val events: TodayEvents)
+
+/**
+ * The calendars' events of the week ahead (calendars.rs `UpcomingEvents`): the days with any, in
+ * the core's order; [nextChangeAt] (ms) is when the core wants a `tick` (an event ends, or the day).
+ */
+@Immutable
+data class UpcomingEvents(
+    val days: List<ScheduleDay> = emptyList(),
+    val nextChangeAt: Long? = null,
+    /** How many events the days show (the core's): the Schedule heading's count; 0 shows no Schedule. */
+    val count: Int = 0,
+) {
+
+    companion object {
+        fun parse(json: JSONObject?): UpcomingEvents {
+            if (json == null) return UpcomingEvents()
+            val a = json.optJSONArray("days") ?: JSONArray()
+            val days = (0 until a.length()).map { i ->
+                val d = a.getJSONObject(i)
+                ScheduleDay(d.getString("date"), d.getLong("days"), TodayEvents.parse(d))
+            }
+            val next = if (json.isNull("nextChangeAt")) null else json.getLong("nextChangeAt")
+            return UpcomingEvents(days, next, json.optInt("count"))
+        }
+    }
+}
 
 /**
  * Upcoming as the core publishes it (crates/ensydo-core/src/screens/upcoming.rs `Upcoming`), in
  * the web's order: its pinned tasks, then overdue, each day of the week ahead, later, no date.
  * Each is a [ListPart] with its heading (a [PartHead.Group] of kind `overdue`, `day`, `later` or
  * `noDate`), as a list's groups are, so the page draws them with the list's headings and rows.
- * Nothing is cut, sorted or grouped here.
+ * Above them, the calendars' [events] of the week by day. Nothing is cut, sorted or grouped here.
  */
 @Immutable
 data class UpcomingModel(
@@ -27,6 +62,8 @@ data class UpcomingModel(
     val doneCount: Int,
     /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /** The calendars' events of the week, above the tasks (the Schedule). */
+    val events: UpcomingEvents = UpcomingEvents(),
 ) {
     val windowed: Boolean get() = count >= 0
 
@@ -49,7 +86,7 @@ data class UpcomingModel(
                     add(ListPart(keyOf(head), head, rows, rows.count { !it.task.done }))
                 }
             }
-            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0)
+            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0, events = UpcomingEvents.parse(json.optJSONObject("events")))
         }
 
         /**
@@ -76,7 +113,7 @@ data class UpcomingModel(
                 }
                 ListPart(if (head == null) "rows:$i" else keyOf(head), head, WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at)
             }
-            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"))
+            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"), UpcomingEvents.parse(json.optJSONObject("events")))
         }
 
         private const val PINNED = "pinned"
