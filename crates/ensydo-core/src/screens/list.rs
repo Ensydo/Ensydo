@@ -12,6 +12,7 @@ use super::Cx;
 use super::arrange::{
     Dir, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks,
 };
+use super::browse::ListIcon;
 use super::row::{Row, Rows};
 
 /// A section of a list.
@@ -168,6 +169,10 @@ pub struct ListScreen {
     pub description: String,
     /// It's the Inbox.
     pub inbox: bool,
+    /// Its icon (Edit list's, and the header's).
+    pub icon: ListIcon,
+    /// Its colour's name (`red`), none for none.
+    pub color: Option<String>,
     /// It's archived.
     pub archived: bool,
     /// It's in the trash.
@@ -435,6 +440,8 @@ pub(super) fn build_with(
         name: text(f, "name").unwrap_or_default(),
         description: text(f, "description").unwrap_or_default(),
         inbox: truthy(f.get("inbox")),
+        icon: ListIcon::of(text(f, "icon").as_deref(), truthy(f.get("inbox"))),
+        color: text(f, "color").filter(|c| !c.is_empty()),
         archived: truthy(f.get("archivedAt")),
         trashed: truthy(f.get("deletedAt")),
         options: ListOptions {

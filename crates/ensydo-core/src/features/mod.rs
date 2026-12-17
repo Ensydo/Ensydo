@@ -9,6 +9,8 @@ pub mod batch;
 pub mod complete;
 pub mod files;
 pub mod list;
+#[cfg(feature = "screens")]
+pub mod lists;
 pub mod records;
 #[cfg(feature = "screens")]
 pub mod reminder;

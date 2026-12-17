@@ -122,6 +122,15 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::lists::Event`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    Lists {
+        /// The list [`crate::features::lists::Event::Create`] made, when it made one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        made: Option<String>,
+        /// The records it wrote, also when it failed after some.
+        ids: Vec<String>,
+    },
     /// [`crate::features::reminder::Event`] (`screens` feature).
     #[cfg(feature = "screens")]
     Reminder {
