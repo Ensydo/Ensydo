@@ -10,6 +10,9 @@ apps/android/native/app/src/test/resources/notes-*sample.*
 apps/android/native/app/src/test/resources/calendar-month.json
 # A routine's day as the core gives it (`tests/routine.rs` writes it), byte for byte
 apps/android/native/app/src/test/resources/routine-day.json
+# The icon picker's Lucide and emoji data as `pnpm icons:android` writes them (icons.test.ts checks they're fresh)
+apps/android/native/app/src/main/assets/lucide.json
+apps/android/native/app/src/main/assets/emoji.json
 dist/
 dist-firefox/
 .svelte-kit/

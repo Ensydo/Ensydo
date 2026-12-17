@@ -1,0 +1,47 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+
+/** A choice of a few (stock M3 segmented buttons): `tag-<option>` each. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Choice(
+    options: List<String>,
+    on: String,
+    tag: String,
+    label: @Composable (String) -> String,
+    icon: @Composable ((String) -> Pair<List<String>, Color>)? = null,
+    onPick: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(tag)) {
+        options.forEachIndexed { i, o ->
+            SegmentedButton(
+                selected = o == on,
+                onClick = { if (o != on) onPick(o) },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                modifier = Modifier.testTag("$tag-$o"),
+                icon = {
+                    icon?.invoke(o)?.let { (paths, ink) -> Ico(paths, ink, 16.dp) }
+                },
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = c.segmentOn,
+                    activeContentColor = c.foreground,
+                    activeBorderColor = c.border,
+                    inactiveContainerColor = Color.Transparent,
+                    inactiveContentColor = c.mutedForeground,
+                    inactiveBorderColor = c.border,
+                ),
+            ) { Txt(label(o), Type.row, if (o == on) c.foreground else c.mutedForeground) }
+        }
+    }
+}

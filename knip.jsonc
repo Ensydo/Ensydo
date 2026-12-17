@@ -46,15 +46,20 @@
       "ignoreDependencies": ["esbuild"],
     },
     "apps/android": {
-      // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too.
+      // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too;
+      // native/tokens/icons.ts: `pnpm icons:android` (root).
       "entry": [
         "scripts/*.ts",
         "test/*.ts",
         "store/*.ts",
         "startspike/*.mjs",
         "native/tokens/generate.ts",
+        "native/tokens/icons.ts",
       ],
       "ignore": ["android/**"],
+      // icons.ts reads lucide-static and @emoji-mart/data through the web's package.json, so the
+      // native assets come from the web's pinned versions (not a second pin here).
+      "ignoreDependencies": ["lucide-static", "@emoji-mart/data"],
     },
     "apps/cli": {
       // kernel-embedded.ts: dev/build.ts's esbuild plugin puts it in place of kernel-pkg.ts.

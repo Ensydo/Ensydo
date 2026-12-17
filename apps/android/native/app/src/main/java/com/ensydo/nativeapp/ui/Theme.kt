@@ -115,6 +115,8 @@ class EnsydoColors(val dark: Boolean) {
     val taskCard = t.card
     val accent = t.accent
     val muted = t.muted
+    // The picked segment of a segmented control (`.segment-on`).
+    val segmentOn = t.segmentOn
     val mutedForeground = t.mutedForeground
     val subtleForeground = t.subtleForeground
     val border = t.border
