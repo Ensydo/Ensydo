@@ -203,7 +203,10 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
         };
         let pushes = !wrote.is_empty();
         let mut out = vec![Effect::Sync(SyncOp::Done {
-            call: Call::Batch { ids: wrote },
+            call: Call::Batch {
+                ids: wrote,
+                undo: None,
+            },
             error,
         })];
         if pushes {

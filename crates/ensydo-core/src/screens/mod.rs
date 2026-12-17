@@ -1697,7 +1697,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             }
             Effect::Sync(SyncOp::Done {
                 call:
-                    Call::Batch { ids: wrote }
+                    Call::Batch { ids: wrote, .. }
                     | Call::Reminder { ids: wrote }
                     | Call::Lists { ids: wrote, .. },
                 ..
