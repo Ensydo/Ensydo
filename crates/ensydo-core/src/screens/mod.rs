@@ -33,6 +33,7 @@ pub mod bins;
 pub mod board;
 pub mod browse;
 pub mod calendar_days;
+pub mod calendar_event;
 pub mod calendar_page;
 pub mod calendars;
 pub mod colors;
@@ -257,6 +258,11 @@ pub enum ScreenKey {
         from: Option<String>,
         /// How many days (1 to 14).
         count: u8,
+    },
+    /// An external calendar's event, by its key on the calendar page: its details.
+    CalendarEvent {
+        /// `<calendar id>/<occurrence key>`.
+        key: String,
     },
     /// The Routines page.
     Routines {
@@ -491,6 +497,8 @@ pub enum Screen {
     Calendar(Box<calendar_page::CalendarMonth>),
     /// [`ScreenKey::CalendarDays`].
     CalendarDays(Box<calendar_days::CalendarDays>),
+    /// [`ScreenKey::CalendarEvent`].
+    CalendarEvent(Box<calendar_event::CalendarEvent>),
     /// [`ScreenKey::Routines`].
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
@@ -1128,6 +1136,8 @@ impl Screens {
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
                 .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
+            ScreenKey::CalendarEvent { key } => calendar_event::build(&self.calendars, v, cx, key)
+                .map_or(Screen::Missing, |e| Screen::CalendarEvent(Box::new(e))),
             ScreenKey::Task { id } => task::build(v, cx, id).map_or(Screen::Missing, |t| {
                 #[cfg(feature = "markdown")]
                 let t = task::TaskCard {
@@ -1236,6 +1246,8 @@ impl Screens {
             ScreenKey::CalendarDays { from, count } => {
                 any(&|t| calendar_days::concerns(t, cx, from.as_deref(), *count))
             }
+            // Its calendar's records and files, never a task.
+            ScreenKey::CalendarEvent { .. } => false,
             _ => true,
         }
     }

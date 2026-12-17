@@ -1,0 +1,21 @@
+{
+  "screen": "calendarEvent",
+  "key": "home/lunch",
+  "title": "Lunch with Sam",
+  "calendar": "Team",
+  "color": "violet",
+  "date": "2026-12-15",
+  "days": 0,
+  "thisYear": true,
+  "time": {
+    "kind": "between",
+    "start": 720,
+    "end": 780
+  },
+  "tentative": true,
+  "answer": null,
+  "joinUrl": null,
+  "location": "Café Luna, Main Street 4",
+  "description": "Table for two. Menu: https://example.com/menu",
+  "url": "https://example.com/lunch"
+}
