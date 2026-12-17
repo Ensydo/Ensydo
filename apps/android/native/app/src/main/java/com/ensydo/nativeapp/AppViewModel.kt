@@ -258,8 +258,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun undo(t: UndoToast) {
         // No core to send it to: the toast stays, as an Undo that failed does.
         val d = driver ?: return
-        _undo.compareAndSet(t, null)
         val at = now()
+        // @feature:attachments.remove
+        // An attachment's Remove: the core's `restore` takes it back; no batch Undo answers it.
+        if (t.call == "files") {
+            if (d.send { undoEvent(t, at) }) _undo.compareAndSet(t, null)
+            return
+        }
+        _undo.compareAndSet(t, null)
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
@@ -267,7 +273,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         undoing = t
-        d.send { event(t.call, "undo").put("now", at).put("undo", t.undo) }
+        d.send { undoEvent(t, at) }
         // A Duplicate's Undo trashes the copy: the original shows again, as on the web.
         if (t.show.isNotEmpty()) {
             open(t.show)
@@ -278,6 +284,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The Undo sent and not answered yet: put back on screen if it fails. */
     @Volatile
     private var undoing: UndoToast? = null
+
+    // @feature:attachments.remove
+    /** Removes attachment [id] of [item] at once, with the toast's Undo. */
+    fun removeAttachment(item: String, id: String) {
+        val at = now()
+        viewer.forget(id)
+        attachments.remove(item, id, at)
+    }
 
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
@@ -445,6 +459,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Opened files left from before (handed to other apps, or shown when the app went): gone.
         viewModelScope.launch(Dispatchers.IO) { openedFiles.sweep() }
         viewModelScope.launch { files.ended.collect(viewer::ended) }
+        // @feature:attachments.remove
+        // A removal the core did: its toast with the Undo (a failed one says nothing here).
+        viewModelScope.launch { files.ended.collect { e -> attachments.removed(e)?.let { _undo.value = it } } }
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
@@ -2234,6 +2251,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Route.Archive -> event("lists", "archive").put("now", at).put("id", id).put("archived", false)
             Route.Trash -> event("lists", "restore").put("now", at).put("id", id)
         }
+
+        /** The event a toast's Undo sends: its call's `undo`, or for an attachment's Remove (`files`) its `restore`. */
+        fun undoEvent(t: UndoToast, now: Long): JSONObject =
+            if (t.call == "files") {
+                AttachActions.restoreEvent(t.item, t.attachment, now)
+            } else {
+                event(t.call, "undo").put("now", now).put("undo", t.undo)
+            }
     }
 }
 
