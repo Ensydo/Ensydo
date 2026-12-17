@@ -21,6 +21,7 @@
 pub mod api;
 #[cfg(feature = "screens")]
 pub mod join_link;
+pub mod reset_link;
 
 use std::cell::RefCell;
 use std::rc::Rc;
