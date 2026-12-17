@@ -94,7 +94,7 @@ export const FEATURES: Feature[] = [
   { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:H4wPz55r' },
   { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done' },
-  { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'partial:ZqLVYZTM' },
+  { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done' },
   { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'board.columns', title: 'Board layout: sections become columns; add, rename, move and delete columns', web: 'done', android: 'partial:ZqLVYZTM' },
   { id: 'board.completed-column', title: 'Show completed tasks as a last column or hide them', web: 'done', android: 'done' },

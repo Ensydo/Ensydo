@@ -362,6 +362,8 @@ fun ListContent(
                                 ui = ui,
                                 onOpenTask = onOpenTask,
                                 onCheck = onCheck,
+                                // @feature:board.cards
+                                onDrop = onDrop,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
