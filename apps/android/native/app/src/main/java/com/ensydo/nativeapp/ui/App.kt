@@ -164,6 +164,9 @@ class Chrome {
     var checkOff by mutableStateOf<String?>(null)
     val picks = PickRegistry()
     var onPick: (String) -> Unit = {}
+
+    /** A task dragged onto another list through Browse (tasks.move). */
+    val listDrop = ListDrop(picks)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -221,8 +224,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard
         if (k != null) cards.open(k) else cards.close()
+        if (k != BarCard.Browse) ui.listDrop.closed()
     }
     cards.onClosed = { ui.barCard = null }
+    // A task dragged onto Browse's button: after a moment Browse opens, and its lists take the drop.
+    // @feature:tasks.move
+    ui.listDrop.inbox = { state.inboxId ?: state.session?.userId }
+    ui.listDrop.current = { state.spaceId }
+    ui.listDrop.onOpen = { ui.barCard = BarCard.Browse }
+    ui.listDrop.onClose = { ui.barCard = null }
+    ui.listDrop.onMove = { task, list -> vm.moveTask(task, list, null) }
+    LaunchedEffect(ui.listDrop.onSlot) {
+        if (!ui.listDrop.onSlot) return@LaunchedEffect
+        delay(ListDrop.DWELL_MS)
+        ui.listDrop.open()
+    }
     val autofill = LocalAutofillManager.current
     LaunchedEffect(signedOut) {
         if (signedOut) {
@@ -307,7 +323,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // One per list: another list opens at its top.
         val listState = remember(place, state.spaceId) { LazyListState() }
         WithRouteOwner(stack, route) {
-            CompositionLocalProvider(LocalRowSelection provides rowSelection) {
+            CompositionLocalProvider(LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop) {
                 Destination(
                     route = route,
                     vm = vm,

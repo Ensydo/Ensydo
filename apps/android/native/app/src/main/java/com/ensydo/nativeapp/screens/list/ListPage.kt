@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowDrag
 import com.ensydo.nativeapp.ui.RowDrag
 import com.ensydo.nativeapp.ui.rememberHaptics
@@ -228,6 +229,9 @@ fun ListContent(
     var slot by remember { mutableStateOf<DropSlot?>(null) }
     var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
+    // Off the list: on the bar's Browse, or onto another list in Browse (tasks.move).
+    val listDrop = LocalListDrop.current
+    var away by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     fun aim() {
         val m = shownModel ?: return
@@ -249,18 +253,30 @@ fun ListContent(
                 start = { id ->
                     val m = shownModel
                     val part = m?.parts?.firstOrNull { canDrag(m, it.key, id) }?.key
-                    if (part != null) dragging = id to part
+                    if (part != null) {
+                        dragging = id to part
+                        listDrop?.start(id)
+                    }
                 },
-                move = { y ->
-                    finger = y
-                    aim()
+                move = { p ->
+                    finger = p.y
+                    val lit = listDrop?.lit
+                    away = listDrop?.move(p) == true
+                    if (away) {
+                        slot = null
+                        if (listDrop?.lit != lit && listDrop?.lit != null) haptics.tick()
+                    } else {
+                        aim()
+                    }
                 },
                 end = { dropped ->
                     val d = dragging
                     val s = slot
                     dragging = null
                     slot = null
-                    if (dropped && d != null && s != null) drop?.invoke(d.first, s)
+                    away = false
+                    val moved = listDrop?.end(dropped && d != null) == true
+                    if (!moved && dropped && d != null && s != null) drop?.invoke(d.first, s)
                 },
             )
         }
@@ -272,7 +288,7 @@ fun ListContent(
         val y = finger - listTop
         val bottom = listState.layoutInfo.viewportSize.height - edgePx
         return when {
-            dragging == null -> 0f
+            dragging == null || away -> 0f
             y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
             y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
             else -> 0f

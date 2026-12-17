@@ -486,6 +486,10 @@ private fun BarButtons(
             }
         }
         val cardShown = cards.shown != null || ui.holdMenu
+        // A task dragged onto Browse opens it to drop onto a list (tasks.move).
+        val listDrop = ui.listDrop
+        // Without the bar (the bulk bar replaces it) there's no Browse button to drop on.
+        DisposableEffect(listDrop) { onDispose { listDrop.browseSlot = Rect.Zero } }
         SLOTS.forEachIndexed { i, slot ->
             val isCurrent = i == current
             val dim by animateFloatAsState(
@@ -502,7 +506,10 @@ private fun BarButtons(
                     .offset(x = bx(i), y = 5.dp)
                     .width(bw)
                     .height(56.dp)
-                    .graphicsLayer { alpha = dim },
+                    .graphicsLayer { alpha = dim }
+                    .then(
+                        if (i == 4) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() } else Modifier,
+                    ),
                 onTap = {
                     when (i) {
                         2 -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
