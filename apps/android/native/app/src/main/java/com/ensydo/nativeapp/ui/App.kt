@@ -86,9 +86,13 @@ import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.settings.NotifyDevice
+import com.ensydo.nativeapp.screens.settings.LicensesScreen
+import com.ensydo.nativeapp.screens.settings.SettingsHome
+import com.ensydo.nativeapp.screens.settings.SettingsLink
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
+import com.ensydo.nativeapp.screens.settings.sectionValues
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
@@ -837,9 +841,37 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 }
 
-/** The website and its guide (the web's `site-links.ts`). */
+/** The website, its guide and download page, and the code (the web's `site-links.ts`, `forge.ts` `REPO`). */
 private const val SITE = "https://ensydo.com/"
 private const val SITE_GUIDE = "${SITE}guide/"
+private const val SITE_DOWNLOADS = "${SITE}download/"
+private const val SOURCE = "https://github.com/Ensydo/Ensydo"
+
+/**
+ * Follows a link of Settings › About or Help: a page in the browser, the app's Play listing (in
+ * the Play Store app, else the browser: the Capacitor app's `Installer.storePage`), or the
+ * licenses' page.
+ */
+private fun followLink(context: android.content.Context, link: SettingsLink, nav: com.ensydo.nativeapp.nav.Nav) {
+    when (link) {
+        SettingsLink.Website -> openInBrowser(context, SITE)
+        SettingsLink.Guide -> openInBrowser(context, SITE_GUIDE)
+        SettingsLink.Source -> openInBrowser(context, SOURCE)
+        SettingsLink.Apps -> openInBrowser(context, SITE_DOWNLOADS)
+        SettingsLink.Licenses -> nav.go(Route.Licenses)
+        SettingsLink.Rate -> {
+            val pkg = context.packageName
+            val store = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
+                .setPackage("com.android.vending")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(store)
+            } catch (_: android.content.ActivityNotFoundException) {
+                openInBrowser(context, "https://play.google.com/store/apps/details?id=$pkg")
+            }
+        }
+    }
+}
 
 /** An address in the system's browser (a link in a task's notes). */
 internal fun openInBrowser(context: android.content.Context, url: String) {
@@ -1007,15 +1039,28 @@ private fun Destination(
                 vm.nav.go(Route.Inbox)
             },
         )
+        // @feature:settings.sections-nav
         Route.Settings -> {
+            val context = LocalContext.current
+            val look by AppearanceStore.of(context).state.collectAsState()
+            val settings by synced.state.collectAsState()
+            val language = LanguageStore.of(context)
+            LaunchedEffect(language) { language?.load() }
+            val spoken = language?.state?.collectAsState()?.value
+            SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken)) { id -> vm.nav.go(Route.SettingsPage(id)) }
+        }
+        is Route.SettingsPage -> {
             val context = LocalContext.current
             val app = context.applicationContext as Application
             SettingsScreen(
+                route.id,
                 AppearanceStore.of(context),
                 synced,
                 ui,
                 LanguageStore.of(context),
                 viewModel { NotifyDevice(app) },
+                onBack = { vm.nav.back() },
+                onLink = { followLink(context, it, vm.nav) },
                 // @feature:account.change-password
                 // @feature:account.email-confirm
                 account = state.session?.let { session ->
@@ -1033,6 +1078,8 @@ private fun Destination(
                 },
             )
         }
+        // @feature:settings.licenses
+        Route.Licenses -> LicensesScreen(onBack = { vm.nav.back() })
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }

@@ -71,6 +71,18 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   Capacitor app's richer body lines (due label, routine progress) and the test notification.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
+- **Settings, its sections** (`SettingsSections.kt`; FBi7xRUQ): the web's phone layout, the
+  sections in their groups as the core's Settings screen lists them (`sections`, settings.rs
+  `SECTIONS`), each opening its page on the back stack (`Route.SettingsPage(id)`, the web's section
+  id); the search box finds settings by the core's index (`search`, search.ts `ROWS`) said in the
+  app's words, and sections by name and description, matched off the main thread. Pages not built
+  yet show Not yet (Profile, Privacy & security, Data, Templates, …). About (`SettingsAbout.kt`):
+  the version, the website, guide, code, the apps' download page and the Play listing in the
+  browser; its Open-source licenses (`Route.Licenses`, `SettingsLicenses.kt`) are AboutLibraries'
+  (its Gradle plugin writes each build's `res/raw/aboutlibraries.json` from the dependencies'
+  POMs; its Material 3 list, coloured from the tokens). Not yet among them: the Rust core's crates.
+  Help: the guide (the website's), the synced tips switch, and Show all tips again (`tips` on,
+  `tipsSeen` emptied, as the web's).
 - **Settings › Appearance** (`screens/settings/`, `ui/Appearance.kt`, FBi7xRUQ): the theme (Light,
   Dark, System), and this device's density, text size and animations, kept per device as the web
   keeps them (SharedPreferences `appearance`, the web's localStorage names; read off the main

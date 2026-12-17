@@ -1,0 +1,270 @@
+package com.ensydo.nativeapp.screens.settings
+
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.Appearance
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LanguageChoice
+import com.ensydo.nativeapp.ui.ThemeChoice
+import com.mikepenz.aboutlibraries.Libs
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The sections as the core lists them (settings.rs `SECTIONS`), and a few of its search rows. */
+internal fun sectionsSample(): SettingsModel {
+    val groups = listOf(
+        null to listOf("profile"),
+        "app" to listOf("appearance", "notifications", "general", "ai"),
+        "connections" to listOf("calendars", "agents"),
+        "data" to listOf("templates", "tags", "data", "import"),
+        "account" to listOf("privacy"),
+        "help" to listOf("yourfeedback", "help", "about"),
+    )
+    return SettingsModel(
+        sections = groups.flatMap { (g, ids) -> ids.map { SettingsSection(it, g) } },
+        search = listOf(
+            SearchEntry("general", "settings_language", "locale"),
+            SearchEntry("appearance", "settings_theme", "dark mode light night"),
+            SearchEntry("appearance", "settings_text_size", "font bigger zoom"),
+            SearchEntry("notifications", "default_reminder", "alarm alert"),
+            SearchEntry("about", "settings_get_apps", "android desktop download"),
+        ),
+    )
+}
+
+/**
+ * The core for Settings' search: what [answer] says for each query (none: no answer yet), the keys
+ * shown; [answerNow] answers the shown ones (the core's `changed`).
+ */
+internal class SearchCore(private val answer: (String) -> List<SettingsHit>? = { emptyList() }) : ScreenSource {
+    val keys = CopyOnWriteArrayList<JSONObject>()
+    private val shown = CopyOnWriteArrayList<() -> Unit>()
+
+    override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+        keys.add(JSONObject(key))
+        shown.add(onChange)
+        onChange()
+        return AutoCloseable { shown.remove(onChange) }
+    }
+
+    override fun read(key: String): String? {
+        val query = JSONObject(key).getString("query")
+        val hits = answer(query) ?: return null
+        val a = JSONArray()
+        for (h in hits) a.put(JSONObject().put("section", h.page).put("title", h.title).put("setting", h.setting))
+        return JSONObject().put("screen", "settingsSearch").put("query", query).put("hits", a).toString()
+    }
+
+    override fun send(event: () -> JSONObject) {}
+
+    fun answerNow() = shown.forEach { it() }
+}
+
+/** A licenses list as AboutLibraries' plugin writes it. */
+internal fun licensesSample(): Libs = Libs.Builder().withJson(
+    """{"metadata":{"generated":"2026-12-17"},"libraries":[""" +
+        """{"uniqueId":"androidx.compose.material3:material3","artifactVersion":"1.4.0","name":"Compose Material3","developers":[{"name":"The Android Open Source Project"}],"licenses":["Apache-2.0"]},""" +
+        """{"uniqueId":"net.java.dev.jna:jna","artifactVersion":"5.17.0","name":"Java Native Access","developers":[{"name":"Timothy Wall"}],"licenses":["Apache-2.0"]}],""" +
+        """"licenses":{"Apache-2.0":{"name":"Apache License 2.0","url":"https://www.apache.org/licenses/LICENSE-2.0","content":"Licensed under the Apache License, Version 2.0","hash":"Apache-2.0"}}}""",
+).build()
+
+/** Settings' sections: the list, search, and the pages built here (About, Help) and their stubs. */
+class SettingsSectionsComposeTest : NotesComposeTest() {
+    private val opened = mutableListOf<String>()
+    private val links = mutableListOf<SettingsLink>()
+    private val sent = mutableListOf<Pair<String, Any>>()
+    private var resets = 0
+
+    private fun home(values: Map<String, String> = emptyMap(), core: ScreenSource = SearchCore()) {
+        rule.setContent {
+            EnsydoTheme { SettingsHome(core, sectionsSample(), remember { Chrome() }, values) { opened += it } }
+        }
+    }
+
+    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}) {
+        rule.setContent {
+            EnsydoTheme {
+                SettingsContent(
+                    Appearance(),
+                    synced,
+                    remember { Chrome() },
+                    {},
+                    onSync = { k, v -> sent += k to v },
+                    page = id,
+                    onBack = back,
+                    version = "1.42.0",
+                    onLink = { links += it },
+                    onResetTips = { resets++ },
+                )
+            }
+        }
+    }
+
+    private fun scrollTo(tag: String) {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun theSectionsAreListedInTheirGroupsAndOpenTheirPage() {
+        home(mapOf("appearance" to "Dark"))
+        for (g in listOf("top", "app", "connections", "data", "account", "help")) {
+            scrollTo("settings-group-$g")
+        }
+        scrollTo("settings-section-appearance")
+        rule.onNodeWithTag("settings-section-appearance").performClick()
+        scrollTo("settings-section-about")
+        rule.onNodeWithTag("settings-section-about").performClick()
+        assertEquals(listOf("appearance", "about"), opened)
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun searchSendsTheAppsWordsAndOpensTheSectionOfWhatTheCoreFound() {
+        val core = SearchCore { q -> if (q == "night") listOf(SettingsHit("appearance", "Theme", setting = true)) else emptyList() }
+        home(core = core)
+        rule.onNodeWithTag("settings-search").performTextInput("night")
+        await { count("settings-hit-0") == 1 }
+        // The core matches; the app sends what it searches in its words.
+        val key = core.keys.last()
+        assertEquals("night", key.getString("query"))
+        assertEquals("Theme", key.getJSONObject("labels").getString("settings_theme"))
+        assertEquals("Appearance", key.getJSONObject("sections").getJSONObject("appearance").getString("label"))
+        rule.onNodeWithTag("settings-hit-0").performClick()
+        assertEquals(listOf("appearance"), opened)
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun searchSaysWhenNothingMatchesOnlyOnceTheCoreAnsweredForThatQuery() {
+        var answering = false
+        val core = SearchCore { if (answering) emptyList() else null }
+        home(core = core)
+        rule.onNodeWithTag("settings-search").performTextInput("qwxz")
+        await { core.keys.isNotEmpty() }
+        rule.waitForIdle()
+        assertEquals(0, count("settings-search-none"))
+        answering = true
+        core.answerNow()
+        await { count("settings-search-none") == 1 }
+        assertEquals(0, count("settings-section-appearance"))
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun aSectionPageGoesBackToTheList() {
+        var back = 0
+        page("appearance", back = { back++ })
+        rule.onNodeWithTag("route-settings-appearance").assertExists()
+        rule.onNodeWithTag("settings-back").performClick()
+        assertEquals(1, back)
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun aSectionNotBuiltYetSaysSo() {
+        page("privacy")
+        rule.onNodeWithTag("route-settings-privacy").assertExists()
+        rule.onNodeWithTag("not-yet").assertExists()
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun aChosenThemeAndLanguageShowBesideTheirSection() {
+        var values = emptyMap<String, String>()
+        rule.setContent {
+            EnsydoTheme { values = sectionValues(Appearance(theme = ThemeChoice.DARK), LanguageChoice.Deutsch) }
+        }
+        rule.waitForIdle()
+        assertEquals(mapOf("appearance" to "Dark", "general" to "Deutsch"), values)
+    }
+
+    // @feature:settings.about @feature:settings.get-apps
+    @Test
+    fun aboutShowsTheVersionAndItsLinksOpen() {
+        page("about")
+        rule.onNodeWithTag("about-version").assertTextEquals("1.42.0")
+        for (tag in listOf("about-website", "about-guide", "about-source", "settings-get-apps", "about-rate")) {
+            scrollTo(tag)
+            rule.onNodeWithTag(tag).performClick()
+        }
+        assertEquals(listOf(SettingsLink.Website, SettingsLink.Guide, SettingsLink.Source, SettingsLink.Apps, SettingsLink.Rate), links)
+    }
+
+    // @feature:settings.licenses
+    @Test
+    fun theLicensesOpenFromAboutAndListWhatShips() {
+        page("about")
+        scrollTo("about-licenses-open")
+        rule.onNodeWithTag("about-licenses-open").performClick()
+        assertEquals(listOf(SettingsLink.Licenses), links)
+    }
+
+    // @feature:settings.licenses
+    @Test
+    fun theLicensesListWhatShipsAndGoBackToAbout() {
+        var back = 0
+        rule.setContent { EnsydoTheme { LicensesContent(licensesSample()) { back++ } } }
+        rule.onNodeWithTag("licenses-title").assertExists()
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("Java Native Access")).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithTag("settings-back").performClick()
+        assertEquals(1, back)
+    }
+
+    // @feature:settings.help
+    @Test
+    fun theTipsSwitchGoesToTheCore() {
+        page("help", SettingsModel(tips = false))
+        rule.onNodeWithTag("settings-tips").assertIsOff()
+        rule.onNodeWithTag("settings-tips").performClick()
+        assertEquals(listOf("tips" to true), sent)
+        rule.onNodeWithTag("help-guide").performClick()
+        assertEquals(listOf(SettingsLink.Guide), links)
+    }
+
+    // @feature:settings.tips-reset
+    @Test
+    fun showAllTipsAgainResetsThemOnceAndSaysSo() {
+        page("help")
+        rule.onNodeWithTag("settings-reset-tips-label", useUnmergedTree = true).assertTextEquals("Show all tips again")
+        rule.onNodeWithTag("settings-reset-tips").performClick()
+        rule.onNodeWithTag("settings-reset-tips-label", useUnmergedTree = true).assertTextEquals("Tips will show again")
+        rule.onNodeWithTag("settings-reset-tips").assertIsNotEnabled()
+        assertEquals(1, resets)
+    }
+
+    // @feature:settings.tips-reset
+    @Test
+    fun resettingTipsWritesWhatTheWebWrites() {
+        val events = mutableListOf<JSONObject>()
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable { }
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                events += event()
+            }
+        }
+        SettingsViewModel(screens).resetTips()
+        val e = events.single()
+        assertEquals("settings", e.getString("feature"))
+        assertEquals("update", e.getString("event"))
+        val changes = e.getJSONObject("changes")
+        assertEquals(0, changes.getJSONObject("tipsSeen").length())
+        assertTrue(changes.getBoolean("tips"))
+    }
+}
