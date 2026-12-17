@@ -22,16 +22,22 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings › Appearance at the phone's 412 dp, light and dark, and with Dark and Extra large
  * chosen on a light phone (the choice, not the system, decides), against app/screenshots. The
- * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups.
+ * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups, and
+ * down to its Notifications.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsScreenshotTest {
-    private fun capture(name: String, look: Appearance = Appearance(), synced: SettingsModel = SettingsModel()) =
+    private fun capture(
+        name: String,
+        look: Appearance = Appearance(),
+        synced: SettingsModel = SettingsModel(),
+        device: DeviceNotify = DeviceNotify(),
+    ) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsContent(look, synced, remember { Chrome() }, {})
+                    SettingsContent(look, synced, remember { Chrome() }, {}, device = device)
                 }
             }
         }
@@ -66,4 +72,17 @@ class SettingsScreenshotTest {
         Appearance(darkBackground = "graphite"),
         SettingsModel(darkBackground = "graphite"),
     )
+
+    // The whole page, to its Notifications.
+    // @feature:settings.notifications
+    @Test
+    @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
+    fun notifications() =
+        capture("settings-notifications", synced = notifySample(), device = DeviceNotify(allowed = true))
+
+    // @feature:settings.notifications
+    @Test
+    @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
+    fun notificationsDark() =
+        capture("settings-notifications-dark", synced = notifySample(), device = DeviceNotify(allowed = true))
 }

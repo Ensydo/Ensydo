@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.screens.settings
 
+import android.app.Application
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.ui.AppearanceStore
@@ -13,10 +15,13 @@ fun RouteScope.settingsRoutes() {
     on<Route.Settings> {
         // One visit to Settings: the Account section asks the core once (accountSettingsShown).
         DisposableEffect(Unit) { onDispose { vm.accountSettingsLeft() } }
+        val context = LocalContext.current
+        val app = context.applicationContext as Application
         SettingsScreen(
-            AppearanceStore.of(LocalContext.current),
+            AppearanceStore.of(context),
             synced,
             ui,
+            viewModel { NotifyDevice(app) },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
