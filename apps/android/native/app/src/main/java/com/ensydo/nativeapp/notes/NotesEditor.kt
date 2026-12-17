@@ -49,6 +49,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -78,7 +80,8 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 /**
  * A note's Markdown as an editor: the core's rows (`crates/ensydo-core/src/markdown/rows.rs`) in a
  * column, each a text field, with the core doing every edit. The card around it scrolls, not the
- * editor. [onChange] hears the Markdown after an edit, never on opening.
+ * editor. [onChange] hears the Markdown after an edit, never on opening. [placeholder] shows in
+ * muted ink while the notes are one empty paragraph (the web's `data-placeholder`).
  */
 // @feature:tasks.description @feature:tasks.task-links
 @Composable
@@ -88,6 +91,7 @@ fun NotesEditor(
     modifier: Modifier = Modifier,
     core: NotesCore = UniffiNotesCore(""),
     links: NoteLinkContext = NoteLinkContext.None,
+    placeholder: String? = null,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
@@ -95,7 +99,7 @@ fun NotesEditor(
     LaunchedEffect(markdown) { state.reload(markdown) }
     val model by state.model.collectAsState()
     model?.let {
-        NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links, onHistory = { redo -> if (redo) state.redo() else state.undo() })
+        NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links, onHistory = { redo -> if (redo) state.redo() else state.undo() }, placeholder = placeholder)
     }
 }
 
@@ -114,6 +118,7 @@ fun NotesEditorContent(
     modifier: Modifier = Modifier,
     links: NoteLinkContext = NoteLinkContext.None,
     onHistory: (Boolean) -> Unit = {},
+    placeholder: String? = null,
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -150,6 +155,10 @@ fun NotesEditorContent(
             links = links,
             onFocus = { has -> if (has) focused = row.path else if (focused == row.path) focused = null },
             onEdit = { op, basis -> onEdit(row.path, op, basis) },
+            // Only notes that are one plain paragraph say it; the field shows it while it's empty.
+            placeholder = placeholder.takeIf {
+                model.rows.size == 1 && row.kind == RowKind.Paragraph && row.marker == NoteMarker.None && row.quote == 0
+            },
         )
     }
     Column(
@@ -290,6 +299,7 @@ internal fun NoteLine(
     links: NoteLinkContext,
     onFocus: (Boolean) -> Unit,
     onEdit: (EditOp, Int) -> Unit,
+    placeholder: String? = null,
 ) {
     val c = LocalColors.current
     val done = (row.marker as? NoteMarker.Check)?.checked == true
@@ -312,10 +322,10 @@ internal fun NoteLine(
         Box(Modifier.weight(1f)) {
             if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
-                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
+                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder)
                 }
             } else {
-                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done)
+                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder)
             }
         }
     }
@@ -411,6 +421,7 @@ private fun NoteField(
     onEdit: (EditOp, Int) -> Unit,
     ink: Color,
     done: Boolean,
+    placeholder: String?,
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
@@ -471,6 +482,11 @@ private fun NoteField(
     // The link tapped: its menu shows under it (NoteLinkMenu).
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
     Box {
+        // Empty notes say what goes here, from what the field shows (typing hides it at once), in the
+        // field's own type so it sits where the text goes; TalkBack hears the field, not this.
+        if (placeholder != null && value.text == SENTINEL.toString()) {
+            BasicText(placeholder, Modifier.testTag("note-placeholder").semantics { hideFromAccessibility() }, style = style.copy(color = c.mutedForeground))
+        }
         BasicTextField(
             value = value,
             visualTransformation = chips,
