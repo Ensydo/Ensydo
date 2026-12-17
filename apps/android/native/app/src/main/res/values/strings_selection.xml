@@ -11,4 +11,5 @@
     <string name="batch_priority">Priority</string>
     <string name="batch_to_note">Turn into a note</string>
     <string name="batch_to_task">Turn into a task</string>
+    <string name="batch_date">Date</string>
 </resources>

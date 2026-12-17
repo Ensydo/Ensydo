@@ -21,8 +21,10 @@ import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.RowSelection
+import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,7 +39,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SelectionScreenshotTest {
-    private val selection = SelectionModel(listOf("n1", "a2"), "work", open = 2, pinned = false)
+    private val selection = SelectionModel(
+        listOf("n1", "a2"),
+        "work",
+        open = 2,
+        pinned = false,
+        dates = WhenModel.parse(JSONObject("""{"row":{},"picker":{"quick":[{"kind":"today","date":"2026-12-17","on":false}]}}""")),
+    )
     private val lists = BrowseModel(
         BrowsePlace("inbox", "Inbox", 0, 0),
         listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))),
@@ -59,7 +67,7 @@ class SelectionScreenshotTest {
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                     )
                 }
-                BulkBar(selection, lists, {}, {}, {}, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter))
+                BulkBar(selection, lists, {}, {}, {}, {}, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

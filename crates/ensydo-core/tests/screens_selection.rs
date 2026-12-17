@@ -3,6 +3,9 @@
 #![cfg(feature = "screens")]
 
 use ensydo_core::screens::selection::{self, Selection};
+use ensydo_core::screens::task::Picker;
+use ensydo_core::screens::zone::Tz;
+use ensydo_core::screens::{Cx, Language};
 use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -72,9 +75,31 @@ fn view() -> ViewData {
     )
 }
 
-fn of(ids: &[&str]) -> Selection {
+fn cx() -> Cx {
+    Cx {
+        now: 1_781_000_000_000.0,
+        // A Thursday.
+        today: "2026-12-17".into(),
+        tz: Tz::named("Europe/Berlin"),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_start: 1,
+        email: None,
+    }
+}
+
+fn picked(ids: &[&str]) -> Selection {
     let ids: Vec<String> = ids.iter().map(|s| (*s).to_owned()).collect();
-    selection::build(&view(), &ids)
+    selection::build(&view(), &cx(), &ids)
+}
+
+/// The selection's facts less the picker's (`picker_for_all_of_them` has those).
+fn of(ids: &[&str]) -> Selection {
+    Selection {
+        picker: Picker::default(),
+        ..picked(ids)
+    }
 }
 
 #[test]
@@ -88,6 +113,7 @@ fn one_list_all_pinned() {
             pinned: true,
             to_note: true,
             to_task: false,
+            picker: Picker::default(),
         }
     );
 }
@@ -103,6 +129,7 @@ fn several_lists_some_done_not_all_pinned() {
             pinned: false,
             to_note: true,
             to_task: false,
+            picker: Picker::default(),
         }
     );
 }
@@ -118,6 +145,7 @@ fn deleted_and_unknown_tasks_drop_out() {
             pinned: false,
             to_note: false,
             to_task: false,
+            picker: Picker::default(),
         }
     );
     assert_eq!(of(&["gone"]), Selection::default());
@@ -126,7 +154,10 @@ fn deleted_and_unknown_tasks_drop_out() {
 #[test]
 fn its_json_is_what_the_shell_reads() {
     assert_eq!(
-        serde_json::to_value(of(&["a", "d"])).ok(),
+        serde_json::to_value(of(&["a", "d"])).ok().map(|mut v| {
+            v.as_object_mut().map(|o| o.remove("picker"));
+            v
+        }),
         Some(
             json!({ "ids": ["a", "d"], "listId": null, "open": 2, "pinned": false,
                     "toNote": true, "toTask": false })
@@ -142,4 +173,38 @@ fn notes_among_them_offer_turning_into_tasks() {
     assert!(!s.to_note);
     let s = of(&["n", "d"]);
     assert!(s.to_task && s.to_note);
+}
+
+#[test]
+fn picker_for_all_of_them() {
+    let p = picked(&["a", "d"]).picker;
+    // Nothing to work from, nothing marked: each one's own dates differ.
+    assert_eq!(p.start, None);
+    assert!(!p.draft);
+    let days = |q: &[ensydo_core::screens::task::QuickDay]| {
+        q.iter()
+            .map(|q| (q.kind.clone(), q.date.clone(), q.on))
+            .collect::<Vec<_>>()
+    };
+    let t = |k: &str, d: &str| (k.to_owned(), d.to_owned(), false);
+    assert_eq!(
+        days(&p.quick),
+        vec![
+            t("today", "2026-12-17"),
+            t("evening", "2026-12-17"),
+            t("tomorrow", "2026-12-18"),
+            t("nextWeek", "2026-12-21"),
+        ]
+    );
+    assert_eq!(
+        days(&p.deadline_quick),
+        vec![
+            t("today", "2026-12-17"),
+            t("tomorrow", "2026-12-18"),
+            t("friday", "2026-12-25"),
+            t("nextWeek", "2026-12-21"),
+        ]
+    );
+    // Nothing selected: no picker.
+    assert_eq!(picked(&["gone"]).picker, Picker::default());
 }

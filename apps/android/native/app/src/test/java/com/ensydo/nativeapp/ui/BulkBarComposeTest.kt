@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.selection.SelectionModel
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,13 +17,19 @@ class BulkBarComposeTest : NotesComposeTest() {
     private val priorities = mutableListOf<Int>()
     private val turned = mutableListOf<Boolean>()
 
-    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false) {
+    private var dated = 0
+
+    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false, dates: WhenModel? = null) {
         rule.setContent {
             EnsydoTheme {
                 BulkBar(
-                    SelectionModel(listOf("a", "b"), "work", open = 2, pinned = pinned, toNote = toNote, toTask = toTask),
+                    SelectionModel(listOf("a", "b"), "work", open = 2, pinned = pinned, toNote = toNote, toTask = toTask, dates = dates),
                     null,
-                    {}, {}, {}, {},
+                    onClear = {},
+                    onDate = { dated++ },
+                    onDone = {},
+                    onMove = {},
+                    onDelete = {},
                     onPin = { pins.add(Unit) },
                     onPriority = { priorities.add(it) },
                     onConvert = { turned.add(it) },
@@ -79,5 +87,20 @@ class BulkBarComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("bulk-more").performClick()
         assertEquals(0, count("bulk-to-note"))
         assertEquals(0, count("bulk-to-task"))
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun date_opens_the_when_picker() {
+        show(pinned = false, dates = WhenModel.parse(JSONObject("""{"row":{},"picker":{"quick":[{"kind":"today","date":"2026-12-17","on":false}]}}""")))
+        rule.onNodeWithTag("bulk-date").performClick()
+        assertEquals(1, dated)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun no_date_without_a_picker() {
+        show(pinned = false)
+        assertEquals(0, count("bulk-date"))
     }
 }

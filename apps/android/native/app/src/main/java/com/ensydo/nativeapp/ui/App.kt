@@ -304,11 +304,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         BackHandler(enabled = picked != null) { selection.clear() }
 
         val bulk = picked
+        // The When picker for the selected tasks (the bulk bar's Date), on top while they stay selected.
+        var bulkDates by remember { mutableStateOf(false) }
         if (ready && route !is Route.Card && bulk != null) {
             BulkBar(
                 selection = bulk,
                 lists = state.browse,
                 onClear = selection::clear,
+                onDate = { bulkDates = true },
                 onDone = selection::complete,
                 onMove = selection::move,
                 onDelete = selection::trash,
@@ -316,6 +319,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onPriority = selection::priority,
                 onConvert = selection::convert,
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            WhenSheet(
+                model = bulk.dates,
+                visible = bulkDates,
+                first = WhenPage.Main,
+                onEdit = selection::editWhen,
+                onDismiss = { bulkDates = false },
             )
         } else if (ready && route !is Route.Card) {
             val barTarget = when {

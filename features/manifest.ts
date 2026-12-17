@@ -328,7 +328,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.repeat-wont-do', title: 'Won\'t do on a repeating task asks: just this one or stop repeating', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.reschedule', title: 'Reschedule overdue tasks in one tap', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.row-meta-menus', title: 'Tap a row\'s date or tags to change them in place', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.selection', title: 'Select several tasks (Ctrl/Shift-click, long press) and act on all of them', web: 'done', android: 'partial:YAFjltcK' },
+  { id: 'tasks.selection', title: 'Select several tasks (Ctrl/Shift-click, long press) and act on all of them', web: 'done', android: 'done' },
   { id: 'tasks.someday', title: 'Park a task in Someday with no date', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.subtasks', title: 'Add subtasks under a task; the row shows progress', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.suggest-steps', title: 'Suggest steps for a task as faded draft subtasks', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },

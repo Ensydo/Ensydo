@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.ui.dates.WhenEdit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +113,9 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
      * web. No notebooks: the native app doesn't show any.
      */
     fun convert(note: Boolean) = batch("kind", keep = true) { it.put("kind", if (note) "note" else "task") }
+
+    /** When: one tap in the When picker, made to each of them; they stay selected, as on the web. */
+    fun editWhen(edit: WhenEdit) = batch("when", keep = true) { it.also(edit::into) }
 
     /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection unless [keep]. */
     private fun batch(event: String, keep: Boolean = false, more: (JSONObject) -> JSONObject) {

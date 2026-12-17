@@ -28,6 +28,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.selection.SelectionModel
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
@@ -46,7 +47,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 /**
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
  * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
- * the count, then Done (when some are open), Move to a list (their own one marked), Delete, and
+ * the count, then Date (the When picker), Done (when some are open), Move to a list (their own one
+ * marked), Delete, and
  * More: Pin (Unpin when every one is pinned), a priority and Turn into a note or a task, which keep
  * the selection, as on the web.
  */
@@ -56,6 +58,7 @@ fun BulkBar(
     selection: SelectionModel,
     lists: BrowseModel?,
     onClear: () -> Unit,
+    onDate: () -> Unit,
     onDone: () -> Unit,
     onMove: (String) -> Unit,
     onDelete: () -> Unit,
@@ -75,6 +78,9 @@ fun BulkBar(
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
+        if (selection.dates != null) {
+            BarButton(stringResource(R.string.batch_date), "bulk-date", onDate) { Ico(LucidePaths.CalendarDays, c.mutedForeground) }
+        }
         if (selection.open > 0) {
             BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, c.mutedForeground) }
         }
@@ -192,7 +198,7 @@ private fun BulkBarPreview() {
         BulkBar(
             SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
             BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
-            {}, {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {}, {},
         )
     }
 }

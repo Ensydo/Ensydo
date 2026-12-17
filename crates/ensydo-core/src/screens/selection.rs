@@ -12,6 +12,9 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::Cx;
+use super::task::{self, Picker};
+
 /// What the bulk bar shows for the selected tasks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,11 +32,14 @@ pub struct Selection {
     pub to_note: bool,
     /// Whether some are notes: Turn into a task shows then (`kinds.task`).
     pub to_task: bool,
+    /// The When picker's facts for all of them (`DueEditor`'s `many`): its tiles' dates, with
+    /// nothing set, no start to work from and no tile on, as each one's own dates differ.
+    pub picker: Picker,
 }
 
-/// The selection of tasks `ids` as `view` has them.
+/// The selection of tasks `ids` as `view` has them, on `cx`'s day.
 #[must_use]
-pub fn build(view: &ViewData, ids: &[String]) -> Selection {
+pub fn build(view: &ViewData, cx: &Cx, ids: &[String]) -> Selection {
     let tasks: Vec<(&String, &Obj)> = ids
         .iter()
         .filter_map(|id| view.tasks.get(id).map(|t| (id, t)))
@@ -57,7 +63,23 @@ pub fn build(view: &ViewData, ids: &[String]) -> Selection {
             .iter()
             .any(|(_, t)| kind(t) == Some("task") && !truthy(t.get("completedAt"))),
         to_task: tasks.iter().any(|(_, t)| kind(t) == Some("note")),
+        picker: if tasks.is_empty() {
+            Picker::default()
+        } else {
+            many_picker(cx)
+        },
     }
+}
+
+/// The picker of a task with nothing set, less its draft start and the tile that marks.
+fn many_picker(cx: &Cx) -> Picker {
+    let mut p = task::picker(&Obj::new(), cx);
+    p.start = None;
+    p.draft = false;
+    for q in p.quick.iter_mut().chain(p.deadline_quick.iter_mut()) {
+        q.on = false;
+    }
+    p
 }
 
 /// A task's kind, `task` or `note`.

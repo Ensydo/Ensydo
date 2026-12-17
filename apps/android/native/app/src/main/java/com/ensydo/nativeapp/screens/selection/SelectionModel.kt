@@ -1,13 +1,14 @@
 package com.ensydo.nativeapp.screens.selection
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 
 /**
  * The tasks selected for a bulk action, as the core's selection screen has them
  * (crates/ensydo-core/src/screens/selection.rs): the ones still there, in the order picked, their
- * list when they share one, how many are open, whether all are pinned, and whether some can turn
- * into a note (open tasks) or a task (notes).
+ * list when they share one, how many are open, whether all are pinned, whether some can turn
+ * into a note (open tasks) or a task (notes), and the When picker's facts for all of them.
  */
 @Immutable
 data class SelectionModel(
@@ -17,6 +18,8 @@ data class SelectionModel(
     val pinned: Boolean,
     val toNote: Boolean = false,
     val toTask: Boolean = false,
+    /** The When picker for all of them (nothing set, no tile on); null without one. */
+    val dates: WhenModel? = null,
 ) {
     /** A row draws as selected when its id is here. */
     val picked: Set<String> = ids.toSet()
@@ -31,6 +34,9 @@ data class SelectionModel(
                 pinned = json.optBoolean("pinned"),
                 toNote = json.optBoolean("toNote"),
                 toTask = json.optBoolean("toTask"),
+                // The picker as a task card with nothing set has it.
+                dates = json.optJSONObject("picker")?.takeIf { (it.optJSONArray("quick")?.length() ?: 0) > 0 }
+                    ?.let { WhenModel.parse(JSONObject().put("row", JSONObject()).put("picker", it)) },
             )
         }
 
