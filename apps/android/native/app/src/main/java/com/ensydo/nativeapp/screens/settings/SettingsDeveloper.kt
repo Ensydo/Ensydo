@@ -23,6 +23,9 @@ import com.ensydo.nativeapp.ui.Type
  * Settings › Developer (DeveloperPage.svelte), listed after five taps on About's version: this
  * device's switches for looks and features in the making ([DevSwitches]). English only, as the web's.
  */
+/** Settings › Developer in [settingsPages]. */
+internal val developerPage: SettingsPage = { a -> developer(a.dev, a.onDev) }
+
 internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> DevState) -> Unit, switches: List<DevSwitch> = DevSwitches.all) {
     if (switches.isEmpty()) {
         item(key = "dev-none", contentType = "note") {

@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +70,6 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
-import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
@@ -81,7 +79,6 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Moon
-import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.pageTokens
 import com.ensydo.nativeapp.ui.swipeLabel
@@ -89,7 +86,6 @@ import com.ensydo.nativeapp.ui.systemAnimates
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.DarkPages
-import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -218,29 +214,14 @@ fun SettingsContent(
     Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        when (page) {
-            "appearance" -> appearance(look, synced, onChange, onSync)
-            "notifications" -> notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
-            "general" -> general(language, onLanguage, synced, onSync)
-            "data" -> data(onDeleteLocal)
-            "help" -> help(synced, onSync, onResetTips, onLink)
-            "about" -> about(version, onLink, onDeveloper)
-            "developer" -> developer(dev, onDev)
-            // Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
-            // the devices signed in, the password.
-            "privacy" -> {
-                // Signed in: the Sign-in group (the web's SignInGroup.svelte, at the page's top).
-                if (account != null) {
-                    item(key = "account", contentType = "section") { Box(Modifier.padding(bottom = 24.dp)) { account() } }
-                } else {
-                    item(key = "not-yet", contentType = "stub") { NotYet() }
-                }
-            }
-            // Sections not built in this app yet.
-            else -> item(key = "not-yet", contentType = "stub") { NotYet() }
-        }
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, dev, onDev, onDeveloper)
+        // Sections not built in this app yet show NotYet.
+        settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }
 }
+
+/** Settings › Appearance. */
+internal val appearancePage: SettingsPage = { a -> appearance(a.look, a.synced, a.onChange, a.onSync) }
 
 /**
  * Settings › Appearance (AppearancePage.svelte): the theme, the page colours (synced), this
