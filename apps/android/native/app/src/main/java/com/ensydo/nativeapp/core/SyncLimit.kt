@@ -1,0 +1,32 @@
+package com.ensydo.nativeapp.core
+
+/**
+ * A sync one of the server's limits held back (its quotas), or one the server refused because
+ * this version is too old (HTTP 426): the web's `syncLimitNotice` (apps/web/src/lib/sync-limit.ts).
+ * The changes stay on the device either way.
+ */
+enum class SyncLimit { Storage, Lists, Writes, Update }
+
+/**
+ * The limit the server's code names (the core's sync status `code`, `HttpError.code` on the web),
+ * or null for other codes and none.
+ */
+fun syncLimit(code: String?): SyncLimit? = when (code) {
+    "storage_full" -> SyncLimit.Storage
+    "too_many_lists" -> SyncLimit.Lists
+    "too_many_writes" -> SyncLimit.Writes
+    // The server no longer syncs with this build (SYNC_PROTOCOL; HTTP 426).
+    "update" -> SyncLimit.Update
+    else -> null
+}
+
+/**
+ * The limit shown after a sync status, as the web keeps its banner: a refusal for a limit shows
+ * it, a sync that got everything through (`idle`) clears it, and anything between (the retries'
+ * `syncing`, a failure for another reason, offline) keeps the last one.
+ */
+fun nextSyncLimit(shown: SyncLimit?, status: String, code: String?): SyncLimit? = when (status) {
+    "idle" -> null
+    "error" -> syncLimit(code) ?: shown
+    else -> shown
+}

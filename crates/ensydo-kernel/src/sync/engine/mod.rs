@@ -95,6 +95,20 @@ pub enum EngineError {
     Other(String),
 }
 
+impl EngineError {
+    /// The server's `error` when the server refused the call (`HttpError.code`, e.g.
+    /// `storage_full` or `update`): the shells' `syncLimitNotice(err.code)`. None for anything else.
+    #[must_use]
+    pub fn http_code(&self) -> Option<&str> {
+        match self {
+            Self::Transport(TransportError::Http {
+                code: Some(code), ..
+            }) if !code.is_empty() => Some(code),
+            _ => None,
+        }
+    }
+}
+
 impl From<serde_json::Error> for EngineError {
     fn from(err: serde_json::Error) -> Self {
         // JSON.parse's SyntaxError, as far as a message goes.

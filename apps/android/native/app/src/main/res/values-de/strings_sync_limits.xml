@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sync the server's limits held back, or one it refused for an old version (a1jkqT0O). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="sync_limit_storage">Deine Änderungen können nicht synchronisiert werden: Dein Konto hat das Speicherlimit dieses Servers erreicht.</string>
+    <string name="sync_limit_storage_detail">Sie bleiben auf diesem Gerät. Lösch Aufgaben oder Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.</string>
+    <string name="sync_limit_lists">Deine neue Liste kann nicht synchronisiert werden: Du hast das Listen-Limit dieses Servers erreicht.</string>
+    <string name="sync_limit_lists_detail">Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.</string>
+    <string name="sync_limit_writes">Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal.</string>
+    <string name="sync_limit_writes_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert.</string>
+    <string name="sync_update">Aktualisier die App, damit sie weiter synchronisiert.</string>
+    <string name="sync_update_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert.</string>
+    <string name="update_app_short">Aktualisieren</string>
+</resources>

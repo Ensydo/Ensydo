@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.core.SyncLimit
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +48,26 @@ class AccountSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun syncing() = capture("account-sheet-syncing-dark", previewAccount.copy(sync = SyncShown.Syncing, theme = ThemeChoice.DARK))
+
+    // @feature:sync.limits
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun limitLight() = capture("account-sheet-limit-light", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Storage))
+
+    // @feature:sync.limits
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun limitDark() = capture("account-sheet-limit-dark", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Writes, theme = ThemeChoice.DARK))
+
+    // @feature:sync.update-required
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun updateLight() = capture("account-sheet-update-light", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Update))
+
+    // @feature:sync.update-required
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun updateDark() = capture("account-sheet-update-dark", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Update, theme = ThemeChoice.DARK))
 
     // @feature:account.logout
     @Test

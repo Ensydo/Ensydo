@@ -557,6 +557,10 @@ pub enum SyncOp {
         status: String,
         /// The error, for `"error"`.
         error: Option<String>,
+        /// The server's `error` when it refused the sync (`HttpError.code`: `storage_full`,
+        /// `too_many_lists`, `too_many_writes`, `update` for HTTP 426, …); left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
     },
     /// The engine's `onReceived`: the records a sync brought in (ids only).
     Received {

@@ -14,6 +14,8 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.core.SyncLimit
+import com.ensydo.nativeapp.core.nextSyncLimit
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.OtherReminder
@@ -94,6 +96,8 @@ data class UiState(
     /** The sync engine's status: `idle`, `syncing` or `error`. */
     val syncStatus: String = "idle",
     val syncError: String? = null,
+    /** The server's limit (or its refusal of this version) the last sync ran into, until a sync gets through. */
+    val syncLimit: SyncLimit? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
@@ -1101,7 +1105,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         override fun onSync(note: SyncNote) {
             viewModelScope.launch {
                 when (note) {
-                    is SyncNote.Status -> state = state.copy(syncStatus = note.status, syncError = note.error)
+                    is SyncNote.Status -> state = state.copy(
+                        syncStatus = note.status,
+                        syncError = note.error,
+                        syncLimit = nextSyncLimit(state.syncLimit, note.status, note.code),
+                    )
                     // Records changed underneath: the core's screens follow them.
                     SyncNote.Received, SyncNote.WriteDone -> Unit
                     SyncNote.PushSoon -> {

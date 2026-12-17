@@ -167,8 +167,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 Ok(())
             }
             Err(err) => {
-                self.shell
-                    .on_status(SyncStatus::Error, Some(&err.to_string()));
+                self.shell.on_failed(&err);
                 *run.failed.borrow_mut() = Some(err.clone());
                 Err(err)
             }
