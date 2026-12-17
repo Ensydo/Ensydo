@@ -4,7 +4,7 @@
 # Test data only, on tmpfs, with the e2e servers' fixed data key (dev/compose.e2e.yaml).
 services:
   app:
-    image: ${ENSYDO_IMAGE:?the Rust server image (crates/ensydo-server/Dockerfile)}
+    image: ${ENSYDO_IMAGE:?the Rust server image (the root Dockerfile's last stage, native-app.yml)}
     environment:
       DATABASE_URL: postgres://ensydo:smoke@db:5432/ensydo
       ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=

@@ -107,6 +107,8 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(native('packages/core/src/sync.ts')).toBe(true);
     expect(native('packages/client/src/index.ts')).toBe(true);
     expect(native('pnpm-lock.yaml')).toBe(true);
+    expect(native('apps/server/migrations/018_x.sql')).toBe(true);
+    expect(native('Dockerfile')).toBe(true);
     expect(native('.github/workflows/native-app.yml')).toBe(true);
     expect(native('.github/workflows/ci.yml')).toBe(true);
     expect(native('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
