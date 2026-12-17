@@ -10,12 +10,14 @@
 //! `apps/web/src/lib/markdown-rust-edits.test.ts` from the web's real editor
 //! (tests/markdown_edits.rs).
 //!
-//! A range of table cells (Shift and the arrows, a drag) and what Backspace, a cut, a copy and the
-//! marks' shortcuts do on it are in `cells.rs`.
+//! A range of table cells (Shift and the arrows, a drag) and what typing, Enter, Tab, Backspace, a
+//! paste, a cut, a copy and the marks' shortcuts do on it are in `cells.rs`.
 //!
 //! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
-//! rule), what other edits do on a range of cells (typing, Enter or a paste over it: the native
-//! editor drops the range first) and on a table-wide selection (a paste of cells, typing over it),
+//! rule), a paste over a range of cells in the header row (`prosemirror-tables` puts body cells
+//! there, which leaves the Markdown an empty header: here the header keeps the text) and of a list
+//! over a range (the web keeps its text, here each cell gets the list), and what a table-wide
+//! selection does (a paste of cells, typing over it),
 //! node selections, a
 //! plain-text list with letters or roman numerals as markers (the web makes a list with a
 //! `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
@@ -69,8 +71,9 @@ pub struct Caret {
     /// A range of table cells is selected (`CellSelection`): this is its anchor cell, `[row,
     /// column]` in the caret's table, and the caret's cell is its head, the caret at the start of
     /// its first textblock. Only an answer has one, and the shell sends it back with the next
-    /// edit; the cells' edits use it ([`Edit::SelectCells`], [`Edit::Backspace`], [`Edit::Cut`],
-    /// [`Edit::ToggleMark`], [`copy_cells`]), any other edit drops it.
+    /// edit; the edits on a range use it (cells.rs: [`Edit::SelectCells`], [`Edit::Replace`],
+    /// [`Edit::Enter`], [`Edit::Tab`], [`Edit::Backspace`], [`Edit::Paste`], [`Edit::Cut`],
+    /// [`Edit::ToggleMark`], [`copy_cells`]), the others drop it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<[usize; 2]>,
 }
@@ -235,10 +238,18 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
     let len = inline::len(ed.content());
     ed.offset = ed.offset.min(len);
     match edit {
+        // On a range of cells (cells.rs)
+        Edit::Replace { text, .. } if ed.cells_in.is_some() => ed.type_over_cells(text),
+        Edit::Enter if ed.cells_in.is_some() => ed.enter_on_cells(),
+        Edit::ShiftEnter if ed.cells_in.is_some() => ed.cells = ed.cells_in,
+        Edit::Backspace if ed.cells_in.is_some() => ed.delete_cells(),
+        Edit::Tab | Edit::ShiftTab if ed.cells_in.is_some() => {
+            ed.tab_on_cells(matches!(edit, Edit::ShiftTab));
+        }
+        Edit::Paste { text } if ed.cells_in.is_some() => ed.paste_over_cells(text),
         Edit::Replace { from, to, text } => ed.replace(*from, *to, text),
         Edit::Enter => ed.enter(),
         Edit::ShiftEnter => ed.shift_enter(),
-        Edit::Backspace if ed.cells_in.is_some() => ed.delete_cells(),
         Edit::Backspace => ed.backspace(),
         Edit::Tab => ed.tab(),
         Edit::ShiftTab => ed.shift_tab(),
