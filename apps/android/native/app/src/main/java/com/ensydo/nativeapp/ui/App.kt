@@ -85,6 +85,7 @@ import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.list.ListPageScreen
+import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.list.ListViewModel
@@ -248,7 +249,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
-    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens) }
+    val appContext = LocalContext.current.applicationContext
+    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext)) }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },

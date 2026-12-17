@@ -72,10 +72,12 @@ import com.ensydo.nativeapp.screens.search.FilterOption
 import com.ensydo.nativeapp.screens.search.Hit
 import com.ensydo.nativeapp.screens.search.ListHit
 import com.ensydo.nativeapp.screens.search.Mark
+import com.ensydo.nativeapp.screens.search.RecentSearch
 import com.ensydo.nativeapp.screens.search.SearchModel
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.search.Source
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
+import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.NotebookText
@@ -107,10 +109,17 @@ fun SearchCard(
         onDispose { search.release() }
     }
     val state by search.state.collectAsState()
+    val searches by search.recent.collectAsState()
     SearchCardContent(
         model = (state as? ScreenState.Ready)?.model?.takeIf { it.recent },
+        searches = searches,
         pick = pick,
         onLift = onLift,
+        // A recent search runs again in the lifted field.
+        onSearch = { s ->
+            search.restore(s)
+            onLift()
+        },
         // A tag filters the search to it: a chip.
         onTag = { tag ->
             search.pick(tagFilter(tag))
@@ -123,8 +132,10 @@ fun SearchCard(
 @Composable
 fun SearchCardContent(
     model: SearchModel?,
+    searches: List<RecentSearch>,
     pick: SearchPick,
     onLift: () -> Unit,
+    onSearch: (RecentSearch) -> Unit,
     onTag: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -143,6 +154,7 @@ fun SearchCardContent(
             Spacer(Modifier.width(10.dp))
             Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
         }
+        if (searches.isNotEmpty()) RecentSearches(searches, onSearch)
         if (model != null) {
             if (model.tasks.isNotEmpty()) {
                 GroupHeading(stringResource(R.string.search_recent))
@@ -183,6 +195,7 @@ fun FloatSearch(
         onType = search::type,
         onPick = search::pick,
         onUnpick = search::unpick,
+        onRemember = search::remember,
         onClose = onClose,
     )
 }
@@ -201,6 +214,7 @@ fun FloatSearchContent(
     onType: (String) -> Unit,
     onPick: (FilterOption) -> String,
     onUnpick: (FilterOption) -> Unit,
+    onRemember: () -> Unit,
     onClose: () -> Unit,
     animate: Boolean = true,
 ) {
@@ -276,8 +290,15 @@ fun FloatSearchContent(
                 ) {
                     SearchResultList(
                         model = model,
-                        onOpenTask = { t -> close { pick.onOpenTask(t) } },
-                        onOpenList = { id -> close { pick.onOpenList(id) } },
+                        // A result picked: the search is kept as a recent one.
+                        onOpenTask = { t ->
+                            onRemember()
+                            close { pick.onOpenTask(t) }
+                        },
+                        onOpenList = { id ->
+                            onRemember()
+                            close { pick.onOpenList(id) }
+                        },
                         onTag = { tag -> picked(tagFilter(tag)) },
                         onPick = ::picked,
                     )
@@ -321,7 +342,10 @@ fun FloatSearchContent(
                     textStyle = Type.input.copy(color = c.foreground),
                     cursorBrush = SolidColor(c.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        onRemember()
+                        focusManager.clearFocus()
+                    }),
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-input"),
                     decorationBox = { inner ->
                         Box {
@@ -451,6 +475,38 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
         }
     }
 }
+
+/** The searches run last, as one row of chips; a tap runs one again. */
+// @feature:search.recent
+@Composable
+private fun RecentSearches(searches: List<RecentSearch>, onSearch: (RecentSearch) -> Unit) {
+    val c = LocalColors.current
+    LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp).testTag("search-recent-searches"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp),
+    ) {
+        items(searches, key = { s -> s.chips.joinToString("") { it.token + " " } + s.words }) { s ->
+            PressBox(
+                onClick = { onSearch(s) },
+                modifier = Modifier.height(32.dp).testTag("search-recent-search"),
+                shape = RoundedCornerShape(Radii.radiusPill),
+                fill = c.fillQuiet,
+            ) {
+                Row(Modifier.padding(start = 10.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ico(LucidePaths.History, c.mutedForeground, 14.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Txt(searchLabel(s), Type.meta, c.foreground)
+                }
+            }
+        }
+    }
+}
+
+/** What a recent search reads as: its chips as typed, then its words. */
+@Composable
+private fun searchLabel(s: RecentSearch): String =
+    (s.chips.map { it.kind.prefix + filterName(it) } + s.words).filter { it.isNotBlank() }.joinToString(" ")
 
 /** A tag as a filter (what tapping a tag makes). */
 internal fun tagFilter(tag: String) = FilterOption(FilterKind.Tag, "#$tag", tag)

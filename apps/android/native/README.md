@@ -70,9 +70,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   and where else they are (description, checklist, tag, file). Filters are chips above the field
   (M3 `FilterChip`, a tap takes one off), with the kinds to add (Tag `#`, List `in:`, Person `@`,
   Status `is:`): a filter being typed shows what can follow it, from the core, and a pick (or a
-  tag tapped) becomes a chip. The chips go to the core as words before what's typed. Not yet:
-  backspace taking the last chip off, the `?` tips, recent searches, a comment's author, older
-  completed tasks, events and the related tasks.
+  tag tapped) becomes a chip. The chips go to the core as words before what's typed. A search
+  run (a result picked, Search on the keyboard) is kept on this device (`RecentSearches.kt`, five,
+  as the web keeps them) and shows on the card as a chip that runs it again. Not yet: backspace
+  taking the last chip off, the `?` tips, a comment's author, older completed tasks, events and
+  the related tasks.
 - The navigation and look of the spike (`spike/rust-android`).
 
 ## How it's built

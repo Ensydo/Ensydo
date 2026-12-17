@@ -62,7 +62,7 @@ class SearchScreenshotTest {
     private fun card(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.popover).padding(horizontal = 12.dp)) {
-                SearchCardContent(recent, pick, onLift = {}, onTag = {})
+                SearchCardContent(recent, searches, pick, onLift = {}, onSearch = {}, onTag = {})
             }
         }
     }
@@ -70,10 +70,17 @@ class SearchScreenshotTest {
     private fun results(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                FloatSearchContent("water", found, emptyList(), pick, onType = {}, onPick = { "" }, onUnpick = {}, onClose = {}, animate = false)
+                FloatSearchContent("water", found, emptyList(), pick, onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = {}, animate = false)
             }
         }
     }
+
+    /** Searches run before on this device. */
+    private val searches = listOf(
+        RecentSearch(listOf(FilterOption(FilterKind.Tag, "#travel", "travel")), "passport"),
+        RecentSearch(emptyList(), "dentist"),
+        RecentSearch(listOf(FilterOption(FilterKind.Status, "is:done", "done")), ""),
+    )
 
     /** A tag on as a chip, a list filter being typed: the lists it can be. */
     private val filtering = SearchModel(
@@ -103,6 +110,7 @@ class SearchScreenshotTest {
                     onType = {},
                     onPick = { "" },
                     onUnpick = {},
+                    onRemember = {},
                     onClose = {},
                     animate = false,
                 )
