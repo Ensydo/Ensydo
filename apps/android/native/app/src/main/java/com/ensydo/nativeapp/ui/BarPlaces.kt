@@ -67,6 +67,15 @@ fun shownPlace(first: Route, inboxId: String?): String? = when (first) {
 }
 
 /**
+ * The place [first] shows as the recent places keep it (the web's `rememberList`: lists with the
+ * Inbox, smart views; not a tool or an area), else null.
+ */
+fun recentPlace(first: Route, inboxId: String?): String? = when (first) {
+    Route.Inbox, Route.Today, Route.Upcoming, is Route.View, is Route.List -> shownPlace(first, inboxId)
+    else -> null
+}
+
+/**
  * The places as the bar draws them: Today's shows Upcoming while [cycled] (Today's place tapped
  * again on Today took the app there), as the web's slot does. A tap still goes by the stored place.
  */

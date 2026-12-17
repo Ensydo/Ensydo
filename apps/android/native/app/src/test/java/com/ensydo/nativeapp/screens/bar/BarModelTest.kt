@@ -140,4 +140,33 @@ class BarModelTest {
         assertEquals(places, com.ensydo.nativeapp.ui.drawnPlaces(places, cycled = false))
         assertEquals(listOf("inbox", "upcoming", "search", "habits"), com.ensydo.nativeapp.ui.drawnPlaces(places, cycled = true).map { it.value })
     }
+
+    @Test
+    fun theRecentPlacesPutTheOneOpenedFirstAndKeepFour() {
+        assertEquals(listOf("a"), BarModel.remember(emptyList(), "a"))
+        assertEquals(listOf("b", "a"), BarModel.remember(listOf("a"), "b"))
+        assertEquals(listOf("a", "c", "b"), BarModel.remember(listOf("c", "a", "b"), "a"))
+        assertEquals(listOf("e", "a", "b", "c"), BarModel.remember(listOf("a", "b", "c", "d"), "e"))
+    }
+
+    @Test
+    fun theKeyCarriesTheRecentPlacesAndTheOneShownOnlyWhenThereAreSome() {
+        assertEquals(false, JSONObject(BarModel.key(emptyList())).has("recent"))
+        val k = JSONObject(BarModel.key(listOf("inbox"), listOf("today", "garden"), "today"))
+        assertEquals("[\"today\",\"garden\"]", k.getJSONArray("recent").toString())
+        assertEquals("today", k.getString("current"))
+    }
+
+    @Test
+    fun parsesThePeekAndRecentPlaces() {
+        val json = JSONObject(
+            """{"places":[],"choices":[],"peek":[{"value":"anytime","kind":"view"}],""" +
+                """"recent":[{"value":"garden","kind":"list","name":"Garden"}]}""",
+        )
+        val m = BarModel.parse(json)
+        assertEquals(listOf("anytime"), m.peek.map { it.value })
+        assertEquals(ChoiceKind.List, m.recent.single().kind)
+        // A model from before them has none.
+        assertEquals(emptyList<BarChoice>(), BarModel.parse(JSONObject("""{"places":[],"choices":[]}""")).recent)
+    }
 }

@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
@@ -38,13 +39,25 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
     private val _state = MutableStateFlow<BarModel?>(null)
     val state: StateFlow<BarModel?> = _state.asStateFlow()
 
-    /** Saves the places one after another, so the last one written is the newest. */
+    /** The places opened last on this device, newest first; null until read. */
+    private val recent = MutableStateFlow<List<String>?>(null)
+
+    /** The place shown, as the bar's places name it (null: none of them). */
+    private val current = MutableStateFlow<String?>(null)
+
+    /** Saves the places and the recent ones one after another, so the last one written is the newest. */
     private val saving = Dispatchers.IO.limitedParallelism(1)
 
     init {
         viewModelScope.launch(Dispatchers.IO) { _slots.compareAndSet(null, store.load()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            recent.compareAndSet(null, store.loadRecent())
+            remember()
+        }
         viewModelScope.launch(Dispatchers.Default) {
-            _slots.filterNotNull().map(BarModel::key).distinctUntilChanged().collectLatest { key ->
+            combine(_slots.filterNotNull(), recent.filterNotNull(), current) { s, r, c -> s to BarModel.key(s, r, c) }
+                .distinctUntilChanged { a, b -> a.second == b.second }
+                .collectLatest { (keyed, key) ->
                 val changes = Channel<Unit>(Channel.CONFLATED)
                 val watch = screens.watch(key) { changes.trySend(Unit) }
                 try {
@@ -59,7 +72,7 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
                         if (model != null) {
                             _state.value = model
                             // Resolved for the newest stored places (no pick since): those are the base now.
-                            if (_slots.value?.let(BarModel::key) == key) last = model.places.map { it.value }
+                            if (_slots.value == keyed) last = model.places.map { it.value }
                         }
                     }
                 } finally {
@@ -67,6 +80,20 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
                 }
             }
         }
+    }
+
+    /** The app shows place [id] now (null: none of the bar's): Search slid left offers it next time. */
+    fun shown(id: String?) {
+        current.value = id
+        remember()
+    }
+
+    /** The web's `rememberList`: the place shown goes first among the recent ones (saved off the main thread). */
+    private fun remember() {
+        val id = current.value ?: return
+        // (update retries when the load or another place lands at once.)
+        val next = recent.updateAndGet { it?.let { r -> BarModel.remember(r, id) } } ?: return
+        viewModelScope.launch(saving) { store.saveRecent(next) }
     }
 
     /** Place [i] opens [value] from now on: the one that held it gets place [i]'s (the core's `with_slot`). */

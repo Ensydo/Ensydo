@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,6 +99,10 @@ class PickRegistry {
     val rects = HashMap<String, Rect>()
     var lit by mutableStateOf<String?>(null)
     fun at(p: Offset): String? = rects.entries.firstOrNull { it.value.contains(p) }?.key
+
+    /** The item whose span holds [x] among those keyed [prefix] (a strip: the finger may drift up or down). */
+    fun atX(x: Float, prefix: String): String? =
+        rects.entries.firstOrNull { it.key.startsWith(prefix) && x >= it.value.left && x < it.value.right }?.key
 }
 
 /** Registers this item's bounds under [key] for slide-to-pick. */
@@ -258,6 +265,9 @@ fun BarLayer(
     search: @Composable () -> Unit,
     places: List<BarChoice> = BarModel.START.places,
     picker: @Composable () -> Unit = {},
+    peek: List<BarChoice> = emptyList(),
+    recent: List<BarChoice> = emptyList(),
+    onStrip: (BarChoice) -> Unit = {},
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -377,6 +387,9 @@ fun BarLayer(
                     .height(Bar.height),
                 onPlace = onPlace,
                 onSearchAgain = onSearchAgain,
+                peek = peek,
+                recent = recent,
+                onStrip = onStrip,
             )
 
             PlusButton(
@@ -425,10 +438,16 @@ private fun BarButtons(
     modifier: Modifier,
     onPlace: (Int, BarChoice) -> Unit,
     onSearchAgain: () -> Unit,
+    peek: List<BarChoice> = emptyList(),
+    recent: List<BarChoice> = emptyList(),
+    onStrip: (BarChoice) -> Unit = {},
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
+    // A strip in the bar: a place slid right (the views no place opens) or Search slid left (the
+    // places opened last); it takes the other buttons' room.
+    var strip by remember { mutableStateOf<BarStrip?>(null) }
     BoxWithConstraints(modifier) {
         val pillW = maxWidth
         // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
@@ -439,7 +458,7 @@ private fun BarButtons(
         var placed by remember { mutableStateOf(false) }
         val capAlpha by animateFloatAsState(
             when {
-                current == null -> 0f
+                current == null || strip != null -> 0f
                 ui.holdMenu -> 0.6f
                 else -> 1f
             },
@@ -495,7 +514,11 @@ private fun BarButtons(
             val search = place?.kind == ChoiceKind.Search
             val isCurrent = i == current
             val dim by animateFloatAsState(
-                if (cardShown && !isCurrent) 0.6f else 1f,
+                when {
+                    strip != null && strip?.from != i -> 0f
+                    cardShown && !isCurrent -> 0.6f
+                    else -> 1f
+                },
                 motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                 label = "dim",
             )
@@ -541,8 +564,84 @@ private fun BarButtons(
                     }
                 },
                 onSlidePick = { key -> ui.onPick(key) },
+                // Browse's sections come later (6mdGTUh4); a card open keeps its own gestures.
+                onStripOpen = { right ->
+                    val items = when {
+                        place == null || cardShown -> emptyList()
+                        search -> if (right) emptyList() else recent
+                        right -> peek
+                        else -> emptyList()
+                    }
+                    if (items.isEmpty()) {
+                        false
+                    } else {
+                        strip = BarStrip(i, right, items.take(4))
+                        true
+                    }
+                },
+                onStripEnd = { key ->
+                    val picked = key?.removePrefix(STRIP)?.toIntOrNull()?.let { strip?.items?.getOrNull(it) }
+                    strip = null
+                    if (picked != null) onStrip(picked)
+                },
             )
         }
+        strip?.let { st ->
+            val lit = ui.picks.lit
+            st.items.take(st.slots.size).forEachIndexed { k, choice ->
+                val key = "$STRIP$k"
+                StripCell(
+                    choice = choice,
+                    lit = lit == key,
+                    modifier = Modifier
+                        .offset(x = bx(st.slots[k]), y = 5.dp)
+                        .width(bw)
+                        .height(56.dp)
+                        .pickable(ui.picks, key),
+                )
+            }
+        }
+    }
+}
+
+/** Keys of a strip's cells in [PickRegistry]. */
+private const val STRIP = "strip:"
+
+/**
+ * A strip in the bar, opened by slot [from] slid [right] (or left): its [items] take the places of
+ * the buttons on that side, the first next to [from] (the web's: what fits beside it).
+ */
+@Immutable
+private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>) {
+    /** The button places (0–4) on the side it slid to, nearest first: one item each, the rest left out. */
+    val slots: List<Int> = (1..4).map { from + (if (right) it else -it) }.filter { it in 0..4 }
+}
+
+/** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. */
+@Composable
+private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
+    val motion = LocalMotion.current
+    val c = LocalColors.current
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out)) }
+    val label = placeLabel(choice)
+    Column(
+        modifier
+            .testTag("nav-strip-${choice.value}")
+            .graphicsLayer { alpha = shown.value }
+            .background(if (lit) c.capsule else Color.Transparent, RoundedCornerShape(28.dp))
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                selected = lit
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+            GlyphMark(placeGlyph(choice), if (lit) c.foreground else c.idleInk, 26.dp)
+        }
+        Spacer(Modifier.height(1.dp))
+        Txt(label, Type.bar, if (lit) c.foreground else c.idleInk)
     }
 }
 
@@ -564,6 +663,8 @@ private fun BarButton(
     onTap: () -> Unit,
     onHoldOpen: () -> Unit,
     onSlidePick: (String) -> Unit,
+    onStripOpen: (right: Boolean) -> Boolean = { false },
+    onStripEnd: (String?) -> Unit = {},
 ) {
     val motion = LocalMotion.current
     val haptics = rememberHaptics()
@@ -573,6 +674,8 @@ private fun BarButton(
     val tap by rememberUpdatedState(onTap)
     val holdOpen by rememberUpdatedState(onHoldOpen)
     val slidePick by rememberUpdatedState(onSlidePick)
+    val stripOpen by rememberUpdatedState(onStripOpen)
+    val stripEnd by rememberUpdatedState(onStripEnd)
     Column(
         modifier
             .onGloballyPositioned { coords[0] = it }
@@ -593,52 +696,70 @@ private fun BarButton(
                     scope.launch { dip.animateTo(0.88f, motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out)) }
                     if (opensCard) haptics.press()
                     val deadline = SystemClock.uptimeMillis() + holdMs
-                    // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped
+                    // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped, 3: a strip
+                    // in the bar (slid sideways)
                     var mode = 0
-                    while (true) {
-                        val ev = if (mode == 0) {
-                            withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
-                        } else {
-                            awaitPointerEvent()
-                        }
-                        if (ev == null) {
-                            mode = 1
-                            haptics.tick()
-                            holdOpen()
-                            scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
-                            continue
-                        }
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        val root = coords[0]?.localToRoot(ch.position) ?: ch.position
-                        if (!ch.pressed) {
-                            if (mode == 0) {
-                                tap()
-                            } else if (mode == 1) {
-                                val key = picks.lit
-                                picks.lit = null
-                                if (key != null) slidePick(key)
+                    try {
+                        while (true) {
+                            val ev = if (mode == 0) {
+                                withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
+                            } else {
+                                awaitPointerEvent()
                             }
-                            break
-                        }
-                        if (mode == 0) {
-                            val d = ch.position - down.position
-                            if (abs(d.x) > slop || abs(d.y) > slop) {
-                                if (-d.y > slop && abs(d.y) > abs(d.x)) {
-                                    mode = 1
-                                    haptics.tick()
-                                    holdOpen()
-                                } else {
+                            if (ev == null) {
+                                mode = 1
+                                haptics.tick()
+                                holdOpen()
+                                scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
+                                continue
+                            }
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            val root = coords[0]?.localToRoot(ch.position) ?: ch.position
+                            if (!ch.pressed) {
+                                if (mode == 0) {
+                                    tap()
+                                } else if (mode == 1) {
+                                    val key = picks.lit
+                                    picks.lit = null
+                                    if (key != null) slidePick(key)
+                                } else if (mode == 3) {
+                                    // Only a real let-go picks (a cancel comes as a release too).
+                                    val key = picks.lit.takeIf { ev.type == PointerEventType.Release && !ch.isConsumed }
+                                    picks.lit = null
                                     mode = 2
+                                    stripEnd(key)
+                                }
+                                break
+                            }
+                            if (mode == 0) {
+                                val d = ch.position - down.position
+                                if (abs(d.x) > slop || abs(d.y) > slop) {
+                                    if (-d.y > slop && abs(d.y) > abs(d.x)) {
+                                        mode = 1
+                                        haptics.tick()
+                                        holdOpen()
+                                    } else if (abs(d.x) > abs(d.y) && stripOpen(d.x > 0)) {
+                                        mode = 3
+                                        haptics.tick()
+                                    } else {
+                                        mode = 2
+                                    }
+                                }
+                            }
+                            if (mode == 1 || mode == 3) {
+                                ch.consume()
+                                val key = if (mode == 3) picks.atX(root.x, STRIP) else picks.at(root)
+                                if (key != picks.lit) {
+                                    picks.lit = key
+                                    if (key != null) haptics.tick()
                                 }
                             }
                         }
-                        if (mode == 1) {
-                            ch.consume()
-                            val key = picks.at(root)
-                            if (key != picks.lit) {
-                                picks.lit = key
-                                if (key != null) haptics.tick()
-                            }
+                    } finally {
+                        // (A gesture taken away mid-strip, or cancelled, closes it without a pick.)
+                        if (mode == 3) {
+                            picks.lit = null
+                            stripEnd(null)
                         }
                     }
                     scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }

@@ -8,12 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -49,10 +51,16 @@ class BarPlacesComposeTest : NotesComposeTest() {
             val slots = JSONObject(key).getJSONArray("slots")
             val stored = (0 until slots.length()).map { slots.getString(it) }
             val values = listOf("inbox", "today", "search", "habits").mapIndexed { i, d -> stored.getOrNull(i) ?: d }
+            // A place slid right: the views no place opens; Search slid left: the recent ones, not the one shown.
+            val k = JSONObject(key)
+            val recent = k.optJSONArray("recent")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                .filter { it != k.optString("current") }
             val rows = listOf("inbox" to 0, "today" to 0, "upcoming" to 0, "anytime" to 0, "someday" to 0, "search" to 0, "habits" to 0, "calendar" to 0, "home" to 0, "garden" to 1)
             return JSONObject()
                 .put("screen", "bar")
                 .put("places", JSONArray(values.map(::choice)))
+                .put("peek", JSONArray(listOf("upcoming", "anytime", "someday").map(::choice)))
+                .put("recent", JSONArray(recent.map(::choice)))
                 .put(
                     "choices",
                     JSONArray(
@@ -94,6 +102,9 @@ class BarPlacesComposeTest : NotesComposeTest() {
                         browse = {},
                         search = {},
                         places = model.places,
+                        peek = model.peek,
+                        recent = model.recent,
+                        onStrip = { c -> opened += c },
                     )
                     // The picker the hold opens, by itself (the card's morph is BarLayer's).
                     if (ui.barCard == BarCard.Places) {
@@ -151,5 +162,59 @@ class BarPlacesComposeTest : NotesComposeTest() {
         await { vm.state.value?.places?.firstOrNull()?.value == "home" }
         rule.onNodeWithTag("nav-slot-0").assert(named("Home")).performClick()
         assertEquals(Route.Area("home"), barRoute(opened.last()))
+    }
+
+    /** Slides [from] sideways by [dx] px, then lets go over the strip's cell for [value]. */
+    private fun slideOnto(from: String, dx: Float, value: String) {
+        rule.onNodeWithTag(from).performTouchInput {
+            down(center)
+            moveBy(Offset(dx, 0f))
+            moveBy(Offset(dx, 0f))
+        }
+        rule.waitForIdle()
+        val origin = rule.onNodeWithTag(from).fetchSemanticsNode().boundsInRoot.topLeft
+        val cell = rule.onNodeWithTag("nav-strip-$value").assertExists().fetchSemanticsNode().boundsInRoot.center
+        rule.onNodeWithTag(from).performTouchInput {
+            moveTo(cell - origin)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    // @feature:views.phone-bar
+    @Test
+    fun aPlaceSlidRightOffersTheViewsNoPlaceOpens() {
+        val vm = BarViewModel(Core(), BarSlotsStore.Memory())
+        show(vm, Chrome())
+        await { vm.state.value?.peek?.isNotEmpty() == true }
+        slideOnto("nav-slot-1", 30f, "anytime")
+        assertEquals(listOf("anytime"), opened.map { it.value })
+        // Let go, the strip is gone and the places are back.
+        rule.onNodeWithTag("nav-strip-anytime").assertDoesNotExist()
+        rule.onNodeWithTag("nav-slot-1").assert(named("Today"))
+    }
+
+    // @feature:views.phone-bar
+    @Test
+    fun searchSlidLeftOffersThePlacesOpenedLast() {
+        val store = BarSlotsStore.Memory()
+        val vm = BarViewModel(Core(), store)
+        show(vm, Chrome())
+        await { vm.state.value != null }
+        vm.shown("garden")
+        vm.shown("today")
+        await { vm.state.value?.recent?.map { it.value } == listOf("garden") }
+        await { store.recent == listOf("today", "garden") }
+        slideOnto("nav-search", -30f, "garden")
+        assertEquals(listOf("garden"), opened.map { it.value })
+        // Slid right, Search offers nothing (the web's Go to): no strip.
+        rule.onNodeWithTag("nav-search").performTouchInput {
+            down(center)
+            moveBy(Offset(30f, 0f))
+            moveBy(Offset(30f, 0f))
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-strip-upcoming").assertDoesNotExist()
+        rule.onNodeWithTag("nav-search").performTouchInput { up() }
     }
 }

@@ -32,11 +32,18 @@ data class BarHeading(val name: String?, val shared: Boolean)
 data class BarRow(val choice: BarChoice?, val heading: BarHeading?, val group: String, val depth: Int)
 
 /**
- * The phone bar's model (feature `views.phone-bar`): what its four places open ([places]) and
- * what the place picker offers ([choices]), from the core's `bar` screen.
+ * The phone bar's model (feature `views.phone-bar`): what its four places open ([places]), what
+ * the place picker offers ([choices]), a place slid right ([peek]: the Inbox and smart views no
+ * place opens) and Search slid left ([recent]: the places opened last), from the core's `bar`
+ * screen.
  */
 @Immutable
-data class BarModel(val places: List<BarChoice>, val choices: List<BarRow>) {
+data class BarModel(
+    val places: List<BarChoice>,
+    val choices: List<BarRow>,
+    val peek: List<BarChoice> = emptyList(),
+    val recent: List<BarChoice> = emptyList(),
+) {
     companion object {
         /**
          * The optional kinds this app opens. Later steps add `updates`, `history`, `filter`,
@@ -58,12 +65,24 @@ data class BarModel(val places: List<BarChoice>, val choices: List<BarRow>) {
             emptyList(),
         )
 
-        /** The core's screen key for these stored [slots]. Off the main thread. */
-        fun key(slots: List<String>): String = JSONObject()
+        /**
+         * The core's screen key for these stored [slots], the places opened last on this device
+         * ([recent], newest first) and the one shown ([current]). Off the main thread.
+         */
+        fun key(slots: List<String>, recent: List<String> = emptyList(), current: String? = null): String = JSONObject()
             .put("screen", "bar")
             .put("slots", JSONArray(slots))
             .put("opens", JSONArray(OPENS))
+            .apply { if (recent.isNotEmpty()) put("recent", JSONArray(recent)) }
+            .apply { if (current != null) put("current", current) }
             .toString()
+
+        /** The web's `RECENT_LISTS` + 1: how many recent places this device keeps (the one shown is left out). */
+        const val RECENT_KEPT = 4
+
+        /** The web's `rememberList`: [recent] with [id] opened now, newest first. */
+        fun remember(recent: List<String>, id: String): List<String> =
+            if (recent.firstOrNull() == id) recent else (listOf(id) + recent.filter { it != id }).take(RECENT_KEPT)
 
         /**
          * What picking [value] for place [i] stores: the core's places ([places], as it resolved
@@ -89,7 +108,9 @@ data class BarModel(val places: List<BarChoice>, val choices: List<BarRow>) {
                     depth = r.optInt("depth"),
                 )
             }
-            return BarModel(places, choices)
+            val peek = json.optJSONArray("peek")?.objects()?.map(::choice).orEmpty()
+            val recent = json.optJSONArray("recent")?.objects()?.map(::choice).orEmpty()
+            return BarModel(places, choices, peek, recent)
         }
 
         private fun choice(c: JSONObject) = BarChoice(

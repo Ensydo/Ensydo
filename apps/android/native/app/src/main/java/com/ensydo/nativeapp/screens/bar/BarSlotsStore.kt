@@ -14,18 +14,35 @@ interface BarSlotsStore {
 
     fun save(slots: List<String>)
 
+    /** The places opened last on this device, newest first (the web's `ensydo:recent-lists`). */
+    fun loadRecent(): List<String> = emptyList()
+
+    fun saveRecent(recent: List<String>) {}
+
     /** Keeps them in memory (a test, a preview). */
-    class Memory(@Volatile var slots: List<String> = emptyList()) : BarSlotsStore {
+    class Memory(
+        @Volatile var slots: List<String> = emptyList(),
+        @Volatile var recent: List<String> = emptyList(),
+    ) : BarSlotsStore {
         override fun load() = slots
 
         override fun save(slots: List<String>) {
             this.slots = slots
+        }
+
+        override fun loadRecent() = recent
+
+        override fun saveRecent(recent: List<String>) {
+            this.recent = recent
         }
     }
 
     companion object {
         /** The key, as the web names it. */
         const val KEY = "bar-slots"
+
+        /** The recent places' key, as the web names it. */
+        const val RECENT_KEY = "recent-lists"
 
         /** The app's SharedPreferences (`ensydo`, with the device's other choices), as JSON. */
         fun prefs(context: Context): BarSlotsStore = object : BarSlotsStore {
@@ -38,6 +55,12 @@ interface BarSlotsStore {
 
             override fun save(slots: List<String>) {
                 prefs.edit().putString(KEY, write(slots)).apply()
+            }
+
+            override fun loadRecent() = read(prefs.getString(RECENT_KEY, null))
+
+            override fun saveRecent(recent: List<String>) {
+                prefs.edit().putString(RECENT_KEY, write(recent)).apply()
             }
         }
 
