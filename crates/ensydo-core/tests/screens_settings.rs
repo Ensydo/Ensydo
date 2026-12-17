@@ -68,3 +68,26 @@ fn a_value_of_a_shape_this_version_cant_show_is_the_fallback_but_held() {
     // Held as the web counts it: the record has them, so no device copy goes over them.
     assert_eq!(held, ["showCounts", "defaultReminder", "detailActions"]);
 }
+
+#[test]
+fn a_note_swipes_only_what_fits_a_note() {
+    let view = project(
+        vec![],
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &IndexMap::new(),
+        },
+    );
+    let fields = json!({ "swipeRight": "tomorrow", "swipeLeft": "menu" });
+    let s = serde_json::to_value(build(&view, fields.as_object())).unwrap();
+    assert_eq!(
+        s["swipes"],
+        json!({
+            "task": { "right": "tomorrow", "left": "menu" },
+            "note": { "right": "none", "left": "menu" },
+        })
+    );
+    assert_eq!(s["swipeOptions"][0], "select");
+    assert_eq!(s["swipeOptions"][7], "none");
+}
