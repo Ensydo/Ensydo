@@ -54,9 +54,25 @@ class RowDropTest {
 
     // @feature:tasks.move
     @Test
-    fun sortedOnlyTheOtherPartsTopsAreOffered() {
-        val slots = dropSlots(model(sort = "priority"), emptySet(), "none", "a", items)
+    fun sortedByTitleOnlyTheOtherPartsTopsAreOffered() {
+        val slots = dropSlots(model(sort = "title"), emptySet(), "none", "a", items)
         assertEquals(listOf(DropSlot("sec:s", 0, 60), DropSlot("sec:e", 0, 90)), slots)
+    }
+
+    // A new place in its own part takes the neighbour's priority or date (the core's drop).
+    // @feature:tasks.move
+    @Test
+    fun sortedByPriorityOrDateItsOwnPartOffersEveryPlace() {
+        for (sort in listOf("priority", "due")) {
+            val slots = dropSlots(model(sort = sort), emptySet(), "none", "a", items)
+            assertEquals(
+                listOf(
+                    DropSlot("none", 0, 20), DropSlot("none", 0, 40), DropSlot("none", 1, 50),
+                    DropSlot("sec:s", 0, 60), DropSlot("sec:e", 0, 90),
+                ),
+                slots,
+            )
+        }
     }
 
     @Test

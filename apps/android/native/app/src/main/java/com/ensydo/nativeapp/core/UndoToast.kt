@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived` or `listTrashed`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `droppedDay` or `droppedPriority`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -31,6 +31,10 @@ data class UndoToast(
     val name: String = "",
     /** Archived, or taken out of the archive. */
     val archived: Boolean = false,
+    /** The date a drop took from its neighbour (`droppedDay`); none: no date. */
+    val day: DateFact? = null,
+    /** The priority a drop took from its neighbour (`droppedPriority`). */
+    val level: Int = 0,
     /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
     val call: String = "batch",
 ) {
@@ -52,6 +56,8 @@ data class UndoToast(
                 into = t.optString("into"),
                 name = t.optString("name"),
                 archived = t.optBoolean("archived"),
+                day = t.optJSONObject("day")?.let(TaskRow::date),
+                level = t.optInt("level"),
             )
         }
     }

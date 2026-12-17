@@ -314,7 +314,8 @@ pub fn when_of(t: &Obj, today: &str) -> When {
 }
 
 /// [`when_of`] as the date itself.
-fn when_obj(t: &Obj, today: &str) -> Option<Obj> {
+#[must_use]
+pub fn when_obj(t: &Obj, today: &str) -> Option<Obj> {
     let today_obj = today_due(today);
     when_due(t, when_of(t, today), &today_obj).cloned()
 }

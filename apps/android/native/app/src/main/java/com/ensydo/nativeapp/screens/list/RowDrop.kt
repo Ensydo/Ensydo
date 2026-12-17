@@ -32,11 +32,16 @@ fun canDrag(model: ListModel, part: String, id: String): Boolean =
 /**
  * The places [dragged] (a top-level task of part [from]) can be let go among [items] on screen:
  * before each top-level row, after a part's last row, and at the top of a part with no row shown
- * (empty or folded). Sorted, a task keeps its place in its own part (the core takes only its
- * section), so only the other parts' tops are offered.
+ * (empty or folded). Sorted by date or priority, a new place in its own part takes the
+ * neighbour's date or priority (the core's drop, the web's `adoptChanges`), so its own part
+ * offers every place; into another part only the section changes, so only the other parts'
+ * tops are offered. Sorted otherwise, a task keeps its place in its own part.
  */
 fun dropSlots(model: ListModel, folded: Set<String>, from: String, dragged: String, items: List<LaidOut>): List<DropSlot> {
     val manual = model.options.sort == "manual"
+    val adopts = model.options.sort == "due" || model.options.sort == "priority"
+    // Every place of a part: in manual order, or its own part when a place takes a neighbour's value.
+    fun everyPlace(part: String) = manual || (adopts && part == from)
     val byKey = model.parts.associateBy { it.key }
     val out = ArrayList<DropSlot>()
     // The place of the dragged task among its own part's top-level rows.
@@ -55,7 +60,7 @@ fun dropSlots(model: ListModel, folded: Set<String>, from: String, dragged: Stri
         val cut = key.indexOf('/')
         if (cut < 0) continue
         val part = key.substring(0, cut)
-        if (!manual || !takesDrop(model, part)) continue
+        if (!everyPlace(part) || !takesDrop(model, part)) continue
         val rows = byKey[part]?.rows ?: continue
         val at = rows.indexOfFirst { !it.placeholder && it.task.id == key.substring(cut + 1) }
         if (at < 0) continue

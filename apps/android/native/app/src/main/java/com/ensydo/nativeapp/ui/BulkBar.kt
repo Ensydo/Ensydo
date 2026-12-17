@@ -197,8 +197,9 @@ fun BulkBar(
     }
 }
 
+/** A priority's name, none included. */
 @Composable
-private fun priorityName(p: Int): String = stringResource(
+internal fun priorityName(p: Int): String = stringResource(
     when (p) {
         3 -> R.string.priority_high
         2 -> R.string.priority_medium

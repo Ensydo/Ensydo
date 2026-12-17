@@ -1955,6 +1955,100 @@ fn drop_in(w: &mut World, id: &str, part: &str, to: u32) -> Vec<SyncOp> {
     })
 }
 
+/// A Drop on list `l1`'s page shown sorted by `sort` (grouped by section).
+fn drop_sorted(w: &mut World, id: &str, sort: &str, to: u32) -> Vec<SyncOp> {
+    let view = json!({ "group": "section", "sort": sort, "dir": "asc" });
+    let look = ensydo_core::screens::list::ListLook {
+        view: Some(serde_json::from_value(view).unwrap()),
+        ..Default::default()
+    };
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look,
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: id.into(),
+        list_id: "l1".into(),
+        part: "none".into(),
+        to,
+    })
+}
+
+// @feature:tasks.move
+#[test]
+fn drop_sorted_by_date_takes_the_date_above_it_never_a_past_one() {
+    let start = |d: &str| json!({ "start": { "date": d, "time": "09:30" } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &start("2026-12-10")),
+            item("b", "l1", &start("2026-12-20")),
+            item(
+                "c",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-24", "time": null } }),
+            ),
+            item("d", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    // Today is 2026-12-16. Shown a (today, it's passed), b, c, d. d let go below a: today, at no time.
+    let u = undoable(&drop_sorted(&mut w, "d", "due", 1));
+    assert_eq!(
+        field(&w, "d", "start"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+    assert!(matches!(u.toast, Toast::DroppedDay { day: Some(_) }));
+    done_well(&undo(&mut w, &u));
+    assert!(field(&w, "d", "start").is_null());
+    // One with only a deadline: that's its date. Let go on top (none above it): a's, today.
+    undoable(&drop_sorted(&mut w, "c", "due", 0));
+    assert_eq!(
+        field(&w, "c", "deadline"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+    // Its time stays; below d (no date), the date goes.
+    let u = undoable(&drop_sorted(&mut w, "b", "due", 3));
+    assert_eq!(u.toast, Toast::DroppedDay { day: None });
+    assert!(field(&w, "b", "start").is_null());
+}
+
+// @feature:tasks.move
+#[test]
+fn drop_sorted_by_priority_takes_the_neighbours_priority_and_a_note_nothing() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "priority": 3 })),
+            item("b", "l1", &json!({ "priority": 1 })),
+            item("n", "l1", &json!({ "kind": "note" })),
+        ],
+        &json!("unset"),
+    );
+    // Shown a, b, n. b let go on top: a's, the one below it.
+    let u = undoable(&drop_sorted(&mut w, "b", "priority", 0));
+    assert_eq!(u.toast, Toast::DroppedPriority { level: 3 });
+    assert_eq!(field(&w, "b", "priority"), json!(3));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "b", "priority"), json!(1));
+    // A note, or let go where it was: nothing written.
+    assert!(wrote(&drop_sorted(&mut w, "n", "priority", 0)).is_empty());
+    assert!(wrote(&drop_sorted(&mut w, "a", "priority", 0)).is_empty());
+    // Sorted by title: nothing taken.
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "title": "A", "priority": 3 })),
+            item("b", "l1", &json!({ "title": "B", "priority": 1 })),
+        ],
+        &json!("unset"),
+    );
+    assert!(wrote(&drop_sorted(&mut w, "b", "title", 0)).is_empty());
+}
+
 fn ordered(id: &str, order: &str, more: &Value) -> LocalRecord {
     let mut f = json!({ "order": order });
     f.as_object_mut()
