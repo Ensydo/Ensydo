@@ -237,7 +237,7 @@ private fun LayersSheet(
 /** Event [key]'s details in a sheet; it closes when the event is gone. */
 // @feature:calendar.events
 @Composable
-private fun EventSheet(key: String?, eventOf: @Composable (String) -> ScreenState<CalendarEventModel>, onDismiss: () -> Unit) {
+internal fun EventSheet(key: String?, eventOf: @Composable (String) -> ScreenState<CalendarEventModel>, onDismiss: () -> Unit) {
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     EnsydoSheet(visible = key != null, onDismiss = onDismiss) {
         val state = key?.let { eventOf(it) }

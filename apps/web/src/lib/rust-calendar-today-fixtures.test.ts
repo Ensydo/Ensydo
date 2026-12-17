@@ -23,7 +23,7 @@ type Workspace = import('./workspace/workspace.svelte.js').Workspace;
  * The Rust core's calendar fixtures (crates/ensydo-core, `screens/calendars.rs`): when a calendar
  * is due again (`refreshAfter`, `retryAfter`), which links are fetched (`calendarLink`), and the
  * events Today shows (`Calendars.between` with `inToday`, split by `coversDay` as ScheduleBlock
- * does) with the facts the native app words (`eventTime`'s comparisons, past), in two zones.
+ * does) with the facts the native app words (`eventTime`'s comparisons and its time, past), in two zones.
  * tests/calendar_fixtures.rs checks the core against it. After changing either:
  * `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar-today` in `apps/web`, then `pnpm format`.
  */
@@ -143,6 +143,41 @@ const calendar = (c: Cal, i: number) =>
     order: `a${i}`,
   }) as Calendar;
 
+/** Minutes from local midnight */
+const minutesOf = (ms: number) => {
+  const d = new Date(ms);
+  return d.getHours() * 60 + d.getMinutes();
+};
+
+/** Whole days from `a` to `b` (`YYYY-MM-DD`) */
+const daysFrom = (a: string, b: string) =>
+  Math.round((Date.parse(`${b}T00:00Z`) - Date.parse(`${a}T00:00Z`)) / 86_400_000);
+
+/**
+ * `eventTime(e, day)` (calendars.ts) as the facts the native app words: its branches in its
+ * order, minutes for `hm`, the day and how far for `dayLabel`.
+ */
+function timeOf(all: boolean, start: number, end: number, last: string | null, day: string) {
+  if (all) {
+    return last! > day
+      ? {
+          kind: 'until',
+          day: last,
+          days: daysFrom(day, last!),
+          thisYear: last!.slice(0, 4) === day.slice(0, 4),
+        }
+      : { kind: 'allDay' };
+  }
+  const startDay = localDate(new Date(start));
+  const endDay = localDate(new Date(end - 1));
+  if (endDay > day && startDay < day) return { kind: 'allDay' };
+  if (endDay > day) return { kind: 'from', start: minutesOf(start) };
+  if (startDay < day) return { kind: 'untilTime', end: minutesOf(end) };
+  return end > start
+    ? { kind: 'between', start: minutesOf(start), end: minutesOf(end) }
+    : { kind: 'at', start: minutesOf(start) };
+}
+
 /** What Today shows on `day` at `now`, in the process's zone */
 function today(day: string, now: number) {
   const calendars = CALENDARS.map(calendar);
@@ -177,6 +212,7 @@ function today(day: string, now: number) {
       beganBefore: all ? (e.start as string) < day : localDate(new Date(start)) < day,
       endsAfter: all ? last! > day : localDate(new Date(end - 1)) > day,
       past: !all && end <= now,
+      time: timeOf(all, start, end, last, day),
     };
   };
   return {

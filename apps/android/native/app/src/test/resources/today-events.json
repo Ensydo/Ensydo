@@ -1,0 +1,163 @@
+{
+  "screen": "today",
+  "today": "2026-12-15",
+  "nextDayAt": 1797375600000,
+  "pinned": [],
+  "overdue": [],
+  "groups": [],
+  "evening": [],
+  "done": [],
+  "routines": [],
+  "events": {
+    "chips": [
+      {
+        "key": "home/b",
+        "calendarId": "home",
+        "title": "Trip",
+        "color": "green",
+        "free": false,
+        "joinUrl": null,
+        "allDay": true,
+        "startMs": 1797202800000,
+        "endMs": 1797462000000,
+        "startDate": "2026-12-14",
+        "lastDate": "2026-12-16",
+        "beganBefore": true,
+        "endsAfter": true,
+        "past": false,
+        "time": {
+          "kind": "until",
+          "day": "2026-12-16",
+          "days": 1,
+          "thisYear": true
+        }
+      },
+      {
+        "key": "home/n",
+        "calendarId": "home",
+        "title": "Night shift",
+        "color": "green",
+        "free": false,
+        "joinUrl": null,
+        "allDay": false,
+        "startMs": 1797282000000,
+        "endMs": 1797310800000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": true,
+        "endsAfter": false,
+        "past": true,
+        "time": {
+          "kind": "untilTime",
+          "end": 360
+        }
+      }
+    ],
+    "rows": [
+      {
+        "key": "home/d",
+        "calendarId": "home",
+        "title": "Breakfast",
+        "color": "green",
+        "free": false,
+        "joinUrl": null,
+        "allDay": false,
+        "startMs": 1797318000000,
+        "endMs": 1797319800000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": false,
+        "endsAfter": false,
+        "past": true,
+        "time": {
+          "kind": "between",
+          "start": 480,
+          "end": 510
+        }
+      },
+      {
+        "key": "home/a",
+        "calendarId": "home",
+        "title": "Lunch with Sam",
+        "color": "green",
+        "free": false,
+        "joinUrl": "https://meet.google.com/abc-defg-hij",
+        "allDay": false,
+        "startMs": 1797332400000,
+        "endMs": 1797336000000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": false,
+        "endsAfter": false,
+        "past": false,
+        "time": {
+          "kind": "between",
+          "start": 720,
+          "end": 780
+        }
+      },
+      {
+        "key": "home/m",
+        "calendarId": "home",
+        "title": "Call the bank",
+        "color": "green",
+        "free": false,
+        "joinUrl": null,
+        "allDay": false,
+        "startMs": 1797343200000,
+        "endMs": 1797343200000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": false,
+        "endsAfter": false,
+        "past": false,
+        "time": {
+          "kind": "at",
+          "start": 900
+        }
+      },
+      {
+        "key": "home/f",
+        "calendarId": "home",
+        "title": "Focus time",
+        "color": "green",
+        "free": true,
+        "joinUrl": null,
+        "allDay": false,
+        "startMs": 1797346800000,
+        "endMs": 1797350400000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": false,
+        "endsAfter": false,
+        "past": false,
+        "time": {
+          "kind": "between",
+          "start": 960,
+          "end": 1020
+        }
+      },
+      {
+        "key": "home/p",
+        "calendarId": "home",
+        "title": "Party",
+        "color": "green",
+        "free": false,
+        "joinUrl": null,
+        "allDay": false,
+        "startMs": 1797364800000,
+        "endMs": 1797382800000,
+        "startDate": null,
+        "lastDate": null,
+        "beganBefore": false,
+        "endsAfter": true,
+        "past": false,
+        "time": {
+          "kind": "from",
+          "start": 1260
+        }
+      }
+    ],
+    "nextChangeAt": 1797336000000
+  }
+}

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.today
 
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.calendar.EventTime
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,5 +37,37 @@ class TodayModelTest {
         val json = JSONObject("""{"today":"2026-12-16","pinned":[],"overdue":[],"groups":[],"evening":[],"done":[${row("d", "i", true)}]}""")
         assertTrue(TodayModel.parse(json).empty)
         assertEquals(null, TodayModel.parse(json).nextDayAt)
+    }
+
+    /** The core's Today with a calendar's events (today-events.json, written by the core's test). */
+    // @feature:calendars.events-in-today
+    @Test
+    fun readsTheDaysEventsAsTheCoreSentThem() {
+        val json = JSONObject(javaClass.getResource("/today-events.json")!!.readText())
+        val model = TodayModel.parse(json)
+        val e = model.events
+        assertEquals(listOf("Trip", "Night shift"), e.chips.map { it.title })
+        assertEquals(listOf("Breakfast", "Lunch with Sam", "Call the bank", "Focus time", "Party"), e.rows.map { it.title })
+        assertEquals(EventTime.Until("2026-12-16", 1, true), e.chips[0].time)
+        assertEquals(EventTime.UntilTime(6 * 60), e.chips[1].time)
+        assertEquals(EventTime.Between(8 * 60, 8 * 60 + 30), e.rows[0].time)
+        assertEquals(EventTime.At(15 * 60), e.rows[2].time)
+        assertEquals(EventTime.From(21 * 60), e.rows[4].time)
+        assertTrue(e.rows[0].past && !e.rows[1].past)
+        assertTrue(e.rows[1].joinUrl != null && e.rows[3].free)
+        assertEquals("home/a", e.rows[1].key)
+        // The next tick: lunch's end (13:00), before the day's.
+        assertEquals(e.nextChangeAt, model.nextTickAt)
+        assertTrue(model.nextTickAt!! < model.nextDayAt!!)
+        // No tasks: an empty day all the same (its events are above the words).
+        assertTrue(model.empty)
+    }
+
+    @Test
+    fun noEventsTicksAtTheDaysEnd() {
+        val json = JSONObject("""{"today":"2026-12-16","nextDayAt":5,"pinned":[],"overdue":[],"groups":[],"evening":[],"done":[]}""")
+        val model = TodayModel.parse(json)
+        assertEquals(0, model.events.count)
+        assertEquals(5L, model.nextTickAt)
     }
 }

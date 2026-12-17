@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Network
 import android.os.SystemClock
 import android.util.Log
@@ -21,6 +22,7 @@ import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenReading
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.CalendarWake
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
@@ -390,7 +392,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ReminderActions.gate.withLock {
                     val store = SqliteStore.open(dbPath(), keys.storageKey(File(dbPath())), DeviceKeys.random32())
                     val h = Http(server, token)
-                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h)) to h).also { ReminderActions.live = reminderActions }
+                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { ReminderActions.live = reminderActions }
                 }
             }
         }
@@ -475,10 +477,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         waiter?.complete(ok)
     }
 
+    /** Whether the device has a network now (the web's `navigator.onLine`); any thread. */
+    private fun isOnline(): Boolean = runCatching {
+        val cm = connectivity ?: return true
+        val n = cm.activeNetwork ?: return false
+        cm.getNetworkCapabilities(n)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
+    /** The calendars' `tick` at the time the core asks (`wakeAt`), only while the app is shown. */
+    private val calendarWake = CalendarWake(viewModelScope, ::now) { t -> driver?.send { event("screens", "tick").put("now", t) } }
+
     /** The app came on screen or went off it (the activity's start and stop). */
     fun shown(on: Boolean) {
         shown = on
         syncPoll?.visible(on)
+        calendarWake.shown(on)
         // The day may have changed while it was away: Today and the dates read the time again.
         if (on) {
             val at = now()
@@ -947,6 +960,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncPoll?.stop()
         syncPoll = null
         syncDone(false)
+        calendarWake.clear()
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
@@ -1017,6 +1031,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         // What a routine's Share asked about, sent again: to the routines' screen, as its writes' ends.
         override fun onSharing(done: String) = screens.checkin(done)
+
+        override fun onCalendarWake(at: Long?) {
+            viewModelScope.launch { calendarWake.wakeAt(at) }
+        }
 
         override fun onBrowse(browse: BrowseModel) {
             viewModelScope.launch {

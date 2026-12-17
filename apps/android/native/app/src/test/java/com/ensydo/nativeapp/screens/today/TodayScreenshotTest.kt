@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,13 +25,21 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String, model: TodayModel = sampleToday) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
+                TodayContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, now = now)
             }
         }
     }
+
+    /** The core's events of the day at noon (today-events.json, written by the core's test) above the sample's tasks. */
+    private val withEvents = sampleToday.copy(
+        events = TodayModel.parse(JSONObject(javaClass.getResource("/today-events.json")!!.readText())).events,
+    )
+
+    /** 2026-12-15 12:00 in Berlin: the sample's "now". */
+    private val noon = 1_797_332_400_000L
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -50,4 +59,14 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun routinesDark() = capture("today-routines-dark", sampleTodayWithRoutines)
+
+    // @feature:calendars.events-in-today
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun eventsLight() = capture("today-events-light", withEvents, noon)
+
+    // @feature:calendars.events-in-today
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun eventsDark() = capture("today-events-dark", withEvents, noon)
 }

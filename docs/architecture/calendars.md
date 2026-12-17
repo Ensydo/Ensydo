@@ -65,9 +65,14 @@ logging or reading them, and only for calendars the user agreed to
   `PutCalendar`, `TouchCalendar` for an unchanged one's time and validators, `RemoveCalendars`;
   `Clear` empties it), read once the records name a calendar, and parsed with the kernel's
   `parse_calendar` once per file, day and zone in the core's step, never on a screen read. Today's
-  model has `events` (chips and rows, with facts the shell words, and `nextChangeAt`); the
+  model has `events` (chips and rows, with facts the shell words, each row's `time` as
+  `eventTime(e, today)` sees it, and `nextChangeAt`); the
   `calendars` screen has Settings' states; `refreshCalendars` is Refresh. Checked against the web
   by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
+  The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
+  limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
+  at `wakeAt` only while it's on screen (no background work); Today draws `events` under Schedule
+  and opens an event's details sheet. Upcoming has no events there yet.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
   day's chips into its row.

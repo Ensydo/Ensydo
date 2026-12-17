@@ -178,6 +178,12 @@ interface DriverListener {
 
     /** A sharing flow ended (`{"effect":"sharing","op":"done",…}`), as the core's JSON. */
     fun onSharing(done: String) = Unit
+
+    /**
+     * When the core wants a `tick` for the external calendars (`{"effect":"calendar","op":"wakeAt","at":…}`):
+     * the next one due, in ms; null: none is.
+     */
+    fun onCalendarWake(at: Long?) = Unit
 }
 
 /**
@@ -203,6 +209,8 @@ class Driver(
     private val listener: DriverListener,
     /** The attachments' file and network streams; none: every `transfer` request fails. */
     private val transfers: Transfers? = null,
+    /** Whether the device has a network now (the web's `navigator.onLine`): without, a calendar's fetch answers `offline`. */
+    private val online: () -> Boolean = { true },
 ) {
     /** The transfers' file work (reads in order, appends, discards), one at a time. */
     private val filing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-files").apply { isDaemon = true } }
@@ -409,6 +417,9 @@ class Driver(
                     // A sharing flow's end (an invitation the routine's Share asked about, sent again).
                     id == null && kind == "sharing" -> if (JSONObject(effect).optString("op") == "done") listener.onSharing(effect)
                     id == null && kind == "files" -> runCatching { FilesNote.parse(JSONObject(effect)) }.getOrNull()?.let(listener::onFiles)
+                    id == null && kind == "calendar" -> JSONObject(effect).takeIf { it.optString("op") == "wakeAt" }?.let { op ->
+                        listener.onCalendarWake(if (op.isNull("at")) null else op.getLong("at"))
+                    }
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "transfer" -> transfer(id, JSONObject(effect), batch.bytes)
                     kind == "storage" -> carryOut(id, effect, batch.bytes)
@@ -417,6 +428,11 @@ class Driver(
                     } catch (e: Exception) {
                         // Rule 1: answered all the same.
                         queue.add(Call(null) { core.resolve(id, failed("server: ${e::class.simpleName}"), ByteArray(0)) })
+                    }
+                    kind == "calendar" -> try {
+                        fetchCalendar(id, JSONObject(effect))
+                    } catch (e: Exception) {
+                        queue.add(Call(null) { core.resolve(id, failed("calendar: ${e::class.simpleName}"), ByteArray(0)) })
                     }
                     kind == "compute" -> try {
                         runCompute(id, effect, batch.bytes)
@@ -575,6 +591,44 @@ class Driver(
             } catch (e: Exception) {
                 // Rule 1: whatever went wrong, the request is answered.
                 Message(failed("server: ${e::class.simpleName}"), ByteArray(0))
+            }
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, answer) }) }
+            } catch (_: RejectedExecutionException) {
+                // Closed meanwhile: the core is gone, there's nothing left to answer.
+            }
+        }
+    }
+
+    /**
+     * Carries out a calendar's `fetch` ([CalendarFetch], `CalendarOp::Fetch`) on the network's
+     * threads; its answer goes back on the core's. Offline: `failed`, which the core tries again
+     * a minute later. Only the outcome's code is traced, never the link.
+     */
+    private fun fetchCalendar(id: UInt, effect: JSONObject) {
+        require(effect.getString("op") == "fetch") { "unknown calendar op" }
+        val url = effect.getString("url")
+        val etag = if (effect.isNull("etag")) null else effect.getString("etag")
+        val lastModified = if (effect.isNull("lastModified")) null else effect.getString("lastModified")
+        network.execute {
+            val started = System.nanoTime()
+            val answer = try {
+                if (!online()) {
+                    Message(failed("offline"), ByteArray(0))
+                } else {
+                    val result = CalendarFetch.fetch(url, etag, lastModified)
+                    if (trace) {
+                        val outcome = when (result) {
+                            is CalendarFetch.Result.Fetched -> result.status.toString()
+                            is CalendarFetch.Result.Failed -> result.error
+                        }
+                        Log.d(TAG, "← calendar $outcome in ${(System.nanoTime() - started) / 1_000_000} ms")
+                    }
+                    CalendarFetch.answer(result).let { (json, bytes) -> Message(json, bytes) }
+                }
+            } catch (e: Exception) {
+                // Rule 1: whatever went wrong, the request is answered.
+                Message(failed("calendar: ${e::class.simpleName}"), ByteArray(0))
             }
             try {
                 thread.execute { step(Call(id) { core.resolve(id, answer) }) }

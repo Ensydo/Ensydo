@@ -250,7 +250,13 @@
             "lastDate": "2026-12-16",
             "beganBefore": true,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "until",
+              "day": "2026-12-16",
+              "days": 1,
+              "thisYear": true
+            }
           },
           {
             "key": "home/night",
@@ -266,7 +272,11 @@
             "lastDate": null,
             "beganBefore": true,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "untilTime",
+              "end": 60
+            }
           },
           {
             "key": "work/conf",
@@ -282,7 +292,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           },
           {
             "key": "home/day",
@@ -298,7 +311,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           }
         ],
         "rows": [
@@ -316,7 +332,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "at",
+              "start": 0
+            }
           },
           {
             "key": "home/daily/2026-12-15T06:00:00.000Z",
@@ -332,7 +352,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 420,
+              "end": 435
+            }
           },
           {
             "key": "home/breakfast",
@@ -348,7 +373,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 480,
+              "end": 510
+            }
           },
           {
             "key": "home/call",
@@ -364,7 +394,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 570,
+              "end": 585
+            }
           },
           {
             "key": "home/lunch",
@@ -380,7 +415,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "work/lunch",
@@ -396,7 +436,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "home/free",
@@ -412,7 +457,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 840,
+              "end": 900
+            }
           },
           {
             "key": "home/b4",
@@ -428,7 +478,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b3",
@@ -444,7 +499,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b2",
@@ -460,7 +520,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b1",
@@ -476,7 +541,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/utc",
@@ -492,7 +562,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 1140,
+              "end": 1170
+            }
           },
           {
             "key": "home/late",
@@ -508,7 +583,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "from",
+              "start": 1380
+            }
           }
         ]
       }
@@ -535,7 +614,13 @@
             "lastDate": "2026-12-16",
             "beganBefore": true,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "until",
+              "day": "2026-12-16",
+              "days": 1,
+              "thisYear": true
+            }
           },
           {
             "key": "home/night",
@@ -551,7 +636,11 @@
             "lastDate": null,
             "beganBefore": true,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "untilTime",
+              "end": 60
+            }
           },
           {
             "key": "work/conf",
@@ -567,7 +656,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           },
           {
             "key": "home/day",
@@ -583,7 +675,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           }
         ],
         "rows": [
@@ -601,7 +696,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "at",
+              "start": 0
+            }
           },
           {
             "key": "home/daily/2026-12-15T06:00:00.000Z",
@@ -617,7 +716,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 420,
+              "end": 435
+            }
           },
           {
             "key": "home/breakfast",
@@ -633,7 +737,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 480,
+              "end": 510
+            }
           },
           {
             "key": "home/call",
@@ -649,7 +758,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 570,
+              "end": 585
+            }
           },
           {
             "key": "home/lunch",
@@ -665,7 +779,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "work/lunch",
@@ -681,7 +800,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "home/free",
@@ -697,7 +821,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 840,
+              "end": 900
+            }
           },
           {
             "key": "home/b4",
@@ -713,7 +842,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b3",
@@ -729,7 +863,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b2",
@@ -745,7 +884,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b1",
@@ -761,7 +905,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/utc",
@@ -777,7 +926,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 1140,
+              "end": 1170
+            }
           },
           {
             "key": "home/late",
@@ -793,7 +947,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "from",
+              "start": 1380
+            }
           }
         ]
       }
@@ -820,7 +978,10 @@
             "lastDate": "2026-12-16",
             "beganBefore": true,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           },
           {
             "key": "home/late",
@@ -836,7 +997,11 @@
             "lastDate": null,
             "beganBefore": true,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "untilTime",
+              "end": 60
+            }
           }
         ],
         "rows": [
@@ -854,7 +1019,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 0,
+              "end": 60
+            }
           }
         ]
       }
@@ -882,7 +1052,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 420,
+              "end": 435
+            }
           }
         ]
       }
@@ -909,7 +1084,13 @@
             "lastDate": "2026-12-16",
             "beganBefore": true,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "until",
+              "day": "2026-12-16",
+              "days": 1,
+              "thisYear": true
+            }
           },
           {
             "key": "home/night",
@@ -925,7 +1106,11 @@
             "lastDate": null,
             "beganBefore": true,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "untilTime",
+              "end": 60
+            }
           },
           {
             "key": "work/conf",
@@ -941,7 +1126,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           },
           {
             "key": "home/day",
@@ -957,7 +1145,10 @@
             "lastDate": "2026-12-15",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           }
         ],
         "rows": [
@@ -975,7 +1166,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "at",
+              "start": 0
+            }
           },
           {
             "key": "home/daily/2026-12-15T12:00:00.000Z",
@@ -991,7 +1186,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 420,
+              "end": 435
+            }
           },
           {
             "key": "home/breakfast",
@@ -1007,7 +1207,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 480,
+              "end": 510
+            }
           },
           {
             "key": "home/call",
@@ -1023,7 +1228,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 570,
+              "end": 585
+            }
           },
           {
             "key": "home/lunch",
@@ -1039,7 +1249,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "work/lunch",
@@ -1055,7 +1270,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 720,
+              "end": 780
+            }
           },
           {
             "key": "home/utc",
@@ -1071,7 +1291,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 780,
+              "end": 810
+            }
           },
           {
             "key": "home/free",
@@ -1087,7 +1312,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 840,
+              "end": 900
+            }
           },
           {
             "key": "home/b4",
@@ -1103,7 +1333,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b3",
@@ -1119,7 +1354,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b2",
@@ -1135,7 +1375,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/b1",
@@ -1151,7 +1396,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 960,
+              "end": 1020
+            }
           },
           {
             "key": "home/late",
@@ -1167,7 +1417,11 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": true,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "from",
+              "start": 1380
+            }
           }
         ]
       }
@@ -1194,7 +1448,10 @@
             "lastDate": "2026-03-29",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           }
         ],
         "rows": [
@@ -1212,7 +1469,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 60,
+              "end": 240
+            }
           },
           {
             "key": "spring/evening",
@@ -1228,7 +1490,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 1200,
+              "end": 1260
+            }
           }
         ]
       }
@@ -1255,7 +1522,10 @@
             "lastDate": "2026-03-29",
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "allDay"
+            }
           }
         ],
         "rows": [
@@ -1273,7 +1543,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": true
+            "past": true,
+            "time": {
+              "kind": "between",
+              "start": 60,
+              "end": 240
+            }
           },
           {
             "key": "spring/evening",
@@ -1289,7 +1564,12 @@
             "lastDate": null,
             "beganBefore": false,
             "endsAfter": false,
-            "past": false
+            "past": false,
+            "time": {
+              "kind": "between",
+              "start": 1200,
+              "end": 1260
+            }
           }
         ]
       }

@@ -58,6 +58,28 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.Video
+import com.ensydo.nativeapp.ui.LocalRowDensity
+import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
+import com.ensydo.nativeapp.screens.calendar.EventSheet
+import com.ensydo.nativeapp.screens.calendar.EventTime
+import com.ensydo.nativeapp.screens.calendar.clock
+import com.ensydo.nativeapp.screens.routines.dayLabel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Today, from its view model: the screen's state in, taps out. The routines due today check in on
@@ -90,15 +112,50 @@ fun TodayScreen(
             )
         }
     }
+    // The "now" line between the day's events moves with the clock, once a minute (the web's).
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(MINUTE_MS - System.currentTimeMillis() % MINUTE_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
-        TodayContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, taps, folded, vm::toggleRoutines)
+        TodayContent(
+            state,
+            ui,
+            rememberLazyListState(),
+            onOpenTask,
+            onCheck,
+            taps,
+            folded,
+            vm::toggleRoutines,
+            now = now,
+            onOpenEvent = { openEvent = it },
+        )
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
+    EventSheet(openEvent, { key -> heldEvent(vm, key) }, onDismiss = { openEvent = null })
 }
+
+/** Event [key]'s details while its sheet is open. */
+@Composable
+private fun heldEvent(vm: TodayViewModel, key: String): ScreenState<CalendarEventModel> {
+    var state by remember(key) { mutableStateOf<StateFlow<ScreenState<CalendarEventModel>>?>(null) }
+    DisposableEffect(key) {
+        state = vm.holdEvent(key)
+        onDispose { vm.releaseEvent(key) }
+    }
+    return state?.collectAsState()?.value ?: ScreenState.Loading
+}
+
+private const val MINUTE_MS = 60_000L
 
 /**
  * Today's page for a state: stateless, so previews and the screenshot test draw it from a fixed
- * model. Each section is a heading and its rows; a row is the list's [TaskRowView].
+ * model. The day's calendar events come first, under Schedule (the web's `ScheduleBlock`), then
+ * the routines due today, then each section is a heading and its rows; a row is the list's
+ * [TaskRowView]. [now] places the "now" line between the events.
  */
 @Composable
 fun TodayContent(
@@ -110,6 +167,8 @@ fun TodayContent(
     routineTaps: RoutineTaps = RoutineTaps(),
     routinesFolded: Boolean = false,
     onFoldRoutines: () -> Unit = {},
+    now: Long = System.currentTimeMillis(),
+    onOpenEvent: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
@@ -119,7 +178,10 @@ fun TodayContent(
         when (state) {
             // Nothing until the core's first model: no spinner for the few ms it takes.
             ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines)
+            is ScreenState.Ready -> {
+                schedule(state.model.events, now, onOpenEvent)
+                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines)
+            }
         }
     }
 }
@@ -220,6 +282,102 @@ private fun RoutinesHead(count: Int, folded: Boolean, onFold: () -> Unit, add: (
         end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, label, "list-habits-add", c.mutedForeground, a) } },
     )
 }
+
+/**
+ * The day's events (the web's `ScheduleBlock` for one day): a Schedule heading, those over the
+ * whole day, then the day's rows with the "now" line before the first that starts after [now].
+ */
+// @feature:calendars.events-in-today
+private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit) {
+    if (events.count == 0) return
+    item(key = "head:schedule", contentType = "head") { TodayHeading(stringResource(R.string.schedule), "section-schedule") }
+    items(events.chips, key = { "event:" + it.key }, contentType = { "event" }) { EventRowView(it, onOpen) }
+    events.rows.forEachIndexed { i, e ->
+        // Now, between the events before and after it (the core leaves this line to the shell).
+        if (e.startMs > now && (i == 0 || events.rows[i - 1].startMs <= now)) {
+            item(key = "now", contentType = "now") { NowLine() }
+        }
+        item(key = "event:" + e.key, contentType = "event") { EventRowView(e, onOpen) }
+    }
+}
+
+/** "09:00–10:00", "until 11:00", "all day", "until Tuesday" (the web's `eventTime`), from what the core worked out. */
+@Composable
+private fun scheduleTime(t: EventTime): String = when (t) {
+    EventTime.AllDay -> stringResource(R.string.schedule_all_day)
+    is EventTime.Until -> stringResource(R.string.schedule_until, dayLabel(t.day, t.days, t.thisYear))
+    is EventTime.UntilTime -> stringResource(R.string.schedule_until, clock(t.end))
+    is EventTime.Between -> "${clock(t.start)}–${clock(t.end)}"
+    is EventTime.At -> clock(t.start)
+    is EventTime.From -> "${clock(t.start)}–"
+}
+
+/**
+ * An event's row, like a task's: its calendar's dot where the checkbox would be (hollow when it's
+ * marked free), the title, a camera for a call, the time at its end; past ones faint and struck
+ * through. A tap opens its details.
+ */
+// @feature:calendars.events-in-today
+@Composable
+private fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit) {
+    val c = LocalColors.current
+    val density = LocalRowDensity.current
+    val tone = c.tone(e.color) ?: c.tone("blue")!!
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .tap { onOpen(e.key) }
+            .testTag("event-" + e.key)
+            .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom)
+            .alpha(if (e.past) PAST_ALPHA else 1f),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterStart) {
+                val dot = Modifier.padding(start = 4.dp).size(8.dp)
+                if (e.free) {
+                    Box(dot.border(1.dp, tone.fill, CircleShape))
+                } else {
+                    Box(dot.background(tone.fill, CircleShape))
+                }
+            }
+            BasicText(
+                e.title.ifEmpty { stringResource(R.string.untitled) },
+                Modifier.weight(1f),
+                style = Type.rowTitle.copy(
+                    color = c.foreground,
+                    textDecoration = if (e.past) TextDecoration.LineThrough else null,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (e.joinUrl != null) Ico(LucidePaths.Video, c.mutedForeground, 14.dp, modifier = Modifier.padding(start = 6.dp))
+            Txt(
+                scheduleTime(e.time),
+                Type.xs.copy(fontFeatureSettings = "tnum"),
+                c.mutedForeground,
+                Modifier.padding(start = 8.dp).testTag("event-time-" + e.key),
+            )
+        }
+    }
+}
+
+/** The "now" line under the titles, in Today's colour. */
+@Composable
+private fun NowLine() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp + 8.dp + 30.dp, end = 16.dp)
+            .height(2.dp)
+            .background(LocalColors.current.today, RoundedCornerShape(1.dp))
+            .testTag("schedule-now"),
+    )
+}
+
+/** A past event: faint (the web's 55 %). */
+private const val PAST_ALPHA = 0.55f
 
 /** A Today with every section, for previews and the screenshot test. */
 internal val sampleToday = TodayModel(

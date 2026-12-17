@@ -32,6 +32,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
+use super::calendar_event::{EventTime, minutes};
+use super::row::days_between;
 use super::zone::Tz;
 use crate::boundary::{Answer, CachedCalendar, Effect, StorageOp};
 use crate::feature::{Effects, WrongAnswer};
@@ -692,6 +694,8 @@ pub struct EventRow {
     pub ends_after: bool,
     /// A timed event that has ended.
     pub past: bool,
+    /// When, seen from today (`calendars.ts` `eventTime(e, today)`): the row's time at its end.
+    pub time: EventTime,
 }
 
 /// Today's events (`ScheduleBlock` with one day): those covering the whole day as chips on
@@ -899,6 +903,35 @@ pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
                 None,
             )
         };
+        let time = if o.all_day {
+            match &last_date {
+                Some(last) if cmp_utf16(last, day).is_gt() => EventTime::Until {
+                    days: days_between(day, last).unwrap_or(0),
+                    this_year: last.get(..4) == day.get(..4),
+                    day: last.clone(),
+                },
+                _ => EventTime::AllDay,
+            }
+        } else if began_before && ends_after {
+            EventTime::AllDay
+        } else if ends_after {
+            EventTime::From {
+                start: minutes(tz, start),
+            }
+        } else if began_before {
+            EventTime::UntilTime {
+                end: minutes(tz, end),
+            }
+        } else if end > start {
+            EventTime::Between {
+                start: minutes(tz, start),
+                end: minutes(tz, end),
+            }
+        } else {
+            EventTime::At {
+                start: minutes(tz, start),
+            }
+        };
         let past = !o.all_day && end <= now;
         if !o.all_day && !past {
             let at = ms_i(end);
@@ -919,6 +952,7 @@ pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
             began_before,
             ends_after,
             past,
+            time,
         };
         // `coversDay`: all-day, or a timed one that began before today
         if o.all_day || began_before {
