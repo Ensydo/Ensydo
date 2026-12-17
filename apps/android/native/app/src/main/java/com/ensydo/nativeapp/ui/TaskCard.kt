@@ -377,6 +377,10 @@ fun TaskCardOverlay(
     checklist: CardChecklist = CardChecklist(),
     /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
     onChecklist: (Task, ChecklistTap) -> Unit = { _, _ -> },
+    /** The band's attach button, before ⋯ (CardAttachments.kt; none on a new task's card). */
+    attachButton: (@Composable () -> Unit)? = null,
+    /** Its files, under the subtasks (CardAttachments.kt). */
+    attachments: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -657,6 +661,8 @@ fun TaskCardOverlay(
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
                     checklist = if (isNew) CardChecklist() else checklist,
+                    attachButton = if (isNew) null else attachButton,
+                    attachments = if (isNew) null else attachments,
                     onChecklist = { tap ->
                         if (task != null) {
                             if (tap is ChecklistTap.Mode) {
@@ -792,6 +798,8 @@ private fun CardContent(
     onOpenSubtask: (Task) -> Unit,
     checklist: CardChecklist,
     onChecklist: (ChecklistTap) -> Unit,
+    attachButton: (@Composable () -> Unit)?,
+    attachments: (@Composable (Modifier) -> Unit)?,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -902,6 +910,8 @@ private fun CardContent(
             CardChecklistSection(checklist, onChecklist, bodyAlpha.padding(start = 2.dp, top = 16.dp))
             // Its subtasks, 16 under the notes (the web's mt-4).
             CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
+            // Its files, 16 under the subtasks (the web's TaskAttachments after them).
+            attachments?.invoke(bodyAlpha.padding(top = 16.dp))
             // (The web's chips sit 11.5 under the note.)
             Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
         }
@@ -969,6 +979,7 @@ private fun CardContent(
             if (checklist.allowed && !isNew) {
                 ChecklistToggle(checklist.on, { onChecklist(ChecklistTap.Mode(it)) }, Modifier.padding(end = 8.dp))
             }
+            attachButton?.invoke()
             if (onMore != null) {
                 // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
                 Box(

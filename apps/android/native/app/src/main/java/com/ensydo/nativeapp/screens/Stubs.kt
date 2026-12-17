@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
@@ -68,6 +69,8 @@ data class CardModel(
     val subtaskProgress: Progress? = null,
     /** Its checklist: the lines, whether it's on, and whether it can be. */
     val checklist: CardChecklist = CardChecklist(),
+    /** Its files, oldest first. */
+    val attachments: List<CardAttachment> = emptyList(),
 ) {
     companion object {
         /** The core's task card. */
@@ -86,6 +89,7 @@ data class CardModel(
             json.optJSONArray("subtasks")?.let { a -> List(a.length()) { TaskRow.parse(a.getJSONObject(it)) } } ?: emptyList(),
             json.optJSONObject("subtaskProgress")?.let { Progress(it.optInt("done"), it.optInt("total")) },
             CardChecklist.parse(json),
+            CardAttachment.parseAll(json),
         )
     }
 }
