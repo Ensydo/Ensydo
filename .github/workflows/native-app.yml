@@ -198,14 +198,16 @@ jobs:
         with:
           name: native-smoke-parts
           path: ${{ runner.temp }}/parts
-      # The server into the app image's last stage (the Dockerfile), with an empty web app: the smoke
-      # only talks to the API. The CLI back where smoke.sh's SMOKE_CLI looks for it.
+      # The server into the app image's last stage (the Dockerfile), with a stub for the web app (the
+      # server won't start without an index.html; the smoke only talks to the API). The CLI back
+      # where smoke.sh's SMOKE_CLI looks for it.
       - name: Unpack them
         timeout-minutes: 2
         run: |
           mkdir -p "$RUNNER_TEMP/server-out" "$RUNNER_TEMP/web-out/public" apps/cli/dist
           tar -C "$RUNNER_TEMP/server-out" -xf "$RUNNER_TEMP/parts/server-out.tar"
           tar -C apps/cli/dist -xf "$RUNNER_TEMP/parts/cli-dist.tar"
+          echo '<!doctype html><title>Ensydo</title>' > "$RUNNER_TEMP/web-out/public/index.html"
       - name: Set up Docker Buildx
         timeout-minutes: 5
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
