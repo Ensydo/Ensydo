@@ -28,6 +28,9 @@ object BatchEvents {
     fun convert(screens: ScreenSource, ids: List<String>, note: Boolean) =
         send(screens, "kind", ids) { it.put("kind", if (note) "note" else "task") }
 
+    /** Duplicate: copies each with its subtasks right below it, one Undo for all. */
+    fun duplicate(screens: ScreenSource, ids: List<String>) = send(screens, "duplicate", ids)
+
     /** Assign: to member [assignee], or unassigns them (null). */
     fun assign(screens: ScreenSource, ids: List<String>, assignee: String?) =
         send(screens, "assign", ids) { it.put("assignee", assignee ?: JSONObject.NULL) }

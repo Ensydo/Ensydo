@@ -96,6 +96,7 @@ import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
@@ -366,6 +367,8 @@ fun TaskCardOverlay(
     onPriority: ((task: Task, priority: Int) -> Unit)? = null,
     /** Turns it into a note ([toNote]) or back into a task (⋯, an open one only, as on the web). */
     onConvert: ((task: Task, toNote: Boolean) -> Unit)? = null,
+    /** Duplicates it with its subtasks (⋯): the card closes onto the original, the copy right below it. */
+    onDuplicate: ((task: Task) -> Unit)? = null,
     /** Its assignee chip: the member picker; null where the list doesn't let the user assign. */
     onAssignee: (() -> Unit)? = null,
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
@@ -524,6 +527,7 @@ fun TaskCardOverlay(
                 },
             )
         }
+        if (onDuplicate != null) add(CardMenuEntry("duplicate", stringResource(R.string.duplicate), LucidePaths.Copy, closesCard = true) { onDuplicate(task) })
         addAll(moreEntries)
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
