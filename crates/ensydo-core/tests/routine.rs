@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 use ensydo_core::features::lists::Event as ListsEvent;
 use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{
-    Ask, Event as RoutineEvent, Invitee, Outcome, Set, ShareAsk, ShareToast, Tap, ToastKind,
+    Ask, CategoryAct, Event as RoutineEvent, Invitee, Outcome, Set, ShareAsk, ShareToast, Tap,
+    ToastKind,
 };
 use ensydo_core::features::sharing::{Outcome as SharingOutcome, Role};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
@@ -30,6 +31,7 @@ use ensydo_core::screens::routine_share::{
     Action as ShareAction, NotePart, Pick, RoutineShare, SharePlan, Way, WidenOffer,
 };
 use ensydo_core::screens::routine_taps::Change;
+use ensydo_core::screens::routines_page::{GroupKind, RoutinesLook};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
@@ -4041,4 +4043,261 @@ fn who_only_watches_is_shared_with_but_not_among_its_people() {
     assert!(p.together);
     let by: Vec<_> = p.by_person.iter().map(|c| c.person.id.as_str()).collect();
     assert_eq!(by, [ME, "alex"], "Kim only watches");
+}
+
+impl World {
+    /// Does `act` to the user's routine categories; the call the shell is told and its error.
+    fn category(&mut self, act: CategoryAct) -> (Call, Option<String>) {
+        self.notes.clear();
+        self.event(Event::Routine(RoutineEvent::Category { act, now: NOW }));
+        self.settle();
+        let mut calls = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call, error)),
+                _ => None,
+            });
+        let call = calls.next().unwrap();
+        assert_eq!(calls.next(), None);
+        call
+    }
+
+    /// The Routines page's category headings: (name, can move up, can move down).
+    fn headings(&mut self) -> Vec<(String, bool, bool)> {
+        self.headings_in(RoutinesLook::default())
+    }
+
+    /// [`World::headings`] of the page in `look` (shown until it's hidden).
+    fn headings_in(&mut self, look: RoutinesLook) -> Vec<(String, bool, bool)> {
+        let key = ScreenKey::Routines { look };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        let Some(Screen::Routines(p)) = self.core.screen(&key) else {
+            panic!("no page");
+        };
+        p.groups
+            .iter()
+            .filter_map(|g| match &g.kind {
+                GroupKind::Category { name, up, down, .. } => Some((name.clone(), *up, *down)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+// @feature:habits.categories
+#[test]
+fn categories_are_added_last_renamed_moved_and_deleted_with_an_undo() {
+    let mut w = World::new(&[("h", plain())]);
+    let add = |w: &mut World, name: &str| match w.category(CategoryAct::Add { name: name.into() }) {
+        (
+            Call::RoutineCategory {
+                id: Some(id),
+                undo: None,
+                written,
+                ..
+            },
+            None,
+        ) => {
+            assert_eq!(written, std::slice::from_ref(&id));
+            id
+        }
+        other => panic!("not added: {other:?}"),
+    };
+    let a = add(&mut w, "Category");
+    let b = add(&mut w, "Category");
+    assert_eq!(
+        w.headings(),
+        [
+            ("Category".to_owned(), false, true),
+            ("Category".to_owned(), true, false)
+        ]
+    );
+    w.category(CategoryAct::Rename {
+        id: a.clone(),
+        name: "Health".into(),
+    });
+    w.category(CategoryAct::Rename {
+        id: b.clone(),
+        name: "Home".into(),
+    });
+    let names = |w: &mut World| w.headings().into_iter().map(|h| h.0).collect::<Vec<_>>();
+    assert_eq!(names(&mut w), ["Health", "Home"]);
+    w.category(CategoryAct::Move {
+        id: b.clone(),
+        up: true,
+    });
+    assert_eq!(names(&mut w), ["Home", "Health"]);
+    w.category(CategoryAct::Move {
+        id: b.clone(),
+        up: false,
+    });
+    assert_eq!(names(&mut w), ["Health", "Home"]);
+    // The first can't go up: nothing written.
+    let before = w.records.clone();
+    let (call, error) = w.category(CategoryAct::Move {
+        id: a.clone(),
+        up: true,
+    });
+    assert!(error.is_some());
+    assert!(matches!(call, Call::RoutineCategory { written, .. } if written.is_empty()));
+    assert_eq!(w.records, before);
+    // Deleted: gone, its routine stays; the toast's Undo brings it back.
+    let (call, error) = w.category(CategoryAct::Deleted {
+        id: a.clone(),
+        deleted: true,
+    });
+    assert_eq!(error, None);
+    assert_eq!(
+        call,
+        Call::RoutineCategory {
+            act: CategoryAct::Deleted {
+                id: a.clone(),
+                deleted: true
+            },
+            id: Some(a.clone()),
+            undo: Some(CategoryAct::Deleted {
+                id: a.clone(),
+                deleted: false
+            }),
+            written: vec![a.clone()],
+        }
+    );
+    assert_eq!(
+        w.records[&a].payload.as_ref().unwrap()["fields"]["deletedAt"],
+        json!("2026-10-29T12:00:00.000Z")
+    );
+    assert_eq!(names(&mut w), ["Home"]);
+    assert_eq!(w.page().0, ["h"]);
+    w.category(CategoryAct::Deleted {
+        id: a,
+        deleted: false,
+    });
+    assert_eq!(names(&mut w), ["Health", "Home"]);
+}
+
+// @feature:habits.categories
+#[test]
+fn the_shell_sends_a_category_act_as_json() {
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "category", "now": NOW, "act": { "act": "move", "id": "c", "up": true },
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        RoutineEvent::Category {
+            act: CategoryAct::Move {
+                id: "c".into(),
+                up: true
+            },
+            now: NOW,
+        }
+    );
+    let call = Call::RoutineCategory {
+        act: CategoryAct::Add {
+            name: "Category".into(),
+        },
+        id: Some("c".into()),
+        undo: None,
+        written: vec!["c".into()],
+    };
+    assert_eq!(
+        serde_json::to_value(call).unwrap(),
+        json!({ "call": "routineCategory", "act": { "act": "add", "name": "Category" },
+                "id": "c", "written": ["c"] })
+    );
+}
+
+/// Categories Health, Home and Garden, in that order; their ids.
+fn three_categories(w: &mut World) -> Vec<String> {
+    ["Health", "Home", "Garden"]
+        .into_iter()
+        .map(
+            |name| match w.category(CategoryAct::Add { name: name.into() }) {
+                (Call::RoutineCategory { id: Some(id), .. }, None) => id,
+                other => panic!("not added: {other:?}"),
+            },
+        )
+        .collect()
+}
+
+// @feature:habits.categories
+#[test]
+fn a_category_moves_past_the_next_one_the_page_shows() {
+    let mut w = World::new(&[("h", plain())]);
+    let ids = three_categories(&mut w);
+    let look = RoutinesLook {
+        hidden: vec![format!("cat:{}", ids[1])],
+        ..RoutinesLook::default()
+    };
+    // Home hidden: Garden is the last shown, Health the first.
+    assert_eq!(
+        w.headings_in(look.clone()),
+        [
+            ("Health".to_owned(), false, true),
+            ("Garden".to_owned(), true, false)
+        ]
+    );
+    // The default page isn't shown meanwhile: only the one with Home hidden is.
+    w.event(Event::Screens(ScreensEvent::Hide {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    let (_, error) = w.category(CategoryAct::Move {
+        id: ids[2].clone(),
+        up: true,
+    });
+    assert_eq!(error, None);
+    w.event(Event::Screens(ScreensEvent::Hide {
+        key: ScreenKey::Routines { look },
+    }));
+    w.settle();
+    let names = w.headings().into_iter().map(|h| h.0).collect::<Vec<_>>();
+    assert_eq!(names, ["Garden", "Health", "Home"]);
+}
+
+// @feature:habits.categories
+#[test]
+fn moves_and_adds_in_a_row_each_see_the_one_before() {
+    let mut w = World::new(&[("h", plain())]);
+    let ids = three_categories(&mut w);
+    w.notes.clear();
+    for _ in 0..2 {
+        w.event(Event::Routine(RoutineEvent::Category {
+            act: CategoryAct::Move {
+                id: ids[2].clone(),
+                up: true,
+            },
+            now: NOW,
+        }));
+    }
+    for name in ["A", "B"] {
+        w.event(Event::Routine(RoutineEvent::Category {
+            act: CategoryAct::Add { name: name.into() },
+            now: NOW,
+        }));
+    }
+    w.settle();
+    let names = w.headings().into_iter().map(|h| h.0).collect::<Vec<_>>();
+    assert_eq!(names, ["Garden", "Health", "Home", "A", "B"]);
+}
+
+// @feature:habits.categories
+#[test]
+fn a_rename_is_trimmed_and_an_emptied_or_unchanged_one_writes_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let ids = three_categories(&mut w);
+    let renamed = |w: &mut World, name: &str| match w.category(CategoryAct::Rename {
+        id: ids[0].clone(),
+        name: name.into(),
+    }) {
+        (Call::RoutineCategory { written, .. }, None) => written,
+        other => panic!("refused: {other:?}"),
+    };
+    assert!(renamed(&mut w, "  ").is_empty());
+    assert!(renamed(&mut w, " Health ").is_empty());
+    assert_eq!(renamed(&mut w, " Body "), [ids[0].clone()]);
+    assert_eq!(w.headings()[0].0, "Body");
 }

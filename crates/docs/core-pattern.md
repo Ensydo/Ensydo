@@ -817,6 +817,22 @@ the kernel's `update_habit` (`archivedAt` in the user's habitPrefs, `deletedAt` 
 written }`: `undo` is the toast's Undo, sent back as another `set` (archiving and deleting have
 one, undoing them doesn't), `name` the habit's for the toast's words.
 
+The Routines page's category headings (`HabitsPage.svelte` `addCategory`, the heading's name
+field, `moveCategory`, `removeCategory`) write in the same queue:
+`{"feature":"routine","event":"category","now":…,"act":{…}}` with `act` one of
+`{"act":"add","name":…}` (after the last), `{"act":"rename","id":…,"name":…}`,
+`{"act":"move","id":…,"up":true}` and `{"act":"deleted","id":…,"deleted":true}` (`false`: its
+Undo). When its turn comes the core reads the categories as stored then (so moves and adds in a
+row each see the one before) and works the order out with the kernel's `order_between`: a move
+goes past the next category the Routines page shows (those it hid when the event came in are
+skipped, `moveCategory`'s `shownCats`), a new one after the last of all. It writes through
+`create_habit_category` or `update_fields`; the page's category groups say whether each `up` and
+`down` is possible among those shown. A name is trimmed; emptied or unchanged it writes nothing.
+Then `Done { call: routineCategory, act, id, undo, written }`: `id` is a new category's (the shell
+opens its name field), `undo` a delete's toast's Undo, sent back as another `category`. The first
+shown moved up, the last down, or a category that isn't there or isn't shown (a deleted one's Undo
+aside) ends with the reason as `error` and writes nothing.
+
 Move (the details' ⋯ menu's Move to a list…) is
 `{"feature":"routine","event":"move","id":…,"list":…|null,"mode":"together"|"each","now":…}`, in
 the same queue, through the kernel's `move_habit` (`habits.svelte.ts` `moveTo`; into the list it's

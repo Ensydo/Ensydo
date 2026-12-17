@@ -23,6 +23,7 @@
 //! feature's own flows ([`sharing::Flows`]); done tells [`Call::RoutineShared`].
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use ensydo_kernel::keys::record_ids;
@@ -150,6 +151,66 @@ pub enum Event {
         /// The time (ms): the engine's clock.
         now: i64,
     },
+    /// Adds, renames, moves or deletes one of the user's routine categories (the Routines
+    /// page's headings: `HabitsPage.svelte` `addCategory`, the heading's name field,
+    /// `moveCategory`, `removeCategory` and its toast's Undo); done tells
+    /// [`Call::RoutineCategory`].
+    Category {
+        /// What it does.
+        act: CategoryAct,
+        /// The time (ms): the engine's clock, and when it's deleted.
+        now: i64,
+    },
+}
+
+/// What [`Event::Category`] does. The core works out the order; the shell names only the
+/// category and the way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "act", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CategoryAct {
+    /// A new category, after the last (`addCategory`: `orderBetween(last.order, null)`), named
+    /// `name` (the shell's "Category").
+    Add {
+        /// Its name.
+        name: String,
+    },
+    /// Category `id` is called `name` now (the heading's name field).
+    Rename {
+        /// The category's id.
+        id: String,
+        /// Its new name.
+        name: String,
+    },
+    /// Category `id` goes up (or down) past the category next to it (`moveCategory`: its order
+    /// between the two on that side). The first can't go up, nor the last down.
+    Move {
+        /// The category's id.
+        id: String,
+        /// Up; `false`: down.
+        up: bool,
+    },
+    /// Deleted (Delete, `deleteHabitCategory`) or not (Undo): `deletedAt`. Its routines stay,
+    /// shown without a category meanwhile.
+    Deleted {
+        /// The category's id.
+        id: String,
+        /// Deleted.
+        deleted: bool,
+    },
+}
+
+impl CategoryAct {
+    /// The toast's Undo: deleting has one ("Category deleted"), nothing else does.
+    #[must_use]
+    pub fn undo(&self) -> Option<Self> {
+        match self {
+            Self::Deleted { id, deleted: true } => Some(Self::Deleted {
+                id: id.clone(),
+                deleted: false,
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// Someone taken out of a routine's own list, or given another role there.
@@ -568,6 +629,9 @@ pub fn update(
         Event::Answer { ask, locale, now } => {
             return answer(sharing, host, ask, locale, now, fx);
         }
+        Event::Category { act, now } => {
+            return category(checkins, screens, host, act, now, fx);
+        }
     };
     let cx = screens.cx_at(now);
     let view = screens.view();
@@ -856,6 +920,249 @@ fn join_routine(
     });
 }
 
+/// What [`Event::Category`] writes.
+#[derive(Debug, Clone, PartialEq)]
+enum CategoryWrite {
+    /// A new category with these fields (`createHabitCategory`).
+    Create(Obj),
+    /// These changes to category `.0` (`updateHabitCategory`).
+    Update(String, Obj),
+}
+
+/// What [`Event::Category`] writes, from `all` (the user's live categories as stored, in their
+/// order: `id`, `name`, `order`) less those the Routines page hides (`hidden`): a move takes its
+/// order between the two shown categories on that side (`moveCategory`, past the next one shown),
+/// a new one after the last of all (`addCategory`). `None`: nothing to write (a name emptied or
+/// unchanged: the heading keeps it). Errs (writing nothing) on a category that isn't there or
+/// isn't shown (a deleted one's Undo aside: it's gone, still in storage), or the first shown moved
+/// up or the last down.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+fn category_write(
+    all: &[Obj],
+    hidden: &BTreeSet<String>,
+    act: &CategoryAct,
+    now: i64,
+) -> Result<Option<CategoryWrite>, String> {
+    fn order(c: Option<&Obj>) -> Option<&str> {
+        c.and_then(|c| c.get("order")).and_then(Value::as_str)
+    }
+    let id_of = |c: &Obj| c.get("id").and_then(Value::as_str).map(str::to_owned);
+    let find = |id: &str| {
+        all.iter()
+            .find(|c| id_of(c).as_deref() == Some(id))
+            .ok_or_else(|| "no such category".to_owned())
+    };
+    let one = |field: &str, value: Value| {
+        let mut o = Obj::new();
+        o.insert(field.to_owned(), value);
+        o
+    };
+    Ok(Some(match act {
+        CategoryAct::Add { name } => {
+            let order = order_between(order(all.last()), None).map_err(|e| e.to_string())?;
+            let mut values = one("name", json!(name));
+            values.insert("order".to_owned(), json!(order));
+            CategoryWrite::Create(values)
+        }
+        CategoryAct::Rename { id, name } => {
+            let was = find(id)?.get("name").and_then(Value::as_str);
+            // (an emptied name keeps the old one, as the heading's field does)
+            let name = name.trim();
+            if name.is_empty() || was == Some(name) {
+                return Ok(None);
+            }
+            CategoryWrite::Update(id.clone(), one("name", json!(name)))
+        }
+        CategoryAct::Move { id, up } => {
+            let shown: Vec<&Obj> = all
+                .iter()
+                .filter(|c| id_of(c).is_some_and(|i| !hidden.contains(&i)))
+                .collect();
+            let i = shown
+                .iter()
+                .position(|c| id_of(c).as_deref() == Some(id.as_str()))
+                .ok_or_else(|| "no such category shown".to_owned())?;
+            let at = |j: Option<usize>| j.and_then(|j| shown.get(j)).copied();
+            let (before, after) = if *up {
+                let Some(j) = i.checked_sub(1) else {
+                    return Err("the first category can't go up".to_owned());
+                };
+                (at(j.checked_sub(1)), at(Some(j)))
+            } else {
+                if i + 1 >= shown.len() {
+                    return Err("the last category can't go down".to_owned());
+                }
+                (at(Some(i + 1)), at(Some(i + 2)))
+            };
+            let order = order_between(order(before), order(after)).map_err(|e| e.to_string())?;
+            CategoryWrite::Update(id.clone(), one("order", json!(order)))
+        }
+        CategoryAct::Deleted { id, deleted } => {
+            let value = if *deleted {
+                find(id)?;
+                json!(iso_string(now as f64).map_err(|e| e.to_string())?)
+            } else {
+                Value::Null
+            };
+            CategoryWrite::Update(id.clone(), one("deletedAt", value))
+        }
+    }))
+}
+
+/// The user's live routine categories as stored now (`id`, `name`, `order`), in their order (the
+/// screens' `habitCategories`).
+async fn live_categories(engine: &Engine) -> Result<Vec<Obj>, String> {
+    let records = engine
+        .storage
+        .by_space(engine.personal_space())
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut all: Vec<Obj> = records
+        .iter()
+        .filter_map(|r| {
+            let p = r.payload.as_ref()?;
+            (p.get("type")?.as_str()? == "habitCategory").then_some(())?;
+            let f = p.get("fields")?.as_object()?;
+            (!ensydo_kernel::js::truthy(f.get("deletedAt"))).then_some(())?;
+            let mut c = Obj::new();
+            c.insert("id".to_owned(), json!(r.id));
+            for k in ["name", "order"] {
+                c.insert(k.to_owned(), f.get(k).cloned().unwrap_or(Value::Null));
+            }
+            Some(c)
+        })
+        .collect();
+    let text = |c: &Obj, k: &str| c.get(k).and_then(Value::as_str).map(str::to_owned);
+    all.sort_by(|a, b| {
+        ensydo_kernel::js::cmp_text(text(a, "order").as_deref(), text(b, "order").as_deref())
+            .then_with(|| text(a, "id").cmp(&text(b, "id")))
+    });
+    Ok(all)
+}
+
+/// The categories the Routines page hides as it's shown now (grouped by category: those it has
+/// no heading for); none while it isn't shown.
+fn hidden_categories(screens: &Screens) -> BTreeSet<String> {
+    let Some(page) = screens.shown().values().find_map(|s| match s {
+        crate::screens::Screen::Routines(p)
+            if p.groups
+                .iter()
+                .any(|g| g.kind == crate::screens::routines_page::GroupKind::None) =>
+        {
+            Some(p)
+        }
+        _ => None,
+    }) else {
+        return BTreeSet::new();
+    };
+    let shown: BTreeSet<&str> = page
+        .groups
+        .iter()
+        .filter_map(|g| match &g.kind {
+            crate::screens::routines_page::GroupKind::Category { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    screens
+        .view()
+        .habit_categories
+        .iter()
+        .filter_map(|c| c.get("id").and_then(Value::as_str))
+        .filter(|id| !shown.contains(id))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Handles [`Event::Category`]: queues it after the writes before it, and when its turn comes
+/// works the write out from the categories as stored then (taps in a row each see the last) less
+/// those the Routines page hid when it came in; one that can't be (see [`category_write`])
+/// writes nothing.
+fn category(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    act: CategoryAct,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let known = match &act {
+        CategoryAct::Add { .. } => None,
+        CategoryAct::Rename { id, .. }
+        | CategoryAct::Move { id, .. }
+        | CategoryAct::Deleted { id, .. } => Some(id.clone()),
+    };
+    let hidden = hidden_categories(screens);
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            None => Err("the engine isn't open".to_owned()),
+            Some(engine) => write_category(&engine, &act, &hidden, now).await,
+        };
+        match done {
+            Ok(Some(id)) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: Call::RoutineCategory {
+                        undo: act.undo(),
+                        act,
+                        written: vec![id.clone()],
+                        id: Some(id),
+                    },
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Ok(None) => vec![Effect::Sync(SyncOp::Done {
+                call: Call::RoutineCategory {
+                    act,
+                    id: known,
+                    undo: None,
+                    written: Vec::new(),
+                },
+                error: None,
+            })],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: Call::RoutineCategory {
+                    act,
+                    id: known,
+                    undo: None,
+                    written: Vec::new(),
+                },
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Writes [`Event::Category`] as storage has it now; the category it wrote, none when there was
+/// nothing to write.
+async fn write_category(
+    engine: &Engine,
+    act: &CategoryAct,
+    hidden: &BTreeSet<String>,
+    now: i64,
+) -> Result<Option<String>, String> {
+    let all = live_categories(engine).await?;
+    match category_write(&all, hidden, act, now)? {
+        None => Ok(None),
+        Some(CategoryWrite::Create(values)) => {
+            ensydo_kernel::repo::habits::create_habit_category(engine, &values)
+                .await
+                .map(Some)
+                .map_err(|e| e.to_string())
+        }
+        Some(CategoryWrite::Update(id, changes)) => {
+            ensydo_kernel::repo::write::update_fields(engine, "habitCategory", &id, changes)
+                .await
+                .map(|()| Some(id))
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
 /// Handles [`Event::Save`]: the draft's changes, written after the writes before it; a draft
 /// without a name, or of a routine that isn't there or the user only watches, writes nothing.
 fn save_routine(
@@ -1114,7 +1421,7 @@ async fn write_move(
     {
         written.push(from);
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     written.retain(|w| seen.insert(w.clone()));
     Ok(Moved {
         id: moved,
@@ -1724,7 +2031,9 @@ async fn write_set(engine: &Engine, id: &str, now: i64, set: Set) -> Result<Vec<
 mod tests {
     use serde_json::json;
 
-    use super::{Obj, Set, move_refused, refused};
+    use std::collections::BTreeSet;
+
+    use super::{CategoryAct, CategoryWrite, Obj, Set, category_write, move_refused, refused};
 
     #[test]
     fn a_watched_or_missing_routine_is_refused_a_deleted_ones_undo_isnt() {
@@ -1771,5 +2080,136 @@ mod tests {
         assert_eq!(move_refused(Some(&mine), into, "each"), None);
         // Only me takes no mode.
         assert_eq!(move_refused(Some(&mine), None, ""), None);
+    }
+
+    fn cats() -> Vec<Obj> {
+        ["a", "b", "c"]
+            .iter()
+            .zip(["a0", "a1", "a2"])
+            .map(|(id, order)| {
+                json!({ "id": id, "name": id, "order": order })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    fn order_of(w: Result<Option<CategoryWrite>, String>) -> String {
+        match w {
+            Ok(Some(CategoryWrite::Update(_, c) | CategoryWrite::Create(c))) => {
+                c["order"].as_str().map(str::to_owned).unwrap_or_default()
+            }
+            Ok(None) => "nothing".to_owned(),
+            Err(e) => e,
+        }
+    }
+
+    #[test]
+    fn a_category_moves_past_its_shown_neighbour_and_a_new_one_goes_last() {
+        let cats = cats();
+        let none = BTreeSet::new();
+        let mv = |id: &str, up: bool, hidden: &BTreeSet<String>| {
+            order_of(category_write(
+                &cats,
+                hidden,
+                &CategoryAct::Move { id: id.into(), up },
+                0,
+            ))
+        };
+        // c up: between a and b; a down: between b and c; b up: before a; b down: after c.
+        let c_up = mv("c", true, &none);
+        assert!("a0" < c_up.as_str() && c_up.as_str() < "a1", "{c_up}");
+        let a_down = mv("a", false, &none);
+        assert!("a1" < a_down.as_str() && a_down.as_str() < "a2", "{a_down}");
+        assert!(mv("b", true, &none).as_str() < "a0");
+        assert!(mv("b", false, &none).as_str() > "a2");
+        // b hidden: c up goes past a (the one shown above it), a down past c.
+        let hidden = BTreeSet::from(["b".to_owned()]);
+        assert!(mv("c", true, &hidden).as_str() < "a0");
+        assert!(mv("a", false, &hidden).as_str() > "a2");
+        assert!(mv("b", true, &hidden).contains("no such"));
+        let add = |cats: &[Obj]| {
+            order_of(category_write(
+                cats,
+                &hidden,
+                &CategoryAct::Add { name: "New".into() },
+                0,
+            ))
+        };
+        // After the last of all, hidden or not.
+        assert!(add(cats.get(..2).unwrap_or_default()).as_str() > "a1");
+        assert!(add(&cats).as_str() > "a2");
+        assert!(!add(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_first_up_the_last_down_and_a_missing_category_write_nothing() {
+        let cats = cats();
+        let none = BTreeSet::new();
+        let w = |a: CategoryAct| category_write(&cats, &none, &a, 0);
+        let err = |a: CategoryAct| w(a).is_err();
+        assert!(err(CategoryAct::Move {
+            id: "a".into(),
+            up: true
+        }));
+        assert!(err(CategoryAct::Move {
+            id: "c".into(),
+            up: false
+        }));
+        assert!(err(CategoryAct::Move {
+            id: "x".into(),
+            up: false
+        }));
+        assert!(err(CategoryAct::Rename {
+            id: "x".into(),
+            name: "N".into()
+        }));
+        assert!(err(CategoryAct::Deleted {
+            id: "x".into(),
+            deleted: true
+        }));
+        // A deleted one's Undo: gone from storage's live ones, still there to bring back.
+        assert_eq!(
+            w(CategoryAct::Deleted {
+                id: "x".into(),
+                deleted: false
+            }),
+            Ok(Some(CategoryWrite::Update(
+                "x".into(),
+                json!({ "deletedAt": null })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+            )))
+        );
+        // A name is trimmed; emptied or unchanged it writes nothing.
+        assert_eq!(
+            w(CategoryAct::Rename {
+                id: "b".into(),
+                name: "  ".into()
+            }),
+            Ok(None)
+        );
+        assert_eq!(
+            w(CategoryAct::Rename {
+                id: "b".into(),
+                name: " b ".into()
+            }),
+            Ok(None)
+        );
+        assert_eq!(
+            w(CategoryAct::Rename {
+                id: "b".into(),
+                name: " Home ".into()
+            }),
+            Ok(Some(CategoryWrite::Update(
+                "b".into(),
+                json!({ "name": "Home" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+            )))
+        );
     }
 }

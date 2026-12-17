@@ -426,6 +426,11 @@ pub enum GroupKind {
         icon: Option<String>,
         /// Its colour, if one was picked.
         color: Option<String>,
+        /// It can move up: it isn't the first category (the ⋯ menu's Move up,
+        /// [`crate::features::routine::CategoryAct::Move`]).
+        up: bool,
+        /// It can move down: it isn't the last.
+        down: bool,
     },
     /// By category: Shared with me.
     Shared,
@@ -1092,22 +1097,26 @@ pub fn page(
                 kind: GroupKind::None,
                 routines: Vec::new(),
             }];
-            g.extend(
-                view.habit_categories
-                    .iter()
-                    .filter_map(|c| Some((c, text(c, "id")?)))
-                    .filter(|(_, id)| sw.shown(&format!("cat:{id}")))
-                    .map(|(c, id)| Group {
-                        key: id.to_owned(),
-                        kind: GroupKind::Category {
-                            id: id.to_owned(),
-                            name: opt(c, "name").unwrap_or_default(),
-                            icon: opt(c, "icon"),
-                            color: opt(c, "color"),
-                        },
-                        routines: Vec::new(),
-                    }),
-            );
+            // (moved past the next one shown: `moveCategory`'s `shownCats`)
+            let shown: Vec<(&Obj, &str)> = view
+                .habit_categories
+                .iter()
+                .filter_map(|c| Some((c, text(c, "id")?)))
+                .filter(|(_, id)| sw.shown(&format!("cat:{id}")))
+                .collect();
+            let last = shown.len().saturating_sub(1);
+            g.extend(shown.into_iter().enumerate().map(|(i, (c, id))| Group {
+                key: id.to_owned(),
+                kind: GroupKind::Category {
+                    id: id.to_owned(),
+                    name: opt(c, "name").unwrap_or_default(),
+                    icon: opt(c, "icon"),
+                    color: opt(c, "color"),
+                    up: i > 0,
+                    down: i < last,
+                },
+                routines: Vec::new(),
+            }));
             g.push(Group {
                 key: SHARED_WITH_ME.into(),
                 kind: GroupKind::Shared,
