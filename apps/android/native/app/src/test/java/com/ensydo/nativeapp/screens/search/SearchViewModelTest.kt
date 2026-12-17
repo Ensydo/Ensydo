@@ -114,4 +114,62 @@ class SearchViewModelTest {
         waitFor { SearchViewModel.keyOf("") in core.watching }
         vm.release()
     }
+
+    // @feature:search.recent
+    @Test
+    fun aSearchRunIsKeptAndRunsAgain() {
+        val saved = java.util.concurrent.atomic.AtomicReference<List<RecentSearch>>()
+        val old = RecentSearch(emptyList(), "dentist")
+        val store = object : SearchStore {
+            override fun load() = listOf(old)
+
+            override fun save(searches: List<RecentSearch>) = saved.set(searches)
+        }
+        val vm = SearchViewModel(Fake(), store)
+        waitFor { vm.recent.value == listOf(old) }
+
+        // Nothing typed: nothing kept.
+        vm.remember()
+        assertEquals(listOf(old), vm.recent.value)
+
+        val travel = FilterOption(FilterKind.Tag, "#travel", "travel")
+        vm.type("#tr")
+        vm.pick(travel)
+        vm.type("passport ")
+        vm.remember()
+        val run = RecentSearch(listOf(travel), "passport")
+        assertEquals(listOf(run, old), vm.recent.value)
+        waitFor { saved.get() == listOf(run, old) }
+
+        // Run again: it moves to the front, once.
+        vm.clear()
+        vm.restore(old)
+        assertEquals("dentist", vm.query)
+        assertEquals(emptyList<FilterOption>(), vm.filters.value)
+        vm.remember()
+        assertEquals(listOf(old, run), vm.recent.value)
+
+        // At most five.
+        for (i in 1..6) {
+            vm.type("q$i")
+            vm.remember()
+        }
+        assertEquals(listOf("q6", "q5", "q4", "q3", "q2"), vm.recent.value.map { it.words })
+
+        vm.restore(run)
+        assertEquals(listOf(travel), vm.filters.value)
+        assertEquals("passport", vm.query)
+    }
+
+    @Test
+    fun theKeptSearchesReadBackAsWritten() {
+        val searches = listOf(
+            RecentSearch(listOf(FilterOption(FilterKind.Person, "@u1", "", you = true), FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon")), "passport"),
+            RecentSearch(emptyList(), "milk"),
+        )
+        assertEquals(searches, SearchStore.read(SearchStore.write(searches)))
+        assertEquals(emptyList<RecentSearch>(), SearchStore.read(null))
+        assertEquals(emptyList<RecentSearch>(), SearchStore.read("not json"))
+        assertEquals(emptyList<RecentSearch>(), SearchStore.read("""[{"words":"x","chips":[{"kind":"Nope","token":"","name":""}]}]"""))
+    }
 }

@@ -29,9 +29,10 @@ import org.json.JSONObject
  * holding it, no search screen is shown, so the core doesn't keep one up to date.
  *
  * Filters picked from the core's options are chips ([filters]), kept apart from the words typed:
- * the query is the chips' tokens, then the words.
+ * the query is the chips' tokens, then the words. A search run (a result picked, Search on the
+ * keyboard) is kept in [recent], on this device.
  */
-class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
+class SearchViewModel(private val screens: ScreenSource, private val store: SearchStore = SearchStore.None) : ViewModel() {
     private val words = MutableStateFlow("")
     private val chips = MutableStateFlow<List<FilterOption>>(emptyList())
     private val text = MutableStateFlow("")
@@ -41,6 +42,26 @@ class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
 
     /** The screen whose results are on screen: hidden once a newer one's are in. */
     private val shown = AtomicReference<AutoCloseable?>(null)
+
+    private val _recent = MutableStateFlow<List<RecentSearch>>(emptyList())
+
+    /** The searches run last on this device, the newest first. */
+    val recent: StateFlow<List<RecentSearch>> = _recent.asStateFlow()
+
+    /** Keeps what's typed and filtered as a recent search (nothing typed: nothing kept). */
+    fun remember() {
+        val search = RecentSearch(chips.value, words.value.trim())
+        if (search.chips.isEmpty() && search.words.isEmpty()) return
+        val next = (listOf(search) + _recent.value.filter { it != search }).take(SearchStore.MOST)
+        _recent.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.save(next) }
+    }
+
+    /** A recent search tapped: its chips and words again. */
+    fun restore(search: RecentSearch) {
+        chips.value = search.chips
+        type(search.words)
+    }
 
     /** The words typed last (without the chips). */
     val query: String get() = words.value
@@ -83,6 +104,11 @@ class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
     }
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val kept = store.load()
+            // A search remembered before this read comes first.
+            _recent.update { now -> (now + kept.filter { it !in now }).take(SearchStore.MOST) }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             combine(text, holders) { q, n -> if (n > 0) q else null }
                 .distinctUntilChanged()
