@@ -88,6 +88,8 @@ fun undoText(t: UndoToast): String? {
         // A drop in a sorted list that took its neighbour's date or priority.
         "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) } ?: stringResource(R.string.drop_no_date)
         "droppedPriority" -> stringResource(R.string.drop_priority, priorityName(t.level))
+        // @feature:attachments.remove
+        "attachmentRemoved" -> stringResource(R.string.attachment_removed)
         // A toast this version doesn't know (a newer core's): none, rather than wrong words.
         else -> null
     }

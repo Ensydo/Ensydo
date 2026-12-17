@@ -641,7 +641,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 card?.attachments.orEmpty(),
                                 FilesHub.of(uploads, task.id),
                                 onOpen = { a -> vm.viewer.open(task.id, a) },
-                                onRemove = null,
+                                // @feature:attachments.remove
+                                onRemove = { a -> vm.removeAttachment(task.id, a.id) },
                                 modifier = m,
                                 errors = errors,
                                 opening = openingIds,
@@ -733,7 +734,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // An opened attachment: full screen over the card, or handed to another app.
         // @feature:attachments.viewer
-        AttachmentViewerHost(vm.viewer, onNoApp = vm.files::noApp)
+        AttachmentViewerHost(vm.viewer, onNoApp = vm.files::noApp, onRemove = vm::removeAttachment)
         // A card that closes (or gives way to another) leaves its opens: they're cancelled, never shown over another task.
         val cardItem = ui.card?.task?.id
         LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
