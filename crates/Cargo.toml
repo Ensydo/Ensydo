@@ -251,6 +251,13 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Debug builds (tests, clippy's builds, dev tools) keep line numbers for backtraces but no full
+# debug info: a cold `cargo test --workspace --no-run` takes ~25% less time, a rebuild after a
+# change ~40% less, and target/ is 11 GB instead of 26 (one test binary per tests/*.rs, each
+# linked with the whole core).
+[profile.dev]
+debug = "line-tables-only"
+
 # Argon2 runs in tests on every login and sign-up (the kernel's key derivation, the server's
 # password hash); unoptimized it takes seconds per hash.
 [profile.dev.package.argon2]
