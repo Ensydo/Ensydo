@@ -239,6 +239,35 @@ pub enum Event {
         /// The invitation's token.
         token: String,
     },
+    /// Whether the account's address is confirmed (`GET /api/me`'s `emailVerified`: true also
+    /// for an account without one, and an agent's); [`Outcome::EmailStatus`].
+    EmailStatus {
+        /// The time.
+        now: i64,
+    },
+    /// Mails a code (`POST /api/auth/email/code`, the web's `requestEmailCode`): to confirm the
+    /// account's address, or to the new address of a change. [`Outcome::CodeSent`] says whether
+    /// it was mailed; `email_taken`, `same_email` and `already_verified` fail with that code.
+    EmailCode {
+        /// The time.
+        now: i64,
+        /// What the code is for.
+        purpose: EmailCodePurpose,
+        /// The new address, for [`EmailCodePurpose::Change`].
+        #[serde(default)]
+        email: Option<String>,
+        /// The language of the mail.
+        #[serde(default)]
+        locale: Option<String>,
+    },
+    /// Confirms the account's address with the mailed code (`POST /api/auth/email/confirm`, the
+    /// web's `confirmEmail`); fails with `wrong_code` or `expired_code`.
+    ConfirmEmail {
+        /// The time.
+        now: i64,
+        /// The code.
+        code: String,
+    },
     /// The account's sessions (`GET /api/sessions`).
     Sessions {
         /// The time.
@@ -282,6 +311,9 @@ impl Event {
             | Self::Methods { now }
             | Self::SignUpCode { now, .. }
             | Self::Invitation { now, .. }
+            | Self::EmailStatus { now }
+            | Self::EmailCode { now, .. }
+            | Self::ConfirmEmail { now, .. }
             | Self::Sessions { now }
             | Self::RevokeSession { now, .. }
             | Self::RevokeOtherSessions { now }
@@ -300,12 +332,25 @@ impl Event {
             Self::Methods { .. } => Call::Methods,
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
+            Self::EmailStatus { .. } => Call::EmailStatus,
+            Self::EmailCode { .. } => Call::EmailCode,
+            Self::ConfirmEmail { .. } => Call::ConfirmEmail,
             Self::Sessions { .. } => Call::Sessions,
             Self::RevokeSession { id, .. } => Call::RevokeSession { id: id.clone() },
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
             Self::DeleteAccount { .. } => Call::DeleteAccount,
         }
     }
+}
+
+/// What an [`Event::EmailCode`] is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EmailCodePurpose {
+    /// Confirming the account's address.
+    Confirm,
+    /// Changing it: the code goes to the new address.
+    Change,
 }
 
 /// Which event an [`AccountOp::Done`] is for.
@@ -334,6 +379,12 @@ pub enum Call {
     SignUpCode,
     /// [`Event::Invitation`]
     Invitation,
+    /// [`Event::EmailStatus`]
+    EmailStatus,
+    /// [`Event::EmailCode`]
+    EmailCode,
+    /// [`Event::ConfirmEmail`]
+    ConfirmEmail,
     /// [`Event::Sessions`]
     Sessions,
     /// [`Event::RevokeSession`]
@@ -432,8 +483,8 @@ pub enum Outcome {
         #[serde(default)]
         android_play: bool,
     },
-    /// [`Event::SignUpCode`]: whether a code was mailed (no: this server can't mail, and the
-    /// sign-up needs none).
+    /// [`Event::SignUpCode`] and [`Event::EmailCode`]: whether a code was mailed (no: this server
+    /// can't mail, and the sign-up needs none).
     CodeSent {
         /// Whether it was.
         sent: bool,
@@ -444,6 +495,13 @@ pub enum Outcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         invitation: Option<InvitationPreview>,
     },
+    /// [`Event::EmailStatus`]: whether the account's address is confirmed.
+    EmailStatus {
+        /// Whether it is.
+        verified: bool,
+    },
+    /// [`Event::ConfirmEmail`]: the address is confirmed.
+    EmailConfirmed,
     /// The sessions.
     Sessions {
         /// Them.
@@ -635,6 +693,71 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                     })
                 }
                 (status, json) => Err(Failure::of(status, &json)),
+            }
+        }
+        Event::EmailStatus { .. } => {
+            let me = ctx.api.ok(Method::Get, "/me", None).await?;
+            let verified = me
+                .get("emailVerified")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| Failure::code("bad_answer"))?;
+            Ok(Outcome::EmailStatus { verified })
+        }
+        Event::EmailCode {
+            purpose,
+            email,
+            locale,
+            ..
+        } => {
+            let mut body = Map::new();
+            let purpose = match purpose {
+                EmailCodePurpose::Confirm => "confirm",
+                EmailCodePurpose::Change => "change",
+            };
+            body.insert("purpose".to_owned(), Value::String(purpose.to_owned()));
+            if let Some(email) = email {
+                body.insert("email".to_owned(), Value::String(email));
+            }
+            if let Some(locale) = locale {
+                body.insert("locale".to_owned(), Value::String(locale));
+            }
+            let body = Value::Object(body);
+            match ctx
+                .api
+                .fetch(Method::Post, "/auth/email/code", Some(&body))
+                .await?
+            {
+                (204 | 200, _) => Ok(Outcome::CodeSent { sent: true }),
+                // No mail on this server.
+                (404, _) => Ok(Outcome::CodeSent { sent: false }),
+                (status, json) => Err(Failure::of(status, &json)),
+            }
+        }
+        Event::ConfirmEmail { code, .. } => {
+            let body = serde_json::json!({ "code": code });
+            match ctx
+                .api
+                .fetch(Method::Post, "/auth/email/confirm", Some(&body))
+                .await?
+            {
+                (200..300, _) => Ok(Outcome::EmailConfirmed),
+                // As the web's confirmEmail, which says more than "it failed" for a wrong or expired
+                // code; also too many tries, which the app says as it does elsewhere.
+                (status, json) => {
+                    let failure = Failure::of(status, &json);
+                    let known = matches!(
+                        failure.code.as_str(),
+                        "wrong_code" | "expired_code" | "too_many_attempts"
+                    );
+                    Err(if known {
+                        failure
+                    } else {
+                        Failure {
+                            code: "failed".to_owned(),
+                            ..failure
+                        }
+                    })
+                }
             }
         }
         Event::Sessions { .. } => {

@@ -388,6 +388,26 @@ impl Server {
         })
     }
 
+    /// The code the server mails to confirm the address of the account `user_id`, made the way the
+    /// server makes it.
+    pub fn confirm_code(&self, email: &str, user_id: &str) -> String {
+        let state = Arc::clone(self.state.as_ref().expect("the server is down"));
+        let email = email.to_owned();
+        let user = uuid::Uuid::parse_str(user_id).unwrap();
+        self.rt.block_on(async move {
+            let db = state.pool.get().await.unwrap();
+            create_email_code(
+                &**db,
+                &state.data_key,
+                CodePurpose::Confirm,
+                &email,
+                Some(user),
+            )
+            .await
+            .unwrap()
+        })
+    }
+
     /// Signs `name` up through the API (the mailed code made the way the server makes it), with
     /// login keys derived as a client derives them.
     pub fn sign_up(&self, name: &str) -> Account {
@@ -1221,6 +1241,9 @@ impl Phone {
             AccountEvent::Methods { .. } => AccountCall::Methods,
             AccountEvent::SignUpCode { .. } => AccountCall::SignUpCode,
             AccountEvent::Invitation { .. } => AccountCall::Invitation,
+            AccountEvent::EmailStatus { .. } => AccountCall::EmailStatus,
+            AccountEvent::EmailCode { .. } => AccountCall::EmailCode,
+            AccountEvent::ConfirmEmail { .. } => AccountCall::ConfirmEmail,
             AccountEvent::Sessions { .. } => AccountCall::Sessions,
             AccountEvent::RevokeSession { id, .. } => AccountCall::RevokeSession { id: id.clone() },
             AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
