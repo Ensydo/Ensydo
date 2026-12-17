@@ -341,6 +341,29 @@ impl Core {
         };
         serde_json::to_string(&preview).map_err(|e| encode(&e))
     }
+
+    /// What a date typed into the When picker reads as, as JSON (`null` while it isn't all date),
+    /// for what's typed as JSON (`{"text":…,"now":…}`; `ensydo_core::screens::when_text`).
+    /// Keystroke rate, like [`Self::quick_add`]: worked out on the caller's thread from the
+    /// published context, without waiting for a call that is running.
+    ///
+    /// # Errors
+    /// When the input isn't one, or the core is poisoned.
+    pub fn when_text(&self, input: &str) -> Result<String, CoreError> {
+        let input: ensydo_core::screens::when_text::WhenTextInput =
+            serde_json::from_str(input).map_err(|e| decode(&e))?;
+        let source = self
+            .published
+            .read()
+            .map_err(|_| CoreError::Poisoned)?
+            .quick
+            .clone();
+        let reading = match source {
+            Some(source) => source.when_text(&input),
+            None => self.call(move |core| core.when_text(&input))?,
+        };
+        serde_json::to_string(&reading).map_err(|e| encode(&e))
+    }
 }
 
 /// Runs a computation the core asked for (`{"effect":"compute","op":…}`, JSON and bytes, as the

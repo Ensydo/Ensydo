@@ -166,6 +166,23 @@ class Driver(
     }
 
     /**
+     * What a date typed into the When picker reads as (`Core.whenText`), JSON (`null` while it
+     * isn't all date); null when it can't be read. Never on the main thread.
+     */
+    fun whenText(input: String): String? {
+        OffMain.check("core.whenText")
+        if (closed) return null
+        return try {
+            core.whenText(input)
+        } catch (e: CoreException) {
+            Log.w(TAG, "a typed date couldn't be read: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
      * Stops taking events; the core and the store close once what's queued ran and every storage
      * request asked so far was answered (a write's second step, `putIfUnchanged` after `getMany`,
      * is asked from the first one's answer: it isn't cut off), for at most [STORE_CLOSE_MS].

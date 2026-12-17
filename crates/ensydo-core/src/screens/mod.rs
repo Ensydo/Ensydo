@@ -55,6 +55,7 @@ pub mod upcoming;
 mod upcoming_patch;
 pub mod views;
 mod views_patch;
+pub mod when_text;
 pub mod window;
 pub mod zone;
 
@@ -542,6 +543,15 @@ impl QuickSource {
     pub fn preview(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
         quick_preview(&self.lists, self.cx.as_ref(), input)
     }
+
+    /// A typed date's reading, as [`Screens::when_text`] would give it.
+    #[must_use]
+    pub fn when_text(&self, input: &when_text::WhenTextInput) -> Option<when_text::WhenReading> {
+        match &self.cx {
+            Some(cx) => when_text::reading(cx, input),
+            None => when_text::reading(&fallback_cx(input.now), input),
+        }
+    }
 }
 
 /// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
@@ -799,6 +809,13 @@ impl Screens {
     #[must_use]
     pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
         quick_preview(&self.targets, self.cx.as_ref(), input)
+    }
+
+    /// What a date typed into the When picker reads as (`when_text`), in the started context (UTC
+    /// and English before a start); `None` while it isn't all date.
+    #[must_use]
+    pub fn when_text(&self, input: &when_text::WhenTextInput) -> Option<when_text::WhenReading> {
+        when_text::reading(&self.cx_at(input.now), input)
     }
 
     /// What quick add reads, as a value another thread can keep: the lists it can name (shared,

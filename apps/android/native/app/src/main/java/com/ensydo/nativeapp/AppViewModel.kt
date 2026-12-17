@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.WhenEdit
+import com.ensydo.nativeapp.ui.dates.WhenReading
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
@@ -623,6 +624,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("when", "edit").put("now", at).put("id", id).also(edit::into) }
+    }
+
+    /**
+     * What [text] typed into the When picker reads as (the core's `when_text`, keystroke rate):
+     * null while it isn't all date. Read and parsed off the main thread.
+     */
+    suspend fun readWhen(text: String): WhenReading? {
+        val at = now()
+        return withContext(Dispatchers.Default) {
+            val input = JSONObject().put("text", text).put("now", at).toString()
+            driver?.whenText(input)?.let(WhenReading::parse)
+        }
     }
 
     /**

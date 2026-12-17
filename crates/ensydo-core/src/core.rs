@@ -314,6 +314,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// What a date typed into the When picker reads as (`screens::when_text`), in the context of
+    /// the last `screens` start; `None` while it isn't all date.
+    #[must_use]
+    pub fn when_text(
+        &self,
+        input: &screens::when_text::WhenTextInput,
+    ) -> Option<screens::when_text::WhenReading> {
+        self.screens.when_text(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The screens' state: the context and the view their models are worked out of.
     #[must_use]
     pub fn screens(&self) -> &Screens {

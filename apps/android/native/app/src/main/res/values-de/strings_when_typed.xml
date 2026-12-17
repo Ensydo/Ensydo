@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The When picker's typed date (DueEditor.svelte's typedField): the web's messages of the same name. -->
+<resources>
+    <string name="when_type">Datum eingeben</string>
+    <string name="when_type_placeholder">Fr 15 Uhr, jeden Mo, irgendwann…</string>
+    <string name="when_type_none">Darin steht kein Datum</string>
+</resources>

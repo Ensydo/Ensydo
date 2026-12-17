@@ -26,6 +26,7 @@ use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 use crate::screens::task::{MAX_REMINDERS, is_offset};
+use crate::screens::when_text::{TypedWhen, read_when};
 
 /// Which of a task's dates a time is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +186,12 @@ pub enum Edit {
         /// Before which date.
         which: Which,
     },
+    /// A date typed in words (`applyTyped`): sets what it reads as (`screens::when_text`) and
+    /// nothing else; nothing while it isn't all date.
+    Typed {
+        /// The text as typed.
+        text: String,
+    },
 }
 
 /// What the shell asks of this feature.
@@ -206,7 +213,17 @@ pub enum Event {
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     let Event::Edit { now, id, edit } = event;
-    let today = screens.cx_at(now).today.clone();
+    let cx = screens.cx_at(now);
+    let today = cx.today.clone();
+    // Typed text is read here, in the user's zone and language; the write applies the reading.
+    let edit = match edit {
+        Edit::Typed { text } => match read_when(&text, now, &cx) {
+            Some(typed) => Applied::Typed(typed),
+            None => return,
+        },
+        edit => Applied::Edit(edit),
+    };
+    drop(cx);
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => run(&engine, &id, &edit, &today).await,
@@ -233,7 +250,7 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
 }
 
 /// The engine task: true when it wrote the task.
-async fn run(engine: &Rc<Engine>, id: &str, edit: &Edit, today: &str) -> Result<bool, String> {
+async fn run(engine: &Rc<Engine>, id: &str, edit: &Applied, today: &str) -> Result<bool, String> {
     let engine = engine.as_ref();
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     let Some(stored) = record
@@ -245,7 +262,11 @@ async fn run(engine: &Rc<Engine>, id: &str, edit: &Edit, today: &str) -> Result<
         return Ok(false);
     };
     let task = as_viewed(&stored);
-    let Some(changes) = changes(&task, edit, today) else {
+    let changed = match edit {
+        Applied::Edit(edit) => changes(&task, edit, today),
+        Applied::Typed(typed) => typed_changes(&task, typed, today),
+    };
+    let Some(changes) = changed else {
         return Ok(false);
     };
     let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
@@ -253,6 +274,42 @@ async fn run(engine: &Rc<Engine>, id: &str, edit: &Edit, today: &str) -> Result<
         .await
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// An edit as the write applies it: typed text already read.
+enum Applied {
+    /// A tap's edit.
+    Edit(Edit),
+    /// What typed text reads as.
+    Typed(TypedWhen),
+}
+
+/// The changes typed text makes to `task` (`DueEditor.svelte` `applyTyped`): Someday, or the start
+/// it names (out of Someday, This Evening or not, its repeat) and/or the deadline, nothing else.
+#[must_use]
+pub fn typed_changes(task: &Obj, typed: &TypedWhen, today: &str) -> Option<Obj> {
+    let TypedWhen::Dates {
+        start,
+        evening,
+        repeat,
+        deadline,
+    } = typed
+    else {
+        return changes(task, &Edit::Someday, today);
+    };
+    let mut c = Obj::new();
+    if let Some(s) = start {
+        c.insert("start".into(), json!({ "date": s.date, "time": s.time }));
+        c.insert("someday".into(), Value::Bool(false));
+        c.insert("evening".into(), Value::Bool(*evening));
+        if let Some(r) = repeat {
+            c.insert("repeat".into(), r.clone());
+        }
+    }
+    if let Some(d) = deadline {
+        c.insert("deadline".into(), json!({ "date": d.date, "time": d.time }));
+    }
+    (!c.is_empty()).then_some(c)
 }
 
 /// A task's stored fields as the view has them: `repeat` and `repeatEnd` as one rule.
@@ -404,6 +461,8 @@ pub fn changes(task: &Obj, edit: &Edit, today: &str) -> Option<Obj> {
             c.insert(key.into(), Value::Array(set));
             Value::Object(c)
         }
+        // Read with the user's context in `update` ([`typed_changes`]).
+        Edit::Typed { .. } => return None,
         Edit::ClearReminders { which } => {
             let key = match which {
                 Which::Start => "reminders",
@@ -677,6 +736,73 @@ mod tests {
 
     fn task(v: Value) -> Obj {
         obj(v)
+    }
+
+    #[test]
+    fn typed_text_sets_what_it_names_and_nothing_else() {
+        use ensydo_kernel::quickadd::Due;
+        let due = |date: &str, time: Option<&str>| {
+            Some(Due {
+                date: date.into(),
+                time: time.map(Into::into),
+            })
+        };
+        let e: Event = serde_json::from_value(json!({
+            "event": "edit", "now": 1, "id": "a", "edit": "typed", "text": "fri 3pm"
+        }))
+        .unwrap();
+        assert_eq!(
+            e,
+            Event::Edit {
+                now: 1,
+                id: "a".into(),
+                edit: Edit::Typed {
+                    text: "fri 3pm".into()
+                }
+            }
+        );
+        let t = task(json!({
+            "someday": true,
+            "deadline": { "date": "2026-11-20", "time": null },
+            "reminders": [0]
+        }));
+        let start = TypedWhen::Dates {
+            start: due("2026-10-30", Some("15:00")),
+            evening: false,
+            repeat: Some(json!({ "freq": "weekly", "interval": 1, "days": [5] })),
+            deadline: None,
+        };
+        assert_eq!(
+            typed_changes(&t, &start, "2026-10-29"),
+            Some(obj(json!({
+                "start": { "date": "2026-10-30", "time": "15:00" },
+                "someday": false,
+                "evening": false,
+                "repeat": { "freq": "weekly", "interval": 1, "days": [5] },
+            })))
+        );
+        // A deadline alone leaves the start as it is.
+        let deadline = TypedWhen::Dates {
+            start: None,
+            evening: false,
+            repeat: None,
+            deadline: due("2026-10-30", None),
+        };
+        assert_eq!(
+            typed_changes(&t, &deadline, "2026-10-29"),
+            Some(obj(
+                json!({ "deadline": { "date": "2026-10-30", "time": null } })
+            ))
+        );
+        assert_eq!(
+            typed_changes(&t, &TypedWhen::Someday, "2026-10-29"),
+            changes(&t, &Edit::Someday, "2026-10-29")
+        );
+        // A batch never sends typed text: it changes nothing there.
+        assert_eq!(
+            changes(&t, &Edit::Typed { text: "fri".into() }, "2026-10-29"),
+            None
+        );
     }
 
     #[test]

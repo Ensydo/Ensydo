@@ -391,7 +391,9 @@ add's parser for nothing).
   `Tick`, so the shell sends `tick` before showing a screen that reads it after a while unseen
   (the Reminders tool, the Notes view, a task card).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
-  keystroke and needs nothing from storage.
+  keystroke and needs nothing from storage. So is a date typed into the When picker
+  (`Core::when_text`, `when_text(json)`: the reading under the field); the `when` feature's
+  `typed` edit reads the same text again when it writes.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
   nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
   UTF-16 ranges, as Kotlin and JS strings count. Each letter typed is a new key (a new screen):
@@ -400,7 +402,7 @@ add's parser for nothing).
 - Nothing the app reads at frame rate waits for the core. The native binding runs the core on a
   thread of its own and queues calls there without holding a lock while one runs; after each step
   it publishes the shown models (as JSON) and quick add's source (the view, shared) as immutable
-  snapshots, and `screen(json)` and `quickAdd(json)` read those on the caller's thread. So a long
+  snapshots, and `screen(json)`, `quickAdd(json)` and `whenText(json)` read those on the caller's thread. So a long
   step, such as a big sync page being applied, never holds up a frame (a test holds the core's
   thread and reads). `update` and `resolve` wait for their step: call them off the main thread.
   Changes are told per batch, not per record: a sync page arrives as one `received` per part
