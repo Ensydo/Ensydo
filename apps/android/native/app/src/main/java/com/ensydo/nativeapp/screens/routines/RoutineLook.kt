@@ -26,6 +26,11 @@ import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.lucide.Ban
+import com.ensydo.nativeapp.ui.lucide.BrushCleaning
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Sprout
+import com.ensydo.nativeapp.ui.lucide.Target
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LineHeights
 import com.ensydo.nativeapp.ui.tokens.TextSizes

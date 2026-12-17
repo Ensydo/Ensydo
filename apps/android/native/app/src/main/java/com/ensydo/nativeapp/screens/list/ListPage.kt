@@ -66,6 +66,16 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.SheetKind
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
+import com.ensydo.nativeapp.ui.lucide.ClockAlert
+import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Pin
+import com.ensydo.nativeapp.ui.lucide.RotateCcw
+import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView

@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.lucide.X
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

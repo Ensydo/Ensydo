@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.RowSelection
+import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith

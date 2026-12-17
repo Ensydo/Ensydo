@@ -58,6 +58,9 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Minus
+import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.tap
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import java.time.DayOfWeek
 import java.time.YearMonth
 import java.util.Locale

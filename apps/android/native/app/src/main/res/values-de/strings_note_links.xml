@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A link in a task's notes: its menu and the edit sheet; the web's messages of the same name. -->
+<resources>
+    <string name="link_open">Link öffnen</string>
+    <string name="link_copy">Link kopieren</string>
+    <string name="link_copied">Link kopiert</string>
+    <string name="link_edit">Link bearbeiten</string>
+    <string name="link_remove">Link entfernen</string>
+    <string name="link_text">Text</string>
+    <string name="format_link_url">Linkadresse</string>
+</resources>

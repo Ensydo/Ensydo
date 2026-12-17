@@ -76,6 +76,7 @@ import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
+import com.ensydo.nativeapp.ui.lucide.Check
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

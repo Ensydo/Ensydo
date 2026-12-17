@@ -10,7 +10,7 @@ Use the stock component and style it, don't rebuild it:
 
 - the collapsing title bar
 - `SwipeToDismissBox` (its mechanics; the actions drawn behind are ours)
-- `DropdownMenu`, with our Lucide icons (`ui/LucidePaths.kt`) in `leadingIcon`
+- `DropdownMenu`, with our Lucide icons (`LucidePaths`, one file per icon in `ui/lucide/`) in `leadingIcon`
 - sheets (`ModalBottomSheet`) and the controls in them
 - `SnackbarHost`, with our undo pill as its content
 - `FilterChip`

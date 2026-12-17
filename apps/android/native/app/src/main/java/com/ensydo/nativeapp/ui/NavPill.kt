@@ -66,6 +66,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.Menu
+import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
+import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Rows3
+import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.lucide.Square
+import com.ensydo.nativeapp.ui.lucide.StickyNote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope

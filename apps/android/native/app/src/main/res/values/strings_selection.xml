@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Selecting tasks and the bulk bar: the web's messages of the same name. -->
+<resources>
+    <string name="batch_count">%1$d selected</string>
+    <string name="batch_clear">Clear</string>
+    <string name="batch_done">Done</string>
+    <string name="batch_move">Move</string>
+</resources>

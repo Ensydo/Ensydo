@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Today: the web's messages of the same name. -->
+<resources>
+    <string name="view_today">Heute</string>
+    <string name="this_evening">Heute Abend</string>
+    <string name="empty_today">Für heute ist nichts geplant.</string>
+</resources>
