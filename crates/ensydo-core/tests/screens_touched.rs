@@ -169,6 +169,8 @@ fn shown() -> Vec<ScreenKey> {
         },
         ScreenKey::Upcoming,
         ScreenKey::Browse,
+        ScreenKey::Archive,
+        ScreenKey::Trash,
         ScreenKey::Search {
             query: "task 1".into(),
         },

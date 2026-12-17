@@ -331,7 +331,7 @@ add's parser for nothing).
   their events. So a large account's cold start shows Today in milliseconds instead of after
   seconds of reading and opening every record.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
-  `calendar` with its month, `browse`, `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
+  `calendar` with its month, `browse`, `archive`, `trash` (their lists), `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the
   query changes.
 - A list's key carries its `look`, this device's choices for it (View options' grouping and

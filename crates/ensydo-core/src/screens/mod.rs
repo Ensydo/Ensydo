@@ -28,6 +28,7 @@
 pub mod alarms;
 pub mod arrange;
 pub mod attachment;
+pub mod bins;
 pub mod board;
 pub mod browse;
 pub mod calendar_days;
@@ -210,6 +211,10 @@ pub enum ScreenKey {
     Upcoming,
     /// Browse: the places to go (smart views, lists by area, saved filters).
     Browse,
+    /// The Archive: archived lists, to take out of it.
+    Archive,
+    /// The Trash's lists, to restore.
+    Trash,
     /// Search results for what's typed.
     Search {
         /// The query.
@@ -449,6 +454,10 @@ pub enum Screen {
     Upcoming(Box<upcoming::Upcoming>),
     /// [`ScreenKey::Browse`].
     Browse(Box<browse::Browse>),
+    /// [`ScreenKey::Archive`].
+    Archive(Box<bins::Bin>),
+    /// [`ScreenKey::Trash`].
+    Trash(Box<bins::Bin>),
     /// [`ScreenKey::Search`].
     Search(Box<search::SearchResults>),
     /// [`ScreenKey::View`].
@@ -1064,6 +1073,10 @@ impl Screens {
                 Screen::Upcoming(Box::new(upcoming::build_from(&rows, v, cx, &picks)))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::Archive => {
+                Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))
+            }
+            ScreenKey::Trash => Screen::Trash(Box::new(bins::build(v, cx, bins::Which::Trash))),
             ScreenKey::View { view, look } => {
                 let picks = self.picks(&Picker::View(view.clone()), v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
@@ -1120,6 +1133,8 @@ impl Screens {
             }
             ScreenKey::Upcoming => any(&|t| upcoming::concerns(cx, t)),
             ScreenKey::Browse => any(&|t| browse::concerns(cx, t)),
+            ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
+            ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),

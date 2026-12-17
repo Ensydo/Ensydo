@@ -284,6 +284,26 @@ fn list(id: &str, fields: &Value) -> LocalRecord {
     }
 }
 
+fn item(id: &str, list: &str, fields: &Value) -> LocalRecord {
+    let mut f = json!({ "kind": "task", "title": id, "order": id, "listId": list });
+    f.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    LocalRecord {
+        id: id.into(),
+        space_id: list.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": "item", "schema": 4, "t": "00000000100aadev1", "fields": f })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
 fn world(records: &[LocalRecord]) -> World {
     let start =
         json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
@@ -528,6 +548,96 @@ fn delete_to_the_trash_and_restore() {
         id: "l1".into(),
     });
     assert!(w.fields("l1")["deletedAt"].is_null());
+}
+
+// @feature:lists.archive
+#[test]
+fn the_archive_lists_archived_lists_and_takes_one_out() {
+    let mut w = world(&[
+        list("l1", &json!({ "icon": "lucide:house", "color": "blue" })),
+        list("l2", &json!({})),
+        item("t1", "l1", &json!({})),
+        item(
+            "t2",
+            "l1",
+            &json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+        ),
+    ]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Archive,
+    }));
+    w.settle();
+    assert_eq!(w.screen(&ScreenKey::Archive)["lists"], json!([]));
+    w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "l1".into(),
+        archived: true,
+    });
+    assert_eq!(
+        w.screen(&ScreenKey::Archive),
+        json!({ "screen": "archive", "lists": [{
+            "id": "l1", "name": "l1", "icon": { "kind": "lucide", "name": "house" },
+            "color": "blue", "tasks": 1
+        }] })
+    );
+    w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "l1".into(),
+        archived: false,
+    });
+    assert_eq!(w.screen(&ScreenKey::Archive)["lists"], json!([]));
+}
+
+// @feature:lists.delete
+#[test]
+fn the_trash_lists_deleted_lists_with_days_left_and_restores_one() {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        list(
+            "r1",
+            &json!({ "forRoutine": true, "deletedAt": "2026-12-16T11:00:00.000Z" }),
+        ),
+        list("old", &json!({ "deletedAt": "2026-11-20T11:00:00.000Z" })),
+        item("t1", "l1", &json!({})),
+        item(
+            "t2",
+            "l1",
+            &json!({ "completedAt": "2026-12-15T10:00:00.000Z" }),
+        ),
+    ]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Trash,
+    }));
+    w.settle();
+    w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "l1".into(),
+    });
+    let lists = w.screen(&ScreenKey::Trash)["lists"].clone();
+    let shown: Vec<(String, u64, u64)> = lists
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["id"].as_str().unwrap().to_owned(),
+                l["tasks"].as_u64().unwrap(),
+                l["daysLeft"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    // Newest deletion first, as `trashedLists`; the routine's list isn't one to the user.
+    assert_eq!(
+        shown,
+        vec![("l1".to_owned(), 2, 30), ("old".to_owned(), 0, 4)]
+    );
+    w.lists(ListsEvent::Restore {
+        now: NOON,
+        id: "l1".into(),
+    });
+    let lists = w.screen(&ScreenKey::Trash)["lists"].clone();
+    assert_eq!(lists.as_array().unwrap().len(), 1);
+    assert_eq!(lists[0]["id"], "old");
 }
 
 #[test]
