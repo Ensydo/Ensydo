@@ -54,6 +54,13 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   `pnpm install --frozen-lockfile --filter @ensydo/web` first; the release job instead downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs`) draws it offline and answers with a PNG;
   `DiagramDrawer` keeps the pictures by text and theme and asks one at a time. Not yet: the full-size
   viewer, diagrams in comments.
+- **Reminders** (`reminders/`, 9XB7nBy1): tasks' and routines' reminders fire as in the Capacitor
+  app, with the app closed, offline, after a reboot and across time-zone changes: the core's
+  `alarms` screen, sealed on the phone and armed through `Alarms` in `:shared` (one exact alarm).
+  Done, Snooze 15 min and Tomorrow morning on the notification write through the core without
+  opening the app (within one broadcast's time: about 10 s, else the next sync pushes it). The
+  emulator smoke run fires one with the app's process gone and taps its Done. Not yet: the
+  Capacitor app's richer body lines (due label, routine progress) and the test notification.
 - The navigation and look of the spike (`spike/rust-android`): Upcoming, Browse and Search
   are there but empty until the core has their view models.
 

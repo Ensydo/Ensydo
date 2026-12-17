@@ -10,7 +10,7 @@
 # Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
 # blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
-# shows it.
+# shows it; a reminder fires with the app's process gone, and its Done reaches the CLI.
 set -euo pipefail
 # ${#var} counts characters (a password field's dots) only in a UTF-8 locale.
 export LC_ALL=C.UTF-8
@@ -60,6 +60,8 @@ adb shell settings put global animator_duration_scale 0
 # The screen stays on: an app off screen stops polling, and step 4 waits for a poll.
 adb shell svc power stayon true
 adb install -r "$APK"
+# Reminders may show without the app asking first (its dialog would cover the screens the run taps).
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 # The driver's trace (each effect's kind, each server call's path, status and time; never content).
 adb shell setprop log.tag.EnsydoDriver DEBUG
@@ -296,6 +298,45 @@ shot 04-cold-start-synced
 "${cli[@]}" add "Third from the CLI"
 see "Third from the CLI" 150
 shot 05-polled
+
+# 5. A reminder fires with the app's process gone, and its Done writes without opening the app
+# (9XB7nBy1). The CLI adds a task due in three minutes by the phone's clock and zone, reminded
+# then; once the app has it, the app goes to the background and its process is killed (not
+# force-stopped, which would cancel its alarms, as no user does).
+zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
+phone_now=$(adb shell date +%s | tr -d '\r')
+due=$(TZ=${zone:-UTC} date -d "@$((phone_now + 180))" '+%Y-%m-%d %H:%M')
+TZ=${zone:-UTC} "${cli[@]}" add "Reminder from the CLI" --start "$due" --remind 0
+see "Reminder from the CLI" 150
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am kill "$PKG"
+fired=
+for _ in $(seq 1 120); do
+  adb shell dumpsys notification --noredact | grep -qF "android.title=String (Reminder from the CLI)" &&
+    fired=1 && break
+  sleep 3
+done
+[ -n "$fired" ] || { echo "the reminder never showed" >&2; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+shot 06-reminder
+done_at=
+for _ in $(seq 1 10); do
+  dump > "$OUT/ui.xml"
+  done_at=$(python3 "$HERE/uibelow.py" "$OUT/ui.xml" "Reminder from the CLI" Done)
+  [ -n "$done_at" ] && break
+  sleep 1
+done
+[ -n "$done_at" ] || { echo "no Done under the reminder" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
+# shellcheck disable=SC2086 # "x y"
+adb shell input tap $done_at
+adb shell cmd statusbar collapse
+cli_sees "Reminder from the CLI" --done
+if adb shell dumpsys notification --noredact | grep -qF "android.title=String (Reminder from the CLI)"; then
+  echo "the reminder's notification stayed after Done" >&2
+  exit 1
+fi
 
 sorted=$(printf '%s\n' "${times[@]}" | sort -n)
 median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")
