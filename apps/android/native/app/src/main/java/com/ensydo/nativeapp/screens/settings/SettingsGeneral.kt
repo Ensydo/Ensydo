@@ -41,6 +41,9 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import java.util.Locale
 
+/** Settings › Language & region. */
+internal val generalPage: SettingsPage = { a -> general(a.language, a.onLanguage, a.synced, a.onSync) }
+
 /**
  * Settings › Language & region (GeneralPage.svelte), one group: the app's language on this device
  * ([language] `null`: no choice, before Android 13, the app speaks the system's), then the synced
@@ -132,6 +135,9 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
         },
     ) { onSync("weekStart", it) }
 }
+
+/** Settings › Your data. */
+internal val dataPage: SettingsPage = { a -> data(a.onDeleteLocal) }
 
 /**
  * Settings › Your data (DataPage.svelte): Delete everything, one row whose button asks first (stock
