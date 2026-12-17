@@ -70,6 +70,17 @@ pub struct Comment {
     pub edited_at: Option<String>,
     /// How many files it has.
     pub attachments: u32,
+    /// The code in a link to it: the task's link with `#c-<code>` after it (`comment-links.svelte.ts`
+    /// `commentHash`, the last 8 characters of its id as for tasks).
+    pub code: String,
+    /// The user wrote it: theirs to edit and delete (its menu), and it's said "You".
+    pub own: bool,
+    /// The author's name from the profile they share (empty without one).
+    pub name: String,
+    /// The author's avatar.
+    pub avatar: members::Avatar,
+    /// By someone else, after the user last read the task's comments (`unreadComments`): its dot.
+    pub unread: bool,
 }
 
 /// A file attached to a task.
@@ -266,6 +277,14 @@ pub struct TaskCard {
     pub subtask_progress: Option<Progress>,
     /// Its comments, oldest first.
     pub comments: Vec<Comment>,
+    /// The newest unread comment's `createdAt`; none when nothing is unread. While there is one,
+    /// the shell marks the comments read (`comments` `markRead` with it as `at`) once the card
+    /// has opened.
+    pub read_up_to: Option<String>,
+    /// The code in the task's link (`/t/<code>`, `links.ts` `taskCode`: 8 characters, or the
+    /// whole short id when another task shares them; the screens' link index tells): with a comment's
+    /// [`code`](Comment::code), Copy link's `<server>/t/<code>#c-<comment code>`.
+    pub code: String,
     /// Its attachments, oldest first.
     pub attachments: Vec<Attachment>,
     /// Its repeat rule, as stored (`freq`, `interval`, `days`, `from`, `until`, `left`, ...).
@@ -1049,6 +1068,18 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         .map(row)
         .collect();
     let wont_do = !note && !truthy(t.get("cancelled"));
+    // The comments' indexes in `comments`.
+    // (Nobody signed in: nothing is anyone's to read, as for the web's guest.)
+    let unread = match cx.me.as_deref() {
+        Some(me) => ensydo_kernel::tasks::unread_comments(t, Some(me)),
+        None => Vec::new(),
+    };
+    let comment_at = |i: usize| {
+        t.get("comments")
+            .and_then(Value::as_array)
+            .and_then(|a| a.get(i))
+            .and_then(Value::as_object)
+    };
     Some(TaskCard {
         wont_do,
         wont_do_asks: wont_do
@@ -1084,11 +1115,28 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
             total: u32::try_from(subtasks.len()).unwrap_or(u32::MAX),
         }),
         subtasks,
-        comments: objects(t, "comments")
-            .filter_map(|c| {
+        read_up_to: unread
+            .last()
+            .and_then(|&i| comment_at(i))
+            .and_then(|c| text(c, "createdAt")),
+        code: ensydo_kernel::links::link_code(id),
+        comments: (0..t
+            .get("comments")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len))
+            .filter_map(|i| {
+                let c = comment_at(i)?;
+                let id = text(c, "id")?;
+                let author = text(c, "author");
+                let (name, avatar) = members::person_of(view, author.as_deref().unwrap_or(""));
                 Some(Comment {
-                    id: text(c, "id")?,
-                    author: text(c, "author"),
+                    code: ensydo_kernel::links::link_code(&id),
+                    own: author.is_some() && author == cx.me,
+                    unread: unread.contains(&i),
+                    name,
+                    avatar,
+                    id,
+                    author,
                     body: text(c, "body").unwrap_or_default(),
                     created_at: text(c, "createdAt"),
                     edited_at: text(c, "editedAt"),

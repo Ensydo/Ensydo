@@ -11,7 +11,9 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch, calendar, checklist, lists, reminder, routine, settings, when};
+use crate::features::{
+    add, batch, calendar, checklist, comments, lists, reminder, routine, settings, when,
+};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -55,6 +57,10 @@ pub enum Event {
     /// the screen is theirs).
     #[cfg(feature = "screens")]
     Settings(settings::Event),
+    /// [`comments`]: comment on a task, edit, delete and mark read (`screens` feature: only its
+    /// shells do).
+    #[cfg(feature = "screens")]
+    Comments(comments::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -229,6 +235,8 @@ impl Core {
             Event::Checklist(e) => checklist::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Settings(e) => settings::update(&mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Comments(e) => comments::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),

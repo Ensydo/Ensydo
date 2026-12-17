@@ -10,6 +10,8 @@ pub mod batch;
 pub mod calendar;
 #[cfg(feature = "screens")]
 pub mod checklist;
+#[cfg(feature = "screens")]
+pub mod comments;
 pub mod complete;
 pub mod files;
 pub mod list;
