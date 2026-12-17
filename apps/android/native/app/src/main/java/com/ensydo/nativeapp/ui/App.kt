@@ -113,6 +113,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.screens.bins.BinScreen
+import com.ensydo.nativeapp.screens.bins.BinViewModel
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -489,6 +491,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 if (state.spaceId != id) vm.open(id)
                                 vm.nav.go(Route.List(id))
+                            },
+                            bin = stack.first() as? Route.Bin,
+                            onOpenBin = { bin ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(bin)
                             },
                         )
                     },
@@ -887,6 +895,16 @@ private fun Destination(
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },
+        )
+        is Route.Bin -> BinScreen(
+            vm = viewModel { BinViewModel(vm.screens, route) },
+            route = route,
+            ui = ui,
+            onOpenList = { id ->
+                if (state.spaceId != id) vm.open(id)
+                vm.nav.go(Route.List(id))
+            },
+            onRestore = { id -> vm.restoreList(route, id) },
         )
         Route.Settings -> SettingsScreen(AppearanceStore.of(LocalContext.current), ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })

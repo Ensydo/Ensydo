@@ -1142,6 +1142,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nav.go(Route.Inbox)
     }
 
+    /** A bin's restore button: out of the Archive, or back from the Trash with its tasks. */
+    fun restoreList(from: Route.Bin, id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { restoreEvent(from, id, at) }
+    }
+
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
     fun togglePin(id: String) {
         if (unlockedAs == null) return
@@ -1257,6 +1264,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun event(feature: String, name: String): JSONObject = JSONObject().put("feature", feature).put("event", name)
 
         fun now(): Long = System.currentTimeMillis()
+
+        /** The core's event that restores list [id] from bin [from]: `archive` (archived: false) or `restore`. */
+        fun restoreEvent(from: Route.Bin, id: String, at: Long): JSONObject = when (from) {
+            Route.Archive -> event("lists", "archive").put("now", at).put("id", id).put("archived", false)
+            Route.Trash -> event("lists", "restore").put("now", at).put("id", id)
+        }
     }
 }
 

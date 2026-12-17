@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Archive and the Trash's lists: the web's messages of the same name. -->
+<resources>
+    <string name="view_archive">Archived lists</string>
+    <string name="view_trash">Trash</string>
+    <string name="empty_archive">No archived lists. Archive a list from its menu to tuck it away without deleting it.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="restore_list">Restore list</string>
+    <string name="trash_list_with">List with %1$s</string>
+    <string name="trash_purge_day">Deleted for good within a day</string>
+    <plurals name="trash_purge_days">
+        <item quantity="one">Deleted for good in %d day</item>
+        <item quantity="other">Deleted for good in %d days</item>
+    </plurals>
+    <plurals name="task_count">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+</resources>

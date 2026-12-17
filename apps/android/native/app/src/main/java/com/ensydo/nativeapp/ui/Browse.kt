@@ -34,8 +34,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlin.math.roundToInt
 
 /**
@@ -55,6 +58,9 @@ fun BrowseCard(
     /** The calendar shows (none of the lists is current then). */
     calendar: Boolean = false,
     onOpenCalendar: () -> Unit = {},
+    /** The Archive or the Trash shows (none of the lists is current then). */
+    bin: Route.Bin? = null,
+    onOpenBin: (Route.Bin) -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -121,7 +127,7 @@ fun BrowseCard(
         ) {
             val browse = state.browse
             // The list page shows the open list: the Inbox, or the one picked here.
-            val open = if (place == Place.Inbox && !calendar) state.spaceId else null
+            val open = if (place == Place.Inbox && !calendar && bin == null) state.spaceId else null
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
             // The calendar, as the web's phone has it among Browse's tools.
             // @feature:calendar.views
@@ -165,6 +171,22 @@ fun BrowseCard(
                 ) {
                     ui.barCard = null
                     ui.sheet = SheetKind.NewList
+                }
+                // The Archive and the Trash, as the web's tools and nav menu have them.
+                // @feature:lists.archive
+                // @feature:lists.delete
+                for (route in listOf(Route.Archive, Route.Trash)) {
+                    val trash = route == Route.Trash
+                    val icon = if (trash) LucidePaths.Trash2 else LucidePaths.Archive
+                    BrowseRow(
+                        ui,
+                        if (trash) "tool:trash" else "tool:archive",
+                        stringResource(if (trash) R.string.view_trash else R.string.view_archive),
+                        { mono -> GlyphMark(ListGlyph.Lucide(icon), mono ?: c.mutedForeground) },
+                        0,
+                        bin == route,
+                        quiet = true,
+                    ) { onOpenBin(route) }
                 }
             }
         }

@@ -59,6 +59,23 @@ sealed interface Route {
         }
     }
 
+    /** The archived lists (opened from Browse, as the web's Archive tool). */
+    data object Archive : Bin {
+        override val coreKey = """{"screen":"archive"}"""
+        override val tag = "route-archive"
+    }
+
+    /** The lists in the trash (opened from Browse, as the web's Trash). */
+    data object Trash : Bin {
+        override val coreKey = """{"screen":"trash"}"""
+        override val tag = "route-trash"
+    }
+
+    /** The Archive or the Trash: a page of lists to restore. */
+    sealed interface Bin : Top {
+        override val coreKey: String
+    }
+
     data object Settings : Top {
         override val tag = "route-settings"
     }
