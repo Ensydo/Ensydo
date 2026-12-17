@@ -511,6 +511,76 @@ fn reset_writes_the_defaults_over_a_record_view_and_else_clears_the_look() {
     assert_eq!(json["notes"], json!(false));
 }
 
+// @feature:board.column-width
+#[test]
+fn a_boards_column_width_is_part_of_its_look_against_the_devices() {
+    let v = small(None);
+    let cx = cx("2026-12-15");
+    let board = |look: &ListLook| board::build(&v, &cx, "l", look).unwrap().options;
+    // None chosen: this device's, else the web's 320.
+    let o = board(&ListLook::default());
+    assert_eq!(o.column_width, list::COLUMN_WIDTH);
+    assert!(o.changed.is_empty());
+    let device = ListLook {
+        default_column_width: Some(400),
+        ..Default::default()
+    };
+    assert_eq!(board(&device).column_width, 400);
+    // The list's own: it applies, and counts as changed while it isn't the device's.
+    let own = ListLook {
+        column_width: Some(280),
+        ..device.clone()
+    };
+    let o = board(&own);
+    assert_eq!(o.column_width, 280);
+    assert_eq!(o.changed, [ViewChange::ColumnWidth]);
+    assert_eq!(
+        serde_json::to_value(&o.changed).unwrap(),
+        json!(["columnWidth"])
+    );
+    // Use for new lists made it the device's: the same as your defaults.
+    let used = ListLook {
+        default_column_width: Some(280),
+        ..own.clone()
+    };
+    assert!(board(&used).changed.is_empty());
+    // Within its range, as the web clamps it.
+    let wide = ListLook {
+        column_width: Some(2000),
+        ..Default::default()
+    };
+    assert_eq!(board(&wide).column_width, list::MAX_COLUMN_WIDTH);
+    // A list laid out as a board counts it; one laid out as rows doesn't.
+    let as_board = ListLook {
+        layout: Some(Layout::Board),
+        ..own.clone()
+    };
+    let s = list::build(&v, &cx, "l", &as_board).unwrap();
+    assert_eq!(s.options.changed, [ViewChange::ColumnWidth]);
+    assert_eq!(s.options.column_width, 280);
+    assert!(
+        list::build(&v, &cx, "l", &own)
+            .unwrap()
+            .options
+            .changed
+            .is_empty()
+    );
+    // It travels in the key's look, camelCase.
+    let look: ListLook =
+        serde_json::from_value(json!({ "columnWidth": 280, "defaultColumnWidth": 400 })).unwrap();
+    assert_eq!(
+        look,
+        ListLook {
+            column_width: Some(280),
+            ..device
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(&look).unwrap(),
+        json!({ "columnWidth": 280, "defaultColumnWidth": 400 })
+    );
+}
+
 // @feature:views.options
 #[test]
 fn rows_carry_their_description_in_one_line_only_while_descriptions_show() {

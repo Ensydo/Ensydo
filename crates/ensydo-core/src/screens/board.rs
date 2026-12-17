@@ -298,6 +298,7 @@ pub(super) fn build_with(
                     DoneMode::Off
                 },
                 BOARD_GROUPINGS.to_vec(),
+                true,
             )
         },
         sections,
