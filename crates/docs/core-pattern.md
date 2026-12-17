@@ -494,7 +494,11 @@ add's parser for nothing).
   mode choice applies to every list, not to Only me) and whether the user only watches it. Roles
   and who's in a list come from the spaces the last pull stored (read while the sheet is shown,
   and again after a sync; a list no pull has seen is the user's own); while it's shown, the
-  people of its own list are asked too (the invited count).
+  people of its own list are asked too (the invited count). The sheet's picks are the key's
+  `pick` (`{"list":…|null,"mode":…}`; none: where it is, its mode): each list says whether it's
+  picked, with `onlyMePicked`, `modeShown` (a list is picked) and `action`, what the button does
+  (`none`: Move, off; `save`: only the mode changes; `moveTo` with the list's id and name;
+  `moveToMe`).
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's

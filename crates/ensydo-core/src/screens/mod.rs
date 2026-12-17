@@ -270,6 +270,9 @@ pub enum ScreenKey {
     RoutineMove {
         /// The habit's id.
         id: String,
+        /// What the sheet has picked; none yet: where it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<routine_move::MovePick>,
     },
     /// A routine's day: its Add sheet and what a tap asks ([`routine_day`]).
     RoutineDay {
@@ -789,7 +792,7 @@ fn wanted_people(
         .collect();
     // A routine's Move sheet: its own list's people (who's invited to it).
     for k in shown.keys() {
-        if let ScreenKey::RoutineMove { id } = k {
+        if let ScreenKey::RoutineMove { id, .. } = k {
             out.extend(routine_move::wanted(view, id));
         }
     }
@@ -987,9 +990,9 @@ impl Screens {
                 routine_day::build(v, cx, id, date, &people, &members)
                     .map_or(Screen::Missing, |d| Screen::RoutineDay(Box::new(d)))
             }
-            ScreenKey::RoutineMove { id } => {
+            ScreenKey::RoutineMove { id, pick } => {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
-                routine_move::build(v, cx, id, &self.spaces, &members)
+                routine_move::build(v, cx, id, pick.as_ref(), &self.spaces, &members)
                     .map_or(Screen::Missing, |m| Screen::RoutineMove(Box::new(m)))
             }
             ScreenKey::RoutineMonth { id, month } => {
