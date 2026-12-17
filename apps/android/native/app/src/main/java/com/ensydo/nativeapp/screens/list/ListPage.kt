@@ -364,6 +364,7 @@ fun ListContent(
                                 onCheck = onCheck,
                                 // @feature:board.cards
                                 onDrop = onDrop,
+                                menus = menus,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
@@ -391,7 +392,7 @@ fun ListContent(
     val open = menus?.open?.let { id -> model?.parts?.firstNotNullOfOrNull { (it.head as? PartHead.Section)?.takeIf { s -> s.id == id } } }
     LaunchedEffect(menus?.open != null && open == null) { if (open == null) menus?.open = null }
     EnsydoSheet(visible = open != null, onDismiss = { menus?.open = null }) {
-        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last) { menus.pick(open, it) }
+        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last, sideways = model?.board == true) { menus.pick(open, it) }
     }
 }
 
@@ -640,7 +641,7 @@ private fun PartHeading(
 /** A section heading's ⋯ after its hairline: faint, the heading's quietest part (`SectionHeader.svelte`). */
 // @feature:sections.manage
 @Composable
-private fun SectionMenuButton(id: String, onClick: () -> Unit) {
+internal fun SectionMenuButton(id: String, onClick: () -> Unit) {
     val c = LocalColors.current
     val label = stringResource(R.string.section_menu)
     Box(

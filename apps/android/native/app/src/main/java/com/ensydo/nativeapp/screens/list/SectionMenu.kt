@@ -41,6 +41,8 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ArrowDown
+import com.ensydo.nativeapp.ui.lucide.ArrowLeft
+import com.ensydo.nativeapp.ui.lucide.ArrowRight
 import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
@@ -100,7 +102,7 @@ sealed interface SectionPick {
  */
 // @feature:sections.manage
 @Composable
-fun SectionMenu(name: String, first: Boolean, last: Boolean, onPick: (SectionPick) -> Unit) {
+fun SectionMenu(name: String, first: Boolean, last: Boolean, sideways: Boolean = false, onPick: (SectionPick) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("section-menu-sheet")) {
         Txt(
@@ -111,10 +113,13 @@ fun SectionMenu(name: String, first: Boolean, last: Boolean, onPick: (SectionPic
         )
         Item(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
         if (!first) {
-            Item(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
+            // A board's column moves left and right (the web's `section_move_left`).
+            val (icon, label) = if (sideways) LucidePaths.ArrowLeft to R.string.section_move_left else LucidePaths.ArrowUp to R.string.section_move_up
+            Item(icon, stringResource(label), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
         }
         if (!last) {
-            Item(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
+            val (icon, label) = if (sideways) LucidePaths.ArrowRight to R.string.section_move_right else LucidePaths.ArrowDown to R.string.section_move_down
+            Item(icon, stringResource(label), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
         }
         Item(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
     }
