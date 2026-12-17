@@ -4,7 +4,9 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
-use ensydo_core::screens::settings::build;
+use std::collections::BTreeMap;
+
+use ensydo_core::screens::settings::{SectionWords, build, search};
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -52,6 +54,9 @@ fn the_settings_screen_is_the_webs() {
         let mut got = serde_json::to_value(&s).unwrap();
         // How the reminders are said is the core's (the task card's words): checked below.
         got.as_object_mut().unwrap().remove("reminderWords");
+        // The native apps' sections and search: checked below.
+        got.as_object_mut().unwrap().remove("sections");
+        got.as_object_mut().unwrap().remove("search");
         let want = case.as_object().unwrap();
         got.as_object_mut()
             .unwrap()
@@ -135,4 +140,158 @@ fn the_notification_pickers_say_what_is_picked() {
         json!({ "days": "off", "time": null })
     );
     assert_eq!(notify.streak, None);
+}
+
+#[test]
+fn the_sections_are_the_webs_in_its_order_and_search_finds_their_settings() {
+    let view = project(
+        vec![],
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &IndexMap::new(),
+        },
+    );
+    let s = serde_json::to_value(build(&view, None)).unwrap();
+    let ids: Vec<&str> = s["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].as_str().unwrap())
+        .collect();
+    // section-ids.ts' order, the ones a native app lists.
+    assert_eq!(
+        ids,
+        [
+            "profile",
+            "appearance",
+            "notifications",
+            "general",
+            "ai",
+            "calendars",
+            "agents",
+            "templates",
+            "tags",
+            "data",
+            "import",
+            "privacy",
+            "yourfeedback",
+            "help",
+            "about"
+        ]
+    );
+    assert_eq!(s["sections"][0], json!({ "id": "profile", "group": null }));
+    assert_eq!(
+        s["sections"][1],
+        json!({ "id": "appearance", "group": "app" })
+    );
+    // Every row's section is listed, and the rows keep search.ts' order.
+    let rows = s["search"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .all(|r| ids.contains(&r["section"].as_str().unwrap()))
+    );
+    assert_eq!(
+        rows[1],
+        json!({ "section": "appearance", "label": "settings_theme", "words": "dark mode light night" })
+    );
+    assert_eq!(
+        rows.last().unwrap(),
+        &json!({ "section": "about", "label": "settings_get_apps", "words": "android desktop download" })
+    );
+}
+
+/// The shell's words: a few settings and sections (one French, with an accent).
+fn words() -> (BTreeMap<String, String>, BTreeMap<String, SectionWords>) {
+    let labels = [
+        ("settings_theme", "Thème"),
+        ("default_reminder", "Default reminder"),
+        ("nudge_setting", "Overdue tasks"),
+        ("settings_get_apps", "Get the apps"),
+        ("settings_time_format", "Time format"),
+    ]
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .into();
+    let sections = [
+        ("appearance", "Appearance", "Theme, colours"),
+        ("notifications", "Notifications", "Reminders and digests"),
+        ("about", "About", ""),
+    ]
+    .map(|(id, label, desc)| {
+        let w = SectionWords {
+            label: label.to_owned(),
+            desc: desc.to_owned(),
+        };
+        (id.to_owned(), w)
+    })
+    .into();
+    (labels, sections)
+}
+
+#[test]
+fn search_finds_settings_before_sections_without_case_or_accents() {
+    let (labels, sections) = words();
+    let titles = |q: &str| -> Vec<(String, bool)> {
+        search(q, &labels, &sections)
+            .hits
+            .into_iter()
+            .map(|h| (h.title, h.setting))
+            .collect()
+    };
+    let s = |t: &str, setting| (t.to_owned(), setting);
+    // The setting first (by its label), then the section (by its description).
+    assert_eq!(
+        titles(" REMIND "),
+        [s("Default reminder", true), s("Notifications", false)]
+    );
+    // Accents don't matter, either way round; other words find a setting too.
+    assert_eq!(titles("theme"), [s("Thème", true), s("Appearance", false)]);
+    assert_eq!(titles("thème"), titles("theme"));
+    assert_eq!(titles("night"), [s("Thème", true)]);
+    assert_eq!(titles("late"), [s("Overdue tasks", true)]);
+    // In the table's order: the settings', then the sections'.
+    assert_eq!(
+        titles("a"),
+        [
+            s("Thème", true),
+            s("Default reminder", true),
+            s("Overdue tasks", true),
+            s("Get the apps", true),
+            s("Appearance", false),
+            s("Notifications", false),
+            s("About", false),
+        ]
+    );
+    // Nothing typed finds nothing; a row this app doesn't have is never found.
+    assert!(titles("  ").is_empty());
+    assert!(titles("clock").is_empty());
+    assert!(titles("qwxz").is_empty());
+    // The results say the query they're for, as sent.
+    assert_eq!(search(" remind", &labels, &sections).query, " remind");
+}
+
+#[test]
+fn search_is_a_screen_of_its_own() {
+    use ensydo_core::screens::{Screen, ScreenKey};
+    let key: ScreenKey = serde_json::from_value(json!({
+        "screen": "settingsSearch",
+        "query": "dark",
+        "labels": { "settings_theme": "Theme" },
+        "sections": { "appearance": { "label": "Appearance", "desc": "" } },
+    }))
+    .unwrap();
+    assert!(matches!(key, ScreenKey::SettingsSearch { .. }));
+    let (labels, sections) = words();
+    let model = serde_json::to_value(Screen::SettingsSearch(Box::new(search(
+        "dark", &labels, &sections,
+    ))))
+    .unwrap();
+    assert_eq!(
+        model,
+        json!({
+            "screen": "settingsSearch",
+            "query": "dark",
+            "hits": [{ "section": "appearance", "title": "Thème", "setting": true }],
+        })
+    );
 }

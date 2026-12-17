@@ -585,7 +585,12 @@ add's parser for nothing).
   `{"feature":"settings","event":"update","now":…,"changes":{…}}` merges the fields into the
   settings record (`updateSettings`, the record made on the first change; `null` is a value,
   e.g. the neutral accent). Its `Done` is `call: batch` with the record's id, so Settings reads
-  it again.
+  it again. It also lists a native app's sections (`sections`) and the settings search finds
+  (`search`, the rows the app has); searching is its own screen,
+  `{"screen":"settingsSearch","query":"…","labels":{…},"sections":{…}}`, which takes the
+  shell's words for those rows and sections and publishes the hits (`search.ts`
+  `searchSettings`: settings, then sections, without case or accents) with the query they're for.
+  Typing is a new key: hide the old one.
 - The selection (`{"screen":"selection","ids":[…]}`, `screens/selection.rs`) is what the bulk
   bar shows for the tasks selected (the web's `SelectionBar` over `sel.pickedTasks`): those
   still there, their one list if they share it, how many are open and whether all are pinned.

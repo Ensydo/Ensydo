@@ -8,7 +8,9 @@
 //! carried into the record once) are the shell's: `held` says which the record has.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
+use ensydo_kernel::matching::{self, folded, units};
 use ensydo_kernel::nudge::{NudgeDays, nudge_setting_of};
 use ensydo_kernel::streak_reminder::streak_setting_of;
 use ensydo_kernel::tags::tag_key;
@@ -157,13 +159,183 @@ pub struct SettingsScreen {
     pub swipe_options: Vec<String>,
     /// What each direction does on a row of each kind (`task`, `note`; TaskRow.svelte
     /// `swiped`): the synced choice where it fits that kind, else `none`.
-    pub swipes: std::collections::BTreeMap<String, Swipes>,
+    pub swipes: BTreeMap<String, Swipes>,
     /// Every tag, by name (`allTags`).
     pub tags: Vec<TagRow>,
     /// Settings › Notifications' pickers: their choices and which is picked.
     pub notify: Notify,
     /// How the default reminder's choices are said (the task card's [`reminder_word`]).
     pub reminder_words: ReminderWords,
+    /// The sections of a native app's Settings, in the order of its list ([`SECTIONS`]).
+    pub sections: Vec<Section>,
+    /// What searching Settings finds besides the sections' names ([`SEARCH_ROWS`]).
+    pub search: Vec<SearchRow>,
+}
+
+/// A section of Settings (`sections.ts` `SETTINGS_SECTIONS`): its id (the web's, so a link
+/// names the same page) and the group it's listed under (`None`: the card on top).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    /// `section-ids.ts` `SETTINGS_SECTION_IDS`.
+    pub id: String,
+    /// `SETTINGS_GROUPS`' id.
+    pub group: Option<String>,
+}
+
+/// The sections a native app lists, in the web's order and groups (`sections.ts`), without the
+/// ones it never shows there: the desktop app's, the hidden Sync, the admin's and the
+/// developer's, the plan and groups (an account's, from the server), and Support Ensydo (never in
+/// the Play build: `billing.sells`).
+pub const SECTIONS: [(&str, Option<&str>); 15] = [
+    ("profile", None),
+    ("appearance", Some("app")),
+    ("notifications", Some("app")),
+    ("general", Some("app")),
+    ("ai", Some("app")),
+    ("calendars", Some("connections")),
+    ("agents", Some("connections")),
+    ("templates", Some("data")),
+    ("tags", Some("data")),
+    ("data", Some("data")),
+    ("import", Some("data")),
+    ("privacy", Some("account")),
+    ("yourfeedback", Some("help")),
+    ("help", Some("help")),
+    ("about", Some("help")),
+];
+
+/// A setting searching Settings finds (`search.ts` `ROWS`): the section it's on, its label (the
+/// message's name, which the shell says in its language) and other words people use for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchRow {
+    /// A [`SECTIONS`] id.
+    pub section: String,
+    /// The label's message name (`apps/web/messages`).
+    pub label: String,
+    /// More words that find it (English, as the web's).
+    pub words: String,
+}
+
+/// `search.ts` `ROWS`, in its order, the ones a native app has a setting for: without those only a
+/// signed-in or local web app shows (its `when`), and those the native apps don't have yet (time
+/// and date format, week start, the Notes view, the task's detail actions, backup and export).
+pub const SEARCH_ROWS: [(&str, &str, &str); 15] = [
+    ("general", "settings_language", "locale"),
+    ("appearance", "settings_theme", "dark mode light night"),
+    ("appearance", "settings_background", "colour color"),
+    ("appearance", "settings_density", "compact spacing"),
+    ("appearance", "settings_text_size", "font bigger zoom"),
+    ("appearance", "settings_animations", "motion reduce"),
+    ("appearance", "settings_counts", "sidebar numbers"),
+    ("appearance", "settings_progress", "sidebar"),
+    ("appearance", "settings_swipe_right", "gesture swipe"),
+    ("appearance", "settings_swipe_left", "gesture swipe"),
+    ("notifications", "default_reminder", "alarm alert"),
+    ("notifications", "nudge_setting", "late"),
+    ("notifications", "settings_activity", "shared"),
+    ("ai", "ai_meaning", "ai semantic model"),
+    ("about", "settings_get_apps", "android desktop download"),
+];
+
+/// A section's words in the shell's language, for searching Settings: its name and description.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SectionWords {
+    /// Its name (`sections.ts` `label`).
+    pub label: String,
+    /// Its description (`desc`); empty: none.
+    #[serde(default)]
+    pub desc: String,
+}
+
+/// What searching Settings found (`search.ts` `SettingsHit`): a setting or a section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingsHit {
+    /// The section it opens (a [`SECTIONS`] id).
+    pub section: String,
+    /// What the result says: the setting's label or the section's name, in the shell's words.
+    pub title: String,
+    /// A setting (shown under its section's name), not a section.
+    pub setting: bool,
+}
+
+/// Settings' search results ([`ScreenKey::SettingsSearch`](super::ScreenKey::SettingsSearch)).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingsHits {
+    /// The query they're for, as sent (so the shell says "nothing matches" only for its own).
+    pub query: String,
+    /// What matches: the settings first, then the sections, each in its table's order.
+    pub hits: Vec<SettingsHit>,
+}
+
+/// Whether `text`, folded, holds `q` (already folded).
+fn holds(text: &str, q: &[u16]) -> bool {
+    let f = folded(text);
+    let has = |t: &[u16]| t.windows(q.len()).any(|w| w == q);
+    has(&f.plain) || f.umlauts.as_deref().is_some_and(has)
+}
+
+/// `search.ts` `searchSettings`: the settings ([`SEARCH_ROWS`]) whose label (`labels`, by its
+/// message name, in the shell's words) or other words hold `query`, then the sections
+/// ([`SECTIONS`], their words in `sections`) whose name or description do; without case or
+/// accents. A row or section the shell sent no words for isn't searched.
+#[must_use]
+pub fn search(
+    query: &str,
+    labels: &BTreeMap<String, String>,
+    sections: &BTreeMap<String, SectionWords>,
+) -> SettingsHits {
+    let q = units(&matching::fold(query.trim()));
+    let mut hits = Vec::new();
+    if !q.is_empty() {
+        for (section, name, words) in SEARCH_ROWS {
+            let Some(label) = labels.get(name) else {
+                continue;
+            };
+            if sections.contains_key(section) && holds(&format!("{label} {words}"), &q) {
+                hits.push(SettingsHit {
+                    section: section.to_owned(),
+                    title: label.clone(),
+                    setting: true,
+                });
+            }
+        }
+        for (id, _) in SECTIONS {
+            let Some(w) = sections.get(id) else {
+                continue;
+            };
+            if holds(&format!("{} {}", w.label, w.desc), &q) {
+                hits.push(SettingsHit {
+                    section: id.to_owned(),
+                    title: w.label.clone(),
+                    setting: false,
+                });
+            }
+        }
+    }
+    SettingsHits {
+        query: query.to_owned(),
+        hits,
+    }
+}
+
+/// [`SECTIONS`] and [`SEARCH_ROWS`] as the screen publishes them.
+fn sections() -> (Vec<Section>, Vec<SearchRow>) {
+    let sections = SECTIONS
+        .iter()
+        .map(|(id, group)| Section {
+            id: (*id).to_owned(),
+            group: group.map(str::to_owned),
+        })
+        .collect();
+    let search = SEARCH_ROWS
+        .iter()
+        .map(|(section, label, words)| SearchRow {
+            section: (*section).to_owned(),
+            label: (*label).to_owned(),
+            words: (*words).to_owned(),
+        })
+        .collect();
+    (sections, search)
 }
 
 /// Settings › Notifications' pickers (`NotificationsPage.svelte`): what each offers, in its
@@ -476,9 +648,12 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         })
         .collect();
     let (notify, reminder_words) = notify(&prefs);
+    let (sections, search) = sections();
     SettingsScreen {
         notify,
         reminder_words,
+        sections,
+        search,
         prefs,
         held,
         accent,
