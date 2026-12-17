@@ -518,9 +518,12 @@ add's parser for nothing).
   out again.
   The bulk bar's Done, Delete, Date and Move, and the card's ✓ and the row's tick, go to the
   `batch` feature
-  (`{"feature":"batch","event":"complete"|"reopen"|"trash"|"date"|"move","now":…,"ids":[…]}`,
+  (`{"feature":"batch","event":"complete"|"reopen"|"wontDo"|"trash"|"date"|"move","now":…,"ids":[…]}`,
   `features/batch.rs`): the kernel's `complete_item`, `trash_tree`, `update_items` and
-  `move_tree` on each, as the web's `BatchActions` runs them. Move takes `listId`, `section`,
+  `move_tree` on each, as the web's `BatchActions` runs them. Reopen clears `completedAt` on the
+  done ones (which ends a won't do). WontDo closes them as the web's `wontDo` does: a done one
+  only turns won't do, an open repeating one gives up this occurrence, or with `series: true`
+  the whole series (its Undo and toast: `wontDo`). Move takes `listId`, `section`,
   and from the shell `notebook` (the list shows as one: tasks become notes) and `members`
   (assignees who aren't one are dropped). Its `Done` (`call: batch`) names the records
   written, the copies a move to another list made among them, which the screens read again.
