@@ -1,8 +1,8 @@
 //! The editing operations of the native notes editor (AhwwSInz), as the web's editor does them:
 //! typing with its input rules (`@tiptap/core` `InputRule`, StarterKit's and `markdown-schema.ts`'s
 //! rules), the keys Enter, Shift-Enter, Backspace, Tab and Shift-Tab (`@tiptap/core`'s keymap,
-//! `prosemirror-schema-list`, `@tiptap/extension-list`'s keymap), toggling a checkbox, and
-//! pasting (`MarkdownPaste`). [`apply`] is pure: the document and the caret in, the changed
+//! `prosemirror-schema-list`, `@tiptap/extension-list`'s keymap), toggling a checkbox,
+//! pasting (`MarkdownPaste`), and the link menu's Save and Remove. [`apply`] is pure: the document and the caret in, the changed
 //! document and the caret out; the shell holds nothing between edits.
 //!
 //! Positions are as the web's editor counts them inside a textblock: UTF-16 code units, a
@@ -24,6 +24,7 @@
 
 mod inline;
 mod keys;
+mod link_edit;
 mod lists;
 mod paste;
 mod rules;
@@ -90,6 +91,24 @@ pub enum Edit {
         /// The clipboard's plain text.
         text: String,
     },
+    /// The link menu's Save: `from..to` (the link's range) becomes `text` linked to `href`.
+    SetLink {
+        /// Start, in UTF-16 units of the textblock.
+        from: usize,
+        /// End.
+        to: usize,
+        /// The link's text; empty: the address.
+        text: String,
+        /// The address, as typed (`safe_href` makes it safe, or the edit changes nothing).
+        href: String,
+    },
+    /// The link menu's Remove: `from..to` without its link, the text kept.
+    Unlink {
+        /// Start, in UTF-16 units of the textblock.
+        from: usize,
+        /// End.
+        to: usize,
+    },
 }
 
 /// Why an edit couldn't be made.
@@ -150,6 +169,13 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::ShiftTab => ed.shift_tab(),
         Edit::ToggleCheck => ed.toggle_check(),
         Edit::Paste { text } => ed.paste(text),
+        Edit::SetLink {
+            from,
+            to,
+            text,
+            href,
+        } => ed.set_link(*from, *to, text, href),
+        Edit::Unlink { from, to } => ed.unlink(*from, *to),
     }
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
     Ok((

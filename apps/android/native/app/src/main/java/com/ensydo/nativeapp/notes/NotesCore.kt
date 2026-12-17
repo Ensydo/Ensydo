@@ -42,5 +42,7 @@ fun EditOp.toJson(): String = JSONObject().apply {
         is EditOp.Tab -> put("op", "tab")
         is EditOp.ShiftTab -> put("op", "shiftTab")
         EditOp.ToggleCheck -> put("op", "toggleCheck")
+        is EditOp.SetLink -> put("op", "setLink").put("from", op.from).put("to", op.to).put("text", op.text).put("href", op.href)
+        is EditOp.Unlink -> put("op", "unlink").put("from", op.from).put("to", op.to)
     }
 }.toString()

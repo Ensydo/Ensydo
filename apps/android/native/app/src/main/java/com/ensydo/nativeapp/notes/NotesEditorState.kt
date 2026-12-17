@@ -86,9 +86,11 @@ class NotesEditorState(
             val before = last ?: return@execute
             // The edits before this one may have moved the caret away from the row this field is for
             // (Enter, an input rule, a join): what is typed in a field that hasn't caught up with that
-            // goes where the caret is. Not when the user went to another row, and not a tick.
+            // goes where the caret is. Not when the user went to another row, and not a tick or the link
+            // menu's edits (they are the link's, wherever the caret is).
             val caret = before.caret
-            val moved = op !is EditOp.ToggleCheck && sameRow && basis < before.seq && caret != null && caret.path != path
+            val atItsRow = op is EditOp.ToggleCheck || op is EditOp.SetLink || op is EditOp.Unlink
+            val moved = !atItsRow && sameRow && basis < before.seq && caret != null && caret.path != path
             var at = path
             var edit = op
             var refused = false

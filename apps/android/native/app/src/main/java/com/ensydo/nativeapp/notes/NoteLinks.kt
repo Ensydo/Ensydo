@@ -191,9 +191,9 @@ internal class ChipTransformation(
  * Taps on the links of a field: a tap on a link (or its chip) is the link's, not the text's, so
  * it doesn't put the caret there or raise the keyboard; the rest of the text is left to the field.
  * Watched before the field sees it ([PointerEventPass.Initial]): only the tap's end is taken, and
- * not a drag or a long press (which select). [at] finds the link under a point.
+ * not a drag or a long press (which select). [at] finds the link under a point; [onTap] gets it and where it was tapped.
  */
-internal fun Modifier.linkTaps(at: State<(Offset) -> NoteLink?>, onTap: (NoteLink) -> Unit): Modifier = this.pointerInput(Unit) {
+internal fun Modifier.linkTaps(at: State<(Offset) -> NoteLink?>, onTap: (NoteLink, Offset) -> Unit): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         while (true) {
@@ -204,7 +204,7 @@ internal fun Modifier.linkTaps(at: State<(Offset) -> NoteLink?>, onTap: (NoteLin
             if (change.isConsumed || change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
             val link = at.value(change.position) ?: return@awaitEachGesture
             change.consume()
-            onTap(link)
+            onTap(link, change.position)
             return@awaitEachGesture
         }
     }

@@ -25,6 +25,16 @@ sealed interface EditOp {
     data object ToggleCheck : EditOp {
         override val offset get() = 0
     }
+
+    /** The link menu's Save: [from]..[to] (the link) becomes [text] linked to [href] (the core's `setLink`). */
+    data class SetLink(val from: Int, val to: Int, val text: String, val href: String) : EditOp {
+        override val offset get() = from
+    }
+
+    /** The link menu's Remove: [from]..[to] keeps its text without the link (the core's `unlink`). */
+    data class Unlink(val from: Int, val to: Int) : EditOp {
+        override val offset get() = from
+    }
 }
 
 /**
@@ -52,7 +62,7 @@ private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this)
     is EditOp.ShiftTab -> EditOp.ShiftTab(offset)
     // Backspace is for a row's start only; further in, it deletes the character before the caret.
     EditOp.Backspace -> if (offset > 0) EditOp.Replace(backBy(rowText, offset, 1), offset, "") else this
-    EditOp.ToggleCheck -> this
+    EditOp.ToggleCheck, is EditOp.SetLink, is EditOp.Unlink -> this
 }
 
 /** [offset] stepped back over [count] characters of [text], never into the middle of a surrogate pair. */

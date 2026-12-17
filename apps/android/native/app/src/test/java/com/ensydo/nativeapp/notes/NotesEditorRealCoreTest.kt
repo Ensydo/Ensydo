@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
@@ -79,9 +80,13 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         await { count("notes-row-0") > 0 }
         rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
         rule.waitForIdle()
+        rule.onNodeWithTag("link-menu-open").performClick()
+        rule.waitForIdle()
         assertEquals(listOf("task:task-1"), opened)
         // The site is a link like any other.
         rule.onNodeWithTag("notes-row-1").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("link-menu-open").performClick()
         rule.waitForIdle()
         assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
     }
@@ -124,5 +129,24 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
         settle(1)
         assertEquals("```\nlet a = 1;\n\n```\n\n", heard.last())
+    }
+
+    // The link menu's Remove and Save go through the core's edits (setLink, unlink) and write the web's Markdown.
+    // @feature:tasks.task-links
+    @Test
+    fun theLinkMenuChangesAndRemovesALink() {
+        show("[the docs](https://example.com/docs) now")
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("link-menu-edit").performClick()
+        rule.onNodeWithTag("link-menu-url").performTextReplacement("example.org/guide")
+        rule.onNodeWithTag("link-menu-save").performClick()
+        settle(1)
+        assertEquals("[the docs](https://example.org/guide) now", heard.last().trimEnd())
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("link-menu-remove").performClick()
+        settle(2)
+        assertEquals("the docs now", heard.last().trimEnd())
     }
 }

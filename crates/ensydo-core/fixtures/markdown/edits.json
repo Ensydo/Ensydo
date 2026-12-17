@@ -420,5 +420,12 @@
 {"md":"- ‸","steps":[{"op":"paste","text":"**bold** and `code`"}],"at":["- **bold** and `code‸`\n\n"],"out":"- **bold** and `code‸`\n\n"},
 {"md":"> ‸","steps":[{"op":"paste","text":"| a | b |\n| --- | --- |\n| 1 | 2 |"}],"at":["> | a   | b   |\n> | --- | --- |\n> | 1   | 2   |\n\n‸"],"out":"> | a   | b   |\n> | --- | --- |\n> | 1   | 2   |\n\n‸"},
 {"md":"- ‸","steps":[{"op":"paste","text":"---"}],"at":["- ---‸\n\n"],"out":"- ---‸\n\n"},
-{"md":"- a\n- ‸","steps":[{"op":"paste","text":"---"}],"at":["- a\n- ---‸\n\n"],"out":"- a\n- ---‸\n\n"}
+{"md":"- a\n- ‸","steps":[{"op":"paste","text":"---"}],"at":["- a\n- ---‸\n\n"],"out":"- a\n- ---‸\n\n"},
+{"md":"See [the ‸docs](https://example.com/docs) now","steps":[{"op":"setLink","from":4,"to":12,"text":"the guide","href":"example.org/guide"}],"at":["See [the guide‸](https://example.org/guide) now"],"out":"See [the guide‸](https://example.org/guide) now"},
+{"md":"See [the ‸docs](https://example.com/docs) now","steps":[{"op":"setLink","from":4,"to":12,"text":" ","href":"https://a.example"}],"at":["See [https://a.example/‸](https://a.example/) now"],"out":"See [https://a.example/‸](https://a.example/) now"},
+{"md":"See [the ‸docs](https://example.com/docs) now","steps":[{"op":"setLink","from":4,"to":12,"text":"x","href":"javascript:alert(1)"}],"at":["See [the ‸docs](https://example.com/docs) now"],"out":"See [the ‸docs](https://example.com/docs) now"},
+{"md":"See **[the ‸docs](https://example.com/docs)** now","steps":[{"op":"setLink","from":4,"to":12,"text":"the guide","href":"https://b.example/"}],"at":["See [the guide‸](https://b.example/) now"],"out":"See [the guide‸](https://b.example/) now"},
+{"md":"See [the ‸docs](https://example.com/docs) now","steps":[{"op":"unlink","from":4,"to":12}],"at":["See the docs‸ now"],"out":"See the docs‸ now","anchors":[4]},
+{"md":"See **[the ‸docs](https://example.com/docs)** now","steps":[{"op":"unlink","from":4,"to":12}],"at":["See **the docs‸** now"],"out":"See **the docs‸** now","anchors":[4]},
+{"md":"- [the ‸docs](https://example.com/docs)","steps":[{"op":"unlink","from":0,"to":8},{"op":"replace","from":8,"to":8,"text":"!"}],"at":["- the docs‸\n\n","- the docs!‸\n\n"],"out":"- the docs!‸\n\n","anchors":[0,null]}
 ]
