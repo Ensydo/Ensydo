@@ -1,0 +1,167 @@
+package com.ensydo.nativeapp.reminders
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import com.ensydo.shared.Alarms
+import com.ensydo.shared.Vault
+import javax.crypto.KeyGenerator
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * The native app's reminders (9XB7nBy1): the core's alarms, kept sealed, show when due with
+ * their buttons, each once, and the one exact alarm is armed for the next.
+ */
+@RunWith(RobolectricTestRunner::class)
+class NoticesTest {
+    private val c: Context = ApplicationProvider.getApplicationContext()
+    private val nm get() = c.getSystemService(NotificationManager::class.java)
+    private val am get() = shadowOf(c.getSystemService(AlarmManager::class.java))
+    /** On the minute, as a floating reminder's time is (its wall clock has no seconds). */
+    private val now get() = System.currentTimeMillis() / 60_000L * 60_000L
+    private val minute = 60_000L
+    private val hour = 60 * minute
+
+    @Before
+    fun setUp() {
+        // Robolectric has no AndroidKeyStore: Vault seals with a software key here.
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        offMain {
+            Notices.clear(c)
+            // The last look was an hour ago (a first one looks back a minute only).
+            AlarmBook.prefs(c).edit().putLong("since", now - hour).putString("sinceLocal", Alarms.wallClock(now - hour)).commit()
+        }
+    }
+
+    /** The app's work is never on the main thread (OffMain): the test's isn't either. */
+    private fun <T> offMain(work: () -> T): T {
+        var out: Result<T>? = null
+        Thread { out = runCatching(work) }.apply { start() }.join()
+        return out!!.getOrThrow()
+    }
+
+    private fun alarm(id: String, at: Long, source: String = "start", title: String = id, habit: Boolean = false, list: String? = "Work", inbox: Boolean = false) =
+        JSONObject().put("id", id).put("at", at).put("source", source).put("occ", "2026-12-16")
+            .put("local", if (source == "snooze") JSONObject.NULL else Alarms.wallClock(at))
+            .put(
+                "subject",
+                JSONObject().put("title", title).put("habit", habit).put("listName", if (habit) JSONObject.NULL else (list ?: JSONObject.NULL)).put("inbox", inbox),
+            )
+
+    /** The core's alarms screen changed to [alarms]: kept, then armed. */
+    private fun alarms(vararg alarms: JSONObject) = offMain {
+        val screen = JSONObject().put("screen", "alarms").put("reminders", JSONArray(alarms.toList())).put("nextChangeAt", JSONObject.NULL)
+        assertTrue(AlarmBook.save(c, screen.toString()))
+        Notices.arm(c)
+    }
+
+    private fun shown() = shadowOf(nm).allNotifications
+
+    private fun actions(n: Notification) = n.actions.orEmpty().map { it.title.toString() }
+
+    @Test
+    fun aTaskReminderShowsWithDoneAndTwoSnoozes() {
+        alarms(alarm("t1", now - minute / 2, title = "Call Anna"))
+        val n = shown().single()
+        assertEquals("Call Anna", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Reminder", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Work", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+        assertEquals(listOf("Done", "Snooze 15 min", "Tomorrow morning"), actions(n))
+        assertEquals(Alarms.CHANNEL, n.channelId)
+        // On the lock screen, no title.
+        assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
+        assertEquals("Reminder", n.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun aRoutinesReminderHasOnlyDoneOnItsOwnChannel() {
+        alarms(alarm("h1", now - minute / 2, source = "habit", title = "Read", habit = true))
+        val n = shown().single()
+        assertEquals(listOf("Done"), actions(n))
+        assertEquals(Alarms.ROUTINES_CHANNEL, n.channelId)
+        assertEquals("Routine", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    }
+
+    @Test
+    fun theInboxAndAnUntitledTaskHaveTheirWords() {
+        alarms(alarm("t1", now - minute / 2, title = "", list = "", inbox = true))
+        val n = shown().single()
+        assertEquals("Untitled task", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Inbox", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    }
+
+    @Test
+    fun routinesDueInTheSameMinuteShowAsOne() {
+        val at = now / minute * minute
+        alarms(
+            alarm("h1", at, source = "habit", title = "Read", habit = true),
+            alarm("h2", at, source = "habit", title = "Walk", habit = true),
+        )
+        val n = shown().single()
+        assertEquals("2 routines to do", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Read, Walk", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    }
+
+    @Test
+    fun eachShowsOnceAndTheAlarmIsForTheNext() {
+        val next = now + 2 * hour
+        alarms(alarm("due", now - minute / 2), alarm("later", now + 5 * hour), alarm("next", next))
+        assertEquals(1, shown().size)
+        assertEquals(next, am.peekNextScheduledAlarm()!!.triggerAtMs)
+        // The core's alarms again (another write): nothing shows twice.
+        alarms(alarm("due", now - minute / 2), alarm("next", next))
+        assertEquals(1, shown().size)
+        // None left: no alarm.
+        alarms()
+        assertNull(am.peekNextScheduledAlarm())
+    }
+
+    @Test
+    fun missedForLongIsNotShown() {
+        alarms(alarm("old", now - 13 * hour))
+        assertEquals(0, shown().size)
+    }
+
+    @Test
+    fun theAlarmFiringShowsWhatsDueWithoutTheCore() {
+        alarms(alarm("soon", now + hour))
+        assertEquals(0, shown().size)
+        // An hour on (as if the alarm went off): the receiver arms from what was kept.
+        offMain {
+            AlarmBook.prefs(c).edit().putLong("since", now - 2 * hour).putString("sinceLocal", Alarms.wallClock(now - 2 * hour)).commit()
+            AlarmBook.save(c, JSONObject().put("screen", "alarms").put("reminders", JSONArray().put(alarm("soon", now - minute / 2))).toString())
+            AlarmReceiver.handle(c, Intent(AlarmReceiver.FIRE), AlarmReceiver.FIRE)
+        }
+        assertEquals("soon", shown().single().extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun whatsKeptIsSealed() {
+        alarms(alarm("t1", now + hour, title = "Secret title"))
+        val kept = AlarmBook.prefs(c).getString("list", null)!!
+        assertTrue(Vault.isSealed(kept))
+        assertTrue("Secret title" !in kept)
+        assertEquals("Secret title", offMain { AlarmBook.load(c) }.single().title)
+    }
+
+    @Test
+    fun signedOutLeavesNoReminderAndNoAlarm() {
+        alarms(alarm("due", now - minute / 2), alarm("next", now + hour))
+        offMain { Notices.clear(c) }
+        assertEquals(0, nm.activeNotifications.size)
+        assertNull(am.peekNextScheduledAlarm())
+        assertEquals(emptyList<Alarm>(), offMain { AlarmBook.load(c) })
+    }
+}

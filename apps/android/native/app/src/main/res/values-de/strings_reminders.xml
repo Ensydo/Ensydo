@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reminders (9XB7nBy1). The web's messages of the same name (apps/web/messages/de.json); the channels' and the lock screen's are the Capacitor app's (android/app strings_native.xml), which the web has no message for. -->
+<resources>
+    <string name="notif_untitled">Aufgabe ohne Titel</string>
+    <string name="notif_done">Erledigt</string>
+    <string name="notif_reminder">Erinnerung</string>
+    <string name="reminders_deadline">Frist</string>
+    <string name="reminders_snoozed">Geschlummert</string>
+    <string name="notif_routine_streak">Letzter Tag, um deine Serie zu halten</string>
+    <string name="reminders_habit">Routine</string>
+    <string name="list_inbox">Eingang</string>
+    <string name="notif_snooze">%1$d Min. schlummern</string>
+    <plurals name="notif_routines">
+        <item quantity="one">%d Routine steht an</item>
+        <item quantity="other">%d Routinen stehen an</item>
+    </plurals>
+    <string name="channel_reminders">Erinnerungen</string>
+    <string name="channel_reminders_desc">Erinnerungen an deine Aufgaben</string>
+    <string name="channel_routines">Routinen</string>
+    <string name="channel_routines_desc">Erinnerungen an deine Routinen</string>
+    <string name="lock_reminder">Erinnerung</string>
+    <string name="lock_routine">Routine-Erinnerung</string>
+    <string name="notif_snooze_morning">Morgen früh</string>
+</resources>

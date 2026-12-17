@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.StrictMode
@@ -35,6 +38,12 @@ class MainActivity : ComponentActivity() {
                         Log.i("EnsydoStart", "listPainted ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms")
                     }
                 }
+                // Signed in: reminders need the permission to show (Android 13 on); asked once per start
+                // until it's given or refused for good (Android stops asking then).
+                LaunchedEffect(Unit) {
+                    vm.states.first { it.phase == Phase.Ready }
+                    askForNotifications()
+                }
                 EnsydoApp(vm)
             }
         }
@@ -51,6 +60,12 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS)
+    }
+
     /** The main thread only draws: a debug build dies on disk or network work there ([com.ensydo.nativeapp.core.OffMain]). */
     private fun strictMode() {
         StrictMode.setThreadPolicy(
@@ -64,6 +79,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** The notification permission's request code. */
+        const val NOTIFICATIONS = 1
         /** Once per process: a rotation or a new activity doesn't report again. */
         @Volatile
         var reported = false

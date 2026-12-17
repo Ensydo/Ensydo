@@ -20,6 +20,10 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.reminders.AlarmBook
+import com.ensydo.nativeapp.reminders.AlarmsModel
+import com.ensydo.nativeapp.reminders.Notices
+import com.ensydo.nativeapp.reminders.ReminderActions
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -27,6 +31,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.WeekFields
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,6 +135,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The core's alarms, while the app's core is open: each change is kept and the alarm armed
+     * again (9XB7nBy1), so what fires follows every write and sync. On [alarmWork], never here.
+     */
+    private val alarmsWatch = screens.watch(AlarmsModel.KEY) { alarmsChanged() }
+
+    /** One arming at a time, and changes that come while one runs make one more. */
+    private val alarmWork = Executors.newSingleThreadExecutor { Thread(it, "ensydo-alarms-app").apply { isDaemon = true } }
+    private val alarmsDirty = AtomicBoolean()
+
+    private fun alarmsChanged() {
+        if (!alarmsDirty.compareAndSet(false, true)) return
+        runCatching {
+            alarmWork.execute {
+                alarmsDirty.set(false)
+                val json = screens.read(AlarmsModel.KEY) ?: return@execute
+                if (AlarmsModel.parse(JSONObject(json)) == null) return@execute
+                val app = getApplication<Application>()
+                if (AlarmBook.save(app, json)) Notices.arm(app)
+            }
+        }
+    }
+
+    /** A reminder's button while this core is open: sent once it's unlocked (the engine opens then). */
+    private val reminderActions = object : ReminderActions.Live {
+        override fun reminder(event: JSONObject) {
+            viewModelScope.launch {
+                if (unlockedAs != null) driver?.send { event } else waitingActions += event
+            }
+        }
+    }
+
+    /** Reminder buttons tapped before the unlock; main thread only. */
+    private val waitingActions = mutableListOf<JSONObject>()
+
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         viewModelScope.launch {
@@ -142,9 +184,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val opened = withContext(Dispatchers.IO + NonCancellable) {
             runCatching {
                 OffMain.check("core start")
-                val store = SqliteStore.open(dbPath(), keys.storageKey(File(dbPath())), DeviceKeys.random32())
-                val h = Http(server, token)
-                Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener) to h
+                // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
+                ReminderActions.gate.withLock {
+                    val store = SqliteStore.open(dbPath(), keys.storageKey(File(dbPath())), DeviceKeys.random32())
+                    val h = Http(server, token)
+                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener) to h).also { ReminderActions.live = reminderActions }
+                }
             }
         }
         return opened.fold({ (d, h) ->
@@ -188,6 +233,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSync(userId: String) {
         val at = now()
         driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
+        // Reminder buttons tapped while it opened (they wait for the engine in the core).
+        for (e in waitingActions) driver?.send { e }
+        waitingActions.clear()
         // An unlock retried by the poll is its sync for now; the sync itself follows at once.
         syncDone(true)
         poll().run()
@@ -250,15 +298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun startScreens(session: Session) {
         val at = now()
-        val zone = ZoneId.systemDefault().id
-        val locale = Locale.getDefault()
-        driver?.send {
-            event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", "Inbox")
-                .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
-                // The region's; the settings' weekStart, when set, goes first in the core.
-                .put("weekStartsOn", regionWeekStart(locale))
-                .put("email", session.email)
-        }
+        driver?.send { screensStart(session, at) }
         driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
         screens.attach(driver)
@@ -340,7 +380,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             note is AccountNote.Unlocked || (note is AccountNote.Failed && note.code in SESSION_GONE) -> {
                 Log.w(TAG, "unlock failed: $note")
                 closeDriver()
-                viewModelScope.launch(Dispatchers.IO) { runCatching { keys.forget() } }
+                val app = getApplication<Application>()
+                // No reminder of an account this phone can't open any more.
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { keys.forget() }
+                    runCatching { Notices.clear(app) }
+                }
                 state = UiState(phase = Phase.SignedOut, signInError = "locked")
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
@@ -363,6 +408,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var unlockedAs: Session? = null
 
     private fun closeDriver() {
+        ReminderActions.live = null
+        waitingActions.clear()
         syncPoll?.stop()
         syncPoll = null
         syncDone(false)
@@ -395,7 +442,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     SyncNote.Synced -> syncDone(true)
                     is SyncNote.Checkin -> screens.checkin(note.call)
-                    SyncNote.Other -> Unit
+                    is SyncNote.Ended, SyncNote.Other -> Unit
                 }
             }
         }
@@ -567,14 +614,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
         closeDriver()
+        alarmsWatch.close()
+        alarmWork.shutdown()
     }
 
     private var cleared = false
 
-    private fun dbPath() = getApplication<Application>().noBackupFilesDir.resolve("ensydo.db").absolutePath
+    private fun dbPath() = getApplication<Application>().noBackupFilesDir.resolve(DB).absolutePath
 
     companion object {
         private const val TAG = "Ensydo"
+
+        /** The store's file, in `noBackupFilesDir`. */
+        const val DB = "ensydo.db"
+
+        /** The screens' start: the time, the phone's zone, language and region, the account. */
+        fun screensStart(session: Session, at: Long): JSONObject {
+            val zone = ZoneId.systemDefault().id
+            val locale = Locale.getDefault()
+            return event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", "Inbox")
+                .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
+                // The region's; the settings' weekStart, when set, goes first in the core.
+                .put("weekStartsOn", regionWeekStart(locale))
+                .put("email", session.email)
+        }
 
         /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
