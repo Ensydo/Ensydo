@@ -181,7 +181,7 @@ pub struct QuickDay {
 
 /// The When picker's facts: the dates for its tiles and the repeat page's, worked out; the shell
 /// words them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Picker {
     /// The start it works from (`{ date, time }`): the task's, or today's as a draft when it has
@@ -659,7 +659,7 @@ fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts {
 
 /// The When picker's facts (`DueEditor.svelte`'s `tiles`, `deadlineTiles`, `countdown`, and
 /// the repeat page's).
-fn picker(t: &Obj, cx: &Cx) -> Picker {
+pub(crate) fn picker(t: &Obj, cx: &Cx) -> Picker {
     use crate::features::when::{next_weekday, picker_start};
     let today = cx.today.as_str();
     let start = picker_start(t, today);

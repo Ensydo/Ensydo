@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.selection
 
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.ui.dates.WhenEdit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -145,6 +146,11 @@ class SelectionViewModelTest {
         assertEquals("note", kind.getString("kind"))
         vm.convert(note = false)
         assertEquals("task", wait { screens.sent.getOrNull(3) }.getString("kind"))
+        vm.editWhen(WhenEdit.Start("2026-12-24"))
+        val date = wait { screens.sent.getOrNull(4) }
+        assertEquals("when", date.getString("event"))
+        assertEquals("start", date.getString("edit"))
+        assertEquals("2026-12-24", date.getString("date"))
         // Still selected, as on the web: another action can follow.
         assertEquals(listOf("a", "b"), vm.state.value?.ids)
         assertTrue(vm.active)
@@ -193,6 +199,15 @@ class SelectionViewModelTest {
         val m = SelectionModel.parse(JSONObject("""{"screen":"selection","ids":["b","a"],"listId":null,"open":1,"pinned":true,"toNote":true,"toTask":false}"""))
         assertEquals(SelectionModel(listOf("b", "a"), null, 1, true, toNote = true, toTask = false), m)
         assertEquals(setOf("a", "b"), m.picked)
+        assertNull(m.dates)
+        val dated = SelectionModel.parse(
+            JSONObject(
+                """{"ids":["a"],"listId":"l","open":1,"pinned":false,"picker":{"start":null,"draft":false,""" +
+                    """"quick":[{"kind":"tomorrow","date":"2026-12-18","on":false,"note":null}],"deadlineQuick":[],"countdown":null}}""",
+            ),
+        )
+        assertEquals(listOf("2026-12-18"), dated.dates?.quick?.map { it.date })
+        assertNull(dated.dates?.pickerStart)
         assertEquals("l", SelectionModel.parse(JSONObject("""{"ids":[],"listId":"l","open":0,"pinned":false}""")).listId)
         assertEquals(key("b", "a"), ScreenHub.canonical(JSONObject("""{"ids":["b","a"],"screen":"selection"}""")))
     }

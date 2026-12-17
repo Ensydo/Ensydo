@@ -1082,3 +1082,115 @@ fn the_kind_event_as_json() {
         })
     );
 }
+
+fn when(ids: &[&str], edit: &Value) -> BatchEvent {
+    let mut e = json!({ "event": "when", "now": NOON, "ids": ids });
+    e.as_object_mut()
+        .unwrap()
+        .extend(edit.as_object().unwrap().clone());
+    serde_json::from_value(e).unwrap()
+}
+
+#[test]
+fn when_a_day_is_picked_each_keeps_its_own_time() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": "09:30" }, "reminders": [0] }),
+            ),
+            item("b", "l1", &json!({})),
+            item(
+                "c",
+                "l1",
+                &json!({ "start": { "date": "2026-12-11", "time": null } }),
+            ),
+        ],
+        &json!(15),
+    );
+    let notes = w.batch(when(
+        &["a", "b"],
+        &json!({ "edit": "start", "date": "2026-12-24" }),
+    ));
+    done_well(&notes);
+    assert_eq!(wrote(&notes), vec!["a".to_owned(), "b".to_owned()]);
+    assert_eq!(
+        w.fields("a")["start"],
+        json!({ "date": "2026-12-24", "time": "09:30" })
+    );
+    assert_eq!(
+        w.fields("b")["start"],
+        json!({ "date": "2026-12-24", "time": null })
+    );
+    assert_eq!(
+        w.fields("c")["start"],
+        json!({ "date": "2026-12-11", "time": null })
+    );
+}
+
+#[test]
+fn when_a_time_and_a_deadline_go_to_each() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": null }, "reminders": [] }),
+            ),
+            item(
+                "b",
+                "l1",
+                &json!({ "start": { "date": "2026-12-22", "time": null }, "reminders": [] }),
+            ),
+        ],
+        &json!(15),
+    );
+    done_well(&w.batch(when(
+        &["a", "b"],
+        &json!({ "edit": "time", "which": "start", "time": "18:00" }),
+    )));
+    assert_eq!(
+        w.fields("a")["start"],
+        json!({ "date": "2026-12-20", "time": "18:00" })
+    );
+    assert_eq!(
+        w.fields("b")["start"],
+        json!({ "date": "2026-12-22", "time": "18:00" })
+    );
+    // A time gets the automatic reminder.
+    assert_eq!(w.fields("a")["reminders"], json!([15]));
+    done_well(&w.batch(when(
+        &["a", "b"],
+        &json!({ "edit": "deadline", "date": "2026-12-31" }),
+    )));
+    for id in ["a", "b"] {
+        assert_eq!(
+            w.fields(id)["deadline"]["date"],
+            json!("2026-12-31"),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn when_clear_takes_every_date_away() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": null }, "deadline": { "date": "2026-12-31", "time": null } }),
+            ),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(when(&["a", "b"], &json!({ "edit": "clear" }))));
+    assert!(w.fields("a")["start"].is_null());
+    assert!(w.fields("a")["deadline"].is_null());
+    assert!(w.fields("b").get("start").is_none_or(Value::is_null));
+}

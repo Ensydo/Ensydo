@@ -27,9 +27,9 @@ use serde_json::Value;
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
-use crate::features::sharing;
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
+use crate::features::{sharing, when};
 use crate::screens::Screens;
 use crate::screens::zone::Tz;
 
@@ -121,6 +121,17 @@ pub enum Event {
         #[serde(default)]
         notebooks: Vec<String>,
     },
+    /// When: one tap in the When picker, made to each of them as the task card's picker makes it
+    /// to one (`when::changes`: a day keeps each one's own time), in one write (`ondue`).
+    When {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// What was tapped.
+        #[serde(flatten)]
+        edit: when::Edit,
+    },
 }
 
 /// A task or a note.
@@ -178,7 +189,8 @@ pub fn update(
         | Event::Move { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
-        | Event::Kind { now, .. } => *now,
+        | Event::Kind { now, .. }
+        | Event::When { now, .. } => *now,
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
@@ -189,13 +201,19 @@ pub fn update(
         }
         _ => None,
     };
-    let tz = screens.cx_at(now).tz.clone();
+    let (tz, today) = {
+        let cx = screens.cx_at(now);
+        (cx.tz.clone(), cx.today.clone())
+    };
     let (kept, bridge) = (sharing.kept_members(), host.bridge());
     host.run_task(now, fx, move |engine| async move {
         let _held = held;
         let mut wrote = Vec::new();
         let done = match engine {
-            Some(engine) => run(&engine, event, &tz, &People(&kept, &bridge), &mut wrote).await,
+            Some(engine) => {
+                let people = People(&kept, &bridge);
+                run(&engine, event, (&tz, &today), &people, &mut wrote).await
+            }
             None => Err("the engine isn't open".to_owned()),
         };
         let error = done.err();
@@ -256,7 +274,7 @@ struct People<'a>(
 async fn run(
     engine: &Rc<Engine>,
     event: Event,
-    tz: &Tz,
+    (tz, today): (&Tz, &str),
     people: &People<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -444,6 +462,20 @@ async fn run(
                 }
             }
             write(engine, changes, wrote).await?;
+        }
+        Event::When { ids, edit, .. } => {
+            let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+            let mut updates = Vec::new();
+            for id in ids {
+                let Some(stored) = fields(engine, &id).await? else {
+                    continue;
+                };
+                let task = when::as_viewed(&stored);
+                if let Some(changes) = when::changes(&task, &edit, today) {
+                    updates.push((id, when::written(&task, changes, &reminder)));
+                }
+            }
+            write(engine, updates, wrote).await?;
         }
     }
     Ok(())

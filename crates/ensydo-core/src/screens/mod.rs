@@ -935,7 +935,9 @@ impl Screens {
             ScreenKey::Search { query } => {
                 Screen::Search(Box::new(search::build_from(&rows, v, cx, query)))
             }
-            ScreenKey::Selection { ids } => Screen::Selection(Box::new(selection::build(v, ids))),
+            ScreenKey::Selection { ids } => {
+                Screen::Selection(Box::new(selection::build(v, cx, ids)))
+            }
             ScreenKey::Members { list } => {
                 let slot = self.people.get(list);
                 let asking = self.asking.contains(list);
