@@ -46,6 +46,10 @@ pub struct Failure {
     /// For `failed`: what went wrong, for developers (never content or keys).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// For `unsynced`: how many changes haven't reached the server (the shell's "3 changes
+    /// haven't been synced yet").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
 }
 
 impl Failure {
@@ -56,6 +60,7 @@ impl Failure {
             code: code.to_owned(),
             status: None,
             message: None,
+            count: None,
         }
     }
 
@@ -73,6 +78,7 @@ impl Failure {
             code,
             status: Some(status),
             message: None,
+            count: None,
         }
     }
 
@@ -205,6 +211,7 @@ impl Api {
                 code,
                 status: None,
                 message,
+                count: None,
             }),
             _ => Err(Failure::code("cancelled")),
         }

@@ -1017,6 +1017,7 @@ async fn sign_out(ctx: &mut Ctx, force: bool) -> Result<Outcome, Failure> {
                     "{} records haven't reached the server",
                     dirty.len()
                 )),
+                count: Some(dirty.len() as u64),
                 ..Failure::code("unsynced")
             });
         }

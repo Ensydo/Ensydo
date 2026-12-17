@@ -275,6 +275,8 @@ fn sign_out_refuses_unsynced_changes() {
     let now = phone.now();
     let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
     assert_eq!(failed(&out), "unsynced");
+    // How many, for the shell's "1 change hasn't been synced yet".
+    assert!(matches!(&out, Outcome::Failed(f) if f.count.is_some_and(|n| n >= 1)));
     phone.offline = false;
     let now = phone.now();
     let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
