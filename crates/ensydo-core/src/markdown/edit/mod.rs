@@ -10,9 +10,13 @@
 //! `apps/web/src/lib/markdown-rust-edits.test.ts` from the web's real editor
 //! (tests/markdown_edits.rs).
 //!
+//! A range of table cells (Shift and the arrows, a drag) and what Backspace, a cut, a copy and the
+//! marks' shortcuts do on it are in `cells.rs`.
+//!
 //! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
-//! rule), table cells' selections beyond the cell's text and what a table-wide selection does
-//! (beyond Backspace after a table: a paste of cells, typing over it), node selections, a
+//! rule), what other edits do on a range of cells (typing, Enter or a paste over it: the native
+//! editor drops the range first) and on a table-wide selection (a paste of cells, typing over it),
+//! node selections, a
 //! plain-text list with letters or roman numerals as markers (the web makes a list with a
 //! `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
 //! ASCII top-level domain and plain email addresses (internationalised domains, credentials in an
@@ -21,6 +25,7 @@
 //! elsewhere the first textblock joins the text around the caret and the nodes around it match
 //! the caret's by kind (the Fitter itself is not ported).
 
+mod cells;
 mod inline;
 mod keys;
 mod link_edit;
@@ -34,6 +39,7 @@ mod tree;
 use serde::{Deserialize, Serialize};
 
 use super::{Mark, Node};
+pub use cells::{CellRange, Dir, copy_cells, selected_cells};
 pub(super) use rules::safe_href;
 
 /// Where the caret is: the path of child indices from the document to a textblock (a
@@ -60,6 +66,13 @@ pub struct Caret {
     /// Any other edit leaves the table as it is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub table: bool,
+    /// A range of table cells is selected (`CellSelection`): this is its anchor cell, `[row,
+    /// column]` in the caret's table, and the caret's cell is its head, the caret at the start of
+    /// its first textblock. Only an answer has one, and the shell sends it back with the next
+    /// edit; the cells' edits use it ([`Edit::SelectCells`], [`Edit::Backspace`], [`Edit::Cut`],
+    /// [`Edit::ToggleMark`], [`copy_cells`]), any other edit drops it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells: Option<[usize; 2]>,
 }
 
 /// One edit: what a key or the typing did.
@@ -84,6 +97,8 @@ pub enum Edit {
     /// it out of its list item or quote, making it a paragraph). Deleting inside a text is not
     /// this: the text field knows the graphemes and sends a [`Edit::Replace`] over the range it
     /// deletes; an offset above 0 here is a mistake of the shell ([`EditError::NotAtStart`]).
+    /// On a range of cells (Backspace or Delete) it empties them, or deletes the table when they
+    /// are all of it.
     Backspace,
     /// Tab.
     Tab,
@@ -114,6 +129,40 @@ pub enum Edit {
         /// End.
         to: usize,
     },
+    /// Shift and an arrow in a table: on a range of cells its head moves to the next cell; else,
+    /// at the edge of a cell, a range goes from it to the next. The shell sends it when a range is
+    /// selected or the text field's caret is at its edge that way (for up and down, on its first
+    /// or last line, which only the shell knows); else the field moves its own selection.
+    SelectCells {
+        /// Which arrow.
+        dir: Dir,
+    },
+    /// A drag across the cells of a table, once it left the cell it started in: the range from
+    /// `anchor` to `head` (each `[row, column]`).
+    DragCells {
+        /// The table's path of child indices from the document.
+        table: Vec<usize>,
+        /// The cell the drag started in.
+        anchor: [usize; 2],
+        /// The cell under the finger or the pointer.
+        head: [usize; 2],
+    },
+    /// An arrow without Shift on a range of cells: the range goes, the caret to the head cell's
+    /// start (right, down) or to the end of the text before it (left, up). Nothing without a range:
+    /// the text field moves its caret.
+    Arrow {
+        /// Which arrow.
+        dir: Dir,
+    },
+    /// A mark's shortcut (`Mod-b`, `Mod-i`, `Mod-Shift-s`, `Mod-e`) on a range of cells: the mark
+    /// off when all their text has it, else on for all of it.
+    ToggleMark {
+        /// `bold`, `italic`, `strike` or `code`.
+        mark: String,
+    },
+    /// A cut of a range of cells, after the shell copied them ([`copy_cells`]): their content
+    /// goes, the table stays, and the caret goes to the last one.
+    Cut,
 }
 
 /// Why an edit couldn't be made.
@@ -144,6 +193,29 @@ pub(super) struct Ed {
     pub(super) table_selected: bool,
     /// The edit leaves the table before the caret's textblock selected whole (see [`Caret::table`]).
     pub(super) table: bool,
+    /// The range of cells' anchor when the edit began (see [`Caret::cells`]).
+    pub(super) cells_in: Option<[usize; 2]>,
+    /// The range of cells' anchor the edit leaves.
+    pub(super) cells: Option<[usize; 2]>,
+}
+
+impl Ed {
+    /// The editor at a caret, the document with its empty last line.
+    fn new(doc: &Node, caret: &Caret) -> Self {
+        let mut ed = Self {
+            doc: doc.clone(),
+            path: caret.path.clone(),
+            offset: caret.offset,
+            stored: caret.stored.clone(),
+            anchor: None,
+            table_selected: caret.table,
+            table: false,
+            cells_in: caret.cells,
+            cells: None,
+        };
+        ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+        ed
+    }
 }
 
 /// An edit of the document at a caret, as the web's editor makes it (`@tiptap/core`'s keymap,
@@ -153,20 +225,11 @@ pub(super) struct Ed {
 /// # Errors
 /// [`EditError::NotInTextblock`] when the caret's path doesn't lead to a textblock.
 pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), EditError> {
-    let mut ed = Ed {
-        doc: doc.clone(),
-        path: caret.path.clone(),
-        offset: caret.offset,
-        stored: caret.stored.clone(),
-        anchor: None,
-        table_selected: caret.table,
-        table: false,
-    };
-    ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+    let mut ed = Ed::new(doc, caret);
     if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
         return Err(EditError::NotInTextblock);
     }
-    if matches!(edit, Edit::Backspace) && ed.offset > 0 {
+    if matches!(edit, Edit::Backspace) && ed.cells_in.is_none() && ed.offset > 0 {
         return Err(EditError::NotAtStart);
     }
     let len = inline::len(ed.content());
@@ -175,6 +238,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Replace { from, to, text } => ed.replace(*from, *to, text),
         Edit::Enter => ed.enter(),
         Edit::ShiftEnter => ed.shift_enter(),
+        Edit::Backspace if ed.cells_in.is_some() => ed.delete_cells(),
         Edit::Backspace => ed.backspace(),
         Edit::Tab => ed.tab(),
         Edit::ShiftTab => ed.shift_tab(),
@@ -187,6 +251,15 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             href,
         } => ed.set_link(*from, *to, text, href),
         Edit::Unlink { from, to } => ed.unlink(*from, *to),
+        Edit::SelectCells { dir } => ed.select_cells(*dir),
+        Edit::DragCells {
+            table,
+            anchor,
+            head,
+        } => ed.drag_cells(table, *anchor, *head),
+        Edit::Arrow { dir } => ed.leave_cells(*dir),
+        Edit::ToggleMark { mark } => ed.toggle_cell_mark(mark),
+        Edit::Cut => ed.cut_cells(),
     }
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
     Ok((
@@ -197,6 +270,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             stored: ed.stored,
             anchor: ed.anchor,
             table: ed.table,
+            cells: ed.cells,
         },
     ))
 }

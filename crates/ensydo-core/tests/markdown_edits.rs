@@ -6,15 +6,31 @@
 #![cfg(feature = "markdown")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
-use ensydo_core::markdown::{Caret, Edit, EditError, Mark, Node, apply, parse, serialize};
+use ensydo_core::markdown::{
+    Caret, Edit, EditError, Mark, Node, apply, copy_cells, parse, serialize,
+};
 use serde::Deserialize;
 
 const CARET: char = '\u{2038}';
 
+/// A step: an edit, or a copy (which changes nothing; the scenario says what it copied).
+#[derive(Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum Step {
+    Copy(Copy),
+    Edit(Edit),
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum Copy {
+    Copy,
+}
+
 #[derive(Deserialize)]
 struct Scenario {
     md: String,
-    steps: Vec<Edit>,
+    steps: Vec<Step>,
     at: Vec<String>,
     out: String,
     /// Where the selection's other end is after each step, when a step in the scenario selects.
@@ -24,6 +40,12 @@ struct Scenario {
     /// step in the scenario selects one.
     #[serde(default)]
     tables: Vec<bool>,
+    /// The range of cells' anchor cell after each step, when a step in the scenario selects cells.
+    #[serde(default)]
+    cells: Vec<Option<[usize; 2]>>,
+    /// What a copy or a cut step put on the clipboard, when a step in the scenario copies.
+    #[serde(default)]
+    copied: Vec<Option<String>>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the test reads its fixture file")]
@@ -86,6 +108,7 @@ fn take_caret(node: &mut Node, path: &mut Vec<usize>) -> Option<Caret> {
             stored: None,
             anchor: None,
             table: false,
+            cells: None,
         });
     }
     for (i, child) in node.content.iter_mut().enumerate() {
@@ -186,9 +209,34 @@ fn edits_as_tiptap_does() {
         let mut caret = take_caret(&mut doc, &mut path).unwrap();
         assert_eq!(s.steps.len(), s.at.len());
         for (i, (step, want)) in s.steps.iter().zip(&s.at).enumerate() {
-            let (next, at) = apply(&doc, &caret, step).unwrap();
-            doc = next;
-            caret = at;
+            let copied = match step {
+                Step::Copy(_) => copy_cells(&doc, &caret),
+                Step::Edit(Edit::Cut) => copy_cells(&doc, &caret),
+                Step::Edit(_) => None,
+            };
+            if let Step::Edit(edit) = step {
+                let (next, at) = apply(&doc, &caret, edit).unwrap();
+                doc = next;
+                caret = at;
+            }
+            if let Some(want) = s.copied.get(i)
+                && &copied != want
+            {
+                failures.push(format!(
+                    "{:?} step {i}: copied {want:?} vs {copied:?}",
+                    s.md
+                ));
+                break;
+            }
+            // (A scenario without `cells` selects none.)
+            let want_cells = s.cells.get(i).copied().flatten();
+            if caret.cells != want_cells {
+                failures.push(format!(
+                    "{:?} step {i}: cells from {want_cells:?} vs {:?}",
+                    s.md, caret.cells
+                ));
+                break;
+            }
             let got = written(&doc, &caret);
             if &got != want {
                 failures.push(format!(
@@ -238,6 +286,7 @@ fn a_caret_outside_a_textblock_is_an_error() {
         stored: None,
         anchor: None,
         table: false,
+        cells: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Enter).unwrap_err(),
@@ -254,6 +303,7 @@ fn a_backspace_inside_a_text_is_an_error() {
         stored: None,
         anchor: None,
         table: false,
+        cells: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Backspace).unwrap_err(),
@@ -285,6 +335,7 @@ fn last_caret(doc: &Node) -> Caret {
         stored: None,
         anchor: None,
         table: false,
+        cells: None,
     }
 }
 
@@ -325,6 +376,7 @@ fn a_long_paste_is_read_in_linear_time() {
         stored: None,
         anchor: None,
         table: false,
+        cells: None,
     };
     let text = "**a ".repeat(400_000);
     assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());

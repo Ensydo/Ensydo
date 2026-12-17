@@ -13,6 +13,7 @@ fn caret(offset: usize) -> Caret {
         stored: None,
         anchor: None,
         table: false,
+        cells: None,
     }
 }
 
