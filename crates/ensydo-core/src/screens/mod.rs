@@ -364,6 +364,19 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         picks: Vec<account::Handover>,
     },
+    /// What searching Settings finds for `query` ([`settings::search`]), with the shell's words
+    /// for the settings (`labels`, by message name) and sections (`sections`, by id). Typing is a
+    /// new key: hide the old one.
+    SettingsSearch {
+        /// What's typed.
+        query: String,
+        /// Each setting's label (the [`settings::SEARCH_ROWS`] message), in the shell's words.
+        #[serde(default)]
+        labels: BTreeMap<String, String>,
+        /// Each section's name and description, by its id.
+        #[serde(default)]
+        sections: BTreeMap<String, settings::SectionWords>,
+    },
     /// The tasks selected for a bulk action, in the order picked ([`selection`]). Selecting or
     /// unselecting one is a new key: hide the old one.
     Selection {
@@ -564,6 +577,8 @@ pub enum Screen {
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
     Settings(Box<settings::SettingsScreen>),
+    /// [`ScreenKey::SettingsSearch`].
+    SettingsSearch(Box<settings::SettingsHits>),
     /// [`ScreenKey::Selection`].
     Selection(Box<selection::Selection>),
     /// [`ScreenKey::TagPicker`].
@@ -1191,6 +1206,11 @@ impl Screens {
             ScreenKey::Settings => {
                 Screen::Settings(Box::new(settings::build(v, self.settings_fields())))
             }
+            ScreenKey::SettingsSearch {
+                query,
+                labels,
+                sections,
+            } => Screen::SettingsSearch(Box::new(settings::search(query, labels, sections))),
             ScreenKey::Calendars => {
                 Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
             }
@@ -1364,6 +1384,8 @@ impl Screens {
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
+            // Words only: no task changes it.
+            ScreenKey::SettingsSearch { .. } => false,
             // (The view's task leaves its snooze out: the stored record has it. A snooze taken
             // off a task without reminders is dropped at the alarm's tick.)
             ScreenKey::Alarms => any(&|t| {
