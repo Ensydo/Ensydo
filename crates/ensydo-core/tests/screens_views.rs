@@ -86,13 +86,14 @@ fn laid(s: &ViewScreen) -> Value {
 }
 
 // @feature:views.anytime @feature:views.someday @feature:views.saved-filters
+// @feature:tags.view @feature:tags.nested
 #[test]
-fn anytime_someday_and_saved_filters_lay_out_as_the_web() {
+fn anytime_someday_saved_filters_and_tags_lay_out_as_the_web() {
     let f = fixture();
     let v = view(&f);
     let cx = cx(f["today"].as_str().unwrap());
     let cases = f["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 511);
+    assert_eq!(cases.len(), 803);
     for c in cases {
         let kind: ViewKind = serde_json::from_value(c["view"].clone()).unwrap();
         let config: ViewConfig = serde_json::from_value(c["config"].clone()).unwrap();

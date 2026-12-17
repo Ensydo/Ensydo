@@ -123,8 +123,8 @@ The fixtures are written by TS, never by hand:
   `apps/web`, then `pnpm format`.
 - `ensydo-core/fixtures/views.fixture.json`: `apps/web/src/lib/rust-views-fixtures.test.ts` runs
   the web's `anytimeTasks`, `somedayTasks`, `filterTasks`, `doneTasks` and `arrange` (with
-  `smartTasks`, `viewDone` and `smartShown` as the workspace does them) for Anytime, Someday and
-  saved filters; `tests/screens_views.rs` must lay them out the same. After changing either:
+  `smartTasks`, `viewDone` and `smartShown` as the workspace does them) for Anytime, Someday,
+  saved filters and tags (`taggedTasks`); `tests/screens_views.rs` must lay them out the same. After changing either:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-views` in `apps/web`, then `pnpm format`.
 - `ensydo-core/fixtures/routines-page.fixture.json`: `apps/web/src/lib/rust-routines-page-fixtures.test.ts`
   lays out the Routines page (`groupRoutines`, `cardLabel`, with `HabitUi`'s switches and solos,

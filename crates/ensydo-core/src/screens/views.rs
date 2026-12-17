@@ -5,7 +5,7 @@
 
 use ensydo_kernel::filters::matches_filter;
 use ensydo_kernel::js::truthy;
-use ensydo_kernel::tasks::{Obj, in_someday, newest_done};
+use ensydo_kernel::tasks::{Obj, in_someday, newest_done, tagged_within};
 use std::collections::BTreeSet;
 
 use ensydo_kernel::view::{ListOut, ViewData};
@@ -34,6 +34,12 @@ pub enum ViewKind {
         /// Its id.
         id: String,
     },
+    /// A tag's view (the web's `tag:<name>`): the open tasks with the tag or one inside it
+    /// ("work" includes "work/meeting"), by due date.
+    Tag {
+        /// The tag as opened (matched in any spelling).
+        tag: String,
+    },
 }
 
 impl ViewKind {
@@ -50,7 +56,7 @@ impl ViewKind {
                 notes: None,
                 cards: None,
             },
-            Self::Filter { .. } => ViewConfig {
+            Self::Filter { .. } | Self::Tag { .. } => ViewConfig {
                 group: Grouping::None,
                 sort: Sorting::Due,
                 dir: Dir::Asc,
@@ -120,6 +126,7 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, kind: &ViewKind, t: &Obj) -> bo
                         .is_none_or(|d| d <= today))
         }
         ViewKind::Someday => in_someday(t, today),
+        ViewKind::Tag { tag } => tagged_within(t, tag),
         ViewKind::Filter { .. } => {
             // (No rules is no rules: every open task, as `rules_of` reads it.)
             let Some((_, Some(rules))) = rules_of(view, kind) else {
@@ -134,7 +141,7 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, kind: &ViewKind, t: &Obj) -> bo
     }
 }
 
-/// A saved filter's name and rules; `None` when it isn't there. Anytime and Someday have none.
+/// A saved filter's name and rules; `None` when it isn't there. Anytime, Someday and a tag have none.
 fn rules_of(view: &ViewData, kind: &ViewKind) -> Option<(Option<String>, Option<Obj>)> {
     match kind {
         ViewKind::Filter { id } => {
@@ -224,6 +231,7 @@ impl<'a> Pick<'a> {
                         .is_none_or(|d| d <= self.today)
             }
             ViewKind::Someday => in_someday(t, self.today),
+            ViewKind::Tag { tag } => tagged_within(t, tag),
             ViewKind::Filter { .. } => self
                 .rules
                 .as_ref()
@@ -237,6 +245,7 @@ impl<'a> Pick<'a> {
             && match self.kind {
                 ViewKind::Anytime => true,
                 ViewKind::Someday => in_someday(t, self.today),
+                ViewKind::Tag { tag } => tagged_within(t, tag),
                 ViewKind::Filter { .. } => self
                     .done_rules
                     .as_ref()
