@@ -80,16 +80,26 @@ data class AccountSettingsState(
     val devicesError: DevicesError? = null,
     /** What the server says about itself (`instance`), for the privacy note; null until asked, or when it couldn't say. */
     val instance: InstanceInfo? = null,
+    /** This account's safety code as the core grouped it (`safetyCode`); null until it said. */
+    val safetyCode: String? = null,
+    /** Deleting the account. */
+    val deleteBusy: Boolean = false,
+    /** Why the last delete failed (the core's code). */
+    val deleteError: String? = null,
 )
 
 /**
  * The Account section of Settings, one item of its list: a heading and the Sign-in group, with a
  * row for the email (confirmed or not, and Confirm) and one for the password (Change). Confirm and
  * Change open their form in a sheet of the section's own. Below them the signed-in devices
- * ([DevicesGroup]) and the privacy note's row ([PrivacyGroup]). Shown, it asks the core whether the
- * address is confirmed and for the devices ([onShown]).
+ * ([DevicesGroup]), the privacy note's row ([PrivacyGroup]), the user's safety code
+ * ([SafetyCodeGroup]) and Delete account ([DeleteAccountGroup]), whose form opens in a sheet
+ * ([deleteSheet], the core's screen). Shown, it asks the core whether the address is confirmed,
+ * for the devices and for the safety code ([onShown]).
  */
 // @feature:account.change-password
+// @feature:account.delete
+// @feature:account.safety-code
 // @feature:account.email-confirm
 // @feature:account.logout-others
 // @feature:account.privacy-note
@@ -109,12 +119,15 @@ fun AccountSettingsSection(
     onLogOutOthers: () -> Unit = {},
     /** The privacy note opened: the server is asked about itself. */
     onPrivacyOpened: () -> Unit = {},
+    /** Delete account's form, in its sheet (null: no Delete account); `close` closes the sheet. */
+    deleteSheet: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val shown by rememberUpdatedState(onShown)
     LaunchedEffect(Unit) { shown() }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var changing by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     // Done: the form closes, and its row says so.
     LaunchedEffect(state.emailConfirmed) { if (state.emailConfirmed) confirming = false }
     LaunchedEffect(state.passwordChanged) { if (state.passwordChanged) changing = false }
@@ -173,6 +186,18 @@ fun AccountSettingsSection(
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
         // @feature:account.privacy-note
         PrivacyGroup(state.instance, onPrivacyOpened, Modifier.padding(top = 24.dp))
+        // @feature:account.safety-code
+        SafetyCodeGroup(state.safetyCode, Modifier.padding(top = 24.dp))
+        // @feature:account.delete
+        if (deleteSheet != null) {
+            DeleteAccountGroup(
+                onStart = {
+                    onFormOpened()
+                    deleting = true
+                },
+                Modifier.padding(top = 24.dp),
+            )
+        }
     }
 
     EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
@@ -180,6 +205,11 @@ fun AccountSettingsSection(
     }
     EnsydoSheet(visible = changing, onDismiss = { changing = false }) {
         ChangePasswordBody(state, onChangePassword, onCancel = { changing = false })
+    }
+    if (deleteSheet != null) {
+        EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }) {
+            deleteSheet { deleting = false }
+        }
     }
 }
 
@@ -365,7 +395,7 @@ private fun SettingRow(
 
 /** A row's action: a small outlined button (the web's `variant="outline" size="sm"`). */
 @Composable
-internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusControl)
     PressBox(
@@ -376,6 +406,11 @@ internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, m
             .testTag(tag),
         shape = shape,
     ) {
-        Txt(text, Type.rowMedium, if (enabled) c.foreground else c.mutedForeground, Modifier.padding(horizontal = 12.dp))
+        val color = when {
+            !enabled -> c.mutedForeground
+            destructive -> c.destructive
+            else -> c.foreground
+        }
+        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp))
     }
 }

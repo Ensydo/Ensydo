@@ -57,4 +57,21 @@ class AccountResultTest {
         assertEquals(AccountNote.Failed("wrong_code"), read("""{"outcome":"failed","code":"wrong_code"}"""))
         assertEquals(AccountNote.Failed("password_too_short"), read("""{"outcome":"failed","code":"password_too_short"}"""))
     }
+
+    // @feature:account.delete
+    @Test
+    fun theAccountIsDeleted() {
+        assertEquals(AccountNote.Deleted, read("""{"outcome":"deleted"}"""))
+        assertEquals(AccountNote.Failed("shared_lists"), read("""{"outcome":"failed","code":"shared_lists","status":409}"""))
+    }
+
+    // @feature:account.safety-code
+    @Test
+    fun theSafetyCodeAsTheCoreGroupedIt() {
+        assertEquals(
+            AccountNote.SafetyCode("d1db 3b5d 5fda 7e21 285e 6501 646b 00e8"),
+            read("""{"outcome":"safetyCode","code":"d1db 3b5d 5fda 7e21 285e 6501 646b 00e8"}"""),
+        )
+        assertEquals(AccountNote.Failed("locked"), read("""{"outcome":"failed","code":"locked"}"""))
+    }
 }

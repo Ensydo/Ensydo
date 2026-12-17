@@ -19,7 +19,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Settings › Account at the phone's 412 dp: the section (light), the password change's sheet
- * (dark), the signed-in devices (dark) and the privacy note's sheet (light).
+ * (dark), the signed-in devices (dark), the privacy note's sheet (light), Delete account's sheet
+ * (light) and the safety code with Delete account's row (dark).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -58,5 +59,21 @@ class AccountSettingsScreenshotTest {
     @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
     fun privacyNote() = capture("account-privacy-note-light", sheet = true) {
         PrivacyNote(sampleInstance, Modifier.padding(horizontal = 16.dp))
+    }
+
+    // @feature:account.delete
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun deleteAccount() = capture("account-delete-light", sheet = true) {
+        DeleteAccountBody(sampleDelete, AccountSettingsState(deleteError = "shared_lists"), true, { _, _ -> }, { _, _ -> }, {})
+    }
+
+    // @feature:account.safety-code
+    // @feature:account.delete
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun safetyCodeAndDelete() = capture("account-safety-code-dark", sheet = false) {
+        SafetyCodeGroup("d1db 3b5d 5fda 7e21 285e 6501 646b 00e8")
+        DeleteAccountGroup({}, Modifier.padding(top = 24.dp))
     }
 }

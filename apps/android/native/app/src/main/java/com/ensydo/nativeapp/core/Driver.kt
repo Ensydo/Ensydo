@@ -122,6 +122,13 @@ sealed interface AccountNote {
     /** Signed out and the store cleared: drop this core. */
     data object SignedOut : AccountNote
 
+    /** `deleteAccount`: the account is gone and the store cleared: drop this core, as after signing out. */
+    data object Deleted : AccountNote
+
+    /** `safetyCode`: this account's safety code, grouped as the web shows it. */
+    @Immutable
+    data class SafetyCode(val code: String) : AccountNote
+
     /** `changePassword`: the password changed (the server logged the other devices out). */
     data object PasswordChanged : AccountNote
 
@@ -747,6 +754,8 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
     "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
     "signedOut" -> AccountNote.SignedOut
+    "deleted" -> AccountNote.Deleted
+    "safetyCode" -> AccountNote.SafetyCode(result.getString("code"))
     "resetMailed" -> AccountNote.ResetMailed
     "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"))
     "passwordChanged" -> AccountNote.PasswordChanged

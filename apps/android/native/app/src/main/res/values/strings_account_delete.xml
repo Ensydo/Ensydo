@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/en.json (same names). -->
+<resources>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_desc">Deletes your account on this server and everything only you have.</string>
+    <string name="delete_account_what">Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can\'t be undone. What you wrote in other people\'s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Your data).</string>
+    <string name="delete_account_list_kept">Stays for its members</string>
+    <string name="delete_account_list_deleted">Deleted for everyone in it</string>
+    <string name="delete_account_hand_to">Hand over to %1$s</string>
+    <string name="delete_account_delete_list">Delete for everyone</string>
+    <string name="delete_account_confirm">Delete my account</string>
+    <string name="delete_account_last_admin">You\'re this server\'s only admin: make someone else admin first (Admin › People).</string>
+    <string name="delete_account_lists_changed">Who\'s in the lists you share changed meanwhile: check them above and try again.</string>
+    <string name="local_delete_go">Delete…</string>
+    <string name="server_failed">That didn\'t work. Are you offline?</string>
+    <string name="settings_fingerprint">Your safety code</string>
+    <string name="settings_fingerprint_desc">People you share lists with can compare it to check that it\'s really you.</string>
+    <string name="delete_account_type">Type %1$s to confirm</string>
+    <string name="delete_account_type_wrong">Type %1$s to confirm.</string>
+    <string name="delete_account_word">DELETE</string>
+</resources>
