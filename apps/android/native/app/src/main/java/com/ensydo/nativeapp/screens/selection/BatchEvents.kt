@@ -30,6 +30,8 @@ object BatchEvents {
 
     /** Duplicate: copies each with its subtasks right below it, one Undo for all. */
     fun duplicate(screens: ScreenSource, ids: List<String>) = send(screens, "duplicate", ids)
+    /** Make it a task (`unnest`): subtasks become tasks of their own, where the core puts them. */
+    fun unnest(screens: ScreenSource, ids: List<String>) = send(screens, "unnest", ids)
 
     /** Assign: to member [assignee], or unassigns them (null). */
     fun assign(screens: ScreenSource, ids: List<String>, assignee: String?) =

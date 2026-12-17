@@ -31,6 +31,8 @@ data class UndoToast(
     val filesLeft: Boolean = false,
     /** The list archived or deleted; empty: "Untitled". */
     val name: String = "",
+    /** The parent a lone `unnested` subtask was under, plain; empty: "Untitled". */
+    val under: String = "",
     /** Archived, or taken out of the archive. */
     val archived: Boolean = false,
     /** A list's Delete took the lists inside it along (`listTrashed`). */
@@ -72,6 +74,7 @@ data class UndoToast(
                 into = t.optString("into"),
                 filesLeft = t.optBoolean("filesLeft"),
                 name = t.optString("name"),
+                under = if (t.isNull("under")) "" else t.optString("under"),
                 archived = t.optBoolean("archived"),
                 inside = t.optBoolean("inside"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),

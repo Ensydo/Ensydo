@@ -98,6 +98,7 @@ import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
@@ -378,6 +379,8 @@ fun TaskCardOverlay(
     onConvert: ((task: Task, toNote: Boolean) -> Unit)? = null,
     /** Duplicates it with its subtasks (⋯): the card closes onto the original, the copy right below it. */
     onDuplicate: ((task: Task) -> Unit)? = null,
+    /** A subtask made a task of its own (⋯ → Make it a normal task, as on the web). */
+    onUnnest: ((task: Task) -> Unit)? = null,
     /** Its assignee chip: the member picker; null where the list doesn't let the user assign. */
     onAssignee: (() -> Unit)? = null,
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
@@ -538,6 +541,9 @@ fun TaskCardOverlay(
             )
         }
         if (onDuplicate != null) add(CardMenuEntry("duplicate", stringResource(R.string.duplicate), LucidePaths.Copy, closesCard = true) { onDuplicate(task) })
+        if (onUnnest != null && task.parent != null) {
+            add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
+        }
         addAll(moreEntries)
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
