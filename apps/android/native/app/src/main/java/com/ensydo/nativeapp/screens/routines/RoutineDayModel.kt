@@ -33,15 +33,25 @@ sealed interface CheckinEnd {
     /** ""Read" archived" or ""Read" deleted" ([set]), its Undo sending [undo]. */
     data class Set(val id: String, val name: String, val set: RoutineSet, val undo: RoutineSet) : CheckinEnd
 
+    /**
+     * Routine [id] moved: it's [moved] now (its details open that one). [toast]: ""Read" moved to
+     * Home" ([listName]), or with no list ""Read" is only yours again"; a mode's change shows none.
+     */
+    data class Moved(val id: String, val moved: String, val name: String, val listName: String?, val toast: Boolean) : CheckinEnd
+
     companion object {
         /**
-         * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`
+         * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`, `{"call":"routineMoved",…}`
          * (with `"error"` when it failed: the shell adds the call's error); null when there's nothing to show.
          */
         fun parse(call: String): CheckinEnd? = try {
             val c = JSONObject(call)
             if (c.has("error")) return Failed
             if (c.optString("call") == "routineSet") return set(c)
+            if (c.optString("call") == "routineMoved") {
+                val listName = if (c.isNull("listName")) null else c.getString("listName")
+                return Moved(c.getString("id"), c.getString("moved"), c.optString("name"), listName, c.optBoolean("toast"))
+            }
             // The editor's Save: nothing to show when it's written.
             if (c.optString("call") == "routineSaved") return null
             val id = c.getString("id")

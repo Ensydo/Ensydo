@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine's Move to a list…: the web's messages of the same name. -->
+<resources>
+    <string name="habit_move">In eine Liste verschieben …</string>
+    <string name="habit_move_action">Verschieben</string>
+    <string name="habit_move_to_list">In %1$s verschieben</string>
+    <string name="habit_move_to_me">Nach „Nur ich“ verschieben</string>
+    <string name="toast_habit_moved">„%1$s“ nach %2$s verschoben</string>
+    <string name="toast_habit_moved_me">„%1$s“ gehört wieder nur dir</string>
+</resources>

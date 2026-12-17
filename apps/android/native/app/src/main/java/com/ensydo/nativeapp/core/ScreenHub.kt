@@ -28,7 +28,7 @@ interface ScreenSource {
     /** Sends an event to the core; [event] is built on the core's thread (take the tap's time before). */
     fun send(event: () -> JSONObject)
 
-    /** How routine writes ended (the core's `{"call":"checkin",…}`, `{"call":"routineSet",…}` and `{"call":"routineSaved",…}`): what to ask or toast next. */
+    /** How routine writes ended (the core's `{"call":"checkin",…}`, `{"call":"routineSet",…}`, `{"call":"routineSaved",…}` and `{"call":"routineMoved",…}`): what to ask or toast next. */
     val checkins: Flow<String> get() = emptyFlow()
 
     /**

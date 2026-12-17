@@ -22,6 +22,11 @@ class RoutinesViewModel(screens: ScreenSource) : ScreenViewModel<RoutinesModel>(
     /** The ⋯ menu's Archive, Restore and Delete, and their toasts' Undo. */
     fun set(id: String, set: RoutineSet) = screens.setRoutine(id, set)
 
+    /** The ⋯ menu's Move to a list…: its sheet while it's open, and the move ([list] null: Only me). */
+    fun moveSheet(id: String, pick: MovePick?) = RoutineMoveViewModel(screens, id, pick)
+
+    fun move(id: String, list: String?, mode: String) = screens.moveRoutine(id, list, mode)
+
     /** The day a sheet shows, while it's open. */
     fun day(id: String, date: String) = RoutineDayViewModel(screens, id, date)
 

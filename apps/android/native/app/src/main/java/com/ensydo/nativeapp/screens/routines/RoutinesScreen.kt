@@ -86,11 +86,17 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
     var ask by remember { mutableStateOf<DayAsk?>(null) }
     var toast by remember { mutableStateOf<CheckinEnd?>(null) }
     var menu by remember(open) { mutableStateOf(false) }
+    var moving by remember(open) { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
                 is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = end
+                // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
+                is CheckinEnd.Moved -> {
+                    if (open == end.id) open = end.moved
+                    if (end.toast) toast = end
+                }
             }
         }
     }
@@ -103,7 +109,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
                 when (t) {
                     is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
                     is CheckinEnd.Set -> vm.set(t.id, t.undo)
-                    is CheckinEnd.Ask, CheckinEnd.Failed -> {}
+                    is CheckinEnd.Ask, is CheckinEnd.Moved, CheckinEnd.Failed -> {}
                 }
                 toast = null
             },
@@ -150,15 +156,31 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
             RoutineMenu(
                 m.routine.name,
                 m.archived,
+                m.routine.watching,
                 onEdit = {
                     menu = false
                     ui.openRoutineEditor(RoutineEditing.Edit(id))
+                },
+                onMove = {
+                    menu = false
+                    moving = true
                 },
             ) { set ->
                 menu = false
                 // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
                 if (set != RoutineSet.Archived(false)) open = null
                 vm.set(id, set)
+            }
+        }
+        // @feature:habits.move
+        EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
+            // The sheet's picks, sent to the core with its key: it says what they do.
+            var pick by remember(id) { mutableStateOf<MovePick?>(null) }
+            val sheet = rememberMove(id, pick, vm) ?: return@EnsydoSheet
+            RoutineMove(sheet, onPick = { pick = it }) { p ->
+                moving = false
+                pick = null
+                vm.move(id, p.list, p.mode)
             }
         }
     }
@@ -170,10 +192,10 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
 
 /**
  * "Done by you" (Undo, Change), "Slip logged" (Undo), the ⋯ menu's ""Read" archived" and
- * ""Read" deleted" (Undo), or a write the core refused ("Your last change wasn't saved.", the web's
+ * ""Read" deleted" (Undo), a Move's ""Read" moved to Home" or ""Read" is only yours again", or a write the core refused ("Your last change wasn't saved.", the web's
  * `feedback.warn`), [bottom] above the box's bottom (the bar's or the sheet's), for the web's undo time.
  */
-// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete
+// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete @feature:habits.move
 @Composable
 internal fun BoxScope.CheckinToast(
     toast: CheckinEnd?,
@@ -197,7 +219,7 @@ internal fun BoxScope.CheckinToast(
         action = {
             Row {
                 if (t is CheckinEnd.Toast && !t.slip) TextButton({ onChange(t) }) { Text(stringResource(R.string.routine_card_change)) }
-                if (t !is CheckinEnd.Failed) {
+                if (t !is CheckinEnd.Failed && t !is CheckinEnd.Moved) {
                     TextButton({ onUndo(t) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
                 }
             }
@@ -215,6 +237,12 @@ private fun toastText(t: CheckinEnd): String = when (t) {
         val name = t.name.ifEmpty { stringResource(R.string.untitled) }
         stringResource(if (t.set is RoutineSet.Deleted) R.string.toast_habit_deleted else R.string.toast_habit_archived, name)
     }
+    is CheckinEnd.Moved -> {
+        val name = t.name.ifEmpty { stringResource(R.string.untitled) }
+        val list = t.listName
+        if (list == null) stringResource(R.string.toast_habit_moved_me, name)
+        else stringResource(R.string.toast_habit_moved, name, list.ifEmpty { stringResource(R.string.untitled) })
+    }
     CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
     is CheckinEnd.Ask -> ""
 }
@@ -231,6 +259,23 @@ private fun rememberDay(a: DayAsk, vm: RoutinesViewModel): ScreenState<RoutineDa
     val day = viewModel(owner) { vm.day(a.id, a.date) }
     val s by day.state.collectAsState()
     return s
+}
+
+/**
+ * The Move sheet for [pick] while it shows: its view model cleared with it (so the core stops
+ * building it). While the core works out a new pick's sheet, the last one stays.
+ */
+@Composable
+private fun rememberMove(id: String, pick: MovePick?, vm: RoutinesViewModel): RoutineMoveModel? {
+    val store = remember(id, pick) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    val m = viewModel(owner) { vm.moveSheet(id, pick) }
+    val s by m.state.collectAsState()
+    val ready = (s as? ScreenState.Ready)?.model
+    var last by remember(id) { mutableStateOf<RoutineMoveModel?>(null) }
+    LaunchedEffect(ready) { if (ready != null) last = ready }
+    return ready ?: last
 }
 
 /** A routine's month while its details show: [month] (null: today's), its view model cleared with it. */
