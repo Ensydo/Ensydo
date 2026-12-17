@@ -28,7 +28,7 @@ class ListEditScreenshotTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) {
-                    ListEditBody("Garden", "teal", "lucide:house") { _, _, _, _ -> }
+                    ListEditBody("Garden", "teal", "lucide:house", FakeColorPicker) { _, _, _, _ -> }
                 }
             }
         }
