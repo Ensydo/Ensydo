@@ -236,11 +236,21 @@ tap signin-submit
 # Argon2id on the emulator's CPU, then the first sync. Right after boot the emulator's network
 # can still refuse the connection to the host ("unreachable", queue run 49711672863): the sheet
 # says so and stays open, so try again as a person would, a few times, and say so in the log.
+# The emulator's route to the host (10.0.2.2) can refuse it for the whole run (every try within a
+# second, run 49955963352): from the second such try on, the app signs in through adb's reverse
+# tunnel instead (127.0.0.1 on the device is the server's port here), which doesn't go through it.
+tunnel=
 for try in 1 2 3 4 5; do
   see "Task from the CLI" 180 && break
   # Only when this try failed as unreachable (the app's warning, not the sheet's wording).
   [ "$try" -lt 5 ] && [ "$(adb logcat -d -s Ensydo:W | grep -c 'sign-in failed: unreachable')" -ge "$try" ] || exit 1
   echo "the sign-in couldn't reach the server (try $try), signing in again" >&2
+  if [ "$try" -ge 2 ] && [ -z "$tunnel" ]; then
+    tunnel="http://127.0.0.1:${app_server##*:}"
+    adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+    echo "the emulator doesn't reach $app_server, signing in at $tunnel through adb's tunnel" >&2
+    fill signin-server "$tunnel"
+  fi
   sleep $((try * 3))
   tap signin-submit
 done
