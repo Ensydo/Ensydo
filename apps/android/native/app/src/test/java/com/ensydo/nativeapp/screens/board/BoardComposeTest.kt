@@ -5,9 +5,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToIndex
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.SectionActions
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.ui.Chrome
@@ -25,6 +27,12 @@ import org.robolectric.annotation.Config
 class BoardComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val dropped = mutableListOf<String>()
+    private val sent = mutableListOf<String>()
+    private val sections = SectionActions(
+        rename = { id, name -> sent += "rename $id $name" },
+        move = { id, up -> sent += "move $id ${if (up) "up" else "down"}" },
+        delete = { id -> sent += "delete $id" },
+    )
     private val ui = Chrome()
 
     private fun page(board: BoardModel = sampleBoard) = rule.setContent {
@@ -39,6 +47,7 @@ class BoardComposeTest : NotesComposeTest() {
                 { opened += it.id }, { _, _ -> }, {}, {}, {}, {}, {},
                 board = ScreenState.Ready(board),
                 onDrop = { id, s -> dropped += "$id ${s.part} ${s.before} ${s.end}" },
+                sections = sections,
             )
         }
     }
@@ -89,6 +98,21 @@ class BoardComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf("n1 sec:s1 a false"), dropped)
         rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+    }
+
+    // A section's column has the section's ⋯: on a board it moves the column right (and left).
+    // @feature:board.columns
+    @Test
+    fun aColumnsMenuMovesItRight() {
+        page()
+        rule.onNodeWithTag("board").performScrollToKey("sec:s1")
+        rule.onNodeWithTag("section-menu-s1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-menu-sheet").assertExists()
+        rule.onNodeWithTag("section-move-up").assertDoesNotExist()
+        rule.onNodeWithTag("section-move-down").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("move s1 down"), sent)
     }
 
     // Sorted by title, a card's place in its own column is the sort's: let go there, nothing is dropped.

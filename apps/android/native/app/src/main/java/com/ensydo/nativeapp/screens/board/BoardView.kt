@@ -43,6 +43,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.SectionMenuButton
+import com.ensydo.nativeapp.screens.list.SectionMenus
+import com.ensydo.nativeapp.screens.list.SectionNameField
 import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -92,6 +95,7 @@ fun BoardColumns(
     onCheck: (TaskRow, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
+    menus: SectionMenus? = null,
 ) {
     // On a phone, the Completed column shows only while the Completed chip is on (the web's).
     val doneOpen = showDone || !isPhone()
@@ -180,7 +184,7 @@ fun BoardColumns(
         ) {
             items(shown, key = { it.key }, contentType = { if (it is Shown.Done) "done" else "column" }) { col ->
                 when (col) {
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, Modifier.width(width))
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, Modifier.width(width))
                     is Shown.Done -> DoneColumn(col.tasks, ui, onOpenTask, onCheck, Modifier.width(width))
                 }
             }
@@ -255,6 +259,7 @@ private fun TasksColumn(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     drag: BoardDrag,
+    menus: SectionMenus?,
     modifier: Modifier,
 ) {
     val c = LocalColors.current
@@ -265,7 +270,15 @@ private fun TasksColumn(
     // The column's grey runs to its last card, one rounded box (the web's), the bottom bar's room under it.
     Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("column-${column.key}")) {
         Column(if (cards) Modifier.clip(RoundedCornerShape(CARDS_RADIUS)).background(c.cardsColumn) else Modifier) {
-            PartHeadingRow(head, column.count, folded = false, onTap = null, background = if (cards) c.cardsColumn else c.background)
+            // A section's column: its ⋯ (rename, move, delete) and its name edited in place, as a list's section heading.
+            // @feature:board.columns
+            val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
+            PartHeadingRow(
+                head, column.count, folded = false, onTap = null,
+                title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
+                end = if (section != null && menus != null) ({ SectionMenuButton(section.id) { menus.open = section.id } }) else null,
+                background = if (cards) c.cardsColumn else c.background,
+            )
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) },
                 state = list,

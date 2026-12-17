@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListContent
+import com.ensydo.nativeapp.screens.list.SectionActions
 import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -46,6 +47,7 @@ class BoardScreenshotTest {
                         rememberLazyListState(),
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         board = ScreenState.Ready(board),
+                        sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
                         onLayout = {},
                         viewMoreOpen = card,
                     )

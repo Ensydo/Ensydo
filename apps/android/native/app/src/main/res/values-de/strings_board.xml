@@ -5,4 +5,6 @@
     <string name="board_done_column">Letzte Spalte</string>
     <string name="board_done_hidden">Ausgeblendet</string>
     <string name="no_section">Kein Abschnitt</string>
+    <string name="section_move_left">Nach links</string>
+    <string name="section_move_right">Nach rechts</string>
 </resources>
