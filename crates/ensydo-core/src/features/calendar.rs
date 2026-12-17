@@ -66,8 +66,15 @@ pub fn snapped(minute: i64) -> i64 {
     snapped.clamp(0, DAY_MIN - SNAP)
 }
 
+/// Where a task added by a tap on the hours starts: the half hour the finger is in, kept in the day
+/// (`CalendarTimeGrid.svelte`'s phone tap: `Math.floor(… * 2) * 30`, at most 23:30).
+#[must_use]
+pub fn new_at(minute: i64) -> i64 {
+    (minute.div_euclid(30) * 30).clamp(0, DAY_MIN - 30)
+}
+
 /// `HH:MM` for minutes from midnight (`hhmm`).
-fn hhmm(min: i64) -> String {
+pub(crate) fn hhmm(min: i64) -> String {
     format!("{:02}:{:02}", min / 60, min % 60)
 }
 
@@ -195,6 +202,14 @@ mod tests {
 
     /// `calendar-layout.test.ts` "snaps positions to 15 minutes within the day" (`minuteAt` at
     /// 48 px an hour), its pixels as minutes: 48·9 + 10 px is 552.5 minutes.
+    #[test]
+    fn a_new_task_starts_at_the_half_hour_under_the_finger() {
+        assert_eq!(new_at(9 * 60 + 40), 9 * 60 + 30);
+        assert_eq!(new_at(9 * 60 + 29), 9 * 60);
+        assert_eq!(new_at(-3), 0);
+        assert_eq!(new_at(24 * 60 - 1), 23 * 60 + 30);
+    }
+
     #[test]
     fn snapped_is_the_webs_minute_at() {
         assert_eq!(snapped(0), 0);

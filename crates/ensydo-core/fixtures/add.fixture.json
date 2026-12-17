@@ -1458,6 +1458,163 @@
       ]
     },
     {
+      "name": "calendar-hour",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "calendar",
+        "date": "2026-11-04",
+        "minute": 590
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Call the bank",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Call the bank",
+            "start": {
+              "date": "2026-11-04",
+              "time": "09:30"
+            },
+            "reminders": [0],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "calendar-late",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "calendar",
+        "date": "2026-11-04",
+        "minute": 1438
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Last call",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Last call",
+            "start": {
+              "date": "2026-11-04",
+              "time": "23:30"
+            },
+            "reminders": [0],
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "calendar-day",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "calendar",
+        "date": "2026-11-04"
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Pack",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Pack",
+            "start": {
+              "date": "2026-11-04",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "name": "calendar-typed-date",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "calendar",
+        "date": "2026-11-04",
+        "minute": 600
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Pay rent friday",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Pay rent",
+            "start": {
+              "date": "2026-10-16",
+              "time": null
+            },
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
       "name": "notebook",
       "zone": "Europe/Berlin",
       "language": {

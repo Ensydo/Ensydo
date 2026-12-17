@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
 import android.net.ConnectivityManager
@@ -822,7 +823,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
      * asks for a push. Added from the open list; the Inbox when none is open.
      */
-    fun addTask(title: String, section: String? = null) {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null) {
         if (title.isBlank() || unlockedAs == null) return
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
         // starting today), Upcoming (the Inbox, from tomorrow), else the Inbox.
@@ -832,6 +833,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
             val from = when {
+                // A day tapped on the calendar: the core picks the hour from the finger's minute.
+                spot != null -> JSONObject().put("from", "calendar").put("date", spot.date).put("minute", spot.minute ?: JSONObject.NULL)
                 space != null -> JSONObject().put("from", "list").put("id", space).apply {
                     // A board's column: at its end (the core's `Place`; "" is no section).
                     if (section != null) put("place", JSONObject().put("section", section.ifEmpty { JSONObject.NULL }))

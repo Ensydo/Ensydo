@@ -61,6 +61,7 @@ import {
   type View,
   utf8,
 } from '@ensydo/core';
+import { hhmm } from '#lib/calendar-layout.js';
 import type { NewTask } from '#lib/new-task.js';
 import { TaskActions } from './actions.svelte.js';
 import { TaskFilter } from './filter.svelte.js';
@@ -106,6 +107,7 @@ const BOB = id(3);
 type From =
   | { from: 'today' | 'upcoming' | 'someday' | 'notes' | 'other' }
   | { from: 'tag'; tag: string }
+  | { from: 'calendar'; date: string; minute?: number | null }
   | { from: 'list'; id: string; place?: { section: string | null } };
 
 interface Case {
@@ -210,6 +212,22 @@ const CASES: Case[] = [
   at({ from: 'list', id: WORK }, [{ text: 'Eggs ~shopping' }], 'list-named'),
   at({ from: 'today' }, [{ text: 'Eggs ~work tomorrow' }], 'today-named-list'),
   at({ from: 'list', id: AREA }, [{ text: 'Not into an area' }], 'list-area'),
+  at(
+    { from: 'calendar', date: '2026-11-04', minute: 9 * 60 + 50 },
+    [{ text: 'Call the bank' }],
+    'calendar-hour',
+  ),
+  at(
+    { from: 'calendar', date: '2026-11-04', minute: 24 * 60 - 2 },
+    [{ text: 'Last call' }],
+    'calendar-late',
+  ),
+  at({ from: 'calendar', date: '2026-11-04' }, [{ text: 'Pack' }], 'calendar-day'),
+  at(
+    { from: 'calendar', date: '2026-11-04', minute: 600 },
+    [{ text: 'Pay rent friday' }],
+    'calendar-typed-date',
+  ),
   at({ from: 'list', id: BOOK }, [{ text: 'Dear diary tomorrow' }], 'notebook', {
     notebooks: [BOOK],
   }),
@@ -265,7 +283,16 @@ function submitted(view: View, c: Case, input: Case['adds'][number], now: Date):
       ? { date: today, time: null }
       : c.from.from === 'upcoming'
         ? { date: addDays(today, 1), time: null }
-        : null;
+        : c.from.from === 'calendar'
+          ? // CalendarTimeGrid.svelte's phone tap on an hour: `newTask(day, start)`, its half hour.
+            {
+              date: c.from.date,
+              time:
+                c.from.minute == null
+                  ? null
+                  : hhmm(Math.min(24 * 60 - 30, Math.floor((c.from.minute / 60) * 2) * 30)),
+            }
+          : null;
   const place = c.from.from === 'list' ? (c.from.place ?? null) : null;
   // blank()
   const target = into.find((l) => l.id === listId) ?? into.find((l) => l.inbox);
