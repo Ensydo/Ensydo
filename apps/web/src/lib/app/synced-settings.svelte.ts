@@ -2,6 +2,7 @@ import {
   DEFAULT_NUDGE,
   DEFAULT_REMINDER,
   DEFAULT_STREAK_REMINDER,
+  settingsFields,
   updateSettings,
   type SettingsFields,
   type SwipeAction,
@@ -122,9 +123,10 @@ export class SyncedSettings {
    * worked from that, ruEDnnlU), so `load` leaves them alone until it's stored.
    */
   #writing = new Map<PrefName, number>();
-  /** Those of them a record came for meanwhile, and the newest record's fields */
+  /** Those of them a record came for meanwhile */
   #skipped = new Set<PrefName>();
-  #lastFields: SettingsFields | null = null;
+  /** Writes started, by preference: a record read after one finished counts only if none started since */
+  #started = new Map<PrefName, number>();
 
   constructor(
     private readonly engine: () => SyncEngine | null,
@@ -179,7 +181,6 @@ export class SyncedSettings {
    * per device carries over.
    */
   load(fields: SettingsFields | null) {
-    this.#lastFields = fields;
     const carry: Partial<PrefValues> = {};
     for (const name of Object.keys(PREFS) as PrefName[]) {
       if (this.#writing.has(name)) {
@@ -264,8 +265,13 @@ export class SyncedSettings {
     const engine = this.engine();
     if (!engine) return;
     const names = (Object.keys(PREFS) as PrefName[]).filter((n) => rest[n] !== undefined);
-    for (const n of names) this.#writing.set(n, (this.#writing.get(n) ?? 0) + 1);
+    for (const n of names) {
+      this.#writing.set(n, (this.#writing.get(n) ?? 0) + 1);
+      this.#started.set(n, (this.#started.get(n) ?? 0) + 1);
+    }
     let stored = false;
+    /** The preferences done writing that a record came for meanwhile, with the writes started then */
+    const settle = new Map<PrefName, number>();
     try {
       // Counted as a local write (`saving`): the update reload and logout (`storePending`) wait
       // for it, and so do tests before a reload; one cut off put the record's older choice back
@@ -280,10 +286,23 @@ export class SyncedSettings {
           continue;
         }
         this.#writing.delete(n);
-        // A record that came while it was written (stored by now, or merged from another
-        // device) counts once it's done; one refused keeps what shows until the page goes.
-        if (!this.#skipped.delete(n) || !stored) continue;
-        const synced = this.#lastFields?.[n];
+        if (this.#skipped.delete(n) && stored) settle.set(n, this.#started.get(n)!);
+      }
+    }
+    // A record that came while it was written (another device's change merged in) counts once it's
+    // done, but not as it came: it may be an earlier write's, read before this one was stored, and
+    // put that older choice back (Teeth's routines hidden again after quick switches, 3kophPod).
+    // The record as stored now has every write so far. One refused keeps what shows until the page goes.
+    if (settle.size) {
+      let fields: SettingsFields | null;
+      try {
+        fields = await settingsFields(engine);
+      } catch {
+        fields = null; // Unreadable: what shows stays, and the next record brings it.
+      }
+      for (const [n, started] of settle) {
+        if (this.#writing.has(n) || this.#started.get(n) !== started) continue;
+        const synced = fields?.[n];
         if (synced !== undefined && this.#set(n, synced)) writeCopy(n, synced);
       }
     }

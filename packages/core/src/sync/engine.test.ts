@@ -50,6 +50,7 @@ import {
   updateItems,
   updateSettings,
   defaultReminder,
+  settingsFields,
   defaultReminderOf,
   DEFAULT_REMINDER,
   createListFrom,
@@ -3173,9 +3174,11 @@ describe('defaultReminder (93x0Zqy4)', () => {
       masterKey: await generateKey(),
     });
     expect(await defaultReminder(engine)).toBe(0);
+    expect(await settingsFields(engine)).toBeNull();
     // A record with other settings but no pick: still the default.
     await updateSettings(engine, { showCounts: false });
     expect(await defaultReminder(engine)).toBe(0);
+    expect(await settingsFields(engine)).toEqual({ showCounts: false });
     expect(withDefaultReminder(null, { start: { date: '2026-10-30', time: '09:00' } }, 0)).toEqual({
       start: { date: '2026-10-30', time: '09:00' },
       reminders: [0],

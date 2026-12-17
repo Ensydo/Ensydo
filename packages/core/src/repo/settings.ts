@@ -64,6 +64,12 @@ export async function defaultReminder(engine: SyncEngine): Promise<number | null
   return defaultReminderOf(r?.payload?.type === 'settings' ? r.payload.fields : null);
 }
 
+/** The user's synced settings as stored now (null: no settings record yet). */
+export async function settingsFields(engine: SyncEngine): Promise<SettingsFields | null> {
+  const r = await engine.personalRecord(await settingsRecordId(engine));
+  return r?.payload?.type === 'settings' ? r.payload.fields : null;
+}
+
 /** The profile picture the user uploaded (settings' `ownAvatar`), kept while their profile shows another. */
 export async function ownAvatar(engine: SyncEngine): Promise<string | null> {
   const r = await engine.personalRecord(await settingsRecordId(engine));

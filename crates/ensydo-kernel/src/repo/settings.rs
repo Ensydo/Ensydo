@@ -125,8 +125,11 @@ pub fn default_reminder_of(fields: Option<&Obj>) -> Value {
     }
 }
 
-/// The user's settings record's fields, if it is one.
-async fn settings_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
+/// `settingsFields`: the user's synced settings as stored now (`None`: no settings record yet).
+///
+/// # Errors
+/// The engine's.
+pub async fn settings_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
 ) -> Result<Option<Obj>> {
     let id = settings_record_id(engine).await?;
