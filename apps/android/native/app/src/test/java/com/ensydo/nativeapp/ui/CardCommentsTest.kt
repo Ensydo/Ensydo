@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -139,7 +140,8 @@ class CardCommentsTest {
     @Test
     fun screenshotLight() {
         show()
-        compose.waitForIdle()
+        // The notes and the comment field: the core opens each on its own thread.
+        compose.awaitNotes(2)
         captureScreenRoboImage("screenshots/task-card-comments-light.png")
     }
 
@@ -147,7 +149,8 @@ class CardCommentsTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun screenshotDark() {
         show()
-        compose.waitForIdle()
+        // The notes and the comment field: the core opens each on its own thread.
+        compose.awaitNotes(2)
         captureScreenRoboImage("screenshots/task-card-comments-dark.png")
     }
 }

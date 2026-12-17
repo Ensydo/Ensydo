@@ -13,6 +13,7 @@ import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -120,7 +121,7 @@ class CardSubtasksTest {
     @Test
     fun screenshotLight() {
         show()
-        compose.waitForIdle()
+        compose.awaitNotes()
         captureScreenRoboImage("screenshots/task-card-subtasks-light.png")
     }
 
@@ -128,7 +129,7 @@ class CardSubtasksTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun screenshotDark() {
         show()
-        compose.waitForIdle()
+        compose.awaitNotes()
         captureScreenRoboImage("screenshots/task-card-subtasks-dark.png")
     }
 }

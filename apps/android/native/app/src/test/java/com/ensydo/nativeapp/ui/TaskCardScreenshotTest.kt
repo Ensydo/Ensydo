@@ -9,8 +9,14 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.NotesCore
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -23,6 +29,20 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskCardScreenshotTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
     private val task = TaskRow("t1", "Write the report", done = false, listId = "list")
     // The core's rows of the sample note (`markdown_open` of notes-sample.md), as the notes editor's screenshots use them.
     private val note = javaClass.getResource("/notes-sample.md")!!.readText()
@@ -50,27 +70,32 @@ class TaskCardScreenshotTest {
         assignee = com.ensydo.nativeapp.CardAssignee("u2", "Sam Lee", you = false, color = "teal", letters = "SL"),
     )
 
-    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts()) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TaskCardOverlay(
-                    req = CardRequest(task, CardOrigin.None),
-                    listName = "Inbox",
-                    inInbox = true,
-                    rowRect = { null },
-                    onSave = {},
-                    onRename = { _, _ -> },
-                    body = body,
-                    notesCore = core,
-                    links = com.ensydo.nativeapp.notes.sampleLinks,
-                    facts = facts,
-                    onDone = {},
-                    onCheckOff = {},
-                    onUncheck = {},
-                    startFull = full,
-                )
+    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts()) {
+        compose.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    TaskCardOverlay(
+                        req = CardRequest(task, CardOrigin.None),
+                        listName = "Inbox",
+                        inInbox = true,
+                        rowRect = { null },
+                        onSave = {},
+                        onRename = { _, _ -> },
+                        body = body,
+                        notesCore = core,
+                        links = com.ensydo.nativeapp.notes.sampleLinks,
+                        facts = facts,
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                        startFull = full,
+                    )
+                }
             }
         }
+        // The notes: the core opens them on its own thread, and the editor draws nothing until then.
+        if (body != null) compose.awaitNotes()
+        compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
     @Test
