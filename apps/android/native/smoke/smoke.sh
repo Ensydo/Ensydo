@@ -10,7 +10,8 @@
 # Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
 # blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
-# shows it; a reminder fires with the app's process gone, and its Done reaches the CLI.
+# shows it; a reminder fires with the app's process gone, and its Done reaches the CLI; the app
+# logs out from the account sheet.
 set -euo pipefail
 # ${#var} counts characters (a password field's dots) only in a UTF-8 locale.
 export LC_ALL=C.UTF-8
@@ -362,6 +363,27 @@ if adb shell dumpsys notification --noredact | grep -qF "android.title=String (R
   echo "the reminder's notification stayed after Done" >&2
   exit 1
 fi
+
+# 6. Log out from the account sheet (Browse's head): the sign-in sheet comes back. Just after its
+# cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
+# and Log out there goes on. The reminder's Done left the app's process gone: open it first.
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+tap nav-browse
+tap account-open
+shot 07-account
+tap logout
+for _ in $(seq 1 30); do
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="signin-email"' "$OUT/ui.xml" && break
+  if grep -q 'resource-id="logout-confirm"' "$OUT/ui.xml"; then
+    echo "the log-out found changes the server hasn't got: logging out anyway" >&2
+    shot 07-logout-anyway
+    tap logout-confirm
+  fi
+  sleep 1
+done
+grep -q 'resource-id="signin-email"' "$OUT/ui.xml" || { echo "no sign-in sheet after logging out" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
+shot 08-logged-out
 
 sorted=$(printf '%s\n' "${times[@]}" | sort -n)
 median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")

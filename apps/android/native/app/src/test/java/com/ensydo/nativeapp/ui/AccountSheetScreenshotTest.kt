@@ -1,0 +1,43 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The account sheet's body at the phone's 412 dp, light and dark (offline in dark, its other
+ * look), and the "Log out anyway?" dialog, against the recorded images in app/screenshots.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AccountSheetScreenshotTest {
+    private fun capture(name: String, view: AccountView) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, noAccountActions) }
+        }
+    }
+
+    // @feature:account.menu
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun light() = capture("account-sheet-light", previewAccount)
+
+    // @feature:account.menu
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun dark() = capture("account-sheet-dark", previewAccount.copy(sync = SyncShown.Offline, theme = ThemeChoice.DARK))
+
+    // @feature:account.logout
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun logoutDialog() = captureRoboImage("screenshots/logout-dialog-light.png") {
+        EnsydoTheme { LogoutDialog(3, {}, {}) }
+    }
+}

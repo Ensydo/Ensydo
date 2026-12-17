@@ -31,6 +31,7 @@ import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
+import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -84,6 +85,12 @@ data class UiState(
     val browse: BrowseModel? = null,
     /** A list page has its first content (the core's list screen is Ready). */
     val pagePainted: Boolean = false,
+    /** The theme picked in the account sheet: `system`, `light` or `dark` (kept on this device). */
+    val theme: String = "system",
+    /** Logging out: the core is syncing and ending the session. */
+    val loggingOut: Boolean = false,
+    /** The log-out stopped at changes that haven't reached the server: how many (the dialog's "Log out anyway?"). */
+    val logoutUnsynced: Int? = null,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
@@ -220,6 +227,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         viewModelScope.launch {
+            val theme = withContext(Dispatchers.IO) { runCatching { prefs.getString(THEME, null) }.getOrNull() }
+            if (theme != null) state = state.copy(theme = theme)
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
         }
@@ -356,6 +365,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         data class SignIn(val server: String, val email: String) : Flow
 
         data class Unlock(val session: Session) : Flow
+
+        data object SignOut : Flow
     }
 
     private var flow: Flow? = null
@@ -366,7 +377,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (f) {
             is Flow.SignIn -> signedIn(f, note)
             is Flow.Unlock -> unlocked(f.session, note)
+            Flow.SignOut -> signedOut(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
+        }
+        // A log-out tapped while that flow ran (the cold start's unlock) goes now.
+        if (logoutWaiting && flow == null) {
+            logoutWaiting = false
+            logout()
         }
     }
 
@@ -433,7 +450,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
                 }
-                state = UiState(phase = Phase.SignedOut, signInError = "locked")
+                state = UiState(phase = Phase.SignedOut, signInError = "locked", theme = state.theme)
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -445,6 +462,79 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val code = (note as? AccountNote.Failed)?.code
                 state = state.copy(syncStatus = "error", syncError = if (code == "unreachable") "offline" else code)
             }
+        }
+    }
+
+    private fun signedOut(note: AccountNote) {
+        if (note is AccountNote.SignedOut) {
+            // The core cleared the store (a failed server call only warned).
+            forgetHere()
+            return
+        }
+        // Not signed out: the session and the store stay, and so does syncing.
+        Log.w(TAG, "sign-out: $note")
+        val unsynced = (note as? AccountNote.Failed)?.takeIf { it.code == "unsynced" }?.let { it.count ?: 0 }
+        state = state.copy(loggingOut = false, logoutUnsynced = unsynced)
+        poll().run()
+    }
+
+    /** Signed out: the core goes, and with it the session, the reminders and the screen's state (the web's `forget`). */
+    private fun forgetHere() {
+        closeDriver()
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { keys.forget() }
+            runCatching { Notices.clear(app) }
+            // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
+            runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
+        }
+        state = UiState(phase = Phase.SignedOut, theme = state.theme)
+    }
+
+    /**
+     * Logs out (`{"feature":"account","event":"signOut"}`): the core syncs first, refuses while
+     * changes haven't reached the server unless [force] (then [UiState.logoutUnsynced] asks), ends
+     * the session on the server and clears the store.
+     */
+    // @feature:account.logout
+    fun logout(force: Boolean = false) {
+        if (state.loggingOut || state.phase != Phase.Ready) return
+        // An unlock (the cold start's, or a retry) is on the core now: the log-out follows its end.
+        if (flow != null) {
+            logoutWaiting = true
+            return
+        }
+        val d = driver ?: return forgetHere()
+        state = state.copy(loggingOut = true, logoutUnsynced = null)
+        // No sync starts while the core signs out (it syncs once itself first).
+        syncPoll?.stop()
+        syncPoll = null
+        pushSoon?.cancel()
+        flow = Flow.SignOut
+        val at = now()
+        d.send { event("account", "signOut").put("now", at).put("force", force) }
+    }
+
+    /** A log-out tapped while another account flow ran: it follows that flow's end. */
+    private var logoutWaiting = false
+
+    /** "Log out anyway?" answered Cancel. */
+    fun keepLoggedIn() {
+        state = state.copy(logoutUnsynced = null)
+    }
+
+    /**
+     * The theme (`system`, `light` or `dark`), kept on this device. From Android 12 the system keeps
+     * it for the app too, so the next start (and its splash) opens in it.
+     */
+    // @feature:account.menu
+    fun setTheme(theme: String) {
+        if (theme == state.theme) return
+        state = state.copy(theme = theme)
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            prefs.edit().putString(THEME, theme).apply()
+            ThemeChoice.apply(app, theme)
         }
     }
 
@@ -466,6 +556,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         http = null
         lockedSession = null
         unlockedAs = null
+        logoutWaiting = false
     }
 
     private val listener = object : DriverListener {
@@ -841,6 +932,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
         private const val DEVICE_PREFIX = "device:"
+        private const val THEME = "theme"
 
         /** Unlock failures that mean the session is gone (the server refused it), not that it failed for now. */
         private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")

@@ -105,7 +105,11 @@ fun BrowseCard(
             Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
                 Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
-            BrowseHead(state)
+            BrowseHead(state) {
+                // The account sheet, over Browse closed (as New list opens).
+                ui.barCard = null
+                ui.sheet = SheetKind.Account
+            }
         }
         Column(
             Modifier
@@ -168,11 +172,13 @@ fun BrowseCard(
 }
 
 @Composable
-private fun BrowseHead(state: UiState) {
+private fun BrowseHead(state: UiState, onAccount: () -> Unit) {
     val c = LocalColors.current
     val email = state.session?.email ?: ""
     Row(
-        Modifier.fillMaxWidth().height(48.dp).padding(start = 10.dp, end = 10.dp),
+        // @feature:account.menu
+        Modifier.fillMaxWidth().height(48.dp).tap(enabled = state.session != null, onClick = onAccount)
+            .padding(start = 10.dp, end = 10.dp).testTag("account-open"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

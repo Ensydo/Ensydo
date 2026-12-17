@@ -123,7 +123,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
 enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, NewList, EditList }
+enum class SheetKind { SignIn, NewList, EditList, Account }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -613,6 +613,37 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         RoutineEditorSheet(vm.routineEditor)
 
+        // The account menu (Browse's head opens it).
+        // @feature:account.menu
+        val session = state.session
+        EnsydoSheet(visible = ui.sheet == SheetKind.Account && session != null && ready, onDismiss = { ui.sheet = null }) {
+            if (session != null) {
+                val context = LocalContext.current
+                val view = remember(session, state.syncStatus, state.syncError, state.theme) {
+                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, state.theme)
+                }
+                val actions = remember(vm, context) {
+                    AccountActions(
+                        onTheme = vm::setTheme,
+                        onSync = vm::sync,
+                        onSettings = {
+                            ui.sheet = null
+                            vm.nav.go(Route.Settings)
+                        },
+                        onHelp = { openInBrowser(context, SITE_GUIDE) },
+                        onSite = { openInBrowser(context, SITE) },
+                        onLogout = {
+                            ui.sheet = null
+                            vm.logout()
+                        },
+                    )
+                }
+                AccountSheetBody(view, actions)
+            }
+        }
+        // @feature:account.logout
+        state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
+
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
             onDismiss = {
@@ -630,8 +661,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 }
 
+/** The website and its guide (the web's `site-links.ts`). */
+private const val SITE = "https://ensydo.com/"
+private const val SITE_GUIDE = "${SITE}guide/"
+
 /** An address in the system's browser (a link in a task's notes). */
-private fun openInBrowser(context: android.content.Context, url: String) {
+internal fun openInBrowser(context: android.content.Context, url: String) {
     try {
         context.startActivity(
             android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
@@ -778,7 +813,7 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     icon: List<String>,
     label: String,
     tag: String,
