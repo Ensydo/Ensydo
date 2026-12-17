@@ -16,8 +16,11 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,12 +34,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.List
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * New list and Edit list (the web's ListEditor): the icon's tile beside the name, and for a new
  * list whether it's a list or a board. [name] is the list's name when editing, null for a new
  * list; [color] and [icon] are what it starts with (a new list's colour is the core's
- * `freshColor`). The tile opens the second page, Icon and colour, as the web's phone sheet does.
+ * `freshColor`). The tile opens the second page, Icon and colour, as the web's phone sheet does;
+ * its swatches and what a pick makes of the colour are the core's ([colors]), and the colour is
+ * saved as it comes (a custom one as `hue:200`, `hue:200:soft`).
  */
 // @feature:lists.create @feature:lists.edit
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +53,7 @@ fun ListEditBody(
     name: String?,
     color: String? = null,
     icon: String? = null,
+    colors: ColorPicker = CoreColorPicker,
     onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?) -> Unit,
 ) {
     val creating = name == null
@@ -53,8 +62,26 @@ fun ListEditBody(
     var colour by rememberSaveable { mutableStateOf(color) }
     var glyph by rememberSaveable { mutableStateOf(icon) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    // The core's swatches for the colour held, asked for when the sheet opens (off the main thread,
+    // as the picker does), so the second page has them; a pick's answer brings the next colour's.
+    var choice by remember { mutableStateOf<ColorChoice?>(null) }
+    val scope = rememberCoroutineScope()
+    // One pick at a time, in order, each on the colour the one before left (a quick second pick
+    // waits for the first's answer).
+    val picks = remember { Mutex() }
+    LaunchedEffect(colour) {
+        if (choice?.takeIf { it.color == colour } == null) choice = colors.pick(colour, null)
+    }
     if (picking) {
-        ListLookPage(colour, glyph, { colour = it }, { glyph = it }) { picking = false }
+        ListLookPage(colour, choice?.panel, glyph, { pick ->
+            scope.launch {
+                picks.withLock {
+                    val next = colors.pick(colour, pick)
+                    choice = next
+                    colour = next.color
+                }
+            }
+        }, { glyph = it }) { picking = false }
         return
     }
     Column(Modifier.testTag(if (creating) "list-new" else "list-edit")) {
@@ -104,8 +131,9 @@ fun ListEditBody(
 @Composable
 private fun ListLookPage(
     color: String?,
+    panel: ColorPanel?,
     icon: String?,
-    onColor: (String?) -> Unit,
+    onColor: (ColorPick) -> Unit,
     onIcon: (String?) -> Unit,
     onDone: () -> Unit,
 ) {
@@ -116,7 +144,7 @@ private fun ListLookPage(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ColorSwatches(color, onColor)
+            if (panel != null) ColorSwatches(panel, onColor)
             IconChooser(icon, if (color == null) c.foreground else c.tint(color), onIcon)
         }
         PrimaryButton(stringResource(R.string.picker_done), "list-icon-done", onClick = onDone)
@@ -141,5 +169,8 @@ private val TILE = 44.dp
 @Preview(name = "Dark", widthDp = 412, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun ListEditBodyPreview() {
-    EnsydoTheme { ListEditBody(null, "teal", "lucide:house") { _, _, _, _ -> } }
+    val colors = object : ColorPicker {
+        override suspend fun pick(color: String?, change: ColorPick?) = ColorChoice(color, ColorPanel(color == null, emptyList(), null))
+    }
+    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _ -> } }
 }

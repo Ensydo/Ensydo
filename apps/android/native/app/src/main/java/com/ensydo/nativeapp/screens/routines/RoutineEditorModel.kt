@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.ui.ColorPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,18 +43,6 @@ data class OftenPreset(val id: String, val says: OftenSays?, val on: Boolean)
 /** A weekday's button of On days (0 = Sunday). */
 @Immutable
 data class DayPick(val day: Int, val on: Boolean)
-
-/** A colour of the palette, and whether it's the one picked. */
-@Immutable
-data class SwatchPick(val color: String, val on: Boolean)
-
-/** The custom colour's hue (0–355, in steps of 5) and strength. */
-@Immutable
-data class CustomHue(val hue: Int, val soft: Boolean)
-
-/** The colours (the core's `ColorPanel`): No colour, the palette, the custom one when it's picked. */
-@Immutable
-data class ColorPanel(val none: Boolean, val swatches: List<SwatchPick>, val custom: CustomHue?)
 
 /** A list a new routine can go into (the core's `ListPick`): [others] in it besides the user. */
 @Immutable
@@ -161,8 +150,6 @@ data class RoutineEditorModel(
             val days = panel.getJSONArray("days")
             val shapes = panel.getJSONArray("shapes")
             val units = amount.getJSONArray("units")
-            val colors = json.getJSONObject("colors")
-            val swatches = colors.getJSONArray("swatches")
             val reminders = d.getJSONArray("reminders")
             return RoutineEditorModel(
                 draft = EditorDraft(
@@ -212,14 +199,7 @@ data class RoutineEditorModel(
                 ownUnitMax = amount.getInt("ownMax"),
                 maxStep = amount.getInt("maxStep"),
                 descriptionMax = json.getInt("descriptionMax"),
-                colors = ColorPanel(
-                    none = colors.getBoolean("none"),
-                    swatches = (0 until swatches.length()).map {
-                        val p = swatches.getJSONObject(it)
-                        SwatchPick(p.getString("color"), p.getBoolean("on"))
-                    },
-                    custom = colors.optJSONObject("custom")?.let { CustomHue(it.getInt("hue"), it.getBoolean("soft")) },
-                ),
+                colors = ColorPanel.parse(json.getJSONObject("colors")),
                 canAddReminder = json.getBoolean("canAddReminder"),
                 showList = json.getBoolean("showList"),
                 lists = json.getJSONArray("lists").let { a ->
