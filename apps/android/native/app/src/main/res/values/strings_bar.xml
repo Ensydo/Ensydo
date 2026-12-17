@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone bar's places and their picker: the web's messages of the same name. -->
+<resources>
+    <string name="view_search">Search</string>
+    <string name="nav_slot_opens">This button opens</string>
+</resources>

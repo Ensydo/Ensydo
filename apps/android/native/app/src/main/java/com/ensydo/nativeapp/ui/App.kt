@@ -100,6 +100,11 @@ import com.ensydo.nativeapp.screens.view.tagEmpty
 import com.ensydo.nativeapp.screens.view.tagHead
 import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.bar.BarSlotsStore
+import com.ensydo.nativeapp.screens.bar.BarViewModel
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.members.AssigneesModel
@@ -151,6 +156,9 @@ enum class SheetKind { SignIn, NewList, EditList, Account }
 @Stable
 class Chrome {
     var barCard by mutableStateOf<BarCard?>(null)
+
+    /** The bar place whose picker shows ([BarCard.Places]). */
+    var slotPicking by mutableStateOf(0)
     var holdMenu by mutableStateOf(false)
     var searchLifted by mutableStateOf(false)
     var sheet by mutableStateOf<SheetKind?>(null)
@@ -306,16 +314,46 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
     val appContext = LocalContext.current.applicationContext
+    // The bar's four places, as this device stores them, and the core's model of them.
+    // @feature:views.phone-bar
+    val barPlaces: BarViewModel = viewModel { BarViewModel(vm.screens, BarSlotsStore.prefs(appContext)) }
+    val bar = barPlaces.state.collectAsState().value ?: BarModel.START
+    // Upcoming reached by tapping Today's place again: only then does that place stay lit there.
+    var cycledToUpcoming by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(stack.first()) { if (stack.first() != Route.Upcoming) cycledToUpcoming = false }
+
+    fun openList(id: String) {
+        ui.barCard = null
+        ui.headerMenu = null
+        if (vm.states.value.spaceId != id) vm.open(id)
+        vm.nav.go(Route.List(id))
+    }
+
+    // A place of the bar tapped: what it opens (Today's again on Today: Upcoming).
+    fun openSlot(choice: BarChoice) {
+        when (val r = barRoute(choice)) {
+            null -> {}
+            Route.Inbox -> openPlace(Place.Inbox)
+            Route.Today -> {
+                val again = stack.first() == Route.Today
+                cycledToUpcoming = again
+                openPlace(if (again) Place.Upcoming else Place.Today)
+            }
+            Route.Upcoming -> openPlace(Place.Upcoming)
+            Route.Routines -> openPlace(Place.Routines)
+            is Route.List -> openList(r.id)
+            else -> {
+                ui.barCard = null
+                ui.headerMenu = null
+                vm.nav.go(r)
+            }
+        }
+    }
     val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext)) }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },
-            onOpenList = { id ->
-                ui.barCard = null
-                ui.headerMenu = null
-                if (vm.states.value.spaceId != id) vm.open(id)
-                vm.nav.go(Route.List(id))
-            },
+            onOpenList = { id -> openList(id) },
             // A tag's view, over the place (the web's search opens `tag:<name>`).
             onOpenTag = { tag ->
                 ui.barCard = null
@@ -352,6 +390,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.onPick = { k ->
             when {
                 k == "place:inbox" -> openPlace(Place.Inbox)
+                // A place's picker: it opens this from now on (the one that held it swaps).
+                k.startsWith("slot-pick:") -> {
+                    ui.barCard = null
+                    barPlaces.pick(ui.slotPicking, k.removePrefix("slot-pick:"))
+                }
                 k == "add:list" -> {}
             }
         }
@@ -445,13 +488,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 label = "barAlpha",
             )
             val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
+            // The lit place: the card's button, else the place the stack's first route shows
+            // (Upcoming: Today's place when it came from there, else an Upcoming place).
+            // @feature:views.phone-bar
             val current = when (ui.barCard) {
                 BarCard.Browse -> 4
-                BarCard.Search -> 2
-                null -> when (place) {
-                    Place.Inbox -> 0
-                    Place.Today, Place.Upcoming -> 1
-                    Place.Routines -> 3
+                BarCard.Search -> bar.places.indexOfFirst { it.kind == ChoiceKind.Search }.takeIf { it >= 0 }
+                BarCard.Places -> ui.slotPicking
+                null -> {
+                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else shownPlace(stack.first(), state.inboxId)
+                    // (Today's place, cycled, is drawn as Upcoming but still Today's.)
+                    bar.places.indexOfFirst { it.isPlace(shown) }.takeIf { it >= 0 }
                 }
             }
             if (barAlpha > 0f) {
@@ -461,12 +508,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     current = current,
                     barAlpha = barAlpha,
                     barSink = barSink,
-                    onSlot = { i ->
-                        when (i) {
-                            0 -> openPlace(Place.Inbox)
-                            // Today again shows what comes after it.
-                            1 -> openPlace(if (place == Place.Today) Place.Upcoming else Place.Today)
-                            3 -> openPlace(Place.Routines)
+                    places = drawnPlaces(bar.places, cycledToUpcoming && stack.first() == Route.Upcoming),
+                    // The stored place, not the drawn one: Today's, cycled, goes back to Today.
+                    onPlace = { i, choice -> openSlot(bar.places.getOrNull(i) ?: choice) },
+                    picker = {
+                        PlacePicker(bar, ui, now = bar.places.getOrNull(ui.slotPicking)) { value ->
+                            ui.barCard = null
+                            barPlaces.pick(ui.slotPicking, value)
                         }
                     },
                     onSearchAgain = {
@@ -495,12 +543,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 vm.nav.go(Route.Calendar)
                             },
-                            onOpenList = { id ->
-                                ui.barCard = null
-                                ui.headerMenu = null
-                                if (state.spaceId != id) vm.open(id)
-                                vm.nav.go(Route.List(id))
-                            },
+                            onOpenList = { id -> openList(id) },
                             view = stack.first() as? Route.View,
                             onOpenPlace = ::openPlace,
                             onOpenView = { v ->
