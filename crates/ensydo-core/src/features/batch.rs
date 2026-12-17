@@ -41,6 +41,7 @@ use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
 use crate::screens::arrange::{Grouping, Sorting};
+use crate::screens::board::ColumnKey;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::zone::Tz;
 use crate::screens::{Screen, Screens};
@@ -150,7 +151,8 @@ pub enum Event {
         list_id: String,
         /// The part it was let go in.
         part: String,
-        /// Its place among that part's top-level tasks.
+        /// Its place among that part's top-level tasks: on a board (its board screen shown),
+        /// among the column's cards, pinned ones too.
         place: Place,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
@@ -587,10 +589,43 @@ struct Shown {
 }
 
 /// Part `part` of list `list_id`'s screen as shown, when it takes a drop (a section's, or the
-/// tasks without one, grouped by section).
+/// tasks without one, grouped by section): its board's column while the list shows as a board
+/// (its pinned cards stay in it), else its list's part.
 fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
     if part != "none" && !part.starts_with("sec:") {
         return None;
+    }
+    let column = screens.shown().values().find_map(|s| match s {
+        Screen::Board(b) if b.id == list_id && b.options.group == Grouping::Section => {
+            let rows = &b
+                .columns
+                .iter()
+                .find(|c| match &c.key {
+                    ColumnKey::NoSection => part == "none",
+                    ColumnKey::Section { id } => part.strip_prefix("sec:") == Some(id.as_str()),
+                    ColumnKey::Group { .. } => false,
+                })?
+                .rows;
+            Some(Shown {
+                tops: rows
+                    .iter()
+                    .filter(|r| r.depth == 0)
+                    .map(|r| r.task.id.clone())
+                    .collect(),
+                sort: b.options.sort,
+                apart: b
+                    .columns
+                    .iter()
+                    .flat_map(|c| &c.rows)
+                    .filter(|r| r.depth == 0 && r.apart.is_some())
+                    .map(|r| r.task.id.clone())
+                    .collect(),
+            })
+        }
+        _ => None,
+    });
+    if column.is_some() {
+        return column;
     }
     screens.shown().values().find_map(|s| match s {
         Screen::List(l) if l.id == list_id && l.options.group == Grouping::Section => {
