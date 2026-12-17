@@ -20,6 +20,10 @@ const model = (over: Partial<Model> = {}): Model => ({
   colorNames: ['background', 'muted-foreground'],
   light: { background: 0xffffffff, 'muted-foreground': 0xff737373 },
   dark: { background: 0xff252528, 'muted-foreground': 0xb39e9ea5 },
+  pages: {
+    light: { default: 'white', others: { paper: { background: 0xff010203 } } },
+    dark: { default: 'ash', others: { graphite: { background: 0xff040506 } } },
+  },
   hues: [0, 5],
   strengths: ['vivid'],
   tints: {
@@ -99,6 +103,22 @@ describe('the Kotlin file', () => {
     expect(text).toContain('mutedForeground = Color(0xB39E9EA5),');
     expect(text).toContain('val LightColors = EnsydoColors(');
     expect(text).toContain('val DarkColors = EnsydoColors(');
+  });
+  it('has the page colours: what each changes, and all by name', () => {
+    // What the generator read for each, written as it is (only what the page colour changes).
+    const e = entries(text);
+    const { pages } = model();
+    expect(e.get('LightPaperColors.background')).toBe(
+      colorLiteral(pages.light.others.paper!.background!),
+    );
+    expect(e.get('DarkGraphiteColors.background')).toBe(
+      colorLiteral(pages.dark.others.graphite!.background!),
+    );
+    expect(e.has('LightPaperColors.mutedForeground')).toBe(false);
+    expect(text).toContain('val LightPaperColors = LightColors.copy(');
+    expect(text).toContain('val LightPages: Map<String, EnsydoColors> = mapOf(');
+    expect(text).toContain('  "white" to LightColors,\n  "paper" to LightPaperColors,');
+    expect(text).toContain('  "ash" to DarkColors,\n  "graphite" to DarkGraphiteColors,');
   });
   it('has sizes, corners and motion', () => {
     expect(text).toContain('val text2xl = 24.sp');

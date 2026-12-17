@@ -21,18 +21,20 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Settings › Appearance at the phone's 412 dp, light and dark, and with Dark and Extra large
- * chosen on a light phone (the choice, not the system, decides), against app/screenshots.
+ * chosen on a light phone (the choice, not the system, decides), against app/screenshots. The
+ * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsScreenshotTest {
-    private fun capture(name: String, look: Appearance = Appearance()) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme(look) {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                SettingsContent(look, remember { Chrome() }, onChange = {})
+    private fun capture(name: String, look: Appearance = Appearance(), synced: SettingsModel = SettingsModel()) =
+        captureRoboImage("screenshots/$name.png") {
+            EnsydoTheme(look) {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    SettingsContent(look, synced, remember { Chrome() }, {})
+                }
             }
         }
-    }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -46,4 +48,22 @@ class SettingsScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun darkChosenWithExtraLargeText() =
         capture("settings-dark-xlarge", Appearance(ThemeChoice.DARK, DensityChoice.Roomy, TextSizeChoice.XLarge))
+
+    // @feature:settings.theme
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xxhdpi")
+    fun paperWithTheSyncedGroups() = capture(
+        "settings-paper",
+        Appearance(lightBackground = "paper"),
+        SettingsModel(swipeRight = "delete", showCounts = false, lightBackground = "paper"),
+    )
+
+    // @feature:settings.theme
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-night-xxhdpi")
+    fun graphiteWithTheSyncedGroups() = capture(
+        "settings-graphite",
+        Appearance(darkBackground = "graphite"),
+        SettingsModel(darkBackground = "graphite"),
+    )
 }
