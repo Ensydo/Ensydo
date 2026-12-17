@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -93,14 +94,17 @@ fun NotesEditor(
     DisposableEffect(state) { onDispose { state.close() } }
     LaunchedEffect(markdown) { state.reload(markdown) }
     val model by state.model.collectAsState()
-    model?.let { NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links) }
+    model?.let {
+        NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links, onHistory = { redo -> if (redo) state.redo() else state.undo() })
+    }
 }
 
 /**
  * The editor for a [model]: [isCurrent] says whether it still counts every edit sent (a field keeps
  * its own text until it does), [onEdit] sends an edit in the row at a path, typed in a field that
  * showed the model of the number it is given. [links] says how the links in it look and what a tap
- * on one does.
+ * on one does. [onHistory] hears the web editor's undo and redo keys (`UndoRedo`'s Mod-z, and
+ * Shift-Mod-z or Mod-y to redo: true), before a field's own undo sees them.
  */
 @Composable
 fun NotesEditorContent(
@@ -109,6 +113,7 @@ fun NotesEditorContent(
     onEdit: (List<Int>, EditOp, Int) -> Unit,
     modifier: Modifier = Modifier,
     links: NoteLinkContext = NoteLinkContext.None,
+    onHistory: (Boolean) -> Unit = {},
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -147,7 +152,19 @@ fun NotesEditorContent(
             onEdit = { op, basis -> onEdit(row.path, op, basis) },
         )
     }
-    Column(modifier.fillMaxWidth().testTag("notes-editor")) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .testTag("notes-editor")
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return@onPreviewKeyEvent false
+                when {
+                    e.key == Key.Z -> { onHistory(e.isShiftPressed); true }
+                    e.key == Key.Y && !e.isShiftPressed -> { onHistory(true); true }
+                    else -> false
+                }
+            },
+    ) {
         model.blocks.forEach { block ->
             when (block) {
                 is NoteBlock.Line -> key(model.rows[block.index].path) {

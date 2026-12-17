@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.notes
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,6 +26,13 @@ import kotlinx.coroutines.flow.StateFlow
  * [onChange] hears the Markdown after an edit, never on opening, and only when it differs from
  * the last one it heard (or the note given). It runs where [main] posts to. [reload] ignores a
  * Markdown this editor has heard or been given since it opened.
+ *
+ * [undo] and [redo] step through the edits as the web's editor does (StarterKit's `UndoRedo`, i.e.
+ * `prosemirror-history` with its defaults): edits that follow each other within [GROUP_MS] in the
+ * row the last one left the caret in are one step (a word typed, Enter and what is typed after it),
+ * [DEPTH] steps are kept, an undo puts back the document and the caret from before the step, and a
+ * new edit drops what could be redone. The steps are the core's own documents; nothing is worked
+ * out here.
  */
 class NotesEditorState(
     private val core: NotesCore,
@@ -32,6 +40,7 @@ class NotesEditorState(
     private val onChange: (String) -> Unit,
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-notes") },
     private val main: (Runnable) -> Unit = Handler(Looper.getMainLooper())::post,
+    private val now: () -> Long = SystemClock::uptimeMillis,
 ) {
     private val sent = AtomicInteger(0)
     private val _model = MutableStateFlow<NotesModel?>(null)
@@ -48,6 +57,12 @@ class NotesEditorState(
     // The core's thread: the last answer, the document the next edit builds on.
     private var last: NotesModel? = null
 
+    // The core's thread: the documents before each step (newest last), the ones undone (newest
+    // last), and when the last edit that changed the document was made (0: the next one starts a step).
+    private val undone = ArrayDeque<NotesModel>()
+    private val redone = ArrayDeque<NotesModel>()
+    private var lastEditAt = 0L
+
     init {
         open(markdown)
     }
@@ -60,6 +75,9 @@ class NotesEditorState(
         executor.execute {
             val m = NotesModel.parseOpen(core.open(markdown), markdown).copy(seq = seq)
             last = m
+            undone.clear()
+            redone.clear()
+            lastEditAt = 0L
             publish(m, seq, edited = false)
         }
     }
@@ -82,6 +100,7 @@ class NotesEditorState(
         val seq = sent.incrementAndGet()
         val sameRow = path == lastPath
         lastPath = path
+        val at0 = now()
         executor.execute {
             val before = last ?: return@execute
             // The edits before this one may have moved the caret away from the row this field is for
@@ -111,6 +130,40 @@ class NotesEditorState(
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)
             }
+            if (m.doc != before.doc) remember(before, at, at0)
+            last = m
+            publish(m, seq, edited = true)
+        }
+    }
+
+    // The core's thread: an edit at [at] changed [before]; a new step unless it continues the last one.
+    private fun remember(before: NotesModel, at: List<Int>, time: Long) {
+        val continues = lastEditAt != 0L && time - lastEditAt < GROUP_MS && before.caret?.path == at
+        if (!continues || undone.isEmpty()) {
+            undone.addLast(before)
+            while (undone.size > DEPTH) undone.removeFirst()
+        }
+        redone.clear()
+        lastEditAt = time
+    }
+
+    /** Undoes the last step (Ctrl+Z); nothing when there is none. */
+    fun undo() = step(undone, redone)
+
+    /** Redoes the last step undone (Ctrl+Shift+Z, Ctrl+Y); nothing when there is none. */
+    fun redo() = step(redone, undone)
+
+    private fun step(from: ArrayDeque<NotesModel>, to: ArrayDeque<NotesModel>) {
+        val seq = sent.incrementAndGet()
+        lastPath = null
+        executor.execute {
+            val current = last ?: return@execute
+            val target = from.removeLastOrNull()
+            val m = if (target == null) current.copy(seq = seq) else {
+                to.addLast(current)
+                target.copy(seq = seq)
+            }
+            lastEditAt = 0L
             last = m
             publish(m, seq, edited = true)
         }
@@ -130,6 +183,12 @@ class NotesEditorState(
 
     private companion object {
         const val KNOWN = 16
+
+        /** `prosemirror-history`'s `newGroupDelay`. */
+        const val GROUP_MS = 500L
+
+        /** `prosemirror-history`'s `depth`. */
+        const val DEPTH = 100
     }
 
     /** Stops the thread. */

@@ -14,9 +14,10 @@ class NotesEditorStateTest {
     private val worker = ManualExecutor()
     private val mainQueue = ArrayDeque<Runnable>()
     private val heard = mutableListOf<String>()
+    private var clock = 1_000L
 
     private fun state(markdown: String = "hello", core: NotesCore = this.core) =
-        NotesEditorState(core, markdown, { heard += it }, worker, { mainQueue.addLast(it) })
+        NotesEditorState(core, markdown, { heard += it }, worker, { mainQueue.addLast(it) }, { clock })
 
     private fun settle() {
         while (worker.queue.isNotEmpty() || mainQueue.isNotEmpty()) {
@@ -263,5 +264,82 @@ class NotesEditorStateTest {
         assertEquals(0, worker.queue.size)
         s.reload("elsewhere")
         assertEquals(1, worker.queue.size)
+    }
+
+    @Test
+    fun editsWithinHalfASecondInTheCaretsRowAreOneStepToUndo() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a"))
+        clock += 300
+        s.send(listOf(0), EditOp.Replace(6, 6, "b"))
+        clock += 600 // a pause: a new step
+        s.send(listOf(0), EditOp.Replace(7, 7, "c"))
+        settle()
+        assertEquals("edit3", s.model.value?.rows?.single()?.text)
+
+        s.undo()
+        settle()
+        assertEquals("edit2", s.model.value?.rows?.single()?.text)
+        assertEquals(s.latest, s.model.value?.seq) // the fields take it
+        s.undo()
+        settle()
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+        assertEquals(listOf("md3", "md2", "hello"), heard) // the answers overtaken never reached the owner
+        // Nothing left to undo: the note stays.
+        s.undo()
+        settle()
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+        assertEquals(3, heard.size)
+
+        s.redo()
+        settle()
+        assertEquals("edit2", s.model.value?.rows?.single()?.text)
+        s.redo()
+        settle()
+        assertEquals("edit3", s.model.value?.rows?.single()?.text)
+        assertEquals("md3", heard.last())
+    }
+
+    @Test
+    fun anEditInAnotherRowStartsAStepAndANewEditDropsTheRedo() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a")) // leaves the caret in row 0
+        clock += 100
+        s.send(listOf(1), EditOp.Replace(0, 0, "b")) // another row: a step of its own
+        settle()
+        s.undo()
+        settle()
+        assertEquals("edit1", s.model.value?.rows?.single()?.text)
+        // Typed after the undo: built on what the undo put back, and nothing is left to redo.
+        s.send(listOf(0), EditOp.Replace(5, 5, "c"))
+        settle()
+        assertEquals("{\"n\":1}", core.calls.last().first)
+        s.redo()
+        settle()
+        assertEquals("edit2", s.model.value?.rows?.single()?.text)
+        s.undo()
+        settle()
+        assertEquals("edit1", s.model.value?.rows?.single()?.text)
+    }
+
+    @Test
+    fun aRefusedEditIsNoStepAndANoteFromOutsideForgetsThem() {
+        val s = state(core = FakeNotesCore(fail = { it == 2 }))
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a"))
+        clock += 1_000
+        s.send(listOf(0), EditOp.Replace(6, 6, "b")) // refused
+        settle()
+        s.undo()
+        settle()
+        assertEquals("hello", s.model.value?.rows?.single()?.text)
+
+        s.reload("other")
+        settle()
+        s.redo()
+        settle()
+        assertEquals("other", s.model.value?.rows?.single()?.text)
     }
 }
