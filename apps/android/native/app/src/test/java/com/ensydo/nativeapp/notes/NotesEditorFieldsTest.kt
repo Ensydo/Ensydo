@@ -116,4 +116,13 @@ class NotesEditorFieldsTest : NotesComposeTest() {
         // The grid starts one quote step in.
         assertEquals(true, table > editor)
     }
+
+    // The web's quote colour reaches into a quoted table's cells; a table outside a quote keeps the text's ink.
+    // @feature:tasks.description
+    @Test
+    fun aQuotedTablesCellsAreInMutedInk() {
+        val quoted = cellRow(listOf(0, 0, 0, 0), "a", 0).let { it.copy(cell = it.cell!!.copy(quote = 1)) }
+        assertEquals(true, NotesLook.muted(quoted))
+        assertEquals(false, NotesLook.muted(cellRow(listOf(0, 0, 0, 0), "a", 0)))
+    }
 }
