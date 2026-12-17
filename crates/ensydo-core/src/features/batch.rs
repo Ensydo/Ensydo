@@ -28,9 +28,11 @@ use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, move_tree, trash_tree, update_items, with_subtasks_along,
 };
-use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
+use ensydo_kernel::repo::settings::{
+    default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
+};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
-use ensydo_kernel::tags::{MAX_TAGS, tag_key};
+use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
 use ensydo_kernel::tasks::{reorder, when_obj, with_tag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -215,6 +217,25 @@ pub enum Event {
         /// Adds it; false: removes it.
         add: bool,
     },
+    /// Rename a tag (Settings → Tags, `renameTag`): `from` and the tags inside it ("work" →
+    /// "job" turns "work/a" into "job/a") on every task, the long completed ones too, and their
+    /// colours along; onto a tag that exists, they merge. A name that cleans up to nothing or to
+    /// `from` does nothing.
+    RenameTag {
+        /// The time (ms).
+        now: i64,
+        /// The tag, as shown.
+        from: String,
+        /// The new name, as typed (`cleanTagName` makes it a tag).
+        to: String,
+    },
+    /// Remove a tag (`removeTag`): takes it, in any spelling, off every task that has it.
+    RemoveTag {
+        /// The time (ms).
+        now: i64,
+        /// The tag.
+        tag: String,
+    },
     /// Assign: assigns them to the member `assignee`, or unassigns them (`None`) (`onassign`);
     /// the write notes who assigned them (`assignedBy`).
     Assign {
@@ -329,6 +350,18 @@ pub enum Toast {
         /// What they turned into.
         into: ItemKind,
     },
+    /// A tag renamed (or merged) on `count` tasks; its new name `name`.
+    TagRenamed {
+        /// How many tasks.
+        count: usize,
+        /// The new name.
+        name: String,
+    },
+    /// A tag taken off `count` tasks.
+    TagRemoved {
+        /// How many tasks.
+        count: usize,
+    },
 }
 
 /// One action's inverse.
@@ -348,6 +381,9 @@ enum Back {
     Both(Vec<(String, Obj)>, Vec<Tree>),
     /// Won't do: the fields to put back (a done one, a series) and the ones closed as a Done is.
     Closed(Vec<(String, Obj)>, Vec<(String, Obj, Option<String>)>),
+    /// A tag renamed or removed: each task's tags as they were, and the tag colours when they
+    /// changed.
+    Tags(Vec<(String, Obj)>, Option<Value>),
 }
 
 /// A task moved to another list with its subtasks: where it was, and each copy with the
@@ -430,6 +466,8 @@ pub fn update(
         | Event::Kind { now, .. }
         | Event::When { now, .. }
         | Event::Tag { now, .. }
+        | Event::RenameTag { now, .. }
+        | Event::RemoveTag { now, .. }
         | Event::Assign { now, .. }
         | Event::Undo { now, .. } => *now,
     };
@@ -551,6 +589,63 @@ async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, Obj)>, Stri
             .filter(|f| !truthy(f.get("deletedAt")))?;
         Some((r.space_id, fields))
     }))
+}
+
+/// Every task not in the trash with its fields, from storage: the long completed ones too, which
+/// the view doesn't hold (the web's `loadCold` before a tag's rename or removal).
+async fn every_task(engine: &Engine) -> Result<Vec<(String, Obj)>, String> {
+    let records = engine.storage.all().await.map_err(|e| e.to_string())?;
+    Ok(records
+        .into_iter()
+        .filter_map(|r| {
+            let fields = r
+                .payload
+                .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
+                .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+                .filter(|f| !truthy(f.get("deletedAt")))?;
+            Some((r.id, fields))
+        })
+        .collect())
+}
+
+/// A field's strings (a task's `tags`).
+fn strings(fields: &Obj, key: &str) -> Vec<String> {
+    fields
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The settings record's tag colours (`tagColors`), empty when there are none.
+async fn tag_colors(engine: &Engine) -> Result<serde_json::Map<String, Value>, String> {
+    Ok(settings_fields(engine)
+        .await
+        .map_err(|e| e.to_string())?
+        .and_then(|f| f.get("tagColors").and_then(Value::as_object).cloned())
+        .unwrap_or_default())
+}
+
+/// Writes the tag colours (`setTagColors`), the settings record among `wrote`.
+async fn set_tag_colors(
+    engine: &Engine,
+    colors: Value,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    update_settings(engine, &one("tagColors", colors))
+        .await
+        .map_err(|e| e.to_string())?;
+    wrote.push(
+        settings_record_id(engine)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    Ok(())
 }
 
 /// A string field (`None` when missing or null).
@@ -1227,6 +1322,65 @@ async fn run(
             let count = back.len();
             (count > 0).then_some((Back::Fields(back), Toast::Dated { count }))
         }
+        Event::RenameTag { from, to, .. } => {
+            let to = clean_tag_name(&to);
+            if to.is_empty() || to == from {
+                return Ok(None);
+            }
+            let (mut updates, mut back) = (Vec::new(), Vec::new());
+            for (id, f) in every_task(engine).await? {
+                if let Some(tags) = rename_tags(&strings(&f, "tags"), &from, &to) {
+                    updates.push((id.clone(), one("tags", Value::from(tags))));
+                    back.push((
+                        id,
+                        one(
+                            "tags",
+                            f.get("tags")
+                                .cloned()
+                                .unwrap_or_else(|| Value::Array(Vec::new())),
+                        ),
+                    ));
+                }
+            }
+            let count = updates.len();
+            write(engine, updates, wrote).await?;
+            let colors = tag_colors(engine).await?;
+            let moved = rename_colors(&colors, &from, &to);
+            let colors = if moved == colors {
+                None
+            } else {
+                set_tag_colors(engine, Value::Object(moved), wrote).await?;
+                Some(Value::Object(colors))
+            };
+            Some((
+                Back::Tags(back, colors),
+                Toast::TagRenamed { count, name: to },
+            ))
+        }
+        Event::RemoveTag { tag, .. } => {
+            let key = tag_key(&tag);
+            let (mut updates, mut back) = (Vec::new(), Vec::new());
+            for (id, f) in every_task(engine).await? {
+                let tags = strings(&f, "tags");
+                if tags.iter().any(|x| tag_key(x) == key) {
+                    let kept: Vec<String> =
+                        tags.into_iter().filter(|x| tag_key(x) != key).collect();
+                    updates.push((id.clone(), one("tags", Value::from(kept))));
+                    back.push((
+                        id,
+                        one(
+                            "tags",
+                            f.get("tags")
+                                .cloned()
+                                .unwrap_or_else(|| Value::Array(Vec::new())),
+                        ),
+                    ));
+                }
+            }
+            let count = updates.len();
+            write(engine, updates, wrote).await?;
+            Some((Back::Tags(back, None), Toast::TagRemoved { count }))
+        }
         Event::Tag { ids, tag, add, .. } => {
             // As the sheet makes it of what's typed: never an empty or too long tag.
             let tag = crate::screens::tag_picker::typed(&tag);
@@ -1321,6 +1475,13 @@ async fn undo(
             put_back(engine, restore, wrote).await
         }
         Back::Fields(fields) => put_back(engine, fields, wrote).await,
+        Back::Tags(fields, colors) => {
+            put_back(engine, fields, wrote).await?;
+            match colors {
+                Some(colors) => set_tag_colors(engine, colors, wrote).await,
+                None => Ok(()),
+            }
+        }
         Back::Moved(trees) => move_back(engine, trees, people, wrote).await,
         Back::Both(fields, trees) => {
             put_back(engine, fields, wrote).await?;
