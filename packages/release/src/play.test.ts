@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { Release } from './common.ts';
 import * as play from './play.ts';
@@ -151,6 +152,8 @@ function fakePlay(o: { has?: number[]; tracks?: string[]; code?: number; fail?: 
     },
     tracks: (e) => step(`tracks ${e}`, o.tracks ?? ['production', 'internal', 'wear:internal']),
     setTrack: (e, t, r) => step(`setTrack ${e} ${t} ${JSON.stringify(r)}`, undefined),
+    deobfuscation: async (e, code, file) =>
+      step(`deobfuscation ${e} ${code} ${readFileSync(file, 'utf8')}`, undefined),
     validate: (e) => step(`validate ${e}`, undefined),
     commit: (e) => step(`commit ${e}`, undefined),
     remove: (e) => step(`remove ${e}`, undefined),
@@ -279,6 +282,109 @@ describe('upload', () => {
   it('fails a bundle without a download URL', async () => {
     const r = await run({ ...rel(PHONE), assets: [{ id: 1, name: PHONE }] }, fakePlay());
     expect((r.result as Error).message).toMatch(/has no download URL/);
+  });
+});
+
+describe('uploadNative', () => {
+  const AAB = 'ensydo-native-0.653.0-f4c5e38.aab';
+  /** The signing job's files: the bundle (its versionCode as text) and the gzipped mapping */
+  function files(o: { aab?: string[]; mapping?: boolean } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'native-'));
+    for (const n of o.aab ?? [AAB]) writeFileSync(join(dir, n), '2324');
+    writeFileSync(join(dir, 'ensydo-native-0.653.0-f4c5e38.apk'), 'apk');
+    if (o.mapping ?? true)
+      writeFileSync(join(dir, 'ensydo-native-0.653.0-f4c5e38-mapping.txt.gz'), gzipSync('a -> b'));
+    return dir;
+  }
+  async function runNative(
+    dir: string,
+    p: ReturnType<typeof fakePlay>,
+    o: { key?: string; release?: Release | null; insert?: Error } = {},
+  ) {
+    const logs: string[] = [];
+    const edits = o.insert ? { ...p.edits, insert: () => Promise.reject(o.insert) } : p.edits;
+    const result = await play
+      .uploadNative('v0.653.0', dir, {
+        release: async () => ('release' in o ? o.release! : rel(PHONE)),
+        key: 'key' in o ? o.key : 'S0VZ',
+        edits: async () => edits,
+        dry: false,
+        log: (l) => logs.push(l),
+      })
+      .catch((e: Error) => e);
+    return { result, logs };
+  }
+
+  it('puts the bundle and its R8 mapping onto the native app’s internal track, named after the version', async () => {
+    const p = fakePlay({ tracks: ['production', 'qa'] });
+    const r = await runNative(files(), p);
+    expect(r.result).toBe('done');
+    expect(p.calls).toEqual([
+      'insert',
+      'tracks e1',
+      'bundles e1',
+      `upload e1 ${AAB}`,
+      'deobfuscation e1 2324 a -> b',
+      `setTrack e1 qa {"name":"0.653.0","versionCodes":["2324"],"status":"completed",${NOTES}}`,
+      'commit e1',
+    ]);
+    expect(r.logs).toContain(`${AAB}: on qa as 0.653.0`);
+  });
+
+  it('uploads the mapping again on a rerun, and goes on without one', async () => {
+    const p = fakePlay({ has: [2324] });
+    expect((await runNative(files(), p)).result).toBe('done');
+    expect(p.calls).not.toContain(`upload e1 ${AAB}`);
+    expect(p.calls).toContain('deobfuscation e1 2324 a -> b');
+    const q = fakePlay();
+    const r = await runNative(files({ mapping: false }), q);
+    expect(r.result).toBe('done');
+    expect(q.calls.some((c) => c.startsWith('deobfuscation'))).toBe(false);
+    expect(r.logs).toContain(
+      'no ensydo-native-0.653.0-f4c5e38-mapping.txt.gz: uploading the bundle without its R8 mapping',
+    );
+  });
+
+  it('skips while Play doesn’t know the app yet, and only then', async () => {
+    const r = await runNative(files(), fakePlay(), {
+      insert: new Error('Package not found: com.ensydo.nativeapp.'),
+    });
+    expect(r.result).toBe('skipped');
+    expect(r.logs.at(-1)).toMatch(
+      /^com\.ensydo\.nativeapp isn't on Play yet: upload the first AAB in Play Console/,
+    );
+    const other = await runNative(files(), fakePlay(), {
+      insert: new Error('The caller does not have permission'),
+    });
+    expect((other.result as Error).message).toBe(
+      `Google Play, ${AAB}: The caller does not have permission`,
+    );
+    const p = fakePlay({ fail: 'upload' });
+    expect(((await runNative(files(), p)).result as Error).message).toBe(
+      `Google Play, ${AAB}: upload broke`,
+    );
+    expect(p.calls.at(-1)).toBe('remove e1');
+  });
+
+  it('refuses a bundle whose versionCode isn’t the release’s build number', async () => {
+    const p = fakePlay({ code: 2323 });
+    const r = await runNative(files(), p);
+    expect((r.result as Error).message).toMatch(/is versionCode 2323, the release says 2324/);
+    expect(p.calls).not.toContain('commit e1');
+  });
+
+  it('skips without the key or a bundle, and refuses another version’s bundle or a missing release', async () => {
+    const p = fakePlay();
+    expect((await runNative(files(), p, { key: '' })).result).toBe('skipped');
+    expect((await runNative(files({ aab: [] }), p)).result).toBe('none');
+    expect(p.calls).toEqual([]);
+    const other = await runNative(files({ aab: ['ensydo-native-0.652.0-f4c5e38.aab'] }), p);
+    expect((other.result as Error).message).toMatch(/not one bundle of 0\.653\.0/);
+    expect(((await runNative(files(), p, { release: null })).result as Error).message).toBe(
+      'no release v0.653.0',
+    );
+    const noBuild = await runNative(files(), p, { release: { ...rel(PHONE), body: 'no build' } });
+    expect((noBuild.result as Error).message).toMatch(/ensydo-build/);
   });
 });
 

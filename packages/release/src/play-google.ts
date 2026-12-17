@@ -56,6 +56,18 @@ export function googleEdits(keyB64: string, packageName = PACKAGE): Edits {
         requestBody: { track, releases: [release] },
       });
     },
+    deobfuscation: async (editId, apkVersionCode, file) => {
+      await e.deobfuscationfiles.upload(
+        {
+          packageName,
+          editId,
+          apkVersionCode,
+          deobfuscationFileType: 'proguard',
+          media: { mimeType: 'application/octet-stream', body: createReadStream(file) },
+        },
+        { timeout: 12 * 60_000 },
+      );
+    },
     validate: async (editId) => {
       await e.validate({ packageName, editId });
     },
