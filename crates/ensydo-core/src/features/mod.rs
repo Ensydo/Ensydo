@@ -11,6 +11,8 @@ pub mod files;
 pub mod list;
 pub mod records;
 #[cfg(feature = "screens")]
+pub mod reminder;
+#[cfg(feature = "screens")]
 pub mod routine;
 pub mod sharing;
 pub mod sync;

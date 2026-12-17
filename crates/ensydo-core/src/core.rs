@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch, routine};
+use crate::features::{add, batch, reminder, routine};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -29,6 +29,10 @@ pub enum Event {
     /// [`batch`]: a bulk action on the tasks selected (`screens` feature: its zone is theirs).
     #[cfg(feature = "screens")]
     Batch(batch::Event),
+    /// [`reminder`]: a reminder's Done, Snooze or Seen, from a notification (`screens` feature:
+    /// its zone is theirs).
+    #[cfg(feature = "screens")]
+    Reminder(reminder::Event),
     /// [`routine`]: check a routine in (`screens` feature: the habit and its people are the
     /// screens').
     #[cfg(feature = "screens")]
@@ -169,6 +173,10 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Batch(e) => {
                 batch::update(&self.batches, &self.screens, &mut self.sync, e, &mut fx);
+            }
+            #[cfg(feature = "screens")]
+            Event::Reminder(e) => {
+                reminder::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx);
             }
             #[cfg(feature = "screens")]
             Event::Routine(e) => {

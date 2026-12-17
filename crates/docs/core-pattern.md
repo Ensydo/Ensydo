@@ -505,6 +505,14 @@ add's parser for nothing).
   (assignees who aren't one are dropped). Its `Done` (`call: batch`) names the records
   written, the copies a move to another list made among them, which the screens read again.
   Undo is the shell's.
+- A reminder's buttons on a native notification go to the `reminder` feature
+  (`{"feature":"reminder","event":"done"|"snooze"|"seen",…}`, `features/reminder.rs`), as the
+  web's `native/queue.ts` applied what the Capacitor app queued: Done completes the task (a
+  repeating one moves on, unless it's already past the alarm's `occ`) or checks the routine in
+  once (`check_in_once`, in its turn among the routine's check-ins, so a tap at the same moment
+  isn't lost); Snooze (`until: "short"|"morning"`) works out the end in the screens'
+  zone, writes `snoozedUntil` and marks the reminder seen; Seen marks the ones swiped away. Its
+  `Done` (`call: reminder`) names the records written, the alarms read them again.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

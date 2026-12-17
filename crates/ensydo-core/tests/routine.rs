@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_taps::Change;
@@ -244,6 +245,20 @@ fn taps_in_a_row_each_see_the_one_before() {
     w.settle();
     assert_eq!(w.outcomes(), [written(), written(), written()]);
     assert_eq!(w.logged("p", TODAY).unwrap()["count"], json!(15));
+}
+
+#[test]
+fn a_reminders_done_waits_its_turn_behind_the_taps() {
+    let mut w = World::new(&[("p", pages())]);
+    // A tap and the notification's Done before either is answered: both count, 5 pages each.
+    w.event_tap("p", TODAY, Tap::Ring);
+    w.event(Event::Reminder(ReminderEvent::Done {
+        now: NOW,
+        id: "p".into(),
+        occ: TODAY.into(),
+    }));
+    w.settle();
+    assert_eq!(w.logged("p", TODAY).unwrap()["count"].as_f64(), Some(10.0));
 }
 
 #[test]

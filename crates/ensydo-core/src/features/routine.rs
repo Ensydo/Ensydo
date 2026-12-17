@@ -169,6 +169,35 @@ impl std::fmt::Debug for Checkins {
     }
 }
 
+impl Checkins {
+    /// The next turn in the queue: taken now, in the order the events came in.
+    pub(crate) fn turn(&self) -> Turn {
+        let mine = Gate::default();
+        mine.shut();
+        let before = self.last.replace(Some(mine.clone()));
+        Turn {
+            _over: Over(mine),
+            before,
+        }
+    }
+}
+
+/// A check-in's place in the queue (a reminder's Done on a routine takes one too): wait for the
+/// one before it, and the next one goes on once this is dropped, however it ends.
+pub(crate) struct Turn {
+    _over: Over,
+    before: Option<Gate>,
+}
+
+impl Turn {
+    /// Waits until the check-in before it is written or has failed.
+    pub(crate) async fn wait(&self) {
+        if let Some(before) = &self.before {
+            before.wait().await;
+        }
+    }
+}
+
 /// Opens a check-in's gate when it's over, however it ends.
 struct Over(Gate);
 
@@ -231,14 +260,9 @@ pub fn update(
         }));
         return;
     }
-    let mine = Gate::default();
-    mine.shut();
-    let before = checkins.last.replace(Some(mine.clone()));
+    let turn = checkins.turn();
     host.run_task(now, fx, move |engine| async move {
-        let _over = Over(mine);
-        if let Some(before) = before {
-            before.wait().await;
-        }
+        turn.wait().await;
         let done = match engine {
             Some(engine) => checkin(engine, &inputs).await,
             None => Err("the engine isn't open".to_owned()),
