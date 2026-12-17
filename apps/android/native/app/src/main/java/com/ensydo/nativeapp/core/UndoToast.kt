@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority` or the shell's `commentDeleted`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, or the shell's own `commentDeleted` and `attachmentRemoved`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -35,7 +35,7 @@ data class UndoToast(
     val day: DateFact? = null,
     /** The priority a drop took from its neighbour (`droppedPriority`). */
     val level: Int = 0,
-    /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
+    /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`). */
     val call: String = "batch",
     /** A deleted comment's id: its Undo restores it (`comments.restore`), the shell's own toast. */
     val restore: String = "",
@@ -43,6 +43,9 @@ data class UndoToast(
     val left: List<String> = emptyList(),
     /** The list its Undo shows again (a Duplicate's original, the core's `of`); empty: none. */
     val show: String = "",
+    /** A removed attachment's item (task or comment) and id (`files`). */
+    val item: String = "",
+    val attachment: String = "",
 ) {
 
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */

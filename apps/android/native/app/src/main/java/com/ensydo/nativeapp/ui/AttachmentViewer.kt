@@ -86,6 +86,7 @@ import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.ui.lucide.Download
 import com.ensydo.nativeapp.ui.lucide.Share2
+import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -108,7 +109,7 @@ private val Backdrop = Color.Black
 // @feature:attachments.viewer
 // @feature:attachments.download-share
 @Composable
-fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit) {
+fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null) {
     val context = LocalContext.current
     // The saves run on the viewer's scope, past this activity: they copy with the application's context.
     val app = context.applicationContext
@@ -156,7 +157,10 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
             onDismissRequest = viewer::close,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) })
+            // @feature:attachments.remove
+            // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
+            val remove = onRemove?.let { r -> { viewer.close(); r(v.item, v.id) } }
+            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove)
             Box(Modifier.fillMaxSize()) {
                 when (v) {
                     is Viewing.Image -> ImageViewer(v, viewer::close, actions) { viewer.cannotShow(v) }
@@ -185,7 +189,7 @@ private fun Notices(host: SnackbarHostState, modifier: Modifier) {
 
 /** The viewer's actions on its file. */
 @Immutable
-internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit)
+internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit, val onRemove: (() -> Unit)? = null)
 
 /** Hands [h] to another app (`ACTION_VIEW`, a read grant on its `content:` URI, the system's chooser); false when none takes it. */
 private suspend fun handOff(context: Context, h: HandOff): Boolean {
@@ -312,7 +316,7 @@ private fun PdfPage(doc: PdfPages, index: Int, width: Int) {
 
 /**
  * The viewer's frame: the backdrop, [content], and over it the bar with the name, Close, and the
- * [actions] (Share, Download). In the dark theme's colours, whatever the app's.
+ * [actions] (Share, Download, Remove). In the dark theme's colours, whatever the app's.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -339,6 +343,12 @@ private fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerAction
                             }
                             IconButton(onClick = actions.onDownload, modifier = Modifier.testTag("viewer-download").semantics { contentDescription = download }) {
                                 Ico(LucidePaths.Download, dark.foreground)
+                            }
+                            actions.onRemove?.let { onRemove ->
+                                val remove = stringResource(R.string.attachment_remove)
+                                IconButton(onClick = onRemove, modifier = Modifier.testTag("viewer-remove").semantics { contentDescription = remove }) {
+                                    Ico(LucidePaths.Trash2, dark.foreground)
+                                }
                             }
                         }
                     },
