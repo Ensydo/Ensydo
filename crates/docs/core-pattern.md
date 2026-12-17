@@ -626,6 +626,20 @@ add's parser for nothing).
   `up`, which puts it between the next two of its list's live sections that way (in the view's
   order, one without an `order` last), nothing for the first up or the last down, which the
   list screen's section heads mark `first` and `last` so the ⋯ leaves those out; `deleteSection` to the trash, `deletedAt`, its tasks staying in the list, with the `sectionDeleted` toast whose Undo brings it back).
+  Areas go there too (ZqLVYZTM, `features/lists/areas.rs`, as `ListActions` does for an area):
+  `createArea` (`name`, `icon`, `color`, and `personalName`, the user's "Personal" made first when
+  they have no area of their own) puts it after the areas and comes back as `made`; an area's name,
+  icon and colour are an `edit`; `moveArea` (`id`, `to`) moves it among the user's own areas in the
+  sidebar's order; `moveToArea` (`id`, `area`, none for no area, `to`, none for after the lists right inside it or the loose ones) nests the
+  list there as `nestList` does (a shared area gets its `parent` and its people, offline the next
+  time; the user's own, their placement), then reorders the lists the sidebar shows there when the
+  user owns or edits it. The web's question before a move that changes who sees the list
+  (AreaMoveDialog) stays the shell's. `archive` and `trash` take `withLists`: an area's lists go
+  along (`trash`: a list's lists inside, deep, and the toast's `inside`), else they leave the area
+  first; an area taken out of the archive brings back its lists archived with it. Their Undo writes
+  back each list's field; lists that left the area stay out, as on the web.
+  Each area event reads every list record and this user's placements (no tasks) to work out the
+  sidebar, so the shell sends it off its main thread, as every event.
 - A reminder's buttons on a native notification go to the `reminder` feature
   (`{"feature":"reminder","event":"done"|"snooze"|"seen",…}`, `features/reminder.rs`), as the
   web's `native/queue.ts` applied what the Capacitor app queued: Done completes the task (a

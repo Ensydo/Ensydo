@@ -14,6 +14,13 @@
 //! and a Delete end with an [`Undoable`], the toast the shell shows and the number its Undo sends
 //! back ([`Event::Undo`]). The core keeps the field as it was (`archivedAt`; `deletedAt` cleared
 //! for a Delete), the last [`KEPT`].
+//!
+//! Areas (ZqLVYZTM, [`areas`]): New area (`newArea`), moving one among the user's areas
+//! (`moveArea`) and a list into or out of one (`#moveToArea`); an area's name, icon and colour are
+//! an [`Event::Edit`] like a list's. Archiving an area (`confirmArchive`, `#archive`) takes its
+//! lists along or first out of it, and taking it out brings back those archived with it; deleting
+//! one (`#trash`) takes its lists along or first out of it. Their Undo puts back each list's field
+//! (a list that left the area stays out, as on the web).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,7 +37,11 @@ use serde_json::Value;
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::sharing::{self, Flows};
+use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
+
+mod areas;
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,21 +106,76 @@ pub enum Event {
         )]
         description: Option<Option<String>>,
     },
-    /// Archive (`archived`) or take it out of the archive (`archiveList` on a list, not an area).
+    /// Archive (`archived`) or take it out of the archive (`archiveList`, `#archive`). An area
+    /// to the archive takes the lists right inside it along (`with_lists`, `confirmArchive(true)`),
+    /// else they leave it first (no area); an area taken out brings back the lists archived with
+    /// it (inside it, with its `archivedAt`).
     Archive {
         /// The time (ms).
         now: i64,
-        /// The list.
+        /// The list or area.
         id: String,
         /// To the archive, or out of it.
         archived: bool,
+        /// An area's lists go to the archive with it (the shell asked, AreaArchiveDialog).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        with_lists: bool,
     },
-    /// Delete: the list with its tasks to the trash (`deleteList`).
+    /// Delete: the list with its tasks to the trash (`deleteList`, `#trash`); with `with_lists`
+    /// the lists inside it, theirs and so on too (`confirmTrash(true)`). An area's lists that
+    /// stay leave it first (no area; its Undo doesn't bring them back).
     Trash {
+        /// The time (ms).
+        now: i64,
+        /// The list or area.
+        id: String,
+        /// The lists inside go too (the shell asked).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        with_lists: bool,
+    },
+    /// New area (`newArea`): the user's "Personal" area first when they have no area of their
+    /// own yet (`ensurePersonalArea`, so it doesn't take their lists), then an area after the
+    /// others with this name, icon and colour (`createArea`). Its id comes back as `made`.
+    CreateArea {
+        /// The time (ms).
+        now: i64,
+        /// Its name; empty for none.
+        name: String,
+        /// Its icon as stored; none for the default.
+        #[serde(default)]
+        icon: Option<String>,
+        /// Its colour's name; none for none.
+        #[serde(default)]
+        color: Option<String>,
+        /// "Personal" in the user's language (`m.area_personal()`), the name of the area made
+        /// first when they have none.
+        personal_name: String,
+    },
+    /// An area moved among the user's own areas (`moveArea`, the Arrange sheet's drag): to `to`
+    /// among them in the sidebar's order (a list from before areas with lists in it counts).
+    MoveArea {
+        /// The time (ms).
+        now: i64,
+        /// The area.
+        id: String,
+        /// Its new index among them.
+        to: u32,
+    },
+    /// A list into an area or out of one (`#moveToArea`, the answer "move" to the web's
+    /// question when it changes who sees the list, which the shell asks): nested there
+    /// (`nestList`: a shared area shares a list the user owns with its people), then at `to`
+    /// among the lists the sidebar shows there, where the user may change the list.
+    MoveToArea {
         /// The time (ms).
         now: i64,
         /// The list.
         id: String,
+        /// The area; none for no area (the user's lists with no area, or Shared with you).
+        #[serde(default)]
+        area: Option<String>,
+        /// Its index among the lists shown there now; none for after them (the ⋯'s Move to).
+        #[serde(default)]
+        to: Option<u32>,
     },
     /// Restore from the trash (`updateList(…, { deletedAt: null })`, the Delete's Undo and the
     /// trash's Restore).
@@ -185,10 +251,13 @@ pub enum Toast {
         /// To the archive, or out of it.
         archived: bool,
     },
-    /// `toast_list_trashed`.
+    /// `toast_list_trashed`; with `inside`: `toast_list_trashed_inside`.
     ListTrashed {
         /// The list's name; empty: the shell's "Untitled".
         name: String,
+        /// Lists inside it went too.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        inside: bool,
     },
     /// `toast_section_deleted`.
     SectionDeleted,
@@ -203,10 +272,13 @@ enum Target {
     Section(String),
 }
 
-/// The Undos: each list with the field to write back, the newest last.
+/// What one Undo writes back: each list or section with its field as it was.
+type Back = Vec<(Target, Obj)>;
+
+/// The Undos: each with what to write back, the newest last.
 #[derive(Debug, Default)]
 pub struct Lists {
-    undos: Rc<RefCell<Vec<(u64, Target, Obj)>>>,
+    undos: Rc<RefCell<Vec<(u64, Back)>>>,
     /// The last Undo's number.
     last: Rc<Cell<u64>>,
 }
@@ -222,13 +294,22 @@ impl Event {
             | Self::RenameSection { now, .. }
             | Self::MoveSection { now, .. }
             | Self::DeleteSection { now, .. }
+            | Self::CreateArea { now, .. }
+            | Self::MoveArea { now, .. }
+            | Self::MoveToArea { now, .. }
             | Self::Undo { now, .. } => *now,
         }
     }
 }
 
 /// Handles an [`Event`]: starts it on the engine.
-pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+pub fn update(
+    lists: &Lists,
+    sharing: &sharing::State,
+    host: &mut sync::Host,
+    event: Event,
+    fx: &mut Effects<'_>,
+) {
     let undid = match &event {
         Event::Undo { undo, .. } => Some(*undo),
         _ => None,
@@ -243,11 +324,12 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
         _ => None,
     };
     let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
+    let (flows, bridge) = (sharing.flows(), host.bridge());
     host.run_task(event.now(), fx, move |engine| async move {
         let mut made = None;
         let mut wrote = Vec::new();
         // An Undo that fails goes back on the stack under its number: a second tap tries again.
-        let again = |entry: (u64, Target, Obj)| {
+        let again = |entry: (u64, Back)| {
             let mut undos = undos.borrow_mut();
             let at = undos.partition_point(|(n, ..)| *n < entry.0);
             undos.insert(at, entry);
@@ -259,26 +341,43 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
             }
             (None, _) => Err("the engine isn't open".to_owned()),
             (Some(_), Some(None)) => Ok(None),
-            (Some(engine), Some(Some((n, to, was)))) => {
-                let undone = match &to {
-                    Target::List(id) => update_list(&engine, id, was.clone()).await,
-                    Target::Section(id) => update_section(&engine, id, was.clone()).await,
+            (Some(engine), Some(Some((n, back)))) => {
+                let mut undone = Ok(());
+                for (to, was) in &back {
+                    let one = match to {
+                        Target::List(id) => update_list(&engine, id, was.clone()).await,
+                        Target::Section(id) => update_section(&engine, id, was.clone()).await,
+                    };
+                    match one {
+                        Ok(()) => match to {
+                            Target::List(id) | Target::Section(id) => wrote.push(id.clone()),
+                        },
+                        Err(e) => {
+                            undone = Err(e.to_string());
+                            break;
+                        }
+                    }
                 }
-                .map_err(|e| e.to_string());
-                match (undone.is_ok(), to) {
-                    (true, Target::List(id) | Target::Section(id)) => wrote.push(id),
-                    (false, to) => again((n, to, was)),
+                if undone.is_err() {
+                    again((n, back));
                 }
                 undone.map(|()| None)
             }
-            (Some(engine), None) => run(&engine, event, &mut made, &mut wrote).await,
+            (Some(engine), None) => {
+                let on = On {
+                    engine: &engine,
+                    flows: &flows,
+                    bridge: &bridge,
+                };
+                run(&on, event, &mut made, &mut wrote).await
+            }
         };
         let (undo, error) = match done {
-            Ok(Some((id, was, toast))) => {
+            Ok(Some((back, toast))) => {
                 let n = last.get() + 1;
                 last.set(n);
                 let mut undos = undos.borrow_mut();
-                undos.push((n, id, was));
+                undos.push((n, back));
                 let over = undos.len().saturating_sub(KEPT);
                 undos.drain(..over);
                 (Some(Undoable { undo: n, toast }), None)
@@ -313,14 +412,33 @@ fn or_null(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
+/// What a task runs on: the open engine, and sharing's flows for nesting a list.
+struct On<'a> {
+    engine: &'a Rc<Engine>,
+    flows: &'a Flows,
+    bridge: &'a Rc<Bridge>,
+}
+
+impl On<'_> {
+    /// `nestInto(view, list, null)`: list `id` out of its area.
+    async fn out_of_area(&self, id: &str, wrote: &mut Vec<String>) -> Result<(), String> {
+        self.flows
+            .nest(Rc::clone(self.engine), self.bridge, id, None)
+            .await?;
+        wrote.push(id.to_owned());
+        Ok(())
+    }
+}
+
 /// The engine task; `made` gets a new list's id, `wrote` the ids of the records written. An
-/// Archive or a Delete ends with its list, the field to write back and its toast.
+/// Archive or a Delete ends with what its Undo writes back and its toast.
 async fn run(
-    engine: &Engine,
+    on: &On<'_>,
     event: Event,
     made: &mut Option<String>,
     wrote: &mut Vec<String>,
-) -> Result<Option<(Target, Obj, Toast)>, String> {
+) -> Result<Option<(Back, Toast)>, String> {
+    let engine: &Engine = on.engine;
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     let mut back = None;
     match event {
@@ -379,43 +497,113 @@ async fn run(
             update_list(engine, &id, changes).await.map_err(err)?;
             wrote.push(id);
         }
-        Event::Archive { now, id, archived } => {
+        Event::Archive {
+            now,
+            id,
+            archived,
+            with_lists,
+        } => {
             let before = list_fields(engine, &id).await?;
-            let mut changes = Obj::new();
+            let area = before.as_ref().is_some_and(is_area);
+            // The lists that go (or come back) with an area.
+            let mut along = Vec::new();
+            if area {
+                let lists = areas::Lists::read(engine).await?;
+                if archived {
+                    let inside = lists.inside(&id);
+                    if with_lists {
+                        along = inside;
+                    } else {
+                        for x in &inside {
+                            on.out_of_area(x, wrote).await?;
+                        }
+                    }
+                } else if let Some(at) = before
+                    .as_ref()
+                    .and_then(|f| f.get("archivedAt"))
+                    .and_then(Value::as_str)
+                {
+                    along = lists.archived_with(&id, at);
+                }
+            }
             let at = if archived {
                 Value::String(iso(now)?)
             } else {
                 Value::Null
             };
-            changes.insert("archivedAt".into(), at);
-            update_list(engine, &id, changes).await.map_err(err)?;
-            wrote.push(id.clone());
+            let mut undo = Back::new();
+            for x in std::iter::once(id.clone()).chain(along) {
+                let was = if x == id {
+                    before.clone()
+                } else {
+                    list_fields(engine, &x).await?
+                };
+                update_list(engine, &x, one("archivedAt", at.clone()))
+                    .await
+                    .map_err(err)?;
+                wrote.push(x.clone());
+                if let Some(f) = was {
+                    let was = f.get("archivedAt").cloned().unwrap_or(Value::Null);
+                    undo.push((Target::List(x), one("archivedAt", was)));
+                }
+            }
             if let Some(f) = before {
-                let was = one(
-                    "archivedAt",
-                    f.get("archivedAt").cloned().unwrap_or(Value::Null),
-                );
                 let name = name_of(&f);
-                back = Some((
-                    Target::List(id),
-                    was,
-                    Toast::ListArchived { name, archived },
-                ));
+                back = Some((undo, Toast::ListArchived { name, archived }));
             }
         }
-        Event::Trash { now, id } => {
+        Event::Trash {
+            now,
+            id,
+            with_lists,
+        } => {
             let before = list_fields(engine, &id).await?;
-            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
-            delete_list(engine, &id, now as f64).await.map_err(err)?;
-            wrote.push(id.clone());
+            let area = before.as_ref().is_some_and(is_area);
+            let mut ids = vec![id.clone()];
+            if area || with_lists {
+                let lists = areas::Lists::read(engine).await?;
+                if with_lists {
+                    ids.extend(lists.sublists(&id));
+                } else {
+                    // An area's lists that stay go out of it; Undo doesn't bring them back.
+                    for x in lists.inside(&id) {
+                        on.out_of_area(&x, wrote).await?;
+                    }
+                }
+            }
+            let inside = ids.len() > 1;
+            let mut undo = Back::new();
+            for x in ids {
+                #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+                delete_list(engine, &x, now as f64).await.map_err(err)?;
+                wrote.push(x.clone());
+                undo.push((Target::List(x), one("deletedAt", Value::Null)));
+            }
             if let Some(f) = before {
                 let name = name_of(&f);
-                back = Some((
-                    Target::List(id),
-                    one("deletedAt", Value::Null),
-                    Toast::ListTrashed { name },
-                ));
+                back = Some((undo, Toast::ListTrashed { name, inside }));
             }
+        }
+        Event::CreateArea {
+            name,
+            icon,
+            color,
+            personal_name,
+            ..
+        } => {
+            let id = areas::create(engine, (name, icon, color), &personal_name, wrote).await?;
+            *made = Some(id);
+        }
+        Event::MoveArea { id, to, .. } => areas::move_area(engine, &id, to, wrote).await?,
+        Event::MoveToArea { id, area, to, .. } => {
+            areas::move_to_area(
+                Rc::clone(on.engine),
+                on.flows,
+                on.bridge,
+                (&id, area.as_deref(), to),
+                wrote,
+            )
+            .await?;
         }
         Event::Restore { id, .. } => {
             let mut changes = Obj::new();
@@ -448,8 +636,7 @@ async fn run(
             delete_section(engine, &id, now as f64).await.map_err(err)?;
             wrote.push(id.clone());
             back = Some((
-                Target::Section(id),
-                one("deletedAt", Value::Null),
+                vec![(Target::Section(id), one("deletedAt", Value::Null))],
                 Toast::SectionDeleted,
             ));
         }
@@ -464,6 +651,11 @@ fn one(key: &str, value: Value) -> Obj {
     let mut c = Obj::new();
     c.insert(key.into(), value);
     c
+}
+
+/// Whether a list's fields are an area's (`kind: 'area'`).
+fn is_area(fields: &Obj) -> bool {
+    fields.get("kind").and_then(Value::as_str) == Some("area")
 }
 
 /// A list's name as the toast says it.
