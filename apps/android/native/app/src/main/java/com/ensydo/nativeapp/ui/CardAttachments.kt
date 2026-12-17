@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
@@ -41,9 +47,14 @@ import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.Upload
 import kotlinx.coroutines.flow.SharedFlow
-import com.ensydo.nativeapp.ui.lucide.File
-import com.ensydo.nativeapp.ui.lucide.Image
+import com.ensydo.nativeapp.AttachSources
+import com.ensydo.nativeapp.Scanner
+import com.ensydo.nativeapp.ui.lucide.Camera
+import com.ensydo.nativeapp.ui.lucide.FolderOpen
+import com.ensydo.nativeapp.ui.lucide.Images
 import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.ui.lucide.ScanText
+import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -170,17 +181,57 @@ private fun UploadRow(u: Upload) {
 
 
 /**
- * The card band's attach button (the web's TaskDetailFooter `attach` quick menu, phone): its menu
- * picks photos or videos with the system's Photo Picker, or any files with the Storage Access
- * Framework; what's picked goes to [onPicked], in the order picked.
+ * What the attach button does with the camera app and the scanner (attachments.camera-scan), the
+ * app's [com.ensydo.nativeapp.AttachActions] for the card's task: [newPhoto] makes the file the
+ * camera writes (its path and URI), [photoTaken] attaches it or drops it, [cameraFailed] says the
+ * camera gave no photo (dropping [newPhoto]'s file, if any), [scanned] attaches the scanner's PDF,
+ * [scanFailed] says the scanner didn't start or failed.
+ */
+class AttachTaking(
+    val newPhoto: suspend () -> Pair<String, Uri>?,
+    val photoTaken: (path: String, ok: Boolean) -> Unit,
+    val cameraFailed: (path: String?) -> Unit,
+    val scanned: (Uri) -> Unit,
+    val scanFailed: () -> Unit,
+)
+
+/**
+ * The card band's attach button (the web's AttachSourceSheet, its entries in its order): Take a
+ * photo with the camera app, choose photos or videos with the system's Photo Picker, any files
+ * with the Storage Access Framework, and Scan a document with Google's scanner. The camera and the
+ * scanner show only where this phone has them ([sources], the app's, worked out once at its
+ * start) and something takes what they make ([taking]); what's picked goes to [onPicked], in the
+ * order picked.
  */
 // @feature:attachments.add
 @Composable
-fun CardAttachButton(onPicked: (List<Uri>) -> Unit, modifier: Modifier = Modifier) {
+fun CardAttachButton(
+    onPicked: (List<Uri>) -> Unit,
+    modifier: Modifier = Modifier,
+    taking: AttachTaking? = null,
+    sources: AttachSources = AttachSources(),
+) {
     val c = LocalColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { onPicked(it) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it) }
+    // The photo's file, kept over the process's end while the camera app is in front.
+    var photoAt by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        photoAt?.let { taking?.photoTaken(it, ok) }
+        photoAt = null
+    }
+    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        when (r.resultCode) {
+            // Left without a scan: nothing to say.
+            Activity.RESULT_CANCELED -> Unit
+            Activity.RESULT_OK -> Scanner.pdf(r.data)?.let { taking?.scanned(it) } ?: taking?.scanFailed()
+            // The scanner's own error (a model it couldn't load, …).
+            else -> taking?.scanFailed()
+        }
+    }
     val label = stringResource(R.string.attach_file)
     Box(modifier) {
         Box(
@@ -197,26 +248,58 @@ fun CardAttachButton(onPicked: (List<Uri>) -> Unit, modifier: Modifier = Modifie
             shape = RoundedCornerShape(Radii.radiusXl),
             modifier = Modifier.testTag("attach-menu"),
         ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.attach_photos), maxLines = 1) },
-                leadingIcon = { Ico(LucidePaths.Image, c.mutedForeground, 18.dp) },
-                onClick = {
+            // @feature:attachments.camera-scan
+            if (taking != null && sources.camera) {
+                AttachEntry(R.string.attach_camera, LucidePaths.Camera, "attach-camera") {
                     open = false
-                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                },
-                modifier = Modifier.testTag("attach-photos"),
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.attach_files), maxLines = 1) },
-                leadingIcon = { Ico(LucidePaths.File, c.mutedForeground, 18.dp) },
-                onClick = {
+                    scope.launch {
+                        // No file for it (a full disk): the camera doesn't start.
+                        val (path, uri) = taking.newPhoto() ?: return@launch taking.cameraFailed(null)
+                        photoAt = path
+                        runCatching { camera.launch(uri) }.onFailure {
+                            photoAt = null
+                            taking.cameraFailed(path)
+                        }
+                    }
+                }
+            }
+            AttachEntry(R.string.attach_photos, LucidePaths.Images, "attach-photos") {
+                open = false
+                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            }
+            AttachEntry(R.string.attach_files, LucidePaths.FolderOpen, "attach-files") {
+                open = false
+                files.launch(arrayOf("*/*"))
+            }
+            // @feature:attachments.camera-scan
+            if (taking != null && sources.scan) {
+                AttachEntry(R.string.attach_scan, LucidePaths.ScanText, "attach-scan") {
                     open = false
-                    files.launch(arrayOf("*/*"))
-                },
-                modifier = Modifier.testTag("attach-files"),
-            )
+                    val activity = context.activity() ?: return@AttachEntry taking.scanFailed()
+                    Scanner.start(activity, { sender ->
+                        runCatching { scanner.launch(IntentSenderRequest.Builder(sender).build()) }.onFailure { taking.scanFailed() }
+                    }, taking.scanFailed)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun AttachEntry(text: Int, icon: List<String>, tag: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(text), maxLines = 1) },
+        leadingIcon = { Ico(icon, LocalColors.current.mutedForeground, 18.dp) },
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+    )
+}
+
+/** The activity this context is in (the scanner starts from one); null outside one. */
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
 }
 
 /**
@@ -246,6 +329,9 @@ internal fun attachErrorWord(e: FilesNote.Done): Int? {
             "quota", "too_large", "too_many_files" -> R.string.attachment_too_big
             "no_access" -> R.string.attachment_no_access
             "unreachable" -> R.string.attachment_offline
+            // @feature:attachments.camera-scan
+            FilesHub.SCAN_FAILED -> R.string.attach_scan_failed
+            FilesHub.CAMERA_FAILED -> R.string.attach_camera_failed
             else -> R.string.attachment_failed
         }
         // @feature:attachments.viewer

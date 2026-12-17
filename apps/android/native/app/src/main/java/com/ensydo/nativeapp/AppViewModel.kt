@@ -3,6 +3,7 @@ package com.ensydo.nativeapp
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
+import androidx.core.content.FileProvider
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Network
@@ -31,6 +32,7 @@ import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.OpenedFiles
+import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
@@ -359,7 +361,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val files = FilesHub()
 
     /** A task's attachment writes (attach, cancel, remove, restore). */
-    val attachments by lazy { AttachActions(getApplication<Application>().contentResolver, files, viewModelScope) { e -> driver?.send(e) ?: false } }
+    val attachments by lazy {
+        val app = getApplication<Application>()
+        AttachActions(
+            app.contentResolver,
+            files,
+            viewModelScope,
+            // Its folder is resolved on first use, off the main thread.
+            TakenFiles { TakenFiles.dirOf(app) },
+            share = { f -> FileProvider.getUriForFile(app, "${app.packageName}.files", f) },
+        ) { e -> driver?.send(e) ?: false }
+    }
+
+    private val attachSourcesNow = MutableStateFlow(AttachSources())
+
+    // @feature:attachments.camera-scan
+    /** Whether this phone has a camera app and Google's document scanner (nothing until known). */
+    val attachSources: StateFlow<AttachSources> = attachSourcesNow.asStateFlow()
 
     /** The opened attachments' plaintext files, the shell's to delete. */
     private val openedFiles by lazy { OpenedFiles(Transfers.dirOf(getApplication())) }
@@ -458,6 +476,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         // Opened files left from before (handed to other apps, or shown when the app went): gone.
         viewModelScope.launch(Dispatchers.IO) { openedFiles.sweep() }
+        // Photos and scans left from a run that ended while they uploaded: gone.
+        attachments.sweep(System.currentTimeMillis())
+        // What the attach button offers on this phone, once (package manager and Play services calls).
+        viewModelScope.launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
         viewModelScope.launch { files.ended.collect(viewer::ended) }
         // @feature:attachments.remove
         // A removal the core did: its toast with the Undo (a failed one says nothing here).

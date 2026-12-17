@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import androidx.compose.runtime.Immutable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -37,6 +38,14 @@ class FilesHub {
 
     private val next = AtomicLong()
 
+    /** What runs once a transfer's attach has ended (a taken file's delete), by transfer name. */
+    private val afterEnd = ConcurrentHashMap<String, () -> Unit>()
+
+    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it). */
+    fun whenEnded(transfer: String, then: () -> Unit) {
+        afterEnd[transfer] = then
+    }
+
     /** A new transfer's name, unique in this run (`Event::Attach`'s `transfer`). */
     fun transferName(): String = "t${System.currentTimeMillis()}-${next.incrementAndGet()}"
 
@@ -48,13 +57,22 @@ class FilesHub {
         ends.tryEmit(FilesNote.Done("attach", item, null, null, "failed", "file_io", null, null, null, null))
     }
 
+    // @feature:attachments.camera-scan
+    /** The camera or the document scanner didn't give a file ([SCAN_FAILED], [CAMERA_FAILED]): the card says so. */
+    fun takeFailed(item: String, code: String) {
+        ends.tryEmit(FilesNote.Done("attach", item, null, null, "failed", code, null, null, null, null))
+    }
+
     /** An opened file no app on this device shows: its card says so, as for a failed open. */
     fun noApp(item: String) {
         ends.tryEmit(FilesNote.Done("open", item, null, null, "failed", NO_APP, null, null, null, null))
     }
 
     /** An upload no core took: its placeholder goes. */
-    fun dropped(transfer: String) = running.update { list -> list.filterNot { it.transfer == transfer } }
+    fun dropped(transfer: String) {
+        running.update { list -> list.filterNot { it.transfer == transfer } }
+        afterEnd.remove(transfer)?.invoke()
+    }
 
     fun note(note: FilesNote) {
         when (note) {
@@ -63,7 +81,10 @@ class FilesHub {
             }
             is FilesNote.Sealed -> Unit
             is FilesNote.Done -> {
-                if (note.call == "attach") running.update { list -> list.filterNot { it.transfer == note.transfer } }
+                if (note.call == "attach") {
+                    running.update { list -> list.filterNot { it.transfer == note.transfer } }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke() }
+                }
                 ends.tryEmit(note)
             }
         }
@@ -72,6 +93,10 @@ class FilesHub {
     companion object {
         /** [noApp]'s code: the shell's, not the core's. */
         const val NO_APP = "no_app"
+
+        /** [takeFailed]'s codes: the shell's, not the core's. */
+        const val SCAN_FAILED = "scan_failed"
+        const val CAMERA_FAILED = "camera_failed"
 
         /** The uploads under way to [item], from [uploads]. */
         fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
