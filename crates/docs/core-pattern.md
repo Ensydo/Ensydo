@@ -1080,18 +1080,23 @@ it on the core's thread; ending the step between batches needs a request the she
 run: `Attach` (`addAttachment`: seal, upload, record), `Open` (`readAttachment`: download and
 open, with the name and type from the record), `Cancel`, `Remove` (`setAttachmentDeleted`
 only: the file stays on the server, so a `Restore` has something to open),
-`Restore`, `MoveItem` (the kernel's `moveTree`: a task with its subtasks,
+`Restore`, `SetText` (`setAttachmentText`: the text the shell read from the file, `textV` 1 for
+its own text or 2 with OCR, tidied and capped by the kernel; `TextSet` holds the text kept; with
+the web's checks first: a removed attachment, a higher stored `textV` (an equal one for the `mark`
+before OCR), or OCR at the stored `textV` that read nothing ends `TextUnchanged`, writing nothing),
+`MoveItem` (the kernel's `moveTree`: a task with its subtasks,
 under an optional `parent`, dropping an assignee who isn't in `members`; the files are copied
 through the engine, a failed copy undoes the move, and `Moved` lists each old and new id; the web's
 other steps, such as turning a task moved into a notebook into a note, stay the shell's; "until
 an items feature owns moves") and `Tidy` (`deleteRemovedFiles`, the web's daily sweep). Each ends
 with one `Effect::Files(FilesOp::Done { call, result })` whose `Outcome` the shell switches on;
-an engine that isn't open fails them with `not_open`. `Remove` and `Restore` of an id the item
+an engine that isn't open fails them with `not_open`. `Remove`, `Restore` and `SetText` of an id the item
 doesn't have fail `not_found`, writing nothing. Files of removed attachments are deleted only by
 `Tidy`, once the removal is more than an hour old (the kernel's `REMOVED_GRACE_MS`, by the
 entry's `deletedAt` and its stamp's clock); the shell runs it, e.g. after a sync. The web deletes
 a file itself once its Undo toast has passed; the core leaves that to `Tidy`. File names
-(`FileName`) and the bytes of a piece (`Bytes`) never show in `Debug`.
+(`FileName`), a file's text (`FileText`) and the bytes of a piece (`Bytes`) never show in
+`Debug`.
 
 **Files stream; the core never holds one.** The core runs on one thread, one call at a time, so
 sealing a 100 MB file there would block every other call, and it has no file system, network or

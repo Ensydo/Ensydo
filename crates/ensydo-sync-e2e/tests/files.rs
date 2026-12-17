@@ -15,7 +15,9 @@ use std::sync::LazyLock;
 
 use common::{Account, Clock, OsRandom, Phone, Server, random32, remove_dir, store_dir};
 use ensydo_core::features::account::Outcome as AccountOutcome;
-use ensydo_core::features::files::{Event as FilesEvent, FileName, FileSource, FilesOp, Outcome};
+use ensydo_core::features::files::{
+    Event as FilesEvent, FileName, FileSource, FileText, FilesOp, Outcome,
+};
 use ensydo_core::{Effect, Event};
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::merge::Obj;
@@ -314,6 +316,47 @@ fn removing_and_restoring() {
     let (name, _, data) = opened(&mut ana, outcome);
     assert_eq!((name.as_str(), data.as_slice()), ("a.txt", &b"abc"[..]));
     ana.assert_no_warnings();
+}
+
+#[test]
+fn a_files_text_reaches_the_other_phone() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut ana = signed_up(&server, &clock, "ana", false);
+    let id = attached(ana.attach(&server, TASK, "receipt.png", b"png"));
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::SetText {
+            now,
+            item: TASK.to_owned(),
+            id: id.clone(),
+            text: FileText("Die   Quittung\r\nvom Mai ".into()),
+            text_v: 2,
+            mark: false,
+        },
+    );
+    assert_eq!(
+        outcome,
+        Outcome::TextSet {
+            text: FileText("Die Quittung\nvom Mai".into())
+        }
+    );
+    ana.sync_ok(&server);
+
+    let mut laptop = Phone::new(&clock, "laptop");
+    let signed = laptop.sign_in(&server, &email("ana"), &PW);
+    assert!(matches!(signed, AccountOutcome::SignedIn { .. }));
+    assert_eq!(laptop.open(&server), None);
+    assert_eq!(laptop.sync(&server), None);
+    let record = laptop.store.get(TASK).unwrap().unwrap().payload.unwrap();
+    let entry = &record["fields"]["attachments"][&id]["fields"];
+    assert_eq!(entry["text"], "Die Quittung\nvom Mai");
+    assert_eq!(entry["textV"].as_f64(), Some(2.0));
+    ana.assert_no_warnings();
+    laptop.assert_no_warnings();
 }
 
 #[test]

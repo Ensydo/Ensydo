@@ -56,6 +56,19 @@ class AttachActions(
     /** Takes a removed attachment back (the toast's Undo). */
     fun restore(item: String, id: String, now: Long) { send { event("restore").put("now", now).put("item", item).put("id", id) } }
 
+    /**
+     * Records [text] read from attachment [id] of [item] (`""`: none found), so search finds it; the core
+     * tidies and caps it. [textV] is what was tried: [OWN_TEXT] or [OCR_TEXT] (the web's `attachment-text.ts`).
+     * [mark]: the write before OCR starts, with the text found so far. The core skips it (`textUnchanged`) when
+     * the file was removed or another device got further.
+     */
+    fun setText(item: String, id: String, text: String, textV: Int, now: Long, mark: Boolean = false) {
+        send {
+            event("setText").put("now", now).put("item", item).put("id", id).put("text", text).put("textV", textV)
+                .put("mark", mark)
+        }
+    }
+
     // @feature:attachments.viewer
     /** Downloads and opens attachment [id] of [item] as [transfer] (`Event::Open`); false when no core took it. */
     fun open(item: String, id: String, transfer: String, now: Long): Boolean =
@@ -73,4 +86,12 @@ class AttachActions(
     }.getOrNull()
 
     private fun event(name: String) = JSONObject().put("feature", "files").put("event", name)
+
+    companion object {
+        /** [setText]'s `textV`: the file's own text was read. */
+        const val OWN_TEXT = 1
+
+        /** [setText]'s `textV`: OCR was tried too. */
+        const val OCR_TEXT = 2
+    }
 }
