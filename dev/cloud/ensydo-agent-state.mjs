@@ -11,7 +11,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 
-const KEYS = ['sealedMasterKey', 'sessionKeyCopy', 'identityRegistered:kem', 'profileSpace', 'profileSent'];
+const KEYS = [
+  'sealedMasterKey',
+  'sessionKeyCopy',
+  'identityRegistered:kem',
+  'profileSpace',
+  'profileSent',
+];
 const [cmd, home] = process.argv.slice(2);
 if (!home || !['pack', 'restore'].includes(cmd)) {
   console.error('usage: ensydo-agent-state.mjs pack|restore <cli home>');
@@ -29,7 +35,9 @@ if (cmd === 'pack') {
     process.exit(1);
   }
   const session = JSON.parse(readFileSync(join(home, 'session.json'), 'utf8'));
-  process.stdout.write(Buffer.from(JSON.stringify({ v: 1, session, meta })).toString('base64') + '\n');
+  process.stdout.write(
+    Buffer.from(JSON.stringify({ v: 1, session, meta })).toString('base64') + '\n',
+  );
 } else {
   const raw = (process.env.ENSYDO_AGENT_STATE || readFileSync(0, 'utf8')).trim();
   let state;
@@ -55,5 +63,7 @@ if (cmd === 'pack') {
   for (const [k, v] of Object.entries(state.meta)) if (KEYS.includes(k)) put.run(k, String(v));
   db.close();
   chmodSync(dbFile, 0o600);
-  writeFileSync(join(home, 'session.json'), JSON.stringify(state.session, null, 2) + '\n', { mode: 0o600 });
+  writeFileSync(join(home, 'session.json'), JSON.stringify(state.session, null, 2) + '\n', {
+    mode: 0o600,
+  });
 }
