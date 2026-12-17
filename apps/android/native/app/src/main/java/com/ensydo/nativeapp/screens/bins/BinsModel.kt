@@ -1,0 +1,44 @@
+package com.ensydo.nativeapp.screens.bins
+
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
+import org.json.JSONObject
+
+/** A list in the Archive or the Trash (the core's `bins.rs` `BinList`). */
+@Immutable
+data class BinList(
+    val id: String,
+    /** As stored; empty: "Untitled". */
+    val name: String,
+    val icon: ListGlyph?,
+    val color: String?,
+    /** Its open tasks in the Archive; every one in the Trash. */
+    val tasks: Int,
+    /** In the Trash: whole days until it's deleted for good. */
+    val daysLeft: Int?,
+)
+
+/** The Archive's or the Trash's lists (the core's `archive` and `trash` screens), in its order. */
+@Immutable
+data class BinModel(val lists: List<BinList>) {
+    companion object {
+        /** Parses the core's model; off the main thread ([BinViewModel]). */
+        fun parse(json: JSONObject): BinModel {
+            val lists = json.getJSONArray("lists")
+            return BinModel(
+                (0 until lists.length()).map { i ->
+                    val l = lists.getJSONObject(i)
+                    BinList(
+                        id = l.getString("id"),
+                        name = l.optString("name"),
+                        icon = l.optJSONObject("icon")?.let(::listGlyph),
+                        color = l.optString("color").takeUnless { l.isNull("color") || it.isEmpty() },
+                        tasks = l.optInt("tasks"),
+                        daysLeft = if (l.has("daysLeft")) l.getInt("daysLeft") else null,
+                    )
+                },
+            )
+        }
+    }
+}

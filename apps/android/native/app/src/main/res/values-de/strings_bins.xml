@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Das Archiv und die Listen im Papierkorb: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="view_archive">Archivierte Listen</string>
+    <string name="view_trash">Papierkorb</string>
+    <string name="empty_archive">Keine archivierten Listen. Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen.</string>
+    <string name="trash_empty">Der Papierkorb ist leer.</string>
+    <string name="restore_list">Liste wiederherstellen</string>
+    <string name="trash_list_with">Liste mit %1$s</string>
+    <string name="trash_purge_day">Wird innerhalb eines Tages endgültig gelöscht</string>
+    <plurals name="trash_purge_days">
+        <item quantity="one">Wird in %d Tag endgültig gelöscht</item>
+        <item quantity="other">Wird in %d Tagen endgültig gelöscht</item>
+    </plurals>
+    <plurals name="task_count">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+</resources>

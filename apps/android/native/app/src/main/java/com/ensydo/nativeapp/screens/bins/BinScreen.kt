@@ -1,0 +1,170 @@
+package com.ensydo.nativeapp.screens.bins
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EmptyState
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.ListIcons
+import com.ensydo.nativeapp.ui.ListMark
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
+import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.Undo2
+
+/** The Archive or the Trash, from its view model: the screen's state in, taps out. */
+@Composable
+fun BinScreen(
+    vm: BinViewModel,
+    route: Route.Bin,
+    ui: Chrome,
+    onOpenList: (String) -> Unit,
+    onRestore: (String) -> Unit,
+) {
+    val state by vm.state.collectAsState()
+    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore)
+}
+
+/**
+ * The Archive's or the Trash's page for a state (ArchiveView.svelte, TrashView.svelte's lists):
+ * stateless, so previews and the screenshot test draw it from a fixed model. An archived list
+ * opens on a tap; each row restores its list with its button.
+ */
+@Composable
+fun BinContent(
+    route: Route.Bin,
+    state: ScreenState<BinModel>,
+    ui: Chrome,
+    listState: LazyListState,
+    onOpenList: (String) -> Unit,
+    onRestore: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    val trash = route == Route.Trash
+    val head = if (trash) {
+        PageHead(stringResource(R.string.view_trash), LucidePaths.Trash2, c.mutedForeground)
+    } else {
+        PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground)
+    }
+    Page(head, ui, listState, Modifier.testTag(route.tag)) {
+        val model = (state as? ScreenState.Ready)?.model ?: return@Page
+        if (model.lists.isEmpty()) {
+            item(key = "empty") {
+                if (trash) {
+                    EmptyState(head.title, stringResource(R.string.trash_empty))
+                } else {
+                    EmptyState(head.title, stringResource(R.string.empty_archive))
+                }
+            }
+        }
+        items(model.lists, key = { it.id }, contentType = { "list" }) { l ->
+            BinRow(l, trash, onOpen = if (trash) null else ({ onOpenList(l.id) }), onRestore = { onRestore(l.id) })
+        }
+    }
+}
+
+/** One list: its mark, name and what's left of it, and its restore button. */
+@Composable
+private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onRestore: () -> Unit) {
+    val c = LocalColors.current
+    val tasks = pluralStringResource(R.plurals.task_count, list.tasks, list.tasks)
+    val line = when {
+        !trash -> if (list.tasks > 0) tasks else null
+        else -> {
+            val days = list.daysLeft ?: 0
+            val left = if (days <= 1) {
+                stringResource(R.string.trash_purge_day)
+            } else {
+                pluralStringResource(R.plurals.trash_purge_days, days, days)
+            }
+            stringResource(R.string.trash_list_with, tasks) + " · " + left
+        }
+    }
+    val label = stringResource(if (trash) R.string.restore_list else R.string.unarchive_list)
+    val body: @Composable () -> Unit = {
+        Row(
+            Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ListMark(inbox = false, color = list.color, glyph = list.icon)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Txt(list.name.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground)
+                if (line != null) Txt(line, Type.body, c.mutedForeground, maxLines = 2)
+            }
+            IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${list.id}").semantics { contentDescription = label }) {
+                Ico(if (trash) LucidePaths.Undo2 else LucidePaths.ArchiveRestore, c.mutedForeground)
+            }
+        }
+    }
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("bin-list-${list.id}")
+    if (onOpen != null) {
+        PressBox(onClick = onOpen, modifier = modifier, shape = RoundedCornerShape(EnsydoTokens.radius.item), contentAlignment = Alignment.CenterStart) {
+            body()
+        }
+    } else {
+        Row(modifier) { body() }
+    }
+}
+
+/** An Archive and a Trash with a few lists, for previews and the screenshot test. */
+internal val sampleArchive = BinModel(
+    listOf(
+        BinList("l1", "Garden", ListGlyph.Lucide(ListIcons.byName.getValue("leaf")), "green", 3, null),
+        BinList("l2", "Trip to Lisbon", ListGlyph.Emoji("✈️"), null, 0, null),
+    ),
+)
+
+internal val sampleTrash = BinModel(
+    listOf(
+        BinList("l3", "Old projects", null, "blue", 12, 30),
+        BinList("l4", "", null, null, 1, 1),
+    ),
+)
+
+@Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
+@Preview(name = "Dark", widthDp = 412, heightDp = 915, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TrashPreview() {
+    EnsydoTheme {
+        BinContent(Route.Trash, ScreenState.Ready(sampleTrash), remember { Chrome() }, rememberLazyListState(), {}, {})
+    }
+}
