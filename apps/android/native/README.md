@@ -75,8 +75,9 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   run (a result picked, Search on the keyboard) is kept on this device (`RecentSearches.kt`, five,
   as the web keeps them) and shows on the card as a chip that runs it again. A word found in a
   comment says who wrote it and how long ago (the core's name and `ago`, worded by ICU's
-  `RelativeDateTimeFormatter`). Not yet: backspace taking the last chip off, the `?` tips, the
-  commenter's avatar, older completed tasks, events and the related tasks.
+  `RelativeDateTimeFormatter`). Older completed tasks are found from the first letter: the core
+  reads every record at start, so there's nothing left to load as on the web. Not yet: backspace
+  taking the last chip off, the `?` tips, the commenter's avatar, events and the related tasks.
 - The navigation and look of the spike (`spike/rust-android`).
 
 ## How it's built
