@@ -16,6 +16,7 @@
   } from '#lib/notifications.js';
   import { setReminderEmails } from '#lib/api.js';
   import NativeHealth from '../NativeHealth.svelte';
+  import { NUDGE_TIMES, STREAK_TIMES } from './choices.js';
   import { SettingsBanner, SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
   import type { SettingsPageProps } from './sections.js';
 
@@ -38,7 +39,6 @@
    * The daily overdue nudge (core's nudge.ts): off, or every day or on weekdays at one of the
    * usual times, in one picker ("daily@09:00")
    */
-  const NUDGE_TIMES = ['07:00', '08:00', '09:00', '10:00', '12:00', '18:00', '20:00'];
   const nudgeLabel = (days: string, time: string) =>
     days === 'off'
       ? m.nudge_off()
@@ -70,7 +70,6 @@
    * The streak reminder (core's streak-reminder.ts): off, or at one of the evening times, in one
    * picker
    */
-  const STREAK_TIMES = ['12:00', '15:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
   const streakOptions = $derived([
     { value: 'off', label: m.nudge_off() },
     ...STREAK_TIMES.map((time) => ({ value: time, label: timeLabel(time) })),
