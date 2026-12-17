@@ -30,8 +30,9 @@ data class LinkedTask(val code: String, val id: String, val title: String, val d
 
 /**
  * What the editor needs to draw and open links: the chips' tasks, and what opening one does
- * ([openTask] with the task's id, [openUrl] with the address the core gave). [untitled] is the
- * web's word for a task with no title.
+ * ([openTask] with the task's id, [openList] with the list's, [openUrl] with the address the core
+ * gave). [lists] are the ids of the lists the notes link to, by their code (the core's
+ * `linkedLists`). [untitled] is the web's word for a task with no title.
  */
 @Immutable
 class NoteLinkContext(
@@ -39,22 +40,25 @@ class NoteLinkContext(
     val untitled: String = "Untitled",
     val openTask: (String) -> Unit = {},
     val openUrl: (String) -> Unit = {},
+    val lists: Map<String, String> = emptyMap(),
+    val openList: (String) -> Unit = {},
 ) {
     /**
-     * A tap on [link]: a link to a task opens that task in the app when this device has it, and
-     * does nothing when it doesn't (the web opens it in the app too, and says it isn't shared);
-     * any other link opens its address, when the core says the app opens it.
+     * A tap on [link]: a link to a task or a list opens it in the app when this device has it,
+     * and does nothing when it doesn't (the web opens it in the app too, and says it isn't
+     * shared); any other link opens its address, when the core says the app opens it.
      */
     fun open(link: NoteLink) {
         val url = link.url
         when {
             link.task != null -> tasks[link.task]?.let { openTask(it.id) }
+            link.list != null -> lists[link.list]?.let(openList)
             url != null -> openUrl(url)
         }
     }
 
-    /** The same with another [openTask] (the card closes before it opens one). */
-    fun withOpenTask(open: (String) -> Unit) = NoteLinkContext(tasks, untitled, open, openUrl)
+    /** The same with another [openTask] and [openList] (the card closes before it opens one). */
+    fun withOpen(task: (String) -> Unit, list: (String) -> Unit) = NoteLinkContext(tasks, untitled, task, openUrl, lists, list)
 
     companion object {
         val None = NoteLinkContext()

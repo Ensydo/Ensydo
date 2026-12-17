@@ -297,7 +297,7 @@ fun TaskCardOverlay(
     notesCore: NotesCore = UniffiNotesCore(""),
     /** How the links in the notes look and what a tap on one does (the chips are the tasks the core's task card lists). */
     links: NoteLinkContext = NoteLinkContext.None,
-    /** A tap on a chip: the card closes as it does for ✓ (a changed title is kept), then this opens the task. */
+    /** A tap on a chip: the card closes as it does for ✓ (a changed title is kept), then this opens the task (a link to a list opens it the same way, with [links]' `openList`). */
     onOpenTask: (String) -> Unit = {},
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
@@ -393,7 +393,8 @@ fun TaskCardOverlay(
     }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
-    val cardLinks = remember(links) { links.withOpenTask { openThroughClose.value(it) } }
+    val listThroughClose = rememberUpdatedState { id: String -> close { links.openList(id) } }
+    val cardLinks = remember(links) { links.withOpen({ openThroughClose.value(it) }, { listThroughClose.value(it) }) }
 
     fun flingOff(v: Float) {
         if (geo.phase == CardPhase.Closing) return

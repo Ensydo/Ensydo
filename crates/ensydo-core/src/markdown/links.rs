@@ -1,6 +1,6 @@
 //! The links of a row as the editor acts on them (AhwwSInz): where one opens, whether it points
 //! to one of this server's tasks (a chip, as the web's `task-links.svelte.ts` draws it) and
-//! which task. The rules are the web's, `appPath`, `taskLinkCode` and `bareLink` over `safeHref`.
+//! which task, or to one of its lists (opened in the app, as the web's `openInApp` does). The rules are the web's, `appPath`, `taskLinkCode` and `bareLink` over `safeHref`.
 
 use super::edit::safe_href;
 
@@ -20,6 +20,9 @@ pub struct LinkRun {
     pub url: Option<String>,
     /// The code of the task it points to, when it is a link to one of this server's tasks.
     pub task: Option<String>,
+    /// The code of the list it points to, when it is a link to one of this server's lists
+    /// (`/l/<code>`): the app opens that list rather than the address.
+    pub list: Option<String>,
     /// A task link whose text is just its address or the task's code (a pasted link): the chip
     /// shows the task's title in its place.
     pub bare: bool,
@@ -86,7 +89,21 @@ fn app_path(path: &str) -> Option<(char, &str)> {
 
 /// The code of the task a path (`/t/<code>`, with anything in front) points to.
 fn task_in(path: &str) -> Option<&str> {
-    app_path(path).and_then(|(kind, code)| (kind == 't').then_some(code))
+    code_in(path, 't')
+}
+
+/// The code of the `kind` (`t`ask or `l`ist) a path points to.
+fn code_in(path: &str, kind: char) -> Option<&str> {
+    app_path(path).and_then(|(k, code)| (k == kind).then_some(code))
+}
+
+/// The code of the list one of [`classify`]'s addresses points to (`/l/<code>` on the server).
+#[must_use]
+pub fn list_of(url: Option<&str>, origins: &Origins) -> Option<String> {
+    split(url?)
+        .filter(|(origin, _)| origins.has(origin))
+        .and_then(|(_, path)| code_in(path, 'l'))
+        .map(str::to_owned)
 }
 
 /// `bareLink`'s `strip`: trimmed, without `http://` or `https://` in front and one `/` behind.
@@ -128,8 +145,18 @@ pub fn classify(
 /// server's). In order of appearance, each once.
 #[must_use]
 pub fn task_codes(markdown: &str) -> Vec<String> {
+    codes(markdown, 't')
+}
+
+/// The codes of the lists a Markdown's links point to, as [`task_codes`].
+#[must_use]
+pub fn list_codes(markdown: &str) -> Vec<String> {
+    codes(markdown, 'l')
+}
+
+fn codes(markdown: &str, kind: char) -> Vec<String> {
     let mut found = Vec::new();
-    if !markdown.contains("/t/") {
+    if !markdown.contains(&format!("/{kind}/")) {
         return found;
     }
     let doc = super::parse(markdown);
@@ -139,7 +166,7 @@ pub fn task_codes(markdown: &str) -> Vec<String> {
                 .url
                 .as_deref()
                 .and_then(split)
-                .and_then(|(_, path)| task_in(path));
+                .and_then(|(_, path)| code_in(path, kind));
             if let Some(code) = code
                 && !found.iter().any(|c| c == code)
             {
@@ -265,5 +292,42 @@ mod tests {
         assert!(!bare(href, "m8mii9g2"));
         // Not a task link: never bare.
         assert!(!bare("https://example.com/", "https://example.com/"));
+    }
+
+    #[test]
+    fn a_link_to_a_list_of_the_server() {
+        let server = Origins::of("https://app.ensydo.com");
+        let list = |href: &str| list_of(classify(href, "x", &server).0.as_deref(), &server);
+        assert_eq!(
+            list("https://app.ensydo.com/l/Ab12Cd34").as_deref(),
+            Some("Ab12Cd34")
+        );
+        assert_eq!(
+            list("https://app.ensydo.com/l/Ab12Cd34/").as_deref(),
+            Some("Ab12Cd34")
+        );
+        assert_eq!(
+            list("https://app.ensydo.com/today/l/abc").as_deref(),
+            Some("abc")
+        );
+        // A task, another server, no server known, no code.
+        assert_eq!(list("https://app.ensydo.com/t/abc"), None);
+        assert_eq!(list("https://evil.example/l/abc"), None);
+        assert_eq!(list("https://app.ensydo.com/l/"), None);
+        assert_eq!(list("https://app.ensydo.com/l/a-b"), None);
+        assert_eq!(
+            list_of(Some("https://app.ensydo.com/l/abc"), &Origins::default()),
+            None
+        );
+        assert_eq!(list_of(None, &server), None);
+    }
+
+    #[test]
+    fn the_lists_a_markdown_links_to() {
+        let md = "[a](https://app.ensydo.com/l/one) [b](https://x.example/l/two) \
+                  [c](https://app.ensydo.com/t/three) [d](https://app.ensydo.com/l/one)";
+        assert_eq!(list_codes(md), ["one", "two"]);
+        assert_eq!(task_codes(md), ["three"]);
+        assert!(list_codes("no links").is_empty());
     }
 }

@@ -91,6 +91,33 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
     }
 
+    // A link to one of the server's lists opens that list in the app, as the web's does, not the browser.
+    // @feature:tasks.task-links
+    @Test
+    fun aLinkToAListOfTheServerOpensTheList() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        val opened = mutableListOf<String>()
+        val md = "[groceries](https://app.ensydo.com/l/L1stC0de)"
+        rule.setContent {
+            EnsydoTheme {
+                NotesEditor(
+                    md, {}, core = UniffiNotesCore("https://app.ensydo.com"),
+                    links = NoteLinkContext(
+                        lists = mapOf("L1stC0de" to "list-1"),
+                        openUrl = { opened += "url:$it" },
+                        openList = { opened += "list:$it" },
+                    ),
+                )
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("link-menu-open").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("list:list-1"), opened)
+    }
+
     @Test
     fun anInputRuleRunsAsTheWebsDoes() {
         show("")

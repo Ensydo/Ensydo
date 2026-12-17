@@ -384,11 +384,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val untitled = stringResource(R.string.untitled)
                 val server = state.session?.server.orEmpty()
                 val notesCore = remember(server) { UniffiNotesCore(server) }
-                val links = remember(card?.linked, untitled) {
+                val links = remember(card?.linked, card?.linkedLists, untitled) {
                     NoteLinkContext(
                         tasks = card?.linked.orEmpty().associateBy { it.code },
                         untitled = untitled,
                         openUrl = { openInBrowser(context, it) },
+                        lists = card?.linkedLists.orEmpty(),
+                        // The card has closed: the list opens as one from the bar does.
+                        openList = { id ->
+                            if (state.spaceId != id) vm.open(id)
+                            vm.nav.go(Route.List(id))
+                        },
                     )
                 }
                 TaskCardOverlay(

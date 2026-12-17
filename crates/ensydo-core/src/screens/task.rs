@@ -82,6 +82,16 @@ pub struct LinkedTask {
     pub list_id: String,
 }
 
+/// A list the notes link to (`/l/<code>`) that this device has: a tap opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedList {
+    /// The code in the link.
+    pub code: String,
+    /// The list's id.
+    pub id: String,
+}
+
 /// A task's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,6 +103,8 @@ pub struct TaskCard {
     /// The tasks its notes link to that this device has, for the chips (a link to another task
     /// is a chip with its title; one not listed here shows its code).
     pub linked: Vec<LinkedTask>,
+    /// The lists its notes link to that this device has (a link to one not listed opens nothing).
+    pub linked_lists: Vec<LinkedList>,
     /// Its checklist, in the view's order (open lines first).
     pub checklist: Vec<CheckItem>,
     /// The checklist shows as the task's body (`checklistMode`).
@@ -256,6 +268,30 @@ fn linked_tasks(view: &ViewData, body: &str) -> Vec<LinkedTask> {
 /// (Only the native notes editor draws chips: the Markdown is read with its feature.)
 #[cfg(not(feature = "markdown"))]
 fn linked_tasks(_view: &ViewData, _body: &str) -> Vec<LinkedTask> {
+    Vec::new()
+}
+
+/// The lists the `body`'s links point to, which the view has (the web's route `/l/<code>`).
+#[cfg(feature = "markdown")]
+fn linked_lists(view: &ViewData, body: &str) -> Vec<LinkedList> {
+    let codes = crate::markdown::list_codes(body);
+    if codes.is_empty() {
+        return Vec::new();
+    }
+    let mut index = ensydo_kernel::links::LinkIndex::new();
+    codes
+        .into_iter()
+        .filter_map(|code| {
+            Some(LinkedList {
+                id: index.list(&code, view)?,
+                code,
+            })
+        })
+        .collect()
+}
+
+#[cfg(not(feature = "markdown"))]
+fn linked_lists(_view: &ViewData, _body: &str) -> Vec<LinkedList> {
     Vec::new()
 }
 
@@ -460,6 +496,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         sections,
         row: row(t),
         linked: linked_tasks(view, &body),
+        linked_lists: linked_lists(view, &body),
         body,
         checklist: objects(t, "checklist")
             .filter_map(|c| {

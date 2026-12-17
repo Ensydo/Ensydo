@@ -36,7 +36,16 @@ data class NoteSpan(val from: Int, val to: Int, val marks: List<NoteMark>)
  * address or the code, so the chip shows the task's title instead.
  */
 @Immutable
-data class NoteLink(val from: Int, val to: Int, val href: String, val url: String?, val task: String?, val bare: Boolean)
+data class NoteLink(
+    val from: Int,
+    val to: Int,
+    val href: String,
+    val url: String?,
+    val task: String?,
+    val bare: Boolean,
+    /** The code of the server's list it points to (`/l/<code>`): it opens in the app. */
+    val list: String? = null,
+)
 
 /** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
 @Immutable
@@ -211,6 +220,7 @@ data class NotesModel(
             if (o.isNull("url")) null else o.getString("url"),
             if (o.isNull("task")) null else o.getString("task"),
             o.optBoolean("bare"),
+            if (o.isNull("list")) null else o.optString("list").ifEmpty { null },
         )
 
         private fun parseSpan(o: JSONObject): NoteSpan {

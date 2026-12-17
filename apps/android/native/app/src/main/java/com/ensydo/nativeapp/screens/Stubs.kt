@@ -50,7 +50,13 @@ fun StubScreen(route: Route, ui: Chrome) {
 
 /** What the card stub shows of the core's task card (crates/ensydo-core/src/screens/task.rs `TaskCard`). */
 @Immutable
-data class CardModel(val title: String, val body: String, val linked: List<LinkedTask> = emptyList())
+data class CardModel(
+    val title: String,
+    val body: String,
+    val linked: List<LinkedTask> = emptyList(),
+    /** The lists its notes link to that this device has: their ids by the links' codes. */
+    val linkedLists: Map<String, String> = emptyMap(),
+)
 
 /** The card route's view model: the core's `{"screen":"task","id":…}`. */
 class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<CardModel>(screens, route.coreKey) {
@@ -64,6 +70,9 @@ class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<
                 }
             }
         } ?: emptyList(),
+        json.optJSONArray("linkedLists")?.let { a ->
+            (0 until a.length()).associate { i -> a.getJSONObject(i).let { it.getString("code") to it.getString("id") } }
+        } ?: emptyMap(),
     )
 }
 

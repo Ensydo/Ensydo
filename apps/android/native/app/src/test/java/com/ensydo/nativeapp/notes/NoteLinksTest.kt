@@ -47,13 +47,15 @@ class NoteLinkParseTest {
                             "links",
                             JSONArray()
                                 .put(JSONObject().put("from", 0).put("to", 3).put("href", "x").put("url", JSONObject.NULL).put("task", JSONObject.NULL).put("bare", false))
-                                .put(JSONObject().put("from", 0).put("to", 3).put("href", "h").put("url", "https://a.b/t/c").put("task", "c").put("bare", true)),
+                                .put(JSONObject().put("from", 0).put("to", 3).put("href", "h").put("url", "https://a.b/t/c").put("task", "c").put("bare", true))
+                                .put(JSONObject().put("from", 0).put("to", 3).put("href", "l").put("url", "https://a.b/l/d").put("task", JSONObject.NULL).put("list", "d").put("bare", false)),
                         ),
                 ),
             )
         val links = NotesModel.parseOpen(json.toString(), "").rows.single().links
         assertEquals(link(0, 3, null).copy(href = "x"), links[0])
         assertEquals(NoteLink(0, 3, "h", "https://a.b/t/c", "c", true), links[1])
+        assertEquals(NoteLink(0, 3, "l", "https://a.b/l/d", null, false, list = "d"), links[2])
     }
 
     @Test
@@ -76,6 +78,24 @@ class NoteLinkParseTest {
         // An address the app doesn't open: nothing.
         ctx.open(link(0, 1, null))
         assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
+    }
+
+    // @feature:tasks.task-links
+    @Test
+    fun aLinkToAListOpensThatListInTheAppAndNothingForOneThisDeviceDoesNotHave() {
+        val opened = mutableListOf<String>()
+        val ctx = NoteLinkContext(
+            lists = mapOf("L1stC0de" to "list-1"),
+            openUrl = { opened += "url:$it" },
+            openList = { opened += "list:$it" },
+        )
+        ctx.open(link(0, 1, "https://a.b/l/L1stC0de").copy(list = "L1stC0de"))
+        ctx.open(link(0, 1, "https://a.b/l/Unkn0wn1").copy(list = "Unkn0wn1"))
+        assertEquals(listOf("list:list-1"), opened)
+        // The card's own: it closes first, then opens the list.
+        val closing = ctx.withOpen({ opened += "task:$it" }, { opened += "closed"; ctx.openList(it) })
+        closing.open(link(0, 1, "https://a.b/l/L1stC0de").copy(list = "L1stC0de"))
+        assertEquals(listOf("list:list-1", "closed", "list:list-1"), opened)
     }
 
     @Test

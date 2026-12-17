@@ -483,6 +483,32 @@ fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
     );
 }
 
+#[cfg(feature = "markdown")]
+#[test]
+fn card_lists_the_lists_its_notes_link_to_that_the_device_has() {
+    use ensydo_kernel::links::link_code;
+    let list = "5c0e2a7d-1b94-4e63-8f2a-6d3b9c1e0f57";
+    let code = link_code(list);
+    let body = format!(
+        "In [that list](https://app.ensydo.com/l/{code}), [gone](https://app.ensydo.com/l/AbCd1234), \
+         [again](https://app.ensydo.com/l/{code}) and [a task](https://app.ensydo.com/t/{code})"
+    );
+    let v = card_view(&json!({ "body": body }), vec![the_list(list, &json!({}))]);
+    // Each once; the list this device doesn't have isn't there.
+    assert_eq!(
+        card(&v).linked_lists,
+        vec![task::LinkedList {
+            code,
+            id: list.into()
+        }]
+    );
+    assert!(
+        card(&card_view(&json!({ "body": "plain" }), vec![]))
+            .linked_lists
+            .is_empty()
+    );
+}
+
 /// Each part as (key, its rows' ids, its open count).
 fn parts(s: &ListScreen) -> Vec<(String, Vec<String>, u32)> {
     s.parts

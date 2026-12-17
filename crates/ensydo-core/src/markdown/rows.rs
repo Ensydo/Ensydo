@@ -9,7 +9,7 @@
 use serde::Serialize;
 
 use super::Node;
-use super::links::{LinkRun, Origins, classify};
+use super::links::{LinkRun, Origins, classify, list_of};
 
 /// What a row's textblock is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -399,12 +399,14 @@ fn finish(
         return;
     };
     let (url, task, bare) = classify(&href, &text, origins);
+    let list = list_of(url.as_deref(), origins);
     links.push(LinkRun {
         from,
         to,
         href,
         url,
         task,
+        list,
         bare,
     });
 }
