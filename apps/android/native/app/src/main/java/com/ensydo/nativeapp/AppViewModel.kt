@@ -485,8 +485,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
-                        if (note.call == undoing?.call) {
-                            undoing?.let { _undo.value = it }
+                        undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
+                            _undo.value = it
                             undoing = null
                         }
                         if (note.call == "sync") syncDone(false)
@@ -499,7 +499,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         nav.go(Route.List(note.made))
                     }
                     is SyncNote.Undoable -> _undo.value = note.toast
-                    is SyncNote.Ended -> if (note.call == undoing?.call) undoing = null
+                    is SyncNote.Ended -> if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
                     SyncNote.Other -> Unit
                 }
             }

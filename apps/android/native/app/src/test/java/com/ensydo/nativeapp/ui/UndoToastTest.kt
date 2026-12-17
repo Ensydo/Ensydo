@@ -12,12 +12,25 @@ import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The core's `Undoable` (features/batch.rs) read, worded as the web's toasts, and its Undo sent back. */
 class UndoToastTest : NotesComposeTest() {
     private fun parse(toast: String) = UndoToast.parse(JSONObject("""{"undo":7,"toast":$toast}"""))!!
+
+    // Only an Undo's own end answers it: another batch call ending meanwhile doesn't (YAFjltcK).
+    // @feature:tasks.undo
+    @Test
+    fun anUndoIsAnsweredOnlyByItsOwnEnd() {
+        val t = parse("""{"kind":"pinned","count":1,"unpinned":false}""")
+        assertTrue(t.answeredBy("batch", 7))
+        assertFalse(t.answeredBy("batch", null))
+        assertFalse(t.answeredBy("batch", 6))
+        assertFalse(t.answeredBy("lists", 7))
+    }
 
     @Test
     fun readsTheCoresToast() {
