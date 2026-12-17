@@ -30,6 +30,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -303,7 +304,7 @@ private fun AreaHeading(name: String, current: Boolean, tag: String, onClick: ()
  * Its numbers are the web's DueCount: the missed ones ([count], red), then Today's ([today], grey).
  */
 @Composable
-private fun BrowseRow(
+internal fun BrowseRow(
     ui: Chrome,
     key: String,
     name: String,
@@ -313,6 +314,9 @@ private fun BrowseRow(
     quiet: Boolean = false,
     /** Today's number, after the missed one ([count]); grey, as the web's DueCount. */
     today: Int = 0,
+    /** A step in (a list under its area, in the place picker). */
+    indent: Dp = 0.dp,
+    tag: String? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -325,13 +329,13 @@ private fun BrowseRow(
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key),
+        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 12.dp + indent, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             mark(if (lit) c.background else null)
             Spacer(Modifier.width(12.dp))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))

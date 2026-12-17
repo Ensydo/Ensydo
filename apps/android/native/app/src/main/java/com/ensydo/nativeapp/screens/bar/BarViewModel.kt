@@ -1,0 +1,78 @@
+package com.ensydo.nativeapp.screens.bar
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.core.ScreenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * The phone bar's places (feature `views.phone-bar`): this device's stored values ([slots], read
+ * from [store] off the main thread) and the core's `bar` screen for them ([state]), watched with
+ * the key the stored values make, so a pick re-keys it. Null until the core's first model.
+ */
+class BarViewModel(private val screens: ScreenSource, private val store: BarSlotsStore) : ViewModel() {
+    private val _slots = MutableStateFlow<List<String>?>(null)
+
+    /** The values as this device stores them; null until read. */
+    val slots: StateFlow<List<String>?> = _slots.asStateFlow()
+
+    /**
+     * The places as last written: a pick's, until the core resolves them for that key. A pick
+     * swaps on these, so a second one before the core answers starts from the first's.
+     */
+    @Volatile
+    private var last: List<String>? = null
+
+    private val _state = MutableStateFlow<BarModel?>(null)
+    val state: StateFlow<BarModel?> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { _slots.compareAndSet(null, store.load()) }
+        viewModelScope.launch(Dispatchers.Default) {
+            _slots.filterNotNull().map(BarModel::key).distinctUntilChanged().collectLatest { key ->
+                val changes = Channel<Unit>(Channel.CONFLATED)
+                val watch = screens.watch(key) { changes.trySend(Unit) }
+                try {
+                    for (ignored in changes) {
+                        val model = try {
+                            screens.read(key)?.let(::JSONObject)?.takeIf { it.optString("screen") == "bar" }?.let(BarModel::parse)
+                        } catch (e: JSONException) {
+                            Log.w("EnsydoScreen", "the bar model didn't parse: ${e::class.simpleName}")
+                            null
+                        }
+                        // A new key keeps the last model until its own comes: the bar never blanks.
+                        if (model != null) {
+                            _state.value = model
+                            // Resolved for the newest stored places (no pick since): those are the base now.
+                            if (_slots.value?.let(BarModel::key) == key) last = model.places.map { it.value }
+                        }
+                    }
+                } finally {
+                    watch.close()
+                }
+            }
+        }
+    }
+
+    /** Place [i] opens [value] from now on: the one that held it gets place [i]'s (the core's `with_slot`). */
+    fun pick(i: Int, value: String) {
+        val base = last ?: _state.value?.places?.map { it.value } ?: return
+        // (A swap of four strings, on the tap's thread so the next pick starts from it.)
+        val next = BarModel.withSlot(base, i, value)
+        last = next
+        _slots.value = next
+        viewModelScope.launch(Dispatchers.IO) { store.save(next) }
+    }
+}

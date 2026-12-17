@@ -1,0 +1,166 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.screens.view.viewHead
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Search
+
+/**
+ * The route a bar place opens (feature `views.phone-bar`); null for Search (its card) and for
+ * what the app can't open yet. Today's place tapped again on Today is the bar's (Upcoming).
+ */
+fun barRoute(choice: BarChoice): Route? = when (choice.kind) {
+    ChoiceKind.Inbox -> Route.Inbox
+    ChoiceKind.View -> when (choice.value) {
+        "today" -> Route.Today
+        "upcoming" -> Route.Upcoming
+        else -> Route.ViewKind.entries.firstOrNull { it.key == choice.value }?.let(Route::View)
+    }
+    ChoiceKind.Tool -> when (choice.value) {
+        "habits" -> Route.Routines
+        "calendar" -> Route.Calendar
+        else -> null
+    }
+    ChoiceKind.List -> Route.List(choice.value)
+    ChoiceKind.Area -> Route.Area(choice.value)
+    ChoiceKind.Search, ChoiceKind.Filter -> null
+}
+
+/**
+ * The place value [first] (the stack's first route) shows, as the bar's places name it: a list's
+ * or an area's id, a view's, a tool's; [inboxId] is the Inbox list's (its page is the Inbox's).
+ */
+fun shownPlace(first: Route, inboxId: String?): String? = when (first) {
+    Route.Inbox -> "inbox"
+    Route.Today -> "today"
+    Route.Upcoming -> "upcoming"
+    Route.Routines -> "habits"
+    Route.Calendar -> "calendar"
+    is Route.View -> first.kind.key
+    is Route.List -> if (first.id == inboxId) "inbox" else first.id
+    is Route.Area -> first.id
+    else -> null
+}
+
+/**
+ * The places as the bar draws them: Today's shows Upcoming while [cycled] (Today's place tapped
+ * again on Today took the app there), as the web's slot does. A tap still goes by the stored place.
+ */
+fun drawnPlaces(places: List<BarChoice>, cycled: Boolean): List<BarChoice> =
+    if (!cycled) places else places.map { if (it.kind == ChoiceKind.View && it.value == "today") BarChoice("upcoming", ChoiceKind.View) else it }
+
+/** Whether place [choice] is [value] (the Inbox by `inbox` or by its list's id). */
+fun BarChoice.isPlace(value: String?): Boolean = value != null && (this.value == value || kind == ChoiceKind.Inbox && value == "inbox")
+
+/** A place's name: the app's word for a view or a tool, a list's, area's or filter's own. */
+@Composable
+fun placeLabel(choice: BarChoice): String = when (choice.kind) {
+    ChoiceKind.Inbox -> stringResource(R.string.list_inbox)
+    ChoiceKind.Search -> stringResource(R.string.view_search)
+    ChoiceKind.View -> when (choice.value) {
+        "today" -> stringResource(R.string.view_today)
+        "upcoming" -> stringResource(R.string.view_upcoming)
+        else -> Route.ViewKind.entries.firstOrNull { it.key == choice.value }?.let { viewHead(it).title } ?: choice.value
+    }
+    ChoiceKind.Tool -> when (choice.value) {
+        "habits" -> stringResource(R.string.view_habits)
+        "calendar" -> stringResource(R.string.tool_calendar)
+        else -> choice.value
+    }
+    ChoiceKind.List, ChoiceKind.Area, ChoiceKind.Filter -> choice.name?.ifEmpty { null } ?: stringResource(R.string.untitled)
+}
+
+/** A place's icon: the app's for a view or a tool, the core's for a list, an area or a filter. */
+@Composable
+fun placeGlyph(choice: BarChoice): ListGlyph = when (choice.kind) {
+    ChoiceKind.Inbox -> ListGlyph.Lucide(LucidePaths.Inbox)
+    ChoiceKind.Search -> ListGlyph.Lucide(LucidePaths.Search)
+    ChoiceKind.View -> ListGlyph.Lucide(
+        when (choice.value) {
+            "today" -> LucidePaths.CalendarCheck
+            "upcoming" -> LucidePaths.CalendarRange
+            else -> Route.ViewKind.entries.firstOrNull { it.key == choice.value }?.let { viewHead(it).icon } ?: LucidePaths.List
+        },
+    )
+    ChoiceKind.Tool -> ListGlyph.Lucide(if (choice.value == "calendar") LucidePaths.CalendarDays else LucidePaths.Repeat)
+    ChoiceKind.List, ChoiceKind.Filter -> choice.icon ?: ListGlyph.Lucide(LucidePaths.List)
+    ChoiceKind.Area -> choice.icon ?: ListGlyph.Lucide(LucidePaths.Layers)
+}
+
+/** A place's mark in the picker, as Browse draws its rows (the smart views' icons grey). */
+@Composable
+private fun PlaceMark(choice: BarChoice, mono: Color?) {
+    val c = LocalColors.current
+    when (choice.kind) {
+        ChoiceKind.Inbox -> ListMark(inbox = true, color = null, mono = mono)
+        ChoiceKind.List -> ListMark(false, choice.color, choice.icon, mono = mono)
+        ChoiceKind.View -> GlyphMark(placeGlyph(choice), mono ?: c.mutedForeground)
+        else -> GlyphMark(placeGlyph(choice), mono ?: c.foreground)
+    }
+}
+
+/**
+ * The place picker (MobileNavMenu's `slot` card): a bar place held, every place it can open in
+ * the core's order and groups (a hairline between them), areas that aren't places as headings,
+ * lists a step in under their area; [now] (what the place opens) lit. Browse's rows, so a finger
+ * slid up from the held place picks one ([PickRegistry], `slot-pick:<value>`); a tap does too.
+ */
+// @feature:views.phone-bar
+@Composable
+fun PlacePicker(model: BarModel, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    val rows = model.choices
+    val most = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+    Column(Modifier.fillMaxWidth().testTag("place-picker")) {
+        Txt(stringResource(R.string.nav_slot_opens), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp))
+        Column(Modifier.fillMaxWidth().heightIn(max = most).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+            rows.forEachIndexed { n, row ->
+                if (n > 0 && row.group != rows[n - 1].group) {
+                    HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("place-picker-rule"), color = c.border)
+                }
+                val choice = row.choice
+                val heading = row.heading
+                if (choice != null) {
+                    BrowseRow(
+                        ui,
+                        "slot-pick:${choice.value}",
+                        placeLabel(choice),
+                        { mono -> PlaceMark(choice, mono) },
+                        0,
+                        current = now != null && now.isPlace(choice.value),
+                        indent = if (row.depth > 0) 16.dp else 0.dp,
+                        tag = "slot-pick:${choice.value}",
+                    ) { onPick(choice.value) }
+                } else if (heading != null) {
+                    val name = heading.name?.ifEmpty { stringResource(R.string.untitled) }
+                        ?: stringResource(if (heading.shared) R.string.area_shared_with_you else R.string.area_default)
+                    Txt(name, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
+                }
+            }
+        }
+    }
+}

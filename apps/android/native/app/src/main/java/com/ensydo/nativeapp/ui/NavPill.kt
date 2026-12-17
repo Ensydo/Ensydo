@@ -66,14 +66,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import com.ensydo.nativeapp.ui.lucide.CalendarCheck
-import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.Menu
 import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Rows3
-import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Square
 import com.ensydo.nativeapp.ui.lucide.StickyNote
 import kotlinx.coroutines.CoroutineScope
@@ -84,8 +84,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** The cards the pill grows into. */
-enum class BarCard { Browse, Search }
+/** The cards the pill grows into: Browse, Search, a place's picker ([Chrome.slotPicking]'s). */
+enum class BarCard { Browse, Search, Places }
 
 /**
  * Items a sliding finger can pick (slide up from a held bar button or the +, let go on an item):
@@ -129,7 +129,7 @@ class BarCardState(private val scope: CoroutineScope) {
     var shown by mutableStateOf<BarCard?>(null)
     var closing by mutableStateOf(false)
 
-    /** Measured height of the Search card's content (px). */
+    /** Measured height of the Search card's or the place picker's content (px). */
     var contentH by mutableFloatStateOf(0f)
 
     /** Browse's content height (px), between [halfPx] and [tallPx]. */
@@ -238,9 +238,10 @@ class BarCardState(private val scope: CoroutineScope) {
 
 /**
  * The bottom bar: the floating pill with five buttons and the gliding grey capsule, the + above
- * its right end, and the cards the pill grows into (Browse, Search) or the + grows (hold menu).
- * [current]: the index of the button whose place shows (0 Inbox, 1 Today, 2 Search, 3 Routines,
- * 4 Browse), or null.
+ * its right end, and the cards the pill grows into (Browse, Search, a place's picker) or the +
+ * grows (hold menu). Buttons 0–3 are the four [places] (feature `views.phone-bar`; Inbox · Today
+ * · Search · Routines by default), 4 is Browse. [current]: the index of the button whose place
+ * shows, or null. A place tapped opens it ([onPlace]; Search's opens its card); held, its picker.
  */
 @Composable
 fun BarLayer(
@@ -249,12 +250,14 @@ fun BarLayer(
     current: Int?,
     barAlpha: Float,
     barSink: Float,
-    onSlot: (Int) -> Unit,
+    onPlace: (Int, BarChoice) -> Unit,
     onSearchAgain: () -> Unit,
     onNewTask: () -> Unit,
     onHoldPick: (String) -> Unit,
     browse: @Composable () -> Unit,
     search: @Composable () -> Unit,
+    places: List<BarChoice> = BarModel.START.places,
+    picker: @Composable () -> Unit = {},
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -344,7 +347,7 @@ fun BarLayer(
                                 bottom = barBottom + Bar.height,
                             )
                             .fillMaxWidth()
-                            .onSizeChanged { if (cards.shown == BarCard.Search) cards.contentH = it.height.toFloat() }
+                            .onSizeChanged { if (cards.shown != BarCard.Browse) cards.contentH = it.height.toFloat() }
                             .graphicsLayer {
                                 val e = cards.e
                                 translationY = (cards.heightNow + cards.padPx) * (1f - e)
@@ -354,6 +357,7 @@ fun BarLayer(
                         when (cards.shown) {
                             BarCard.Browse -> browse()
                             BarCard.Search -> search()
+                            BarCard.Places -> picker()
                             null -> {}
                         }
                     }
@@ -365,12 +369,13 @@ fun BarLayer(
                 ui = ui,
                 cards = cards,
                 current = current,
+                places = places,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = Bar.edge, end = Bar.edge, bottom = barBottom)
                     .fillMaxWidth()
                     .height(Bar.height),
-                onSlot = onSlot,
+                onPlace = onPlace,
                 onSearchAgain = onSearchAgain,
             )
 
@@ -411,23 +416,14 @@ private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float
     return Rect(left, pillTop - full * e, w - left, pillBottom)
 }
 
-private data class Slot(val key: String, val label: String, val icon: List<String>)
-
-private val SLOTS = listOf(
-    Slot("inbox", "Inbox", LucidePaths.Inbox),
-    Slot("today", "Today", LucidePaths.CalendarCheck),
-    Slot("search", "Search", LucidePaths.Search),
-    Slot("routines", "Routines", LucidePaths.Repeat),
-    Slot("browse", "Browse", LucidePaths.Menu),
-)
-
 @Composable
 private fun BarButtons(
     ui: Chrome,
     cards: BarCardState,
     current: Int?,
+    places: List<BarChoice>,
     modifier: Modifier,
-    onSlot: (Int) -> Unit,
+    onPlace: (Int, BarChoice) -> Unit,
     onSearchAgain: () -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -492,38 +488,57 @@ private fun BarButtons(
         val listDrop = ui.listDrop
         // Without the bar (the bulk bar replaces it) there's no Browse button to drop on.
         DisposableEffect(listDrop) { onDispose { listDrop.browseSlot = Rect.Zero } }
-        SLOTS.forEachIndexed { i, slot ->
+        // The four places, then Browse.
+        val browseLabel = "Browse"
+        for (i in 0..places.size) {
+            val place = places.getOrNull(i)
+            val search = place?.kind == ChoiceKind.Search
             val isCurrent = i == current
             val dim by animateFloatAsState(
                 if (cardShown && !isCurrent) 0.6f else 1f,
                 motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                 label = "dim",
             )
+            val label = if (place == null) browseLabel else placeLabel(place)
+            val glyph = if (place == null) ListGlyph.Lucide(LucidePaths.Menu) else placeGlyph(place)
             BarButton(
-                slot = slot,
+                // @feature:views.phone-bar
+                tag = when {
+                    place == null -> "nav-browse"
+                    search -> "nav-search"
+                    else -> "nav-slot-$i"
+                },
+                label = label,
+                glyph = glyph,
                 ink = if (isCurrent) c.foreground else c.idleInk,
                 picks = ui.picks,
-                opensCard = i == 2 || i == 4,
+                opensCard = search || place == null,
                 modifier = Modifier
                     .offset(x = bx(i), y = 5.dp)
                     .width(bw)
                     .height(56.dp)
                     .graphicsLayer { alpha = dim }
                     .then(
-                        if (i == 4) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() } else Modifier,
+                        if (place == null) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() } else Modifier,
                     ),
                 onTap = {
-                    when (i) {
-                        2 -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
-                        4 -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
+                    when {
+                        place == null -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
+                        search -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
                         else -> {
                             ui.barCard = null
-                            onSlot(i)
+                            onPlace(i, place)
                         }
                     }
                 },
+                // A place held picks what it opens (Search's too, as the web's); Browse held opens it.
                 onHoldOpen = {
-                    ui.barCard = if (i == 2) BarCard.Search else BarCard.Browse
+                    if (place == null) {
+                        ui.barCard = BarCard.Browse
+                    } else {
+                        ui.slotPicking = i
+                        ui.barCard = BarCard.Places
+                    }
                 },
                 onSlidePick = { key -> ui.onPick(key) },
             )
@@ -533,12 +548,15 @@ private fun BarButtons(
 
 /**
  * One bar button: icon 26 in a 30 dp box, an 11 sp label 1 dp below; dips to 0.88 while pressed.
- * Search and Browse: press() on press; a hold (420 ms) or a slide up opens their card under the
- * finger, sliding onto an item lights it (tick), letting go picks it.
+ * Search and Browse ([opensCard]): press() on press. A hold (420 ms) or a slide up opens a card
+ * under the finger (Browse's, or a place's picker), sliding onto an item lights it (tick),
+ * letting go picks it.
  */
 @Composable
 private fun BarButton(
-    slot: Slot,
+    tag: String,
+    label: String,
+    glyph: ListGlyph,
     ink: Color,
     picks: PickRegistry,
     opensCard: Boolean,
@@ -558,16 +576,16 @@ private fun BarButton(
     Column(
         modifier
             .onGloballyPositioned { coords[0] = it }
-            .testTag("nav-${slot.key}")
+            .testTag(tag)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
-                contentDescription = slot.label
-                onClick(label = slot.label) {
+                contentDescription = label
+                onClick(label = label) {
                     tap()
                     true
                 }
             }
-            .pointerInput(slot.key) {
+            .pointerInput(tag) {
                 val holdMs = 420L
                 val slop = 10.dp.toPx()
                 awaitEachGesture {
@@ -578,7 +596,7 @@ private fun BarButton(
                     // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped
                     var mode = 0
                     while (true) {
-                        val ev = if (mode == 0 && opensCard) {
+                        val ev = if (mode == 0) {
                             withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
                         } else {
                             awaitPointerEvent()
@@ -605,7 +623,7 @@ private fun BarButton(
                         if (mode == 0) {
                             val d = ch.position - down.position
                             if (abs(d.x) > slop || abs(d.y) > slop) {
-                                if (opensCard && -d.y > slop && abs(d.y) > abs(d.x)) {
+                                if (-d.y > slop && abs(d.y) > abs(d.x)) {
                                     mode = 1
                                     haptics.tick()
                                     holdOpen()
@@ -638,10 +656,10 @@ private fun BarButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Ico(slot.icon, ink, 26.dp)
+            GlyphMark(glyph, ink, 26.dp)
         }
         Spacer(Modifier.height(1.dp))
-        Txt(slot.label, Type.bar, ink)
+        Txt(label, Type.bar, ink)
     }
 }
 
