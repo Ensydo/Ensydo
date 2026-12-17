@@ -505,6 +505,14 @@ add's parser for nothing).
   (assignees who aren't one are dropped). Its `Done` (`call: batch`) names the records
   written, the copies a move to another list made among them, which the screens read again.
   Undo is the shell's.
+- Making and changing lists goes to the `lists` feature
+  (`{"feature":"lists","event":"create"|"edit"|"archive"|"trash"|"restore","now":…}`,
+  `features/lists.rs`), as the web's `ListActions` does for a list (not an area): Create
+  (`name`, `icon` as stored, `color`, `board`) puts it after the user's other live lists, Edit
+  sets what it's given of `name`, `icon` and `color` (`null` clears), Archive (`archived`) sets or clears
+  `archivedAt`, Trash and Restore `deletedAt`. Its `Done` (`call: lists`) names the records
+  written and the list Create `made`, which the shell opens. The list's screen carries its
+  `icon` and `color` for Edit list.
 - A reminder's buttons on a native notification go to the `reminder` feature
   (`{"feature":"reminder","event":"done"|"snooze"|"seen",…}`, `features/reminder.rs`), as the
   web's `native/queue.ts` applied what the Capacitor app queued: Done completes the task (a

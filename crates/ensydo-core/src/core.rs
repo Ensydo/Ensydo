@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch, reminder, routine, when};
+use crate::features::{add, batch, lists, reminder, routine, when};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -23,6 +23,9 @@ pub enum Event {
     List(list::Event),
     /// [`complete`]: complete a task.
     Complete(complete::Event),
+    /// [`lists`]: make, edit, archive or delete a list (`screens` feature: only its shells do).
+    #[cfg(feature = "screens")]
+    Lists(lists::Event),
     /// [`add`]: add a task from quick add (`screens` feature: the parse is the screens').
     #[cfg(feature = "screens")]
     Add(add::Event),
@@ -171,6 +174,8 @@ impl Core {
         match event {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Lists(e) => lists::update(&mut self.sync, e, &mut fx),
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),
