@@ -510,12 +510,18 @@ pub fn day_target(goal: &Goal) -> f64 {
 /// # Errors
 /// When `date` isn't one.
 pub fn day_state(h: &HabitData, date: &str, today: &str) -> Result<&'static str> {
+    day_state_from(h, date, today, &first_day(h))
+}
+
+/// [`day_state`] with the habit's [`first_day`] worked out once: finding it reads every
+/// check-in, so a run of days (a streak, a month) passes it in.
+fn day_state_from(h: &HabitData, date: &str, today: &str, first: &str) -> Result<&'static str> {
     if cmp_utf16(date, today).is_gt() {
         return Ok("none");
     }
     let c = h.checkins.get(date);
     let count = c.map_or(0.0, |c| if c.count.is_nan() { 0.0 } else { c.count });
-    if cmp_utf16(date, &first_day(h)).is_lt() {
+    if cmp_utf16(date, first).is_lt() {
         return Ok("none");
     }
     if count >= day_target(&h.goal) {
@@ -580,10 +586,10 @@ fn runs(h: &HabitData, today: &str, start: i64) -> Result<(u32, u32)> {
         }
         return Ok((current, best));
     }
-    let mut d = first;
+    let mut d = first.clone();
     // (Without a start date: `undefined <= today` is false.)
     while !d.is_empty() && cmp_utf16(&d, today).is_le() {
-        let state = day_state(h, &d, today)?;
+        let state = day_state_from(h, &d, today, &first)?;
         if state == "done" {
             current += 1;
         } else if (state == "missed" || state == "partial") && d != today {
@@ -621,8 +627,9 @@ pub fn habit_stats(h: &HabitData, today: &str, start: i64) -> Result<Obj> {
             counted += 1;
         }
     } else {
+        let first = first_day(h);
         for i in 0..30 {
-            let state = day_state(h, &shift_date(today, -i)?, today)?;
+            let state = day_state_from(h, &shift_date(today, -i)?, today, &first)?;
             if state == "done" {
                 met += 1;
             } else if state != "missed" && state != "partial" {

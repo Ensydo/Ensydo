@@ -887,7 +887,22 @@ pub fn routine_day_state(
     today: &str,
     week_start: i64,
 ) -> Result<&'static str> {
-    if cmp_utf16(date, today).is_gt() || cmp_utf16(date, &t.first_day()).is_lt() {
+    routine_day_state_from(t, date, today, week_start, &t.first_day())
+}
+
+/// [`routine_day_state`] with the routine's first day (`firstDay`) worked out once: finding it
+/// reads every check-in, so a run of days (a streak, a month, a year) passes it in.
+///
+/// # Errors
+/// When a date isn't one.
+pub fn routine_day_state_from(
+    t: &Track,
+    date: &str,
+    today: &str,
+    week_start: i64,
+    first: &str,
+) -> Result<&'static str> {
+    if cmp_utf16(date, today).is_gt() || cmp_utf16(date, first).is_lt() {
         return Ok("none");
     }
     let r = &t.routine;
@@ -985,9 +1000,9 @@ fn period_runs(t: &Track, today: &str, ws: i64) -> Result<(f64, f64)> {
         per: Period::Day, ..
     } = &t.routine.often
     {
-        let mut d = first;
+        let mut d = first.clone();
         while cmp_utf16(&d, today).is_le() {
-            let s = routine_day_state(t, &d, today, ws)?;
+            let s = routine_day_state_from(t, &d, today, ws, &first)?;
             if s == "done" {
                 current += 1.0;
             } else if (s == "missed" || s == "partial") && d != today {
@@ -1070,9 +1085,10 @@ pub fn routine_stats(t: &Track, today: &str, week_start: i64) -> Result<RoutineS
     if r.kind == Kind::Avoid {
         let mut current = 0.0_f64;
         let mut best = 0.0_f64;
-        let mut d = t.first_day();
+        let first = t.first_day();
+        let mut d = first.clone();
         while cmp_utf16(&d, today).is_le() {
-            current = if routine_day_state(t, &d, today, week_start)? == "over" {
+            current = if routine_day_state_from(t, &d, today, week_start, &first)? == "over" {
                 0.0
             } else {
                 current + 1.0
