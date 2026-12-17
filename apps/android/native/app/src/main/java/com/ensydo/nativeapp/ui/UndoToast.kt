@@ -61,6 +61,7 @@ fun undoText(t: UndoToast): String? {
             if (t.archived) R.string.toast_list_archived else R.string.toast_list_unarchived,
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
+        "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
         "dated" -> stringResource(R.string.batch_date)
         // A drop in a sorted list that took its neighbour's date or priority.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comments on a task's card (TaskComments.svelte). -->
+<resources>
+    <string name="comments">Comments</string>
+    <string name="comment_edited">edited</string>
+    <string name="comment_new">New</string>
+    <string name="comment_menu">Comment menu</string>
+    <string name="comment_edit">Edit comment</string>
+    <string name="comment_delete">Delete comment</string>
+    <string name="toast_comment_deleted">Comment deleted</string>
+    <string name="comment_placeholder">Add a comment</string>
+    <string name="comment_send">Send comment</string>
+    <string name="comment_reply">Reply…</string>
+</resources>

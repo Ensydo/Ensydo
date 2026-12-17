@@ -495,7 +495,7 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
 
 /** How long ago, worded in the user's language as the web's `Intl.RelativeTimeFormat` does it. */
 @Composable
-private fun timeAgo(ago: Ago?): String {
+internal fun timeAgo(ago: Ago?): String {
     if (ago == null) return stringResource(R.string.time_just_now)
     val unit = when (ago.unit) {
         Ago.Unit.Day -> RelativeDateTimeFormatter.RelativeUnit.DAYS

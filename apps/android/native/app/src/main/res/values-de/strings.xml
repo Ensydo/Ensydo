@@ -21,4 +21,6 @@
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
     <string name="theme_system">System</string>
+    <string name="comment_you">Du</string>
+    <string name="comment_someone">Jemand</string>
 </resources>

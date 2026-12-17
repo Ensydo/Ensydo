@@ -1,0 +1,153 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.CardComments
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.notes.NotesCore
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A task's card shows its comments as the web's does: who and when, a dot on new ones, the user's own to edit or delete, a field to send one. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CardCommentsTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private val task = TaskRow("t1", "Plan the trip", done = false, listId = "l1")
+    private val heard = mutableListOf<String>()
+
+    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
+    private val core = object : NotesCore {
+        override fun open(markdown: String) = notes
+        override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
+    }
+
+    /** The core's task card with two comments: one by Ann, new to the user, then the user's own, edited. */
+    private val json = org.json.JSONObject(
+        """{"row":{"id":"t1","title":"Plan the trip","done":false},"body":"","readUpTo":"2026-12-16T10:00:00.000Z",
+           "comments":[
+             {"id":"c1","author":"u2","body":"Window seats?","createdAt":"2026-12-16T10:00:00.000Z","editedAt":null,"attachments":0,
+              "code":"c1","own":false,"name":"Ann","avatar":{"picture":null,"color":"blue","letters":"A"},"unread":true,"ago":{"count":2,"unit":"hour"}},
+             {"id":"c2","author":"u1","body":"Booked them.","createdAt":"2026-12-16T11:00:00.000Z","editedAt":"2026-12-16T11:05:00.000Z","attachments":0,
+              "code":"c2","own":true,"name":"","avatar":{"picture":null,"color":"green","letters":"ME"},"unread":false,"ago":null}
+           ]}""".trimIndent(),
+    )
+
+    private fun show(draft: String = "") = compose.setContent {
+        val comments = CardModel.parse(json).comments
+        val actions = CommentActions(
+            onDraft = { heard += "draft:$it" },
+            onSend = { heard += "send:$it" },
+            onEdit = { id, body -> heard += "edit:$id:$body" },
+            onDelete = { heard += "delete:$it" },
+            onRead = { heard += "read:$it" },
+        )
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                TaskCardOverlay(
+                    req = CardRequest(task, CardOrigin.None),
+                    listName = "Travel",
+                    inInbox = false,
+                    rowRect = { null },
+                    onSave = {},
+                    onRename = { _, _ -> },
+                    body = "",
+                    notesCore = core,
+                    onDone = {},
+                    onCheckOff = {},
+                    onUncheck = {},
+                    comments = { m -> CardCommentsSection("t1", comments, draft, actions, core, m) },
+                )
+            }
+        }
+    }
+
+    // @feature:comments.add
+    @Test
+    fun theCoresCardGivesItsComments() {
+        val card = CardModel.parse(json).comments
+        assertEquals("2026-12-16T10:00:00.000Z", card.readUpTo)
+        assertEquals(listOf("c1", "c2"), card.comments.map { it.id })
+        val (ann, mine) = card.comments
+        assertEquals(Triple("Ann", true, false), Triple(ann.author.name, ann.unread, ann.own))
+        assertEquals(com.ensydo.nativeapp.screens.search.Ago(2, com.ensydo.nativeapp.screens.search.Ago.Unit.Hour), ann.ago)
+        assertTrue(mine.own && mine.edited && mine.ago == null)
+        assertEquals(CardComments(), CardModel.parse(org.json.JSONObject("""{"row":{"id":"t1","title":"","done":false},"body":""}""")).comments)
+    }
+
+    // @feature:comments.unread
+    @Test
+    fun newCommentsHaveADotAndAreMarkedRead() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-new-c1").assertExists()
+        compose.onNodeWithTag("comment-new-c2").assertDoesNotExist()
+        assertEquals(listOf("read:2026-12-16T10:00:00.000Z"), heard)
+    }
+
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun onlyTheUsersOwnHasAMenuAndItsDeleteDeletesIt() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-menu-c1").assertDoesNotExist()
+        compose.onNodeWithTag("comment-menu-c2").performClick()
+        compose.onNodeWithTag("comment-delete-c2").performClick()
+        compose.waitForIdle()
+        assertEquals("delete:c2", heard.last())
+    }
+
+    // @feature:comments.draft
+    @Test
+    fun theDraftIsSentByItsButton() {
+        show(draft = "On my way")
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-send").performClick()
+        compose.waitForIdle()
+        assertEquals("send:On my way", heard.last())
+    }
+
+    @Test
+    fun screenshotLight() {
+        show()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-comments-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotDark() {
+        show()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-comments-dark.png")
+    }
+}
