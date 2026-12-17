@@ -1,0 +1,107 @@
+package com.ensydo.nativeapp.ui
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.screens.selection.SelectionModel
+import com.ensydo.nativeapp.ui.tokens.Radii
+
+/**
+ * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
+ * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
+ * the count, then Done (when some are open), Move to a list (their own one marked), Delete.
+ */
+// @feature:tasks.selection
+@Composable
+fun BulkBar(
+    selection: SelectionModel,
+    lists: BrowseModel?,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+    onMove: (String) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalColors.current
+    var moving by remember { mutableStateOf(false) }
+    BottomAppBar(modifier.testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground) }
+        Text(
+            stringResource(R.string.batch_count, selection.ids.size),
+            Modifier.weight(1f).padding(start = 4.dp).testTag("bulk-count"),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+        )
+        if (selection.open > 0) {
+            BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, c.mutedForeground) }
+        }
+        if (lists != null) {
+            Box {
+                BarButton(stringResource(R.string.batch_move), "bulk-move", { moving = true }) { Ico(LucidePaths.FolderInput, c.mutedForeground) }
+                DropdownMenu(
+                    expanded = moving,
+                    onDismissRequest = { moving = false },
+                    shape = RoundedCornerShape(Radii.radiusXl),
+                    modifier = Modifier.testTag("bulk-move-menu"),
+                ) {
+                    val places = listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }
+                    for (p in places) {
+                        DropdownMenuItem(
+                            text = { Text(p.name, maxLines = 1) },
+                            leadingIcon = { Ico(if (p.id == lists.inbox?.id) LucidePaths.Inbox else LucidePaths.List, c.mutedForeground, 18.dp) },
+                            trailingIcon = if (p.id == selection.listId) ({ Ico(LucidePaths.Check, c.foreground, 18.dp) }) else null,
+                            onClick = {
+                                moving = false
+                                onMove(p.id)
+                            },
+                            modifier = Modifier.testTag("bulk-move-" + p.id),
+                        )
+                    }
+                }
+            }
+        }
+        BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
+    }
+}
+
+/** A stock icon button with its label for screen readers and a tag for the smoke run. */
+@Composable
+private fun BarButton(label: String, tag: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { contentDescription = label }) { icon() }
+}
+
+@Preview(name = "Light", widthDp = 412, showBackground = true)
+@Preview(name = "Dark", widthDp = 412, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun BulkBarPreview() {
+    EnsydoTheme {
+        BulkBar(
+            SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
+            BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
+            {}, {}, {}, {},
+        )
+    }
+}

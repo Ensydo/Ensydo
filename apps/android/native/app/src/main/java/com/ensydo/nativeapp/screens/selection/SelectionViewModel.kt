@@ -1,0 +1,106 @@
+package com.ensydo.nativeapp.screens.selection
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.core.ScreenSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * The tasks selected for a bulk action (wACw0oRv; the web's `workspace/selection.svelte.ts`
+ * `picked` and `BatchBar`), over the core's selection screen. Which tasks were picked is the
+ * screen's key: picking or unpicking one shows a new key and hides the old, as a list's look
+ * does, and [state] is the core's model for it (the ones still there, their list, how many are
+ * open), null while nothing is selected. The bar's actions send the core's batch events.
+ */
+class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
+    /** The ids picked, in order: the key. Taps change it; the core empties it when every one is gone. */
+    private val asked = MutableStateFlow<List<String>>(emptyList())
+
+    private val _state = MutableStateFlow<SelectionModel?>(null)
+    val state: StateFlow<SelectionModel?> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            asked.collectLatest { ids ->
+                if (ids.isEmpty()) {
+                    _state.value = null
+                    return@collectLatest
+                }
+                val key = SelectionModel.key(ids)
+                val changes = MutableStateFlow(0L)
+                val watch = screens.watch(key) { changes.update { it + 1 } }
+                try {
+                    changes.collectLatest { read(key, ids) }
+                } finally {
+                    watch.close()
+                }
+            }
+        }
+    }
+
+    private fun read(key: String, ids: List<String>) {
+        // Null or loading: the last model stays until the new key's comes (no flicker as one is added).
+        val json = screens.read(key)?.let(::JSONObject) ?: return
+        if (json.optString("screen") != "selection") return
+        try {
+            val model = SelectionModel.parse(json)
+            _state.value = model.takeIf { it.ids.isNotEmpty() }
+            // Every one gone (deleted here or elsewhere): nothing is selected, so a tap opens again.
+            if (model.ids.isEmpty()) asked.compareAndSet(ids, emptyList())
+        } catch (e: JSONException) {
+            Log.w("EnsydoScreen", "the selection's model didn't parse: ${e::class.simpleName}")
+        }
+    }
+
+    /**
+     * Whether a selection is on screen (the core's model, which the tint and the bar draw): a
+     * row's tap then picks it too (the web's touch tap). A pick the core hasn't shown yet doesn't
+     * count, so a tap never toggles where nothing looks selected.
+     */
+    val active: Boolean get() = _state.value != null
+
+    /** The screen the selection was made on: another lets it go (the web clears `picked` on another view). */
+    private var on: Any? = null
+
+    /** The screen shown now; a new one ends the selection. The same one again (the activity re-created on a rotation) keeps it. */
+    fun onScreen(screen: Any) {
+        if (on != null && on != screen) clear()
+        on = screen
+    }
+
+    /** Picks [id], or lets it go when it's picked (a left swipe, or a tap while selecting). */
+    fun toggle(id: String) {
+        asked.update { if (id in it) it - id else it + id }
+    }
+
+    fun clear() {
+        asked.value = emptyList()
+    }
+
+    /** Done: completes the open ones. */
+    fun complete() = batch("complete") { it }
+
+    /** Delete: to the trash, each with its subtasks. */
+    fun trash() = batch("trash") { it }
+
+    /** Move: into list [listId], without a section (the native app has no notebooks to turn them into notes). */
+    fun move(listId: String) = batch("move") { it.put("listId", listId).put("notebook", false) }
+
+    /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection. */
+    private fun batch(event: String, more: (JSONObject) -> JSONObject) {
+        val ids = _state.value?.ids ?: return
+        val at = System.currentTimeMillis()
+        screens.send { more(JSONObject().put("feature", "batch").put("event", event).put("now", at).put("ids", JSONArray(ids))) }
+        clear()
+    }
+}

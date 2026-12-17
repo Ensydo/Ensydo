@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
@@ -78,6 +79,7 @@ import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.list.ListPageScreen
+import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.today.TodayScreen
@@ -172,6 +174,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.go(Route.Inbox) }
 
+    // The tasks selected for a bulk action (a left swipe): for the screen they were picked on,
+    // so another screen, or signing out, lets them go (the web clears `picked` on another view).
+    // The view model outlives a rotation, and so does the selection.
+    val selection: SelectionViewModel = viewModel { SelectionViewModel(vm.screens) }
+    val picked by selection.state.collectAsState()
+    LaunchedEffect(route) { selection.onScreen(route) }
+    LaunchedEffect(signedOut) { if (signedOut) selection.clear() }
+    val toggle = remember(selection) { { id: String -> selection.toggle(id) } }
+    val rowSelection = remember(picked, toggle) { RowSelection(picked?.picked.orEmpty(), toggle) }
+
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard
         if (k != null) cards.open(k) else cards.close()
@@ -206,6 +218,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 
     fun openTask(task: TaskRow) {
+        // While tasks are selected, a tap picks (or lets go of) the row, as the web's touch tap.
+        if (selection.active) {
+            selection.toggle(task.id)
+            return
+        }
         ui.barCard = null
         val rect = ui.rowBounds[task.id]
         // A row on screen (list page or Today) has bounds; rows leaving the screen remove theirs.
@@ -240,19 +257,34 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // One per list: another list opens at its top.
         val listState = remember(place, state.spaceId) { LazyListState() }
         WithRouteOwner(stack, route) {
-            Destination(
-                route = route,
-                vm = vm,
-                state = state,
-                ui = ui,
-                listState = listState,
-                onOpenTask = { openTask(it) },
-                onSignIn = { ui.sheet = SheetKind.SignIn },
-            )
+            CompositionLocalProvider(LocalRowSelection provides rowSelection) {
+                Destination(
+                    route = route,
+                    vm = vm,
+                    state = state,
+                    ui = ui,
+                    listState = listState,
+                    onOpenTask = { openTask(it) },
+                    onSignIn = { ui.sheet = SheetKind.SignIn },
+                )
+            }
         }
         BackHandler(enabled = stack.size > 1) { vm.nav.back() }
+        // Back lets the selection go first (as it closes a sheet).
+        BackHandler(enabled = picked != null) { selection.clear() }
 
-        if (ready && route !is Route.Card) {
+        val bulk = picked
+        if (ready && route !is Route.Card && bulk != null) {
+            BulkBar(
+                selection = bulk,
+                lists = state.browse,
+                onClear = selection::clear,
+                onDone = selection::complete,
+                onMove = selection::move,
+                onDelete = selection::trash,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        } else if (ready && route !is Route.Card) {
             val barTarget = when {
                 ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
                 ui.listDragging -> 0.4f

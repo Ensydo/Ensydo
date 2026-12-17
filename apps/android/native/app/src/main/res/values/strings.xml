@@ -54,4 +54,10 @@
     <string name="diagram_edit_label">Edit diagram</string>
     <string name="diagram_done">Done</string>
     <string name="diagram_error">Can’t draw this diagram</string>
+    <string name="swipe_select">Select</string>
+    <string name="batch_count">%1$d selected</string>
+    <string name="batch_clear">Clear</string>
+    <string name="batch_done">Done</string>
+    <string name="batch_move">Move</string>
+    <string name="action_delete">Delete</string>
 </resources>
