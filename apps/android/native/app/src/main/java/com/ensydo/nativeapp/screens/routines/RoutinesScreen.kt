@@ -29,11 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,11 +65,15 @@ import java.time.DayOfWeek
 import java.time.format.TextStyle as JTextStyle
 
 /**
- * The Routines page (`HabitsPage.svelte` at phone width, its Table: `HabitTable.svelte`): the
- * groups in the core's order, each routine a row of its name and its last days, as many as fit
- * beside the names (`routines-days.ts` `tableDays`). A tap on a row's name opens its details in a
- * sheet (`HabitLayer.svelte`: [RoutineLayer]); a tap on a day checks it in through the core, which
- * may ask first (a sheet over the day: [RoutineDaySheet]) or toast with an Undo once it's written.
+ * The Routines page (`HabitsPage.svelte` at phone width): the groups in the core's order, in the
+ * view picked from the header's View menu ([RoutinesViewMenu], kept on this device): Table
+ * (`HabitTable.svelte`: each routine a row of its name and its last days, as many as fit beside
+ * the names, `routines-days.ts` `tableDays`), Week, Month and Year (a card each with that history,
+ * `HabitCard.svelte`; Month's two side by side) or Compact (a line each, `ListHabitRow.svelte`).
+ * A tap on a row's name or a card opens its details in a sheet (`HabitLayer.svelte`:
+ * [RoutineLayer]); a tap on a day or a card's check checks it in through the core, which may ask
+ * first (a sheet over the day: [RoutineDaySheet]) or toast with an Undo once it's written; a hold
+ * on the check opens the day's Add sheet.
  */
 // @feature:habits.page
 @Composable
@@ -81,18 +87,47 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             ui.openRoutine = null
         }
     }
+    val view by vm.view.collectAsState()
+    var viewMenu by remember { mutableStateOf(false) }
+    // Today as the page last said it, read at the tap (the lambdas stay the same between models).
+    val today by rememberUpdatedState((state as? ScreenState.Ready)?.model?.today)
     Box(Modifier.fillMaxSize()) {
         RoutinesContent(
             state,
             ui,
             rememberLazyListState(),
-            onOpen = { open = it },
-            onDay = { id, date -> layer.checkin(id, date, Taps.tableDay()) },
-            onRestore = { layer.set(it, RoutineSet.Archived(false)) },
+            onOpen = remember { { id: String -> open = id } },
+            onDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.tableDay()) } },
+            onCardDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.day()) } },
+            onRing = remember(layer) { { id: String -> today?.let { layer.checkin(id, it, Taps.ring()) } } },
+            onHold = remember(layer) { { id: String -> today?.let { layer.add(id, it) } } },
+            onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
+            onView = remember { { viewMenu = true } },
+            viewMenu = {
+                RoutinesViewMenu(viewMenu, view, onDismiss = { viewMenu = false }) { v ->
+                    viewMenu = false
+                    vm.setView(v)
+                }
+            },
         )
         RoutineLayer(layer, ui, open, { open = it }, local)
     }
 }
+
+/** What a tap on the page does: each goes to the core through the screen. */
+@androidx.compose.runtime.Immutable
+private class PageTaps(
+    /** A table day. */
+    val onDay: (id: String, date: String) -> Unit,
+    /** A day of a card's week or month. */
+    val onCardDay: (id: String, date: String) -> Unit,
+    /** A card's or a line's check: today's ring. */
+    val onRing: (id: String) -> Unit,
+    /** A hold on the check: today's Add sheet. */
+    val onHold: (id: String) -> Unit,
+    val onOpen: (String) -> Unit,
+    val onRestore: (id: String) -> Unit,
+)
 
 /** The page for a state: stateless, for previews and the screenshot test. */
 @Composable
@@ -101,25 +136,59 @@ fun RoutinesContent(
     ui: Chrome,
     listState: LazyListState,
     onDay: (id: String, date: String) -> Unit = { _, _ -> },
+    onCardDay: (id: String, date: String) -> Unit = { _, _ -> },
+    onRing: (id: String) -> Unit = {},
+    onHold: (id: String) -> Unit = {},
     onRestore: (id: String) -> Unit = {},
+    /** The header's View button: the view switch. */
+    onView: (() -> Unit)? = null,
+    /** The view switch's menu, anchored to the View button ([RoutinesViewMenu]). */
+    viewMenu: (@Composable () -> Unit)? = null,
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
-    Page(head, ui, listState, Modifier.testTag(Route.Routines.tag)) {
-        item(key = "subtitle", contentType = "subtitle") {
-            Txt(
-                stringResource(R.string.habits_subtitle),
-                Type.xs,
-                c.mutedForeground,
-                Modifier.padding(start = 56.dp, end = 16.dp).offset(y = (-8).dp),
-            )
-        }
-        when (state) {
-            ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> routines(state.model, c, onOpen, onDay, onRestore)
+    val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val grid = cardGrid((state as? ScreenState.Ready)?.model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
+        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu) {
+            item(key = "subtitle", contentType = "subtitle") {
+                Txt(
+                    stringResource(R.string.habits_subtitle),
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier.padding(start = 56.dp, end = 16.dp).offset(y = (-8).dp),
+                )
+            }
+            when (state) {
+                ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
+                is ScreenState.Ready -> routines(state.model, c, grid, taps)
+            }
         }
     }
+}
+
+/** How the cards sit: [columns] side by side, [dense] (phones' Month: smaller, one thing under the name). */
+@androidx.compose.runtime.Immutable
+internal data class CardGrid(val columns: Int, val dense: Boolean)
+
+/** A phone, as the web's `phone`: narrower than a tablet (Android's compact width). */
+private val PHONE = 600.dp
+
+/** The cards' gap. */
+private val CARD_GAP = 8.dp
+
+/**
+ * The cards' grid in [width] for [view], as `HabitsPage.svelte`'s: on a phone Month's cards two
+ * side by side and dense (one a row past 1.3× the font size, so names aren't cut: sxMMh4jY);
+ * otherwise as many as fit at least 16 rem wide (growing with the font), Year's 22 rem.
+ */
+internal fun cardGrid(view: RoutinesView, width: Dp, fontScale: Float): CardGrid {
+    if (view == RoutinesView.Month && width < PHONE) return CardGrid(if (fontScale > 1.3f) 1 else 2, dense = true)
+    val least = if (view == RoutinesView.Year) 352.dp else 256.dp * fontScale
+    val n = ((width + CARD_GAP) / (least + CARD_GAP)).toInt().coerceAtLeast(1)
+    return CardGrid(n, dense = false)
 }
 
 /** Room for a routine's name, then a day's column (28 dp and its gap): `tableDays`' 11 rem and 2 rem. */
@@ -132,9 +201,8 @@ internal fun daysThatFit(width: Dp): Int = ((width - NAME_ROOM) / COLUMN).toInt(
 private fun LazyListScope.routines(
     model: RoutinesModel,
     c: EnsydoColors,
-    onOpen: (String) -> Unit,
-    onDay: (String, String) -> Unit,
-    onRestore: (String) -> Unit,
+    grid: CardGrid,
+    taps: PageTaps,
 ) {
     if (!model.any) {
         item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
@@ -144,16 +212,42 @@ private fun LazyListScope.routines(
         item(key = "hidden") { EmptyState(stringResource(R.string.habits_all_hidden), "") }
         return
     }
-    item(key = "days", contentType = "days") { DaysHeader(model.days, c) }
+    val view = model.view
+    if (view == RoutinesView.Table) item(key = "days", contentType = "days") { DaysHeader(model.days, c) }
+    val columns = grid.columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
         if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c) }
-        items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-            RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), onDay = { onDay(r.id, it) }) { onOpen(r.id) }
+        when (view) {
+            RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
+                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), onDay = { taps.onDay(r.id, it) }) { taps.onOpen(r.id) }
+            }
+            RoutinesView.Compact -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "line" }) { r ->
+                RoutineLine(r, c, Modifier.padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }) { taps.onOpen(r.id) }
+            }
+            else -> {
+                // A row of cards an item (one card a row on a phone but Month's two), keyed by its
+                // first routine: a routine that comes or goes moves the rows after it, not their keys.
+                val rows = (g.routines.size + columns - 1) / columns
+                items(rows, key = { i -> g.key + "/" + g.routines[i * columns].id }, contentType = { "cards:" + view.core }) { i ->
+                    val from = i * columns
+                    val n = minOf(columns, g.routines.size - from)
+                    CardRow(columns, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), n = n, cell = { k, m ->
+                        val r = g.routines[from + k]
+                        RoutineCard(
+                            r, view, model.today, model.days, model.month, c, m,
+                            dense = grid.dense,
+                            onDay = { taps.onCardDay(r.id, it) },
+                            onRing = { taps.onRing(r.id) },
+                            onHold = { taps.onHold(r.id) },
+                        ) { taps.onOpen(r.id) }
+                    })
+                }
+            }
         }
     }
     if (model.archived.isNotEmpty()) {
-        item(key = "archived", contentType = "group") { Archived(model.archived, c, onOpen, onRestore) }
+        item(key = "archived", contentType = "group") { Archived(model.archived, c, taps.onOpen, taps.onRestore) }
     }
 }
 
@@ -327,7 +421,7 @@ internal val sampleRoutines = RoutinesModel(
             "",
             GroupHead.None,
             listOf(
-                sampleRoutine("s", "Snacks", "avoid", null, 8.0, "kept", "kept", "kept", "kept", "kept", "kept"),
+                sampleRoutine("s", "Snacks", "avoid", "violet", 8.0, "kept", "kept", "kept", "kept", "kept", "kept"),
                 sampleRoutine("w", "Water the plants", "chore", null, null, "none", "none", "none", "none", "none", "open"),
             ),
         ),
@@ -335,7 +429,7 @@ internal val sampleRoutines = RoutinesModel(
             "health",
             GroupHead.Category("Health", null),
             listOf(
-                sampleRoutine("r", "Read", "build", null, 3.0, "done", "missed", "done", "done", "done", "open"),
+                sampleRoutine("r", "Read", "build", "blue", 3.0, "done", "missed", "done", "done", "done", "open"),
                 sampleRoutine("m", "Morning run", "build", null, null, "none", "none", "done", "none", "done", "open"),
             ),
         ),
@@ -347,6 +441,51 @@ internal val sampleRoutines = RoutinesModel(
     // 2026-12-03 is a Thursday (4).
     days = (3..16).map { DayHead("2026-12-%02d".format(it), (it + 1) % 7, it, it == 16) },
 )
+
+/** [days] states for the dates of [dates], cycling [states], today and after left to [todayIs] and ahead. */
+private fun sampleHistory(dates: List<java.time.LocalDate>, todayIs: String, vararg states: String): List<RoutineDay> {
+    val today = java.time.LocalDate.parse("2026-12-16")
+    return dates.mapIndexed { i, d ->
+        when {
+            d.isAfter(today) -> RoutineDay(d.toString(), "none", ahead = true)
+            d == today -> RoutineDay(d.toString(), todayIs, pie = if (todayIs == "partial") 180 else null)
+            else -> RoutineDay(d.toString(), states[(i * 7 + d.dayOfMonth) % states.size])
+        }
+    }
+}
+
+/** [sampleRoutines] in [view], each routine with the history the core gives that view (today 2026-12-16). */
+internal fun sampleRoutines(view: RoutinesView): RoutinesModel {
+    val week = (10..16).map { java.time.LocalDate.of(2026, 12, it) }
+    val month = (1..31).map { java.time.LocalDate.of(2026, 12, it) }
+    // 53 weeks, Monday to Sunday, the last holding today.
+    val year = (0 until 53 * 7).map { java.time.LocalDate.of(2026, 12, 20).minusDays((53 * 7 - 1 - it).toLong()) }
+    fun fill(r: Routine): Routine {
+        val states = when (r.kind) {
+            "avoid" -> arrayOf("kept", "kept", "kept", "slip", "kept")
+            "chore" -> arrayOf("none", "none", "done", "none", "none", "none", "missed")
+            else -> arrayOf("done", "done", "missed", "done", "partial", "done")
+        }
+        val todayIs = if (r.kind == "avoid") "kept" else "open"
+        val fraction = if (r.id == "r") 0.5 else 0.0
+        return when (view) {
+            RoutinesView.Week -> r.copy(recent = emptyList(), week = sampleHistory(week, todayIs, *states), fraction = fraction)
+            RoutinesView.Month -> r.copy(recent = emptyList(), month = sampleHistory(month, todayIs, *states), fraction = fraction)
+            RoutinesView.Year -> r.copy(recent = emptyList(), year = sampleHistory(year, todayIs, *states), fraction = fraction)
+            RoutinesView.Compact -> r.copy(recent = emptyList(), fraction = fraction)
+            RoutinesView.Table -> r
+        }
+    }
+    return sampleRoutines.copy(
+        groups = sampleRoutines.groups.map { g -> g.copy(routines = g.routines.map(::fill)) },
+        view = view,
+        today = "2026-12-16",
+        // 2026-12-10 is a Thursday (4).
+        days = if (view == RoutinesView.Week) week.map { DayHead(it.toString(), it.dayOfWeek.value % 7, it.dayOfMonth, it.dayOfMonth == 16) } else emptyList(),
+        // Weeks from Monday; 2026-12-01 is a Tuesday.
+        month = if (view == RoutinesView.Month) MonthHead(listOf(1, 2, 3, 4, 5, 6, 0), 1) else null,
+    )
+}
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
 @Preview(name = "Dark", widthDp = 412, heightDp = 915, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)

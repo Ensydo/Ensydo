@@ -95,7 +95,7 @@ fun RoutineDetails(
         Head(model, ink, c, onMenu.takeUnless { r.watching }, onShare.takeUnless { r.watching })
         Lead(model, ink, c, today, onTap, onAdd)
         if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
-        Year(model.year, today, r.kind, ink, c)
+        YearGrid(model.year, today, r.kind, ink, c)
         Stats(model, c)
         RoutineMonth(month, r.name.ifEmpty { stringResource(R.string.untitled) }, ink, onMonth, onMonthDay)
     }
@@ -245,23 +245,6 @@ private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColo
             done && r.kind != "avoid" -> Ico(LucidePaths.Check, ink.on, 24.dp, stroke = 3f)
             model.todayNeed > 1 -> Txt(num(model.todayAmount) + "/" + num(model.todayNeed), RoutineType.value, c.foreground)
             else -> Unit
-        }
-    }
-}
-
-/** The year's days, a column a week, the last weeks that fit (`HabitHistory` year: 10 dp squares, 3 dp apart). */
-@Composable
-private fun Year(days: List<RoutineDay>, today: String?, kind: String, ink: RoutineInk, c: EnsydoColors) {
-    if (days.isEmpty()) return
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("routine-year")) {
-        val fit = ((maxWidth.value - 2 + 3) / 13).toInt().coerceAtLeast(1)
-        val weeks = days.chunked(7).takeLast(fit)
-        Row(Modifier.fillMaxWidth().padding(1.dp), horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.End)) {
-            for (w in weeks) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (d in w) DayMark(d, d.date == today, kind, ink, c, 10.dp, YearShape)
-                }
-            }
         }
     }
 }

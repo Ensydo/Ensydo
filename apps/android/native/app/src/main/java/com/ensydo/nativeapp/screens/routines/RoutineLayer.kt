@@ -78,6 +78,8 @@ fun BoxScope.RoutineLayer(
             }
         }
     }
+    // A hold on a card's or a line's check: today's Add sheet.
+    LaunchedEffect(vm) { vm.adds.collect { ask = it } }
     // @feature:habits.share @feature:share.routines
     var sharing by rememberSaveable(open) { mutableStateOf(false) }
     // What Share asked about (a key that changed, an address with no account), one dialog at a time: the view model's.

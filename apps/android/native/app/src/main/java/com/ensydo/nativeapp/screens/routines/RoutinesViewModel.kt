@@ -1,25 +1,123 @@
 package com.ensydo.nativeapp.screens.routines
 
+import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
-import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.ScreenViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONException
 import org.json.JSONObject
 
-/** The Routines page: the core's `{"screen":"routines"}` (this device's default look). Its taps go through a [RoutineLayerViewModel]. */
-class RoutinesViewModel(screens: ScreenSource) : ScreenViewModel<RoutinesModel>(screens, Route.Routines.coreKey!!) {
-    override fun parse(json: JSONObject) = RoutinesModel.parse(json)
+/**
+ * The Routines page: the core's `{"screen":"routines"}` with this device's view in its look
+ * (`{"look":{"view":"week"}}`; the web's `prefs.habitsViewPhone`), kept in [views]. A new view is
+ * a new key, watched instead of the last; the last model stays until the new one's arrives (its
+ * own [RoutinesModel.view] says what it was filled for). Its taps go through a [RoutineLayerViewModel].
+ */
+class RoutinesViewModel(
+    private val screens: ScreenSource,
+    private val views: RoutinesViewStore = RoutinesViewStore.None,
+) : ViewModel() {
+    private val _view = MutableStateFlow<RoutinesView?>(null)
+
+    /** The view picked on this device; null until it's read. */
+    val view: StateFlow<RoutinesView?> = _view.asStateFlow()
+
+    private val _state = MutableStateFlow<ScreenState<RoutinesModel>>(ScreenState.Loading)
+    val state: StateFlow<ScreenState<RoutinesModel>> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            // Read off the main thread; a view picked meanwhile wins.
+            _view.compareAndSet(null, runCatching { views.load() }.getOrDefault(RoutinesView.Table))
+            _view.filterNotNull().distinctUntilChanged().collectLatest { show(key(it)) }
+        }
+    }
+
+    /** Watches [key] while it's the view's, reading its model at each change. */
+    private suspend fun show(key: String) {
+        val changes = MutableStateFlow(0L)
+        val watch = screens.watch(key) { changes.update { it + 1 } }
+        try {
+            changes.collectLatest {
+                val json = screens.read(key)?.let(::JSONObject)
+                val next = try {
+                    when (json?.optString("screen")) {
+                        null, "loading" -> null
+                        "missing" -> ScreenState.Missing
+                        else -> ScreenState.Ready(RoutinesModel.parse(json))
+                    }
+                } catch (e: JSONException) {
+                    Log.w(TAG, "the routines page's model didn't parse: ${e::class.simpleName}")
+                    ScreenState.Failed
+                }
+                // Nothing yet for a new key: the last model stays.
+                if (next != null) _state.value = next
+            }
+        } finally {
+            watch.close()
+        }
+    }
+
+    /** The view switch: shows [view] and keeps it on this device. */
+    fun setView(view: RoutinesView) {
+        if (_view.value == view) return
+        _view.value = view
+        viewModelScope.launch(Dispatchers.IO) { runCatching { views.save(view) } }
+    }
+
+    companion object {
+        private const val TAG = "EnsydoRoutines"
+
+        /** The page's key for [view] (the table's is the route's own). */
+        fun key(view: RoutinesView): String = JSONObject().put("screen", "routines")
+            .apply { if (view != RoutinesView.Table) put("look", JSONObject().put("view", view.core)) }
+            .toString()
+    }
+}
+
+/** Where this device keeps the Routines page's view (the web's `ensydo:habits-view-phone`, not synced). Read and written off the main thread. */
+interface RoutinesViewStore {
+    fun load(): RoutinesView
+
+    fun save(view: RoutinesView)
+
+    /** Keeps nothing: the table (a test, a preview). */
+    object None : RoutinesViewStore {
+        override fun load() = RoutinesView.Table
+
+        override fun save(view: RoutinesView) = Unit
+    }
+
+    companion object {
+        /** The app's SharedPreferences. */
+        fun prefs(context: Context): RoutinesViewStore = object : RoutinesViewStore {
+            private val prefs by lazy { context.getSharedPreferences("routines", Context.MODE_PRIVATE) }
+
+            override fun load() = RoutinesView.of(prefs.getString("view", null))
+
+            override fun save(view: RoutinesView) {
+                prefs.edit().putString("view", view.core).apply()
+            }
+        }
+    }
 }
 
 /**
@@ -47,6 +145,16 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
 
     /** The day a sheet shows, while it's open. */
     fun day(id: String, date: String) = RoutineDayViewModel(screens, id, date)
+
+    private val _adds = MutableSharedFlow<DayAsk>(extraBufferCapacity = 1)
+
+    /** The Add sheets asked for from the page (a hold on a check), for the layer to open. */
+    val adds: Flow<DayAsk> = _adds.asSharedFlow()
+
+    /** Opens routine [id]'s Add sheet for [date] (a hold on a card's or a line's check). */
+    fun add(id: String, date: String) {
+        _adds.tryEmit(DayAsk(id, date, DaySheet.Add))
+    }
 
     /** How Share ended, and its asks answered (parsed off the main thread). */
     val shares: Flow<ShareEnd> = screens.checkins.mapNotNull(ShareEnd::parse).flowOn(Dispatchers.Default)

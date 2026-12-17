@@ -1,0 +1,417 @@
+package com.ensydo.nativeapp.screens.routines
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Flame
+import com.ensydo.nativeapp.ui.lucide.Grip
+import com.ensydo.nativeapp.ui.lucide.LayoutList
+import com.ensydo.nativeapp.ui.lucide.Table
+import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.tokens.Radii
+
+/*
+ * The Routines page's cards (`HabitCard.svelte` with `HabitHistory.svelte`: Week, Month, Year),
+ * its Compact lines (`ListHabitRow.svelte`) and the view switch (`HABITS_VIEWS.phone`, the
+ * header's View menu). What a card shows is the core's ([Routine]); taps go back to it.
+ */
+
+/** A view's label (`habitsViewLabel`). */
+@Composable
+internal fun viewLabel(v: RoutinesView): String = stringResource(
+    when (v) {
+        RoutinesView.Week -> R.string.habits_view_week
+        RoutinesView.Month -> R.string.habits_view_month
+        RoutinesView.Year -> R.string.habits_view_year
+        RoutinesView.Table -> R.string.habits_view_table
+        RoutinesView.Compact -> R.string.habits_view_compact
+    },
+)
+
+/** A view's icon (`HABITS_VIEW_ICONS`). */
+internal fun viewIcon(v: RoutinesView): List<String> = when (v) {
+    RoutinesView.Week -> LucidePaths.CalendarRange
+    RoutinesView.Month -> LucidePaths.CalendarDays
+    RoutinesView.Year -> LucidePaths.Grip
+    RoutinesView.Table -> LucidePaths.Table
+    RoutinesView.Compact -> LucidePaths.LayoutList
+}
+
+/**
+ * The view switch: the header View button's menu (stock M3), the phone's five views in the web's
+ * order, each with its icon, the one shown ticked.
+ */
+// @feature:habits.page
+@Composable
+internal fun RoutinesViewMenu(expanded: Boolean, shown: RoutinesView?, onDismiss: () -> Unit, onPick: (RoutinesView) -> Unit) {
+    val c = com.ensydo.nativeapp.ui.LocalColors.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Radii.radiusXl),
+        modifier = Modifier.testTag("routines-views"),
+    ) {
+        Txt(stringResource(R.string.habits_view), Type.label, c.mutedForeground, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        for (v in RoutinesView.entries) {
+            val on = v == shown
+            DropdownMenuItem(
+                text = { Txt(viewLabel(v), Type.row, c.foreground) },
+                onClick = { onPick(v) },
+                modifier = Modifier.testTag("routines-view-" + v.core).semantics { selected = on },
+                leadingIcon = { Ico(viewIcon(v), c.mutedForeground, 18.dp) },
+                trailingIcon = if (on) ({ Ico(LucidePaths.Check, c.primaryText, 16.dp) }) else null,
+                colors = menuItemColors(),
+                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            )
+        }
+    }
+}
+
+/**
+ * Today's check (`HabitCheck.svelte`): a ring in the routine's colour, filled with a tick once
+ * done, else filled as far as today got (Avoid's slips calm orange). A tap is the ring's
+ * ([onTap]); a hold opens the day's Add sheet ([onHold]). The fill moves with the Animations
+ * setting, still when it's off.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp, onTap: () -> Unit, onHold: () -> Unit) {
+    val avoid = r.kind == "avoid"
+    val done = !avoid && r.done
+    val slipped = avoid && r.fraction > 0
+    val mark = if (slipped) c.tintTone("orange").fill else ink.mark
+    val motion = LocalMotion.current
+    val shown by animateFloatAsState(
+        r.fraction.toFloat().coerceIn(0f, 1f),
+        motion.tween(EnsydoTokens.duration.fade),
+        label = "routine-check",
+    )
+    val name = r.name.ifEmpty { stringResource(R.string.untitled) }
+    val said = when {
+        avoid -> stringResource(R.string.routine_card_slip_log_for, name)
+        r.progress != null -> stringResource(R.string.habit_add_one, name)
+        else -> stringResource(R.string.habit_check, name)
+    }
+    Box(
+        Modifier
+            .size(size + 16.dp)
+            .clip(CircleShape)
+            .combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onTap)
+            .semantics { contentDescription = said }
+            .testTag("routine-check"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                .then(
+                    if (done) {
+                        Modifier.background(mark, CircleShape)
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .drawBehind {
+                                if (shown > 0f) drawArc(mark.copy(alpha = if (slipped) 0.45f else 0.30f), -90f, 360f * shown, useCenter = true)
+                            }
+                            .border(2.dp, mark, CircleShape)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Ico(LucidePaths.Check, ink.on, size * 0.62f, stroke = 3f)
+        }
+    }
+}
+
+/** How far today ("4/6", "12 / 20 pages"), as the card says it; null for once a day. */
+@Composable
+private fun progressWords(p: Progress?): String? = p?.let {
+    if (it.unit == null) num(it.done) + "/" + num(it.need) else ofText(it.done, it.need, it.unit)
+}
+
+/**
+ * A routine's card (`HabitCard.svelte`): its icon on a tile, its name, a line of what it is (its
+ * kind, how often or when it's due, how far today, its streak, its label) and today's check; under
+ * them its history in the page's [view]. [dense]: Month's cards side by side, one thing under the
+ * name and the month without numbers. A tap on the card opens the details; one on a past day of
+ * Week or Month checks it in through the core ([onDay]); Year's squares take none.
+ */
+// @feature:habits.page
+@Composable
+internal fun RoutineCard(
+    r: Routine,
+    view: RoutinesView,
+    today: String,
+    /** Week: the days' heads (the page's [RoutinesModel.days]). */
+    days: List<DayHead>,
+    month: MonthHead?,
+    c: EnsydoColors,
+    modifier: Modifier = Modifier,
+    dense: Boolean = false,
+    onDay: (date: String) -> Unit = {},
+    onRing: () -> Unit = {},
+    onHold: () -> Unit = {},
+    onOpen: () -> Unit,
+) {
+    val ink = c.routineInk(r.color)
+    val gap = if (dense) 8.dp else 12.dp
+    Column(
+        modifier
+            .clip(RoundedCornerShape(EnsydoTokens.radius.surface))
+            .background(ink.ink.copy(alpha = if (c.dark) 0.07f else 0.04f))
+            .tap { onOpen() }
+            .padding(if (dense) 8.dp else 12.dp)
+            .testTag("routine-card"),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Box(
+                Modifier.size(32.dp).background(ink.ink.copy(alpha = if (c.dark) 0.12f else 0.08f), RoundedCornerShape(EnsydoTokens.radius.control)),
+                contentAlignment = Alignment.Center,
+            ) { RoutineIcon(r.icon, ink.icon, 18.dp) }
+            Column(Modifier.weight(1f)) {
+                Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.bodyMedium, c.foreground, Modifier.testTag("routine-card-name"))
+                if (dense) DenseLine(r, c) else CardLine(r, c)
+            }
+            if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, onRing, onHold)
+        }
+        when {
+            !r.takesPart && !r.watching -> Txt(stringResource(R.string.habit_not_joined), Type.xs, c.mutedForeground, maxLines = 3)
+            view == RoutinesView.Week -> WeekStrip(r, days, today, ink, c, if (r.watching) null else onDay)
+            view == RoutinesView.Month && month != null -> MonthGrid(r, month, today, ink, c, dense, if (r.watching) null else onDay)
+            view == RoutinesView.Year -> YearGrid(r.year, today, r.kind, ink, c)
+            else -> Unit
+        }
+    }
+}
+
+/** The line under the name: the kind's mark, when it's due, Avoid's days without or how often; how far today; the streak; the label. */
+@Composable
+private fun CardLine(r: Routine, c: EnsydoColors) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Ico(kindIcon(r.kind), c.kindColor(r.kind), 12.dp)
+        val due = dueLabel(r.dueIn)
+        val streak = r.streak?.toInt() ?: 0
+        when {
+            due != null -> Txt(due, Type.xs, if ((r.dueIn ?: 0) < 0) c.warning else c.mutedForeground, Modifier.weight(1f, fill = false))
+            r.kind == "avoid" -> Txt(pluralStringResource(R.plurals.routine_card_days_without, streak, streak), Type.xs, c.foreground, Modifier.weight(1f, fill = false))
+            else -> Txt(oftenLabel(r.often), Type.xs, c.mutedForeground, Modifier.weight(1f, fill = false))
+        }
+        progressWords(r.progress)?.let { Txt(it, Type.xs, c.foreground) }
+        if (r.kind == "build" && streak > 0) Streak(streak, c)
+        r.label?.let { Txt(it.ifEmpty { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground, Modifier.weight(1f, fill = false)) }
+    }
+}
+
+/** Side by side: one thing under the name, what tells most about now (when it's due, days without, how far today, the streak, else how often). */
+@Composable
+private fun DenseLine(r: Routine, c: EnsydoColors) {
+    val streak = r.streak?.toInt() ?: 0
+    val due = dueLabel(r.dueIn)
+    val progress = progressWords(r.progress)
+    when {
+        due != null -> Txt(due, RoutineType.micro, if ((r.dueIn ?: 0) < 0) c.warning else c.mutedForeground)
+        r.kind == "avoid" -> Txt(pluralStringResource(R.plurals.routine_card_days_without, streak, streak), RoutineType.micro, c.foreground)
+        progress != null -> Txt(progress, RoutineType.micro, c.foreground)
+        streak > 0 -> Streak(streak, c)
+        else -> Txt(oftenLabel(r.often), RoutineType.micro, c.mutedForeground)
+    }
+}
+
+@Composable
+private fun Streak(n: Int, c: EnsydoColors) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("routine-card-streak")) {
+        Ico(LucidePaths.Flame, c.warning, 12.dp)
+        Spacer(Modifier.width(2.dp))
+        Txt(n.toString(), Type.xs, c.foreground)
+    }
+}
+
+/** Week: the 7 days ending today, each under its weekday's letter ([heads], the page's) (`HabitHistory` week). */
+// @feature:habits.past-days
+@Composable
+private fun WeekStrip(r: Routine, heads: List<DayHead>, today: String, ink: RoutineInk, c: EnsydoColors, onDay: ((String) -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(1.dp).testTag("routine-week"), horizontalArrangement = Arrangement.SpaceBetween) {
+        for ((d, head) in r.week.zip(heads)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Txt(weekdayLetter(head.weekday), RoutineType.micro, c.mutedForeground)
+                val tap = if (onDay == null || d.ahead) Modifier else Modifier.clip(CircleShape).tap { onDay(d.date) }
+                DayMark(d, d.date == today, r.kind, ink, c, 28.dp, DayShape, tap.testTag("routine-day"))
+            }
+        }
+    }
+}
+
+/** Month: this month's calendar, its weekdays' letters over the days after the blanks before the 1st (`HabitHistory` month); [dense] without numbers. */
+// @feature:habits.past-days
+@Composable
+private fun MonthGrid(r: Routine, head: MonthHead, today: String, ink: RoutineInk, c: EnsydoColors, dense: Boolean, onDay: ((String) -> Unit)?) {
+    val gap = if (dense) 2.dp else 4.dp
+    // The grid measures its width once: a day is a seventh of it, less the gaps.
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(1.dp).testTag("routine-month")) {
+        val cell = (maxWidth - gap * 6) / 7
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (w in head.weekdays) Txt(weekdayLetter(w), RoutineType.micro, c.mutedForeground, Modifier.width(cell), align = TextAlign.Center)
+            }
+            val weeks = (head.pad + r.month.size + 6) / 7
+            for (week in 0 until weeks) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (i in 0 until 7) {
+                        val d = r.month.getOrNull(week * 7 + i - head.pad)
+                        if (d == null) {
+                            Spacer(Modifier.size(cell))
+                        } else {
+                            val tap = if (onDay == null || d.ahead) Modifier else Modifier.clip(CircleShape).tap { onDay(d.date) }
+                            // No tick or number on a dense day: its fill says it (the web's dense month).
+                            DayMark(d, d.date == today, r.kind, ink, c, cell, DayShape, tap.testTag("routine-day"), content = if (dense) ({}) else null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A year square's side and the gap between squares (`HabitHistory` year: 10 px squares, 3 px apart). */
+private val SQUARE = 10.dp
+private val SQUARE_GAP = 3.dp
+
+/**
+ * Year: a square a day, a column a week, the last weeks that fit, right-aligned (`HabitHistory`
+ * year), drawn in one canvas: squares filled by state ([dayFill]), not-due days outlined, today
+ * ringed as [DayMark] rings it; days after today left blank.
+ */
+@Composable
+internal fun YearGrid(days: List<RoutineDay>, today: String?, kind: String, ink: RoutineInk, c: EnsydoColors, modifier: Modifier = Modifier) {
+    if (days.isEmpty()) return
+    val weeks = days.size / 7
+    Canvas(modifier.fillMaxWidth().height(SQUARE * 7 + SQUARE_GAP * 6 + 2.dp).testTag("routine-year")) {
+        val side = SQUARE.toPx()
+        val step = side + SQUARE_GAP.toPx()
+        val inset = 1.dp.toPx()
+        val corner = CornerRadius(2.dp.toPx())
+        val fit = ((size.width - 2 * inset + SQUARE_GAP.toPx()) / step).toInt().coerceIn(1, weeks.coerceAtLeast(1))
+        val first = weeks - fit
+        val right = size.width - inset
+        for (w in 0 until fit) {
+            val x = right - (fit - w) * step + SQUARE_GAP.toPx()
+            for (k in 0 until 7) {
+                val d = days.getOrNull((first + w) * 7 + k) ?: continue
+                if (d.ahead) continue
+                val at = Offset(x, inset + k * step)
+                val isToday = d.date == today
+                val full = d.state == "done" || d.state == "kept" || d.state == "over"
+                // A full today on the light page: a ring around its fill, clear of it (as [DayMark]).
+                val gap = if (isToday && full && !c.dark) 3.dp.toPx() else 0f
+                drawRoundRect(c.dayFill(d.state, ink, small = true), at + Offset(gap, gap), Size(side - 2 * gap, side - 2 * gap), corner)
+                if (d.state == "off") ring(c.border, at, side, 1.dp.toPx(), corner)
+                if (isToday) {
+                    when {
+                        c.dark -> ring(c.foreground.copy(alpha = 0.6f), at, side, 1.dp.toPx(), corner)
+                        full -> ring(ink.mark, at, side, 1.5.dp.toPx(), corner)
+                        else -> ring(ink.mark, at, side, 2.dp.toPx(), corner)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A square's outline [width] wide, inside its edge. */
+private fun DrawScope.ring(color: Color, at: Offset, side: Float, width: Float, corner: CornerRadius) {
+    val half = width / 2
+    drawRoundRect(color, at + Offset(half, half), Size(side - width, side - width), corner, style = Stroke(width))
+}
+
+/**
+ * Compact: a line each (`ListHabitRow.svelte`): today's check (or its icon when the user isn't
+ * in), the name and how far today; a tap on the line opens the details.
+ */
+// @feature:habits.page
+@Composable
+internal fun RoutineLine(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, onRing: () -> Unit = {}, onHold: () -> Unit = {}, onOpen: () -> Unit) {
+    val ink = c.routineInk(r.color)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .tap { onOpen() }
+            .padding(end = 8.dp)
+            .testTag("routine-line"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (r.takesPart) {
+            RoutineCheck(r, ink, c, 21.dp, onRing, onHold)
+        } else {
+            Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) { RoutineIcon(r.icon, ink.icon, 16.dp) }
+        }
+        Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.weight(1f).padding(start = 2.dp))
+        if (r.takesPart) progressWords(r.progress)?.let { Txt(it, Type.xs, c.mutedForeground, Modifier.padding(start = 8.dp)) }
+    }
+}
+
+/** Room around a cell so rows of cards line up: [n] cells in a row of [columns], the rest blank. */
+@Composable
+internal fun CardRow(columns: Int, modifier: Modifier = Modifier, cell: @Composable (Int, Modifier) -> Unit, n: Int) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (i in 0 until columns) {
+            if (i < n) cell(i, Modifier.weight(1f)) else Spacer(Modifier.weight(1f).height(1.dp))
+        }
+    }
+}

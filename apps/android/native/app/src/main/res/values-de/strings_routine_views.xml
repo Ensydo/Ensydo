@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Routines page's views and their cards: the web's messages of the same name. -->
+<resources>
+    <string name="habits_view">Verlauf zeigen als</string>
+    <string name="habits_view_year">Jahr</string>
+    <string name="habits_view_week">Woche</string>
+    <string name="habits_view_month">Monat</string>
+    <string name="habits_view_table">Tabelle</string>
+    <string name="habits_view_compact">Kompakt</string>
+    <string name="habit_not_joined">Du bist nicht dabei. Mach mit, um deine eigene Spur zu bekommen.</string>
+</resources>

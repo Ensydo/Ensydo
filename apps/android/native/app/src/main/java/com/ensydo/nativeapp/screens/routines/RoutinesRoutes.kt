@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
@@ -9,6 +10,8 @@ fun RouteScope.routinesRoutes() {
     // `local`: the profile has no account (no session): the core refuses a Share, and the page
     // says the change wasn't saved.
     on<Route.Routines> {
-        RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) }, ui, local = state.session == null)
+        // The view picked on this device (the web's `prefs.habitsViewPhone`).
+        val app = LocalContext.current.applicationContext
+        RoutinesScreen(viewModel { RoutinesViewModel(vm.screens, RoutinesViewStore.prefs(app)) }, viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) }, ui, local = state.session == null)
     }
 }
