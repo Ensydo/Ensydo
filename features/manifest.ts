@@ -60,7 +60,7 @@ export const FEATURES: Feature[] = [
   { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'areas.manage', title: 'Create, rename, recolour and delete areas that hold lists', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'areas.move-list', title: 'Move a list into an area by drag or Move to area', web: 'done', android: 'gap:ZqLVYZTM' },
-  { id: 'areas.page', title: 'Open an area to see all its lists\' tasks grouped by list', web: 'done', android: 'gap:ZqLVYZTM' },
+  { id: 'areas.page', title: 'Open an area to see all its lists\' tasks grouped by list', web: 'done', android: 'partial:ZqLVYZTM' },
   { id: 'areas.share-confirm', title: 'Moving a list into a shared area asks before sharing it', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'ask.ask', title: 'Ask questions about my tasks with a model I choose', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.changes', title: 'Ask proposes changes with before/after preview, apply, and undo the last change', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },

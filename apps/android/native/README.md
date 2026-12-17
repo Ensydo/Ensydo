@@ -82,6 +82,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the card's
   and the bottom pill's own animators (`CardGeo.run`, `BarCardState.run`) and the stock M3
   components' own motion (sheets, dialogs, segmented buttons).
+- An area's page (`screens/area/`, ZqLVYZTM): an area's heading in Browse opens it (`Route.Area`).
+  The core's area screen, read by windows as a list is: each of its lists' heading (mark, name,
+  open count) over its open tasks, subtasks under them; a heading opens its list over the area,
+  so back returns to it. Not yet: the completed subtasks and the page's Done section (not in the
+  core yet), a row's section (the core's area rows carry none), dragging a task to another
+  list, the area's board, menu and New list here. An area gone while open leaves for the Inbox.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words

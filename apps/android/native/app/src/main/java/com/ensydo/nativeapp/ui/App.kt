@@ -84,6 +84,8 @@ import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
+import com.ensydo.nativeapp.screens.area.AreaScreen
+import com.ensydo.nativeapp.screens.area.AreaViewModel
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
@@ -498,6 +500,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.barCard = null
                                 ui.headerMenu = null
                                 vm.nav.go(bin)
+                            },
+                            openArea = (stack.first() as? Route.Area)?.id?.takeIf { route == stack.first() },
+                            onOpenArea = { id ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Area(id))
                             },
                         )
                     },
@@ -941,6 +949,23 @@ private fun Destination(
             },
             onRestore = { id -> vm.restoreList(route, id) },
             onRestoreTask = { id -> vm.restoreTask(id) },
+        )
+        // @feature:areas.page
+        is Route.Area -> AreaScreen(
+            vm = viewModel { AreaViewModel(vm.screens, route.id) },
+            ui = ui,
+            // The list goes on top of the area, so back returns to it.
+            onOpenList = { id ->
+                if (state.spaceId != id) vm.open(id)
+                vm.nav.push(Route.List(id))
+            },
+            onOpenTask = onOpenTask,
+            onCheck = { t, done -> vm.setDone(t.id, done) },
+            // Gone while open: the Inbox shows, as after a list's Delete.
+            onMissing = {
+                state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
+                vm.nav.go(Route.Inbox)
+            },
         )
         Route.Settings -> SettingsScreen(AppearanceStore.of(LocalContext.current), ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
