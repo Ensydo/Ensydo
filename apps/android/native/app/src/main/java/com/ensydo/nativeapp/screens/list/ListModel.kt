@@ -79,6 +79,10 @@ data class ListModel(
     val doneCount: Int,
     /** A long list read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /** It's the Inbox (no Edit, Archive or Delete). */
+    val inbox: Boolean = false,
+    /** It's archived (its menu offers to take it out). */
+    val archived: Boolean = false,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -102,7 +106,10 @@ data class ListModel(
                 ListPart(p.getString("key"), head(p.optJSONObject("head")), partRows(p.getJSONArray("rows")), p.getInt("open"))
             }
             val done = json.optJSONArray("done")?.length() ?: 0
-            return ListModel(id, json.getString("name"), options, parts, done + json.optInt("doneSubtasks"))
+            return ListModel(
+                id, json.getString("name"), options, parts, done + json.optInt("doneSubtasks"),
+                inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
+            )
         }
 
         /**
@@ -128,6 +135,7 @@ data class ListModel(
             return ListModel(
                 id, json.getString("name"), options, out,
                 json.optInt("doneCount") + json.optInt("doneSubtasks"), json.getInt("count"),
+                inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
             )
         }
 

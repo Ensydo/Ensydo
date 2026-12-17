@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Listen anlegen und ändern: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="new_list">Neue Liste</string>
+    <string name="list_edit">Liste bearbeiten</string>
+    <string name="list_create">Liste erstellen</string>
+    <string name="name">Name</string>
+    <string name="layout_list">Liste</string>
+    <string name="layout_board">Board</string>
+    <string name="archive_list">Archivieren</string>
+    <string name="unarchive_list">Aus dem Archiv holen</string>
+    <string name="toast_list_archived">„%1$s“ archiviert</string>
+    <string name="toast_list_unarchived">„%1$s“ aus dem Archiv geholt</string>
+    <string name="toast_list_trashed">„%1$s“ in den Papierkorb verschoben</string>
+    <string name="move_to">Verschieben nach</string>
+</resources>

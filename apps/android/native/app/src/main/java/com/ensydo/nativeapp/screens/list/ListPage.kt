@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -181,6 +182,12 @@ fun ListContent(
             val visible = listState.layoutInfo.visibleItemsInfo
             if (m == null || visible.isEmpty()) null else coreRange(m, shownFolded, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
+    }
+
+    // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
+    DisposableEffect(model) {
+        ui.listShown = model
+        onDispose { if (ui.listShown === model) ui.listShown = null }
     }
 
     // The model went (another account, the core closing): the sheet over it goes too, so the bar comes back.

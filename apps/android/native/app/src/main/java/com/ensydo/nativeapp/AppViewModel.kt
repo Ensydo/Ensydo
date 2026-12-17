@@ -442,6 +442,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     SyncNote.Synced -> syncDone(true)
                     is SyncNote.Checkin -> screens.checkin(note.call)
+                    // A new list opens once it's written, as the web shows it after New list.
+                    is SyncNote.ListsDone -> note.made?.let { id ->
+                        open(id)
+                        nav.go(Route.List(id))
+                    }
                     is SyncNote.Ended, SyncNote.Other -> Unit
                 }
             }
@@ -572,6 +577,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val space = listId ?: state.spaceId ?: return
         val at = if (done) iso() else null
         write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
+    }
+
+    /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
+    fun createList(name: String, board: Boolean) {
+        if (unlockedAs == null) return
+        val clean = name.trim()
+        val at = now()
+        driver?.send { event("lists", "create").put("now", at).put("name", clean).put("board", board) }
+    }
+
+    /** Edit list's Save: its name (the core keeps the icon and colour it isn't given). */
+    fun editList(id: String, name: String) {
+        if (unlockedAs == null) return
+        val clean = name.trim()
+        val at = now()
+        driver?.send { event("lists", "edit").put("now", at).put("id", id).put("name", clean) }
+    }
+
+    /** The list's Archive, or out of the archive again. */
+    fun archiveList(id: String, archived: Boolean) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "archive").put("now", at).put("id", id).put("archived", archived) }
+    }
+
+    /** The list's Delete: to the trash with its tasks; the Inbox shows, as on the web. */
+    fun trashList(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "trash").put("now", at).put("id", id) }
+        state.inboxId?.let { open(it) }
+        nav.go(Route.Inbox)
     }
 
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
