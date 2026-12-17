@@ -170,6 +170,7 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(actions)
     val hold = rememberUpdatedState(LocalRowSelection.current.hold)
+    val selecting = rememberUpdatedState(LocalRowSelection.current.picked.isNotEmpty())
     var dx by remember { mutableFloatStateOf(0f) }
     var active by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
@@ -201,7 +202,10 @@ fun SwipeRow(
                     var acted: SwipeSide? = null
                     // A long press: still (within the slop), not swiping, until the timeout.
                     val holdAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
-                    var still = hold.value != null
+                    // Not on the pick box at the row's end while selecting (its tap picks; the web's
+                    // long press on it is no hold on the row).
+                    val onPickBox = selecting.value && down.position.x > size.width - PICK_ZONE.toPx()
+                    var still = hold.value != null && !onPickBox
                     var held = false
                     var last = down.uptimeMillis
                     while (true) {
@@ -303,3 +307,6 @@ val LocalRowShift = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 /** The row's left edge to the checkbox's right: 8 dp (the page's) + 8 dp + the 30 dp box (TaskRow, ListScreen.kt). */
 private val CHECK_ZONE = 46.dp
+
+/** The pick box's zone at a row's end while selecting: the row's 8 + 8 dp end padding and its 30 dp box. */
+private val PICK_ZONE = 46.dp

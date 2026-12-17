@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.DateFact
@@ -29,8 +30,9 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskRowScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, selection: RowSelection = RowSelection()) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
+            CompositionLocalProvider(LocalRowSelection provides selection) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 ListContent(
                     ScreenState.Ready(sampleRowsList),
@@ -42,6 +44,7 @@ class TaskRowScreenshotTest {
                     {}, { _, _ -> }, {}, {}, {}, {}, {},
                 )
             }
+            }
         }
     }
 
@@ -52,6 +55,17 @@ class TaskRowScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("rows-dark")
+
+    /** While selecting: each row's pick box at its end, the picked ones filled (and their rows on the highlight). */
+    private val selecting = RowSelection(setOf("t1", "t3"), toggle = {})
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun selectingLight() = capture("rows-selecting-light", selecting)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun selectingDark() = capture("rows-selecting-dark", selecting)
 }
 
 /** [sampleRows] as one unheaded part of the Inbox. */

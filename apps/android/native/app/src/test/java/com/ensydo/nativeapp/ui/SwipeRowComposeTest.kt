@@ -7,10 +7,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.longClick
@@ -137,6 +141,39 @@ class SwipeRowComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("task-t1").performTouchInput { longClick(Offset(30f, 20f)) }
         rule.waitForIdle()
         assertTrue(picked.isEmpty())
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun no_pick_box_while_nothing_is_selected() {
+        show(RowSelection(toggle = { picked += it }, hold = { picked += "hold:$it" }))
+        rule.onAllNodes(hasTestTag("pick-t1")).assertCountEquals(0)
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun while_selecting_the_pick_box_picks_the_task_and_does_not_open_it() {
+        show(RowSelection(setOf("other"), toggle = { picked += it }, hold = { picked += "hold:$it" }))
+        rule.onNodeWithTag("pick-t1").assertIsOff().performClick()
+        await { picked.isNotEmpty() }
+        assertEquals(listOf("t1"), picked)
+        assertEquals(0, opened)
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun a_picked_rows_pick_box_is_on() {
+        show(RowSelection(setOf("t1"), toggle = { picked += it }))
+        rule.onNodeWithTag("pick-t1").assertIsOn()
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun a_long_press_on_the_pick_box_is_no_hold() {
+        show(RowSelection(setOf("other"), toggle = { picked += it }, hold = { picked += "hold:$it" }))
+        rule.onNodeWithTag("pick-t1").performTouchInput { longClick(center) }
+        rule.waitForIdle()
+        assertTrue(picked.none { it.startsWith("hold:") })
     }
 
     // @feature:tasks.swipe-actions
