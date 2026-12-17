@@ -224,6 +224,13 @@ internal object NotesLook {
     val cellPadY: Dp get() = base * 0.25f
     val cellMin: Dp get() = base * 2.5f
 
+    /**
+     * The row's text in muted ink: a ticked item, and anything in a quote (the web's `blockquote` colour,
+     * which a quoted table's cells inherit: their rows carry the table's quote in [NoteRow.cell], not their own).
+     */
+    fun muted(row: NoteRow): Boolean =
+        (row.marker as? NoteMarker.Check)?.checked == true || row.quote > 0 || (row.cell?.quote ?: 0) > 0
+
     fun gapAbove(prev: NoteRow?, row: NoteRow): Dp = when {
         prev == null -> 0.dp
         row.kind == RowKind.Heading -> headingGap
@@ -265,8 +272,7 @@ internal fun NoteLine(
 ) {
     val c = LocalColors.current
     val done = (row.marker as? NoteMarker.Check)?.checked == true
-    val quoted = row.quote > 0
-    val ink = if (done || quoted) c.mutedForeground else c.foreground
+    val ink = if (NotesLook.muted(row)) c.mutedForeground else c.foreground
     val lead = (if (row.marker != NoteMarker.None) row.depth - 1 else row.depth).coerceAtLeast(0)
     val barsAbove = prev?.quote ?: 0
     val barStep = NotesLook.quoteBar + NotesLook.quotePad
