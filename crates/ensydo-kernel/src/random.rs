@@ -1,4 +1,4 @@
-//! Randomness as an input (crates/AGENTS.md, "Deterministic"): the shell fills the bytes
+//! Randomness as an input (crates/docs/guardrails.md, "Deterministic"): the shell fills the bytes
 //! (`crypto.getRandomValues` on the web, the OS's source on native), tests use a seeded source.
 
 /// A source of cryptographically secure random bytes: libsodium's `randombytes_buf` in TS.

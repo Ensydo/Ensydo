@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the shim's WASM (crates/AGENTS.md, "The WASM shim"): ensydo-wasm for wasm32 in release,
+# Builds the shim's WASM (crates/docs/wasm-shim.md): ensydo-wasm for wasm32 in release,
 # then wasm-bindgen's JS glue into crates/target/shim-pkg/. wasm-bindgen-cli must be the version
 # Cargo.lock pins: `crates/dev/wasm-bindgen-install.sh ~/.cargo/bin` (Linux; elsewhere
 # `cargo install --locked wasm-bindgen-cli --version <it>`).

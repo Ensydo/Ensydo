@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The WASM size budget (rust.yml `wasm`, crates/AGENTS.md "Size"): builds each probe for
+# The WASM size budget (rust.yml `wasm`, crates/docs/guardrails.md, "Size"): builds each probe for
 # wasm32-unknown-unknown in release and fails when one is over its budget in wasm-budget.txt
 # (`<probe> <max gzipped bytes>`). Prints raw and gzipped sizes, and to $GITHUB_STEP_SUMMARY in CI.
 # BUDGET_FILE overrides the budget file (the guardrail canary uses one that's too small).

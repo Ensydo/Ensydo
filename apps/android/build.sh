@@ -22,7 +22,7 @@ gradle() {
     ensydo-android-build ./gradlew --no-daemon -q "$@"
 }
 
-# The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as every client ships it.
+# The web app on the Rust kernel (crates/docs/wasm-shim.md), as every client ships it.
 "$REPO/crates/ensydo-wasm/shim/build.sh" --app
 export ENSYDO_CORE=rust
 

@@ -28,7 +28,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   scenarios; `motion-gating.ts`); **the Android emulator's** layer checks (`dev/android-smoke.sh`)
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
   (`ANDROID_SEES`); **the core's tests on the Rust kernel** (`shim`, every one must pass:
-  [crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) when `packages/core` or `crates/` (but
+  [crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) when `packages/core` or `crates/` (but
   the Rust server) changed (`SHIM_SEES`); **the Rust workspace's** rustfmt, clippy and tests
   (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
   migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** emulator smoke
@@ -38,7 +38,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 - **The web e2e suite on the Rust kernel** (`rust-web`, `e2e-rust`, `e2e-rust-start`,
   `e2e-rust-report`) when the kernel, its WASM shim, the web's build config or CI itself changed,
   and in full runs; never in the merge queue. The app built with `ENSYDO_CORE=rust`
-  ([crates/AGENTS.md](../crates/AGENTS.md#the-wasm-shim)) runs the whole suite in 8 shards; the
+  ([crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) runs the whole suite in 8 shards; the
   summary shows its pass share, the failures by cause, the calls that fell back to TS (per export),
   the WASM's size and the start times next to the TS build's. The pass share counts the first run,
   without retries; then each shard runs its failed tests again alone, and a test that fails there

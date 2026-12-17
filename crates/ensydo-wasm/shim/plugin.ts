@@ -1,5 +1,5 @@
 /**
- * The shim's Vite plugin (crates/AGENTS.md, "The WASM shim"): `packages/core`'s tests import the
+ * The shim's Vite plugin (crates/docs/wasm-shim.md): `packages/core`'s tests import the
  * core's modules as usual, and get each export from the Rust kernel (ensydo-wasm, named
  * `<module>__<export>`) where it's ported, or a stub that throws "not ported" where it isn't.
  * `shim({ app: true })` does the same for the web app built with ENSYDO_CORE=rust

@@ -1,5 +1,5 @@
 # Pinned, so CI, agents and every machine build with the same compiler and lints. Bump it in its
-# own pull request (AGENTS.md, "The toolchain").
+# own pull request (crates/docs/guardrails.md, "The toolchain").
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]

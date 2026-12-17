@@ -1,6 +1,6 @@
 pnpm-lock.yaml
 build/
-# Byte-exact fixtures from TS (crates/AGENTS.md), and Cargo's builds
+# Byte-exact fixtures from TS (crates/docs/fixtures.md), and Cargo's builds
 crates/ensydo-types/fixtures/
 crates/ensydo-core/fixtures/markdown/
 crates/target/

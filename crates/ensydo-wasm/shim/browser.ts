@@ -1,6 +1,6 @@
 /**
- * The shim's runtime in the web app built with ENSYDO_CORE=rust (crates/AGENTS.md, "The WASM
- * shim"; plugin.ts `shim({ app: true })`): fetches and compiles the WASM build of ensydo-wasm
+ * The shim's runtime in the web app built with ENSYDO_CORE=rust (crates/docs/wasm-shim.md;
+ * plugin.ts `shim({ app: true })`): fetches and compiles the WASM build of ensydo-wasm
  * before any core module runs (a top-level await every stand-in waits for), then hands each core
  * export its stand-in. Unlike the tests' runtime.ts, what isn't ported stays the real TS, so the
  * app runs on the kernel as far as it's ported.

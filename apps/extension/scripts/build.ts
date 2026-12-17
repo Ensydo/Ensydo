@@ -34,7 +34,7 @@ const server = (process.env.ENSYDO_DEFAULT_SERVER ?? 'https://app.ensydo.com').r
 const shimWasm = join(root, '../../crates/target/shim-pkg/ensydo_wasm_bg.wasm');
 
 if (!process.argv.includes('--no-web')) {
-  // The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as the server's image has it.
+  // The web app on the Rust kernel (crates/docs/wasm-shim.md), as the server's image has it.
   if (!existsSync(shimWasm))
     throw new Error('No Rust kernel to build on: run crates/ensydo-wasm/shim/build.sh --app first');
   execSync('pnpm build', {

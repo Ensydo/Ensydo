@@ -1,5 +1,5 @@
 /**
- * `packages/core`'s tests against the Rust kernel (crates/AGENTS.md, "The WASM shim"): the same
+ * `packages/core`'s tests against the Rust kernel (crates/docs/wasm-shim.md): the same
  * test files, with each core export swapped for its WASM port or a not-ported stub (plugin.ts).
  * Run through `run.sh` (builds the WASM first) or `pass-share.ts`.
  */

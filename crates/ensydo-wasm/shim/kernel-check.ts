@@ -1,6 +1,6 @@
 /**
  * Checks that a web build a client ships (the desktop app's, the extension's, the Android app's
- * assets) is the one on the Rust kernel (ENSYDO_CORE=rust, crates/AGENTS.md "The WASM shim"),
+ * assets) is the one on the Rust kernel (ENSYDO_CORE=rust, crates/docs/wasm-shim.md),
  * not the TS one: one copy of ensydo-wasm's WASM, and the loader (browser.ts) in its scripts.
  * Since wiHwodtg every client ships that build; a build without them would run the TS kernel.
  *

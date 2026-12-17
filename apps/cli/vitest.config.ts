@@ -3,7 +3,7 @@ import { defineConfig, type PluginOption } from 'vitest/config';
 
 /**
  * ENSYDO_CORE=rust: the CLI's tests on the Rust kernel, through the WASM shim as the CLI's build
- * has it (crates/AGENTS.md, "The WASM shim"; src/rust-core.ts loads crates/target/cli-kernel,
+ * has it (crates/docs/wasm-shim.md; src/rust-core.ts loads crates/target/cli-kernel,
  * which crates/dev/cli-kernel.sh builds). data-check keeps the TS core it compares the kernel to.
  */
 async function rustCore(): Promise<PluginOption[]> {

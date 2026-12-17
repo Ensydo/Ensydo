@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Ensydo's kernel: the parts of `packages/core` that need byte parity with TS (keys, nesting,
 //! the sync engine), ported module by module. Each public function names the TS it mirrors and the
-//! fixtures that check it (crates/AGENTS.md, "Porting from TS").
+//! fixtures that check it (crates/docs/porting.md).
 //!
 //! Like `ensydo-types`, it's inert for users until the switch: the apps keep running the TS core,
 //! the WASM shim runs this crate only in tests.
