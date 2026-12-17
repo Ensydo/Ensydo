@@ -20,6 +20,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use ensydo_kernel::dates::add_days;
 use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
@@ -112,7 +113,9 @@ pub enum Event {
         now: i64,
         /// The tasks.
         ids: Vec<String>,
-        /// The new start, `{ "date": "2026-12-16", "time": null }`, or `None`.
+        /// The new start, `{ "date": "2026-12-16", "time": null }`, or `None`. `{ "days": n }`
+        /// is today plus `n`, with no new time (each keeps its own): a row's swipe to Today or
+        /// Tomorrow (TaskRow.svelte `swiped`), so the shell works out no date.
         start: Option<Value>,
     },
     /// Move: puts them into section `section` of list `list_id` (`None`: no section), each with
@@ -504,6 +507,16 @@ pub fn update(
     };
     let cx = screens.cx_at(now);
     let (tz, today) = (cx.tz.clone(), cx.today.clone());
+    // A start counted in days from today: that day.
+    if let Event::Date {
+        start: Some(start), ..
+    } = &mut event
+        && let Some(days) = start.get("days").and_then(Value::as_i64)
+    {
+        #[expect(clippy::cast_precision_loss, reason = "a swipe's day or two")]
+        let date = add_days(&today, days as f64);
+        *start = serde_json::json!({ "date": date, "time": null });
+    }
     // The list a Move goes to, as its toast names it.
     let target = match &event {
         Event::Move { list_id, .. } => {
