@@ -74,8 +74,8 @@ export const RUST_SEES = [/^crates\//, /^apps\/server\/migrations\//];
 /**
  * What the native Android app's smoke run sees (native-app.yml, YAFjltcK): the app, the Capacitor
  * app's shared Kotlin it builds on, the crates (the core it binds, the Rust server it signs in to),
- * the CLI (its second device) with the packages it builds from and the dependencies, and the
- * workflow itself. (`@ensydo/server` is only the client's types: not seen.)
+ * the CLI (its second device) with the packages it builds from and the dependencies, the server's
+ * migrations and the Dockerfile whose last stage runs it, and the workflow itself. (`@ensydo/server` is only the client's types: not seen.)
  */
 export const NATIVE_SEES = [
   /^apps\/android\/native\//,
@@ -84,6 +84,8 @@ export const NATIVE_SEES = [
   /^apps\/cli\//,
   /^packages\/(core|client)\//,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+  /^apps\/server\/migrations\//,
+  /^Dockerfile$/,
   /^\.github\/workflows\/native-app\.yml$/,
 ];
 
