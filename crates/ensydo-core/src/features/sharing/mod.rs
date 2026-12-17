@@ -812,6 +812,45 @@ impl Flows {
         result
     }
 
+    /// `nestList` (the web's `nestInto`) on the open engine: list `id` into `parent` (an area or
+    /// a list; `None`: no area), among the lists the store holds. Into a shared one, a list this
+    /// user owns gets its `parent` and is shared with its people (offline: shared the next time);
+    /// elsewhere only this user's placement changes. Its warnings are told, its kept members
+    /// dropped (a move can share it).
+    ///
+    /// # Errors
+    /// The engine's or the server's, as a message.
+    #[cfg(feature = "screens")]
+    pub(crate) async fn nest(
+        &self,
+        engine: Rc<Engine>,
+        bridge: &Rc<Bridge>,
+        id: &str,
+        parent: Option<&str>,
+    ) -> Result<(), String> {
+        let s = self.sharer(engine, bridge);
+        let done = async {
+            let lists = lists_of(&s).await.map_err(|f| f.code)?;
+            let list = lists
+                .iter()
+                .find(|l| l.id == id)
+                .cloned()
+                .unwrap_or_else(|| NestedList {
+                    id: id.to_owned(),
+                    ..NestedList::default()
+                });
+            ensydo_kernel::nesting::nest_list(&s, &lists, &list, parent)
+                .await
+                .map_err(|e| e.to_string())
+        }
+        .await;
+        for message in s.api.warnings.take() {
+            bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
+        }
+        self.kept.borrow_mut().remove(id);
+        done
+    }
+
     /// After a flow: its warnings told, the members it brought kept, those it changed dropped.
     fn after(&self, s: &CoreSharer, bridge: &Rc<Bridge>, call: &Call, result: &Outcome) {
         for message in s.api.warnings.take() {
