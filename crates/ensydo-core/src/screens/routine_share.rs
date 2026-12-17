@@ -298,6 +298,20 @@ pub struct SharePerson {
     pub in_list: bool,
     /// An address to invite by email: it has no watch choice.
     pub by_email: bool,
+    /// What ticking them (or changing whether they watch) puts in the picks: their id, or an
+    /// address's `email`. The shell adds or takes out exactly this.
+    pub pick: Pick,
+}
+
+/// The way the Share sheet opens on (`way` in the dialog): "In a list" for a routine in one of
+/// the user's lists (not one made for it), else "With people".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Way {
+    /// With people: who it's shared with.
+    People,
+    /// In a list: the routine's Move ([`crate::screens::ScreenKey::RoutineMove`]).
+    List,
 }
 
 /// What the main button says (`action` in the dialog, the "With people" way).
@@ -338,6 +352,99 @@ pub struct WidenOffer {
     pub list_name: String,
     /// Who's added to it.
     pub add: Vec<String>,
+    /// Their names, in the same order ("" for none: the shell's "Untitled"; an address's: the
+    /// address).
+    pub names: Vec<String>,
+}
+
+/// A sentence of the note under the sheet (`HabitMoveDialog.svelte`'s `note()` and its watch
+/// note): which message, with its words. Names are as the sheet shows them ("" for none: the
+/// shell's "Untitled"; an address's: the address), joined by the shell; `name` is the routine's
+/// and `list` a list's ("" when untitled). A `lead` sentence is said first and stronger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "part",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum NotePart {
+    /// `routine_share_loses` (lead): "{names} won't see “{name}” any more."
+    Loses {
+        /// Who loses it.
+        names: Vec<String>,
+        /// The routine's name.
+        name: String,
+    },
+    /// `routine_share_leaves`: "It moves out of {list} into its own list with {names}. …"
+    Leaves {
+        /// The list it leaves.
+        list: String,
+        /// Who it goes with.
+        names: Vec<String>,
+    },
+    /// `routine_share_role_moves`: who does it and who watches counts for all of {list}, so it
+    /// moves into its own list with {names}.
+    RoleMoves {
+        /// The routine's name.
+        name: String,
+        /// Who it goes with.
+        names: Vec<String>,
+        /// The list it leaves.
+        list: String,
+    },
+    /// `routine_share_not_in_one` (lead): "{name} isn't in {list}."
+    NotInOne {
+        /// The person's name.
+        name: String,
+        /// The list it's in.
+        list: String,
+    },
+    /// `routine_share_not_in_many` (lead): "{names} aren't in {list}."
+    NotInMany {
+        /// Their names.
+        names: Vec<String>,
+        /// The list it's in.
+        list: String,
+    },
+    /// `routine_share_own_list`: "So “{name}” moves out of it into its own list, with {names}. …"
+    OwnList {
+        /// The routine's name.
+        name: String,
+        /// Who it goes with.
+        names: Vec<String>,
+        /// The list it leaves.
+        list: String,
+    },
+    /// `habit_move_sees` (lead): "{names} will see it and its history."
+    Sees {
+        /// Who will see it.
+        names: Vec<String>,
+    },
+    /// `habit_move_sees_nobody` (lead): nobody else is in the list yet.
+    SeesNobody,
+    /// `routine_share_does_now` (lead): "{names} will do it too, with a check."
+    DoesNow {
+        /// Who does it now.
+        names: Vec<String>,
+    },
+    /// `habit_move_yours`: "Your check-ins so far come along as yours."
+    Yours,
+    /// `routine_share_stays`: "It stays in {category} for you; …"
+    Stays {
+        /// The user's category of it.
+        category: String,
+    },
+    /// `habit_move_prefs`: reminders and its place stay the user's.
+    Prefs,
+    /// `habit_move_out`: "Only you will see it. …"
+    Out,
+    /// `routine_share_watch`: "{names} will see “{name}” and its check-ins in their app. …"
+    Watch {
+        /// Who only watches.
+        names: Vec<String>,
+        /// The routine's name.
+        name: String,
+    },
 }
 
 /// The Share sheet's "With people".
@@ -356,6 +463,13 @@ pub struct RoutineShare {
     /// Everyone the user shares a list with, the routine's list's people first, then the
     /// addresses added.
     pub people: Vec<SharePerson>,
+    /// The picks as the sheet has them ([`SharePerson::pick`] of each one ticked, in the order
+    /// of `people`): what the shell's changes start from, and what Share sends.
+    pub picks: Vec<Pick>,
+    /// The addresses ticked to be invited by email ("An invitation goes to … when you share").
+    pub by_email: Vec<String>,
+    /// The way the sheet opens on.
+    pub opens: Way,
     /// Who's in the routine's list is known (asked of the server): Share waits for it.
     pub ready: bool,
     /// Whose check-ins count: `together` or `each` (as picked, else as it is).
@@ -374,6 +488,14 @@ pub struct RoutineShare {
     pub removed: Vec<String>,
     /// "Add … to all of {list}" instead of a list of its own, when offered.
     pub widen: Option<WidenOffer>,
+    /// What Share does, said under the people (`note()`): who will see it, who loses it, roles
+    /// that move it, leaving a list; none: nothing to say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note: Vec<NotePart>,
+    /// What those who only watch will see, said apart (the web's watch note); none: nobody
+    /// ticked only watches, or nobody is invited.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watch_note: Vec<NotePart>,
     /// What the button says.
     pub action: Action,
     /// Share can be pressed: ready, something to do, and not someone else's routine the user
@@ -614,8 +736,25 @@ pub(crate) fn work_out<'a>(
                 watches: ticked && watchers.contains(id),
                 in_list: in_base.contains(id),
                 by_email: email_of_id(id).is_some(),
+                pick: match email_of_id(id) {
+                    Some(address) => Pick {
+                        email: Some(address.to_owned()),
+                        ..Pick::default()
+                    },
+                    None => Pick {
+                        id: Some(id.clone()),
+                        watches: ticked && watchers.contains(id),
+                        ..Pick::default()
+                    },
+                },
             }
         })
+        .collect();
+    let ticked = || people_rows.iter().filter(|p| p.ticked);
+    let picks: Vec<Pick> = ticked().map(|p| p.pick.clone()).collect();
+    let by_email: Vec<String> = ticked()
+        .filter(|p| p.by_email)
+        .map(|p| p.name.clone())
         .collect();
     let plan = result.plan.clone();
     let in_list = match &plan {
@@ -646,9 +785,52 @@ pub(crate) fn work_out<'a>(
     let widen = result.widen.map(|w| WidenOffer {
         list_name: name_of(&w.list_id),
         list: w.list_id,
+        names: w.add.iter().map(|a| named(a).0).collect(),
         add: w.add,
     });
     let can_share = ready && !watching && plan != SharePlan::None;
+    let names = |ids: &[String]| -> Vec<String> { ids.iter().map(|i| named(i).0).collect() };
+    let routine = text("name").unwrap_or_default().to_owned();
+    let category = text("category").and_then(|c| {
+        view.habit_categories
+            .iter()
+            .find(|x| x.get("id").and_then(Value::as_str) == Some(c))
+            .and_then(|x| x.get("name").and_then(Value::as_str))
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+    });
+    let watch_note = note_of_watchers(
+        &plan,
+        &watching_picked,
+        widen.is_some(),
+        current.is_none() && picked.iter().all(|p| watching_picked.contains(p)),
+    )
+    .map(|yours| {
+        let mut parts = vec![NotePart::Watch {
+            names: names(&watching_picked),
+            name: routine.clone(),
+        }];
+        if yours {
+            parts.push(NotePart::Yours);
+        }
+        parts
+    })
+    .unwrap_or_default();
+    let note = note_of(&Noted {
+        plan: &plan,
+        current,
+        base_people: &in_base,
+        picked: &picked,
+        watching: &watching_picked,
+        added: &result.added,
+        removed: &result.removed,
+        watch_note: !watch_note.is_empty(),
+        category,
+        routine: &routine,
+        names: &names,
+        list_name: &name_of,
+        people_of: &people_of,
+    });
     Some(Worked {
         model: RoutineShare {
             id: id.to_owned(),
@@ -656,6 +838,13 @@ pub(crate) fn work_out<'a>(
             list: current.map(str::to_owned),
             via: current.filter(|l| real_list(l)).map(name_of),
             people: people_rows,
+            picks,
+            by_email,
+            opens: if current.is_some_and(real_list) {
+                Way::List
+            } else {
+                Way::People
+            },
             ready,
             mode,
             in_list,
@@ -665,10 +854,179 @@ pub(crate) fn work_out<'a>(
             added: result.added,
             removed: result.removed,
             widen,
+            note,
+            watch_note,
             action,
             can_share,
             watching,
         },
         users,
     })
+}
+
+/// What [`note_of`] words.
+struct Noted<'n> {
+    plan: &'n SharePlan,
+    /// The list it's in now (With people's base).
+    current: Option<&'n str>,
+    /// Its list's people.
+    base_people: &'n [String],
+    picked: &'n [String],
+    /// Of those ticked, who only watches.
+    watching: &'n [String],
+    added: &'n [String],
+    removed: &'n [String],
+    /// The watch note is said.
+    watch_note: bool,
+    /// The user's category of it, if any.
+    category: Option<String>,
+    /// The routine's name.
+    routine: &'n str,
+    names: &'n dyn Fn(&[String]) -> Vec<String>,
+    list_name: &'n dyn Fn(&str) -> String,
+    people_of: PeopleOf<'n>,
+}
+
+/// The note under the sheet (`HabitMoveDialog.svelte` `note()`, With people): its sentences in
+/// order, none when there's nothing to say.
+fn note_of(n: &Noted<'_>) -> Vec<NotePart> {
+    let name = n.routine.to_owned();
+    let names = n.names;
+    let not_watching = |ids: &[String]| -> Vec<String> {
+        ids.iter()
+            .filter(|i| !n.watching.contains(i))
+            .cloned()
+            .collect()
+    };
+    match (n.plan, n.current) {
+        // Out of a shared list it's in, into its own: said by name.
+        (SharePlan::New { .. }, Some(base)) if !n.base_people.is_empty() => {
+            let list = (n.list_name)(base);
+            let with = names(n.picked);
+            if !n.removed.is_empty() {
+                vec![
+                    NotePart::Loses {
+                        names: names(n.removed),
+                        name,
+                    },
+                    NotePart::Leaves { list, names: with },
+                ]
+            } else if n.added.is_empty() {
+                // Only someone's role changed: in a list with more in it, that's for all of it.
+                vec![NotePart::RoleMoves {
+                    name,
+                    names: with,
+                    list,
+                }]
+            } else {
+                let lead = match n.added {
+                    [one] => NotePart::NotInOne {
+                        name: names(std::slice::from_ref(one)).concat(),
+                        list: list.clone(),
+                    },
+                    many => NotePart::NotInMany {
+                        names: names(many),
+                        list: list.clone(),
+                    },
+                };
+                vec![
+                    lead,
+                    NotePart::OwnList {
+                        name,
+                        names: with,
+                        list,
+                    },
+                ]
+            }
+        }
+        (SharePlan::New { .. } | SharePlan::Members { .. }, _) => {
+            let (doers, now_do, removing) = match n.plan {
+                SharePlan::Members {
+                    add, remove, roles, ..
+                } => (
+                    not_watching(add),
+                    roles
+                        .iter()
+                        .filter(|r| r.role == Role::Editor)
+                        .map(|r| r.id.clone())
+                        .collect(),
+                    remove.clone(),
+                ),
+                _ => (not_watching(n.picked), Vec::new(), Vec::new()),
+            };
+            let alone = n.current.is_none();
+            if removing.is_empty()
+                && doers.is_empty()
+                && now_do.is_empty()
+                && !(alone && !n.watch_note)
+            {
+                return Vec::new();
+            }
+            let mut parts = Vec::new();
+            if !removing.is_empty() {
+                parts.push(NotePart::Loses {
+                    names: names(&removing),
+                    name,
+                });
+            }
+            if !doers.is_empty() {
+                parts.push(NotePart::Sees {
+                    names: names(&doers),
+                });
+            }
+            if !now_do.is_empty() {
+                parts.push(NotePart::DoesNow {
+                    names: names(&now_do),
+                });
+            }
+            if alone {
+                parts.push(NotePart::Yours);
+            }
+            if let Some(category) = n.category.clone().filter(|_| !doers.is_empty()) {
+                parts.push(NotePart::Stays { category });
+            }
+            parts
+        }
+        (SharePlan::Move { list_id: Some(l) }, _) => {
+            let others = (n.people_of)(l);
+            let mut parts = vec![if others.is_empty() {
+                NotePart::SeesNobody
+            } else {
+                NotePart::Sees {
+                    names: names(&others),
+                }
+            }];
+            if n.current.is_none() {
+                parts.push(NotePart::Yours);
+            }
+            parts.push(NotePart::Prefs);
+            parts
+        }
+        (SharePlan::Move { list_id: None }, Some(_)) => {
+            let mut parts = Vec::new();
+            if !n.removed.is_empty() {
+                parts.push(NotePart::Loses {
+                    names: names(n.removed),
+                    name,
+                });
+            }
+            parts.push(NotePart::Out);
+            parts
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the watch note is said (someone ticked only watches, and they're invited: a new
+/// list, its own list's people, or "Add … to all of" offered), and then whether it ends with
+/// "yours" (a routine of the user alone going to a list of its own with only watchers).
+fn note_of_watchers(
+    plan: &SharePlan,
+    watching: &[String],
+    widen: bool,
+    alone_with_watchers: bool,
+) -> Option<bool> {
+    let invites = matches!(plan, SharePlan::New { .. } | SharePlan::Members { .. });
+    (!watching.is_empty() && (invites || widen))
+        .then_some(alone_with_watchers && matches!(plan, SharePlan::New { .. }))
 }

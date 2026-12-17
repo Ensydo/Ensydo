@@ -222,9 +222,25 @@ pub enum Call {
         /// `noAccount`, `noMail` or `failed` (offline: the routine stays where it went).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         invites: Vec<crate::features::routine::Invitee>,
+        /// What the shell shows of it: its toast and what it asks (`toast`, `asks`).
+        #[serde(flatten)]
+        end: Box<crate::features::routine::ShareEnd>,
         /// The records it wrote or removed: the screens read them again.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
+    },
+    /// [`crate::features::routine::Event::Answer`] (`screens` feature): one of Share's asks,
+    /// answered yes and sent again.
+    #[cfg(feature = "screens")]
+    RoutineAnswered {
+        /// The list they were invited to.
+        list: String,
+        /// Whom, and how it went (`invited`, `invitedByEmail`, `keyChanged` again, `noMail` or
+        /// `failed`).
+        invite: crate::features::routine::Invitee,
+        /// What the shell shows of it: its toast and what it asks anew (`toast`, `asks`).
+        #[serde(flatten)]
+        end: Box<crate::features::routine::ShareEnd>,
     },
     /// [`crate::features::routine::Event::Save`] (`screens` feature).
     #[cfg(feature = "screens")]

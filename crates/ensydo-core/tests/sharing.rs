@@ -41,14 +41,17 @@ fn invite_event_shapes() {
 #[test]
 fn done_notification_shape() {
     let op = SharingOp::Done {
-        call: Call::Invite { list: "l1".into() },
+        call: Call::Invite {
+            list: "l1".into(),
+            email: Some("b@c".into()),
+        },
         result: Outcome::Invited {
             user_id: "u2".into(),
         },
     };
     assert_eq!(
         serde_json::to_value(&op).unwrap(),
-        json!({"op":"done","call":{"call":"invite","list":"l1"},
+        json!({"op":"done","call":{"call":"invite","list":"l1","email":"b@c"},
                "result":{"outcome":"invited","userId":"u2"}})
     );
     let back: SharingOp = serde_json::from_value(serde_json::to_value(&op).unwrap()).unwrap();
@@ -67,7 +70,10 @@ fn sharing_before_the_engine_is_open_fails() {
     assert_eq!(
         done(&requests),
         vec![(
-            Call::Invite { list: "l1".into() },
+            Call::Invite {
+                list: "l1".into(),
+                email: Some("b@c".into()),
+            },
             Outcome::Failed(Failure::code("not_open"))
         )]
     );
