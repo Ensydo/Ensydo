@@ -71,6 +71,17 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   Capacitor app's richer body lines (due label, routine progress) and the test notification.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
+- **Settings › Appearance** (`screens/settings/`, `ui/Appearance.kt`, FBi7xRUQ): the theme (Light,
+  Dark, System), and this device's density, text size and animations, kept per device as the web
+  keeps them (SharedPreferences `appearance`, the web's localStorage names; read off the main
+  thread at start, the first frame waits for it). The account sheet's theme switch writes the
+  same store, which hands a new theme to the system (`ThemeChoice.apply`, so the splash follows);
+  a theme kept by the sheet before (prefs `ensydo`, `theme`) is taken over. `EnsydoTheme(appearance)` applies them at once:
+  the text size scales every sp (the web's root font size; `TextScale`), the density sets the task
+  rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
+  animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the card's
+  and the bottom pill's own animators (`CardGeo.run`, `BarCardState.run`) and the stock M3
+  components' own motion (sheets, dialogs, segmented buttons).
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words

@@ -256,6 +256,7 @@ fun BarLayer(
     browse: @Composable () -> Unit,
     search: @Composable () -> Unit,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -280,7 +281,7 @@ fun BarLayer(
         // Scrim under the bar cards and the hold menu; a tap on it closes them.
         val hold by animateFloatAsState(
             if (ui.holdMenu) 1f else 0f,
-            tween(if (ui.holdMenu) EnsydoTokens.duration.hold else EnsydoTokens.duration.close, easing = if (ui.holdMenu) Ease.Sheet else Ease.In),
+            motion.tween(if (ui.holdMenu) EnsydoTokens.duration.hold else EnsydoTokens.duration.close, easing = if (ui.holdMenu) Ease.Sheet else Ease.In),
             label = "hold",
         )
         if (cardOpen || hold > 0f) {
@@ -429,6 +430,7 @@ private fun BarButtons(
     onSlot: (Int) -> Unit,
     onSearchAgain: () -> Unit,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     BoxWithConstraints(modifier) {
@@ -445,7 +447,7 @@ private fun BarButtons(
                 ui.holdMenu -> 0.6f
                 else -> 1f
             },
-            tween(EnsydoTokens.duration.quick, easing = Ease.Out),
+            motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out),
             label = "capsule",
         )
         LaunchedEffect(current, bw) {
@@ -466,12 +468,12 @@ private fun BarButtons(
             val midR = lerpF(r0, r1, if (right) 0.775f else 0.225f)
             coroutineScope {
                 launch {
-                    capL.animateTo(midL, tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
-                    capL.animateTo(l1, tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                    capL.animateTo(midL, motion.tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
+                    capL.animateTo(l1, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
                 }
                 launch {
-                    capR.animateTo(midR, tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
-                    capR.animateTo(r1, tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                    capR.animateTo(midR, motion.tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
+                    capR.animateTo(r1, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
                 }
             }
         }
@@ -494,7 +496,7 @@ private fun BarButtons(
             val isCurrent = i == current
             val dim by animateFloatAsState(
                 if (cardShown && !isCurrent) 0.6f else 1f,
-                tween(EnsydoTokens.duration.move, easing = Ease.Out),
+                motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                 label = "dim",
             )
             BarButton(
@@ -545,6 +547,7 @@ private fun BarButton(
     onHoldOpen: () -> Unit,
     onSlidePick: (String) -> Unit,
 ) {
+    val motion = LocalMotion.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val dip = remember { Animatable(1f) }
@@ -569,7 +572,7 @@ private fun BarButton(
                 val slop = 10.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    scope.launch { dip.animateTo(0.88f, tween(EnsydoTokens.duration.quick, easing = Ease.Out)) }
+                    scope.launch { dip.animateTo(0.88f, motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out)) }
                     if (opensCard) haptics.press()
                     val deadline = SystemClock.uptimeMillis() + holdMs
                     // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped
@@ -584,7 +587,7 @@ private fun BarButton(
                             mode = 1
                             haptics.tick()
                             holdOpen()
-                            scope.launch { dip.animateTo(1f, tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
+                            scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
                             continue
                         }
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -620,7 +623,7 @@ private fun BarButton(
                             }
                         }
                     }
-                    scope.launch { dip.animateTo(1f, tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
+                    scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -655,11 +658,12 @@ private fun PlusButton(
     onTap: () -> Unit,
     onHoldPick: (String) -> Unit,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val haptics = rememberHaptics()
     var pressed by remember { mutableStateOf(false) }
-    val p by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) EnsydoTokens.duration.sink else EnsydoTokens.duration.move, easing = Ease.Out), label = "plus")
-    val shadow by animateFloatAsState(if (hidden || ui.holdMenu) 0f else 1f, tween(EnsydoTokens.duration.move), label = "plusShadow")
+    val p by animateFloatAsState(if (pressed) 1f else 0f, motion.tween(if (pressed) EnsydoTokens.duration.sink else EnsydoTokens.duration.move, easing = Ease.Out), label = "plus")
+    val shadow by animateFloatAsState(if (hidden || ui.holdMenu) 0f else 1f, motion.tween(EnsydoTokens.duration.move), label = "plusShadow")
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tap by rememberUpdatedState(onTap)
     val holdPick by rememberUpdatedState(onHoldPick)

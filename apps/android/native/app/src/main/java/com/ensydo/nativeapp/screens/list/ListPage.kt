@@ -1,13 +1,13 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -486,7 +486,7 @@ private fun LazyListScope.list(
                 ui = ui,
                 onCheck = onCheck,
                 inset = INDENT * row.depth,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
             ) {
                 TaskRowView(
                     task = row.task,

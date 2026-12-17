@@ -8,9 +8,10 @@ import androidx.compose.runtime.Composable
 import com.ensydo.nativeapp.core.OffMain
 
 /**
- * The theme picked in the account sheet (the web's Theme: `system`, `light` or `dark`). The app
- * keeps it in its preferences; from Android 12 the system keeps it for the app too
- * ([UiModeManager.setApplicationNightMode]), so a start opens in it from its splash on.
+ * The theme picked in the account sheet or Settings › Appearance (the web's Theme: `system`,
+ * `light` or `dark`). The app keeps it in [AppearanceStore]; from Android 12 the system keeps it
+ * for the app too ([UiModeManager.setApplicationNightMode]), so a start opens in it from its
+ * splash on.
  */
 object ThemeChoice {
     const val SYSTEM = "system"

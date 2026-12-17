@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings: the page and its Appearance section; the web's messages of the same name. -->
+<resources>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_scope_device">Dieses Gerät</string>
+    <string name="settings_section_layout">Layout</string>
+    <string name="settings_density">Dichte</string>
+    <string name="density_compact">Kompakt</string>
+    <string name="density_normal">Normal</string>
+    <string name="density_roomy">Luftig</string>
+    <string name="settings_text_size">Textgröße</string>
+    <string name="text_xsmall">Sehr klein</string>
+    <string name="text_small">Klein</string>
+    <string name="text_normal">Normal</string>
+    <string name="text_large">Groß</string>
+    <string name="text_xlarge">Sehr groß</string>
+    <string name="settings_animations">Animationen</string>
+    <string name="format_auto">Automatisch</string>
+    <string name="animations_on">An</string>
+    <string name="animations_off">Aus</string>
+</resources>

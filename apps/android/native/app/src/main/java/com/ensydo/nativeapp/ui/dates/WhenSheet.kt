@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -18,7 +19,6 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -134,15 +134,16 @@ internal fun WhenContent(
     modifier: Modifier = Modifier,
     read: (suspend (String) -> WhenReading?)? = null,
 ) {
+    val motion = LocalMotion.current
     var page by rememberSaveable { mutableStateOf(first) }
     BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
     Column(modifier.testTag("due-editor")) {
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                fadeIn(tween(EnsydoTokens.duration.fade, easing = Ease.Out)) togetherWith
-                    fadeOut(tween(EnsydoTokens.duration.quick, easing = Ease.Out)) using
-                    SizeTransform(clip = false) { _, _ -> tween(EnsydoTokens.duration.open, easing = Ease.Sheet) }
+                fadeIn(motion.tween(EnsydoTokens.duration.fade, easing = Ease.Out)) togetherWith
+                    fadeOut(motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out)) using
+                    SizeTransform(clip = false) { _, _ -> motion.tween(EnsydoTokens.duration.open, easing = Ease.Sheet) }
             },
             label = "when-page",
         ) { p ->

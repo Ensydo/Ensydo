@@ -378,6 +378,7 @@ fun TaskCardOverlay(
     /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
     onChecklist: (Task, ChecklistTap) -> Unit = { _, _ -> },
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -446,16 +447,16 @@ fun TaskCardOverlay(
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
-            launch { animate(geo.veil, 0f, animationSpec = tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+            launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             when {
                 geo.m > 0.01f -> {
                     // From full screen: slides down by its height + 40 on the `in` curve.
-                    animate(geo.ty, geo.screenH + 40f * px, animationSpec = tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
+                    animate(geo.ty, geo.screenH + 40f * px, animationSpec = motion.tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
                     onDone(null)
                 }
                 row != null && task != null && geo.ty < 1f -> {
                     // The ride back into the row: inOut for every track; the body fades 15 % → 55 %.
-                    animate(1f, 0f, animationSpec = tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
+                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
                         geo.ride = 1f - Ease.InOut.transform(k)
                         geo.body = 1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f)
@@ -463,11 +464,11 @@ fun TaskCardOverlay(
                     onDone(task.id)
                 }
                 req.origin is CardOrigin.Plus && geo.ty < 1f && !leaving -> {
-                    animate(geo.ride, 0f, animationSpec = tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.ride = v }
+                    animate(geo.ride, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.ride = v }
                     onDone(null)
                 }
                 else -> {
-                    animate(1f, 0f, animationSpec = tween(EnsydoTokens.duration.cardFade, easing = Ease.In)) { v, _ -> geo.alpha = v }
+                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardFade, easing = Ease.In)) { v, _ -> geo.alpha = v }
                     onDone(null)
                 }
             }
@@ -507,10 +508,10 @@ fun TaskCardOverlay(
         commit()
         geo.phase = CardPhase.Closing
         scope.launch {
-            launch { animate(geo.veil, 0f, animationSpec = tween(EnsydoTokens.duration.enter, easing = Ease.Out)) { x, _ -> geo.veil = x } }
+            launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.enter, easing = Ease.Out)) { x, _ -> geo.veil = x } }
             val target = geo.screenH - geo.cardTop + 24f * px
             val ms = if (v > 0.01f) ((target - geo.ty) / v).toInt().coerceIn(100, 400) else 300
-            animate(geo.ty, target, animationSpec = tween(ms, easing = LinearEasing)) { x, _ -> geo.ty = x }
+            animate(geo.ty, target, animationSpec = motion.tween(ms, easing = LinearEasing)) { x, _ -> geo.ty = x }
             onDone(null)
         }
     }
@@ -524,7 +525,7 @@ fun TaskCardOverlay(
             return@LaunchedEffect
         }
         // The ride starts the frame after the tap; the veil fades in over 380 ms.
-        launch { animate(0f, 1f, animationSpec = tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+        launch { animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
         val (ms, easing) = when (req.origin) {
             is CardOrigin.Row -> 510 to Ease.Sheet
             is CardOrigin.Plus -> 340 to Ease.Sheet

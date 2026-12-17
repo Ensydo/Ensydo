@@ -42,6 +42,8 @@ const model = (over: Partial<Model> = {}): Model => ({
     dark: { float: [{ x: 0, y: 1, blur: 2, spread: 0, color: 0x73000000 }] },
   },
   veil: { darkenLight: 0.14, darkenDark: 0.34, rows: 0.375 },
+  rowPadding: { compact: [2, 2], normal: [7, 7] },
+  textScale: { xsmall: 0.875, normal: 1 },
   ...over,
 });
 
@@ -105,6 +107,13 @@ describe('the Kotlin file', () => {
     expect(text).toContain('const val motionFade = 120');
     expect(text).toContain('val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)');
     expect(text).toContain('val fontMedium = FontWeight(500)');
+  });
+  it('has the row padding per density and the scale per text size', () => {
+    const e = entries(text);
+    expect(e.get('RowDensity.compactTop')).toBe('2.dp');
+    expect(e.get('RowDensity.normalBottom')).toBe('7.dp');
+    expect(e.get('TextScale.xsmall')).toBe('0.875f');
+    expect(e.get('TextScale.normal')).toBe('1f');
   });
   it('keys each token by where it is', () => {
     const e = entries(text);

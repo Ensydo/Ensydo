@@ -4,12 +4,12 @@
 // tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,
 // for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>
 // (the controls also with data-pointer="touch"), light as it is and dark with class="dark". No
-// data-islands, data-glass, data-density, data-text, data-light-bg or data-dark-bg, so no other
-// accent, page colour, density or text size. Colours are final sRGB with alpha (oklch, color-mix and
+// data-islands, data-glass, data-light-bg or data-dark-bg, so no other accent or page colour;
+// data-density and data-text only for RowDensity and TextScale. Colours are final sRGB with alpha (oklch, color-mix and
 // var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for
 // every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).
 // Left out because they mean nothing in Kotlin: z-index layers, the drop-shadow filters, recipes (@utility), the
-// attribute-scoped tokens (islands, glass, text size, density), the font family, and the lengths that
+// attribute-scoped tokens (islands, glass) apart from RowDensity and TextScale, the font family, and the lengths that
 // are not part of the type scale, corners, controls and spacing.
 
 @file:Suppress("unused")
@@ -776,6 +776,27 @@ object ControlsMouse {
   val controlLg = 36.dp
   val controlBar = 28.dp
   val controlIcon = 16.dp
+}
+
+// -- Settings › Appearance (html[data-density], html[data-text]) ------------------------------
+
+/** A task row's padding above and below (--task-row-pt, --task-row-pb) per density. */
+object RowDensity {
+  val compactTop = 2.dp
+  val compactBottom = 2.dp
+  val normalTop = 7.dp
+  val normalBottom = 7.dp
+  val roomyTop = 10.dp
+  val roomyBottom = 10.dp
+}
+
+/** The root font size per text size, over the default 16px: everything in rem scales by it. */
+object TextScale {
+  const val xsmall = 0.875f
+  const val small = 0.938f
+  const val normal = 1f
+  const val large = 1.063f
+  const val xlarge = 1.125f
 }
 
 // -- Corners (dp) -----------------------------------------------------------------------------

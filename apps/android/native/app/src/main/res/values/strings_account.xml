@@ -11,11 +11,6 @@
     <string name="account_offline_detail">Changes stay on this device and sync when you\'re back online.</string>
     <string name="account_error_detail">Your changes are safe on this device. Try again.</string>
     <string name="sync_now">Sync now</string>
-    <string name="settings_theme">Theme</string>
-    <string name="theme_light">Light</string>
-    <string name="theme_dark">Dark</string>
-    <string name="theme_system">System</string>
-    <string name="settings_title">Settings</string>
     <string name="menu_help_short">Help</string>
     <string name="menu_help">Help &amp; tips</string>
     <string name="app_menu_site">Website</string>

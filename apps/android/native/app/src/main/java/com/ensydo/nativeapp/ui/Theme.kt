@@ -5,7 +5,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -18,6 +17,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -432,11 +432,25 @@ fun DrawScope.drawShadowLayers(
     }
 }
 
+/**
+ * The app's look, with this device's [appearance] (Settings › Appearance): the theme, the text
+ * size (every sp scaled by it, as the web's root font size scales every rem), the task rows'
+ * padding ([LocalRowDensity]) and whether things move ([LocalMotion]).
+ */
 @Composable
-fun EnsydoTheme(theme: String = ThemeChoice.SYSTEM, content: @Composable () -> Unit) {
-    val dark = isDark(theme)
+fun EnsydoTheme(appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
+    val dark = isDark(appearance.theme)
     val colors = remember(dark) { EnsydoColors(dark) }
-    CompositionLocalProvider(LocalColors provides colors) { EnsydoMaterial(dark) { ProvideRowWords(content) } }
+    val density = LocalDensity.current
+    val scale = appearance.textSize.scale
+    val scaled = remember(density, scale) { scaledText(density, scale) }
+    val motion = Motion(reduced = appearance.animations == AnimationsChoice.Off || !systemAnimates())
+    CompositionLocalProvider(
+        LocalColors provides colors,
+        LocalDensity provides scaled,
+        LocalRowDensity provides appearance.density,
+        LocalMotion provides motion,
+    ) { EnsydoMaterial(dark) { ProvideRowWords(content) } }
 }
 
 fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t

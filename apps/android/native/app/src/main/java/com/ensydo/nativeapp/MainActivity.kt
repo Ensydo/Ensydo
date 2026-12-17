@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewTreeObserver
 import android.os.Bundle
 import android.os.Process
 import android.os.StrictMode
@@ -15,31 +17,34 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.EnsydoApp
+import com.ensydo.nativeapp.ui.Appearance
+import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.isDark
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (BuildConfig.DEBUG) strictMode()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // This device's look (Settings › Appearance), read off the main thread while the activity
+        // starts. The first frame waits for it (a few ms), so a dark choice never flashes light.
+        val appearance = AppearanceStore.of(this)
+        appearance.load()
+        holdFirstFrame()
         setContent {
-            val vm = viewModel<AppViewModel>()
-            // Only the theme: the root recomposes when it changes, not with every state.
-            val themes = remember(vm) { vm.states.map { it.theme }.distinctUntilChanged() }
-            val theme by themes.collectAsState(vm.states.value.theme)
+            val loaded = appearance.state.collectAsState().value
+            if (loaded != null) SideEffect { lookApplied = true }
+            val look = loaded ?: Appearance()
             // The system bars' icons follow the picked theme, not only the system's night mode.
-            val dark = isDark(theme)
+            val dark = isDark(look.theme)
             LaunchedEffect(dark) {
                 enableEdgeToEdge(
                     SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
@@ -47,7 +52,8 @@ class MainActivity : ComponentActivity() {
                     SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
                 )
             }
-            EnsydoTheme(theme) {
+            EnsydoTheme(look) {
+                val vm = viewModel<AppViewModel>()
                 // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                 LaunchedEffect(Unit) {
                     if (reported) return@LaunchedEffect
@@ -68,6 +74,21 @@ class MainActivity : ComponentActivity() {
                 EnsydoApp(vm)
             }
         }
+    }
+
+    /** Set once the content has been composed with this device's look. */
+    @Volatile
+    private var lookApplied = false
+
+    private fun holdFirstFrame() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!lookApplied) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     // M on a hardware keyboard that no field typed (the web's shortcut): Move to.

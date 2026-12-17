@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.ui
 import android.icu.text.RelativeDateTimeFormatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -222,6 +221,7 @@ fun FloatSearchContent(
     onClose: () -> Unit,
     animate: Boolean = true,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -235,7 +235,7 @@ fun FloatSearchContent(
         closing = true
         focusManager.clearFocus()
         scope.launch {
-            lift.animateTo(0f, tween(EnsydoTokens.duration.close, easing = Ease.In))
+            lift.animateTo(0f, motion.tween(EnsydoTokens.duration.close, easing = Ease.In))
             onClose()
             then()
         }
@@ -254,7 +254,7 @@ fun FloatSearchContent(
     LaunchedEffect(Unit) {
         if (!animate) return@LaunchedEffect
         focus.requestFocus()
-        lift.animateTo(1f, tween(EnsydoTokens.duration.enter, easing = Ease.Sheet))
+        lift.animateTo(1f, motion.tween(EnsydoTokens.duration.enter, easing = Ease.Sheet))
     }
     BackHandler { close() }
 

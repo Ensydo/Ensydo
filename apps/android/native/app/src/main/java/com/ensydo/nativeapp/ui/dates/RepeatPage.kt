@@ -1,10 +1,10 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,6 +231,7 @@ private fun StepButton(icon: List<String>, label: String, enabled: Boolean, tag:
 /** Count from completion, Ends and Pause: rows apart by a gap of the sheet's own colour. */
 @Composable
 private fun Options(r: RepeatFacts, start: String?, send: (RepeatChange) -> Unit) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     var endOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.control)), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -245,7 +246,7 @@ private fun Options(r: RepeatFacts, start: String?, send: (RepeatChange) -> Unit
         }
         // @feature:tasks.repeat-end-pause
         Column(Modifier.background(c.fillQuiet)) {
-            val turn by animateFloatAsState(if (endOpen) 90f else 0f, tween(EnsydoTokens.duration.quick, easing = Ease.Out), label = "ends")
+            val turn by animateFloatAsState(if (endOpen) 90f else 0f, motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out), label = "ends")
             PressBox(
                 onClick = { endOpen = !endOpen },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {

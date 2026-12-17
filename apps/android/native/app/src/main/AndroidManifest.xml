@@ -18,7 +18,7 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true">
-        <!-- uiMode: a theme picked in the account sheet (or the system's night mode) recomposes
+        <!-- uiMode: a theme picked in the app (or the system's night mode) recomposes
              in place, so the open sheet stays; Compose reads the new configuration. -->
         <activity
             android:name=".MainActivity"

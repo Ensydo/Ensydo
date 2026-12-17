@@ -31,7 +31,6 @@ import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
-import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -85,8 +84,6 @@ data class UiState(
     val browse: BrowseModel? = null,
     /** A list page has its first content (the core's list screen is Ready). */
     val pagePainted: Boolean = false,
-    /** The theme picked in the account sheet: `system`, `light` or `dark` (kept on this device). */
-    val theme: String = "system",
     /** The sign-in sheet creates an account (its "Create account" mode). */
     val signingUp: Boolean = false,
     /** Sign-up's second step: the code mailed to this address. */
@@ -239,8 +236,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         viewModelScope.launch {
-            val theme = withContext(Dispatchers.IO) { runCatching { prefs.getString(THEME, null) }.getOrNull() }
-            if (theme != null) state = state.copy(theme = theme)
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
         }
@@ -488,7 +483,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
                 }
-                state = UiState(phase = Phase.SignedOut, signInError = "locked", theme = state.theme)
+                state = UiState(phase = Phase.SignedOut, signInError = "locked")
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -526,7 +521,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
         }
-        state = UiState(phase = Phase.SignedOut, theme = state.theme)
+        state = UiState(phase = Phase.SignedOut)
     }
 
     /**
@@ -559,21 +554,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Log out anyway?" answered Cancel. */
     fun keepLoggedIn() {
         state = state.copy(logoutUnsynced = null)
-    }
-
-    /**
-     * The theme (`system`, `light` or `dark`), kept on this device. From Android 12 the system keeps
-     * it for the app too, so the next start (and its splash) opens in it.
-     */
-    // @feature:account.menu
-    fun setTheme(theme: String) {
-        if (theme == state.theme) return
-        state = state.copy(theme = theme)
-        val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) {
-            prefs.edit().putString(THEME, theme).apply()
-            ThemeChoice.apply(app, theme)
-        }
     }
 
     /** The session whose unlock failed for now, so the next sync tries it again; null once unlocked. */
@@ -1111,7 +1091,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
         private const val DEVICE_PREFIX = "device:"
-        private const val THEME = "theme"
 
         /** Unlock failures that mean the session is gone (the server refused it), not that it failed for now. */
         private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")

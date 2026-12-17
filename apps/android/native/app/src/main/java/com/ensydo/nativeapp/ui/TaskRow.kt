@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -70,7 +69,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * A task row (TaskRow.svelte at phone width): 8 dp sides and 7 dp top/bottom inside the scroller's
+ * A task row (TaskRow.svelte at phone width): 8 dp sides and the density's top/bottom ([LocalRowDensity], 7 dp at Normal) inside the scroller's
  * 8 dp, a 19 dp box in a 30 dp line, 11 dp gap, the 16/22 title cut after [lines] lines and its
  * details ([RowDetails]) after its last word or on a line of their own. Ticking it plays the wash,
  * the box's pop and the tick and a confirm() buzz at 230 ms; the row stays, ticked (the core's
@@ -92,6 +91,8 @@ fun TaskRow(
     description: String? = null,
 ) {
     val c = LocalColors.current
+    val motion = LocalMotion.current
+    val rowDensity = LocalRowDensity.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val wash = remember { Animatable(0f) }
@@ -107,14 +108,14 @@ fun TaskRow(
         checking = true
         tick.snapTo(0f)
         coroutineScope {
-            launch { wash.animateTo(1f, tween(EnsydoTokens.duration.wash, easing = Ease.Wash)) }
+            launch { wash.animateTo(1f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.Wash)) }
             launch {
-                pop.animateTo(1.3f, tween(EnsydoTokens.duration.popUp, easing = Ease.Pop))
-                pop.animateTo(1f, tween(EnsydoTokens.duration.settle, easing = Ease.Pop))
+                pop.animateTo(1.3f, motion.tween(EnsydoTokens.duration.popUp, easing = Ease.Pop))
+                pop.animateTo(1f, motion.tween(EnsydoTokens.duration.settle, easing = Ease.Pop))
             }
             launch {
-                delay(EnsydoTokens.duration.tickDelay.toLong())
-                tick.animateTo(1f, tween(EnsydoTokens.duration.tick, easing = Ease.Out))
+                delay(motion.ms(EnsydoTokens.duration.tickDelay).toLong())
+                tick.animateTo(1f, motion.tween(EnsydoTokens.duration.tick, easing = Ease.Out))
             }
             launch {
                 delay(EnsydoTokens.duration.haptic.toLong())
@@ -146,7 +147,7 @@ fun TaskRow(
         val f = ui.flash
         if (f != null && f.first == task.id) {
             flash.snapTo(1f)
-            flash.animateTo(0f, tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
+            flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
         }
     }
 
@@ -172,7 +173,7 @@ fun TaskRow(
             }
             .tap(onClick = onOpen)
             .testTag("task-${task.id}")
-            .padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
