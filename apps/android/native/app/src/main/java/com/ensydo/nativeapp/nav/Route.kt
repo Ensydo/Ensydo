@@ -109,6 +109,12 @@ sealed interface Route {
         override val tag = "route-licenses"
     }
 
+    /** Settings › Calendars: the subscribed calendars (opened over Settings; back closes it). */
+    data object Calendars : Route {
+        override val coreKey = """{"screen":"calendars"}"""
+        override val tag = "route-calendars"
+    }
+
     /** A list (a space); opened from Browse, it starts a new stack like the nav bar's places. */
     data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""

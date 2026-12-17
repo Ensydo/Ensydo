@@ -71,15 +71,26 @@ logging or reading them, and only for calendars the user agreed to
   `time` as `eventTime(e, day)` sees it, found in one pass over the week), their `count` and
   `nextChangeAt` (an event's end or midnight), also in its windowed head. A tick that only ends an
   event works out the events of Today and Upcoming again, not their tasks. The `calendars` screen
-  has Settings' states; `refreshCalendars` is Refresh. Checked against the web by
-  `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
+  has Settings' states (each calendar's short link, notify and how long ago it was fetched; the
+  colour a new one gets; the form's `check`); `refreshCalendars` is Refresh.
+  `tryCalendar` checks a link the way Settings does, through the same `fetch` effect (with
+  `id: ""` for a new one): `invalid_url` without asking, `offline`, a fetch's code, `other`
+  (the shell failed otherwise) or `not_calendar` as the check's `error`; once it parses, the core writes the calendar (`create`:
+  the link with `webcal://` as `https://`, `viaServer: false`, named as on the web, ordered last)
+  or the new link, and the check is `done`. An answer after `forgetCalendarCheck` (the form
+  closed) or a newer try writes nothing. The `calendar` feature's `update` (name, colour, hidden,
+  inToday, notify; an unchanged name isn't written), `remove` and `restore` (Undo) write the
+  record. Checked against the web
+  by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
   The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
   limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
   at `wakeAt` only while it's on screen (no background work); Today and Upcoming draw their
   `events` under Schedule with the same rows (`screens/calendar/Schedule.kt`; Upcoming under each
   day's heading), tick at `nextChangeAt` and open an event's details sheet (`EventHold.kt`). The
   Schedule doesn't fold there yet: the web keeps `schedule:today` and `schedule:upcoming` in the
-  folded keys, which the core has no view option for.
+  folded keys, which the core has no view option for. Its Settings › Calendars
+  (`screens/settings/CalendarsScreen.kt`) adds, changes (name, colour, Show, In Today, link),
+  refreshes and removes (Undo) calendars; the notify settings aren't there yet.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
   day's chips into its row.

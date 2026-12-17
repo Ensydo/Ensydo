@@ -181,6 +181,18 @@ pub enum Event {
     /// The app went to the background: keep the shown screens' models (and Today's) on the
     /// device, for the next start to show at once ([`kept`]).
     Keep,
+    /// Settings' Add calendar or a calendar's Change link: try `url` (fetch it once, as
+    /// `tryCalendar`) and, when it's a calendar, add or save it. [`ScreenKey::Calendars`]' `check`
+    /// says how it goes.
+    TryCalendar {
+        /// The link as pasted.
+        url: String,
+        /// What it's for.
+        #[serde(flatten)]
+        then: calendars::Then,
+    },
+    /// The form closed: its check is forgotten.
+    ForgetCalendarCheck,
 }
 
 /// A screen the shell can show.
@@ -610,6 +622,8 @@ pub enum Waiting {
     CalendarCache,
     /// A calendar's file.
     CalendarFetch(calendars::Fetching),
+    /// A link tried before it's added or saved.
+    CalendarTry(calendars::Trying),
     /// A calendar file written or removed.
     CalendarWrite,
     /// The kept screens ([`kept`]), read before every record.
@@ -1224,7 +1238,7 @@ impl Screens {
                 sections,
             } => Screen::SettingsSearch(Box::new(settings::search(query, labels, sections))),
             ScreenKey::Calendars => {
-                Screen::Calendars(Box::new(calendars::screen(&self.calendars, v)))
+                Screen::Calendars(Box::new(calendars::screen(&self.calendars, v, cx)))
             }
             ScreenKey::Calendar { month } => {
                 let layers = calendar_page::Layers::of(self.settings_fields());
@@ -2067,7 +2081,22 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.refresh(fx);
             }
         }
+        Event::TryCalendar { url, then } => {
+            calendars::try_link(&mut s.calendars, &url, then, s.builder.view(), fx);
+            s.refresh(fx);
+        }
+        Event::ForgetCalendarCheck => {
+            if calendars::forget_check(&mut s.calendars) {
+                s.refresh(fx);
+            }
+        }
     }
+}
+
+/// The write a tried calendar link left ([`Event::TryCalendar`]), for the calendar feature to
+/// carry out (the core's `follow`).
+pub fn calendar_write(s: &mut Screens) -> Option<calendars::CalendarWrite> {
+    calendars::take_write(&mut s.calendars)
 }
 
 /// Continues after storage answered a [`Waiting`]. Answers for an earlier start are dropped.
@@ -2137,6 +2166,17 @@ pub fn resolve(
         (Waiting::CalendarFetch(w), answer) => {
             let cx = s.cx.as_ref().filter(|_| s.loaded);
             match calendars::fetched(&mut s.calendars, &w, answer, s.builder.view(), cx, fx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        (Waiting::CalendarTry(w), answer) => {
+            let cx = s.cx.as_ref();
+            match calendars::tried(&mut s.calendars, &w, answer, s.builder.view(), cx) {
                 Ok(true) => s.refresh(fx),
                 Ok(false) => {}
                 Err(e) => {
