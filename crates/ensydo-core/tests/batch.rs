@@ -1853,3 +1853,87 @@ fn undo_of_a_wont_do_on_this_occurrence_puts_it_back_without_its_copy() {
         "the copy is gone"
     );
 }
+
+#[test]
+fn tag_adds_it_to_those_without_and_removes_it_from_all() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "tags": ["Work"] })),
+            item("b", "l1", &json!({ "tags": [] })),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Tag {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        tag: "work".into(),
+        add: true,
+    });
+    done_well(&notes);
+    // "a" has it already, in another spelling: only "b" is written.
+    assert_eq!(wrote(&notes), vec!["b".to_owned()]);
+    assert_eq!(w.fields("a")["tags"], json!(["Work"]));
+    assert_eq!(w.fields("b")["tags"], json!(["work"]));
+    done_well(&w.batch(BatchEvent::Tag {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        tag: "WORK".into(),
+        add: false,
+    }));
+    assert_eq!(w.fields("a")["tags"], json!([]));
+    assert_eq!(w.fields("b")["tags"], json!([]));
+    assert!(w.fields("c").get("tags").is_none_or(Value::is_null));
+}
+
+#[test]
+fn an_empty_tag_is_written_nowhere_and_a_typed_one_is_cleaned() {
+    let mut w = world(
+        &[list("l1"), item("a", "l1", &json!({ "tags": [] }))],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Tag {
+        now: NOON,
+        ids: vec!["a".into()],
+        tag: "  # ".into(),
+        add: true,
+    });
+    assert!(wrote(&notes).is_empty());
+    done_well(&w.batch(BatchEvent::Tag {
+        now: NOON,
+        ids: vec!["a".into()],
+        tag: "#new  tag ".into(),
+        add: true,
+    }));
+    assert_eq!(w.fields("a")["tags"], json!(["new-tag"]));
+}
+
+#[test]
+fn assign_sets_the_assignee_and_who_assigned_and_unassign_clears_it() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item("b", "l1", &json!({ "assignee": "bob" })),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Assign {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        assignee: Some("bob".into()),
+    });
+    done_well(&notes);
+    // "b" is Bob's already.
+    assert_eq!(wrote(&notes), vec!["a".to_owned()]);
+    assert_eq!(w.fields("a")["assignee"], json!("bob"));
+    assert!(w.fields("a")["assignedBy"].is_string());
+    done_well(&w.batch(BatchEvent::Assign {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        assignee: None,
+    }));
+    assert_eq!(w.fields("a")["assignee"], Value::Null);
+    assert_eq!(w.fields("b")["assignee"], Value::Null);
+}

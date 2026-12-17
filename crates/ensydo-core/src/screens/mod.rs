@@ -47,6 +47,7 @@ pub mod row;
 pub mod search;
 pub mod selection;
 pub mod settings;
+pub mod tag_picker;
 pub mod task;
 #[cfg(feature = "markdown")]
 mod title_links;
@@ -276,6 +277,22 @@ pub enum ScreenKey {
         /// The selected tasks' ids.
         ids: Vec<String>,
     },
+    /// The tag sheet of tasks `ids` (one: a card's; several: the selection's), with `query`
+    /// typed ([`tag_picker`]). Typing is a new key: hide the old one.
+    TagPicker {
+        /// The tasks.
+        ids: Vec<String>,
+        /// What's typed.
+        #[serde(default)]
+        query: String,
+        /// The tags on when it opened (the screen's `first`); none: it just opened.
+        #[serde(default)]
+        first: Option<Vec<String>>,
+        /// For the selection (the bulk bar): a task with no room is skipped rather than the tag
+        /// held back (`TagSheet`'s `many`).
+        #[serde(default)]
+        many: bool,
+    },
 }
 
 /// A screen that keeps what it picks from each list ([`views::ViewPicks`]).
@@ -425,6 +442,8 @@ pub enum Screen {
     Settings(Box<settings::SettingsScreen>),
     /// [`ScreenKey::Selection`].
     Selection(Box<selection::Selection>),
+    /// [`ScreenKey::TagPicker`].
+    TagPicker(Box<tag_picker::TagPicker>),
     /// The list or task isn't there (deleted, or not synced yet).
     Missing,
     /// The records are still being read.
@@ -565,6 +584,9 @@ pub struct Screens {
     kept: BTreeMap<ScreenKey, Screen>,
     /// The long screens' rows, kept between computes ([`row::RowCache`]).
     rows: std::cell::RefCell<row::RowCache>,
+    /// Every tag in use with its colour ([`settings::tag_rows`]), for the tag sheet: worked out
+    /// when it opens, kept while it's typed in, let go when a task's tags or the settings change.
+    tags: std::cell::RefCell<Option<std::rc::Rc<Vec<settings::TagRow>>>>,
     /// What patching each shown list's model needs ([`list_patch`]), as of its model.
     tallies: BTreeMap<ScreenKey, list_patch::Tally>,
     /// The windows the shell draws of long screens ([`Event::Window`]).
@@ -955,6 +977,25 @@ impl Screens {
             ScreenKey::Selection { ids } => {
                 Screen::Selection(Box::new(selection::build(v, cx, ids)))
             }
+            ScreenKey::TagPicker {
+                ids,
+                query,
+                first,
+                many,
+            } => {
+                let known = std::rc::Rc::clone(self.tags.borrow_mut().get_or_insert_with(|| {
+                    std::rc::Rc::new(settings::tag_rows(v, self.settings_fields()))
+                }));
+                Screen::TagPicker(Box::new(tag_picker::build(
+                    v,
+                    self.settings_fields(),
+                    &known,
+                    ids,
+                    query,
+                    first.as_deref(),
+                    *many,
+                )))
+            }
             ScreenKey::Members { list } => {
                 let slot = self.people.get(list);
                 let asking = self.asking.contains(list);
@@ -995,6 +1036,7 @@ impl Screens {
                         .is_some_and(|f| ensydo_kernel::js::truthy(f.get("snoozedUntil")))
             }),
             ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
+            ScreenKey::TagPicker { ids, .. } => any(&|t| tag_picker::concerns(ids, t)),
             ScreenKey::Calendar { month } => {
                 any(&|t| calendar_page::concerns(t, cx, month.as_deref()))
             }
@@ -1045,6 +1087,10 @@ impl Screens {
         touched: Option<&Touched>,
     ) {
         self.follow_week_start();
+        // A task's tags changed (or more than tasks did): the tag sheet's tags are read again.
+        if touched.is_none_or(|t| t.tasks.iter().any(tag_picker::tagged)) {
+            self.tags.borrow_mut().take();
+        }
         if self.shown.contains_key(&ScreenKey::Today) {
             self.pick_today();
         }

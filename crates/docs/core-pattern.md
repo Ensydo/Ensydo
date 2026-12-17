@@ -533,6 +533,20 @@ add's parser for nothing).
   (assignees who aren't one are dropped). Its `Done` (`call: batch`) names the records
   written, the copies a move to another list made among them, which the screens read again.
   Undo is the shell's.
+  Tag (`"tag"`, `tag`, `add`) adds a tag to those without it (and room for it) or removes it
+  from all in any spelling (`ontag`); Assign (`"assign"`, `assignee`, `null` unassigns) sets the
+  assignee, and the kernel's write notes `assignedBy`. A card sends them with one id.
+- The tag sheet (`{"screen":"tagPicker","ids":[…],"query":"…","first":[…],"many":true}`,
+  `screens/tag_picker.rs`) is the web's `TagSheet` for one task or the selection: every tag once
+  with its colour, ticked when all the tasks have it, `count/total` when some do, and what a tap
+  does (add, remove, or nothing for a task with `MAX_TAGS`); filtered by what's typed, with the
+  new tag's name (`typed`) and whether it can be made. `first` is the screen's own `first` from
+  when it opened, so the tags on then stay on top; `many` (the bulk bar's) never holds a tag back
+  for a full task, which the batch skips. Typing is a new key; every tag in use is kept between
+  keys and read again when a task's tags change. Batch Tag cleans its tag the same way (an empty
+  one writes nothing).
+- The members screen's `assignees` (members, not invitations) and `canAssign` (two or more) are
+  whom a task of the list can be assigned to (`app.membersOf`): the shell's member picker.
 - Making and changing lists goes to the `lists` feature
   (`{"feature":"lists","event":"create"|"edit"|"archive"|"trash"|"restore","now":…}`,
   `features/lists.rs`), as the web's `ListActions` does for a list (not an area): Create

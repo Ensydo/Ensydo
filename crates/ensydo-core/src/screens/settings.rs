@@ -261,6 +261,36 @@ fn by_name(a: &str, b: &str) -> Ordering {
     key(a).cmp(&key(b)).then_with(|| collate(a, b))
 }
 
+/// Every tag in use (`allTags`), by name, each with its colour: the one picked in the settings
+/// record's `fields`, or its automatic one.
+#[must_use]
+pub fn tag_rows(view: &ViewData, fields: Option<&Obj>) -> Vec<TagRow> {
+    let picked = fields
+        .and_then(|f| f.get("tagColors"))
+        .and_then(Value::as_object);
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
+    let mut parts: Vec<Vec<&Obj>> = Vec::new();
+    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
+        parts.push(tasks_of(&l.open));
+        parts.push(tasks_of(&l.done));
+    }
+    let slices: Vec<&[&Obj]> = parts.iter().map(Vec::as_slice).collect();
+    all_tags(&slices, &by_name)
+        .into_iter()
+        .map(|(tag, open)| {
+            let key = tag_key(&tag);
+            let chosen = picked.and_then(|p| p.get(&key)).and_then(Value::as_str);
+            TagRow {
+                color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
+                picked: chosen.is_some(),
+                tag,
+                open,
+            }
+        })
+        .collect()
+}
+
 /// The Settings screen from the settings record's `fields` (`None`: no record yet).
 #[must_use]
 pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
@@ -277,30 +307,7 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         None => Some(DEFAULT_ACCENT.to_owned()),
         Some(v) => v.as_str().map(str::to_owned),
     };
-    let picked = fields
-        .and_then(|f| f.get("tagColors"))
-        .and_then(Value::as_object);
-    let tasks_of =
-        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
-    let mut parts: Vec<Vec<&Obj>> = Vec::new();
-    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
-        parts.push(tasks_of(&l.open));
-        parts.push(tasks_of(&l.done));
-    }
-    let slices: Vec<&[&Obj]> = parts.iter().map(Vec::as_slice).collect();
-    let tags: Vec<TagRow> = all_tags(&slices, &by_name)
-        .into_iter()
-        .map(|(tag, open)| {
-            let key = tag_key(&tag);
-            let chosen = picked.and_then(|p| p.get(&key)).and_then(Value::as_str);
-            TagRow {
-                color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
-                picked: chosen.is_some(),
-                tag,
-                open,
-            }
-        })
-        .collect();
+    let tags = tag_rows(view, fields);
     SettingsScreen {
         prefs,
         held,
