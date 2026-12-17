@@ -40,6 +40,12 @@ data class WhenModel(
     val deadlineQuick: List<QuickDay>,
     /** Days left to the deadline in its last week, else null. */
     val countdown: Int?,
+    /** The weekdays in the order the user's week runs (0 Sunday … 6 Saturday). */
+    val week: List<Int> = listOf(1, 2, 3, 4, 5, 6, 0),
+    /** The repeat page's facts, null without a repeat. */
+    val repeat: RepeatFacts? = null,
+    /** The next dates the rule falls on (`YYYY-MM-DD`), for its `dates` line. */
+    val next: List<String> = emptyList(),
 ) {
     /** Anything set that Clear takes away. */
     val any: Boolean get() = start != null || deadline != null || someday || repeats
@@ -63,6 +69,9 @@ data class WhenModel(
                 quick = days(picker.optJSONArray("quick")),
                 deadlineQuick = days(picker.optJSONArray("deadlineQuick")),
                 countdown = if (picker.isNull("countdown")) null else picker.optInt("countdown"),
+                week = ints(picker.optJSONArray("week")).ifEmpty { listOf(1, 2, 3, 4, 5, 6, 0) },
+                repeat = picker.optJSONObject("repeat")?.let(::repeatFacts),
+                next = card.optJSONArray("next")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
             )
         }
 
@@ -72,7 +81,118 @@ data class WhenModel(
             a.getJSONObject(i).let { QuickDay(it.getString("kind"), it.getString("date"), it.optBoolean("on"), it.text("note")) }
         }
 
+        private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else List(a.length()) { a.getInt(it) }
+
+        private fun repeatFacts(r: JSONObject) = RepeatFacts(
+            unit = r.getString("unit"),
+            freq = r.getString("freq"),
+            interval = r.optInt("interval", 1),
+            workdays = r.optBoolean("workdays"),
+            days = ints(r.optJSONArray("days")),
+            monthDay = r.optInt("monthDay", 1),
+            last = r.optBoolean("last"),
+            fromDone = r.optBoolean("fromDone"),
+            end = r.optString("end", "never"),
+            until = r.text("until"),
+            untilDay = r.optJSONObject("untilDay")?.let(::fact),
+            ownDays = ints(r.optJSONArray("ownDays")),
+            left = if (r.isNull("left")) null else r.optInt("left"),
+            paused = r.optBoolean("paused"),
+            nextLine = r.optString("nextLine", "dates"),
+        )
+
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
+    }
+}
+
+/**
+ * A repeat rule as the repeat page shows it (the core's `RepeatFacts`, `repeat-summary.ts`): facts
+ * only, worded by the page.
+ */
+@Immutable
+data class RepeatFacts(
+    /** `day`, `week`, `month` or `year` (Mon–Fri weekly is `day`). */
+    val unit: String,
+    /** `daily`, `weekly`, `monthly` or `yearly`. */
+    val freq: String,
+    val interval: Int,
+    /** Every weekday, Monday to Friday. */
+    val workdays: Boolean,
+    /** A weekly rule's weekdays (0 Sunday … 6 Saturday), Monday first. */
+    val days: List<Int>,
+    /** The day of the month a monthly rule keeps to. */
+    val monthDay: Int,
+    /** On the month's last day. */
+    val last: Boolean,
+    val fromDone: Boolean,
+    /** `never`, `date` or `count`. */
+    val end: String,
+    val until: String?,
+    /** The end date as the tile says it. */
+    val untilDay: DateFact?,
+    /** A weekly rule's own weekdays as stored (the tile's "on …"); empty on the start's day. */
+    val ownDays: List<Int>,
+    val left: Int?,
+    val paused: Boolean,
+    /** The summary's second line: `dates`, `none`, `workdayAfterDone`, `daysAfterDone` or `afterDone`. */
+    val nextLine: String,
+)
+
+/**
+ * A change on the repeat page (the core's `RepeatEdit`, `RepeatPanel.svelte`), to the rule as
+ * stored; the core works out the rule.
+ */
+sealed interface RepeatChange {
+    fun into(o: JSONObject)
+
+    /** A unit picked (`none` takes the repeat away). */
+    data class Unit(val unit: String) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "unit").put("unit", unit) }
+    }
+
+    /** Every day, or every weekday. */
+    data class Daily(val workdays: Boolean) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "daily").put("workdays", workdays) }
+    }
+
+    /** A weekday switched on or off (0 Sunday … 6 Saturday). */
+    data class Day(val day: Int) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "day").put("day", day) }
+    }
+
+    /** The month's day, or its last day. */
+    data class Last(val on: Boolean) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "last").put("on", on) }
+    }
+
+    /** Every one more (+1) or one fewer (-1). */
+    data class Step(val by: Int) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "step").put("by", by) }
+    }
+
+    /** Counted from the day it's completed. */
+    data class FromDone(val on: Boolean) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "fromDone").put("on", on) }
+    }
+
+    /** How it ends: `never`, `date` or `count`. */
+    data class End(val end: String) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "end").put("end", end) }
+    }
+
+    /** The end's date. */
+    data class Until(val date: String) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "until").put("date", date) }
+    }
+
+    /** The end's count, 1 to 9999. */
+    data class Left(val count: Int) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "left").put("count", count) }
+    }
+
+    /** Paused. */
+    data class Paused(val on: Boolean) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "paused").put("on", on) }
     }
 }
 
@@ -103,6 +223,11 @@ sealed interface WhenEdit {
     /** The deadline's day, or none. */
     data class Deadline(val date: String?) : WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "deadline").put("date", date ?: JSONObject.NULL) }
+    }
+
+    /** A change on the repeat page. */
+    data class Repeat(val change: RepeatChange) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "repeat").put("change", JSONObject().also(change::into)) }
     }
 
     /** Every date taken away (Clear). */

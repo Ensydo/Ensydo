@@ -19,10 +19,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WhenScreenshotTest {
-    private fun capture(name: String, page: WhenPage) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, page: WhenPage, card: String = sampleCard) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val c = LocalColors.current
-            val model = WhenModel.parse(JSONObject(sampleCard))
+            val model = WhenModel.parse(JSONObject(card))
             Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {
                 WhenContent(model, page, {}, {}, Modifier.background(c.popover))
             }
@@ -44,4 +44,16 @@ class WhenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun time() = capture("when-time-light", WhenPage.Time)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun repeat() = capture("when-repeat-light", WhenPage.Repeat, repeatCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun repeatDark() = capture("when-repeat-dark", WhenPage.Repeat, repeatCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun repeatTile() = capture("when-repeat-tile-light", WhenPage.Main, repeatCard)
 }
