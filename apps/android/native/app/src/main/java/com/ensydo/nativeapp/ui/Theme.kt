@@ -430,8 +430,8 @@ fun DrawScope.drawShadowLayers(
 }
 
 @Composable
-fun EnsydoTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun EnsydoTheme(theme: String = ThemeChoice.SYSTEM, content: @Composable () -> Unit) {
+    val dark = isDark(theme)
     val colors = remember(dark) { EnsydoColors(dark) }
     CompositionLocalProvider(LocalColors provides colors) { EnsydoMaterial(dark) { ProvideRowWords(content) } }
 }

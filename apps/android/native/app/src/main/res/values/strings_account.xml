@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The account sheet and logging out (W3vTuRs0). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="account">Account</string>
+    <string name="account_synced_head">All changes synced</string>
+    <string name="sync_syncing">Syncing</string>
+    <string name="sync_offline">Offline</string>
+    <string name="account_error_head">Sync failed</string>
+    <string name="account_synced_detail">Everything is on the server.</string>
+    <string name="account_syncing_detail">Sending and fetching changes</string>
+    <string name="account_offline_detail">Changes stay on this device and sync when you\'re back online.</string>
+    <string name="account_error_detail">Your changes are safe on this device. Try again.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="settings_title">Settings</string>
+    <string name="menu_help_short">Help</string>
+    <string name="menu_help">Help &amp; tips</string>
+    <string name="app_menu_site">Website</string>
+    <string name="action_logout">Log out</string>
+    <string name="logout_title">Log out anyway?</string>
+    <plurals name="logout_unsynced">
+        <item quantity="one">%d change hasn\'t been synced yet and will be lost.</item>
+        <item quantity="other">%d changes haven\'t been synced yet and will be lost.</item>
+    </plurals>
+</resources>

@@ -76,9 +76,15 @@ sealed interface AccountNote {
     @Immutable
     data class Unlocked(val unlocked: Boolean) : AccountNote
 
-    /** It failed, with the core's code (`invalid_credentials`, `unreachable`, …). */
+    /** Signed out and the store cleared: drop this core. */
+    data object SignedOut : AccountNote
+
+    /**
+     * It failed, with the core's code (`invalid_credentials`, `unreachable`, …); for `unsynced`,
+     * [count] is how many changes haven't reached the server.
+     */
     @Immutable
-    data class Failed(val code: String) : AccountNote
+    data class Failed(val code: String, val count: Int? = null) : AccountNote
 
     data object Other : AccountNote
 }
@@ -380,7 +386,11 @@ class Driver(
             )
             "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
             "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
-            "failed" -> AccountNote.Failed(result.optString("code").ifEmpty { "failed" })
+            "signedOut" -> AccountNote.SignedOut
+            "failed" -> AccountNote.Failed(
+                result.optString("code").ifEmpty { "failed" },
+                if (result.has("count")) result.optInt("count") else null,
+            )
             else -> AccountNote.Other
         }
     }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The account sheet and logging out (W3vTuRs0). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="account">Konto</string>
+    <string name="account_synced_head">Alles synchronisiert</string>
+    <string name="sync_syncing">Synchronisiere…</string>
+    <string name="sync_offline">Offline</string>
+    <string name="account_error_head">Sync fehlgeschlagen</string>
+    <string name="account_synced_detail">Alles ist auf dem Server.</string>
+    <string name="account_syncing_detail">Änderungen werden gesendet und geholt</string>
+    <string name="account_offline_detail">Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald du wieder online bist.</string>
+    <string name="account_error_detail">Deine Änderungen sind auf diesem Gerät sicher. Versuch es noch einmal.</string>
+    <string name="sync_now">Jetzt synchronisieren</string>
+    <string name="settings_theme">Design</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="theme_system">System</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="menu_help_short">Hilfe</string>
+    <string name="menu_help">Hilfe &amp; Tipps</string>
+    <string name="app_menu_site">Website</string>
+    <string name="action_logout">Abmelden</string>
+    <string name="logout_title">Trotzdem abmelden?</string>
+    <plurals name="logout_unsynced">
+        <item quantity="one">%d Änderung ist noch nicht synchronisiert und geht verloren.</item>
+        <item quantity="other">%d Änderungen sind noch nicht synchronisiert und gehen verloren.</item>
+    </plurals>
+</resources>

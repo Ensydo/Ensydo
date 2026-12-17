@@ -2,6 +2,7 @@ package com.ensydo.nativeapp
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.view.KeyEvent
 import android.os.Bundle
@@ -10,15 +11,22 @@ import android.os.StrictMode
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.EnsydoApp
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.isDark
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,8 +34,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            EnsydoTheme {
-                val vm = viewModel<AppViewModel>()
+            val vm = viewModel<AppViewModel>()
+            // Only the theme: the root recomposes when it changes, not with every state.
+            val themes = remember(vm) { vm.states.map { it.theme }.distinctUntilChanged() }
+            val theme by themes.collectAsState(vm.states.value.theme)
+            // The system bars' icons follow the picked theme, not only the system's night mode.
+            val dark = isDark(theme)
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    // The scrims enableEdgeToEdge() draws behind three-button navigation by default.
+                    SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+                )
+            }
+            EnsydoTheme(theme) {
                 // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                 LaunchedEffect(Unit) {
                     if (reported) return@LaunchedEffect
