@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The When picker's Reminders page (ReminderPanel.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="reminder">Reminder</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminders_for">For %1$s</string>
+    <string name="reminders_for_deadline">Deadline %1$s</string>
+    <string name="reminders_all_day">%1$s (all day)</string>
+    <string name="reminders_none_yet">No reminders yet.</string>
+    <string name="reminders_add_before">How long before</string>
+    <string name="reminders_add_days">How many days before, at %1$s</string>
+    <string name="action_add">Add</string>
+    <string name="reminder_remove">Remove reminder</string>
+    <string name="reminder_at_due">When it\'s due</string>
+    <string name="reminder_before">%1$s before</string>
+    <string name="reminder_after">%1$s after</string>
+    <string name="reminder_on_day">On the day, %1$s</string>
+    <string name="reminder_before_at">%1$s before, %2$s</string>
+    <string name="reminder_after_at">%1$s after, %2$s</string>
+    <string name="reminder_chip_on_time">On time</string>
+    <string name="reminder_chip_same_day">On the day</string>
+    <string name="duration_min">%1$d min</string>
+    <string name="duration_h">%1$d h</string>
+    <plurals name="duration_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="unit_minute">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="unit_hour">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+</resources>

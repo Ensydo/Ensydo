@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -85,8 +86,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** The picker's pages (`DueEditor.svelte` `Panel`): Wann, the start's time, the deadline and its time. */
-enum class WhenPage { Main, Time, Deadline, DeadlineTime, Repeat }
+/** The picker's pages (`DueEditor.svelte` `Panel`): Wann, the start's time, the deadline and its time, the repeat and the reminders. */
+enum class WhenPage { Main, Time, Deadline, DeadlineTime, Repeat, Reminders, DeadlineReminders }
 
 /** The times one tap sets (TimePanel's `SUGGESTED`). */
 private val SUGGESTED = listOf("09:00", "12:00", "15:00", "18:00", "20:00")
@@ -134,6 +135,8 @@ internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Un
                     WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
                     WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
                     WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
+                    WhenPage.Reminders -> ReminderPage(m, deadline = false, onEdit) { page = WhenPage.Main }
+                    WhenPage.DeadlineReminders -> ReminderPage(m, deadline = true, onEdit) { page = WhenPage.Deadline }
                 }
             }
         }
@@ -150,7 +153,7 @@ internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Un
     }
 }
 
-private fun parentOf(p: WhenPage) = if (p == WhenPage.DeadlineTime) WhenPage.Deadline else WhenPage.Main
+private fun parentOf(p: WhenPage) = if (p == WhenPage.DeadlineTime || p == WhenPage.DeadlineReminders) WhenPage.Deadline else WhenPage.Main
 
 @Composable
 private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) -> Unit) {
@@ -176,7 +179,7 @@ private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) 
         }
     }
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
-    // The start's time, the deadline and the repeat, two by two (Reminders join them).
+    // The start's time and the deadline, then the repeat and the reminders, two by two.
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PageTile(
             name = "time",
@@ -209,7 +212,16 @@ private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) 
             onClear = { onEdit(WhenEdit.Repeat(RepeatChange.Unit("none"))) },
             onClick = { show(WhenPage.Repeat) },
         )
-        Spacer(Modifier.weight(1f))
+        // @feature:reminders.set
+        PageTile(
+            name = "reminder",
+            icon = LucidePaths.Bell,
+            label = stringResource(R.string.reminder),
+            value = reminderMoments(m.reminders, words),
+            enabled = m.pickerStart != null,
+            onClear = { onEdit(WhenEdit.ClearReminders(deadline = false)) },
+            onClick = { show(WhenPage.Reminders) },
+        )
     }
 }
 
@@ -260,7 +272,17 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
             onClear = { onEdit(WhenEdit.Time(deadline = true, time = null)) },
             onClick = { show(WhenPage.DeadlineTime) },
         )
-        Spacer(Modifier.weight(1f))
+        // @feature:reminders.set
+        PageTile(
+            name = "deadline-reminder",
+            icon = LucidePaths.Bell,
+            label = stringResource(R.string.reminder),
+            value = m.deadline?.let { reminderMoments(m.deadlineReminders, words) },
+            enabled = m.deadline != null,
+            red = m.tone != "late",
+            onClear = { onEdit(WhenEdit.ClearReminders(deadline = true)) },
+            onClick = { show(WhenPage.DeadlineReminders) },
+        )
     }
 }
 
@@ -494,7 +516,7 @@ internal fun pattern(locale: Locale, skeleton: String): DateTimeFormatter =
     DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
 /** `longDate`: "Fri, 19 Dec", with the year when it isn't this year's. */
-private fun longDate(d: DateFact, locale: Locale): String {
+internal fun longDate(d: DateFact, locale: Locale): String {
     val date = runCatching { LocalDate.parse(d.date) }.getOrNull() ?: return d.date
     return date.format(pattern(locale, if (d.word == "dateWithYear") "EEEdMMMyyyy" else "EEEdMMM"))
 }

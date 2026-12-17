@@ -56,4 +56,20 @@ class WhenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun repeatTile() = capture("when-repeat-tile-light", WhenPage.Main, repeatCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun reminders() = capture("when-reminders-light", WhenPage.Reminders, reminderCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun remindersDark() = capture("when-reminders-dark", WhenPage.Reminders, reminderCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun deadlineReminders() = capture("when-deadline-reminders-light", WhenPage.DeadlineReminders, reminderCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun reminderTiles() = capture("when-reminder-tile-light", WhenPage.Main, reminderCard)
 }

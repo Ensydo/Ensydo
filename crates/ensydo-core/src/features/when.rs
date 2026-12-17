@@ -25,6 +25,7 @@ use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
+use crate::screens::task::{MAX_REMINDERS, is_offset};
 
 /// Which of a task's dates a time is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +169,21 @@ pub enum Edit {
     Repeat {
         /// The change.
         change: RepeatEdit,
+    },
+    /// A reminder before the start or the deadline set or taken away (`ReminderPanel.svelte`
+    /// `toggle`, its ×): at most `MAX_REMINDERS`.
+    Reminder {
+        /// Before which date.
+        which: Which,
+        /// Minutes from the date's time, or from midnight of its day without one.
+        minutes: i64,
+        /// Set (true) or taken away.
+        on: bool,
+    },
+    /// Every reminder before the start or the deadline taken away (the Reminder tile's ×).
+    ClearReminders {
+        /// Before which date.
+        which: Which,
     },
 }
 
@@ -360,6 +376,45 @@ pub fn changes(task: &Obj, edit: &Edit, today: &str) -> Option<Obj> {
                 c.insert("start".into(), Value::Object(moved));
             }
             c.insert("repeat".into(), next.map_or(Value::Null, Value::Object));
+            Value::Object(c)
+        }
+        Edit::Reminder { which, minutes, on } => {
+            let key = match which {
+                Which::Start => "reminders",
+                // A deadline's reminders need the deadline.
+                Which::Deadline if due(task, "deadline").is_none() => return None,
+                Which::Deadline => "deadlineReminders",
+            };
+            let mut set: Vec<Value> = task
+                .get(key)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let has = |v: &Value| is_offset(v, *minutes);
+            let had = set.iter().any(has);
+            match (on, had) {
+                (true, false) if set.len() < MAX_REMINDERS => set.push(Value::from(*minutes)),
+                (false, true) => set.retain(|v| !has(v)),
+                _ => return None,
+            }
+            let mut c = Obj::new();
+            c.insert(key.into(), Value::Array(set));
+            Value::Object(c)
+        }
+        Edit::ClearReminders { which } => {
+            let key = match which {
+                Which::Start => "reminders",
+                Which::Deadline => "deadlineReminders",
+            };
+            if task
+                .get(key)
+                .and_then(Value::as_array)
+                .is_none_or(Vec::is_empty)
+            {
+                return None;
+            }
+            let mut c = Obj::new();
+            c.insert(key.into(), json!([]));
             Value::Object(c)
         }
     };
@@ -734,5 +789,145 @@ mod tests {
             Some(&json!({ "freq": "daily", "interval": 2, "left": 3 }))
         );
         assert!(!t.contains_key("repeatEnd"));
+    }
+
+    fn reminder(which: Which, minutes: i64, on: bool) -> Edit {
+        Edit::Reminder { which, minutes, on }
+    }
+
+    #[test]
+    fn a_reminder_is_set_and_taken_away() {
+        let t =
+            task(json!({ "start": { "date": "2026-12-20", "time": "10:00" }, "reminders": [0] }));
+        let on = changes(&t, &reminder(Which::Start, -15, true), "2026-12-17").unwrap();
+        assert_eq!(Value::Object(on), json!({ "reminders": [0, -15] }));
+        let off = changes(&t, &reminder(Which::Start, 0, false), "2026-12-17").unwrap();
+        assert_eq!(Value::Object(off), json!({ "reminders": [] }));
+        // Setting one that's set, or taking away one that isn't, changes nothing.
+        assert!(changes(&t, &reminder(Which::Start, 0, true), "2026-12-17").is_none());
+        assert!(changes(&t, &reminder(Which::Start, -5, false), "2026-12-17").is_none());
+        let e: Event = serde_json::from_value(json!({
+            "event": "edit", "now": 1, "id": "a", "edit": "reminder",
+            "which": "deadline", "minutes": -60, "on": true
+        }))
+        .unwrap();
+        assert_eq!(
+            e,
+            Event::Edit {
+                now: 1,
+                id: "a".into(),
+                edit: reminder(Which::Deadline, -60, true)
+            }
+        );
+    }
+
+    #[test]
+    fn the_tiles_x_takes_every_reminder_away() {
+        let t = task(json!({ "start": null, "reminders": [540], "deadlineReminders": [] }));
+        let c = changes(
+            &t,
+            &Edit::ClearReminders {
+                which: Which::Start,
+            },
+            "2026-12-17",
+        )
+        .unwrap();
+        // As on the web (`onchange`), the draft start comes along with what needs one.
+        assert_eq!(
+            Value::Object(c),
+            json!({ "start": { "date": "2026-12-17", "time": null }, "someday": false, "reminders": [] })
+        );
+        let none = Edit::ClearReminders {
+            which: Which::Deadline,
+        };
+        assert!(changes(&t, &none, "2026-12-17").is_none());
+    }
+
+    #[test]
+    fn the_automatic_reminder_stored_as_a_float_is_taken_away() {
+        let t =
+            task(json!({ "start": { "date": "2026-12-20", "time": "10:00" }, "reminders": [0.0] }));
+        assert!(changes(&t, &reminder(Which::Start, 0, true), "2026-12-17").is_none());
+        let off = changes(&t, &reminder(Which::Start, 0, false), "2026-12-17").unwrap();
+        assert_eq!(Value::Object(off), json!({ "reminders": [] }));
+    }
+
+    #[test]
+    fn no_more_than_max_reminders() {
+        let full: Vec<i64> = (0..10).map(|i| -i).collect();
+        let t =
+            task(json!({ "start": { "date": "2026-12-20", "time": "10:00" }, "reminders": full }));
+        assert!(changes(&t, &reminder(Which::Start, -60, true), "2026-12-17").is_none());
+        assert!(changes(&t, &reminder(Which::Start, -1, false), "2026-12-17").is_some());
+    }
+
+    #[test]
+    fn a_reminder_without_a_start_brings_todays_along() {
+        let t = task(json!({ "start": null, "reminders": [] }));
+        let c = changes(&t, &reminder(Which::Start, 540, true), "2026-12-17").unwrap();
+        assert_eq!(
+            Value::Object(c),
+            json!({
+                "start": { "date": "2026-12-17", "time": null },
+                "someday": false,
+                "reminders": [540],
+            })
+        );
+    }
+
+    #[test]
+    fn a_deadlines_reminder_needs_the_deadline() {
+        let t = task(json!({ "deadline": null, "deadlineReminders": [] }));
+        assert!(changes(&t, &reminder(Which::Deadline, 540, true), "2026-12-17").is_none());
+        let t = task(
+            json!({ "deadline": { "date": "2026-12-24", "time": null }, "deadlineReminders": [540] }),
+        );
+        let c = changes(
+            &t,
+            &reminder(Which::Deadline, -DAY + 540, true),
+            "2026-12-17",
+        )
+        .unwrap();
+        assert_eq!(
+            Value::Object(c),
+            json!({ "deadlineReminders": [540, -DAY + 540] })
+        );
+    }
+
+    const DAY: i64 = 24 * 60;
+
+    #[test]
+    fn reminders_are_said_as_the_web_says_them() {
+        use crate::screens::task::{AmountUnit as U, ReminderKind as K, reminder_word};
+        let w = |o: i64, timed: bool| {
+            let r = reminder_word(o, timed);
+            (r.kind, r.amount, r.unit, r.time)
+        };
+        // `reminderLabel`: "At due time", "15 minutes before", "2 hours before", "1 day before".
+        assert_eq!(w(0, true), (K::OnTime, 0, U::Minute, None));
+        assert_eq!(w(-15, true), (K::Before, 15, U::Minute, None));
+        assert_eq!(w(-120, true), (K::Before, 2, U::Hour, None));
+        assert_eq!(w(-DAY, true), (K::Before, 1, U::Day, None));
+        assert_eq!(w(-14 * DAY, true), (K::Before, 2, U::Week, None));
+        assert_eq!(w(90, true), (K::After, 90, U::Minute, None));
+        // All day: "On the day, 9:00", "1 day before, 9:00", "1 week before, 9:00".
+        let nine = Some("09:00".to_owned());
+        assert_eq!(w(540, false), (K::SameDay, 0, U::Day, nine.clone()));
+        assert_eq!(
+            w(-DAY + 540, false),
+            (K::DaysBefore, 1, U::Day, nine.clone())
+        );
+        assert_eq!(
+            w(-7 * DAY + 540, false),
+            (K::DaysBefore, 1, U::Week, nine.clone())
+        );
+        assert_eq!(
+            w(-DAY, false),
+            (K::DaysBefore, 1, U::Day, Some("00:00".into()))
+        );
+        assert_eq!(
+            w(DAY + 570, false),
+            (K::DaysAfter, 1, U::Day, Some("09:30".into()))
+        );
     }
 }

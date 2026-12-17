@@ -162,6 +162,11 @@ fn the_alarms_are_the_webs() {
     );
 }
 
+/// The choices as the web's fixture has them.
+fn choices(c: &task::ReminderChoices) -> Value {
+    json!({ "chips": c.chips, "tonight": c.tonight, "full": c.full })
+}
+
 #[test]
 fn task_details_are_the_webs() {
     let fx = fixture();
@@ -180,8 +185,9 @@ fn task_details_are_the_webs() {
                 "section": c.section.as_ref().map(|s| s.id.clone()),
                 "sections": c.sections.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
                 "following": c.following,
-                "reminderChoices": c.reminder_choices,
-                "deadlineReminderChoices": c.deadline_reminder_choices,
+                // (Their words have their own tests: `when.rs`.)
+                "reminderChoices": choices(&c.reminder_choices),
+                "deadlineReminderChoices": choices(&c.deadline_reminder_choices),
             });
             assert_eq!(got, *want, "{id} at {}", case["today"]);
             // Tonight's chips lose an hour at the next full hour: the card asks for a tick then.
