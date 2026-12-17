@@ -23,7 +23,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -71,6 +91,7 @@ fun BoardColumns(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
 ) {
     // On a phone, the Completed column shows only while the Completed chip is on (the web's).
     val doneOpen = showDone || !isPhone()
@@ -91,22 +112,125 @@ fun BoardColumns(
         }
     }
     LaunchedEffect(inView) { ui.boardSection = inView }
-    androidx.compose.runtime.DisposableEffect(ui) { onDispose { ui.boardSection = null } }
-    LazyRow(
-        modifier.fillMaxWidth().testTag("board"),
-        state = state,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Center),
+    DisposableEffect(ui) { onDispose { ui.boardSection = null } }
+    val drag = remember { BoardDrag() }
+    val cards = board.options.view.cards == true
+    val pad = with(LocalDensity.current) { if (cards) CARDS_PAD.toPx() else 0f }
+    SideEffect {
+        drag.columns = board.columns
+        drag.sort = board.options.sort
+        drag.pad = pad
+    }
+    val fling = rememberSnapFlingBehavior(state, SnapPosition.Center)
+    // A drag's edge scroll leaves the board between columns: once it's dropped, it snaps to the nearest.
+    var dragged by remember { mutableStateOf(false) }
+    LaunchedEffect(drag.card == null) {
+        if (drag.card != null) dragged = true
+        else if (dragged) state.scroll { with(fling) { performFling(0f) } }
+    }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val haptics = rememberHaptics()
+    val edge = with(LocalDensity.current) { EDGE.toPx() }
+    val lifted = drag.card
+    // Held near the board's sides, it scrolls to the next column; near a column's top or bottom, that column scrolls.
+    if (lifted != null) {
+        LaunchedEffect(Unit) {
+            // How far to scroll the board (x) and the column under the finger (y) a frame: 0 away from the sides.
+            fun push(): Offset {
+                val left = origin.x
+                val right = left + state.layoutInfo.viewportSize.width
+                val dx = when {
+                    drag.finger.x < left + edge && state.canScrollBackward -> -SPEED
+                    drag.finger.x > right - edge && state.canScrollForward -> SPEED
+                    else -> 0f
+                }
+                val key = drag.slot()?.key
+                val box = key?.let { drag.bounds[it] }
+                val list = key?.let { drag.lists[it] }
+                val dy = when {
+                    box == null || list == null -> 0f
+                    drag.finger.y < box.top + edge && list.canScrollBackward -> -SPEED
+                    drag.finger.y > box.bottom - edge && list.canScrollForward -> SPEED
+                    else -> 0f
+                }
+                return Offset(dx, dy)
+            }
+            while (true) {
+                // Frames only while it's held near a side.
+                snapshotFlow { push() != Offset.Zero }.first { it }
+                withFrameNanos { }
+                val p = push()
+                if (p.x != 0f) state.dispatchRawDelta(p.x)
+                if (p.y != 0f) drag.slot()?.key?.let { drag.lists[it] }?.dispatchRawDelta(p.y)
+            }
+        }
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop) else Modifier),
     ) {
-        items(shown, key = { it.key }, contentType = { if (it is Shown.Done) "done" else "column" }) { col ->
-            when (col) {
-                is Shown.Tasks -> TasksColumn(board, col.column, board.options.view.cards == true, board.options.lines, ui, onOpenTask, onCheck, Modifier.width(width))
-                is Shown.Done -> DoneColumn(col.tasks, ui, onOpenTask, onCheck, Modifier.width(width))
+        LazyRow(
+            Modifier.fillMaxSize().testTag("board"),
+            state = state,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            flingBehavior = fling,
+        ) {
+            items(shown, key = { it.key }, contentType = { if (it is Shown.Done) "done" else "column" }) { col ->
+                when (col) {
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, Modifier.width(width))
+                    is Shown.Done -> DoneColumn(col.tasks, ui, onOpenTask, onCheck, Modifier.width(width))
+                }
+            }
+        }
+        if (lifted != null) {
+            // Where it would go: a line in that column.
+            val slot by remember { derivedStateOf { drag.slot() } }
+            slot?.let { sl ->
+                val box = drag.bounds[sl.key]
+                if (box != null) {
+                    Box(
+                        Modifier
+                            .graphicsLayer { translationX = box.left - origin.x; translationY = sl.lineY - origin.y - 1.dp.toPx() }
+                            .width(with(LocalDensity.current) { box.width.toDp() })
+                            .padding(horizontal = 12.dp)
+                            .height(2.dp)
+                            .background(LocalColors.current.primary, RoundedCornerShape(1.dp))
+                            .testTag("drop-line"),
+                    )
+                }
+            }
+            // The lifted card, following the finger.
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val at = drag.finger - drag.grip - origin
+                        translationX = at.x
+                        translationY = at.y
+                        scaleX = LIFT_SCALE
+                        scaleY = LIFT_SCALE
+                        shadowElevation = 8.dp.toPx()
+                        shape = RoundedCornerShape(CARD_RADIUS)
+                        clip = true
+                    }
+                    .width(if (cards) width - CARDS_PAD * 2 else width)
+                    .background(LocalColors.current.background)
+                    .testTag("lifted-${lifted.id}"),
+            ) {
+                Card(lifted, cards, board.options.lines, ui, {}, { _, _ -> })
             }
         }
     }
 }
+
+/** How near a side a lifted card scrolls the board or its column, and how far a frame. */
+private val EDGE = 48.dp
+private const val SPEED = 18f
+
+/** How much larger a lifted card is drawn (the list's lifted row's). */
+private const val LIFT_SCALE = 1.03f
 
 /** A phone's width (the web's `shell.phone`), not a tablet's. */
 @Composable
@@ -130,9 +254,12 @@ private fun TasksColumn(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    drag: BoardDrag,
     modifier: Modifier,
 ) {
     val c = LocalColors.current
+    val list = remember(column.key) { drag.lists.getOrPut(column.key) { LazyListState() } }
+    DisposableEffect(column.key) { onDispose { drag.bounds.remove(column.key) } }
     // The tasks without a section: named after the list while it has none, else "No section".
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)
     // The column's grey runs to its last card, one rounded box (the web's), the bottom bar's room under it.
@@ -140,12 +267,16 @@ private fun TasksColumn(
         Column(if (cards) Modifier.clip(RoundedCornerShape(CARDS_RADIUS)).background(c.cardsColumn) else Modifier) {
             PartHeadingRow(head, column.count, folded = false, onTap = null, background = if (cards) c.cardsColumn else c.background)
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false),
+                Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) },
+                state = list,
                 contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = if (cards) CARDS_PAD else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
-                    Card(card, cards, lines, ui, onOpenTask, onCheck)
+                    // The lifted card's place stays, faint, until it's dropped.
+                    Box(Modifier.graphicsLayer { alpha = if (drag.card?.id == card.id) 0.35f else 1f }) {
+                        Card(card, cards, lines, ui, onOpenTask, onCheck)
+                    }
                 }
             }
         }
