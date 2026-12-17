@@ -1,7 +1,8 @@
 /**
  * `pnpm assets`: writes every file in targets.ts from the sources in icon/ and fonts/, and records
  * what it wrote in generated.json (assets.test.ts checks nothing changed by hand or was left out).
- * The PNGs are drawn by Chromium (Playwright's), at 4× and halved down to their size.
+ * The PNGs are drawn by Chromium (Playwright's), several times larger, and brought down to their
+ * size in linear light (raster, below).
  */
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
@@ -27,79 +28,48 @@ const write = (out: string, data: Buffer | string) => {
 const browser = await chromium.launch();
 const page = await browser.newPage();
 
-type Png = Extract<Target, { kind: 'png' }>;
-const png = async (t: Png): Promise<Buffer> => {
+/** How a PNG is drawn: `pad` px of room round the source, over `bg`, clipped to the circle inside
+ *  the padding, and, when transparent, made for the page colour `tune` (below) */
+type Draw = { pad?: number; bg?: string; circle?: boolean; tune?: string };
+
+// Every PNG is drawn several times larger and brought down in linear light, not in sRGB as a
+// browser's own scaling does: in sRGB a light edge on a dark colour comes out too dark, which makes
+// diagonals look stepped and thins the tick. Opaque pixels (and PNGs with a `bg`) are then exact. A
+// transparent PNG's edge pixels are blended by whoever shows it, again in sRGB: with `tune`, each
+// one's alpha is chosen so that that sRGB blend over `tune` gives what the linear one would.
+const raster = async (svg: string, w: number, h: number, d: Draw): Promise<Buffer> => {
   const b64 = await page.evaluate(
-    async ([svg, t]) => {
+    async ([svg, w, h, d]) => {
       const img = await new Promise<HTMLImageElement>((ok, fail) => {
         const i = new Image();
         i.onload = () => ok(i);
         i.onerror = fail;
         i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       });
-      const n = t.size,
-        k = 4,
-        pad = (t.pad ?? 0) * k;
-      const big = new OffscreenCanvas(n * k, n * k);
-      big.getContext('2d')!.drawImage(img, pad, pad, n * k - 2 * pad, n * k - 2 * pad);
-      let src: OffscreenCanvas = big;
-      for (let s = n * 2; s >= n; s /= 2) {
-        const c = new OffscreenCanvas(s, s),
-          g = c.getContext('2d')!;
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(src, 0, 0, s, s);
-        src = c;
-      }
-      const c = new OffscreenCanvas(n, n),
-        g = c.getContext('2d')!;
-      if (t.circle) {
+      const k = Math.max(2, Math.min(8, Math.floor(4096 / Math.max(w, h)))),
+        W = w * k,
+        H = h * k,
+        pad = (d.pad ?? 0) * k;
+      const big = new OffscreenCanvas(W, H),
+        g = big.getContext('2d', { willReadFrequently: true })!;
+      if (d.circle) {
         g.beginPath();
-        g.arc(n / 2, n / 2, n / 2 - (t.pad ?? 0), 0, 2 * Math.PI);
+        g.arc(W / 2, H / 2, Math.min(W, H) / 2 - pad, 0, 2 * Math.PI);
         g.clip();
       }
-      if (t.bg) {
-        g.fillStyle = t.bg;
-        g.fillRect(0, 0, n, n);
+      if (d.bg) {
+        g.fillStyle = d.bg;
+        g.fillRect(0, 0, W, H);
       }
-      g.drawImage(src, 0, 0);
-      const a = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
-      let s = '';
-      for (let i = 0; i < a.length; i += 0x8000)
-        s += String.fromCharCode(...a.subarray(i, i + 0x8000));
-      return btoa(s);
-    },
-    [svgOf(t.from), t] as const,
-  );
-  return Buffer.from(b64, 'base64');
-};
-
-// The README's lockup, drawn at 8x and brought down in linear light. A browser blends a shape's
-// edge pixels in sRGB, which makes a light shape's diagonals on a dark page look stepped; here
-// each edge pixel's alpha is chosen so that the browser's sRGB blend over the theme's page colour
-// gives what the linear-light blend would.
-type Lockup = Extract<Target, { kind: 'lockup' }>;
-const lockupPng = async (t: Lockup): Promise<Buffer> => {
-  const l = lockup(file('mark'), name(), t.theme, t.scale);
-  const b64 = await page.evaluate(
-    async ([svg, w, h, bgHex]) => {
-      const img = await new Promise<HTMLImageElement>((ok, fail) => {
-        const i = new Image();
-        i.onload = () => ok(i);
-        i.onerror = fail;
-        i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      });
-      const k = 8,
-        big = new OffscreenCanvas(w * k, h * k),
-        bg2 = big.getContext('2d')!;
-      bg2.drawImage(img, 0, 0, w * k, h * k);
-      const src = bg2.getImageData(0, 0, w * k, h * k).data;
+      g.drawImage(img, pad, pad, W - 2 * pad, H - 2 * pad);
+      const src = g.getImageData(0, 0, W, H).data;
       const lin = new Float64Array(256).map((_, i) => {
         const c = i / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
       const enc = (x: number) =>
         255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.min(1, x) ** (1 / 2.4) - 0.055);
-      const bg = [1, 3, 5].map((i) => parseInt(bgHex.slice(i, i + 2), 16));
+      const ground = d.tune ? [1, 3, 5].map((i) => parseInt(d.tune!.slice(i, i + 2), 16)) : null;
       const out = new ImageData(w, h),
         o = out.data;
       for (let y = 0; y < h; y++)
@@ -108,28 +78,28 @@ const lockupPng = async (t: Lockup): Promise<Buffer> => {
           const c = [0, 0, 0];
           for (let v = 0; v < k; v++)
             for (let u = 0; u < k; u++) {
-              const i = ((y * k + v) * w * k + x * k + u) * 4,
+              const i = ((y * k + v) * W + x * k + u) * 4,
                 al = src[i + 3]! / 255;
+              if (!al) continue;
               a += al;
               for (let n = 0; n < 3; n++) c[n]! += lin[src[i + n]!]! * al;
             }
-          const j = (y * w + x) * 4;
           if (a === 0) continue;
-          const C = c.map((v) => enc(v / a)),
-            al = a / (k * k);
-          let fa = al;
-          if (al < 1) {
+          const L = c.map((v) => v / a),
+            C = L.map(enc);
+          let al = a / (k * k);
+          if (ground && al < 1) {
             // the colour the linear blend gives over the page, and the alpha that gets there in sRGB
-            const want = c.map((v, n) => enc(lin[bg[n]!]! * (1 - al) + (v / a) * al));
             let num = 0,
               den = 0;
             for (let n = 0; n < 3; n++) {
-              num += (want[n]! - bg[n]!) * (C[n]! - bg[n]!);
-              den += (C[n]! - bg[n]!) ** 2;
+              const want = enc(lin[ground[n]!]! * (1 - al) + L[n]! * al);
+              num += (want - ground[n]!) * (C[n]! - ground[n]!);
+              den += (C[n]! - ground[n]!) ** 2;
             }
-            if (den > 1) fa = Math.min(1, Math.max(0, num / den));
+            if (den > 1) al = Math.min(1, Math.max(0, num / den));
           }
-          o.set([...C.map(Math.round), Math.round(fa * 255)], j);
+          o.set([...C.map(Math.round), Math.round(al * 255)], (y * w + x) * 4);
         }
       const c = new OffscreenCanvas(w, h);
       c.getContext('2d')!.putImageData(out, 0, 0);
@@ -139,9 +109,19 @@ const lockupPng = async (t: Lockup): Promise<Buffer> => {
         s += String.fromCharCode(...a.subarray(i, i + 0x8000));
       return btoa(s);
     },
-    [l.svg, l.width, l.height, LOCKUP.themes[t.theme].bg] as const,
+    [svg, w, h, d] as const,
   );
   return Buffer.from(b64, 'base64');
+};
+
+type Png = Extract<Target, { kind: 'png' }>;
+const png = (t: Png) => raster(svgOf(t.from), t.size, t.size, t);
+
+// The README's lockup, made for its theme's page colour
+type Lockup = Extract<Target, { kind: 'lockup' }>;
+const lockupPng = (t: Lockup) => {
+  const l = lockup(file('mark'), name(), t.theme, t.scale);
+  return raster(l.svg, l.width, l.height, { tune: LOCKUP.themes[t.theme].bg });
 };
 
 // The glyph's path and box (mark units), and where the foreground's cube sits (of 1024 = 108 dp)

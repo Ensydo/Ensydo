@@ -14,9 +14,8 @@ them into the apps. The apps keep their copies committed and never read this fol
 - `wordmark/ensydo.svg`: the name "Ensydo" as outlines (Plus Jakarta Sans 700, the site's wordmark
   font), for the README's lockup. `lockup.ts` sets it next to `mark.svg` as `LOCKUP` in
   `targets.ts` says (sizes, the gap, the colours per theme), and `pnpm assets` writes a PNG per
-  GitHub theme at 1x and 2x into `docs/readme/`. PNG, not SVG: a browser blends an SVG's edge pixels
-  in sRGB, which makes the cube's light diagonals look stepped on a dark page; `build.ts` blends
-  them in linear light for the theme's page colour instead.
+  GitHub theme at 1x and 2x into `docs/readme/`. PNG, not SVG: as an SVG the browser blends its edge
+  pixels in sRGB, which makes the cube's light diagonals look stepped on a dark page.
 - `frame.ts`: makes the framings from `mark.svg` the way the old colour tool framed them: the tile (white,
   framed for iOS, zoom `iosZ`), Android's adaptive-icon foreground (108 dp, transparent, `andZ`),
   the maskable icon (that foreground on white) and the watch's (the tile's size, transparent).
@@ -27,7 +26,11 @@ them into the apps. The apps keep their copies committed and never read this fol
 - `targets.ts`: every file written, from which source, at which size, padding and background. **The
   list of places the icon is used**: a new one is a new line here.
 - `build.ts`: `pnpm assets` (Chromium via Playwright draws the PNGs). It also writes
-  `generated.json`, the hashes of the sources and of every file it wrote.
+  `generated.json`, the hashes of the sources and of every file it wrote. Every PNG is drawn up to
+  8× larger and brought down in linear light: a browser blends edge pixels in sRGB, which makes a
+  light edge on a dark colour too dark (stepped diagonals, a thinner tick). A transparent PNG made
+  for a known page colour (`tune`: the README's lockup, the site's logo per theme) also gets its
+  edge pixels' alpha set so the browser's own blend over that colour comes out right.
 - `assets.test.ts`: fails when a source changed without `pnpm assets`, when a written file was
   edited by hand, or when `targets.ts` and the written files disagree, and when a framing's zoom
   would let a launcher's mask crop the cube or its tick (Android's 66 of 108 dp, the maskable
