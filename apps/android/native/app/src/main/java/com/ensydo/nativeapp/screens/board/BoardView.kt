@@ -53,6 +53,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.HeadingIconButton
+import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
@@ -62,6 +64,10 @@ import com.ensydo.nativeapp.screens.list.SectionMenuButton
 import com.ensydo.nativeapp.screens.list.SectionMenus
 import com.ensydo.nativeapp.screens.list.SectionNameField
 import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.routines.ListRoutineRow
+import com.ensydo.nativeapp.screens.routines.RoutineFaces
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -69,6 +75,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -76,6 +83,11 @@ import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 /** A column's room: what the core's columns hold, and the Completed column after them. */
 private sealed interface Shown {
     val key: String
+
+    /** The list's routines, the board's first column (the web's `ListHabits` `column`). */
+    data object Routines : Shown {
+        override val key get() = "routines"
+    }
 
     data class Tasks(val column: BoardColumn) : Shown {
         override val key get() = column.key
@@ -92,7 +104,8 @@ private sealed interface Shown {
  * of the screen and snapping to its middle, each scrolling its own cards. The Completed column
  * comes last while the core offers it ([BoardModel.doneColumn]) and has tasks, and on a phone
  * only while the Completed chip is on ([showDone]), as the web's. The column in view is the
- * one the bottom bar's + adds to ([Chrome.boardSection]).
+ * one the bottom bar's + adds to ([Chrome.boardSection]). The list's routines are the first
+ * column while it has any, their rows the list page's ([routineTaps]).
  */
 // @feature:board.columns
 @Composable
@@ -108,14 +121,18 @@ fun BoardColumns(
     /** + Add section, and a column ⋯'s Add section left and right; null when the list can't get one (`canAddSection`). */
     onAddSection: ((name: String) -> Unit)? = null,
     columnWidth: Int? = null,
+    routineTaps: RoutineTaps = RoutineTaps(),
 ) {
+    // Who checked in to the board's routines today: its list's people, watched once.
+    val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
     // On a phone, the Completed column shows only while the Completed chip is on (the web's).
     val doneOpen = showDone || !isPhone()
     // + Add section only while the columns are the sections (the web's `!drag.groupMode`).
     val add = onAddSection != null && board.options.group == "section"
     val shown = remember(board, doneOpen, add) {
         val done = board.done.takeIf { board.doneColumn && doneOpen && it.isNotEmpty() }
-        board.columns.map { Shown.Tasks(it) } + if (add || done != null) listOf(Shown.End(add, done)) else emptyList()
+        (if (board.routines.isEmpty()) emptyList() else listOf(Shown.Routines)) +
+            board.columns.map { Shown.Tasks(it) } + if (add || done != null) listOf(Shown.End(add, done)) else emptyList()
     }
     val state = rememberLazyListState()
     val width = columnWidth(columnWidth)
@@ -125,7 +142,10 @@ fun BoardColumns(
             // The column nearest the board's middle (where columns snap).
             val info = state.layoutInfo
             val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
-            val nearest = info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }
+            // Only the tasks' columns (the web's `sectionInSight`): over the routines', the first of them.
+            val nearest = info.visibleItemsInfo
+                .filter { shown.getOrNull(it.index) is Shown.Tasks }
+                .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }
             (nearest?.let { shown.getOrNull(it.index) } as? Shown.Tasks)?.column?.section
         }
     }
@@ -196,8 +216,9 @@ fun BoardColumns(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             flingBehavior = fling,
         ) {
-            items(shown, key = { it.key }, contentType = { if (it is Shown.End) "end" else "column" }) { col ->
+            items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
+                    Shown.Routines -> RoutinesColumn(board, routineTaps, faces, Modifier.width(width))
                     is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width))
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
@@ -313,6 +334,40 @@ private fun TasksColumn(
                     Box(Modifier.graphicsLayer { alpha = if (drag.card?.id == card.id) 0.35f else 1f }) {
                         Card(card, cards, lines, ui, onOpenTask, onCheck)
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The list's routines as the board's first column (`ListHabits.svelte` `column`): its heading a
+ * section's (a board's columns don't fold) with the + that makes one in this list, and the list
+ * page's routine rows. With cards on, it stays rows on the page, no grey and no cards (the web's
+ * `[data-board-column]:not([data-testid$='-habits'])`). Cards aren't dropped here.
+ */
+// @feature:board.habits-column
+@Composable
+private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineFaces, modifier: Modifier) {
+    val c = LocalColors.current
+    Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("habits-column")) {
+        Column {
+            val add = taps.add
+            HeadingRow(
+                stringResource(R.string.list_habits),
+                board.routines.size,
+                folded = false,
+                onTap = null,
+                modifier = Modifier.testTag("habits-heading"),
+                icon = LucidePaths.Repeat,
+                iconColor = c.mutedForeground,
+                end = add?.let { a ->
+                    { HeadingIconButton(LucidePaths.Plus, stringResource(R.string.habit_add_to_list, board.name), "list-habits-add", c.mutedForeground, a) }
+                },
+            )
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                items(board.routines, key = { it.id }, contentType = { "routine" }) { r ->
+                    ListRoutineRow(r, taps, faces[r.listId].orEmpty())
                 }
             }
         }

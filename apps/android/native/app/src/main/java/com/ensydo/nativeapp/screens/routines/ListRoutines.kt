@@ -118,7 +118,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
             .testTag("list-habit")
             .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom),
     ) {
-        Row(Modifier.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(30.dp).heightIn(min = 30.dp), contentAlignment = Alignment.CenterStart) {
                 if (r.takesPart) {
                     val label = when {
@@ -141,23 +141,25 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                     RoutineIcon(r.icon, ink.icon, 16.dp)
                 }
             }
-            Txt(name, Type.rowTitle, c.foreground, Modifier.weight(1f, fill = false).testTag("list-habit-name"))
-            val progress = r.progress
-            if (r.takesPart && progress != null) {
-                Spacer(Modifier.width(8.dp))
-                Txt(progressText(progress), Type.xs, c.mutedForeground, Modifier.testTag("list-habit-progress"))
-            }
-            if (r.checkedBy.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                Faces(r, people, c)
-            }
-            val list = r.listName
-            if (list != null) {
-                Spacer(Modifier.width(8.dp))
-                Txt(list.ifEmpty { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground, Modifier.widthIn(max = 128.dp).testTag("list-habit-list"))
+            // The name and its details, then Join at the row's end (the heading's rule's).
+            Row(Modifier.weight(1f, fill = r.join), verticalAlignment = Alignment.CenterVertically) {
+                Txt(name, Type.rowTitle, c.foreground, Modifier.weight(1f, fill = false).testTag("list-habit-name"))
+                val progress = r.progress
+                if (r.takesPart && progress != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Txt(progressText(progress), Type.xs, c.mutedForeground, Modifier.testTag("list-habit-progress"))
+                }
+                if (r.checkedBy.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Faces(r, people, c)
+                }
+                val list = r.listName
+                if (list != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Txt(list.ifEmpty { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground, Modifier.widthIn(max = 128.dp).testTag("list-habit-list"))
+                }
             }
             if (r.join) {
-                Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 JoinPill { taps.join(r.id) }
             }

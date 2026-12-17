@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.SectionActions
 import com.ensydo.nativeapp.screens.list.sampleList
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -66,6 +67,12 @@ class BoardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("board-dark")
+
+    // The list's routines as the board's first column (ZqLVYZTM).
+    // @feature:board.habits-column
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun routines() = capture("board-routines-light", sampleBoard.copy(routines = sampleListRoutines))
 
     // As rows, without cards.
     // @feature:board.columns
