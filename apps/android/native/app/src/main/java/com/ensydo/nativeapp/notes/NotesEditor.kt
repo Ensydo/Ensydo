@@ -115,6 +115,9 @@ fun NotesEditor(
             onCopyCells = { cut ->
                 state.copyCells(cut) { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ensydo", text))) } }
             },
+            onPasteCells = { then ->
+                scope.launch { clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.let(then) }
+            },
             onLeaveCells = state::dropCells,
         )
     }
@@ -126,8 +129,9 @@ fun NotesEditor(
  * showed the model of the number it is given. [links] says how the links in it look and what a tap
  * on one does. [onHistory] hears the web editor's undo and redo keys (`UndoRedo`'s Mod-z, and
  * Shift-Mod-z or Mod-y to redo: true), before a field's own undo sees them. On a range of table
- * cells the core selected, [onCopyCells] copies them (true: cuts them), and [onLeaveCells] hears the
- * user put the caret elsewhere (the range goes).
+ * cells the core selected, [onCopyCells] copies them (true: cuts them), [onPasteCells] reads the
+ * clipboard's text for a paste over them, and [onLeaveCells] hears the user put the caret elsewhere
+ * (the range goes).
  */
 @Composable
 fun NotesEditorContent(
@@ -139,6 +143,7 @@ fun NotesEditorContent(
     onHistory: (Boolean) -> Unit = {},
     placeholder: String? = null,
     onCopyCells: (Boolean) -> Unit = {},
+    onPasteCells: ((String) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
@@ -188,6 +193,7 @@ fun NotesEditorContent(
             inCells = cells != null && caretRow == i,
             cellEdges = cellEdges(model.rows, i),
             onCopyCells = onCopyCells,
+            onPasteCells = onPasteCells,
             onLeaveCells = onLeaveCells,
             // Only notes that are one plain paragraph say it; the field shows it while it's empty.
             placeholder = placeholder.takeIf {
@@ -345,6 +351,7 @@ internal fun NoteLine(
     inCells: Boolean = false,
     cellEdges: Set<CellDir> = emptySet(),
     onCopyCells: (Boolean) -> Unit = {},
+    onPasteCells: ((String) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
 ) {
     val c = LocalColors.current
@@ -368,10 +375,10 @@ internal fun NoteLine(
         Box(Modifier.weight(1f)) {
             if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
-                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onLeaveCells)
+                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells)
                 }
             } else {
-                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onLeaveCells)
+                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells)
             }
         }
     }
@@ -471,6 +478,7 @@ private fun NoteField(
     inCells: Boolean,
     cellEdges: Set<CellDir>,
     onCopyCells: (Boolean) -> Unit,
+    onPasteCells: ((String) -> Unit) -> Unit,
     onLeaveCells: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -604,6 +612,8 @@ private fun NoteField(
                             null -> {}
                             CellKey.Copy -> { onCopyCells(false); return@onPreviewKeyEvent true }
                             CellKey.Cut -> { onCopyCells(true); return@onPreviewKeyEvent true }
+                            // The clipboard's text fills every cell of the range, as the web pastes it.
+                            CellKey.Paste -> { onPasteCells { onEdit(EditOp.Paste(it, head), basis) }; return@onPreviewKeyEvent true }
                             is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
                         }
                     }
@@ -634,6 +644,7 @@ private sealed interface CellKey {
     data class Edit(val op: EditOp) : CellKey
     data object Copy : CellKey
     data object Cut : CellKey
+    data object Paste : CellKey
 }
 
 /** The arrow keys' directions. */
@@ -649,7 +660,7 @@ private val ARROWS = mapOf(
  * and an arrow on a range of cells ([inCells]: this field is its head), or at one of the cell's
  * [edges] with the caret's [head] at the field's start or end of [length] or on its first or last
  * line ([lines]); on a range, an arrow, Backspace or Delete, Ctrl and B, I, E or Shift-S, and Ctrl
- * and C or X. The core decides what they do; null: the field's own key.
+ * and C, X or V. The core decides what they do; null: the field's own key.
  */
 private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Set<CellDir>, head: Int, length: Int, lines: () -> Pair<Boolean, Boolean>?): CellKey? {
     val dir = ARROWS[e.key]
@@ -670,6 +681,7 @@ private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Set<CellDir>, head: In
         !e.isCtrlPressed -> null
         e.key == Key.C && !e.isShiftPressed -> CellKey.Copy
         e.key == Key.X && !e.isShiftPressed -> CellKey.Cut
+        e.key == Key.V && !e.isShiftPressed -> CellKey.Paste
         e.key == Key.B && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("bold"))
         e.key == Key.I && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("italic"))
         e.key == Key.E && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("code"))
