@@ -413,7 +413,7 @@ fn touched(
     before: BTreeMap<String, Option<Obj>>,
     view: &ViewData,
 ) -> Option<Touched> {
-    // (`trashed_tasks` is the Trash's alone: no screen here shows it.)
+    // (`trashed_tasks` is the Trash's alone: its tasks are touched, in the trash as they were or are.)
     let rest = ViewDelta {
         tasks: Vec::new(),
         subtasks: BTreeSet::new(),

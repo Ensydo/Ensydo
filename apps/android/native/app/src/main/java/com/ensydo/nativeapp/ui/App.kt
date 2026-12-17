@@ -940,6 +940,7 @@ private fun Destination(
                 vm.nav.go(Route.List(id))
             },
             onRestore = { id -> vm.restoreList(route, id) },
+            onRestoreTask = { id -> vm.restoreTask(id) },
         )
         Route.Settings -> SettingsScreen(AppearanceStore.of(LocalContext.current), ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })

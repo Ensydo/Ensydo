@@ -1,7 +1,7 @@
-//! The Archive and the Trash's lists (`apps/web` `ArchiveView.svelte` over `view.archivedLists`,
-//! `TrashView.svelte` over `view.trashedLists`). Facts only: the shell words the counts and the
-//! days left, and restores a list with the lists feature's `archive` (`archived: false`) and
-//! `restore` events.
+//! The Archive and the Trash (`apps/web` `ArchiveView.svelte` over `view.archivedLists`,
+//! `TrashView.svelte` over `view.trashedLists` and `view.trashedTasks`). Facts only: the shell
+//! words the counts and the days left, restores a list with the lists feature's `archive`
+//! (`archived: false`) and `restore` events, and a task with the batch's `restore`.
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::repo::parse_date;
@@ -44,12 +44,43 @@ pub struct BinList {
     pub days_left: Option<u32>,
 }
 
+/// A task in the Trash, in a list that isn't (`view.trashedTasks`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BinTask {
+    /// Its id.
+    pub id: String,
+    /// Its title as stored; empty: the shell's "Untitled".
+    pub title: String,
+    /// Its list's name, when that list is one of the sidebar's with a name; `None`: the shell's
+    /// "a list" (`trash_a_list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    /// Whole days until it's deleted for good.
+    pub days_left: u32,
+}
+
 /// The Archive's or the Trash's model.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bin {
     /// Its lists, in the view's order.
     pub lists: Vec<BinList>,
+    /// The Trash's tasks, newest deletion first; none in the Archive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<BinTask>,
+}
+
+/// Whole days until something deleted at `at` (ISO) is deleted for good.
+fn left(at: &str, cx: &Cx) -> u32 {
+    let d = days_left(parse_date(at), TRASH_DAYS, cx.now);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole days, 0..=TRASH_DAYS"
+    )]
+    let d = if d.is_finite() { d as u32 } else { 0 };
+    d
 }
 
 /// The ids of the lists bin `which` shows.
@@ -86,17 +117,10 @@ pub fn build(view: &ViewData, cx: &Cx, which: Which) -> Bin {
             };
             let days_left = match which {
                 Which::Archive => None,
-                Which::Trash => {
-                    let at = f.get("deletedAt").and_then(Value::as_str).unwrap_or("");
-                    let d = days_left(parse_date(at), TRASH_DAYS, cx.now);
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        clippy::cast_sign_loss,
-                        reason = "whole days, 0..=TRASH_DAYS"
-                    )]
-                    let d = if d.is_finite() { d as u32 } else { 0 };
-                    Some(d)
-                }
+                Which::Trash => Some(left(
+                    f.get("deletedAt").and_then(Value::as_str).unwrap_or(""),
+                    cx,
+                )),
             };
             BinList {
                 id: id.clone(),
@@ -108,11 +132,40 @@ pub fn build(view: &ViewData, cx: &Cx, which: Which) -> Bin {
             }
         })
         .collect();
-    Bin { lists }
+    let tasks = match which {
+        Which::Archive => Vec::new(),
+        Which::Trash => view
+            .trashed_tasks
+            .iter()
+            .filter_map(|id| view.tasks.get(id).map(|t| (id, t)))
+            .map(|(id, t)| {
+                let str_at = |key: &str| t.get(key).and_then(Value::as_str).unwrap_or("");
+                let list_id = str_at("listId");
+                let list = view
+                    .lists
+                    .iter()
+                    .any(|l| l == list_id)
+                    .then(|| view.all_lists.get(list_id))
+                    .flatten()
+                    .and_then(|l| l.fields.get("name").and_then(Value::as_str))
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_owned);
+                BinTask {
+                    id: id.clone(),
+                    title: str_at("title").to_owned(),
+                    list,
+                    days_left: left(str_at("deletedAt"), cx),
+                }
+            })
+            .collect(),
+    };
+    Bin { lists, tasks }
 }
 
-/// Whether task `t` (as it was or is now) can change bin `which`: one of its lists' tasks.
+/// Whether task `t` (as it was or is now) can change bin `which`: one of its lists' tasks, or in
+/// the Trash one in the trash.
 pub(super) fn concerns(view: &ViewData, which: Which, t: &Obj) -> bool {
     let list = t.get("listId").and_then(Value::as_str);
-    list.is_some_and(|list| ids(view, which).any(|id| id == list))
+    (which == Which::Trash && truthy(t.get("deletedAt")))
+        || list.is_some_and(|list| ids(view, which).any(|id| id == list))
 }

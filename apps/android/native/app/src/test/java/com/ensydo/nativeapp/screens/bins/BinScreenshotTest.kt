@@ -28,7 +28,7 @@ class BinScreenshotTest {
     private fun capture(name: String, route: Route.Bin, model: BinModel) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                BinContent(route, ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, {})
+                BinContent(route, ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, {}, {})
             }
         }
     }

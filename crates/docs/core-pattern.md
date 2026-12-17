@@ -331,7 +331,7 @@ add's parser for nothing).
   their events. So a large account's cold start shows Today in milliseconds instead of after
   seconds of reading and opening every record.
 - `Show { key }` / `Hide { key }` say what the shell draws (`ScreenKey`: `today`, `upcoming`,
-  `calendar` with its month, `browse`, `archive`, `trash` (their lists), `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
+  `calendar` with its month, `browse`, `archive` (its lists), `trash` (its lists and tasks), `list`, `view`, `task`, `search` with its query, `members` with its list). The core keeps a
   model per shown key; a search is a new key per query, so the shell hides the old one as the
   query changes.
 - A list's key carries its `look`, this device's choices for it (View options' grouping and
@@ -592,10 +592,11 @@ add's parser for nothing).
   out again.
   The bulk bar's Done, Delete, Date and Move, and the card's ✓ and the row's tick, go to the
   `batch` feature
-  (`{"feature":"batch","event":"complete"|"reopen"|"wontDo"|"trash"|"date"|"move","now":…,"ids":[…]}`,
+  (`{"feature":"batch","event":"complete"|"reopen"|"wontDo"|"trash"|"restore"|"date"|"move","now":…,"ids":[…]}`,
   `features/batch.rs`): the kernel's `complete_item`, `trash_tree`, `update_items` and
   `move_tree` on each, as the web's `BatchActions` runs them. Reopen clears `completedAt` on the
-  done ones (which ends a won't do). WontDo closes them as the web's `wontDo` does: a done one
+  done ones (which ends a won't do). Restore (the Trash's) clears `deletedAt` on the trashed
+  ones, each alone, with no Undo. WontDo closes them as the web's `wontDo` does: a done one
   only turns won't do, an open repeating one gives up this occurrence, or with `series: true`
   the whole series (its Undo and toast: `wontDo`). Move takes `listId`, `section`,
   and from the shell `notebook` (the list shows as one: tasks become notes) and `members`

@@ -40,6 +40,18 @@ class BinModelTest {
         assertEquals(12, m.lists.single().tasks)
     }
 
+    // @feature:tasks.delete
+    @Test
+    fun readsTheTrashsTasks() {
+        val m = BinModel.parse(
+            JSONObject(
+                """{"screen":"trash","lists":[],"tasks":[{"id":"t1","title":"Call","list":"Home","daysLeft":29},""" +
+                    """{"id":"t2","title":"","daysLeft":1}]}""",
+            ),
+        )
+        assertEquals(listOf(BinTask("t1", "Call", "Home", 29), BinTask("t2", "", null, 1)), m.tasks)
+    }
+
     @Test
     fun readsAnEmptyBin() {
         assertEquals(BinModel(emptyList()), BinModel.parse(JSONObject("""{"screen":"trash","lists":[]}""")))

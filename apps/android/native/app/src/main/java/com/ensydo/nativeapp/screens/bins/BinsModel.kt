@@ -19,9 +19,21 @@ data class BinList(
     val daysLeft: Int?,
 )
 
-/** The Archive's or the Trash's lists (the core's `archive` and `trash` screens), in its order. */
+/** A task in the Trash (the core's `bins.rs` `BinTask`). */
 @Immutable
-data class BinModel(val lists: List<BinList>) {
+data class BinTask(
+    val id: String,
+    /** As stored; empty: "Untitled". */
+    val title: String,
+    /** Its list's name; null: "a list". */
+    val list: String?,
+    /** Whole days until it's deleted for good. */
+    val daysLeft: Int,
+)
+
+/** The Archive's or the Trash's lists, and the Trash's tasks (the core's `archive` and `trash` screens), in its order. */
+@Immutable
+data class BinModel(val lists: List<BinList>, val tasks: List<BinTask> = emptyList()) {
     companion object {
         /** Parses the core's model; off the main thread ([BinViewModel]). */
         fun parse(json: JSONObject): BinModel {
@@ -38,6 +50,17 @@ data class BinModel(val lists: List<BinList>) {
                         daysLeft = if (l.has("daysLeft")) l.getInt("daysLeft") else null,
                     )
                 },
+                json.optJSONArray("tasks")?.let { tasks ->
+                    (0 until tasks.length()).map { i ->
+                        val t = tasks.getJSONObject(i)
+                        BinTask(
+                            id = t.getString("id"),
+                            title = t.optString("title"),
+                            list = t.optString("list").takeUnless { t.isNull("list") || it.isEmpty() },
+                            daysLeft = t.optInt("daysLeft"),
+                        )
+                    }
+                }.orEmpty(),
             )
         }
     }
