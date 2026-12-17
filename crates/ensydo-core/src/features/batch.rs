@@ -129,11 +129,12 @@ pub enum Event {
         #[serde(default)]
         members: Option<Vec<String>>,
     },
-    /// Drop: task `id`, dragged on its list's page, let go at place `to` among the top-level
+    /// Drop: task `id`, dragged on its list's page, let go at `place` among the top-level
     /// tasks of part `part` there (a [`ListPart`](crate::screens::list::ListPart) key of the
-    /// list's screen as shown: `none` or `sec:<id>`), the web's drag `#dropped`. In manual order
-    /// it takes an order key between its new neighbours (every task there a new one when those
-    /// tie, `reorder`), `to` counted over the part's shown top-level rows (completed ones shown
+    /// list's screen as shown: `none` or `sec:<id>`), the web's drag `#dropped`. The place names
+    /// a task, not a count, so a shell that has only a window of the page read can say it. In
+    /// manual order it takes an order key between its new neighbours (every task there a new one
+    /// when those tie, `reorder`), among the part's shown top-level rows (completed ones shown
     /// among them too); sorted by date or priority, a new place within its own part takes the
     /// neighbour's date (never a past one) or priority, the one above it, else below (the web's
     /// `adoptChanges`), with a toast saying so and its Undo. Into another section only the
@@ -149,8 +150,8 @@ pub enum Event {
         list_id: String,
         /// The part it was let go in.
         part: String,
-        /// Its place among that part's top-level tasks, counted with it in place.
-        to: u32,
+        /// Its place among that part's top-level tasks.
+        place: Place,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -233,6 +234,18 @@ pub struct Undoable {
     pub undo: u64,
     /// What the toast says.
     pub toast: Toast,
+}
+
+/// Where a [`Event::Drop`] lets a task go among a part's top-level tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Place {
+    /// At the top (`"start"`).
+    Start,
+    /// At the bottom (`"end"`).
+    End,
+    /// Right before this top-level task (`{"before": id}`).
+    Before(String),
 }
 
 /// What a toast says; the shell has the words (the web's messages named on each).
@@ -592,6 +605,20 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
         }
         _ => None,
     })
+}
+
+/// The index among the other top-level tasks `tops` of part a drop of `id` at `place` goes to
+/// (as [`reorder`] counts it); none when its task isn't there (the page changed meanwhile).
+fn place_index(tops: &[String], id: &str, place: &Place) -> Option<u32> {
+    let mut rest = tops.iter().filter(|t| *t != id);
+    let at = match place {
+        Place::Start => 0,
+        Place::End => rest.count(),
+        // Before itself: where it is.
+        Place::Before(b) if b == id => tops.iter().position(|t| t == id)?,
+        Place::Before(b) => rest.position(|t| t == b)?,
+    };
+    u32::try_from(at).ok()
 }
 
 /// The task a drop of `id` at place `to` of part `tops` sits beside, when it's a new place in
@@ -1002,10 +1029,13 @@ async fn run(
             id,
             list_id,
             part,
-            to,
+            place,
             ..
         } => {
             let (Some(shown), Some((list, task))) = (&at.shown, stored(engine, &id).await?) else {
+                return Ok(None);
+            };
+            let Some(to) = place_index(&shown.tops, &id, &place) else {
                 return Ok(None);
             };
             // Only a task of this list, and no subtask under its parent.

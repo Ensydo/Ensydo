@@ -23,7 +23,7 @@ import org.junit.Test
 
 /** A row dragged on a list's page (the web's drag): held, it lifts; moved and let go, it drops. */
 class ListDragComposeTest : NotesComposeTest() {
-    private val drops = mutableListOf<Triple<String, String, Int>>()
+    private val drops = mutableListOf<Pair<String, DropSlot>>()
 
     private fun show() = rule.setContent {
         EnsydoTheme {
@@ -37,7 +37,7 @@ class ListDragComposeTest : NotesComposeTest() {
                     "route-list",
                     rememberLazyListState(),
                     {}, { _, _ -> }, {}, {}, {}, {}, {},
-                    onDrop = { id, part, to -> drops += Triple(id, part, to) },
+                    onDrop = { id, slot -> drops += id to slot },
                 )
             }
         }
@@ -59,7 +59,7 @@ class ListDragComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(1, drops.size)
         assertEquals("n1", drops[0].first)
-        assertTrue(drops[0].second, drops[0].second.startsWith("sec:"))
+        assertTrue(drops[0].second.part, drops[0].second.part.startsWith("sec:"))
     }
 
     // @feature:tasks.move

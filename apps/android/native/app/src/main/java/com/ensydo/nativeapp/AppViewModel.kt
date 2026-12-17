@@ -9,6 +9,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
+import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.WhenEdit
@@ -626,11 +627,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * part [part] there (the core's batch `drop`: it reads the part from the list's screen, and
      * orders, moves into the section, unpins and reopens as the web's drag does).
      */
-    fun dropTask(id: String, listId: String, part: String, to: Int) {
+    fun dropTask(id: String, listId: String, slot: DropSlot) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send {
-            event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", part).put("to", to)
+            // The core's `Place`: "start", "end", or {"before": id}.
+            val place: Any = slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start"
+            event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", slot.part).put("place", place)
         }
     }
 
