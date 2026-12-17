@@ -193,8 +193,14 @@ fn the_sections_are_the_webs_in_its_order_and_search_finds_their_settings() {
     );
     assert_eq!(
         rows[1],
+        json!({ "section": "general", "label": "settings_time_format", "words": "24h 12h am pm clock" })
+    );
+    assert_eq!(
+        rows[4],
         json!({ "section": "appearance", "label": "settings_theme", "words": "dark mode light night" })
     );
+    // Deleting everything on the device is a native app's whether or not it's signed in.
+    assert!(rows.iter().any(|r| r["label"] == "local_delete_group"));
     assert_eq!(
         rows.last().unwrap(),
         &json!({ "section": "about", "label": "settings_get_apps", "words": "android desktop download" })
@@ -208,7 +214,7 @@ fn words() -> (BTreeMap<String, String>, BTreeMap<String, SectionWords>) {
         ("default_reminder", "Default reminder"),
         ("nudge_setting", "Overdue tasks"),
         ("settings_get_apps", "Get the apps"),
-        ("settings_time_format", "Time format"),
+        ("settings_notes_view", "Notes view"),
     ]
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
     .into();
@@ -264,7 +270,7 @@ fn search_finds_settings_before_sections_without_case_or_accents() {
     );
     // Nothing typed finds nothing; a row this app doesn't have is never found.
     assert!(titles("  ").is_empty());
-    assert!(titles("clock").is_empty());
+    assert!(titles("notes view").is_empty());
     assert!(titles("qwxz").is_empty());
     // The results say the query they're for, as sent.
     assert_eq!(search(" remind", &labels, &sections).query, " remind");
