@@ -2149,6 +2149,54 @@ fn drop_out_of_pinned_unpins_it_and_pinned_takes_no_drop() {
     assert!(order_of(&w, "p").as_str() < "a0");
 }
 
+// A board's column holds its pinned cards (a list's section doesn't: they're in Pinned), so a
+// drop's place is among the column's cards while the list shows as a board.
+// @feature:board.cards
+#[test]
+fn drop_on_a_board_takes_its_place_among_the_columns_cards() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("x", "a0", &json!({ "section": "s1" })),
+            ordered(
+                "p",
+                "a1",
+                &json!({ "section": "s1", "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            ordered("y", "a2", &json!({ "section": "s1" })),
+            ordered("c", "a3", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let look = ensydo_core::screens::list::ListLook::default();
+    for key in [
+        ScreenKey::List {
+            id: "l1".into(),
+            look: look.clone(),
+        },
+        ScreenKey::Board {
+            id: "l1".into(),
+            look,
+        },
+    ] {
+        w.event(Event::Screens(ScreensEvent::Show { key }));
+    }
+    w.settle();
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "c".into(),
+        list_id: "l1".into(),
+        part: "sec:s1".into(),
+        place: Place::Before("p".into()),
+    });
+    done_well(&notes);
+    assert_eq!(w.fields("c")["section"], json!("s1"));
+    // Right before the pinned card, which the list's section (pinned cards apart) doesn't hold.
+    let c = order_of(&w, "c");
+    assert!("a0" < c.as_str() && c.as_str() < "a1", "{c}");
+}
+
 #[test]
 fn drop_without_its_list_shown_writes_nothing() {
     let mut w = world(
