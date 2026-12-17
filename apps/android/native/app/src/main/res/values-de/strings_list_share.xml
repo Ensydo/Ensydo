@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's Share sheet, its invite part (ShareDialog.svelte, share/ShareInviteNew.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="share_list">Teilen…</string>
+    <string name="share_title">„%1$s“ teilen</string>
+    <string name="share_desc">Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten.</string>
+    <string name="share_suggestions">Deine Kontakte</string>
+    <string name="share_pending">Eingeladen</string>
+    <string name="share_pending_email">Eingeladen · wartet, bis die Person dabei ist</string>
+    <string name="share_pending_admin">Angefragt · wartet auf den Admin</string>
+    <string name="share_already_member">Die Person ist schon in der Liste.</string>
+    <string name="share_too_many">Du hast heute schon sehr viele Einladungen verschickt. Versuch es morgen wieder.</string>
+    <string name="share_confirm_email_first">Bestätige zuerst deine E-Mail-Adresse</string>
+    <string name="share_new_no_mail">Dieser Server kann keine E-Mails senden. Schick der Person seine Adresse zum Anmelden und lade sie danach noch einmal ein:</string>
+    <string name="share_new_copied">Kopiert</string>
+</resources>

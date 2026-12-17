@@ -1,0 +1,341 @@
+package com.ensydo.nativeapp.screens.share
+
+import android.content.ClipData
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.MenuRow
+import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Mail
+import com.ensydo.nativeapp.ui.lucide.User
+import com.ensydo.nativeapp.ui.lucide.UserPlus
+import com.ensydo.nativeapp.ui.outlinedButtonColors
+import com.ensydo.nativeapp.ui.tap
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * Inviting people to list [listId] through the core's sharing flows (`invite`, then on a changed
+ * key `invite` with the fingerprint the user trusted, or on no account `inviteByEmail`), and this
+ * user's `contacts` for suggestions. Their ends come back as the driver's sharing notifications
+ * ([ScreenSource.checkins]), read off the main thread; what went out is told on [sent].
+ */
+class ListInviteViewModel(private val screens: ScreenSource, private val listId: String) : ViewModel() {
+    private val _state = MutableStateFlow(ListInviteState())
+    val state: StateFlow<ListInviteState> = _state.asStateFlow()
+
+    private val _sent = MutableSharedFlow<Sent>(extraBufferCapacity = 8)
+
+    /** Each invitation that went out (to an account, or by email). */
+    val sent: SharedFlow<Sent> = _sent.asSharedFlow()
+
+    private val typed = MutableStateFlow("")
+
+    /** The list's people: the core's members screen, shown while the sheet is (the core asks the server). */
+    private val peopleChanged = MutableStateFlow(0L)
+    private val peopleKey = ListPeople.key(listId)
+    private val watch = screens.watch(peopleKey) { peopleChanged.update { it + 1 } }
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            peopleChanged.collectLatest {
+                val json = screens.read(peopleKey)?.let(::JSONObject)
+                val people = try {
+                    json?.takeIf { it.optString("screen") == "members" }?.let(ListPeople::parse)
+                } catch (e: JSONException) {
+                    null
+                }
+                if (people != null) _state.update { it.with(people) }
+            }
+        }
+        // Subscribed at once (undispatched), before the contacts are asked for, so no end is
+        // missed; each one is parsed on Default.
+        viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            screens.checkins.collect { json ->
+                val done = SharingDone.parse(json) ?: return@collect
+                var went: Sent? = null
+                _state.update { s -> s.after(done, listId).let { (next, sent) -> went = sent; next } }
+                went?.let { _sent.emit(it) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            typed.collectLatest { t -> _state.update { it.typing(t) } }
+        }
+        val now = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "sharing").put("event", "contacts").put("now", now) }
+    }
+
+    /** Invites [address] (typed, or a contact picked); nothing while one is on its way. */
+    fun add(address: String) {
+        if (address.isBlank() || _state.value.busy) return
+        val now = System.currentTimeMillis()
+        _state.update { it.adding(address) }
+        screens.send { invite(now, address) }
+    }
+
+    /** What's typed in the field, for the suggestions. */
+    fun type(text: String) {
+        typed.value = text
+    }
+
+    /** The ask answered: [yes] sends the invitation again (the key trusted, or by email). */
+    fun answer(yes: Boolean) {
+        val ask = _state.value.ask ?: return
+        val now = System.currentTimeMillis()
+        val locale = emailLocale()
+        _state.update { it.answered(yes) }
+        if (!yes) return
+        screens.send {
+            when (ask) {
+                is InviteAsk.KeyChanged -> invite(now, ask.email).put("trustedFingerprint", ask.fingerprint)
+                is InviteAsk.NoAccount -> JSONObject().put("feature", "sharing").put("event", "inviteByEmail").put("now", now)
+                    .put("list", listId).put("email", ask.email).put("locale", locale)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        watch.close()
+    }
+
+    private fun invite(now: Long, email: String) =
+        JSONObject().put("feature", "sharing").put("event", "invite").put("now", now).put("list", listId).put("email", email)
+
+    private companion object {
+        /** The language of an invitation by email: `de` or `en`, as the app's. */
+        fun emailLocale(): String = if (Locale.getDefault().language == "de") "de" else "en"
+    }
+}
+
+/** The invite part's view model for [listId] while it shows, cleared with it. */
+@Composable
+private fun rememberListInvite(screens: ScreenSource, listId: String): ListInviteViewModel {
+    val store = remember(screens, listId) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    return viewModel(owner) { ListInviteViewModel(screens, listId) }
+}
+
+/**
+ * Inviting someone to list [listId] (ShareDialog.svelte's add field, ShareInviteNew.svelte):
+ * an address with Add, this user's contacts that match it, what went out from here, and the
+ * questions an invitation asks (a changed key to trust, no account to email). [server] is the
+ * address a server that can't email gives to pass on (null: none shown). [onDone] hears each
+ * invitation that went out. Self-contained, for any Share sheet: it keeps its own state while
+ * it shows.
+ */
+// @feature:share.invite @feature:share.invite-by-email @feature:share.trust-new-key
+@Composable
+fun ListInvite(screens: ScreenSource, listId: String, server: String?, onDone: (Sent) -> Unit, modifier: Modifier = Modifier) {
+    val vm = rememberListInvite(screens, listId)
+    val state by vm.state.collectAsState()
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(vm) { vm.sent.collect { done(it) } }
+    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier)
+}
+
+/** [ListInvite] drawn from its [state]: the field, the error, the suggestions, a server without mail, what went out, and the ask. */
+@Composable
+fun ListInviteContent(
+    state: ListInviteState,
+    server: String?,
+    onAdd: (String) -> Unit,
+    onType: (String) -> Unit,
+    onAnswer: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalColors.current
+    Column(modifier.fillMaxWidth().testTag("list-invite"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Only an owner or an editor invites (ShareDialog.svelte `canInvite`).
+        if (state.people.canInvite) SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
+        state.error?.let { e ->
+            val words = when (e) {
+                InviteError.AlreadyMember -> R.string.share_already_member
+                InviteError.TooMany -> R.string.share_too_many
+                InviteError.Unconfirmed -> R.string.share_confirm_email_first
+                InviteError.Offline -> R.string.settings_offline
+            }
+            Txt(stringResource(words), Type.body, c.destructive, Modifier.testTag("list-invite-error"), maxLines = 3)
+        }
+        if (state.suggestions.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().testTag("list-invite-suggestions")) {
+                SectionLabel(stringResource(R.string.share_suggestions))
+                for (s in state.suggestions) {
+                    PersonLine(LucidePaths.User, s.email, null, Modifier.tap(enabled = !state.busy) { onAdd(s.email) }.testTag("list-invite-suggestion"))
+                }
+            }
+        }
+        state.noMail?.let { NoMail(server) }
+        if (state.sent.isNotEmpty()) {
+            // Where the list's people will be: for now, who was invited from here.
+            Column(Modifier.fillMaxWidth().testTag("list-invite-sent")) {
+                for (s in state.sent) {
+                    val label = when (s.via) {
+                        SentVia.Account -> R.string.share_pending
+                        SentVia.Email -> R.string.share_pending_email
+                        SentVia.Admin -> R.string.share_pending_admin
+                    }
+                    PersonLine(if (s.via == SentVia.Account) LucidePaths.User else LucidePaths.Mail, s.email, stringResource(label), Modifier.testTag("list-invite-sent-row"))
+                }
+            }
+        }
+    }
+    state.ask?.let { a -> InviteAskDialog(a, onYes = { onAnswer(true) }, onNo = { onAnswer(false) }, tag = "list-invite") }
+}
+
+/** A section's header in the sheet: small, semibold, muted (as the sheets' field labels). */
+@Composable
+private fun SectionLabel(text: String) {
+    Txt(text, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+}
+
+/** A person as an address: a circle with [icon], the address, and [trailing] words on the right. */
+@Composable
+private fun PersonLine(icon: List<String>, email: String, trailing: String?, modifier: Modifier) {
+    val c = LocalColors.current
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(28.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(icon, c.foreground, 15.dp) }
+        Txt(email, Type.body, c.foreground, Modifier.weight(1f))
+        trailing?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = 2) }
+    }
+}
+
+/** The server can't send email (ShareInviteNew.svelte, no mail): its address to pass on, with Copy. */
+@Composable
+private fun NoMail(server: String?) {
+    val c = LocalColors.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("list-invite-no-mail"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(stringResource(R.string.share_new_no_mail), Type.xs, c.mutedForeground, maxLines = 4)
+        if (server != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Txt(
+                    server,
+                    Type.xs,
+                    c.foreground,
+                    Modifier
+                        .weight(1f)
+                        .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .testTag("list-invite-address"),
+                )
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(server, server)))
+                            copied = true
+                        }
+                    },
+                    colors = outlinedButtonColors(),
+                    modifier = Modifier.testTag("list-invite-copy"),
+                ) { Text(stringResource(if (copied) R.string.share_new_copied else R.string.action_copy)) }
+            }
+        }
+    }
+}
+
+/** The top of a list's Share sheet: "Share “{name}”" and what sharing does (the web's dialog title and description). */
+@Composable
+fun ListShareHead(name: String) {
+    val c = LocalColors.current
+    SheetTitle(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }))
+    Txt(stringResource(R.string.share_desc), Type.body, c.mutedForeground, Modifier.fillMaxWidth().padding(horizontal = 20.dp), maxLines = 3, align = TextAlign.Center)
+}
+
+/** The padding of the invite part under [ListShareHead], in a sheet. */
+internal val ListInvitePadding = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
+
+/**
+ * A list's Share sheet ([ListInvite] under [ListShareHead]): what a list's ⋮ Share… opens. The
+ * list's people (members, invitations, roles) come later, under the invite part.
+ */
+// @feature:share.invite
+@Composable
+fun ColumnScope.ListShareSheet(name: String, screens: ScreenSource, listId: String, server: String?, onDone: (Sent) -> Unit) {
+    ListShareHead(name)
+    ListInvite(
+        screens,
+        listId,
+        server,
+        onDone,
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().then(ListInvitePadding),
+    )
+}
+
+/** The list ⋮ menu's Share… (the web's list menu: its UserPlus and words). [onOpen] opens [ListShareHost]. */
+// @feature:share.invite
+@Composable
+fun ShareListRow(onOpen: () -> Unit) {
+    MenuRow(LucidePaths.UserPlus, stringResource(R.string.share_list), tag = "list-menu-share", onClick = onOpen)
+}
+
+/** The Share sheet of list [listId] (named [name]) while it's set; [onDismiss] closes it. */
+@Composable
+fun ListShareHost(listId: String?, name: String, screens: ScreenSource, server: String?, onDismiss: () -> Unit) {
+    EnsydoSheet(visible = listId != null, onDismiss = onDismiss) {
+        if (listId != null) ListShareSheet(name, screens, listId, server) {}
+    }
+}

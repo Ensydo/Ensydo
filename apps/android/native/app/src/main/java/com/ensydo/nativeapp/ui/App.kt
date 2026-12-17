@@ -72,6 +72,7 @@ import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
+import com.ensydo.nativeapp.screens.share.ListShareHost
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -824,6 +825,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         // @feature:areas.archive-delete
         areaMenus.ask?.let { ask -> AreaListsDialog(ask, { areaMenus.answer(it) }, { areaMenus.answer(null) }) }
+
+        // Share… (the list's ⋮): inviting people to it.
+        val sharing = ui.listShown.takeIf { ui.sheet == SheetKind.ShareList }
+        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server) { ui.sheet = null }
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
