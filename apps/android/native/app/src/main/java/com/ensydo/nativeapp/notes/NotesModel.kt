@@ -85,7 +85,7 @@ data class NoteRow(
  * Where the caret is: a row's path and the offset in it, [anchor] the other end of a selection in
  * the row, [table] whether the table right before the row is selected whole (Backspace after a
  * table selects it, the next one deletes it), [node] whether [anchor]..[offset] is a picture
- * selected as a node: the core's `Caret`.
+ * selected as a node, [undo] what Backspace right after an input rule restores: the core's `Caret`.
  */
 @Immutable
 data class NoteCaret(
@@ -98,6 +98,11 @@ data class NoteCaret(
     val cells: List<Int>? = null,
     /** [anchor]..[offset] is one picture (a U+FFFC) the core selected as a node (an arrow onto it: `Caret.node`). */
     val node: Boolean = false,
+    /**
+     * The edit ran an input rule (`**a**`, `- `, …): what Backspace right after it restores (the
+     * core's `Caret.undo`, its JSON as it came: only the core reads it, and decides).
+     */
+    val undo: String? = null,
 ) {
     /** The path of the table selected whole, if one is. */
     val selectedTable: List<Int>? get() = if (table && path.isNotEmpty() && path.last() > 0) path.dropLast(1) + (path.last() - 1) else null
@@ -219,6 +224,7 @@ data class NotesModel(
                 o.optBoolean("table"),
                 o.optJSONArray("cells")?.let { ints(it) },
                 o.optBoolean("node"),
+                o.optJSONObject("undo")?.toString(),
             )
 
         /** The rows of a `rows` array. */

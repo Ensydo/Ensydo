@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * An edit sent while earlier ones are still being made, from a row the caret has since left (Enter
  * moved it to the next row, `- ` made a list), is made at the caret the core's last answer gave
- * ([atCaret]): a keystroke typed after Enter lands in the new row.
+ * ([atCaret]): a keystroke typed after Enter lands in the new row. So is a Backspace typed right
+ * after an input rule before its answer came (`**a**`): it is the deletion before the core's caret,
+ * which undoes the rule as on the web (the core's `Caret.undo`, sent back with the next edit in its
+ * row; the core decides what undoes it, a moved caret drops it).
  *
  * [onChange] hears the Markdown after an edit, never on opening, and only when it differs from
  * the last one it heard (or the note given). It runs where [main] posts to. [reload] ignores a
@@ -109,7 +112,11 @@ class NotesEditorState(
             // menu's edits (they are the link's, wherever the caret is).
             val caret = before.caret
             val atItsRow = op is EditOp.ToggleCheck || op is EditOp.SetLink || op is EditOp.Unlink || op is EditOp.Cells
-            val moved = !atItsRow && sameRow && basis < before.seq && caret != null && caret.path != path
+            // A Backspace right after an input rule, typed in the text from before it, is made before
+            // the caret the rule left (the rule's undo reads it there), in the row too.
+            val deletes = op == EditOp.Backspace || op is EditOp.Replace && op.text.isEmpty()
+            val afterRule = caret?.undo != null && deletes
+            val moved = !atItsRow && sameRow && basis < before.seq && caret != null && (caret.path != path || afterRule)
             var at = path
             var edit = op
             var refused = false
@@ -131,12 +138,14 @@ class NotesEditorState(
             val cells = caret?.takeIf { it.path == at }?.cells
             // So is a picture the last answer selected as a node (the core reads it only where it still is).
             val node = caret?.takeIf { it.path == at }?.nodeAnchor
+            // And the input rule it ran, which the core undoes when this edit is a Backspace right after it.
+            val undo = caret?.takeIf { it.path == at }?.undo
             // A key on it (an arrow, Enter, a paste, a cut, a tick) is made where the core selected it; a
             // replace says its own range.
             val offset = if (node != null && caret != null && edit !is EditOp.Replace && edit !is EditOp.SetLink && edit !is EditOp.Unlink) caret.offset else edit.offset
             val m = try {
                 if (refused) error("no row at the caret")
-                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, offset, stored, table, cells, node), edit.toJson()), seq)
+                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, offset, stored, table, cells, node, undo), edit.toJson()), seq)
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)
@@ -171,14 +180,16 @@ class NotesEditorState(
 
     /**
      * The range of table cells (or the picture selected as a node) is left without an edit (the user
-     * put the caret somewhere else): it isn't drawn any more, and the next keys are the text's.
+     * put the caret somewhere else): it isn't drawn any more, and the next keys are the text's. An
+     * input rule the last edit ran is no longer undone by Backspace (the web forgets it when the
+     * selection changes).
      */
     fun dropCells() {
         val seq = sent.get()
         executor.execute {
             val m = last ?: return@execute
-            if (m.cells == null && m.caret?.cells == null && m.caret?.node != true) return@execute
-            val dropped = m.copy(caret = m.caret?.copy(cells = null, node = false), cells = null)
+            if (m.cells == null && m.caret?.cells == null && m.caret?.node != true && m.caret?.undo == null) return@execute
+            val dropped = m.copy(caret = m.caret?.copy(cells = null, node = false, undo = null), cells = null)
             last = dropped
             publish(dropped, seq, edited = false)
         }
@@ -207,9 +218,10 @@ class NotesEditorState(
         executor.execute {
             val current = last ?: return@execute
             val target = from.removeLastOrNull()
+            // (Backspace after an undo or a redo undoes no input rule: the web's editor forgets it.)
             val m = if (target == null) current.copy(seq = seq) else {
                 to.addLast(current)
-                target.copy(seq = seq)
+                target.copy(seq = seq, caret = target.caret?.copy(undo = null))
             }
             lastEditAt = 0L
             last = m

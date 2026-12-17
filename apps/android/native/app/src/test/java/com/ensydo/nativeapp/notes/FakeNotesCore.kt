@@ -35,6 +35,8 @@ class FakeNotesCore(
     private val cellsAfter: (Int) -> List<Int>? = { null },
     /** Whether the caret's anchor..offset after edit n is a picture selected as a node. */
     private val nodeAfter: (Int) -> Boolean = { false },
+    /** The input rule edit n ran, as the core's `Caret.undo` (JSON), if any. */
+    private val undoAfter: (Int) -> String? = { null },
 ) : NotesCore {
     val calls = mutableListOf<Triple<String, String, String>>()
 
@@ -66,6 +68,7 @@ class FakeNotesCore(
             .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, code) -> a.put(row(text, path = path, code = code)) } })
             .put("markdown", "md$n")
             .also { o -> if (nodeAfter(n)) o.getJSONObject("caret").put("node", true) }
+            .also { o -> undoAfter(n)?.let { o.getJSONObject("caret").put("undo", JSONObject(it)) } }
             .also { o ->
                 val anchor = cellsAfter(n) ?: return@also
                 val (path, _) = caretAfter(n)
