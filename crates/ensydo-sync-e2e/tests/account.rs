@@ -210,6 +210,60 @@ fn sessions_and_revoking_the_others() {
 }
 
 #[test]
+fn sign_up_asks_the_server_first() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut phone = Phone::new(&clock, "new");
+    // What the server offers: open sign-up here, and a reset by mail (it has SMTP).
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::Methods { now });
+    assert!(
+        matches!(
+            out,
+            Outcome::Methods {
+                signup: true,
+                invite_only: false,
+                reset: true,
+                ..
+            }
+        ),
+        "{out:?}"
+    );
+    // The code for an address: this server mails (reset above), so it says sent; the mail goes
+    // after the answer, which is the same for an address with an account.
+    let now = phone.now();
+    let event = AccountEvent::SignUpCode {
+        now,
+        email: email("new"),
+        locale: Some("en".to_owned()),
+        invite: None,
+    };
+    let out = phone.account(&server, event);
+    assert_eq!(out, Outcome::CodeSent { sent: true });
+    // An invitation whose link doesn't work, well-formed or mangled: none.
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::Invitation {
+            now,
+            token: "A".repeat(43),
+        },
+    );
+    assert_eq!(out, Outcome::Invitation { invitation: None });
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::Invitation {
+            now,
+            token: "not-a-token".to_owned(),
+        },
+    );
+    assert_eq!(out, Outcome::Invitation { invitation: None });
+}
+
+#[test]
 fn sign_out_refuses_unsynced_changes() {
     let Some(server) = Server::start() else {
         return;

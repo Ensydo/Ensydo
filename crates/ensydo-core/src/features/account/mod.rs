@@ -1,6 +1,8 @@
 //! The account flows: signing up and in (two-step too), unlocking on a cold start, signing out,
-//! changing the password, the sessions and deleting the account. Mirrors the web's
-//! `api.ts` (`passwordLogin`, `loginParams`, `changePassword`, `twoStepLogin`) and
+//! changing the password, the sessions and deleting the account, and what a sign-up asks first
+//! (the server's methods, the emailed code, an invitation). Mirrors the web's
+//! `api.ts` (`passwordLogin`, `loginParams`, `changePassword`, `twoStepLogin`, `getAuthMethods`,
+//! `requestSignupCode`, `previewInvitation`) and
 //! `app/account.svelte.ts` (`unlock`, `changePassword`), `app.svelte.ts` (`logout`,
 //! `deleteAccount`) and `DeviceList.svelte`, on the kernel's `account.rs` and `keys.rs`.
 //!
@@ -207,6 +209,34 @@ pub enum Event {
         /// The new one.
         next: Password,
     },
+    /// What the server offers (`GET /api/auth/methods`, the web's `getAuthMethods`): open sign-up,
+    /// sign-up by invitation only, password reset by email.
+    Methods {
+        /// The time.
+        now: i64,
+    },
+    /// Asks for the code that proves an address before signing up (`POST /api/auth/signup/code`,
+    /// the web's `requestSignupCode`); [`Outcome::CodeSent`] says whether one was mailed.
+    SignUpCode {
+        /// The time.
+        now: i64,
+        /// The address.
+        email: String,
+        /// The language of the mail.
+        #[serde(default)]
+        locale: Option<String>,
+        /// The invitation's token, on an invite-only server.
+        #[serde(default)]
+        invite: Option<String>,
+    },
+    /// Who sent an invitation, and to which address (`POST /api/auth/invitation`, the web's
+    /// `previewInvitation`).
+    Invitation {
+        /// The time.
+        now: i64,
+        /// The invitation's token.
+        token: String,
+    },
     /// The account's sessions (`GET /api/sessions`).
     Sessions {
         /// The time.
@@ -247,6 +277,9 @@ impl Event {
             | Self::Unlock { now, .. }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
+            | Self::Methods { now }
+            | Self::SignUpCode { now, .. }
+            | Self::Invitation { now, .. }
             | Self::Sessions { now }
             | Self::RevokeSession { now, .. }
             | Self::RevokeOtherSessions { now }
@@ -262,6 +295,9 @@ impl Event {
             Self::Unlock { .. } => Call::Unlock,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
+            Self::Methods { .. } => Call::Methods,
+            Self::SignUpCode { .. } => Call::SignUpCode,
+            Self::Invitation { .. } => Call::Invitation,
             Self::Sessions { .. } => Call::Sessions,
             Self::RevokeSession { id, .. } => Call::RevokeSession { id: id.clone() },
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
@@ -290,6 +326,12 @@ pub enum Call {
     SignOut,
     /// [`Event::ChangePassword`]
     ChangePassword,
+    /// [`Event::Methods`]
+    Methods,
+    /// [`Event::SignUpCode`]
+    SignUpCode,
+    /// [`Event::Invitation`]
+    Invitation,
     /// [`Event::Sessions`]
     Sessions,
     /// [`Event::RevokeSession`]
@@ -301,6 +343,18 @@ pub enum Call {
     RevokeOtherSessions,
     /// [`Event::DeleteAccount`]
     DeleteAccount,
+}
+
+/// `InvitationPreview` (protocol.ts): who invited, for the join form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationPreview {
+    /// Who invited: the name their app gave, else their email.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Where it was sent (fills the form's email); empty for the server's setup link, which
+    /// fills nothing.
+    pub email: String,
 }
 
 /// `SessionInfo` (protocol.ts): one of the account's sessions, as Settings › Devices shows it.
@@ -360,6 +414,34 @@ pub enum Outcome {
     SignedOut,
     /// The password changed.
     PasswordChanged,
+    /// [`Event::Methods`]: what the server offers.
+    Methods {
+        /// Anyone may sign up with a password.
+        signup: bool,
+        /// Sign-up needs an invitation (the invite-only note under the form); also while the
+        /// server waits for its setup link.
+        invite_only: bool,
+        /// A forgotten password can be reset by email.
+        reset: bool,
+        /// Passkeys sign in, for this RP ID (the server is on https).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        passkey_rp_id: Option<String>,
+        /// The server's Android app is the one on Google Play.
+        #[serde(default)]
+        android_play: bool,
+    },
+    /// [`Event::SignUpCode`]: whether a code was mailed (no: this server can't mail, and the
+    /// sign-up needs none).
+    CodeSent {
+        /// Whether it was.
+        sent: bool,
+    },
+    /// [`Event::Invitation`]: the invitation, or none when its link no longer works.
+    Invitation {
+        /// It.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        invitation: Option<InvitationPreview>,
+    },
     /// The sessions.
     Sessions {
         /// Them.
@@ -493,6 +575,66 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             next,
             ..
         } => change_password(ctx, &email, &current, &next).await,
+        Event::Methods { .. } => {
+            let json = ctx.api.ok(Method::Get, "/auth/methods", None).await?;
+            let flag = |k: &str| json.get(k).and_then(Value::as_bool).unwrap_or(false);
+            Ok(Outcome::Methods {
+                signup: flag("signup"),
+                invite_only: flag("inviteOnly"),
+                reset: flag("reset"),
+                passkey_rp_id: json
+                    .get("passkeyRpId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                android_play: flag("androidPlay"),
+            })
+        }
+        Event::SignUpCode {
+            email,
+            locale,
+            invite,
+            ..
+        } => {
+            let mut body = Map::new();
+            body.insert("email".to_owned(), Value::String(email));
+            if let Some(locale) = locale {
+                body.insert("locale".to_owned(), Value::String(locale));
+            }
+            if let Some(invite) = invite {
+                body.insert("invite".to_owned(), Value::String(invite));
+            }
+            let body = Value::Object(body);
+            match ctx
+                .api
+                .fetch(Method::Post, "/auth/signup/code", Some(&body))
+                .await?
+            {
+                (204 | 200, _) => Ok(Outcome::CodeSent { sent: true }),
+                // No mail on this server: no code needed.
+                (404, _) => Ok(Outcome::CodeSent { sent: false }),
+                (status, json) => Err(Failure::of(status, &json)),
+            }
+        }
+        Event::Invitation { token, .. } => {
+            // In the body, not the URL: a token in a query lands in a proxy's access log.
+            let body = serde_json::json!({ "token": token });
+            match ctx
+                .api
+                .fetch(Method::Post, "/auth/invitation", Some(&body))
+                .await?
+            {
+                // Unknown, used up, or a mangled link (400): it doesn't work.
+                (400 | 404, _) => Ok(Outcome::Invitation { invitation: None }),
+                (200..300, json) => {
+                    let invitation =
+                        serde_json::from_value(json).map_err(|_| Failure::code("bad_answer"))?;
+                    Ok(Outcome::Invitation {
+                        invitation: Some(invitation),
+                    })
+                }
+                (status, json) => Err(Failure::of(status, &json)),
+            }
+        }
         Event::Sessions { .. } => {
             let json = ctx.api.ok(Method::Get, "/sessions", None).await?;
             let sessions = serde_json::from_value(json).map_err(|_| Failure::code("bad_answer"))?;

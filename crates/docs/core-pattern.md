@@ -777,7 +777,11 @@ first try's upload): `Upload::after` is that state machine over the time and the
 
 `features/account/` (m6z6i52m) runs the account flows the same way: signing up and in (with
 two-step sign-in), unlocking on a cold start (the device copy first, then the session), signing
-out, changing the password, the sessions and deleting the account. Each is a future on the
+out, changing the password, the sessions and deleting the account; and the questions a sign-up
+asks the server first: what it offers (`methods`: open sign-up, invite-only, reset by mail,
+passkeys, Play; the web's `getAuthMethods`), the emailed code (`signUpCode`, `requestSignupCode`:
+`sent: false` when the server can't mail and needs none) and who sent an invitation
+(`invitation`, `previewInvitation`: none when the link doesn't work). Each is a future on the
 host's executor, built from the kernel's `account.rs` and `keys.rs`; its server calls are
 `ServerOp::Fetch` requests with JSON bodies (`features/account/api.rs`, the kernel's
 `AccountApi` among them) and its meta reads and writes storage requests. Each ends with one
@@ -807,7 +811,7 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   (and told the shell the token in `SignedIn`), it sends the token itself
   (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
   for the engine's.
-- Not yet in the core: the sign-up code request (`/auth/signup/code`), strengthening a weak
+- Not yet in the core: strengthening a weak
   login, passkeys (and so deleting a passkey-only account), email changes and the password
   reset (sharing and attachments are covered by their sections below).
 
