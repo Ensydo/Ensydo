@@ -66,7 +66,7 @@ fn records(linked_title: &str, other_title: &str) -> Vec<LocalRecord> {
             "taskA",
             "list0",
             "item",
-            &json!({ "kind": "task", "order": "b2",
+            &json!({ "kind": "task", "order": "b2", "start": { "date": "2026-12-20", "time": null },
                      "title": "See https://app.ensydo.com/t/Tr1pPl4n and [docs](https://x.org)" }),
             1,
         ),
@@ -117,6 +117,10 @@ fn trip() -> ScreenKey {
 }
 
 fn loaded() -> Core {
+    loaded_with(&[home(), trip()])
+}
+
+fn loaded_with(keys: &[ScreenKey]) -> Core {
     let mut core = Core::new();
     let out = core.update(Event::Screens(screens::Event::Start {
         now: NOON,
@@ -133,7 +137,7 @@ fn loaded() -> Core {
     }));
     let (meta, _) = asked(&out);
     let (id, _) = asked(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
-    for key in [home(), trip()] {
+    for key in keys.iter().cloned() {
         core.update(Event::Screens(screens::Event::Show { key }));
     }
     core.resolve(
@@ -201,6 +205,17 @@ fn a_titles_links_to_the_servers_tasks_are_chips_with_the_tasks_title() {
     let trip = read(&core, &trip());
     assert!(row(&trip, "taskOther").unwrap().get("titleLinks").is_none());
     assert!(trip.get("linkedTasks").is_none());
+}
+
+/// Every screen of rows reads them so, not only lists (Upcoming here).
+#[test]
+fn upcomings_rows_carry_their_links_and_their_tasks() {
+    let core = loaded_with(&[ScreenKey::Upcoming]);
+    let upcoming = read(&core, &ScreenKey::Upcoming);
+    let links = &row(&upcoming, "taskA").unwrap()["titleLinks"];
+    assert_eq!(links[0]["task"], json!("Tr1pPl4n"));
+    assert_eq!(links[0]["bare"], json!(true));
+    assert_eq!(upcoming["linkedTasks"][0]["title"], json!("Plan the route"));
 }
 
 #[test]
