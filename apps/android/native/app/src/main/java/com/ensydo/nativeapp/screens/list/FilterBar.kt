@@ -56,6 +56,7 @@ import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.Focus
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.NotebookText
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.RotateCcw
 import com.ensydo.nativeapp.ui.lucide.Shapes
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
@@ -174,7 +175,13 @@ internal fun FilterBar(
 private fun more(label: String, more: Int) = if (more > 0) "$label +$more" else label
 
 @Composable
-private fun kindName(kind: String) = stringResource(if (kind == "note") R.string.filter_kind_notes else R.string.filter_kind_tasks)
+private fun kindName(kind: String) = stringResource(
+    when (kind) {
+        "note" -> R.string.filter_kind_notes
+        "habit" -> R.string.filter_kind_habits
+        else -> R.string.filter_kind_tasks
+    },
+)
 
 @Composable
 private fun kindsLabel(chip: KindsChip?): String = when (chip) {
@@ -320,7 +327,15 @@ private fun KindRow(k: KindOption, only: Boolean, onFocus: () -> Unit, onEye: ()
     val c = LocalColors.current
     val name = kindName(k.kind)
     SheetRow("kind-filter-row", null) {
-        Ico(if (k.kind == "note") LucidePaths.NotebookText else LucidePaths.SquareCheck, c.mutedForeground, 20.dp)
+        Ico(
+            when (k.kind) {
+                "note" -> LucidePaths.NotebookText
+                "habit" -> LucidePaths.Repeat
+                else -> LucidePaths.SquareCheck
+            },
+            c.mutedForeground,
+            20.dp,
+        )
         Spacer(Modifier.size(10.dp))
         val style = if (k.hidden) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row
         Txt(name, style, if (k.hidden) c.mutedForeground else c.foreground, Modifier.weight(1f))

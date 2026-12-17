@@ -81,6 +81,16 @@ pub enum Event {
         /// What changes.
         set: Set,
     },
+    /// Joins (or leaves) Each-of-us routine `id` (`ListHabitRow.svelte`'s Join, `joinHabit`):
+    /// the user's check-ins stay for when they're back.
+    Join {
+        /// The habit's id.
+        id: String,
+        /// Join; `false`: leave.
+        join: bool,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
     /// Saves the routine editor's draft (`HabitEditor.svelte` `save`): a new routine (in the
     /// list picked, else the user's own; last, starting today), or routine `draft.id`'s changes.
     Save {
@@ -522,6 +532,9 @@ pub fn update(
         Event::Set { id, now, set } => {
             return set_routine(checkins, screens, host, id, now, set, fx);
         }
+        Event::Join { id, join, now } => {
+            return join_routine(checkins, host, id, join, now, fx);
+        }
         Event::Save { draft, now } => {
             return save_routine(checkins, screens, host, &draft, now, fx);
         }
@@ -789,6 +802,54 @@ fn set_routine(
             ],
             Err(error) => vec![Effect::Sync(SyncOp::Done {
                 call: call(Vec::new()),
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Handles [`Event::Join`]: queues it after the writes before it.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+fn join_routine(
+    checkins: &Checkins,
+    host: &mut sync::Host,
+    id: String,
+    join: bool,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            Some(engine) => {
+                ensydo_kernel::repo::habits::join_habit(&engine, &id, Value::Bool(join), now as f64)
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+            None => Err("the engine isn't open".to_owned()),
+        };
+        match done {
+            Ok(()) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: Call::RoutineJoined {
+                        written: vec![id.clone()],
+                        id,
+                        join,
+                    },
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: Call::RoutineJoined {
+                    id,
+                    join,
+                    written: Vec::new(),
+                },
                 error: Some(error),
             })],
         }

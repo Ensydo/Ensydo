@@ -260,3 +260,36 @@ fn a_chosen_tag_is_matched_by_its_key_and_offered_as_chosen() {
     assert_eq!((work.count, work.pick), (2, Some(FilterPick::In)));
     assert!(!s.filters.tags.iter().any(|t| t.tag == "work"));
 }
+
+// @feature:habits.in-list
+#[test]
+fn a_lists_routines_show_above_its_tasks_and_the_types_chip_hides_them() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        item("a", "l", &json!({})),
+        record("habit", "r", "l", &json!({ "name": "Read" })),
+    ]);
+    let s = build(&v, ListFilter::default());
+    assert_eq!(
+        s.routines.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["r"]
+    );
+    let kinds: Vec<(&str, u32)> = s
+        .filters
+        .kinds
+        .iter()
+        .map(|k| (k.kind.as_str(), k.count))
+        .collect();
+    assert_eq!(kinds, [("task", 1), ("habit", 1)]);
+    let mut filter = ListFilter::default();
+    filter.hidden_kinds.insert("habit".into());
+    let s = build(&v, filter);
+    assert!(s.routines.is_empty());
+    assert_eq!(ids(&s), ["a"]);
+    assert_eq!(
+        s.filters.kinds_chip,
+        Some(KindsChip::Only {
+            shown: "task".into()
+        })
+    );
+}
