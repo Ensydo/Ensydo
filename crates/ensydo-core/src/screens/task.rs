@@ -12,7 +12,7 @@ use serde_json::{Number, Value};
 
 use super::Cx;
 use super::members;
-use super::row::{DateFact, TaskRow, date_fact, fact_on, task_row};
+use super::row::{DateFact, Progress, TaskRow, date_fact, fact_on, task_row};
 
 /// A line of a task's checklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,8 +217,10 @@ pub struct TaskCard {
     pub checklist: Vec<CheckItem>,
     /// The checklist shows as the task's body (`checklistMode`).
     pub checklist_mode: bool,
-    /// Its subtasks, open ones first.
+    /// Its subtasks, open ones first; none on a note (the web's detail shows none there).
     pub subtasks: Vec<TaskRow>,
+    /// How many of [`subtasks`](Self::subtasks) are done, of all (the web's "Subtasks 1/2"); none without any.
+    pub subtask_progress: Option<Progress>,
     /// Its comments, oldest first.
     pub comments: Vec<Comment>,
     /// Its attachments, oldest first.
@@ -989,6 +991,15 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
                 avatar,
             }
         });
+    let subtasks: Vec<TaskRow> = view
+        .subtasks
+        .get(id)
+        .into_iter()
+        .flatten()
+        .filter(|_| !note)
+        .filter_map(|s| view.tasks.get(s))
+        .map(row)
+        .collect();
     Some(TaskCard {
         assignee,
         picker: picker(t, cx),
@@ -1019,14 +1030,11 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
             })
             .collect(),
         checklist_mode: truthy(t.get("checklistMode")),
-        subtasks: view
-            .subtasks
-            .get(id)
-            .into_iter()
-            .flatten()
-            .filter_map(|s| view.tasks.get(s))
-            .map(row)
-            .collect(),
+        subtask_progress: (!subtasks.is_empty()).then(|| Progress {
+            done: u32::try_from(subtasks.iter().filter(|s| s.done).count()).unwrap_or(u32::MAX),
+            total: u32::try_from(subtasks.len()).unwrap_or(u32::MAX),
+        }),
+        subtasks,
         comments: objects(t, "comments")
             .filter_map(|c| {
                 Some(Comment {

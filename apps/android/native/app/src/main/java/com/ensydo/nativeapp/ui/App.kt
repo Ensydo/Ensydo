@@ -524,6 +524,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
+                    subtasks = card?.subtasks.orEmpty(),
+                    subtaskProgress = card?.subtaskProgress,
+                    onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
+                    // Its own card, in this one's place.
+                    onOpenSubtask = { sub ->
+                        ui.cardTaskId = null
+                        ui.card = CardRequest(sub, CardOrigin.None)
+                    },
                 )
                 WhenSheet(
                     model = card?.dates,
