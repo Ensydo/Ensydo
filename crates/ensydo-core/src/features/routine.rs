@@ -62,8 +62,8 @@ pub enum Event {
         /// What changes.
         set: Set,
     },
-    /// Saves the routine editor's draft (`HabitEditor.svelte` `save`): a new routine (the
-    /// user's own, last, starting today), or routine `draft.id`'s changes.
+    /// Saves the routine editor's draft (`HabitEditor.svelte` `save`): a new routine (in the
+    /// list picked, else the user's own; last, starting today), or routine `draft.id`'s changes.
     Save {
         /// The draft (`screens::routine_editor`).
         draft: Box<Draft>,
@@ -549,12 +549,11 @@ fn save_routine(
             .chain(&view.archived_habits)
             .find(|h| h.get("id").and_then(Value::as_str) == Some(id))
     });
-    let categories: Vec<&str> = view
-        .habit_categories
-        .iter()
-        .filter_map(|c| c.get("id").and_then(Value::as_str))
-        .collect();
-    let changes = routine_editor::changes(draft, &categories);
+    let cx = screens.cx_at(now);
+    let at = routine_editor::setting(view, &cx, &|list| screens.list_members(list), draft);
+    let changes = routine_editor::changes(draft, &at);
+    // A new routine goes into its list (`create_habit`'s), else it's the user's own.
+    let list = draft.list.clone().filter(|_| at.in_list);
     let why = match (&changes, shown) {
         (None, _) => Some("a routine needs a name"),
         (_, Some(shown)) => refused(shown, Set::Archived { archived: false }),
@@ -589,7 +588,7 @@ fn save_routine(
                 return;
             }
         };
-        changes.insert("startDate".into(), screens.cx_at(now).today.clone().into());
+        changes.insert("startDate".into(), cx.today.clone().into());
     }
     let id = draft.id.clone();
     let created = id.is_none();
@@ -597,7 +596,7 @@ fn save_routine(
     host.run_task(now, fx, move |engine| async move {
         turn.wait().await;
         let done = match engine {
-            Some(engine) => write_save(&engine, id.as_deref(), &changes).await,
+            Some(engine) => write_save(&engine, id.as_deref(), list.as_deref(), &changes).await,
             None => Err("the engine isn't open".to_owned()),
         };
         match done {
@@ -624,11 +623,12 @@ fn save_routine(
     });
 }
 
-/// Writes [`Event::Save`]: creates the routine (the user's own) or changes routine `id`;
-/// returns its id and the records it wrote (the habit and the user's habitPrefs).
+/// Writes [`Event::Save`]: creates the routine (in `list`, else the user's own) or changes
+/// routine `id`; returns its id and the records it wrote (the habit and the user's habitPrefs).
 async fn write_save(
     engine: &Engine,
     id: Option<&str>,
+    list: Option<&str>,
     changes: &Obj,
 ) -> Result<(String, Vec<String>), String> {
     let id = match id {
@@ -638,7 +638,7 @@ async fn write_save(
                 .map_err(|e| e.to_string())?;
             id.to_owned()
         }
-        None => create_habit(engine, changes, None)
+        None => create_habit(engine, changes, list)
             .await
             .map_err(|e| e.to_string())?,
     };

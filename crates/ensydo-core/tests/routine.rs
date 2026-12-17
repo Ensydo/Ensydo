@@ -17,13 +17,13 @@ use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_editor::{
-    self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Per,
-    Shape,
+    self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Mode,
+    Per, Setting, Shape, WhoMode,
 };
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
@@ -43,6 +43,27 @@ struct World {
     meta: BTreeMap<String, String>,
     open: Vec<Request>,
     notes: Vec<SyncOp>,
+    /// What the server answers for a list's members (`GET /spaces/<list>/members`).
+    members: BTreeMap<String, Value>,
+}
+
+/// A record of `kind` in `space`.
+fn stored(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: if space == ME { "master" } else { "k" }.into(),
+        payload: json!({
+            "type": kind, "schema": 4, "t": "00000000100aadev1", "fields": fields,
+        })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
 }
 
 impl World {
@@ -50,24 +71,33 @@ impl World {
     fn new(habits: &[(&str, Value)]) -> Self {
         let records = habits
             .iter()
-            .map(|(id, fields)| {
-                let r = LocalRecord {
-                    id: (*id).into(),
-                    space_id: ME.into(),
-                    key_id: "master".into(),
-                    payload: json!({
-                        "type": "habit", "schema": 4, "t": "00000000100aadev1", "fields": fields,
-                    })
-                    .as_object()
-                    .cloned(),
-                    seq: 1,
-                    dirty: false,
-                    rev: 1,
-                    synced: None,
-                    pending: None,
-                };
-                (r.id.clone(), r)
-            })
+            .map(|(id, fields)| stored(id, ME, "habit", fields))
+            .collect();
+        Self::over(records)
+    }
+
+    /// A core over these records (a list's with its key), the engine open as the user and the
+    /// screens started.
+    fn over(records: Vec<LocalRecord>) -> Self {
+        let key = derive_id_key(&MASTER).unwrap();
+        let mut keys = Vec::new();
+        for r in &records {
+            if r.payload.as_ref().is_some_and(|p| p["type"] == "list") && r.space_id != ME {
+                let id = record_ids::key(key.as_slice(), &r.id, 1).unwrap();
+                let mut k = stored(&id, ME, "key", &json!({}));
+                k.payload = json!({
+                    "type": "key", "schema": 4, "spaceId": r.id, "version": 1,
+                    "key": ensydo_kernel::encoding::to_base64(&[7; 32]), "t": "00000000100aadev1",
+                })
+                .as_object()
+                .cloned();
+                keys.push(k);
+            }
+        }
+        let records = records
+            .into_iter()
+            .chain(keys)
+            .map(|r| (r.id.clone(), r))
             .collect();
         let mut w = Self {
             core: Core::with_secrets(Secrets {
@@ -82,6 +112,7 @@ impl World {
             ]),
             open: Vec::new(),
             notes: Vec::new(),
+            members: BTreeMap::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
@@ -124,6 +155,22 @@ impl World {
             let r = self.open.remove(0);
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                Effect::Server(ServerOp::Fetch { path, .. }) => {
+                    let list = path
+                        .strip_suffix("/members")
+                        .and_then(|p| p.rsplit('/').next())
+                        .unwrap_or_default();
+                    match self.members.get(list) {
+                        Some(body) => Answer::Response {
+                            status: 200,
+                            body: serde_json::to_vec(body).unwrap(),
+                        },
+                        None => Answer::Response {
+                            status: 503,
+                            body: b"{}".to_vec(),
+                        },
+                    }
+                }
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
@@ -861,6 +908,8 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap();
     assert!(!e.creating);
@@ -902,11 +951,20 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
         .editor(EditorInput::Start {
             id: Some("s".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap();
     assert!(s.limit && s.panel.shapes.is_empty() && s.panel.at_most);
     assert_eq!(s.panel.min_count, 0);
-    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    let new = w
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
+        .unwrap();
     assert!(new.creating && new.once);
     assert_eq!(
         new.draft.often,
@@ -920,7 +978,9 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
     assert_eq!(
         w.editor(EditorInput::Start {
             id: Some("nope".into()),
-            now: NOW
+            now: NOW,
+            list: None,
+            category: None
         }),
         None
     );
@@ -931,7 +991,12 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
 fn the_editors_changes_follow_the_webs_rules() {
     let w = World::new(&[]);
     let new = w
-        .editor(EditorInput::Start { id: None, now: NOW })
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
         .unwrap()
         .draft;
     // Every day to Chore: its first preset, How much hidden until Custom….
@@ -1014,7 +1079,14 @@ fn the_editors_changes_follow_the_webs_rules() {
 #[test]
 fn every_goes_up_to_999_and_no_days_is_every_day() {
     let w = World::new(&[]);
-    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    let new = w
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
+        .unwrap();
     assert_eq!((new.panel.min_every, new.panel.max_every), (1, 999));
     assert_eq!(new.amount.max_step, 99_999);
     let every = w
@@ -1052,6 +1124,8 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap()
         .draft;
@@ -1195,6 +1269,8 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap()
         .draft;
@@ -1211,31 +1287,37 @@ fn save_keeps_a_chores_who_and_only_the_users_categories() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap()
         .draft;
     d.category = Some("not-mine".into());
+    let mine = Setting {
+        categories: vec!["mine".into()],
+        ..Setting::default()
+    };
     // An edited chore keeps its who (no Who row here to change it).
     let chore = w
         .change(d.clone(), EditorChange::Kind { kind: Kind::Chore })
         .draft;
-    let c = routine_editor::changes(&chore, &["mine"]).unwrap();
+    let c = routine_editor::changes(&chore, &mine).unwrap();
     assert!(!c.contains_key("who"));
     assert_eq!(c["category"], json!(null));
     // Not a chore, or new: none.
     assert_eq!(
-        routine_editor::changes(&d, &["mine"]).unwrap()["who"],
+        routine_editor::changes(&d, &mine).unwrap()["who"],
         json!(null)
     );
     let mut new = chore.clone();
     new.id = None;
     assert_eq!(
-        routine_editor::changes(&new, &["mine"]).unwrap()["who"],
+        routine_editor::changes(&new, &mine).unwrap()["who"],
         json!(null)
     );
     d.category = Some("mine".into());
     assert_eq!(
-        routine_editor::changes(&d, &["mine"]).unwrap()["category"],
+        routine_editor::changes(&d, &mine).unwrap()["category"],
         json!("mine")
     );
 }
@@ -1245,7 +1327,12 @@ fn save_keeps_a_chores_who_and_only_the_users_categories() {
 fn a_new_routine_is_saved_last_starting_today() {
     let mut w = World::new(&[("h", plain())]);
     let mut d = w
-        .editor(EditorInput::Start { id: None, now: NOW })
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
         .unwrap()
         .draft;
     d.name = "  Walk ".into();
@@ -1292,6 +1379,8 @@ fn an_edit_saves_the_routines_changes() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap();
     let mut d = w
@@ -1325,6 +1414,8 @@ fn an_edit_saves_the_routines_changes() {
         .editor(EditorInput::Start {
             id: Some("p".into()),
             now: NOW,
+            list: None,
+            category: None,
         })
         .unwrap();
     assert_eq!(
@@ -1342,7 +1433,12 @@ fn a_draft_without_a_name_or_of_a_routine_that_isnt_there_writes_nothing() {
     let mut w = World::new(&[("p", pages())]);
     let before = w.records.clone();
     let mut d = w
-        .editor(EditorInput::Start { id: None, now: NOW })
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
         .unwrap()
         .draft;
     d.name = "   ".into();
@@ -1363,6 +1459,390 @@ fn a_draft_without_a_name_or_of_a_routine_that_isnt_there_writes_nothing() {
     assert_eq!(w.records.len(), before.len());
 }
 
+/// A member of a list, as the server answers them.
+fn member(id: &str, email: &str, role: &str) -> Value {
+    json!({ "id": id, "email": email, "publicKey": "", "role": role })
+}
+
+/// The user's lists, and their people as the screens know them: Home (`l1`) with Bob, who edits
+/// it, and Carol, who only watches; Garden (`l2`) only the user's; a list made for a routine; the
+/// Inbox; the category Health; and in Home the chore Bins, taking turns between the user and Bob.
+fn household() -> World {
+    household_with_bins_in("l1")
+}
+
+/// [`household`], with Bins in `list`.
+fn household_with_bins_in(list: &str) -> World {
+    let mut w = World::over(vec![
+        stored(
+            "inbox",
+            ME,
+            "list",
+            &json!({ "name": "", "inbox": true, "order": "Zz" }),
+        ),
+        stored(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a1" }),
+        ),
+        stored(
+            "l2",
+            "l2",
+            "list",
+            &json!({ "name": "Garden", "order": "a2" }),
+        ),
+        stored(
+            "lr",
+            "lr",
+            "list",
+            &json!({ "name": "Run with Sam", "order": "a3", "forRoutine": true }),
+        ),
+        stored(
+            "cat",
+            ME,
+            "habitCategory",
+            &json!({ "name": "Health", "order": "a0" }),
+        ),
+        stored(
+            "bins",
+            list,
+            "habit",
+            &json!({ "name": "Bins", "kind": "chore", "order": "a0", "startDate": "2026-09-01",
+                     "goal": { "per": "day", "count": 1 },
+                     "often": { "type": "every", "n": 1, "unit": "week", "from": "done" },
+                     "who": { "mode": "turns", "members": [ME, "u2"] } }),
+        ),
+    ]);
+    w.members.insert(
+        "l1".into(),
+        json!({ "members": [
+            member(ME, "alice@example.com", "owner"),
+            member("u2", "bob@example.com", "editor"),
+            member("u3", "carol@example.com", "viewer"),
+        ], "invited": [] }),
+    );
+    w.members.insert(
+        "l2".into(),
+        json!({ "members": [member(ME, "alice@example.com", "owner")], "invited": [] }),
+    );
+    for list in ["l1", "l2"] {
+        w.event(Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Members { list: list.into() },
+        }));
+        w.settle();
+    }
+    w.notes.clear();
+    w
+}
+
+fn new_in(w: &World, list: Option<&str>, category: Option<&str>) -> Editor {
+    w.editor(EditorInput::Start {
+        id: None,
+        now: NOW,
+        list: list.map(Into::into),
+        category: category.map(Into::into),
+    })
+    .unwrap()
+}
+
+/// The new routine a save made: its id and the record.
+fn created(w: &mut World, d: Draft) -> (String, LocalRecord) {
+    let (call, error) = w.save(d);
+    assert_eq!(error, None);
+    let Call::RoutineSaved {
+        id: Some(id),
+        created: true,
+        ..
+    } = call
+    else {
+        panic!("{call:?}");
+    };
+    let r = w.records[&id].clone();
+    (id, r)
+}
+
+/// The category of routine `id`: the user's own, in their habitPrefs.
+fn category_of(w: &World, id: &str) -> Value {
+    let key = derive_id_key(&MASTER).unwrap();
+    let prefs = record_ids::habit_prefs(key.as_slice(), id).unwrap();
+    w.fields(&prefs)["category"].clone()
+}
+
+// @feature:habits.in-list @feature:habits.create
+#[test]
+fn a_new_routine_picks_its_list_and_is_saved_there_with_its_mode() {
+    let mut w = household();
+    let e = new_in(&w, None, None);
+    // Only me, then the lists a routine can go into: not the Inbox or a routine's own list.
+    assert!(e.show_list && !e.in_list && !e.shared && !e.show_mode);
+    assert_eq!(
+        e.lists
+            .iter()
+            .map(|l| (l.id.as_str(), l.name.as_str(), l.others, l.on))
+            .collect::<Vec<_>>(),
+        [("l1", "Home", 1, false), ("l2", "Garden", 0, false)]
+    );
+    // Into Home, shared with Bob: Together · Each of us for Do.
+    let home = w.change(
+        e.draft,
+        EditorChange::List {
+            list: Some("l1".into()),
+        },
+    );
+    assert!(home.in_list && home.shared && home.show_mode);
+    assert!(home.lists[0].on);
+    // A list it can't go into isn't picked.
+    let same = w.change(
+        home.draft.clone(),
+        EditorChange::List {
+            list: Some("lr".into()),
+        },
+    );
+    assert_eq!(same.draft.list.as_deref(), Some("l1"));
+    let mut each = w
+        .change(home.draft, EditorChange::Mode { mode: Mode::Each })
+        .draft;
+    assert_eq!(each.mode, Mode::Each);
+    // Avoid has no mode: together.
+    let avoid = w.change(each.clone(), EditorChange::Kind { kind: Kind::Avoid });
+    assert!(!avoid.show_mode);
+    each.name = "Stretch".into();
+    let (_, r) = created(&mut w, each.clone());
+    assert_eq!(r.space_id, "l1");
+    let f = &r.payload.as_ref().unwrap()["fields"];
+    assert_eq!(f["mode"], json!("each"));
+    assert_eq!(f["joined"][ME]["fields"]["on"], json!(true));
+    // Garden has nobody else: no mode, saved together.
+    let garden = w.change(
+        each,
+        EditorChange::List {
+            list: Some("l2".into()),
+        },
+    );
+    assert!(garden.in_list && !garden.shared && !garden.show_mode);
+    let (_, r) = created(&mut w, garden.draft.clone());
+    assert_eq!(r.space_id, "l2");
+    assert_eq!(
+        r.payload.as_ref().unwrap()["fields"]["mode"],
+        json!("together")
+    );
+    // Back to Only me: the user's own, no mode.
+    let mine = w.change(garden.draft, EditorChange::List { list: None });
+    assert!(!mine.in_list && mine.lists.iter().all(|l| !l.on));
+    let (_, r) = created(&mut w, mine.draft);
+    assert_eq!(r.space_id, ME);
+    assert_eq!(r.payload.as_ref().unwrap()["fields"].get("mode"), None);
+    // The + of an open list starts there.
+    assert!(new_in(&w, Some("l2"), None).in_list);
+}
+
+// @feature:habits.categories @feature:habits.create
+#[test]
+fn the_category_is_hidden_in_a_list_and_kept_only_if_it_exists() {
+    let mut w = household();
+    // A category's + starts in it.
+    let e = new_in(&w, None, Some("cat"));
+    assert!(e.show_category);
+    assert_eq!(
+        e.categories
+            .iter()
+            .map(|c| (c.id.as_str(), c.name.as_str(), c.on))
+            .collect::<Vec<_>>(),
+        [("cat", "Health", true)]
+    );
+    // One that isn't the user's isn't picked; No category is.
+    let kept = w.change(
+        e.draft.clone(),
+        EditorChange::Category {
+            category: Some("nope".into()),
+        },
+    );
+    assert_eq!(kept.draft.category.as_deref(), Some("cat"));
+    let none = w.change(e.draft.clone(), EditorChange::Category { category: None });
+    assert!(none.draft.category.is_none() && none.categories.iter().all(|c| !c.on));
+    // Going into a list: categories are the user's own, so none.
+    let home = w.change(
+        e.draft.clone(),
+        EditorChange::List {
+            list: Some("l1".into()),
+        },
+    );
+    assert!(!home.show_category);
+    let mut d = home.draft;
+    d.name = "Sweep".into();
+    let (id, _) = created(&mut w, d);
+    assert_eq!(category_of(&w, &id), json!(null));
+    let mut d = e.draft;
+    d.name = "Walk".into();
+    let (id, _) = created(&mut w, d);
+    assert_eq!(category_of(&w, &id), json!("cat"));
+    // A category gone since: none.
+    let mut gone = new_in(&w, None, Some("gone")).draft;
+    gone.name = "Swim".into();
+    let (id, _) = created(&mut w, gone);
+    assert_eq!(category_of(&w, &id), json!(null));
+    // Without categories there's no row.
+    let lone = World::new(&[]);
+    assert!(!new_in(&lone, None, None).show_category);
+}
+
+// @feature:habits.chores @feature:habits.in-list
+#[test]
+fn a_chores_who_in_a_shared_list_takes_turns_with_one_always_in_them() {
+    let mut w = household();
+    let home = new_in(&w, Some("l1"), None).draft;
+    // Do has no Who; a chore in a list shared with someone has.
+    let build = w.change(home.clone(), EditorChange::Kind { kind: Kind::Build });
+    assert!(!build.show_who && build.who.people.is_empty());
+    let chore = w.change(home, EditorChange::Kind { kind: Kind::Chore });
+    assert!(chore.show_who && !chore.show_mode);
+    assert_eq!(chore.who.mode, WhoMode::Anyone);
+    // The user first, then who does routines there (not Carol, who only watches).
+    assert_eq!(
+        chore
+            .who
+            .people
+            .iter()
+            .map(|p| (p.person.id.as_str(), p.person.name.as_str(), p.person.you))
+            .collect::<Vec<_>>(),
+        [(ME, "alice", true), ("u2", "bob", false)]
+    );
+    // Taking turns: everyone, until some are switched off; the last one stays on.
+    let turns = w.change(
+        chore.draft,
+        EditorChange::Who {
+            mode: WhoMode::Turns,
+        },
+    );
+    assert_eq!(
+        turns.draft.who,
+        json!({ "mode": "turns", "members": [ME, "u2"] })
+    );
+    assert!(turns.who.people.iter().all(|p| p.in_turns && !p.fixed));
+    let bob = w.change(
+        turns.draft,
+        EditorChange::Turn {
+            person: ME.into(),
+            on: false,
+        },
+    );
+    assert_eq!(bob.draft.who, json!({ "mode": "turns", "members": ["u2"] }));
+    assert!(bob.who.people[1].fixed && !bob.who.people[0].in_turns);
+    let still = w.change(
+        bob.draft.clone(),
+        EditorChange::Turn {
+            person: "u2".into(),
+            on: false,
+        },
+    );
+    assert_eq!(still.draft.who, bob.draft.who);
+    // One person: none picked yet, the first; then whom the user picks among the list's people.
+    let one = w.change(bob.draft, EditorChange::Who { mode: WhoMode::One });
+    assert_eq!(one.draft.who, json!({ "mode": "one", "person": ME }));
+    let one = w.change(
+        one.draft,
+        EditorChange::One {
+            person: "u2".into(),
+        },
+    );
+    let not = w.change(
+        one.draft.clone(),
+        EditorChange::One {
+            person: "u3".into(),
+        },
+    );
+    assert_eq!(not.draft.who, one.draft.who);
+    assert!(one.who.people[1].one && !one.who.people[0].one);
+    let mut d = one.draft;
+    d.name = "Dishes".into();
+    let (_, r) = created(&mut w, d.clone());
+    let f = &r.payload.as_ref().unwrap()["fields"];
+    assert_eq!(f["who"], json!({ "mode": "one", "person": "u2" }));
+    assert_eq!(f["mode"], json!("together"));
+    // Saved with only the list's people in it.
+    d.who = json!({ "mode": "turns", "members": ["u3", "u2"] });
+    let (id, _) = created(&mut w, d.clone());
+    assert_eq!(
+        w.fields(&id)["who"],
+        json!({ "mode": "turns", "members": ["u2"] })
+    );
+    // Garden has nobody else: no Who, none saved.
+    let garden = w.change(
+        d,
+        EditorChange::List {
+            list: Some("l2".into()),
+        },
+    );
+    assert!(!garden.show_who);
+    let (id, _) = created(&mut w, garden.draft);
+    assert_eq!(w.fields(&id)["who"], json!(null));
+}
+
+// @feature:habits.chores @feature:habits.in-list
+#[test]
+fn editing_shows_no_list_or_mode_and_keeps_the_routines_list() {
+    let mut w = household();
+    let e = w
+        .editor(EditorInput::Start {
+            id: Some("bins".into()),
+            now: NOW,
+            list: None,
+            category: None,
+        })
+        .unwrap();
+    assert!(!e.creating && !e.show_list && !e.in_list && !e.show_mode);
+    assert_eq!(e.draft.list.as_deref(), Some("l1"));
+    // Its list's Who, as it is.
+    assert!(e.show_who);
+    assert_eq!(e.who.mode, WhoMode::Turns);
+    assert!(e.who.people.iter().all(|p| p.in_turns));
+    // Its list isn't changed here.
+    let same = w.change(e.draft.clone(), EditorChange::List { list: None });
+    assert_eq!(same.draft.list.as_deref(), Some("l1"));
+    let d = w
+        .change(
+            e.draft,
+            EditorChange::Turn {
+                person: "u2".into(),
+                on: false,
+            },
+        )
+        .draft;
+    let (call, error) = w.save(d);
+    assert_eq!(error, None);
+    assert!(matches!(call, Call::RoutineSaved { created: false, .. }));
+    assert_eq!(w.records["bins"].space_id, "l1");
+    let f = w.fields("bins");
+    assert_eq!(f["who"], json!({ "mode": "turns", "members": [ME] }));
+    assert_eq!(f.get("mode"), None);
+}
+
+// @feature:habits.chores @feature:habits.move
+#[test]
+fn an_edits_who_follows_the_routines_list_as_it_is_now() {
+    let opened = household();
+    let start = EditorInput::Start {
+        id: Some("bins".into()),
+        now: NOW,
+        list: None,
+        category: None,
+    };
+    let d = opened.editor(start).unwrap().draft;
+    assert_eq!(d.list.as_deref(), Some("l1"));
+    // Another device moved Bins into Garden, where nobody else is, while the editor was open.
+    let mut w = household_with_bins_in("l2");
+    let e = w.change(d.clone(), EditorChange::Kind { kind: Kind::Chore });
+    assert!(!e.show_who && e.who.people.is_empty());
+    // Saved without a Who to show: the chore keeps its own, not trimmed to Home's people.
+    let (_, error) = w.save(d);
+    assert_eq!(error, None);
+    assert_eq!(
+        w.fields("bins")["who"],
+        json!({ "mode": "turns", "members": [ME, "u2"] })
+    );
+}
+
 /// The native app's sample of the editor (`src/test/resources/routine-editor.json`, written anew
 /// with `UPDATE_FIXTURES=1`): what it asks, the editor it gets, and Save's event and call.
 #[test]
@@ -1375,6 +1855,8 @@ fn the_native_apps_editor_sample_is_the_cores() {
     let start = EditorInput::Start {
         id: Some("p".into()),
         now: NOW,
+        list: None,
+        category: None,
     };
     let opened = w.editor(start.clone()).unwrap();
     let kind = EditorInput::Change {
@@ -1389,7 +1871,14 @@ fn the_native_apps_editor_sample_is_the_cores() {
         },
     };
     let customised = w.editor(custom.clone()).unwrap();
-    let new = w.editor(EditorInput::Start { id: None, now: NOW }).unwrap();
+    let new = w
+        .editor(EditorInput::Start {
+            id: None,
+            now: NOW,
+            list: None,
+            category: None,
+        })
+        .unwrap();
     let save = Event::Routine(RoutineEvent::Save {
         draft: Box::new(customised.draft.clone()),
         now: NOW,
@@ -1418,6 +1907,44 @@ fn the_native_apps_editor_sample_is_the_cores() {
         look_inputs.push(input);
         look_editors.push(e);
     }
+    // A new routine in a list shared with Bob: a chore, taking turns without the user.
+    let mut h = household();
+    let place_start = EditorInput::Start {
+        id: None,
+        now: NOW,
+        list: Some("l1".into()),
+        category: None,
+    };
+    let placed = h.editor(place_start.clone()).unwrap();
+    let place_changes = [
+        EditorChange::Kind { kind: Kind::Chore },
+        EditorChange::Who {
+            mode: WhoMode::Turns,
+        },
+        EditorChange::Turn {
+            person: ME.into(),
+            on: false,
+        },
+    ];
+    let mut place_inputs = Vec::new();
+    let mut place_editors = vec![placed.clone()];
+    let mut d = placed.draft;
+    for change in place_changes {
+        let input = EditorInput::Change {
+            draft: Box::new(d),
+            change,
+        };
+        let e = h.editor(input.clone()).unwrap();
+        d = e.draft.clone();
+        place_inputs.push(input);
+        place_editors.push(e);
+    }
+    d.name = "Bins".into();
+    let place_save = Event::Routine(RoutineEvent::Save {
+        draft: Box::new(d.clone()),
+        now: NOW,
+    });
+    let (place_call, _) = h.save(d);
     let json = serde_json::to_string_pretty(&json!({
         "inputs": [start, kind, custom],
         "editors": [opened, chore, customised, new],
@@ -1425,6 +1952,11 @@ fn the_native_apps_editor_sample_is_the_cores() {
         "lookEditors": look_editors,
         "save": save,
         "call": call,
+        "placeStart": place_start,
+        "placeInputs": place_inputs,
+        "placeEditors": place_editors,
+        "placeSave": place_save,
+        "placeCall": place_call,
     }))
     .unwrap()
         + "\n";
