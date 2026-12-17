@@ -78,6 +78,17 @@ class SelectionViewModelTest {
         wait { if (key("a", "b") in screens.hidden) true else null }
     }
 
+    // @feature:tasks.selection
+    @Test
+    fun aLongPressPicksAndHoldingAPickedOneAgainKeepsIt() {
+        val vm = SelectionViewModel(Fake())
+        vm.hold("a")
+        assertEquals(listOf("a"), wait { vm.state.value?.ids })
+        vm.hold("b")
+        vm.hold("a")
+        assertEquals(listOf("a", "b"), wait { vm.state.value?.ids?.takeIf { it.size == 2 } })
+    }
+
     // @feature:tasks.batch-actions @feature:tasks.selection
     @Test
     fun theBarsActionsSendTheCoresBatchEventsForTheTasksStillThereAndEndTheSelection() {

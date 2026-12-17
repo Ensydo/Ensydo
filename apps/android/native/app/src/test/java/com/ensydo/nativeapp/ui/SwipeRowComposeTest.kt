@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.up
 import com.ensydo.nativeapp.TaskRow
@@ -103,6 +104,39 @@ class SwipeRowComposeTest : NotesComposeTest() {
     fun a_row_the_selection_does_not_have_is_not_selected() {
         show(RowSelection(setOf("other"), toggle = { picked += it }))
         rule.onNodeWithTag("swipe").assertIsNotSelected()
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun a_long_press_selects_the_task_and_does_not_open_it() {
+        show(RowSelection(toggle = { picked += "toggle:$it" }, hold = { picked += it }))
+        rule.onNodeWithTag("task-t1").performTouchInput { longClick(Offset(300f, 20f)) }
+        await { picked.isNotEmpty() }
+        rule.waitForIdle()
+        assertEquals(listOf("t1"), picked)
+        assertEquals(0, opened)
+        assertTrue(checked.isEmpty())
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun a_tap_still_opens_the_task() {
+        show(RowSelection(toggle = { picked += "toggle:$it" }, hold = { picked += it }))
+        rule.onNodeWithTag("task-t1").performTouchInput {
+            down(Offset(300f, 20f))
+            up()
+        }
+        await { opened > 0 }
+        assertTrue(picked.isEmpty())
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun a_long_press_on_the_checkbox_does_not_select() {
+        show(RowSelection(toggle = { picked += "toggle:$it" }, hold = { picked += it }))
+        rule.onNodeWithTag("task-t1").performTouchInput { longClick(Offset(30f, 20f)) }
+        rule.waitForIdle()
+        assertTrue(picked.isEmpty())
     }
 
     // @feature:tasks.swipe-actions

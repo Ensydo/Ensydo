@@ -34,9 +34,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -109,11 +111,16 @@ internal class SwipeTracker(private val trigger: Float, private val slop: Float,
 }
 
 /**
- * The tasks selected for a bulk action as rows see them: the core's selection screen's ids, and
- * what picks or unpicks one (wACw0oRv). None where nothing selects (previews, tests).
+ * The tasks selected for a bulk action as rows see them: the core's selection screen's ids, what
+ * picks or unpicks one (a left swipe), and what a long press does (picks it, the web's `hold`)
+ * (wACw0oRv). None where nothing selects (previews, tests).
  */
 @Immutable
-class RowSelection(val picked: Set<String> = emptySet(), val toggle: ((String) -> Unit)? = null)
+class RowSelection(
+    val picked: Set<String> = emptySet(),
+    val toggle: ((String) -> Unit)? = null,
+    val hold: ((String) -> Unit)? = null,
+)
 
 val LocalRowSelection = compositionLocalOf { RowSelection() }
 
@@ -143,6 +150,8 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
  * moves over a full-row layer in the action's colour, 60 % until letting go would act, then 100 %.
  * Vertical moves scroll as usual; a touch that starts on the checkbox, or while a card is open,
  * isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
+ * A touch held still for the long-press timeout selects the task (the web's touch long press,
+ * `onhold`), with the long-press buzz; its up is swallowed too, so the card doesn't open.
  * [inset] is how far the row is indented, which moves the checkbox's zone with it.
  */
 @Composable
@@ -157,8 +166,10 @@ fun SwipeRow(
 ) {
     val c = LocalColors.current
     val haptics = rememberHaptics()
+    val buzz = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(actions)
+    val hold = rememberUpdatedState(LocalRowSelection.current.hold)
     var dx by remember { mutableFloatStateOf(0f) }
     var active by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
@@ -188,15 +199,40 @@ fun SwipeRow(
                     val tracker = SwipeTracker(SwipeTracker.trigger(size.width.toFloat(), maxTrigger), slop) { latest.value.on(it) != null }
                     var followed = false
                     var acted: SwipeSide? = null
+                    // A long press: still (within the slop), not swiping, until the timeout.
+                    val holdAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+                    var still = hold.value != null
+                    var held = false
+                    var last = down.uptimeMillis
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val event = if (still) {
+                            withTimeoutOrNull((holdAt - last).coerceAtLeast(0L)) { awaitPointerEvent(PointerEventPass.Initial) }
+                        } else {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
+                        if (event == null) {
+                            // Held: the task is selected; the rest of this touch is the hold's (no swipe, no tap).
+                            still = false
+                            held = true
+                            hold.value?.invoke(task.id)
+                            buzz.performHapticFeedback(HapticFeedbackType.LongPress)
+                            continue
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        last = change.uptimeMillis
+                        if (held) {
+                            change.consume()
+                            if (!change.pressed) break
+                            continue
+                        }
                         if (ui.card != null) break
                         val consumedBefore = change.isConsumed
                         val d = change.position - down.position
+                        if (still && (d.getDistance() > slop || consumedBefore)) still = false
                         val m = tracker.move(d.x, d.y)
                         if (m.cancel) break
                         if (m.follow) {
+                            still = false
                             followed = true
                             change.consume()
                             dx = tracker.shown
