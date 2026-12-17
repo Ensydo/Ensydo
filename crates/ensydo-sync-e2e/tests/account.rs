@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use common::{Clock, Phone, Server};
 use ensydo_core::features::account::{
-    EmailCodePurpose, Event as AccountEvent, Handover, Outcome, Sensitive,
+    EmailCodePurpose, Event as AccountEvent, Handover, Outcome, ResetStep, Sensitive,
 };
 use ensydo_kernel::keys::unwrap_recovery_slot;
 use ensydo_kernel::sodium::Key;
@@ -38,6 +38,14 @@ fn failed(outcome: &Outcome) -> &str {
     match outcome {
         Outcome::Failed(f) => &f.code,
         _ => panic!("not failed"),
+    }
+}
+
+/// A reset's failure: its code and the step it goes back to.
+fn reset_failed(outcome: &Outcome) -> (&str, Option<ResetStep>) {
+    match outcome {
+        Outcome::Failed(f) => (&f.code, f.step),
+        _ => panic!("not failed: {outcome:?}"),
     }
 }
 
@@ -758,23 +766,42 @@ fn reset_password_keeps_the_data_with_the_recovery_key() {
     );
     let bad = "A".repeat(43);
     let out = check_reset(&mut phone, &server, &bad, &email, None);
-    assert_eq!(failed(&out), "invalid_token");
+    assert_eq!(
+        reset_failed(&out),
+        ("invalid_token", Some(ResetStep::Forgot))
+    );
     let out = check_reset(&mut phone, &server, &token, &email, None);
     assert_eq!(
         out,
         Outcome::ResetCheck {
             has_data: true,
             passkeys: 0,
-            two_step: false
+            two_step: false,
+            step: ResetStep::Key,
         }
     );
     let wrong = another_recovery_key(&recovery);
     let out = check_reset(&mut phone, &server, &token, &email, Some(&wrong));
-    assert_eq!(failed(&out), "wrong_recovery_key");
+    assert_eq!(
+        reset_failed(&out),
+        ("wrong_recovery_key", Some(ResetStep::Key))
+    );
     let out = check_reset(&mut phone, &server, &token, &email, Some("not a key"));
-    assert_eq!(failed(&out), "malformed_recovery_key");
+    assert_eq!(
+        reset_failed(&out),
+        ("malformed_recovery_key", Some(ResetStep::Key))
+    );
     let out = check_reset(&mut phone, &server, &token, &email, Some(&recovery));
-    assert!(matches!(out, Outcome::ResetCheck { .. }), "{out:?}");
+    assert!(
+        matches!(
+            out,
+            Outcome::ResetCheck {
+                step: ResetStep::Password,
+                ..
+            }
+        ),
+        "{out:?}"
+    );
 
     // Nothing sent but the check: the link still works after each of these.
     let out = reset(
@@ -788,7 +815,7 @@ fn reset_password_keeps_the_data_with_the_recovery_key() {
     );
     assert_eq!(failed(&out), "invalid_token");
     let out = reset(&mut phone, &server, &token, &email, None, false, None);
-    assert_eq!(failed(&out), "keys_required");
+    assert_eq!(reset_failed(&out), ("keys_required", Some(ResetStep::Key)));
     let out = reset(
         &mut phone,
         &server,
@@ -882,6 +909,68 @@ fn reset_password_starting_over_empties() {
 }
 
 #[test]
+fn starting_over_clears_the_store_only_once_the_server_took_it() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    // The phone that holds the account's data (signed in, its engine open).
+    let (mut phone, email, _) = signed_up_with_recovery(&server, &clock, "clear");
+    let old_id = phone.user_id.clone();
+    let token = server.reset_token(&email);
+    // Offline: nothing reached the server, the data stays on the phone.
+    phone.offline = true;
+    let out = reset(&mut phone, &server, &token, &email, None, true, None);
+    assert_eq!(reset_failed(&out), ("unreachable", None));
+    phone.offline = false;
+    assert_eq!(phone.title(TASK), Some(json!("x")));
+    // A link that doesn't work: refused, the data stays.
+    let bad = "A".repeat(43);
+    let out = reset(&mut phone, &server, &bad, &email, None, true, None);
+    assert_eq!(
+        reset_failed(&out),
+        ("invalid_token", Some(ResetStep::Forgot))
+    );
+    assert_eq!(phone.title(TASK), Some(json!("x")));
+    // Accepted: the old account's data leaves the phone, and the new account's keys bind it.
+    let out = reset(&mut phone, &server, &token, &email, None, true, None);
+    let (user_id, _) = signed_in(&out);
+    assert_ne!(user_id, old_id);
+    assert_eq!(phone.title(TASK), None);
+    assert!(phone.store.get_meta("sealedMasterKey").unwrap().is_some());
+}
+
+#[test]
+fn a_short_new_password_is_refused() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, email, recovery) = signed_up_with_recovery(&server, &clock, "short");
+    let token = server.reset_token(&email);
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ResetPassword {
+            now,
+            token: token.as_str().into(),
+            email: email.clone(),
+            password: "1234567".into(),
+            recovery_key: Some(recovery.as_str().into()),
+            start_over: false,
+            code: None,
+        },
+    );
+    assert_eq!(reset_failed(&out), ("password_too_short", None));
+    let mut other = Phone::new(&clock, "other");
+    assert_eq!(
+        failed(&other.sign_up(&server, &crate::email("short2"), "1234567")),
+        "password_too_short"
+    );
+    assert_eq!(phone.title(TASK), Some(json!("x")));
+}
+
+#[test]
 fn reset_password_with_two_step_asks_for_the_code() {
     let Some(server) = Server::start() else {
         return;
@@ -893,7 +982,14 @@ fn reset_password_with_two_step_asks_for_the_code() {
     let token = server.reset_token(&email);
     let out = check_reset(&mut phone, &server, &token, &email, None);
     assert!(
-        matches!(out, Outcome::ResetCheck { two_step: true, .. }),
+        matches!(
+            out,
+            Outcome::ResetCheck {
+                two_step: true,
+                step: ResetStep::Key,
+                ..
+            }
+        ),
         "{out:?}"
     );
     let out = reset(
@@ -905,7 +1001,7 @@ fn reset_password_with_two_step_asks_for_the_code() {
         false,
         None,
     );
-    assert_eq!(failed(&out), "code_required");
+    assert_eq!(reset_failed(&out), ("code_required", Some(ResetStep::Code)));
     // A blank code is no code.
     let blank = Some("  ".to_owned());
     let out = reset(

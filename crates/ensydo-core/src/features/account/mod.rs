@@ -21,6 +21,7 @@
 pub mod api;
 #[cfg(feature = "screens")]
 pub mod join_link;
+#[cfg(feature = "screens")]
 pub mod reset_link;
 
 use std::cell::RefCell;
@@ -467,6 +468,53 @@ pub enum Call {
     ResetPassword,
 }
 
+/// Where a password reset goes next (the web's ResetPassword steps), for the shell to draw:
+/// [`Outcome::ResetCheck`]'s, and a reset's [`Failure::step`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResetStep {
+    /// The recovery key, which opens the data (or starting over without it).
+    Key,
+    /// The new password.
+    Password,
+    /// The new password and the authenticator's code (two-step sign-in is on).
+    Code,
+    /// The link no longer works: the forgot form, to send a new one.
+    Forgot,
+}
+
+impl ResetStep {
+    /// The step a reset's failure goes back to; none to stay where it is.
+    fn after(code: &str) -> Option<Self> {
+        match code {
+            "invalid_token" | "keys_changed" => Some(Self::Forgot),
+            "keys_required" | "wrong_recovery_key" | "malformed_recovery_key" => Some(Self::Key),
+            "code_required" => Some(Self::Code),
+            _ => None,
+        }
+    }
+}
+
+/// A reset's failure with the step it goes back to.
+fn reset_failure(failure: Failure) -> Failure {
+    Failure {
+        step: ResetStep::after(&failure.code),
+        ..failure
+    }
+}
+
+/// The fewest characters a new password has (the server's `MIN_PASSWORD_LENGTH`, the web's
+/// `minlength`, which counts UTF-16 units).
+const MIN_PASSWORD_LENGTH: usize = 8;
+
+/// A new password shorter than [`MIN_PASSWORD_LENGTH`]: `password_too_short`.
+fn check_new_password(password: &Password) -> Result<(), Failure> {
+    if password.0.encode_utf16().count() < MIN_PASSWORD_LENGTH {
+        return Err(Failure::code("password_too_short"));
+    }
+    Ok(())
+}
+
 /// `Revoked` (api.ts): what a password reset ended besides the sessions, for the app to say so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -612,6 +660,9 @@ pub enum Outcome {
         passkeys: u64,
         /// Two-step sign-in is on: the reset needs its code.
         two_step: bool,
+        /// What comes next: the recovery key (the account has data and none was given), else
+        /// the new password, with the code when two-step sign-in is on.
+        step: ResetStep,
     },
     /// It failed; nothing of it stayed, unless the code says so.
     Failed(Failure),
@@ -904,14 +955,24 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             recovery_key,
             ..
         } => {
-            let check = check_reset(&ctx.api, &token.0, &email).await?;
+            let check = check_reset(&ctx.api, &token.0, &email)
+                .await
+                .map_err(reset_failure)?;
             if let (Some(keys), Some(recovery_key)) = (&check.keys, &recovery_key) {
-                open_with_recovery_key(&keys.recovery, recovery_key)?;
+                open_with_recovery_key(&keys.recovery, recovery_key).map_err(reset_failure)?;
             }
+            let step = if check.keys.is_some() && recovery_key.is_none() {
+                ResetStep::Key
+            } else if check.two_step {
+                ResetStep::Code
+            } else {
+                ResetStep::Password
+            };
             Ok(Outcome::ResetCheck {
                 has_data: check.keys.is_some(),
                 passkeys: check.passkeys,
                 two_step: check.two_step,
+                step,
             })
         }
         Event::ResetPassword {
@@ -931,7 +992,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 start_over,
                 code: code.as_ref(),
             };
-            reset_password(ctx, &reset).await
+            reset_password(ctx, &reset).await.map_err(reset_failure)
         }
     }
 }
@@ -995,6 +1056,7 @@ async fn sign_up(
     invite: Option<String>,
     code: Option<String>,
 ) -> Result<Outcome, Failure> {
+    check_new_password(password)?;
     let params = login_params(&ctx.api, email).await?;
     let (keys, send_kdf) = new_password_keys(&ctx.api, email, password, &params).await?;
     let mut body = Map::new();
@@ -1462,6 +1524,7 @@ struct Reset<'a> {
 /// and its rev), the master key from the recovery key, the new password's keys and the master
 /// key wrapped with them; then signed in as [`sign_in`] ends, so the new login slot opens it.
 async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Failure> {
+    check_new_password(reset.password)?;
     let check = check_reset(&ctx.api, reset.token, reset.email).await?;
     // Asked before the password's Argon2id: the server would refuse the same.
     let opened = match (&check.keys, reset.start_over) {
@@ -1523,6 +1586,14 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
             Some(&Value::Object(body)),
         )
         .await?;
+    // Started over: the server deleted the data and made a new, empty account under a new id.
+    // What this device holds is the old account's (or another's): it goes now, before the new
+    // keys bind the device, and only now, so a reset that fails (offline, a wrong code) keeps it.
+    if reset.start_over {
+        open_engine(ctx).await;
+        stop_engine(ctx);
+        clear(ctx).await;
+    }
     let revoked = answer
         .get("revoked")
         .and_then(|r| serde_json::from_value::<Revoked>(r.clone()).ok());

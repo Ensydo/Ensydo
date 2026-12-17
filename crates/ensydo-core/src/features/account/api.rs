@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::boundary::{Answer, ComputeOp, Computed, Effect, ServerOp};
-use crate::features::account::{Password, Sensitive};
+use crate::features::account::{Password, ResetStep, Sensitive};
 use crate::features::sync::host::{Bridge, Expects, HostStorage};
 
 /// `SYNC_PROTOCOL`, sent with the identity as the web's `putIdentity` does.
@@ -50,6 +50,10 @@ pub struct Failure {
     /// haven't been synced yet").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
+    /// For a password reset's `checkReset` and `resetPassword`: the step it goes back to (the
+    /// recovery key, the code, or the forgot form for a link that no longer works); none to stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<ResetStep>,
 }
 
 impl Failure {
@@ -61,6 +65,7 @@ impl Failure {
             status: None,
             message: None,
             count: None,
+            step: None,
         }
     }
 
@@ -79,6 +84,7 @@ impl Failure {
             status: Some(status),
             message: None,
             count: None,
+            step: None,
         }
     }
 
@@ -212,6 +218,7 @@ impl Api {
                 status: None,
                 message,
                 count: None,
+                step: None,
             }),
             _ => Err(Failure::code("cancelled")),
         }
