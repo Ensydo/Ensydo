@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Calendars (the web's calendars_* messages, CalendarSettings.svelte). -->
+    <string name="calendars_add">Kalender hinzufügen</string>
+    <string name="calendars_link">Kalender-Link (ICS)</string>
+    <string name="calendars_link_hint">Google: Einstellungen › dein Kalender › Privatadresse im iCal-Format. Outlook: Einstellungen › Kalender › Freigegebene Kalender › Veröffentlichen, ICS-Link. iCloud: Kalenderinformationen › Öffentlicher Kalender.</string>
+    <string name="calendars_name">Name</string>
+    <string name="calendars_color">Farbe</string>
+    <string name="calendars_checking">Wird geprüft …</string>
+    <string name="calendars_none">Noch keine Kalender.</string>
+    <string name="calendars_show">Anzeigen</string>
+    <string name="calendars_in_today">In Heute und Demnächst</string>
+    <string name="calendars_refresh">Jetzt aktualisieren</string>
+    <string name="calendars_refresh_all">Kalender aktualisieren</string>
+    <string name="calendars_remove">Kalender entfernen</string>
+    <string name="calendars_removed">Kalender entfernt</string>
+    <string name="calendars_updated">Aktualisiert %1$s</string>
+    <string name="calendars_never">Noch nicht abgerufen</string>
+    <string name="calendars_loading">Wird aktualisiert …</string>
+    <string name="calendars_direct_title">Von dieser App abgerufen</string>
+    <string name="calendars_direct">Diese App ruft Kalender direkt bei ihrem Anbieter ab: Sie laufen nicht über den Ensydo-Server.</string>
+    <string name="calendars_link_change">Link ändern</string>
+    <string name="calendars_error_invalid_url">Das ist kein Kalender-Link.</string>
+    <string name="calendars_error_blocked">Dieser Server darf von dieser Adresse nicht abrufen.</string>
+    <string name="calendars_error_unreachable">Der Server des Kalenders war nicht erreichbar.</string>
+    <string name="calendars_error_timeout">Der Server des Kalenders hat zu lange gebraucht.</string>
+    <string name="calendars_error_too_large">Der Kalender ist zu groß (über 10 MB).</string>
+    <string name="calendars_error_too_many_redirects">Der Link leitet zu oft weiter.</string>
+    <string name="calendars_error_upstream">Der Server des Kalenders hat abgelehnt (HTTP %1$s).</string>
+    <string name="calendars_error_not_calendar">Unter diesem Link ist kein Kalender.</string>
+    <string name="calendars_error_rate_limited">Zu viele Anfragen, versuch es später noch einmal.</string>
+    <string name="calendars_error_offline">Du bist offline.</string>
+    <string name="calendars_error_other">Der Kalender konnte nicht abgerufen werden.</string>
+</resources>

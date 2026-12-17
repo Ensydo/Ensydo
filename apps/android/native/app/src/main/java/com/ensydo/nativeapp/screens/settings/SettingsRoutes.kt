@@ -29,7 +29,10 @@ fun RouteScope.settingsRoutes() {
         val language = LanguageStore.of(context)
         LaunchedEffect(language) { language?.load() }
         val spoken = language?.state?.collectAsState()?.value
-        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken)) { id -> vm.nav.go(Route.SettingsPage(id)) }
+        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken)) { id ->
+            // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
+            vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
+        }
     }
     on<Route.SettingsPage> { route ->
         // One visit to a Settings page: the Account section (Privacy & security) asks the core
@@ -80,6 +83,10 @@ fun RouteScope.settingsRoutes() {
     }
     // @feature:settings.licenses
     on<Route.Licenses> { LicensesScreen(onBack = { vm.nav.back() }) }
+    // @feature:calendars.manage
+    on<Route.Calendars> {
+        CalendarsScreen(viewModel { CalendarsViewModel(vm.screens) }, onBack = { vm.nav.back() }, onRemove = vm::removeCalendar)
+    }
 }
 
 /** The website's download page, and the code (the web's `site-links.ts`, `forge.ts` `REPO`). */

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Calendars (the web's calendars_* messages, CalendarSettings.svelte). -->
+    <string name="calendars_add">Add calendar</string>
+    <string name="calendars_link">Calendar link (ICS)</string>
+    <string name="calendars_link_hint">Google: Settings › your calendar › Secret address in iCal format. Outlook: Settings › Calendar › Shared calendars › Publish, ICS link. iCloud: Calendar Information › Public Calendar.</string>
+    <string name="calendars_name">Name</string>
+    <string name="calendars_color">Colour</string>
+    <string name="calendars_checking">Checking…</string>
+    <string name="calendars_none">No calendars yet.</string>
+    <string name="calendars_show">Show</string>
+    <string name="calendars_in_today">In Today and Upcoming</string>
+    <string name="calendars_refresh">Refresh now</string>
+    <string name="calendars_refresh_all">Refresh calendars</string>
+    <string name="calendars_remove">Remove calendar</string>
+    <string name="calendars_removed">Calendar removed</string>
+    <string name="calendars_updated">Updated %1$s</string>
+    <string name="calendars_never">Not fetched yet</string>
+    <string name="calendars_loading">Updating…</string>
+    <string name="calendars_direct_title">Fetched by this app</string>
+    <string name="calendars_direct">This app fetches calendars straight from where they\'re hosted: they don\'t pass through the Ensydo server.</string>
+    <string name="calendars_link_change">Change link</string>
+    <string name="calendars_error_invalid_url">That isn\'t a calendar link.</string>
+    <string name="calendars_error_blocked">This server may not fetch from that address.</string>
+    <string name="calendars_error_unreachable">Couldn\'t reach the calendar\'s host.</string>
+    <string name="calendars_error_timeout">The calendar\'s host took too long.</string>
+    <string name="calendars_error_too_large">The calendar is too large (over 10 MB).</string>
+    <string name="calendars_error_too_many_redirects">The link redirects too often.</string>
+    <string name="calendars_error_upstream">The calendar\'s host refused (HTTP %1$s).</string>
+    <string name="calendars_error_not_calendar">That link doesn\'t return a calendar.</string>
+    <string name="calendars_error_rate_limited">Too many requests, try again in a while.</string>
+    <string name="calendars_error_offline">You\'re offline.</string>
+    <string name="calendars_error_other">Couldn\'t fetch the calendar.</string>
+</resources>

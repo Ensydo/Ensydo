@@ -3,13 +3,19 @@
 //! from midnight; the snapping to [`SNAP`] and the change are worked out here, then written as
 //! `actions.svelte.ts` `change` writes it (`itemChanges`, `withDefaultReminder`).
 //!
+//! The external calendars' records too (Settings › Calendars, `repo/calendars.ts`): a link that
+//! worked added (`createCalendar`) or saved, a calendar's settings changed, removed and put back
+//! (`updateCalendar`).
+//!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with
 //! the task's id when it wrote it, then a push soon.
 
 use std::rc::Rc;
 
+use ensydo_kernel::event_reminders::event_notify_of;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
+use ensydo_kernel::repo::calendars::create_calendar;
 use ensydo_kernel::repo::items::{item_changes, update_item};
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
@@ -25,6 +31,7 @@ use crate::features::sync::{self, Call, Engine};
 use crate::features::when::as_viewed;
 use crate::screens::calendar_layers::{Changes, calendars_after, hidden_after};
 use crate::screens::calendar_page::SNAP;
+use crate::screens::calendars::CalendarWrite;
 
 /// Minutes in a day.
 const DAY_MIN: i64 = 24 * 60;
@@ -68,6 +75,87 @@ pub enum Event {
         /// Keys to show and to hide.
         changes: Changes,
     },
+    /// An external calendar's settings changed (Settings › Calendars, `updateCalendar`): only
+    /// what's given. (A new link is tried first: the screens' `tryCalendar`.)
+    Update {
+        /// The time (ms).
+        now: i64,
+        /// The calendar.
+        id: String,
+        /// What changes.
+        changes: CalendarChanges,
+    },
+    /// Remove calendar (`deletedAt`, `updateCalendar`). The shell's toast offers its Undo:
+    /// [`Event::Restore`].
+    Remove {
+        /// The time (ms).
+        now: i64,
+        /// The calendar.
+        id: String,
+    },
+    /// A removed calendar back (`deletedAt: null`): the Remove's Undo.
+    Restore {
+        /// The time (ms).
+        now: i64,
+        /// The calendar.
+        id: String,
+    },
+}
+
+/// A calendar's settings as Settings › Calendars changes them (`CalendarSettingsDetail`):
+/// each one given is written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CalendarChanges {
+    /// Its name; an empty one (once trimmed) keeps the saved one, as the web's field does.
+    pub name: Option<String>,
+    /// Its colour (a palette name or `hue:…`).
+    pub color: Option<String>,
+    /// Hidden: not fetched or shown.
+    pub hidden: Option<bool>,
+    /// Its events show on Today and Upcoming.
+    pub in_today: Option<bool>,
+    /// When its events notify (`EVENT_NOTIFY`: `off`, `alarms`, minutes before); another value
+    /// isn't written.
+    pub notify: Option<String>,
+    /// All-day events notify too.
+    pub notify_all_day: Option<bool>,
+}
+
+impl CalendarChanges {
+    /// The fields to write (`updateCalendar`'s `changes`), in the record's order.
+    #[must_use]
+    pub fn fields(&self) -> Obj {
+        let mut c = Obj::new();
+        if let Some(name) = self
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        {
+            c.insert("name".into(), json!(name));
+        }
+        if let Some(color) = &self.color {
+            c.insert("color".into(), json!(color));
+        }
+        if let Some(hidden) = self.hidden {
+            c.insert("hidden".into(), json!(hidden));
+        }
+        if let Some(on) = self.in_today {
+            c.insert("inToday".into(), json!(on));
+        }
+        if let Some(notify) = self
+            .notify
+            .as_deref()
+            .filter(|n| event_notify_of(Some(n)) == *n)
+        {
+            c.insert("notify".into(), json!(notify));
+        }
+        if let Some(on) = self.notify_all_day {
+            c.insert("notifyAllDay".into(), json!(on));
+        }
+        c
+    }
 }
 
 /// Minutes from a finger's place, snapped and kept in the day (`minuteAt`).
@@ -118,7 +206,10 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
             }
             json!({ "duration": duration })
         }
-        Event::Layers { .. } => return None,
+        Event::Layers { .. }
+        | Event::Update { .. }
+        | Event::Remove { .. }
+        | Event::Restore { .. } => return None,
     };
     match c {
         Value::Object(o) => Some(o),
@@ -128,8 +219,31 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
 
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
-    if let Event::Layers { now, changes } = event {
-        return layers(host, now, changes, fx);
+    match event {
+        Event::Layers { now, changes } => return layers(host, now, changes, fx),
+        Event::Update { now, id, changes } => {
+            return write(
+                host,
+                now,
+                CalendarWrite::Update {
+                    id,
+                    changes: changes.fields(),
+                },
+                fx,
+            );
+        }
+        Event::Remove { now, id } => {
+            // Always written (the shell's Undo toast is already up): a clock out of `Date`'s
+            // range is clamped into it, so the date always formats.
+            let at = iso(now.clamp(-MAX_DATE_MS, MAX_DATE_MS)).unwrap_or_default();
+            let changes = one("deletedAt", json!(at));
+            return write(host, now, CalendarWrite::Update { id, changes }, fx);
+        }
+        Event::Restore { now, id } => {
+            let changes = one("deletedAt", Value::Null);
+            return write(host, now, CalendarWrite::Update { id, changes }, fx);
+        }
+        Event::Move { .. } | Event::Resize { .. } => {}
     }
     let (Event::Move { now, ref id, .. } | Event::Resize { now, ref id, .. }) = event else {
         return;
@@ -212,6 +326,89 @@ fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_
         }
         out
     });
+}
+
+/// Writes an external calendar: a new one (a tried link, `createCalendar`), or changes to one
+/// that's there (`updateCalendar`; none that's gone, or nothing to change, writes nothing).
+/// Ends in one [`SyncOp::Done`] for [`Call::Batch`] with its id when it wrote, then a push soon.
+pub fn write(host: &mut sync::Host, now: i64, w: CalendarWrite, fx: &mut Effects<'_>) {
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => write_calendar(&engine, w).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (wrote, error) = match done {
+            Ok(id) => (id.into_iter().collect::<Vec<_>>(), None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !wrote.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids: wrote,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+/// The engine task: the id written, if any.
+async fn write_calendar(engine: &Rc<Engine>, w: CalendarWrite) -> Result<Option<String>, String> {
+    let engine = engine.as_ref();
+    let e = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    match w {
+        CalendarWrite::Create(values) => {
+            create_calendar(engine, &values).await.map(Some).map_err(e)
+        }
+        CalendarWrite::Update { id, changes } => {
+            if changes.is_empty() {
+                return Ok(None);
+            }
+            let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
+            let there = record
+                .and_then(|r| r.payload)
+                .filter(|p| p.get("type").and_then(Value::as_str) == Some("calendar"));
+            let Some(payload) = there else {
+                return Ok(None);
+            };
+            let mut changes = changes;
+            // An unchanged name isn't written (the web's `next !== c.name`).
+            if changes
+                .get("name")
+                .is_some_and(|n| payload.get("fields").and_then(|f| f.get("name")) == Some(n))
+            {
+                changes.remove("name");
+            }
+            if changes.is_empty() {
+                return Ok(None);
+            }
+            update_fields(engine, "calendar", &id, changes)
+                .await
+                .map_err(e)?;
+            Ok(Some(id))
+        }
+    }
+}
+
+/// `{ key: value }`.
+fn one(key: &str, value: Value) -> Obj {
+    let mut o = Obj::new();
+    o.insert(key.into(), value);
+    o
+}
+
+/// `Date`'s range, ±8.64e15 ms.
+const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
+
+/// `new Date(now).toISOString()`.
+fn iso(now: i64) -> Result<String, String> {
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    ensydo_kernel::repo::iso_string(now as f64).map_err(|e| e.to_string())
 }
 
 async fn write_layers(engine: &Rc<Engine>, changes: &Changes) -> Result<Vec<String>, String> {

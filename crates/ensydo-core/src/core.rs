@@ -256,6 +256,7 @@ impl Core {
         {
             screens::follow(&mut self.screens, &mut fx, Vec::new());
             follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+            follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
         }
         let out = fx.finish();
         self.commit(out)
@@ -296,6 +297,7 @@ impl Core {
                 {
                     screens::follow(&mut self.screens, &mut fx, wrote);
                     follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                    follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
                 }
                 let out = fx.finish();
                 Ok(self.commit(out))
@@ -423,4 +425,14 @@ fn follow_people(
         let now = sync.now();
         sharing::update(sharing, sync, sharing::Event::Members { now, list }, fx);
     });
+}
+
+/// A calendar link the screens tried and found good ([`screens::Event::TryCalendar`]): written
+/// by the calendar feature.
+#[cfg(feature = "screens")]
+fn follow_calendars(screens: &mut Screens, sync: &mut sync::Host, fx: &mut Effects<'_>) {
+    if let Some(w) = screens::calendar_write(screens) {
+        let now = sync.now();
+        calendar::write(sync, now, w, fx);
+    }
 }

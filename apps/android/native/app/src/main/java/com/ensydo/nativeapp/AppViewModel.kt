@@ -253,9 +253,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = driver ?: return
         _undo.compareAndSet(t, null)
         val at = now()
-        // A deleted comment's Undo restores it (comments.rs: the shell's toast).
+        // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
+        // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
-            d.send { event("comments", "restore").put("now", at).put("id", t.restore) }
+            d.send { event(t.call, "restore").put("now", at).put("id", t.restore) }
             return
         }
         undoing = t
@@ -1871,6 +1872,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = now()
         driver?.send { event("comments", "delete").put("now", at).put("id", id) }
         _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = id)
+    }
+
+    /** Removes external calendar [id] (the calendar feature's `remove`), with the web's toast; its Undo puts it back. */
+    // @feature:calendars.manage
+    fun removeCalendar(id: String) {
+        val at = now()
+        driver?.send { event("calendar", "remove").put("now", at).put("id", id) }
+        _undo.value = UndoToast(undo = 0, kind = "calendarRemoved", count = 1, call = "calendar", restore = id)
     }
 
     /** Task [taskId]'s comments were shown: read up to [upTo] (the card's `readUpTo`), `comments.markRead`. */
