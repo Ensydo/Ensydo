@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app shares with other apps (FileProvider, `${applicationId}.files`): only the opened
+     attachments in the cache's transfers/, handed on with ACTION_VIEW for one read. -->
+<paths>
+    <cache-path name="opened" path="transfers/" />
+</paths>

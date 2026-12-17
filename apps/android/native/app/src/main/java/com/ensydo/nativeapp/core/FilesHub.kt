@@ -48,6 +48,11 @@ class FilesHub {
         ends.tryEmit(FilesNote.Done("attach", item, null, null, "failed", "file_io", null, null, null, null))
     }
 
+    /** An opened file no app on this device shows: its card says so, as for a failed open. */
+    fun noApp(item: String) {
+        ends.tryEmit(FilesNote.Done("open", item, null, null, "failed", NO_APP, null, null, null, null))
+    }
+
     /** An upload no core took: its placeholder goes. */
     fun dropped(transfer: String) = running.update { list -> list.filterNot { it.transfer == transfer } }
 
@@ -65,6 +70,9 @@ class FilesHub {
     }
 
     companion object {
+        /** [noApp]'s code: the shell's, not the core's. */
+        const val NO_APP = "no_app"
+
         /** The uploads under way to [item], from [uploads]. */
         fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
     }

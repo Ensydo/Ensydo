@@ -77,7 +77,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'partial:F5Jo95EE' },
-  { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'gap:fYlVvK8D' },
   { id: 'backup.download', title: 'Download an encrypted backup file', web: 'done', android: 'gap:fYlVvK8D' },
   { id: 'backup.export-json', title: 'Export all data as one JSON file', web: 'done', android: 'gap:fYlVvK8D' },

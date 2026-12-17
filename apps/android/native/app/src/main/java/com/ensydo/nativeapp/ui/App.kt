@@ -604,7 +604,18 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         { m ->
                             val uploads by vm.files.uploads.collectAsState()
                             val errors = rememberAttachErrors(vm.files.ended, task.id)
-                            CardAttachments(card?.attachments.orEmpty(), FilesHub.of(uploads, task.id), onOpen = null, onRemove = null, modifier = m, errors = errors)
+                            // @feature:attachments.viewer
+                            val opening by vm.viewer.opening.collectAsState()
+                            val openingIds = remember(opening) { opening.values.mapTo(HashSet()) { it.id } }
+                            CardAttachments(
+                                card?.attachments.orEmpty(),
+                                FilesHub.of(uploads, task.id),
+                                onOpen = { a -> vm.viewer.open(task.id, a) },
+                                onRemove = null,
+                                modifier = m,
+                                errors = errors,
+                                opening = openingIds,
+                            )
                         }
                     },
                     // Its own card, in this one's place.
@@ -671,6 +682,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
 
         RoutineEditorSheet(vm.routineEditor)
+
+        // An opened attachment: full screen over the card, or handed to another app.
+        // @feature:attachments.viewer
+        AttachmentViewerHost(vm.viewer, onNoApp = vm.files::noApp)
+        // A card that closes (or gives way to another) leaves its opens: they're cancelled, never shown over another task.
+        val cardItem = ui.card?.task?.id
+        LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
 
         // The account menu (Browse's head opens it).
         // @feature:account.menu

@@ -147,11 +147,9 @@ class Transfers(
 
     /** A name of the core's: a file in [dir] (or [kept]), never a path out of them. */
     private fun file(name: String): File {
-        require(!isPicked(name) && name.isNotEmpty() && '/' !in name && name != "." && name != "..") { "bad file name" }
+        require(isBare(name)) { "bad file name" }
         return File(if (name.endsWith(".kept")) kept else dir, name)
     }
-
-    private fun isPicked(name: String) = name.startsWith("content:") || name.startsWith("file:")
 
     private fun headers(effect: JSONObject): List<Pair<String, String>> = effect.optJSONArray("headers")?.let { h ->
         (0 until h.length()).map { h.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
@@ -161,10 +159,18 @@ class Transfers(
         """{"answer":"response","status":${r.status},"body":{"${'$'}bytes":[0,${r.body.size}]}}""" to r.body
 
     companion object {
+        /** The app's temporaries' directory (the cache's `transfers/`; `res/xml/file_paths.xml` shares only it). */
+        fun dirOf(context: android.content.Context) = File(context.applicationContext.cacheDir, "transfers")
+
+        /** A bare file name of the core's: not a picked file, not a path out of the directory. */
+        internal fun isBare(name: String) = !isPicked(name) && name.isNotEmpty() && '/' !in name && '\\' !in name && name != "." && name != ".."
+
+        private fun isPicked(name: String) = name.startsWith("content:") || name.startsWith("file:")
+
         /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, picked files through the content resolver. */
         fun of(context: android.content.Context, net: TransferNet): Transfers {
             val app = context.applicationContext
-            return Transfers(File(app.cacheDir, "transfers"), File(app.cacheDir, "kept"), net) { uri ->
+            return Transfers(dirOf(app), File(app.cacheDir, "kept"), net) { uri ->
                 app.contentResolver.openInputStream(android.net.Uri.parse(uri))
             }
         }

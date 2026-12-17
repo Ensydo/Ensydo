@@ -56,6 +56,11 @@ class AttachActions(
     /** Takes a removed attachment back (the toast's Undo). */
     fun restore(item: String, id: String, now: Long) { send { event("restore").put("now", now).put("item", item).put("id", id) } }
 
+    // @feature:attachments.viewer
+    /** Downloads and opens attachment [id] of [item] as [transfer] (`Event::Open`); false when no core took it. */
+    fun open(item: String, id: String, transfer: String, now: Long): Boolean =
+        send { event("open").put("now", now).put("item", item).put("id", id).put("transfer", transfer) }
+
     /** The picked file's name and size; null when it can't be read. */
     private fun describe(uri: Uri): Pair<String, Long>? = runCatching {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->

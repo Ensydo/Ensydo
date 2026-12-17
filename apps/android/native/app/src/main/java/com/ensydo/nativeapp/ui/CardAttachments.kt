@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.Upload
 import kotlinx.coroutines.flow.SharedFlow
@@ -64,6 +65,8 @@ fun CardAttachments(
     modifier: Modifier = Modifier,
     /** Why files didn't attach, as said (the web's `attach-error` lines). */
     errors: List<String> = emptyList(),
+    /** The attachments being opened (their ids): a spinner where their badge is. */
+    opening: Set<String> = emptySet(),
 ) {
     if (attachments.isEmpty() && uploads.isEmpty() && errors.isEmpty()) return
     val c = LocalColors.current
@@ -74,22 +77,23 @@ fun CardAttachments(
             c.mutedForeground,
             Modifier.padding(start = 4.dp, bottom = 2.dp),
         )
-        attachments.forEach { a -> AttachmentRow(a, onOpen, onRemove) }
+        attachments.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
         uploads.forEach { u -> UploadRow(u) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
 }
 
 @Composable
-private fun AttachmentRow(a: CardAttachment, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
+private fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
     val c = LocalColors.current
-    val open = stringResource(R.string.attachment_open, a.name)
+    val open = stringResource(if (opening) R.string.attachment_opening else R.string.attachment_open, a.name)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Badge(a)
+        // @feature:attachments.viewer
+        if (opening) Spinner(Modifier.testTag("attachment-opening")) else Badge(a)
         Txt(
             a.name,
             Type.body,
@@ -130,6 +134,20 @@ private fun sizeText(a: CardAttachment): String? {
     }
 }
 
+/** A transfer under way, where a badge is: it spins; with animations off, a still ring at [fraction] (an open's has none: a quarter). */
+@Composable
+private fun Spinner(modifier: Modifier = Modifier, fraction: (() -> Float)? = null) {
+    val c = LocalColors.current
+    Box(modifier.size(36.dp), contentAlignment = Alignment.Center) {
+        // Animations off: no endless spin.
+        if (LocalMotion.current.reduced) {
+            CircularProgressIndicator(fraction ?: { 0.25f }, Modifier.size(18.dp), color = c.primary, trackColor = c.border, strokeWidth = 2.dp)
+        } else {
+            CircularProgressIndicator(Modifier.size(18.dp), color = c.primary, trackColor = c.border, strokeWidth = 2.dp)
+        }
+    }
+}
+
 // @feature:attachments.upload-progress
 @Composable
 private fun UploadRow(u: Upload) {
@@ -138,14 +156,7 @@ private fun UploadRow(u: Upload) {
     // In the rows' columns: the spinner where a badge is, the words where a name is, how far where a size is.
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment-uploading"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                // Animations off: no endless spin, a still ring at how far it is.
-                if (LocalMotion.current.reduced) {
-                    CircularProgressIndicator({ fraction }, Modifier.size(18.dp), color = c.primary, trackColor = c.border, strokeWidth = 2.dp)
-                } else {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = c.primary, trackColor = c.border, strokeWidth = 2.dp)
-                }
-            }
+            Spinner(fraction = { fraction })
             Txt(stringResource(R.string.attachment_uploading, u.name), Type.body, c.mutedForeground, Modifier.weight(1f))
             // As the language writes a share ("42%", "42 %"): the web's formatProgress.
             Txt(NumberFormat.getPercentInstance().format(fraction.toDouble()), Type.xs, c.mutedForeground)
@@ -209,8 +220,8 @@ fun CardAttachButton(onPicked: (List<Uri>) -> Unit, modifier: Modifier = Modifie
 }
 
 /**
- * Why [item]'s files didn't attach since the card opened, as said (the web's `fileErrorMessage`
- * for the core's failure codes); a cancelled one says nothing.
+ * Why [item]'s files didn't attach or open since the card opened, as said (the web's
+ * `fileErrorMessage` for the core's failure codes); a cancelled one says nothing.
  */
 @Composable
 fun rememberAttachErrors(ended: SharedFlow<FilesNote.Done>, item: String): List<String> {
@@ -218,16 +229,32 @@ fun rememberAttachErrors(ended: SharedFlow<FilesNote.Done>, item: String): List<
     var errors by remember(item) { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(item) {
         ended.collect { e ->
-            if (e.call != "attach" || e.item != item || e.outcome != "failed") return@collect
-            val word = when (e.code) {
-                "cancelled" -> return@collect
-                "quota", "too_large", "too_many_files" -> R.string.attachment_too_big
-                "no_access" -> R.string.attachment_no_access
-                "unreachable" -> R.string.attachment_offline
-                else -> R.string.attachment_failed
-            }
+            if (e.item != item) return@collect
+            val word = attachErrorWord(e) ?: return@collect
             errors = errors + ctx.getString(word)
         }
     }
     return errors
+}
+
+/** What a failed attach or open says (a string resource); null for what says nothing. */
+internal fun attachErrorWord(e: FilesNote.Done): Int? {
+    if (e.outcome != "failed") return null
+    return when (e.call) {
+        "attach" -> when (e.code) {
+            "cancelled" -> null
+            "quota", "too_large", "too_many_files" -> R.string.attachment_too_big
+            "no_access" -> R.string.attachment_no_access
+            "unreachable" -> R.string.attachment_offline
+            else -> R.string.attachment_failed
+        }
+        // @feature:attachments.viewer
+        "open" -> when (e.code) {
+            "cancelled" -> null
+            "unreachable" -> R.string.attachment_offline
+            FilesHub.NO_APP -> R.string.attachment_no_app
+            else -> R.string.attachment_load_failed
+        }
+        else -> null
+    }
 }

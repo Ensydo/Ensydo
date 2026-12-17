@@ -17,4 +17,8 @@
     <string name="attachment_no_access">Du kannst dieser Liste keine Dateien hinzufügen.</string>
     <string name="attachment_failed">Die Datei konnte nicht gespeichert werden. Versuch es noch einmal.</string>
     <string name="attachment_offline">Für Anhänge brauchst du eine Verbindung. Versuch es noch einmal, wenn du online bist.</string>
+    <string name="attachment_opening">%1$s wird geöffnet…</string>
+    <string name="attachment_load_failed">Diese Datei konnte nicht geladen werden.</string>
+    <string name="attachment_no_app">Keine App auf diesem Gerät kann diese Datei öffnen.</string>
+    <string name="viewer_close">Schließen</string>
 </resources>
