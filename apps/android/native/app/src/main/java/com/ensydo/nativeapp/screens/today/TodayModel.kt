@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,8 +19,9 @@ data class TodayGroup(val key: String, val section: TodaySection, val name: Stri
 /**
  * Today as the core publishes it (crates/ensydo-core/src/screens/today.rs `Today`), in the order
  * the web shows it: pinned, overdue, the day's tasks by list, this evening, completed. Empty
- * sections are left out here, as the core leaves them empty. Routines and calendar events are
- * their screens' workers' to add (their rows are in the same model).
+ * sections are left out here, as the core leaves them empty. Above them, the routines due today
+ * ([routines], still to do first, each with its list's name). Calendar events are their screen's
+ * worker's to add (their rows are in the same model).
  */
 @Immutable
 data class TodayModel(
@@ -27,8 +29,10 @@ data class TodayModel(
     val groups: List<TodayGroup>,
     /** When the day ends (ms): the core wants a `tick` then. */
     val nextDayAt: Long? = null,
+    /** The routines due today, in the core's order (`todayRoutines`). */
+    val routines: List<ListRoutine> = emptyList(),
 ) {
-    val empty: Boolean get() = groups.none { it.section != TodaySection.Done }
+    val empty: Boolean get() = routines.isEmpty() && groups.none { it.section != TodaySection.Done }
 
     companion object {
         fun parse(json: JSONObject): TodayModel {
@@ -50,7 +54,7 @@ data class TodayModel(
             }
             // isNull: missing or null.
             val next = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt")
-            return TodayModel(json.getString("today"), groups, next)
+            return TodayModel(json.getString("today"), groups, next, ListRoutine.parseAll(json.optJSONArray("routines")))
         }
 
         /** The core's `TaskRow`s, as the app's rows. */

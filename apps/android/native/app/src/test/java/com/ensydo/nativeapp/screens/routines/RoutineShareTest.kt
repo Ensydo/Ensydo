@@ -154,7 +154,7 @@ class RoutineShareTest {
             }
             override val checkins = ended
         }
-        val vm = RoutinesViewModel(screens)
+        val vm = RoutineLayerViewModel(screens)
         val asked = sample.getJSONArray("calls").getJSONObject(1).toString()
         awaitOnMain { ended.subscriptionCount.value > 0 }
         ended.tryEmit(asked)
@@ -176,6 +176,43 @@ class RoutineShareTest {
         assertNull(vm.draft.value?.way)
         vm.closeShare()
         assertNull(vm.draft.value)
+    }
+
+    // Every page with routines has a layer, and those under the top page live on: an ask is queued
+    // once for all of them, and answered once.
+    // @feature:habits.share @feature:habits.in-list
+    @Test
+    fun two_layers_dont_both_queue_an_ask_or_answer_it_twice() {
+        val ended = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+        val sent = mutableListOf<JSONObject>()
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                sent += event()
+            }
+            override val checkins = ended
+        }
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+        try {
+            val asks = ShareAsks(screens, scope)
+            val routines = RoutineLayerViewModel(screens, asks)
+            val list = RoutineLayerViewModel(screens, asks)
+            awaitOnMain { ended.subscriptionCount.value > 0 }
+            assertEquals(1, ended.subscriptionCount.value)
+            ended.tryEmit(sample.getJSONArray("calls").getJSONObject(1).toString())
+            awaitOnMain { routines.asks.value.isNotEmpty() }
+            assertEquals(1, routines.asks.value.size)
+            assertEquals(routines.asks.value, list.asks.value)
+            // Yes on one page; the page under it shows no dialog for it, and a second Yes sends nothing.
+            val ask = list.asks.value.single()
+            list.answer(ask, yes = true)
+            routines.answer(ask, yes = true)
+            assertTrue(routines.asks.value.isEmpty())
+            assertEquals(1, sent.count { it.getString("event") == "answer" })
+        } finally {
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
     }
 
     /** Runs the main looper until [done] (the view model collects on it). */

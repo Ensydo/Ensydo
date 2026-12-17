@@ -28,6 +28,15 @@ interface ListStore {
     fun folded(): Set<String>
     fun saveFolded(keys: Set<String>)
 
+    /**
+     * Folds [key] (or unfolds it) in the folded keys as saved now: the list pages and Today
+     * (`habits:today`) share them, so one's change never drops another's.
+     */
+    fun setFolded(key: String, folded: Boolean) {
+        val now = folded()
+        saveFolded(if (folded) now + key else now - key)
+    }
+
     /** This device's column width for boards that chose none (dp); null: the core's. */
     fun defaultColumnWidth(): Int? = null
     /** Saves it and tells [defaultColumnWidths]. */

@@ -313,6 +313,30 @@ fn the_day_turning_over_works_today_out_again() {
     assert_eq!(today.today, "2026-12-16");
 }
 
+// @feature:habits.in-list
+#[test]
+fn the_day_turning_over_works_an_open_list_out_again() {
+    let mut core = loaded();
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: Default::default(),
+    };
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    let Some(Screen::List(l)) = core.screen(&key) else {
+        panic!()
+    };
+    assert_eq!(l.today, "2026-12-15");
+    let next = l.next_day_at.unwrap();
+    assert_eq!(next, NOON + 12 * HOUR);
+    let out = core.update(ev(screens::Event::Tick { now: next }));
+    assert!(told(&out).contains(&key));
+    let Some(Screen::List(l)) = core.screen(&key) else {
+        panic!()
+    };
+    assert_eq!(l.today, "2026-12-16");
+    assert_eq!(l.next_day_at, Some(next + 24 * HOUR));
+}
+
 #[test]
 fn hidden_screens_are_dropped() {
     let mut core = loaded();

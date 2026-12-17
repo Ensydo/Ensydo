@@ -242,7 +242,7 @@ internal fun routine(c: JSONObject): Routine {
     )
 }
 
-private fun progress(p: JSONObject) = when (p.getString("type")) {
+internal fun progress(p: JSONObject) = when (p.getString("type")) {
     "amount" -> Progress(p.getDouble("amount"), p.getDouble("need"), p.getString("unit"))
     else -> Progress(p.getDouble("done"), p.getDouble("need"), null)
 }

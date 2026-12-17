@@ -504,6 +504,11 @@ pub struct ListScreen {
     /// Its routines, above its tasks (`ListHabits.svelte`); none while the filter's Types hides
     /// them.
     pub routines: Vec<super::routines::RoutineRow>,
+    /// The day it was built for (`YYYY-MM-DD`): the day its routines' checks check in.
+    pub today: String,
+    /// When that day ends (ms): the shell sends a [`super::Event::Tick`] then, so an open list
+    /// checks its routines in on the new day and shows them as they are on it.
+    pub next_day_at: Option<i64>,
 }
 
 /// How many routines list `id` has.
@@ -835,6 +840,8 @@ pub(super) fn build_with(
         filters,
         layout,
         routines,
+        today: cx.today.clone(),
+        next_day_at: cx.tz.next_midnight(cx.now),
     })
 }
 

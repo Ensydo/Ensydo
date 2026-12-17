@@ -274,6 +274,8 @@ fn a_lists_routines_show_above_its_tasks_and_the_types_chip_hides_them() {
         s.routines.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
         ["r"]
     );
+    // The day a routine's check checks in.
+    assert_eq!(s.today, "2026-12-15");
     let kinds: Vec<(&str, u32)> = s
         .filters
         .kinds
