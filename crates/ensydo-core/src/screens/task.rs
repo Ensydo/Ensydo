@@ -26,6 +26,33 @@ pub struct CheckItem {
     pub done: bool,
 }
 
+/// Task `t`'s checklist lines that are `done` (or open), in the view's order.
+fn check_items(t: &Obj, done: bool) -> Vec<CheckItem> {
+    objects(t, "checklist")
+        .filter(|c| truthy(c.get("done")) == done)
+        .filter_map(|c| {
+            Some(CheckItem {
+                id: text(c, "id")?,
+                text: text(c, "text").unwrap_or_default(),
+                done,
+            })
+        })
+        .collect()
+}
+
+/// Done out of all of task `t`'s checklist lines; none without any.
+fn checklist_progress(t: &Obj) -> Option<Progress> {
+    let done = objects(t, "checklist")
+        .filter(|c| truthy(c.get("done")))
+        .count();
+    let total = objects(t, "checklist").count();
+    let n = |x: usize| u32::try_from(x).unwrap_or(u32::MAX);
+    (total > 0).then(|| Progress {
+        done: n(done),
+        total: n(total),
+    })
+}
+
 /// A comment on a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,10 +240,17 @@ pub struct TaskCard {
     /// The tasks its notes link to that this device has, for the chips (a link to another task
     /// is a chip with its title; one not listed here shows its code).
     pub linked: Vec<LinkedTask>,
-    /// Its checklist, in the view's order (open lines first).
+    /// Its checklist's open lines, in the view's order.
     pub checklist: Vec<CheckItem>,
+    /// Its checklist's done lines, in the view's order (the web's "Done (n)" fold).
+    pub checklist_done: Vec<CheckItem>,
     /// The checklist shows as the task's body (`checklistMode`).
     pub checklist_mode: bool,
+    /// How many checklist lines are done, of all (the web's "Checklist 1/2" and "Done (1)");
+    /// none without any.
+    pub checklist_progress: Option<Progress>,
+    /// It can have a checklist: a note can't (the band shows no toggle).
+    pub checklist_allowed: bool,
     /// Its subtasks, open ones first; none on a note (the web's detail shows none there).
     pub subtasks: Vec<TaskRow>,
     /// How many of [`subtasks`](Self::subtasks) are done, of all (the web's "Subtasks 1/2"); none without any.
@@ -1020,16 +1054,11 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         row: row(t),
         linked: linked_tasks(view, &text(t, "title").unwrap_or_default(), &body),
         body,
-        checklist: objects(t, "checklist")
-            .filter_map(|c| {
-                Some(CheckItem {
-                    id: text(c, "id")?,
-                    text: text(c, "text").unwrap_or_default(),
-                    done: truthy(c.get("done")),
-                })
-            })
-            .collect(),
+        checklist: check_items(t, false),
+        checklist_done: check_items(t, true),
         checklist_mode: truthy(t.get("checklistMode")),
+        checklist_progress: checklist_progress(t),
+        checklist_allowed: !note,
         subtask_progress: (!subtasks.is_empty()).then(|| Progress {
             done: u32::try_from(subtasks.iter().filter(|s| s.done).count()).unwrap_or(u32::MAX),
             total: u32::try_from(subtasks.len()).unwrap_or(u32::MAX),

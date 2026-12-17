@@ -71,6 +71,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
+import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -527,6 +528,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
+                    checklist = card?.checklist ?: CardChecklist(),
+                    onChecklist = { task, tap -> vm.checklist(task.id, tap) },
                     // Its own card, in this one's place.
                     onOpenSubtask = { sub ->
                         ui.cardTaskId = null

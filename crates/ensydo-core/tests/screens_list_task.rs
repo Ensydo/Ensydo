@@ -309,9 +309,14 @@ fn card_notes_checklist_subtasks_comments_attachments() {
     let lines: Vec<_> = c
         .checklist
         .iter()
+        .chain(&c.checklist_done)
         .map(|l| (l.text.as_str(), l.done))
         .collect();
     assert_eq!(lines, [("one", false), ("two", true)]);
+    assert_eq!(c.checklist_done.len(), 1);
+    assert!(c.checklist_allowed);
+    let progress = c.checklist_progress.unwrap();
+    assert_eq!((progress.done, progress.total), (1, 2));
     let subs: Vec<_> = c.subtasks.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(subs, ["k1", "k0"]);
     assert_eq!(

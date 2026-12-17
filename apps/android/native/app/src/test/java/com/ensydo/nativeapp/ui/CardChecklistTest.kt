@@ -1,0 +1,169 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CheckLine
+import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.TaskRow
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.notes.NotesCore
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A task's checklist on its card as the web's: the band's toggle, the lines under the notes, a box ticks one, the field adds one. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CardChecklistTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private val task = TaskRow("t1", "Shop", done = false, listId = "l1")
+    private val on = CardChecklist(
+        open = listOf(CheckLine("c1", "Oat milk", false), CheckLine("c2", "Bread", false)),
+        done = listOf(CheckLine("c3", "Eggs", true)),
+        on = true,
+        progress = Progress(1, 3),
+        allowed = true,
+    )
+    private val heard = mutableListOf<String>()
+
+    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
+    private val core = object : NotesCore {
+        override fun open(markdown: String) = notes
+        override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
+    }
+
+    private fun show(checklist: CardChecklist = on) = compose.setContent {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                TaskCardOverlay(
+                    req = CardRequest(task, CardOrigin.None),
+                    listName = "Travel",
+                    inInbox = false,
+                    rowRect = { null },
+                    onSave = {},
+                    onRename = { _, _ -> },
+                    body = "",
+                    notesCore = core,
+                    onDone = {},
+                    onCheckOff = {},
+                    onUncheck = {},
+                    checklist = checklist,
+                    onChecklist = { t, tap -> heard += "${t.id}:$tap" },
+                )
+            }
+        }
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun theHeadingSaysHowManyAreDone() {
+        show()
+        compose.waitForIdle()
+        val text = compose.onNodeWithTag("checklist-count").fetchSemanticsNode().config[SemanticsProperties.Text]
+        assertEquals(listOf("Checklist 1/3"), text.map { it.text })
+        compose.onNodeWithTag("checklist-done-list").assertExists()
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aBoxTicksALineAndTheFieldAddsOne() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-check-c1").performClick()
+        compose.onNodeWithTag("checklist-check-c3").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Butter")
+        compose.onNodeWithTag("checklist-add").performImeAction()
+        // The done lines fold away.
+        compose.onNodeWithTag("checklist-done").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-done-list").assertDoesNotExist()
+        assertEquals(
+            listOf("t1:Tick(line=c1, done=true)", "t1:Tick(line=c3, done=false)", "t1:Add(text=Butter)"),
+            heard,
+        )
+    }
+
+    // @feature:tasks.checklist-mode
+    @Test
+    fun theBandsToggleTurnsTheNotesIntoAChecklistAndBack() {
+        show(CardChecklist(allowed = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist").assertDoesNotExist()
+        compose.onNodeWithTag("checklist-toggle").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
+    }
+
+    // @feature:tasks.checklist-mode
+    @Test
+    fun aNoteHasNoToggle() {
+        show(CardChecklist(allowed = false))
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-toggle").assertDoesNotExist()
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun theCoresCardGivesTheLinesOpenAndDone() {
+        val json = org.json.JSONObject(
+            """{"row":{"id":"t1","title":"Shop","done":false,"kind":"task"},"body":"","checklistMode":true,
+               "checklist":[{"id":"c1","text":"Oat milk","done":false}],"checklistDone":[{"id":"c3","text":"Eggs","done":true}],
+               "checklistProgress":{"done":1,"total":2},"checklistAllowed":true}""".trimIndent(),
+        )
+        val c = CardModel.parse(json).checklist
+        assertEquals(listOf("c1"), c.open.map { it.id })
+        assertEquals(listOf("c3"), c.done.map { it.id })
+        assertTrue(c.on && c.allowed)
+        assertEquals(Progress(1, 2), c.progress)
+        val note = CardModel.parse(org.json.JSONObject("""{"row":{"id":"n","title":"","done":false,"kind":"note"},"body":""}""")).checklist
+        assertFalse(note.allowed)
+        assertEquals(null, note.progress)
+    }
+
+    @Test
+    fun screenshotLight() {
+        show()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotDark() {
+        show()
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/task-card-checklist-dark.png")
+    }
+}
