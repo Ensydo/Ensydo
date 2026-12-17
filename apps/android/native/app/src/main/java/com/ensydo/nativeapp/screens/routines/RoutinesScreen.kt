@@ -23,6 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,7 +65,9 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.NOTE_MS
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.UNDO_MS
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -68,7 +75,7 @@ import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.format.TextStyle as JTextStyle
 
 /**
@@ -80,30 +87,44 @@ import java.time.format.TextStyle as JTextStyle
  */
 // @feature:habits.page
 @Composable
-fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewModel, ui: Chrome) {
+fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewModel, ui: Chrome, local: Boolean = false) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf<DayAsk?>(null) }
-    var toast by remember { mutableStateOf<CheckinEnd?>(null) }
+    // The page's one toast (a check-in's, a write's or Share's), shown in its one host.
+    var toast by remember { mutableStateOf<RoutineToast?>(null) }
+    val toasts = remember { SnackbarHostState() }
+    ShowRoutineToast(toast, toasts) { toast = null }
     var menu by remember(open) { mutableStateOf(false) }
     var moving by remember(open) { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
-                is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = end
+                is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = RoutineToast.Checkin(end)
                 // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
                 is CheckinEnd.Moved -> {
                     if (open == end.id) open = end.moved
-                    if (end.toast) toast = end
+                    if (end.toast) toast = RoutineToast.Checkin(end)
                 }
             }
         }
     }
+    // @feature:habits.share @feature:share.routines
+    var sharing by rememberSaveable(open) { mutableStateOf(false) }
+    // What Share asked about (a key that changed, an address with no account), one dialog at a time: the view model's.
+    val asks by vm.asks.collectAsState()
+    LaunchedEffect(vm) {
+        vm.shares.collect { end ->
+            // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
+            if (end.moved != null && end.id != null && open == end.id) open = end.moved
+            end.toast?.let { toast = RoutineToast.Shared(it) }
+        }
+    }
     // The toast shows over what's on top: a sheet is a window of its own, which would cover it.
     val toastHere: @Composable BoxScope.(bottom: Dp) -> Unit = { bottom ->
-        CheckinToast(
-            toast,
+        RoutineToastHost(
+            toasts,
             bottom,
             onUndo = { t ->
                 when (t) {
@@ -114,7 +135,6 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
                 toast = null
             },
             onChange = { t -> ask = DayAsk(t.id, t.date, DaySheet.Change); toast = null },
-            onGone = { toast = null },
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -146,6 +166,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
                     }
                 },
                 onMenu = { menu = true },
+                onShare = { sharing = true },
             )
             toastHere(16.dp)
         }
@@ -183,6 +204,58 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
                 vm.move(id, p.list, p.mode)
             }
         }
+        // @feature:habits.share @feature:share.routines
+        EnsydoSheet(
+            visible = sharing,
+            onDismiss = {
+                sharing = false
+                vm.closeShare()
+            },
+        ) {
+            // The sheet's picks, way and In a list's pick: the view model's, so a rotation keeps them.
+            LaunchedEffect(id) { vm.openShare(id) }
+            val draft = vm.draft.collectAsState().value?.takeIf { it.id == id } ?: ShareDraft(id)
+            val picks = draft.picks
+            val shown = rememberShare(id, picks, vm::shareSheet) ?: return@EnsydoSheet
+            val sheet = shown.model
+            // The core's picks for the picks now (an address it found someone for is that person): changes start from them.
+            LaunchedEffect(shown) {
+                if (shown.current && picks.picks != null && picks.picks != sheet.picks) vm.editShare { it.copy(picks = it.picks.copy(picks = sheet.picks)) }
+            }
+            val close = {
+                sharing = false
+                vm.closeShare()
+            }
+            RoutineShareTabs(
+                sheet.name,
+                draft.way ?: sheet.opens,
+                onWay = { w -> vm.editShare { it.copy(way = w) } },
+                people = {
+                    RoutineShare(
+                        sheet,
+                        picks.picks ?: sheet.picks,
+                        shown.current,
+                        onPicks = { p -> vm.editShare { it.copy(picks = it.picks.copy(picks = p)) } },
+                        onMode = { m -> vm.editShare { it.copy(picks = it.picks.copy(mode = m)) } },
+                        onShare = { widen ->
+                            close()
+                            vm.share(id, sheet.picks, sheet.mode, widen, local)
+                        },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                },
+            ) {
+                rememberMove(id, draft.place, vm)?.let { m ->
+                    RoutineMove(m, onPick = { p -> vm.editShare { it.copy(place = p) } }, title = false) { p ->
+                        close()
+                        vm.move(id, p.list, p.mode)
+                    }
+                }
+            }
+        }
+    }
+    asks.firstOrNull()?.let { a ->
+        ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })
     }
     EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
         val a = ask ?: return@EnsydoSheet
@@ -190,42 +263,79 @@ fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewMo
     }
 }
 
+/** The Routines page's toast: a check-in's or a routine write's ([CheckinEnd]), or Share's ([ShareToast]). */
+@androidx.compose.runtime.Immutable
+sealed interface RoutineToast {
+    data class Checkin(val end: CheckinEnd) : RoutineToast
+
+    data class Shared(val toast: ShareToast) : RoutineToast
+}
+
+/** A toast in the host, as itself: [RoutineToastHost] draws it. */
+private class RoutineToastVisuals(val toast: RoutineToast) : SnackbarVisuals {
+    override val message = ""
+    override val actionLabel: String? = null
+    override val withDismissAction = false
+    override val duration = SnackbarDuration.Indefinite
+}
+
 /**
- * "Done by you" (Undo, Change), "Slip logged" (Undo), the ⋯ menu's ""Read" archived" and
- * ""Read" deleted" (Undo), a Move's ""Read" moved to Home" or ""Read" is only yours again", or a write the core refused ("Your last change wasn't saved.", the web's
- * `feedback.warn`), [bottom] above the box's bottom (the bar's or the sheet's), for the web's undo time.
+ * Shows [toast] in the page's one [host] for its time (one with an Undo [UNDO_MS], Share's a note's
+ * [NOTE_MS]), then [onGone]; a new toast takes the last one's place, none takes it away.
  */
-// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete @feature:habits.move
 @Composable
-internal fun BoxScope.CheckinToast(
-    toast: CheckinEnd?,
+internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onGone: () -> Unit) {
+    val gone by rememberUpdatedState(onGone)
+    LaunchedEffect(toast) {
+        val t = toast ?: return@LaunchedEffect
+        if (t is RoutineToast.Checkin && t.end is CheckinEnd.Ask) return@LaunchedEffect
+        withTimeoutOrNull(if (t is RoutineToast.Shared) NOTE_MS else UNDO_MS) { host.showSnackbar(RoutineToastVisuals(t)) }
+        gone()
+    }
+}
+
+/**
+ * The page's toasts (stock M3 `SnackbarHost`, one for the page, drawn over what's on top), [bottom]
+ * above the box's bottom (the bar's or the sheet's): "Done by you" (Undo, Change), "Slip logged"
+ * (Undo), the ⋯ menu's ""Read" archived" and ""Read" deleted" (Undo), a Move's ""Read" moved to
+ * Home" or ""Read" is only yours again", a write the core refused ("Your last change wasn't
+ * saved.", the web's `feedback.warn`), and Share's (who was invited, someone who couldn't be, where it moved).
+ */
+// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete @feature:habits.move @feature:share.routines
+@Composable
+internal fun BoxScope.RoutineToastHost(
+    host: SnackbarHostState,
     bottom: Dp,
     onUndo: (CheckinEnd) -> Unit,
     onChange: (CheckinEnd.Toast) -> Unit,
-    onGone: () -> Unit,
 ) {
-    val t = toast ?: return
-    if (t is CheckinEnd.Ask) return
-    LaunchedEffect(t) {
-        delay(UNDO_MS)
-        onGone()
-    }
-    Snackbar(
+    SnackbarHost(
+        host,
         Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = bottom)
-            .testTag("routine-toast"),
-        action = {
-            Row {
-                if (t is CheckinEnd.Toast && !t.slip) TextButton({ onChange(t) }) { Text(stringResource(R.string.routine_card_change)) }
-                if (t !is CheckinEnd.Failed && t !is CheckinEnd.Moved) {
-                    TextButton({ onUndo(t) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
+    ) { data ->
+        when (val t = (data.visuals as? RoutineToastVisuals)?.toast) {
+            is RoutineToast.Shared -> Snackbar(Modifier.testTag("routine-share-toast")) { Text(shareToastText(t.toast)) }
+            is RoutineToast.Checkin -> {
+                val end = t.end
+                Snackbar(
+                    Modifier.testTag("routine-toast"),
+                    action = {
+                        Row {
+                            if (end is CheckinEnd.Toast && !end.slip) TextButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
+                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved) {
+                                TextButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+                            }
+                        }
+                    },
+                ) {
+                    Text(toastText(end))
                 }
             }
-        },
-    ) {
-        Text(toastText(t))
+            null -> {}
+        }
     }
 }
 
@@ -247,8 +357,6 @@ private fun toastText(t: CheckinEnd): String = when (t) {
     is CheckinEnd.Ask -> ""
 }
 
-/** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
-private const val UNDO_MS = 6000L
 
 /** A day's sheet: its view model while it's open, cleared with it (so the core stops building the day). */
 @Composable

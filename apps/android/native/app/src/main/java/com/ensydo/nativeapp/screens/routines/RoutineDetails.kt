@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.UserPlus
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
@@ -70,6 +71,7 @@ fun RoutineDetails(
     onMonth: (String) -> Unit = {},
     onMonthDay: (date: String, tap: MonthTap) -> Unit = { _, _ -> },
     onMenu: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -90,7 +92,7 @@ fun RoutineDetails(
         val ink = c.routineInk(r.color)
         // Today: the last of the card's days, the core's.
         val today = r.recent.lastOrNull()?.date
-        Head(model, ink, c, onMenu.takeUnless { r.watching })
+        Head(model, ink, c, onMenu.takeUnless { r.watching }, onShare.takeUnless { r.watching })
         Lead(model, ink, c, today, onTap, onAdd)
         if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
         Year(model.year, today, r.kind, ink, c)
@@ -99,9 +101,12 @@ fun RoutineDetails(
     }
 }
 
-/** The icon in its tile, the name, "Do · Every day" (and "· Archived"), and the ⋯ menu ([onMenu]; none for a routine the user only watches). */
+/**
+ * The icon in its tile, the name, "Do · Every day" (and "· Archived"), Share ([onShare]) and the
+ * ⋯ menu ([onMenu]); neither for a routine the user only watches.
+ */
 @Composable
-private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, onMenu: (() -> Unit)?) {
+private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, onMenu: (() -> Unit)?, onShare: (() -> Unit)?) {
     val r = model.routine
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
@@ -117,6 +122,14 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
                 Txt(kindLabel(r.kind), RoutineType.xsMedium, kc)
                 Txt(" · " + oftenLabel(r.often), Type.xs, c.mutedForeground, Modifier.testTag("routine-often"))
                 if (model.archived) Txt(" · " + stringResource(R.string.habit_archived), Type.xs, c.mutedForeground)
+            }
+        }
+        if (onShare != null) {
+            // @feature:habits.share @feature:share.routines
+            // Share, where it's seen (`HabitDetail.svelte`): a person with a +.
+            val label = stringResource(R.string.habit_share_button)
+            IconButton(onShare, Modifier.size(ControlsTouch.controlSm).semantics { contentDescription = label }.testTag("routine-share-open")) {
+                Ico(LucidePaths.UserPlus, c.mutedForeground, ControlsTouch.controlIcon)
             }
         }
         if (onMenu != null) {

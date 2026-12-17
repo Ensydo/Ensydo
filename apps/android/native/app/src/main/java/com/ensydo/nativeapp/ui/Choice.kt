@@ -11,7 +11,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-/** A choice of a few (stock M3 segmented buttons): `tag-<option>` each. */
+/**
+ * A choice of a few (stock M3 segmented buttons, the web's `segmented`): `tag-<option>` each. The
+ * parts not chosen sit on the track's quiet fill, the chosen one on `segment-on`, so it stands out
+ * in both themes (light's `segment-on` is the page's white).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Choice(
@@ -37,7 +41,7 @@ internal fun Choice(
                     activeContainerColor = c.segmentOn,
                     activeContentColor = c.foreground,
                     activeBorderColor = c.border,
-                    inactiveContainerColor = Color.Transparent,
+                    inactiveContainerColor = c.fillQuiet,
                     inactiveContentColor = c.mutedForeground,
                     inactiveBorderColor = c.border,
                 ),

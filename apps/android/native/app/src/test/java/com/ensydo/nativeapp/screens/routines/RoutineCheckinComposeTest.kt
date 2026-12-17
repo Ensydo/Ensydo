@@ -154,13 +154,33 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     @Test
     fun a_set_toasts_with_its_undo_and_a_refused_write_says_so_without_one() {
         val undone = mutableListOf<CheckinEnd>()
-        var toast by mutableStateOf<CheckinEnd?>(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false)))
-        rule.setContent { EnsydoTheme { Box { CheckinToast(toast, 0.dp, { undone += it }, {}, {}) } } }
+        var toast by mutableStateOf<RoutineToast?>(RoutineToast.Checkin(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false))))
+        rule.setContent { EnsydoTheme { Toasts(toast) { undone += it } } }
         rule.onNodeWithText("\"Read\" deleted").assertExists()
         rule.onNodeWithTag("routine-toast-undo").performClick()
         assertEquals(listOf<CheckinEnd>(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false))), undone)
-        toast = CheckinEnd.Failed
+        toast = RoutineToast.Checkin(CheckinEnd.Failed)
         rule.onNodeWithText("Your last change wasn't saved. Reload the app, then try again.").assertExists()
         rule.onNodeWithTag("routine-toast-undo").assertDoesNotExist()
+    }
+
+    // @feature:share.routines
+    @Test
+    fun shares_toast_takes_the_place_of_a_check_ins_in_the_one_host() {
+        var toast by mutableStateOf<RoutineToast?>(RoutineToast.Checkin(CheckinEnd.Set("h", "Read", RoutineSet.Deleted(true), RoutineSet.Deleted(false))))
+        rule.setContent { EnsydoTheme { Toasts(toast) {} } }
+        rule.onNodeWithTag("routine-toast").assertExists()
+        toast = RoutineToast.Shared(ShareToast.Invited(listOf("Sam", ""), "Read"))
+        rule.onNodeWithTag("routine-share-toast").assertExists()
+        rule.onNodeWithText("Invited Sam, Untitled to “Read”").assertExists()
+        rule.onNodeWithTag("routine-toast").assertDoesNotExist()
+    }
+
+    /** The page's one toast host, as RoutinesScreen draws it. */
+    @androidx.compose.runtime.Composable
+    private fun Toasts(toast: RoutineToast?, onUndo: (CheckinEnd) -> Unit) {
+        val host = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+        ShowRoutineToast(toast, host) {}
+        Box { RoutineToastHost(host, 0.dp, onUndo) {} }
     }
 }

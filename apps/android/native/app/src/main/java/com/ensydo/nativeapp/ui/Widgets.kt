@@ -108,6 +108,7 @@ fun PressBox(
     fill: Color = Color.Transparent,
     pressed: Color = LocalColors.current.accent,
     contentAlignment: Alignment = Alignment.Center,
+    enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -116,7 +117,7 @@ fun PressBox(
         modifier
             .clip(shape)
             .background(if (down) pressed else fill)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = contentAlignment,
         content = content,
     )

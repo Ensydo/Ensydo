@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -181,3 +183,7 @@ internal fun switchColors(): SwitchColors {
         disabledCheckedIconColor = c.primary,
     )
 }
+
+/** An outlined button's colours (the web's `outline` Button): its text in the foreground, not the primary. */
+@Composable
+internal fun outlinedButtonColors(): ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground)

@@ -428,7 +428,7 @@ private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
  */
 // @feature:habits.create
 @Composable
-private fun ModeChoice(mode: String, onPick: (String) -> Unit) {
+internal fun ModeChoice(mode: String, tag: String = "routine-editor-mode", onPick: (String) -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(EnsydoTokens.radius.surface)
     val counts = stringResource(R.string.habit_who_counts)
@@ -451,7 +451,7 @@ private fun ModeChoice(mode: String, onPick: (String) -> Unit) {
                     .tap(role = Role.RadioButton) { if (!on) onPick(id) }
                     .semantics { selected = on }
                     .padding(10.dp)
-                    .testTag("routine-editor-mode-$id"),
+                    .testTag("$tag-$id"),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
