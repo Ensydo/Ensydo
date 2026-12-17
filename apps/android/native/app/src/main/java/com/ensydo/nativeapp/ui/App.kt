@@ -81,6 +81,7 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.list.ListPageScreen
@@ -99,8 +100,11 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
+import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -113,7 +117,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 
 enum class HeaderMenu { More }
 
-enum class SheetKind { SignIn, ViewOptions }
+enum class SheetKind { SignIn, ViewOptions, NewList, EditList }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -130,6 +134,9 @@ class Chrome {
     /** The task whose row is hidden while its card is out (the card stands in for it). */
     var cardTaskId by mutableStateOf<String?>(null)
     var headerMenu by mutableStateOf<HeaderMenu?>(null)
+
+    /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
+    var listShown by mutableStateOf<ListModel?>(null)
     var listDragging by mutableStateOf(false)
 
     /** Each row's bounds in the root, written as rows are placed. */
@@ -461,6 +468,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        // New list (from Browse) and Edit list (the list's ⋮).
+        val editing = ui.listShown.takeIf { ui.sheet == SheetKind.EditList }
+        EnsydoSheet(visible = ui.sheet == SheetKind.NewList || editing != null, onDismiss = { ui.sheet = null }) {
+            ListEditBody(editing?.name) { name, board ->
+                ui.sheet = null
+                if (editing != null) vm.editList(editing.id, name) else vm.createList(name, board)
+            }
+        }
+
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
             onDismiss = {
@@ -625,6 +641,27 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))
                 .padding(6.dp),
         ) {
+            // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
+            // @feature:lists.menu
+            val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
+            if (list != null) {
+                MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
+                    ui.headerMenu = null
+                    ui.sheet = SheetKind.EditList
+                }
+                MenuRow(
+                    LucidePaths.Archive,
+                    stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
+                    tag = "list-menu-archive",
+                ) {
+                    ui.headerMenu = null
+                    vm.archiveList(list.id, !list.archived)
+                }
+                MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
+                    ui.headerMenu = null
+                    vm.trashList(list.id)
+                }
+            }
             MenuRow(
                 LucidePaths.RefreshCw,
                 "Sync now",
@@ -667,7 +704,7 @@ private fun MenuRow(
 }
 
 @Composable
-private fun SheetTitle(text: String) {
+internal fun SheetTitle(text: String) {
     Txt(
         text,
         Type.sheetTitle,
@@ -678,7 +715,7 @@ private fun SheetTitle(text: String) {
 }
 
 @Composable
-private fun SheetField(
+internal fun SheetField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -711,7 +748,7 @@ private fun SheetField(
 }
 
 @Composable
-private fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalColors.current
     PressBox(
         onClick = { if (enabled) onClick() },

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Making and changing lists: the web's messages of the same name. -->
+<resources>
+    <string name="new_list">New list</string>
+    <string name="list_edit">Edit list</string>
+    <string name="list_create">Create list</string>
+    <string name="name">Name</string>
+    <string name="layout_list">List</string>
+    <string name="layout_board">Board</string>
+    <string name="archive_list">Archive</string>
+    <string name="unarchive_list">Take out of the archive</string>
+    <string name="toast_list_archived">"%1$s" archived</string>
+    <string name="toast_list_unarchived">"%1$s" is back from the archive</string>
+    <string name="toast_list_trashed">"%1$s" moved to the trash</string>
+    <string name="move_to">Move to</string>
+</resources>

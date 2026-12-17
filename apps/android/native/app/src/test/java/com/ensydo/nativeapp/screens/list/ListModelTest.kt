@@ -22,13 +22,20 @@ class ListModelTest {
     private fun section(id: String, name: String) = """{"kind":"section","id":"$id","name":"$name"}"""
 
     /** A list as the core publishes it, with [parts] as it cut them. */
-    private fun screen(group: String, vararg parts: String, done: String = "[]", mode: String = "off", doneSubtasks: Int = 0) =
+    private fun screen(group: String, vararg parts: String, done: String = "[]", mode: String = "off", doneSubtasks: Int = 0, archived: Boolean = false) =
         JSONObject(
-            """{"screen":"list","id":"l","name":"Work","description":"","inbox":false,"archived":false,"trashed":false,""" +
+            """{"screen":"list","id":"l","name":"Work","description":"","inbox":false,"archived":$archived,"trashed":false,""" +
                 """"options":{"group":"$group","sort":"manual","dir":"asc","doneMode":"$mode","groupings":["section","none","due","priority","tag"],""" +
                 """"sortings":["manual","due","priority","title","changed"]},"sections":[{"id":"s1","name":"This week"},{"id":"s2","name":"Empty"}],""" +
                 """"rows":[],"groups":[],"done":$done,"doneSubtasks":$doneSubtasks,"progress":0,"parts":[${parts.joinToString(",")}]}""",
         )
+
+    @Test
+    fun readsWhetherItsTheInboxOrArchived() {
+        val m = ListModel.parse(screen("section", archived = true))
+        assertTrue(m.archived)
+        assertTrue(!m.inbox)
+    }
 
     @Test
     fun readsTheCoresPartsAsTheyAre() {

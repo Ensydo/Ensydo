@@ -43,6 +43,9 @@ sealed interface SyncNote {
     /** A routine check-in ended (`{"call":"checkin",…}`, its outcome: a toast or an ask), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
+    /** A lists call ended without an error; [made] is the list a Create made. */
+    @Immutable
+    data class ListsDone(val made: String?) : SyncNote
     /** Another call (`open`, `reminder`, …) ended without an error. */
     @Immutable
     data class Ended(val call: String) : SyncNote
@@ -281,6 +284,7 @@ class Driver(
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
                 call == "checkin" -> SyncNote.Checkin(op.getJSONObject("call").toString())
+                call == "lists" -> SyncNote.ListsDone(op.getJSONObject("call").optString("made").ifEmpty { null })
                 call.isNotEmpty() -> SyncNote.Ended(call)
                 else -> SyncNote.Other
             }

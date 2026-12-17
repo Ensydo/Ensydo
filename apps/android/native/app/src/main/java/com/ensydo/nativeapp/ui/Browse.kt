@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.Plus
 import kotlin.math.roundToInt
 
 /**
@@ -144,6 +145,22 @@ fun BrowseCard(
                     BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id) {
                         onOpenList(list.id)
                     }
+                }
+            }
+            // New list, as the web's sidebar ends with it.
+            // @feature:lists.create
+            if (browse != null) {
+                Spacer(Modifier.height(8.dp))
+                BrowseRow(
+                    ui,
+                    "tool:new-list",
+                    stringResource(R.string.new_list),
+                    { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Plus), mono ?: c.mutedForeground) },
+                    0,
+                    false,
+                ) {
+                    ui.barCard = null
+                    ui.sheet = SheetKind.NewList
                 }
             }
         }
