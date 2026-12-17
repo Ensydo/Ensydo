@@ -906,6 +906,7 @@ impl World {
             icon: None,
             color: None,
             board: false,
+            for_routine: false,
         }));
         self.settle();
         std::mem::take(&mut self.notes)
