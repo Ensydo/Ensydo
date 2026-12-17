@@ -1,8 +1,9 @@
 //! The attachment flows: attaching a file to a task, opening one, removing and restoring it,
-//! moving a task with its files, and the sweep of removed files. Mirrors the web's
-//! `TaskAttachments.svelte` (`remove`), `edit-attached.ts` (the restore), `attachments.ts`
-//! (opening) and `sync-loop.svelte.ts` ("removed files"), on the kernel's `repo/attachments.rs`
-//! and `repo/items.rs` (`moveTree`, the core of the web workspace's move in `actions.svelte.ts`).
+//! recording the text read from it, moving a task with its files, and the sweep of removed files.
+//! Mirrors the web's `TaskAttachments.svelte` (`remove`), `edit-attached.ts` (the restore),
+//! `attachments.ts` (opening), `attachment-text.ts` (recording the text it read) and
+//! `sync-loop.svelte.ts` ("removed files"), on the kernel's `repo/attachments.rs` and
+//! `repo/items.rs` (`moveTree`, the core of the web workspace's move in `actions.svelte.ts`).
 //!
 //! Like the account flows these are futures on the core's executor
 //! ([`crate::features::sync::Host`]) that run on the open engine: they wait for it to be open
@@ -47,9 +48,10 @@ use std::rc::Rc;
 use ensydo_kernel::file_types::type_by_name;
 use ensydo_kernel::files::{FILE_CHUNK, FileError, FileOpener, FileSealer};
 use ensydo_kernel::ids::new_id;
+use ensydo_kernel::js::truthy;
 use ensydo_kernel::repo::attachments::{
     AttachmentRef, delete_removed_files, record_attachment, restore_files_with,
-    set_attachment_deleted,
+    set_attachment_deleted, set_attachment_text,
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{Moved, RandomIds, move_tree};
@@ -82,6 +84,18 @@ pub struct FileName(pub String);
 impl std::fmt::Debug for FileName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("FileName(..)")
+    }
+}
+
+/// Text read from a file (decrypted content): a plain string in events and outcomes, never in
+/// `Debug`.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FileText(pub String);
+
+impl std::fmt::Debug for FileText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "FileText({} bytes)", self.0.len())
     }
 }
 
@@ -183,6 +197,36 @@ pub enum Event {
         /// The attachment.
         id: String,
     },
+    /// Records the text read from an attachment (`setAttachmentText`), so search finds what's in
+    /// the file: tidied (one space for runs of spaces, at most one empty line, no blanks at the
+    /// ends) and capped at 24 KiB per file and 128 KiB per record with its other files.
+    /// [`Outcome::TextSet`] holds the text kept. The shell reads the text from the decrypted
+    /// file; the core does no extraction. An id the item doesn't have fails `not_found`, writing
+    /// nothing.
+    ///
+    /// The web's checks before it writes (`attachment-text.ts` `read`, inside `data.edit`): a
+    /// removed attachment (`deletedAt`) or one another device got further on is left as it is,
+    /// with [`Outcome::TextUnchanged`]. Further is a higher stored `textV`; for a `mark` (written
+    /// before OCR starts) an equal one too. A `mark` without text keeps the stored text; the
+    /// text after OCR with the stored `textV` and nothing read keeps it as well.
+    SetText {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+        /// The text found (`""`: none).
+        text: FileText,
+        /// What was tried (the entry's `textV`): the web's `OWN_TEXT` 1 (the file's own text)
+        /// or `OCR_TEXT` 2 (OCR too).
+        text_v: u32,
+        /// The mark before OCR starts, with the text found so far (a PDF's text layer), so the
+        /// file is searchable at once and a crash isn't repeated; the text after OCR follows
+        /// without it.
+        #[serde(default)]
+        mark: bool,
+    },
     /// Moves a task with its subtasks to another list (`moveTree`, the web's move without its UI
     /// steps: a task moved into a notebook stays a task, the shell turns it into a note):
     /// each record is copied with a new id and its files are copied to the new list (keeping
@@ -235,6 +279,7 @@ impl Event {
             | Self::Cancel { now, .. }
             | Self::Remove { now, .. }
             | Self::Restore { now, .. }
+            | Self::SetText { now, .. }
             | Self::MoveItem { now, .. }
             | Self::Tidy { now }
             | Self::RestoreFiles { now, .. } => *now,
@@ -262,6 +307,10 @@ impl Event {
                 id: id.clone(),
             },
             Self::Restore { item, id, .. } => Call::Restore {
+                item: item.clone(),
+                id: id.clone(),
+            },
+            Self::SetText { item, id, .. } => Call::SetText {
                 item: item.clone(),
                 id: id.clone(),
             },
@@ -317,6 +366,13 @@ pub enum Call {
         /// The attachment.
         id: String,
     },
+    /// [`Event::SetText`]
+    SetText {
+        /// The task or comment.
+        item: String,
+        /// The attachment.
+        id: String,
+    },
     /// [`Event::MoveItem`]
     MoveItem {
         /// The task.
@@ -362,6 +418,14 @@ pub enum Outcome {
     Removed,
     /// Taken back.
     Restored,
+    /// The text recorded.
+    TextSet {
+        /// The text kept (tidied and capped).
+        text: FileText,
+    },
+    /// [`Event::SetText`] wrote nothing: the attachment was removed, or another device got
+    /// further (its `textV`), or the text stored stays.
+    TextUnchanged,
     /// Moved.
     Moved {
         /// The task's new id.
@@ -729,6 +793,39 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
                 .await
                 .map_err(shown)?;
             Ok(Outcome::Restored)
+        }
+        Event::SetText {
+            now,
+            item,
+            id,
+            text,
+            text_v,
+            mark,
+        } => {
+            let (_, entry) = attachment_entry(engine, &item, &id).await?;
+            let stored = entry.get("textV").and_then(Value::as_f64).unwrap_or(0.0);
+            let further = stored.total_cmp(&f64::from(text_v));
+            let skip = truthy(entry.get("deletedAt"))
+                || if mark {
+                    further.is_ge()
+                } else {
+                    further.is_gt() || (further.is_eq() && text.0.is_empty())
+                };
+            if skip {
+                return Ok(Outcome::TextUnchanged);
+            }
+            // The mark's `text || a.text`.
+            let text = match entry.get("text") {
+                Some(Value::String(kept)) if mark && text.0.is_empty() => kept.clone(),
+                _ => text.0,
+            };
+            let text =
+                set_attachment_text(engine, &item, &id, &text, f64::from(text_v), millis(now))
+                    .await
+                    .map_err(shown)?;
+            Ok(Outcome::TextSet {
+                text: FileText(text),
+            })
         }
         Event::MoveItem {
             item,
