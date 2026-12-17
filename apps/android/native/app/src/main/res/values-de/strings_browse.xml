@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Browse: the web's messages of the same name. -->
+<resources>
+    <string name="tool_calendar">Kalender</string>
+</resources>

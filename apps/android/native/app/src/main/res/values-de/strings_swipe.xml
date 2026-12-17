@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task row's swipes: the web's messages of the same name. -->
+<resources>
+    <string name="mark_done">Als erledigt markieren</string>
+    <string name="swipe_select">Auswählen</string>
+</resources>

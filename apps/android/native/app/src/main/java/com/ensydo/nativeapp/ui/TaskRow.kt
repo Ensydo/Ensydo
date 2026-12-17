@@ -48,6 +48,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.File
+import com.ensydo.nativeapp.ui.lucide.Hourglass
+import com.ensydo.nativeapp.ui.lucide.MessageSquare
+import com.ensydo.nativeapp.ui.lucide.MessageSquareDot
+import com.ensydo.nativeapp.ui.lucide.RefreshCw
+import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope

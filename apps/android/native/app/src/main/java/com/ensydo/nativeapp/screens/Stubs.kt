@@ -27,6 +27,10 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Settings
 import org.json.JSONObject
 
 /**

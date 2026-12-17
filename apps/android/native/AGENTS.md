@@ -21,8 +21,14 @@ how the app is put together, and how to add a screen without inventing a pattern
   colour or duration; a missing token goes into the web's CSS first.
 - **Stock Material 3 or our own:** [docs/components.md](docs/components.md) says which; stock
   components are styled from the tokens in `ui/Material.kt`, never one by one with literals.
-- **Words come from the web's messages:** `res/values/strings.xml` (and `values-de`) take the
-  message of the same name from `apps/web/messages/en.json` (`de.json`), read with `stringResource`.
+- **Words come from the web's messages:** the string resources (`res/values/`, and `values-de`)
+  take the message of the same name from `apps/web/messages/en.json` (`de.json`), read with
+  `stringResource`.
+- **Shared files nobody appends to,** so features built side by side don't conflict in the merge
+  queue: a feature's new strings go in its own `res/values/strings_<feature>.xml` (and
+  `values-de/`), not `strings.xml`, which keeps only the words several features use; a new Lucide
+  icon goes in its own file, `ui/lucide/<Name>.kt` (copy one: the path data from lucide-static,
+  `val LucidePaths.<Name>`), imported where it's drawn.
 - **Every screen's root and every control a test taps has a `testTag`** (they're resource ids for
   UI Automator: the smoke run finds them by tag).
 - **Mark the feature** a screen or control implements with `// @feature:<id>` (the parity

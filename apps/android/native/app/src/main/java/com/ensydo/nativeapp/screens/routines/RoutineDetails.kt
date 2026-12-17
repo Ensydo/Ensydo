@@ -44,6 +44,12 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Ban
+import com.ensydo.nativeapp.ui.lucide.BrushCleaning
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Flame
+import com.ensydo.nativeapp.ui.lucide.Minus
+import com.ensydo.nativeapp.ui.lucide.Plus
 
 /**
  * A routine's details in its sheet (`HabitDetail.svelte` at phone width): its icon, name, kind and

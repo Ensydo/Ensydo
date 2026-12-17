@@ -62,6 +62,10 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.Flame
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
 import kotlinx.coroutines.delay

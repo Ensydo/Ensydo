@@ -27,6 +27,13 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.selection.SelectionModel
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
+import com.ensydo.nativeapp.ui.lucide.FolderInput
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**

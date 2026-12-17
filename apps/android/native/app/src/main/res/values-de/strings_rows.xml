@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task's row: its dates, deadline and counts; the web's messages of the same name. -->
+<resources>
+    <plurals name="deadline_days_left">
+        <item quantity="one">noch %d Tag</item>
+        <item quantity="other">noch %d Tage</item>
+    </plurals>
+</resources>

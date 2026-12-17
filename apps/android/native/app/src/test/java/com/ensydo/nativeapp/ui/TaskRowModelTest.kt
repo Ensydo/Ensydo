@@ -4,6 +4,8 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.List
 import java.util.Locale
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

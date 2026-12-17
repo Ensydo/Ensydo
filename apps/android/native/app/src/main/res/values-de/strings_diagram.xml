@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Mermaid diagram in a task's notes: the web's messages of the same name. -->
+<resources>
+    <string name="diagram">Diagramm</string>
+    <string name="diagram_edit">Bearbeiten</string>
+    <string name="diagram_edit_label">Diagramm bearbeiten</string>
+    <string name="diagram_done">Fertig</string>
+    <string name="diagram_error">Dieses Diagramm lässt sich nicht zeichnen</string>
+</resources>

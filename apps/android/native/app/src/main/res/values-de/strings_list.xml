@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's page: its headings, groups, sorting and View options; the web's messages of the same name. -->
+<resources>
+    <string name="no_date">Kein Datum</string>
+    <string name="group_none">Keine</string>
+    <string name="group_section">Abschnitt</string>
+    <string name="group_due">Datum</string>
+    <string name="group_priority">Priorität</string>
+    <string name="group_tag">Tag</string>
+    <string name="group_later">Später</string>
+    <string name="group_no_tag">Ohne Tag</string>
+    <string name="priority_none">Keine Priorität</string>
+    <string name="priority_low">Niedrig</string>
+    <string name="priority_medium">Mittel</string>
+    <string name="priority_high">Hoch</string>
+    <string name="sort_manual_short">Manuell</string>
+    <string name="sort_due">Datum</string>
+    <string name="sort_priority">Priorität</string>
+    <string name="sort_title">Titel</string>
+    <string name="sort_changed">Zuletzt geändert</string>
+    <string name="dir_due_asc">Früheste zuerst</string>
+    <string name="dir_due_desc">Späteste zuerst</string>
+    <string name="dir_priority_asc">Höchste zuerst</string>
+    <string name="dir_priority_desc">Niedrigste zuerst</string>
+    <string name="dir_title_asc">A→Z</string>
+    <string name="dir_title_desc">Z→A</string>
+    <string name="dir_changed_asc">Neueste zuerst</string>
+    <string name="dir_changed_desc">Älteste zuerst</string>
+    <string name="view_options">Ansicht</string>
+    <string name="view_group">Gruppieren</string>
+    <string name="view_sort">Sortieren</string>
+    <string name="filter_reset">Zurücksetzen</string>
+    <plurals name="group_in_days">
+        <item quantity="one">in %d Tag</item>
+        <item quantity="other">in %d Tagen</item>
+    </plurals>
+</resources>

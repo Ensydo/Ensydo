@@ -33,6 +33,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 
 /** Today, from its view model: the screen's state in, taps out. */
 @Composable

@@ -42,6 +42,11 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Copy
+import com.ensydo.nativeapp.ui.lucide.ExternalLink
+import com.ensydo.nativeapp.ui.lucide.Pencil
+import com.ensydo.nativeapp.ui.lucide.Unlink
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.Spacing
 import kotlinx.coroutines.delay

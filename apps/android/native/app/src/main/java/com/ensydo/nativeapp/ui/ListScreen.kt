@@ -60,6 +60,13 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Settings2
 import kotlin.math.hypot
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
