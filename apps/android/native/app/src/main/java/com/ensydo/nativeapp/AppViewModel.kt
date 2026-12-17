@@ -634,6 +634,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nav.go(Route.Inbox)
     }
 
+    /** Pins or unpins a task (its card's ⋯); [listId] is its list's, else the open list's. */
+    fun setPinned(id: String, pinned: Boolean, listId: String? = null) {
+        val space = listId ?: state.spaceId ?: return
+        val at = if (pinned) iso() else null
+        write(space, id) { JSONObject().put("pinnedAt", at ?: JSONObject.NULL) }
+    }
+
+    /** Moves a task to the trash with its subtasks (its card's ⋯ → Delete task): the core's batch `trash`. */
+    fun trash(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "trash").put("now", at).put("ids", JSONArray().put(id)) }
+    }
+
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
     fun sync() {
         syncPoll?.run()

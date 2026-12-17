@@ -482,6 +482,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             }
                         }
                     },
+                    onPin = { task, pinned -> vm.setPinned(task.id, pinned, task.listId) },
+                    onDelete = { task -> vm.trash(task.id) },
                 )
                 WhenSheet(
                     model = card?.dates,
