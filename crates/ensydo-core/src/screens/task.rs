@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 use super::Cx;
+use super::members;
 use super::row::{DateFact, TaskRow, date_fact, fact_on, task_row};
 
 /// A line of a task's checklist.
@@ -83,6 +84,20 @@ pub struct LinkedTask {
     pub list_id: String,
 }
 
+/// Who a task is assigned to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Assignee {
+    /// Their user id.
+    pub id: String,
+    /// Their name from the profile they share, as the chip shows it (empty without one: the card has no members' addresses).
+    pub name: String,
+    /// The user.
+    pub you: bool,
+    /// Their avatar.
+    pub avatar: members::Avatar,
+}
+
 /// A task's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +149,10 @@ pub struct TaskCard {
     pub sections: Vec<SectionOption>,
     /// The user follows it: others' activity on it is told (`activity.ts` `follows`).
     pub following: bool,
+    /// Who it's assigned to (`TaskDetailFooter.svelte`'s assignee chip): their name and avatar
+    /// from the profile they share; `None` when nobody is, or it's a note. (The web also hides it
+    /// for someone no longer among the list's people; the card has no people to check.)
+    pub assignee: Option<Assignee>,
     /// The reminders to offer before its start (`ReminderPanel.svelte`).
     pub reminder_choices: ReminderChoices,
     /// The reminders to offer before its deadline.
@@ -766,7 +785,21 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         .filter(|_| !truthy(t.get("pinnedAt")))
         .and_then(|id| sections.iter().find(|s| s.id == id).cloned());
     let choices = reminder_choices(t, "reminders", t.get("start"), cx);
+    // (A note has no assignee chip, as on the web.)
+    let note = text(t, "kind").as_deref() == Some("note");
+    let assignee = text(t, "assignee")
+        .filter(|a| !a.is_empty() && !note)
+        .map(|user| {
+            let (name, avatar) = members::person_of(view, &user);
+            Assignee {
+                you: cx.me.as_deref() == Some(user.as_str()),
+                id: user,
+                name,
+                avatar,
+            }
+        });
     Some(TaskCard {
+        assignee,
         picker: picker(t, cx),
         when: when(t, &cx.today),
         following: cx

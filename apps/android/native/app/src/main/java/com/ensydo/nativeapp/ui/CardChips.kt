@@ -16,7 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.CardAssignee
+import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.WhenChip
@@ -30,10 +41,11 @@ import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /**
  * What's set on the task, over the card's band (`TaskDetailFooter.svelte` `chips`, phone): the
- * When chip, Pinned, the priority, the tags and the comments, wrapping 6 apart. Nothing set:
+ * When chip, Pinned, the priority, the assignee, the tags and the comments, wrapping 6 apart. Nothing set:
  * nothing (no placeholders; unset things are in the band and ⋯).
  */
 // @feature:tasks.open-details
@@ -42,6 +54,9 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Unit)? = null) {
     val c = LocalColors.current
     val words = currentRowWords()
+    // The icons are 14 px of a rem on the web, so they grow with the text size: sp, not dp.
+    val icon = with(LocalDensity.current) { ICON.sp.toDp() }
+    val face = with(LocalDensity.current) { AVATAR.sp.toDp() }
     FlowRow(
         modifier.testTag("detail-chips"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -54,23 +69,30 @@ fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Un
                 "now" -> c.info to c.info.copy(alpha = 0.10f)
                 else -> c.mutedForeground to c.fillQuiet
             }
-            Chip(bg, "when-chip", onWhen) { WhenParts(w, fg, words) }
+            Chip(bg, "when-chip", onWhen) { WhenParts(w, fg, words, icon) }
         }
         if (facts.pinned) {
             Chip(c.fillQuiet, "detail-pinned") {
-                Ico(LucidePaths.Pin, c.mutedForeground, ICON.dp)
+                Ico(LucidePaths.Pin, c.mutedForeground, icon)
                 Txt(stringResource(R.string.group_pinned), Type.body, c.foreground)
             }
         }
         c.priority(facts.priority)?.let { flag ->
             Chip(c.fillQuiet, "detail-priority") {
-                Ico(LucidePaths.Flag, flag, ICON.dp, fillAlpha = 1f)
+                Ico(LucidePaths.Flag, flag, icon, fillAlpha = 1f)
                 Txt(stringResource(priorityLabel(facts.priority)), Type.body, c.foreground)
+            }
+        }
+        facts.assignee?.let { a ->
+            Chip(c.fillQuiet, "detail-assignee") {
+                MemberAvatar(a, face)
+                // The core's name as is (none without a shared profile: the avatar alone).
+                if (a.name.isNotEmpty()) Txt(a.name, Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
         }
         if (facts.tags.isNotEmpty()) {
             Chip(c.fillQuiet, "detail-tags") {
-                Ico(LucidePaths.Tag, c.mutedForeground, ICON.dp)
+                Ico(LucidePaths.Tag, c.mutedForeground, icon)
                 Txt(facts.tags.joinToString(" "), Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
         }
@@ -78,7 +100,7 @@ fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Un
             // Tinted while some are new.
             val fg = if (facts.unread) c.primaryText else c.mutedForeground
             Chip(if (facts.unread) c.primary.copy(alpha = 0.12f) else c.fillQuiet, "comments-jump") {
-                Ico(LucidePaths.MessageSquare, fg, ICON.dp, fillAlpha = if (facts.unread) 1f else 0f)
+                Ico(LucidePaths.MessageSquare, fg, icon, fillAlpha = if (facts.unread) 1f else 0f)
                 Txt(facts.comments.toString(), Type.body, if (facts.unread) c.primaryText else c.foreground)
             }
         }
@@ -88,27 +110,27 @@ fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Un
 /** `DueEditor.svelte`'s trigger: the start (or Someday), "→" and the deadline, its repeat and bell. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowRowScope.WhenParts(w: WhenChip, fg: Color, words: RowWords) {
+private fun FlowRowScope.WhenParts(w: WhenChip, fg: Color, words: RowWords, icon: Dp) {
     val c = LocalColors.current
     val start = w.start
     when {
         start != null || w.someday -> {
-            Ico(if (start == null) LucidePaths.Sofa else LucidePaths.CalendarDays, fg, ICON.dp)
+            Ico(if (start == null) LucidePaths.Sofa else LucidePaths.CalendarDays, fg, icon)
             Txt(start?.let { words.span(it, w.ends, w.lastDay) } ?: stringResource(R.string.view_someday), Type.body, fg, maxLines = 2)
             w.deadline?.let { d ->
                 Txt("→", Type.body, c.mutedForeground)
-                Ico(LucidePaths.Hourglass, fg, ICON.dp)
+                Ico(LucidePaths.Hourglass, fg, icon)
                 Txt(words.deadline(d, w.left), Type.body, fg, maxLines = 2)
             }
         }
         w.deadline != null -> {
-            Ico(LucidePaths.Hourglass, fg, ICON.dp)
+            Ico(LucidePaths.Hourglass, fg, icon)
             val said = words.deadline(w.deadline, w.left)
             Txt(if (w.dueBy) stringResource(R.string.due_by, said) else said, Type.body, fg, maxLines = 2)
         }
     }
-    if (w.repeat) Ico(LucidePaths.RefreshCw, fg, ICON.dp)
-    if (w.bell) Ico(LucidePaths.Bell, fg, ICON.dp)
+    if (w.repeat) Ico(LucidePaths.RefreshCw, fg, icon)
+    if (w.bell) Ico(LucidePaths.Bell, fg, icon)
 }
 
 /**
@@ -133,11 +155,32 @@ private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, content:
     )
 }
 
+/** `MemberAvatar.svelte`: the picture, else the letters (10, semibold) on their colour, else the person glyph. */
+@Composable
+private fun MemberAvatar(a: CardAssignee, size: Dp) {
+    val c = LocalColors.current
+    val m = Modifier.size(size).clip(CircleShape)
+    val picture = a.picture
+    when {
+        picture != null -> Image(picture, null, m, contentScale = ContentScale.Crop)
+        a.letters.isNotEmpty() -> {
+            val tone = c.tintTone(a.color)
+            Box(m.background(tone.solid), contentAlignment = Alignment.Center) {
+                Txt(a.letters, Type.label.copy(fontSize = TextSizes.textTiny, lineHeight = TextSizes.textTiny), tone.onText)
+            }
+        }
+        else -> Box(m.background(c.fillQuiet), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.mutedForeground, size * 0.6f) }
+    }
+}
+
 private fun priorityLabel(p: Int) = when (p) {
     3 -> R.string.priority_high
     2 -> R.string.priority_medium
     else -> R.string.priority_low
 }
+
+/** The assignee's avatar (size-5): a rem too, so it grows with the text. */
+private const val AVATAR = 20
 
 /** The chips' icons (size-3.5). */
 private const val ICON = 14

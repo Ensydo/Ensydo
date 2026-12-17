@@ -328,6 +328,10 @@ fun TaskCardOverlay(
 
     val task = req.task
     val isNew = task == null
+    // Unread comments are marked read once the card opens, so their chip keeps the tint it had
+    // then, and takes it from new ones that arrive while it's open (the web's `hadUnread`).
+    var hadUnread by remember(task?.id) { mutableStateOf(false) }
+    LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
     var title by remember { mutableStateOf(task?.title ?: "") }
 
     val ime = WindowInsets.ime
@@ -509,7 +513,7 @@ fun TaskCardOverlay(
                     onBody = { pendingBody = it },
                     notesCore = notesCore,
                     links = cardLinks,
-                    facts = if (isNew) CardFacts() else facts,
+                    facts = if (isNew) CardFacts() else facts.copy(unread = facts.unread || hadUnread),
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     titleDx = titleDx,

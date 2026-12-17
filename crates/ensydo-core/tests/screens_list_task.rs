@@ -786,3 +786,25 @@ fn when_chip_rings_only_for_the_date_its_reminders_are_on() {
     let huge = chip(&json!({ "start": { "date": "2026-12-16", "time": "10:00" }, "duration": 18_446_744_073_709_551_615_u64 })).unwrap();
     assert!(huge.ends.is_some());
 }
+
+#[test]
+fn card_says_who_its_assigned_to() {
+    assert!(card(&card_view(&json!({}), vec![])).assignee.is_none());
+    let mine = card(&card_view(&json!({ "assignee": "u1" }), vec![]))
+        .assignee
+        .unwrap();
+    assert_eq!((mine.id.as_str(), mine.you), ("u1", true));
+    let theirs = card(&card_view(&json!({ "assignee": "u2" }), vec![]))
+        .assignee
+        .unwrap();
+    assert_eq!((theirs.id.as_str(), theirs.you), ("u2", false));
+    // No profile shared: the person glyph on a colour from their id.
+    assert_eq!(theirs.avatar.letters, "");
+    assert!(!theirs.avatar.color.is_empty());
+    // A note shows no assignee.
+    let note = card(&card_view(
+        &json!({ "assignee": "u2", "kind": "note" }),
+        vec![],
+    ));
+    assert!(note.assignee.is_none());
+}
