@@ -101,7 +101,7 @@ data class WhenModel(
 
         private fun word(w: JSONObject) = ReminderWord(w.getString("kind"), w.optInt("amount"), w.optString("unit", "minute"), w.text("time"))
 
-        private fun fact(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
+        internal fun fact(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
 
         private fun days(a: JSONArray?): List<QuickDay> = if (a == null) emptyList() else List(a.length()) { i ->
             a.getJSONObject(i).let { QuickDay(it.getString("kind"), it.getString("date"), it.optBoolean("on"), it.text("note")) }
@@ -109,7 +109,7 @@ data class WhenModel(
 
         private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else List(a.length()) { a.getInt(it) }
 
-        private fun repeatFacts(r: JSONObject) = RepeatFacts(
+        internal fun repeatFacts(r: JSONObject) = RepeatFacts(
             unit = r.getString("unit"),
             freq = r.getString("freq"),
             interval = r.optInt("interval", 1),
@@ -128,6 +128,38 @@ data class WhenModel(
         )
 
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
+    }
+}
+
+/**
+ * What a date typed into the When picker reads as (the core's `when_text` `WhenReading`,
+ * `DueEditor.svelte`'s `readingLabel`): facts the line under the field words.
+ */
+@Immutable
+data class WhenReading(
+    val someday: Boolean,
+    val start: DateFact?,
+    /** This Evening, in the start's place. */
+    val evening: Boolean,
+    val repeat: RepeatFacts?,
+    val deadline: DateFact?,
+    /** Days left to the deadline in its last week, else null. */
+    val left: Int?,
+) {
+    companion object {
+        /** The core's reading; null for its `null` (not all date). Call it off the main thread. */
+        fun parse(json: String): WhenReading? {
+            if (json.trim() == "null") return null
+            val r = JSONObject(json)
+            return WhenReading(
+                someday = r.optBoolean("someday"),
+                start = r.optJSONObject("start")?.let(WhenModel::fact),
+                evening = r.optBoolean("evening"),
+                repeat = r.optJSONObject("repeat")?.let(WhenModel::repeatFacts),
+                deadline = r.optJSONObject("deadline")?.let(WhenModel::fact),
+                left = if (r.isNull("left")) null else r.optInt("left"),
+            )
+        }
     }
 }
 
@@ -296,6 +328,11 @@ sealed interface WhenEdit {
     /** Every reminder before the start or the deadline taken away (the tile's ×). */
     data class ClearReminders(val deadline: Boolean) : WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "clearReminders").put("which", if (deadline) "deadline" else "start") }
+    }
+
+    /** A date typed in words: the core reads it and sets what it names. */
+    data class Typed(val text: String) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "typed").put("text", text) }
     }
 
     /** Every date taken away (Clear). */

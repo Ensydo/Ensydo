@@ -6,9 +6,11 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.Clock
+import com.ensydo.nativeapp.ui.lucide.CornerDownLeft
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
+import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.lucide.Sunrise
 import com.ensydo.nativeapp.ui.lucide.X
@@ -20,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -58,13 +64,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.R
@@ -107,15 +116,24 @@ fun WhenSheet(
     first: WhenPage,
     onEdit: (WhenEdit) -> Unit,
     onDismiss: () -> Unit,
+    /** Reads a date typed in words (the core's `when_text`); null: no field (the bulk bar's Date). */
+    read: (suspend (String) -> WhenReading?)? = null,
 ) {
     EnsydoSheet(visible = visible && model != null, onDismiss = onDismiss) {
-        if (model != null) WhenContent(model, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        if (model != null) WhenContent(model, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars), read)
     }
 }
 
 /** What the sheet holds: its pages and the bar under them. */
 @Composable
-internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WhenContent(
+    m: WhenModel,
+    first: WhenPage,
+    onEdit: (WhenEdit) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    read: (suspend (String) -> WhenReading?)? = null,
+) {
     var page by rememberSaveable { mutableStateOf(first) }
     BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
     Column(modifier.testTag("due-editor")) {
@@ -130,7 +148,7 @@ internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Un
         ) { p ->
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (p) {
-                    WhenPage.Main -> MainPage(m, onEdit) { page = it }
+                    WhenPage.Main -> MainPage(m, onEdit, read, onDismiss) { page = it }
                     WhenPage.Time -> TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
                     WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
                     WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
@@ -156,11 +174,38 @@ internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Un
 private fun parentOf(p: WhenPage) = if (p == WhenPage.DeadlineTime || p == WhenPage.DeadlineReminders) WhenPage.Deadline else WhenPage.Main
 
 @Composable
-private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) -> Unit) {
+private fun MainPage(
+    m: WhenModel,
+    onEdit: (WhenEdit) -> Unit,
+    reader: (suspend (String) -> WhenReading?)?,
+    onDismiss: () -> Unit,
+    show: (WhenPage) -> Unit,
+) {
     val c = LocalColors.current
     val words = currentRowWords()
+    // A date typed in words: what it reads is shown in the quick starts' place, and Done or a tap
+    // on it sets it and closes.
+    var typed by rememberSaveable { mutableStateOf("") }
+    // The reading with the text it was read from: shown, and set, only while it's the field's.
+    var read by remember { mutableStateOf<Pair<String, WhenReading?>?>(null) }
+    if (reader != null) {
+        val readNow by rememberUpdatedState(reader)
+        LaunchedEffect(typed) { read = if (typed.isBlank()) null else typed to readNow(typed) }
+        val current = read?.takeIf { it.first == typed }
+        val apply = {
+            val text = typed
+            if (text.isNotBlank() && read?.first == text && read?.second != null) {
+                onEdit(WhenEdit.Typed(text))
+                typed = ""
+                onDismiss()
+            }
+        }
+        // @feature:tasks.date-picker-type
+        TypedField(typed, { typed = it }, invalid = current != null && current.second == null, onDone = apply)
+        if (typed.isNotBlank()) TypedReading(current, apply)
+    }
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         m.quick.forEach { q ->
             val (label, icon) = when (q.kind) {
                 "today" -> stringResource(R.string.day_today) to LucidePaths.Sun
@@ -222,6 +267,91 @@ private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) 
             onClear = { onEdit(WhenEdit.ClearReminders(deadline = false)) },
             onClick = { show(WhenPage.Reminders) },
         )
+    }
+}
+
+/** The field a date is typed into (`DueEditor.svelte`'s `typedField`, large): Done sets what it reads. */
+@Composable
+private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolean, onDone: () -> Unit) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.when_type)
+    BasicTextField(
+        value = text,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = Type.input.copy(color = c.foreground),
+        cursorBrush = SolidColor(c.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = label
+                if (invalid) error(label)
+            }
+            .testTag("when-type"),
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (text.isEmpty()) Txt(stringResource(R.string.when_type_placeholder), Type.input, c.mutedForeground, maxLines = 1)
+                inner()
+            }
+        },
+    )
+}
+
+/**
+ * What the typed date reads as ([read]: the text and its reading), in the quick starts' place
+ * and at their height (`typedReading`):
+ * the start (or This Evening), the repeat and the deadline in a line, which a tap sets; or "No
+ * date in that".
+ */
+@Composable
+private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit) {
+    val c = LocalColors.current
+    val words = currentRowWords()
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().height(56.dp)) {
+        // Still being read (a moment): the place stays, empty.
+        if (read == null) return@Box
+        val reading = read.second
+        if (reading == null) {
+            Txt(
+                stringResource(R.string.when_type_none),
+                Type.body,
+                c.mutedForeground,
+                Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp).testTag("when-typed-none"),
+            )
+            return@Box
+        }
+        val line = if (reading.someday) {
+            stringResource(R.string.view_someday)
+        } else {
+            listOfNotNull(
+                reading.start?.let { if (reading.evening) stringResource(R.string.this_evening) else words.due(it) },
+                reading.repeat?.let { repeatLabel(it) },
+                reading.deadline?.let { "⚑ ${words.deadline(it, reading.left)}" },
+            ).joinToString(" · ")
+        }
+        PressBox(
+            onClick = onApply,
+            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("when-typed"),
+            shape = RoundedCornerShape(EnsydoTokens.radius.control),
+            fill = c.accent,
+            pressed = c.accent,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Ico(if (reading.someday) LucidePaths.Sofa else LucidePaths.CalendarDays, c.primaryText, 18.dp)
+                Txt(line, Type.bodyMedium, c.primaryText, Modifier.weight(1f), maxLines = 1)
+                Ico(LucidePaths.CornerDownLeft, c.mutedForeground, 18.dp)
+            }
+        }
     }
 }
 

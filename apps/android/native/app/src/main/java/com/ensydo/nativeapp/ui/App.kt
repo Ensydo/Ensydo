@@ -495,6 +495,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     first = whenPage ?: WhenPage.Main,
                     onEdit = { edit -> req.task?.id?.let { vm.editWhen(it, edit) } },
                     onDismiss = { whenPage = null },
+                    read = vm::readWhen,
                 )
             }
         }

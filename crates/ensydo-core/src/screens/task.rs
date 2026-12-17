@@ -752,7 +752,7 @@ fn in_week_order(mut days: Vec<i64>) -> Vec<i64> {
 }
 
 /// `RepeatPanel.svelte`'s and `repeat-summary.ts`'s facts of `rule` from `start`.
-fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts {
+pub(crate) fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts {
     use crate::features::when::{is_workdays, month_day, repeat_unit, rule_days};
     let freq = rule
         .get("freq")
