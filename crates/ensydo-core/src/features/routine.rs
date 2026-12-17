@@ -15,19 +15,26 @@
 //! Moving a routine into another list, out to Only me, or changing only whose check-ins count
 //! (`HabitMoveDialog.svelte`'s "In a list"; `habits.svelte.ts` `moveTo` and `#setMode`) goes
 //! through the kernel's `moveHabit`, in the same queue; done tells [`Call::RoutineMoved`].
+//!
+//! Sharing it with people (`HabitMoveDialog.svelte`'s "With people"; `habits.svelte.ts`
+//! `shareWith` and `#invite`) carries out [`crate::screens::routine_share`]'s plan: the local
+//! writes in the same queue (a new list made for it and the move into it, or its mode), then,
+//! on the server, the changes to its own list's people and the invitations, through the sharing
+//! feature's own flows ([`sharing::Flows`]); done tells [`Call::RoutineShared`].
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
+use ensydo_kernel::nesting::note_invited;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::habits::{
     checkin_log_id, create_habit, habit_of, habit_records_of, move_habit, set_checkin,
     set_habit_day, update_habit,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::lists::delete_list;
+use ensydo_kernel::repo::lists::{create_list, delete_list};
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::protocol::SpaceRole;
@@ -36,10 +43,13 @@ use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::account::api::Failure;
+use crate::features::sharing::{self, Member, Role};
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 use crate::screens::routine_editor::{self, Draft};
 use crate::screens::routine_move;
+use crate::screens::routine_share::{self, Pick, SharePlan, email_of_id};
 use crate::screens::routine_taps::{self, Change, Plan};
 
 /// What the shell asks of this feature.
@@ -93,6 +103,58 @@ pub enum Event {
         /// The time (ms): the engine's clock.
         now: i64,
     },
+    /// Share… "With people"'s Share (`habits.svelte.ts` `shareWith`): the plan the sheet with
+    /// these picks and mode shows ([`crate::screens::ScreenKey::RoutineShare`]), worked out
+    /// again from what the screens know now, carried out; with `widen`, its "Add … to all of
+    /// {list}" instead.
+    Share {
+        /// The habit's id.
+        id: String,
+        /// Who's ticked, as the sheet had them.
+        picks: Vec<Pick>,
+        /// Whose check-ins count: `together` or `each`.
+        mode: String,
+        /// Add the people to all of the list it's in instead of a list of its own.
+        #[serde(default)]
+        widen: bool,
+        /// The language of an invitation by email (`en` or `de`).
+        #[serde(default)]
+        locale: Option<String>,
+        /// The profile has no account (local mode, the web's `app.local`): the share is refused
+        /// before anything is written, and the shell asks to set up sync first.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        local: bool,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
+}
+
+/// Someone taken out of a routine's own list, or given another role there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleChange {
+    /// Their id.
+    pub person: String,
+    /// Their new role; none: taken out.
+    pub role: Option<Role>,
+    /// How it went: `removed`, `roleSet` or `failed` (the sharing feature's).
+    pub outcome: sharing::Outcome,
+}
+
+/// Someone a routine's Share invited.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitee {
+    /// Their id, or `email:<address>` for an address.
+    pub person: String,
+    /// Their address, when known: what the sharing feature's `invite` takes to send it again.
+    pub email: Option<String>,
+    /// Invited to watch only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watches: bool,
+    /// How it went (the sharing feature's: `invited`, `invitedByEmail`, `noMail`, `noAccount`,
+    /// `keyChanged` or `failed`).
+    pub outcome: sharing::Outcome,
 }
 
 /// What [`Event::Set`] changes.
@@ -303,6 +365,7 @@ struct Inputs {
 pub fn update(
     checkins: &Checkins,
     screens: &Screens,
+    sharing: &sharing::State,
     host: &mut sync::Host,
     event: Event,
     fx: &mut Effects<'_>,
@@ -322,6 +385,25 @@ pub fn update(
             now,
         } => {
             return move_routine(checkins, screens, host, Move { id, list, mode }, now, fx);
+        }
+        Event::Share {
+            id,
+            picks,
+            mode,
+            widen,
+            locale,
+            local,
+            now,
+        } => {
+            let share = Share {
+                id,
+                picks,
+                mode,
+                widen,
+                locale,
+                local,
+            };
+            return share_routine(checkins, screens, sharing, host, share, now, fx);
         }
     };
     let cx = screens.cx_at(now);
@@ -814,6 +896,35 @@ async fn write_move(
             return Err("no such list".to_owned());
         }
     }
+    let (moved, mut written) = move_writing(engine, id, list, mode, now).await?;
+    if let Some(from) = from.filter(|_| toast)
+        && emptied(engine, &from, &spaces).await
+        && delete_list(engine, &from, now as f64).await.is_ok()
+    {
+        written.push(from);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    written.retain(|w| seen.insert(w.clone()));
+    Ok(Moved {
+        id: moved,
+        toast,
+        written,
+    })
+}
+
+/// Moves routine `id` into `list` (none: Only me) with `mode` (`moveHabit`); its id now and
+/// the records written or removed (the old habit's and the new one's).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+async fn move_writing(
+    engine: &Engine,
+    id: &str,
+    list: Option<&str>,
+    mode: &str,
+    now: i64,
+) -> Result<(String, Vec<String>), String> {
     let mut written = vec![id.to_owned()];
     written.extend(
         habit_records_of(engine, &[id.to_owned()], None)
@@ -829,19 +940,7 @@ async fn write_move(
             .await
             .map_err(|e| e.to_string())?,
     );
-    if let Some(from) = from.filter(|_| toast)
-        && emptied(engine, &from, &spaces).await
-        && delete_list(engine, &from, now as f64).await.is_ok()
-    {
-        written.push(from);
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    written.retain(|w| seen.insert(w.clone()));
-    Ok(Moved {
-        id: moved,
-        toast,
-        written,
-    })
+    Ok((moved, written))
 }
 
 /// List `from`, which a routine just left, is the one made for it (`forRoutine`), the user's
@@ -865,6 +964,336 @@ async fn emptied(
             })
         })
     })
+}
+
+/// What [`Event::Share`] asks.
+struct Share {
+    id: String,
+    picks: Vec<Pick>,
+    mode: String,
+    widen: bool,
+    locale: Option<String>,
+    local: bool,
+}
+
+/// Someone to invite, as the sheet knows them.
+struct Person {
+    /// Their id, or an [`routine_share::email_id`].
+    id: String,
+    /// Their address, when known.
+    email: Option<String>,
+    /// Them as the lists they're in know them (someone the user shares a list with).
+    known: Option<Member>,
+    /// Invited to watch only.
+    watches: bool,
+}
+
+/// Handles [`Event::Share`]: works the plan out as the sheet does, refuses one that can't be
+/// carried out (no account, no such routine or mode, one the user only watches, its list's people not known
+/// yet, nothing to do, a `widen` not offered), then queues it: the local writes after the writes
+/// before it, then the server's part.
+fn share_routine(
+    checkins: &Checkins,
+    screens: &Screens,
+    sharing: &sharing::State,
+    host: &mut sync::Host,
+    sh: Share,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let asked = routine_share::Asked {
+        id: &sh.id,
+        picks: Some(&sh.picks),
+        mode: Some(&sh.mode),
+    };
+    let worked = screens.routine_share(&asked);
+    let view = screens.view();
+    let shown = routine_move::shown(view, &sh.id);
+    let text = |k: &str| shown.and_then(|h| h.get(k)).and_then(Value::as_str);
+    let name = text("name").unwrap_or_default().to_owned();
+    let mode_changed = sh.mode != text("mode").unwrap_or("together");
+    let why = match &worked {
+        // No account (local mode): nothing goes out, so nothing is written either.
+        _ if sh.local => Some("no account"),
+        _ if !matches!(sh.mode.as_str(), "together" | "each") => Some("no such mode"),
+        None => Some("no such routine"),
+        Some(w) if w.model.watching => Some("a routine the user only watches"),
+        Some(w) if !w.model.ready => Some("its list's people aren't known yet"),
+        Some(w) if sh.widen && w.model.widen.is_none() => {
+            Some("adding to all of its list isn't offered")
+        }
+        // Someone ticked by id the sheet doesn't know (its people aren't asked: not shown).
+        Some(w)
+            if sh.picks.iter().any(|p| {
+                p.id.as_ref().is_some_and(|id| {
+                    !id.is_empty() && email_of_id(id).is_none() && !w.users.contains_key(id)
+                })
+            }) =>
+        {
+            Some("someone picked isn't known")
+        }
+        Some(w) if !sh.widen && w.model.plan == SharePlan::None => Some("nothing to share"),
+        _ => None,
+    };
+    let plan = worked
+        .as_ref()
+        .map_or(SharePlan::None, |w| w.model.plan.clone());
+    let (id, widen) = (sh.id.clone(), sh.widen);
+    let done = {
+        let (id, name, plan) = (id.clone(), name.clone(), plan.clone());
+        move |moved: Option<String>,
+              list: Option<(String, String)>,
+              changes: Vec<PeopleChange>,
+              invites: Vec<Invitee>,
+              written: Vec<String>,
+              error: Option<String>| {
+            let (list, list_name) = list.map_or((None, None), |(l, n)| (Some(l), Some(n)));
+            Effect::Sync(SyncOp::Done {
+                call: Call::RoutineShared {
+                    id: id.clone(),
+                    moved,
+                    name: name.clone(),
+                    plan: Box::new(plan.clone()),
+                    widen,
+                    list,
+                    list_name,
+                    changes,
+                    invites,
+                    written,
+                },
+                error,
+            })
+        }
+    };
+    let Some(w) = worked.filter(|_| why.is_none()) else {
+        let error = why.unwrap_or_default().to_owned();
+        fx.tell(done(None, None, vec![], vec![], vec![], Some(error)));
+        return;
+    };
+    let watchers: Vec<&str> = w
+        .model
+        .people
+        .iter()
+        .filter(|p| p.watches)
+        .map(|p| p.id.as_str())
+        .collect();
+    let person = |id: &String| {
+        let user = w.users.get(id);
+        Person {
+            id: id.clone(),
+            email: email_of_id(id)
+                .map(str::to_owned)
+                .or_else(|| user.and_then(|u| u.email.clone())),
+            known: user.cloned(),
+            watches: watchers.contains(&id.as_str()),
+        }
+    };
+    let invited: Vec<String> = match (&w.model.widen, &plan) {
+        (Some(offer), _) if widen => offer.add.clone(),
+        (_, SharePlan::New { people }) => people.clone(),
+        (_, SharePlan::Members { add, .. }) => add.clone(),
+        _ => Vec::new(),
+    };
+    let people: Vec<Person> = invited.iter().map(person).collect();
+    // Where it goes, by name: a new list is named after it.
+    let target = match (&w.model.widen, &plan) {
+        (Some(offer), _) if widen => Target::Into(Some(offer.list.clone())),
+        (_, SharePlan::Move { list_id }) => Target::Into(list_id.clone()),
+        (_, SharePlan::Members { list_id, .. }) if mode_changed => {
+            Target::Into(Some(list_id.clone()))
+        }
+        (_, SharePlan::Members { list_id, .. }) => Target::Stays(list_id.clone()),
+        (_, SharePlan::New { .. }) => Target::New,
+        (_, SharePlan::None) => Target::Stays(String::new()),
+    };
+    let list_name = |l: &str| crate::screens::row::list_name(view, l);
+    let named = match &target {
+        Target::Into(Some(l)) | Target::Stays(l) => list_name(l),
+        Target::Into(None) | Target::New => name.clone(),
+    };
+    let (mode, locale) = (sh.mode, sh.locale);
+    let turn = checkins.turn();
+    let flows = sharing.flows();
+    let bridge = host.bridge();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let Some(engine) = engine else {
+            let error = "the engine isn't open".to_owned();
+            return vec![done(None, None, vec![], vec![], vec![], Some(error))];
+        };
+        // The local writes first: they stand whatever the server says.
+        let local = match &target {
+            Target::Into(list) => write_move(&engine, &id, list.as_deref(), &mode, now)
+                .await
+                .map(|m| (m.id, list.clone(), m.written)),
+            Target::Stays(list) => Ok((id.clone(), Some(list.clone()), Vec::new())),
+            Target::New => write_new(&engine, &id, &name, &mode, now)
+                .await
+                .map(|(list, moved, written)| (moved, Some(list), written)),
+        };
+        drop(turn);
+        let (moved, list, written) = match local {
+            Ok(l) => l,
+            Err(error) => return vec![done(None, None, vec![], vec![], vec![], Some(error))],
+        };
+        let list = list.filter(|l| !l.is_empty());
+        let mut changes = Vec::new();
+        let mut error = None;
+        if let (
+            SharePlan::Members {
+                list_id,
+                remove,
+                roles,
+                ..
+            },
+            false,
+        ) = (&plan, widen)
+        {
+            let steps = remove
+                .iter()
+                .map(|user| (user.clone(), None))
+                .chain(roles.iter().map(|r| (r.id.clone(), Some(r.role))));
+            for (user, role) in steps {
+                let (list, user_id) = (list_id.clone(), user.clone());
+                let event = match role {
+                    None => sharing::Event::Remove { now, list, user },
+                    Some(role) => sharing::Event::SetRole {
+                        now,
+                        list,
+                        user,
+                        role,
+                    },
+                };
+                let outcome = flows.run(Rc::clone(&engine), &bridge, event).await;
+                let failed = match &outcome {
+                    sharing::Outcome::Failed(f) => Some(f.code.clone()),
+                    _ => None,
+                };
+                changes.push(PeopleChange {
+                    person: user_id,
+                    role,
+                    outcome,
+                });
+                if failed.is_some() {
+                    error = failed;
+                    break;
+                }
+            }
+        }
+        let mut invites = Vec::new();
+        if let Some(to) = list.as_deref().filter(|_| error.is_none()) {
+            for p in &people {
+                let outcome = invite(&flows, &engine, &bridge, to, p, now, locale.clone()).await;
+                invites.push(Invitee {
+                    person: p.id.clone(),
+                    email: p.email.clone(),
+                    watches: p.watches,
+                    outcome,
+                });
+            }
+        }
+        let wrote = !written.is_empty();
+        let mut out = vec![done(
+            Some(moved),
+            list.map(|l| (l, named)),
+            changes,
+            invites,
+            written,
+            error,
+        )];
+        if wrote {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+/// Where [`Event::Share`] puts the routine.
+enum Target {
+    /// Into this list (none: Only me), or only its mode changes where it is.
+    Into(Option<String>),
+    /// It stays in this list as it is ("" for nowhere: nothing to do).
+    Stays(String),
+    /// Into a new list of its own.
+    New,
+}
+
+/// `#invite` for one person: an address is invited as the account the server finds for it,
+/// else by email (noted first, as the list's Share does, so the list's keys reach them once
+/// their account is ready); someone the user shares a list with by the keys the server has for
+/// their address when that account is theirs, else by the keys their lists know. Through the sharing feature's flows: their key is checked, a changed
+/// one ends in `keyChanged`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+async fn invite(
+    flows: &sharing::Flows,
+    engine: &Rc<Engine>,
+    bridge: &Rc<sync::host::Bridge>,
+    list: &str,
+    p: &Person,
+    now: i64,
+    locale: Option<String>,
+) -> sharing::Outcome {
+    let role = p.watches.then_some(Role::Viewer);
+    let by_email = |email: &str| sharing::Event::Invite {
+        now,
+        list: list.to_owned(),
+        email: email.to_owned(),
+        role,
+        trusted_fingerprint: None,
+    };
+    if let Some(address) = email_of_id(&p.id) {
+        let outcome = flows
+            .run(Rc::clone(engine), bridge, by_email(address))
+            .await;
+        if !matches!(outcome, sharing::Outcome::NoAccount { .. }) {
+            return outcome;
+        }
+        if let Err(e) = note_invited(engine, list, address, now as f64).await {
+            return sharing::Outcome::Failed(Failure::from_engine(&e));
+        }
+        let event = sharing::Event::InviteByEmail {
+            now,
+            list: list.to_owned(),
+            email: address.to_owned(),
+            locale,
+        };
+        return flows.run(Rc::clone(engine), bridge, event).await;
+    }
+    match &p.known {
+        Some(known) => {
+            flows
+                .invite_member(Rc::clone(engine), bridge, list, known.clone(), role)
+                .await
+        }
+        None => sharing::Outcome::Failed(Failure::code("no_key")),
+    }
+}
+
+/// Writes [`Event::Share`]'s new list of its own (`createList` named after it, last, marked
+/// `forRoutine`) and moves the routine into it; the list, the routine's id now and the records
+/// written.
+async fn write_new(
+    engine: &Engine,
+    id: &str,
+    name: &str,
+    mode: &str,
+    now: i64,
+) -> Result<(String, String, Vec<String>), String> {
+    let last = crate::features::lists::last_order(engine).await?;
+    let order = order_between(last.as_deref(), None).map_err(|e| e.to_string())?;
+    let mut values = Obj::new();
+    values.insert("name".into(), json!(name));
+    values.insert("order".into(), json!(order));
+    values.insert("forRoutine".into(), json!(true));
+    let list = create_list(engine, &values, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    let (moved, mut written) = move_writing(engine, id, Some(&list), mode, now).await?;
+    written.push(list.clone());
+    Ok((list, moved, written))
 }
 
 /// Writes [`Event::Save`]: creates the routine (in `list`, else the user's own) or changes

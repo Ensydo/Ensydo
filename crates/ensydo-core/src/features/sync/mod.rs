@@ -185,6 +185,43 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Share`] (`screens` feature): what Share did, the local
+    /// writes first (they stand when the server can't be reached), then each person's
+    /// invitation or change.
+    #[cfg(feature = "screens")]
+    RoutineShared {
+        /// The habit's id before the share.
+        id: String,
+        /// Its id now (a move makes a new habit; otherwise it keeps it); none when it was
+        /// refused or its local writes failed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        moved: Option<String>,
+        /// The habit's name, for the toast.
+        name: String,
+        /// What was carried out ([`crate::screens::routine_share::SharePlan`]; `widen`: added to
+        /// all of the list instead).
+        plan: Box<crate::screens::routine_share::SharePlan>,
+        /// The people were added to all of `list` (the sheet's "Add … to all of {list}").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        widen: bool,
+        /// The list it's in now (a new one Share made for it, too); none: Only me.
+        list: Option<String>,
+        /// That list's name ("" when untitled; none for Only me).
+        list_name: Option<String>,
+        /// Each person taken out or given another role in its own list, in order; the first that
+        /// failed ended the share (then `error` says so and nobody was invited).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        changes: Vec<crate::features::routine::PeopleChange>,
+        /// Each person invited, in the order picked, and how it went: `invited`,
+        /// `invitedByEmail` (an address without an account), `keyChanged` (the shell asks to
+        /// trust the key and sends the sharing feature's `invite` with `trustedFingerprint`),
+        /// `noAccount`, `noMail` or `failed` (offline: the routine stays where it went).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        invites: Vec<crate::features::routine::Invitee>,
+        /// The records it wrote or removed: the screens read them again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
     /// [`crate::features::routine::Event::Save`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSaved {

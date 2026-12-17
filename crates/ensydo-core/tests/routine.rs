@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::lists::Event as ListsEvent;
 use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
+use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, Role};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_editor::{
     self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Mode,
@@ -23,11 +24,15 @@ use ensydo_core::screens::routine_editor::{
 };
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_move::{MoveAction, MoveList, MovePick, RoutineMove};
+use ensydo_core::screens::routine_share::{
+    Action as ShareAction, Pick, RoutineShare, SharePlan, WidenOffer,
+};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_kernel::sync::transport::Method;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -49,6 +54,8 @@ struct World {
     members: BTreeMap<String, Value>,
     /// Records whose writes fail.
     failing: Vec<String>,
+    /// The whole server, for a routine's Share; none: only `members`.
+    server: Option<Server>,
 }
 
 /// A record of `kind` in `space`.
@@ -118,6 +125,7 @@ impl World {
             notes: Vec::new(),
             members: BTreeMap::new(),
             failing: Vec::new(),
+            server: None,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
@@ -232,7 +240,10 @@ impl World {
         }
     }
 
-    fn serve(&self, op: &ServerOp) -> Answer {
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        if let Some(server) = self.server.as_mut() {
+            return server.serve(op);
+        }
         let ServerOp::Fetch { path, .. } = op else {
             panic!("not a fetch: {op:?}")
         };
@@ -2588,6 +2599,850 @@ fn the_native_apps_editor_sample_is_the_cores() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../apps/android/native/app/src/test/resources/routine-editor.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+// Sharing a routine with people ------------------------------------------------------------
+
+/// Someone with an account: their id, address and keys (from a master key of their own).
+fn account(id: &str, email: &str, seed: u8) -> Value {
+    let master = [seed; 32];
+    let identity = ensydo_kernel::keys::derive_identity(&master).unwrap();
+    let kem = ensydo_kernel::pq::derive_kem_identity(&master).unwrap();
+    json!({
+        "id": id, "email": email,
+        "publicKey": identity.public_key, "kemPublicKey": kem.public_key,
+    })
+}
+
+/// `account` as a member of a list with `role`.
+fn in_list(account: &Value, role: &str) -> Value {
+    let mut m = account.clone();
+    m["role"] = json!(role);
+    m
+}
+
+/// The server a routine's Share talks to: sync accepts every push, the API answers from what
+/// it's given and notes what it's sent.
+#[derive(Default)]
+struct Server {
+    /// No answer at all.
+    offline: bool,
+    /// Paths (their start) that answer 503.
+    refused: Vec<String>,
+    /// The accounts, by address.
+    accounts: BTreeMap<String, Value>,
+    /// Each list's members besides the user, and who's invited.
+    people: BTreeMap<String, (Vec<Value>, Vec<Value>)>,
+    /// Each list's role and head count, as a pull lists them.
+    spaces: BTreeMap<String, (String, u32)>,
+    /// Spaces a push brought.
+    pushed: std::collections::BTreeSet<String>,
+    seq: u64,
+    /// Invitations sent: the list and the body.
+    shares: Vec<(String, Value)>,
+    /// Invitations by email: the list and the body.
+    pending: Vec<(String, Value)>,
+    /// Roles set and people removed: the method, the path and the body.
+    changed: Vec<(Method, String, Value)>,
+}
+
+impl Server {
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse};
+        let ServerOp::Fetch {
+            method, path, body, ..
+        } = op
+        else {
+            panic!("not a fetch: {op:?}")
+        };
+        if self.offline {
+            return Answer::Failed {
+                message: "offline".into(),
+            };
+        }
+        if self.refused.iter().any(|r| path.starts_with(r.as_str())) {
+            return Answer::Response {
+                status: 503,
+                body: b"{}".to_vec(),
+            };
+        }
+        let ok = |v: Value| Answer::Response {
+            status: 200,
+            body: serde_json::to_vec(&v).unwrap(),
+        };
+        let wire = |v: &dyn Fn() -> Vec<u8>| Answer::Response {
+            status: 200,
+            body: v(),
+        };
+        let sent = || serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+        match path.as_str() {
+            "/sync/push" => {
+                let request: PushRequest = ensydo_types::wire::decode_wire(body).unwrap();
+                let mut accepted = Vec::new();
+                for r in &request.records {
+                    self.seq += 1;
+                    self.pushed.insert(r.space_id.clone());
+                    accepted.push(Accepted {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: self.seq,
+                    });
+                }
+                let response = PushResponse {
+                    accepted,
+                    conflicts: vec![],
+                    purged: vec![],
+                    deleted_spaces: vec![],
+                    refused: None,
+                    full: None,
+                    paused: None,
+                };
+                return wire(&|| ensydo_types::wire::encode_wire(&response).unwrap());
+            }
+            "/sync/pull" => {
+                let mut spaces =
+                    vec![json!({ "id": ME, "kind": "personal", "role": "owner", "members": 1 })];
+                let ids: std::collections::BTreeSet<&String> = self
+                    .pushed
+                    .iter()
+                    .chain(self.spaces.keys())
+                    .filter(|s| *s != ME)
+                    .collect();
+                for id in ids {
+                    let (role, n) = self.spaces.get(id).cloned().unwrap_or(("owner".into(), 1));
+                    spaces.push(json!({ "id": id, "kind": "list", "role": role, "members": n }));
+                }
+                let response = PullResponse {
+                    spaces: serde_json::from_value(json!(spaces)).unwrap(),
+                    records: vec![],
+                    purged: vec![],
+                    cursors: ensydo_types::js::Record(vec![]),
+                    more: false,
+                    epoch: Some("e1".into()),
+                    restart: None,
+                    shares: None,
+                    identity: None,
+                    trash: None,
+                };
+                return wire(&|| ensydo_types::wire::encode_wire(&response).unwrap());
+            }
+            "/instance" => return ok(json!({ "discovery": true })),
+            _ => {}
+        }
+        if let Some(email) = path.strip_prefix("/users?email=") {
+            let email = email.replace("%40", "@");
+            return match self.accounts.get(&email) {
+                Some(user) => ok(user.clone()),
+                None => Answer::Response {
+                    status: 404,
+                    body: b"{}".to_vec(),
+                },
+            };
+        }
+        let rest = path
+            .strip_prefix("/spaces/")
+            .unwrap_or_else(|| panic!("{path}"));
+        let (list, what) = rest.split_once('/').unwrap();
+        match (method, what) {
+            (Method::Get, "members") => {
+                let me = account(ME, "me@example.com", 0x5c);
+                let (members, invited) = self.people.get(list).cloned().unwrap_or_default();
+                let members: Vec<Value> = std::iter::once(in_list(&me, "owner"))
+                    .chain(members)
+                    .collect();
+                ok(json!({ "members": members, "invited": invited, "pending": [] }))
+            }
+            (Method::Post, "shares") => {
+                self.shares.push((list.to_owned(), sent()));
+                ok(json!({}))
+            }
+            (Method::Post, "pending") => {
+                self.pending.push((list.to_owned(), sent()));
+                ok(json!({ "via": "email" }))
+            }
+            (Method::Put | Method::Delete, w) if w.starts_with("members/") => {
+                self.changed.push((*method, path.clone(), sent()));
+                ok(json!({}))
+            }
+            _ => panic!("not served here: {method:?} {path}"),
+        }
+    }
+}
+
+fn pick(id: &str) -> Pick {
+    Pick {
+        id: Some(id.into()),
+        ..Pick::default()
+    }
+}
+
+fn watcher(id: &str) -> Pick {
+    Pick {
+        watches: true,
+        ..pick(id)
+    }
+}
+
+fn address(email: &str) -> Pick {
+    Pick {
+        email: Some(email.into()),
+        ..Pick::default()
+    }
+}
+
+impl World {
+    /// The server for a routine's Share, with these lists' people (members besides the user),
+    /// which the last pull listed as the user's with everyone in them.
+    fn serving(&mut self, lists: &[(&str, Vec<Value>)]) {
+        let mut server = Server::default();
+        let mut pulled = Vec::new();
+        for (list, people) in lists {
+            let n = u32::try_from(people.len()).unwrap() + 1;
+            server
+                .people
+                .insert((*list).to_owned(), (people.clone(), vec![]));
+            server
+                .spaces
+                .insert((*list).to_owned(), ("owner".into(), n));
+            pulled.push(((*list).to_owned(), n));
+        }
+        for p in lists.iter().flat_map(|(_, people)| people) {
+            server
+                .accounts
+                .insert(p["email"].as_str().unwrap().to_owned(), p.clone());
+        }
+        self.server = Some(server);
+        let pulled: Vec<(&str, &str, u32)> = pulled
+            .iter()
+            .map(|(l, n)| (l.as_str(), "owner", *n))
+            .collect();
+        self.pulled(&pulled);
+    }
+
+    fn server(&mut self) -> &mut Server {
+        self.server.as_mut().unwrap()
+    }
+
+    /// Routine `id`'s Share sheet with these picks and mode, once the people are asked.
+    fn share_sheet(
+        &mut self,
+        id: &str,
+        picks: Option<Vec<Pick>>,
+        mode: Option<&str>,
+    ) -> RoutineShare {
+        let key = ScreenKey::RoutineShare {
+            id: id.into(),
+            picks,
+            mode: mode.map(str::to_owned),
+        };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        match self.core.screen(&key) {
+            Some(Screen::RoutineShare(m)) => (**m).clone(),
+            other => panic!("no Share sheet: {other:?}"),
+        }
+    }
+
+    /// The event Share sends.
+    fn share_event(id: &str, picks: Vec<Pick>, mode: &str, widen: bool) -> Event {
+        Event::Routine(RoutineEvent::Share {
+            id: id.into(),
+            picks,
+            mode: mode.into(),
+            widen,
+            locale: None,
+            local: false,
+            now: NOW,
+        })
+    }
+
+    /// Shares routine `id` as the sheet's Share does; the call the shell is told and its error.
+    fn share(
+        &mut self,
+        id: &str,
+        picks: Vec<Pick>,
+        mode: &str,
+        widen: bool,
+    ) -> (Call, Option<String>) {
+        self.notes.clear();
+        self.event(Self::share_event(id, picks, mode, widen));
+        self.settle();
+        let mut done = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done {
+                    call: call @ Call::RoutineShared { .. },
+                    error,
+                } => Some((call, error)),
+                _ => None,
+            });
+        let d = done.next().unwrap();
+        assert_eq!(done.next(), None);
+        d
+    }
+
+    /// The ids of the routines in `space`.
+    fn routines_in(&self, space: &str) -> Vec<String> {
+        self.records
+            .values()
+            .filter(|r| {
+                r.space_id == space && r.payload.as_ref().is_some_and(|p| p["type"] == "habit")
+            })
+            .map(|r| r.id.clone())
+            .collect()
+    }
+}
+
+/// The outcomes of a share's invitations, by person.
+fn outcomes(call: &Call) -> Vec<(String, SharingOutcome)> {
+    match call {
+        Call::RoutineShared { invites, .. } => invites
+            .iter()
+            .map(|i| (i.person.clone(), i.outcome.clone()))
+            .collect(),
+        other => panic!("not shared: {other:?}"),
+    }
+}
+
+/// The routine Read in the user's own, and Family with Sam (who edits) and Kim (who watches).
+fn family() -> (World, String) {
+    let mut w = World::new(&[("h", plain())]);
+    let family = w.list("Family");
+    let sam = account("sam", "sam@example.com", 0x11);
+    let kim = account("kim", "kim@example.com", 0x22);
+    w.serving(&[(
+        &family,
+        vec![in_list(&sam, "editor"), in_list(&kim, "viewer")],
+    )]);
+    (w, family)
+}
+
+// @feature:habits.share
+#[test]
+fn a_routine_of_the_user_alone_gets_a_list_of_its_own_with_whoever_is_picked() {
+    let (mut w, family) = family();
+    // As it opens: everyone the user shares a list with, nobody ticked, nothing to do.
+    let sheet = w.share_sheet("h", None, None);
+    assert!(sheet.ready && !sheet.can_share && !sheet.in_list && !sheet.shared);
+    assert_eq!(sheet.plan, SharePlan::None);
+    assert_eq!(sheet.action, ShareAction::Share);
+    assert_eq!(
+        sheet
+            .people
+            .iter()
+            .map(|p| (p.id.as_str(), p.name.as_str(), p.ticked, p.in_list))
+            .collect::<Vec<_>>(),
+        [("sam", "sam", false, false), ("kim", "kim", false, false)]
+    );
+    // Sam only watches; someone new by their address.
+    let picks = vec![watcher("sam"), address("New@Example.com")];
+    let sheet = w.share_sheet("h", Some(picks.clone()), None);
+    assert_eq!(
+        sheet.plan,
+        SharePlan::New {
+            people: vec!["sam".into(), "email:new@example.com".into()],
+        }
+    );
+    assert_eq!(sheet.widen, None);
+    assert!(sheet.can_share && sheet.in_list);
+    assert_eq!(
+        sheet.action,
+        ShareAction::ShareWith {
+            count: 2,
+            name: None
+        }
+    );
+    let new = sheet.people.last().unwrap();
+    assert_eq!(
+        (new.id.as_str(), new.name.as_str(), new.ticked, new.by_email),
+        ("email:new@example.com", "new@example.com", true, true)
+    );
+    assert!(sheet.people[0].watches);
+    // Share: the list made for it, the routine moved there, then the invitations.
+    let (call, error) = w.share("h", picks, "each", false);
+    assert_eq!(error, None);
+    let Call::RoutineShared {
+        moved: Some(moved),
+        list: Some(made),
+        list_name,
+        written,
+        widen: false,
+        ..
+    } = &call
+    else {
+        panic!("not shared: {call:?}")
+    };
+    assert_eq!(list_name.as_deref(), Some("Read"));
+    assert!(written.contains(made) && written.contains(moved));
+    let f = w.fields(made);
+    assert_eq!(
+        (f["name"].clone(), f["forRoutine"].clone()),
+        (json!("Read"), json!(true))
+    );
+    assert_eq!(w.routines_in(made), std::slice::from_ref(moved));
+    assert_eq!(w.fields(moved)["mode"], json!("each"));
+    assert_ne!(made, &family);
+    assert!(matches!(
+        outcomes(&call).as_slice(),
+        [
+            (sam, SharingOutcome::Invited { user_id }),
+            (new, SharingOutcome::InvitedByEmail { .. }),
+        ] if sam == "sam" && user_id == "sam" && new == "email:new@example.com"
+    ));
+    // Sam to watch only; the address noted, so the list's keys reach them once they join.
+    let server = w.server();
+    assert_eq!(server.shares.len(), 1);
+    assert_eq!(server.shares[0].0, *made);
+    assert_eq!(
+        (
+            server.shares[0].1["to"].clone(),
+            server.shares[0].1["role"].clone()
+        ),
+        (json!("sam"), json!("viewer"))
+    );
+    assert_eq!(server.pending.len(), 1);
+    assert_eq!(server.pending[0].1["email"], "new@example.com");
+    assert!(w.records.values().any(|r| {
+        r.payload
+            .as_ref()
+            .is_some_and(|p| p["type"] == "invited" && p["fields"]["email"] == "new@example.com")
+    }));
+}
+
+// @feature:habits.share
+#[test]
+fn offline_the_routine_still_moves_and_the_invitations_say_they_failed() {
+    let mut w = World::new(&[("h", plain())]);
+    w.server = Some(Server {
+        offline: true,
+        ..Server::default()
+    });
+    let picks = vec![address("new@example.com")];
+    // Only me: nobody's people needed; someone new by address.
+    let sheet = w.share_sheet("h", Some(picks.clone()), None);
+    assert!(sheet.ready && sheet.can_share);
+    let (call, error) = w.share("h", picks, "together", false);
+    assert_eq!(error, None);
+    let Call::RoutineShared {
+        moved: Some(moved),
+        list: Some(made),
+        ..
+    } = &call
+    else {
+        panic!("not shared: {call:?}")
+    };
+    assert_eq!(w.routines_in(made), std::slice::from_ref(moved));
+    assert!(!w.records.contains_key("h"));
+    assert!(matches!(
+        outcomes(&call).as_slice(),
+        [(_, SharingOutcome::Failed(_))]
+    ));
+}
+
+// @feature:habits.share
+#[test]
+fn someone_added_to_a_list_it_is_in_moves_it_out_or_joins_all_of_the_list() {
+    let mut w = World::new(&[("h", plain())]);
+    let garden = w.list("Garden");
+    let there = w.moved("h", Some(&garden), "together");
+    let alex = account("alex", "alex@example.com", 0x33);
+    let sam = account("sam", "sam@example.com", 0x11);
+    let club = w.list("Club");
+    w.serving(&[
+        (&garden, vec![in_list(&alex, "editor")]),
+        (&club, vec![in_list(&sam, "editor")]),
+    ]);
+    // As it opens: Garden's people ticked, marked with its name, then the others.
+    let sheet = w.share_sheet(&there, None, None);
+    assert!(sheet.ready && sheet.shared && !sheet.own_list);
+    assert_eq!(sheet.via.as_deref(), Some("Garden"));
+    assert_eq!(
+        sheet
+            .people
+            .iter()
+            .map(|p| (p.id.as_str(), p.ticked, p.in_list))
+            .collect::<Vec<_>>(),
+        [("alex", true, true), ("sam", false, false)]
+    );
+    let picks = vec![pick("alex"), pick("sam")];
+    let sheet = w.share_sheet(&there, Some(picks.clone()), None);
+    assert_eq!(
+        sheet.plan,
+        SharePlan::New {
+            people: vec!["alex".into(), "sam".into()]
+        }
+    );
+    assert_eq!(
+        sheet.widen,
+        Some(WidenOffer {
+            list: garden.clone(),
+            list_name: "Garden".into(),
+            add: vec!["sam".into()],
+        })
+    );
+    // All of Garden instead: it stays, Sam joins Garden.
+    let (call, error) = w.share(&there, picks, "together", true);
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineShared { widen: true, list: Some(l), .. } if *l == garden),
+        "{call:?}"
+    );
+    assert_eq!(w.routines_in(&garden).len(), 1);
+    assert!(matches!(
+        outcomes(&call).as_slice(),
+        [(sam, SharingOutcome::Invited { .. })] if sam == "sam"
+    ));
+    assert_eq!(w.server().shares[0].0, garden);
+    // Nobody left: back to Only me.
+    let now_there = w.routines_in(&garden)[0].clone();
+    let sheet = w.share_sheet(&now_there, Some(vec![]), None);
+    assert_eq!(sheet.plan, SharePlan::Move { list_id: None });
+    assert_eq!(
+        sheet.action,
+        ShareAction::MoveTo {
+            list: None,
+            list_name: None
+        }
+    );
+    let (call, error) = w.share(&now_there, vec![], "together", false);
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineShared { list: None, .. }),
+        "{call:?}"
+    );
+    assert!(w.routines_in(&garden).is_empty());
+    assert_eq!(w.routines_in(ME).len(), 1);
+    assert_eq!(w.server().shares.len(), 1, "nobody else invited");
+}
+
+// @feature:habits.share
+#[test]
+fn the_people_of_its_own_list_change_in_place() {
+    let mut w = World::new(&[("h", plain())]);
+    let own = w.list("Read");
+    let there = w.moved("h", Some(&own), "together");
+    w.mark_for_routine(&own);
+    let sam = account("sam", "sam@example.com", 0x11);
+    let kim = account("kim", "kim@example.com", 0x22);
+    w.serving(&[(&own, vec![in_list(&sam, "editor"), in_list(&kim, "viewer")])]);
+    let sheet = w.share_sheet(&there, None, None);
+    assert!(sheet.own_list && sheet.shared);
+    assert_eq!(sheet.via, None, "a list made for it isn't named");
+    assert_eq!(
+        sheet
+            .people
+            .iter()
+            .map(|p| (p.id.as_str(), p.ticked, p.watches))
+            .collect::<Vec<_>>(),
+        [("sam", true, false), ("kim", true, true)]
+    );
+    // Sam only watches now, Kim does it too: their roles change, nobody moves.
+    let picks = vec![watcher("sam"), pick("kim")];
+    let sheet = w.share_sheet(&there, Some(picks.clone()), None);
+    assert_eq!(sheet.action, ShareAction::Save);
+    let (call, error) = w.share(&there, picks, "together", false);
+    assert_eq!(error, None);
+    let Call::RoutineShared { changes, moved, .. } = &call else {
+        panic!("not shared: {call:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(there.as_str()));
+    assert_eq!(
+        changes
+            .iter()
+            .map(|c| (c.person.as_str(), c.role, c.outcome.clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("sam", Some(Role::Viewer), SharingOutcome::RoleSet),
+            ("kim", Some(Role::Editor), SharingOutcome::RoleSet),
+        ]
+    );
+    assert_eq!(
+        w.server()
+            .changed
+            .iter()
+            .map(|(m, p, b)| (
+                *m,
+                p.rsplit('/').next().unwrap().to_owned(),
+                b["role"].clone()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (Method::Put, "sam".to_owned(), json!("viewer")),
+            (Method::Put, "kim".to_owned(), json!("editor")),
+        ]
+    );
+    // Kim taken out while the server refuses: it says so, and nobody new is invited after.
+    w.server()
+        .refused
+        .push(format!("/spaces/{own}/members/kim"));
+    let picks = vec![pick("sam"), address("new@example.com")];
+    let sheet = w.share_sheet(&there, Some(picks.clone()), None);
+    assert_eq!(
+        sheet.plan,
+        SharePlan::Members {
+            list_id: own.clone(),
+            add: vec!["email:new@example.com".into()],
+            remove: vec!["kim".into()],
+            roles: vec![],
+        }
+    );
+    let (call, error) = w.share(&there, picks, "together", false);
+    assert!(error.is_some());
+    let Call::RoutineShared {
+        changes, invites, ..
+    } = &call
+    else {
+        panic!("not shared: {call:?}")
+    };
+    assert!(matches!(
+        changes.as_slice(),
+        [c] if c.person == "kim" && c.role.is_none() && matches!(c.outcome, SharingOutcome::Failed(_))
+    ));
+    assert!(invites.is_empty());
+    assert!(w.server().pending.is_empty());
+    assert_eq!(w.routines_in(&own), [there]);
+}
+
+// @feature:habits.share
+#[test]
+fn a_share_that_cant_be_carried_out_writes_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let garden = w.list("Garden");
+    let there = w.moved("h", Some(&garden), "together");
+    w.server = Some(Server {
+        offline: true,
+        ..Server::default()
+    });
+    w.pulled(&[(&garden, "owner", 2)]);
+    // Who's in Garden isn't known (offline): not ready.
+    let sheet = w.share_sheet(&there, Some(vec![address("new@example.com")]), None);
+    assert!(!sheet.ready && !sheet.can_share);
+    let before = w.records.clone();
+    let (call, error) = w.share(&there, vec![address("new@example.com")], "together", false);
+    assert_eq!(error.as_deref(), Some("its list's people aren't known yet"));
+    assert!(matches!(call, Call::RoutineShared { moved: None, .. }));
+    assert_eq!(w.records, before);
+    // Nothing to do, no such mode, no such routine.
+    let mut w = World::new(&[("h", plain())]);
+    assert_eq!(
+        w.share("h", vec![], "together", false).1.as_deref(),
+        Some("nothing to share")
+    );
+    assert_eq!(
+        w.share("h", vec![address("a@b.c")], "both", false)
+            .1
+            .as_deref(),
+        Some("no such mode")
+    );
+    assert_eq!(
+        w.share("x", vec![address("a@b.c")], "each", false)
+            .1
+            .as_deref(),
+        Some("no such routine")
+    );
+    assert_eq!(
+        w.share("h", vec![address("a@b.c")], "each", true)
+            .1
+            .as_deref(),
+        Some("adding to all of its list isn't offered")
+    );
+}
+
+// @feature:habits.share
+#[test]
+fn without_an_account_a_share_writes_nothing() {
+    let (mut w, _) = family();
+    w.share_sheet("h", Some(vec![pick("sam")]), None);
+    let before = w.records.clone();
+    w.notes.clear();
+    w.event(Event::Routine(RoutineEvent::Share {
+        id: "h".into(),
+        picks: vec![pick("sam")],
+        mode: "together".into(),
+        widen: false,
+        locale: None,
+        local: true,
+        now: NOW,
+    }));
+    w.settle();
+    let errors: Vec<_> = std::mem::take(&mut w.notes)
+        .into_iter()
+        .filter_map(|n| match n {
+            SyncOp::Done {
+                call: Call::RoutineShared { moved: None, .. },
+                error,
+            } => Some(error),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(errors, [Some("no account".to_owned())]);
+    // No list made for it, no move, nothing sent.
+    assert_eq!(w.records, before);
+    assert!(w.server().shares.is_empty());
+}
+
+// @feature:habits.share
+#[test]
+fn someone_picked_is_invited_as_the_account_the_lists_know() {
+    let (mut w, _) = family();
+    w.share_sheet("h", None, None);
+    // Sam's address now finds another account: Sam is invited with the keys the lists know.
+    let other = account("other", "sam@example.com", 0x55);
+    w.server().accounts.insert("sam@example.com".into(), other);
+    let (call, error) = w.share("h", vec![pick("sam")], "together", false);
+    assert_eq!(error, None);
+    assert!(
+        matches!(
+            outcomes(&call).as_slice(),
+            [(_, SharingOutcome::Invited { user_id })] if user_id == "sam"
+        ),
+        "{call:?}"
+    );
+    assert_eq!(w.server().shares.len(), 1);
+    assert_eq!(w.server().shares[0].1["to"], "sam");
+}
+
+// @feature:habits.share
+#[test]
+fn an_address_picked_by_its_id_is_invited_by_email() {
+    let (mut w, _) = family();
+    let (call, error) = w.share("h", vec![pick("email:new@example.com")], "together", false);
+    assert_eq!(error, None);
+    assert!(
+        matches!(
+            outcomes(&call).as_slice(),
+            [(new, SharingOutcome::InvitedByEmail { .. })] if new == "email:new@example.com"
+        ),
+        "{call:?}"
+    );
+    assert_eq!(w.server().pending.len(), 1);
+}
+
+// @feature:habits.share
+#[test]
+fn a_changed_key_is_reported_and_sent_again_once_trusted() {
+    let (mut w, _) = family();
+    // Sam is known once the sheet is shown (it asks for the lists' people).
+    assert_eq!(
+        w.share("h", vec![pick("sam")], "together", false)
+            .1
+            .as_deref(),
+        Some("someone picked isn't known")
+    );
+    w.share_sheet("h", None, None);
+    let (call, _) = w.share("h", vec![pick("sam")], "together", false);
+    assert!(
+        matches!(
+            outcomes(&call).as_slice(),
+            [(_, SharingOutcome::Invited { .. })]
+        ),
+        "{call:?}"
+    );
+    // Sam reset their keys since: the next routine's invitation asks first.
+    let fresh = account("sam", "sam@example.com", 0x44);
+    w.server().accounts.insert("sam@example.com".into(), fresh);
+    w.records
+        .insert("p".into(), stored("p", ME, "habit", &pages()));
+    w.restart();
+    w.share_sheet("p", None, None);
+    let (call, error) = w.share("p", vec![pick("sam")], "together", false);
+    assert_eq!(error, None);
+    let Call::RoutineShared {
+        list: Some(made),
+        invites,
+        ..
+    } = &call
+    else {
+        panic!("not shared: {call:?}")
+    };
+    let [invitee] = invites.as_slice() else {
+        panic!("{invites:?}")
+    };
+    let SharingOutcome::KeyChanged { fingerprint, .. } = &invitee.outcome else {
+        panic!("{invitee:?}")
+    };
+    assert_eq!(invitee.email.as_deref(), Some("sam@example.com"));
+    assert_eq!(w.server().shares.len(), 1);
+    // The shell asks, the user agrees: the sharing feature's invite with that fingerprint.
+    w.event(Event::Sharing(SharingEvent::Invite {
+        now: NOW,
+        list: made.clone(),
+        email: "sam@example.com".into(),
+        role: None,
+        trusted_fingerprint: Some(fingerprint.clone()),
+    }));
+    w.settle();
+    assert_eq!(w.server().shares.len(), 2);
+    assert_eq!(w.server().shares[1].0, *made);
+}
+
+#[test]
+fn the_shell_sends_a_share_as_json() {
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "share", "id": "h", "mode": "each", "now": NOW,
+        "picks": [{ "id": "sam", "watches": true }, { "email": "new@example.com" }],
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        RoutineEvent::Share {
+            id: "h".into(),
+            picks: vec![watcher("sam"), address("new@example.com")],
+            mode: "each".into(),
+            widen: false,
+            locale: None,
+            local: false,
+            now: NOW,
+        }
+    );
+    let key: ScreenKey = serde_json::from_value(json!({
+        "screen": "routineShare", "id": "h", "picks": [{ "id": "sam" }],
+    }))
+    .unwrap();
+    assert_eq!(
+        key,
+        ScreenKey::RoutineShare {
+            id: "h".into(),
+            picks: Some(vec![pick("sam")]),
+            mode: None,
+        }
+    );
+}
+
+/// The native app's sample of Share "With people" (`src/test/resources/routine-share.json`,
+/// written anew with `UPDATE_FIXTURES=1`): the sheet as it opens and with picks, the event it
+/// sends and how it ends as the shell is told.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_share_sample_is_the_cores() {
+    let (mut w, _) = family();
+    let opens = w.share_sheet("h", None, None);
+    let picks = vec![pick("sam"), watcher("kim"), address("new@example.com")];
+    let picked = w.share_sheet("h", Some(picks.clone()), Some("each"));
+    let event = World::share_event("h", picks.clone(), "each", false);
+    let (call, _) = w.share("h", picks, "each", false);
+    let json = serde_json::to_string_pretty(&json!({
+        "sheets": [opens, picked],
+        "events": [event],
+        "calls": [call],
+    }))
+    .unwrap()
+        + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-share.json"
     );
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &json).unwrap();

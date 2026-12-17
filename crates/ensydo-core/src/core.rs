@@ -208,7 +208,14 @@ impl Core {
             }
             #[cfg(feature = "screens")]
             Event::Routine(e) => {
-                routine::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx);
+                routine::update(
+                    &self.checkins,
+                    &self.screens,
+                    &self.sharing,
+                    &mut self.sync,
+                    e,
+                    &mut fx,
+                );
             }
             #[cfg(feature = "screens")]
             Event::When(e) => when::update(&self.screens, &mut self.sync, e, &mut fx),

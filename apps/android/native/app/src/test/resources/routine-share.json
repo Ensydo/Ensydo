@@ -1,0 +1,207 @@
+{
+  "sheets": [
+    {
+      "id": "h",
+      "name": "Read",
+      "list": null,
+      "via": null,
+      "people": [
+        {
+          "id": "sam",
+          "name": "sam",
+          "email": "sam@example.com",
+          "avatar": {
+            "picture": null,
+            "color": "indigo",
+            "letters": "S"
+          },
+          "ticked": false,
+          "watches": false,
+          "inList": false,
+          "byEmail": false
+        },
+        {
+          "id": "kim",
+          "name": "kim",
+          "email": "kim@example.com",
+          "avatar": {
+            "picture": null,
+            "color": "red",
+            "letters": "K"
+          },
+          "ticked": false,
+          "watches": false,
+          "inList": false,
+          "byEmail": false
+        }
+      ],
+      "ready": true,
+      "mode": "together",
+      "inList": false,
+      "shared": false,
+      "ownList": false,
+      "plan": {
+        "kind": "none"
+      },
+      "added": [],
+      "removed": [],
+      "widen": null,
+      "action": {
+        "action": "share"
+      },
+      "canShare": false,
+      "watching": false
+    },
+    {
+      "id": "h",
+      "name": "Read",
+      "list": null,
+      "via": null,
+      "people": [
+        {
+          "id": "sam",
+          "name": "sam",
+          "email": "sam@example.com",
+          "avatar": {
+            "picture": null,
+            "color": "indigo",
+            "letters": "S"
+          },
+          "ticked": true,
+          "watches": false,
+          "inList": false,
+          "byEmail": false
+        },
+        {
+          "id": "kim",
+          "name": "kim",
+          "email": "kim@example.com",
+          "avatar": {
+            "picture": null,
+            "color": "red",
+            "letters": "K"
+          },
+          "ticked": true,
+          "watches": true,
+          "inList": false,
+          "byEmail": false
+        },
+        {
+          "id": "email:new@example.com",
+          "name": "new@example.com",
+          "email": null,
+          "avatar": {
+            "picture": null,
+            "color": "amber",
+            "letters": "N"
+          },
+          "ticked": true,
+          "watches": false,
+          "inList": false,
+          "byEmail": true
+        }
+      ],
+      "ready": true,
+      "mode": "each",
+      "inList": true,
+      "shared": false,
+      "ownList": false,
+      "plan": {
+        "kind": "new",
+        "people": [
+          "sam",
+          "kim",
+          "email:new@example.com"
+        ]
+      },
+      "added": [
+        "sam",
+        "kim",
+        "email:new@example.com"
+      ],
+      "removed": [],
+      "widen": null,
+      "action": {
+        "action": "shareWith",
+        "count": 3,
+        "name": null
+      },
+      "canShare": true,
+      "watching": false
+    }
+  ],
+  "events": [
+    {
+      "feature": "routine",
+      "event": "share",
+      "id": "h",
+      "picks": [
+        {
+          "id": "sam"
+        },
+        {
+          "id": "kim",
+          "watches": true
+        },
+        {
+          "email": "new@example.com"
+        }
+      ],
+      "mode": "each",
+      "widen": false,
+      "locale": null,
+      "now": 1793275200000
+    }
+  ],
+  "calls": [
+    {
+      "call": "routineShared",
+      "id": "h",
+      "moved": "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
+      "name": "Read",
+      "plan": {
+        "kind": "new",
+        "people": [
+          "sam",
+          "kim",
+          "email:new@example.com"
+        ]
+      },
+      "list": "68ec984a-abd6-4968-a108-270623d36966",
+      "listName": "Read",
+      "invites": [
+        {
+          "person": "sam",
+          "email": "sam@example.com",
+          "outcome": {
+            "outcome": "invited",
+            "userId": "sam"
+          }
+        },
+        {
+          "person": "kim",
+          "email": "kim@example.com",
+          "watches": true,
+          "outcome": {
+            "outcome": "invited",
+            "userId": "kim"
+          }
+        },
+        {
+          "person": "email:new@example.com",
+          "email": "new@example.com",
+          "outcome": {
+            "outcome": "invitedByEmail",
+            "via": "email"
+          }
+        }
+      ],
+      "written": [
+        "h",
+        "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
+        "b004237a-9232-8905-c6aa-c0e327ad1b1d",
+        "68ec984a-abd6-4968-a108-270623d36966"
+      ]
+    }
+  ]
+}

@@ -329,6 +329,21 @@ pub fn person_of(view: &ViewData, user: &str) -> (String, Avatar) {
     (name_of(profile, false, None), avatar(profile, user, None))
 }
 
+/// A person as a row names them (`nameOf`, `MemberAvatar.svelte`): their name, their address
+/// when it isn't the name, and their circle.
+pub(crate) fn person_named(
+    view: &ViewData,
+    user: &str,
+    email: Option<&str>,
+) -> (String, Option<String>, Avatar) {
+    let profile = profile_of(view, user);
+    let name = name_of(profile, false, email);
+    let shown = email
+        .filter(|e| !e.is_empty() && *e != name)
+        .map(str::to_owned);
+    (name, shown, avatar(profile, user, email))
+}
+
 /// `MemberAvatar.svelte`: the picture, else the letters on their colour.
 fn avatar(profile: Option<&Obj>, user: &str, email: Option<&str>) -> Avatar {
     let picture = Some(text(profile, "avatar"))
