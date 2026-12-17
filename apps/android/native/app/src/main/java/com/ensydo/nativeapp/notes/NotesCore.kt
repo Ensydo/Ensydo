@@ -24,11 +24,15 @@ data class UniffiNotesCore(private val server: String) : NotesCore {
     override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit, server)
 }
 
-/** The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for this row). */
-fun caretJson(path: List<Int>, offset: Int, stored: String?): String = JSONObject().apply {
+/**
+ * The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for
+ * this row; [table] when the core said the table before it is selected whole).
+ */
+fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false): String = JSONObject().apply {
     put("path", JSONArray(path))
     put("offset", offset)
     if (stored != null) put("stored", JSONArray(stored))
+    if (table) put("table", true)
 }.toString()
 
 /** The core's JSON for an edit. */

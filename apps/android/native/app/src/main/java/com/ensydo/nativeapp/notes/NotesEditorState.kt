@@ -102,9 +102,11 @@ class NotesEditorState(
                 }
             }
             val stored = caret?.takeIf { it.path == at }?.stored
+            // A table the last answer selected whole stays selected for the next key in its row.
+            val table = caret?.takeIf { it.path == at }?.table == true
             val m = try {
                 if (refused) error("no row at the caret")
-                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored), edit.toJson()), seq)
+                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored, table), edit.toJson()), seq)
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)

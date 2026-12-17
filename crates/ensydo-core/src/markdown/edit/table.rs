@@ -135,6 +135,7 @@ mod tests {
             offset,
             stored: None,
             anchor: None,
+            table: false,
         }
     }
 

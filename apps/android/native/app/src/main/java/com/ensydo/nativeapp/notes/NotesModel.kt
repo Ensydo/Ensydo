@@ -69,9 +69,16 @@ data class NoteRow(
     val diagram: Boolean = false,
 )
 
-/** Where the caret is: a row's path and the offset in it, [anchor] the other end of a selection in the row (the core's `Caret`). */
+/**
+ * Where the caret is: a row's path and the offset in it, [anchor] the other end of a selection in
+ * the row, [table] whether the table right before the row is selected whole (Backspace after a
+ * table selects it, the next one deletes it): the core's `Caret`.
+ */
 @Immutable
-data class NoteCaret(val path: List<Int>, val offset: Int, val stored: String?, val anchor: Int? = null)
+data class NoteCaret(val path: List<Int>, val offset: Int, val stored: String?, val anchor: Int? = null, val table: Boolean = false) {
+    /** The path of the table selected whole, if one is. */
+    val selectedTable: List<Int>? get() = if (table && path.isNotEmpty() && path.last() > 0) path.dropLast(1) + (path.last() - 1) else null
+}
 
 /** A table cell: its place and the indexes of its rows (a cell can hold several blocks). */
 @Immutable
@@ -156,7 +163,13 @@ data class NotesModel(
 
         /** A caret from the core's JSON. */
         fun parseCaret(o: JSONObject): NoteCaret =
-            NoteCaret(ints(o.getJSONArray("path")), o.getInt("offset"), o.optJSONArray("stored")?.toString(), if (o.has("anchor")) o.getInt("anchor") else null)
+            NoteCaret(
+                ints(o.getJSONArray("path")),
+                o.getInt("offset"),
+                o.optJSONArray("stored")?.toString(),
+                if (o.has("anchor")) o.getInt("anchor") else null,
+                o.optBoolean("table"),
+            )
 
         /** The rows of a `rows` array. */
         fun parseRows(a: JSONArray): List<NoteRow> = List(a.length()) { parseRow(a.getJSONObject(it)) }
