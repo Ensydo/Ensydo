@@ -215,6 +215,10 @@ impl Event {
 
 /// Handles an [`Event`]: starts it on the engine.
 pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+    let undid = match &event {
+        Event::Undo { undo, .. } => Some(*undo),
+        _ => None,
+    };
     // An Undo takes its entry off the stack: it runs once.
     let back = match &event {
         Event::Undo { undo, .. } => {
@@ -274,6 +278,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
                 made,
                 ids: wrote,
                 undo,
+                undid,
             },
             error,
         })];

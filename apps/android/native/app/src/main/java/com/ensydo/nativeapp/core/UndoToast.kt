@@ -34,6 +34,9 @@ data class UndoToast(
     /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
     val call: String = "batch",
 ) {
+    /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */
+    fun answeredBy(call: String, undid: Long?): Boolean = call == this.call && undid == undo
+
     companion object {
         /** The `undo` of a [call]'s end (`batch` or `lists`); null when it has none. */
         fun parse(undo: JSONObject?, call: String = "batch"): UndoToast? {

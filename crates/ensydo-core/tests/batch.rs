@@ -1353,10 +1353,19 @@ fn undoable(notes: &[SyncOp]) -> Undoable {
 }
 
 fn undo(w: &mut World, u: &Undoable) -> Vec<SyncOp> {
-    w.batch(BatchEvent::Undo {
+    let notes = w.batch(BatchEvent::Undo {
         now: NOON,
         undo: u.undo,
-    })
+    });
+    // Its end names the Undo it answers, so the shell knows its own reply.
+    assert!(
+        notes.iter().any(|n| matches!(
+            n,
+            SyncOp::Done { call: Call::Batch { undid: Some(x), .. }, .. } if *x == u.undo
+        )),
+        "{notes:?}"
+    );
+    notes
 }
 
 /// Field `key` of task `id`, null when missing.

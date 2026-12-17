@@ -32,7 +32,7 @@ sealed interface SyncNote {
 
     /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content. */
     @Immutable
-    data class Failed(val call: String, val error: String) : SyncNote
+    data class Failed(val call: String, val error: String, val undid: Long? = null) : SyncNote
 
     @Immutable
     data class Warn(val message: String) : SyncNote
@@ -50,9 +50,9 @@ sealed interface SyncNote {
     @Immutable
     data class Undoable(val toast: UndoToast) : SyncNote
 
-    /** Another call (`open`, `reminder`, …) ended without an error. */
+    /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]). */
     @Immutable
-    data class Ended(val call: String) : SyncNote
+    data class Ended(val call: String, val undid: Long? = null) : SyncNote
 
     data object Other : SyncNote
 }
@@ -317,11 +317,13 @@ class Driver(
         "done" -> {
             val call = op.optJSONObject("call")?.optString("call").orEmpty()
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
+            // An Undo's end: the number it was sent with (the core's `undid`).
+            val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
             val routine = call == "checkin" || call == "routineSet" || call == "routineSaved"
             when {
                 // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                 error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
-                error != null -> SyncNote.Failed(call, error)
+                error != null -> SyncNote.Failed(call, error, undid)
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
                 routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
@@ -329,10 +331,10 @@ class Driver(
                 call == "lists" -> op.getJSONObject("call").let { c ->
                     UndoToast.parse(c.optJSONObject("undo"), call)?.let(SyncNote::Undoable)
                         ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
-                        ?: SyncNote.Ended(call)
+                        ?: SyncNote.Ended(call, undid)
                 }
                 call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
-                    ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call)
+                    ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
                 call.isNotEmpty() -> SyncNote.Ended(call)
                 else -> SyncNote.Other
             }

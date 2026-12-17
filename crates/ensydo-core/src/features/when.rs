@@ -239,6 +239,7 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
             call: Call::Batch {
                 ids: wrote,
                 undo: None,
+                undid: None,
             },
             error,
         })];

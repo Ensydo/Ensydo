@@ -405,6 +405,10 @@ pub fn update(
         | Event::Assign { now, .. }
         | Event::Undo { now, .. } => *now,
     };
+    let undid = match &event {
+        Event::Undo { undo, .. } => Some(*undo),
+        _ => None,
+    };
     // An Undo takes its inverse off the stack: it runs once.
     let back = match &event {
         Event::Undo { undo, .. } => {
@@ -489,7 +493,11 @@ pub fn update(
         };
         let pushes = !wrote.is_empty();
         let mut out = vec![Effect::Sync(SyncOp::Done {
-            call: Call::Batch { ids: wrote, undo },
+            call: Call::Batch {
+                ids: wrote,
+                undo,
+                undid,
+            },
             error,
         })];
         if pushes {

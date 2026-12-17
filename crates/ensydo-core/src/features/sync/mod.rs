@@ -111,6 +111,9 @@ pub enum Call {
         /// The toast and its Undo, when it wrote (none for an Undo itself).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undo: Option<crate::features::batch::Undoable>,
+        /// An Undo's end: the number it was sent with, so the shell knows its own reply.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undid: Option<u64>,
     },
     /// [`crate::features::routine::Event::Checkin`] (`screens` feature).
     #[cfg(feature = "screens")]
@@ -136,6 +139,9 @@ pub enum Call {
         /// An Archive's or Delete's toast and the number its Undo sends back.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undo: Option<crate::features::lists::Undoable>,
+        /// An Undo's end: the number it was sent with, so the shell knows its own reply.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undid: Option<u64>,
     },
     /// [`crate::features::reminder::Event`] (`screens` feature).
     #[cfg(feature = "screens")]

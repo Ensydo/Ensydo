@@ -161,6 +161,7 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
             call: Call::Batch {
                 ids: wrote,
                 undo: None,
+                undid: None,
             },
             error,
         })];
