@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task's attachments on its card; the web's messages of the same name. -->
+<resources>
+    <string name="attachments">Anhänge</string>
+    <string name="attach_file">Datei anhängen</string>
+    <string name="attach_photos">Fotos oder Videos auswählen</string>
+    <string name="attach_files">Dateien</string>
+    <string name="attachment_removed">Anhang entfernt</string>
+    <string name="attachment_remove">Anhang entfernen</string>
+    <string name="attachment_open">%1$s öffnen</string>
+    <string name="size_bytes">%1$s B</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="attachment_uploading">%1$s wird hochgeladen…</string>
+    <string name="attachment_too_big">Die Datei ist zu groß, oder du hast das Limit dieses Servers für Anhänge erreicht.</string>
+    <string name="attachment_no_access">Du kannst dieser Liste keine Dateien hinzufügen.</string>
+    <string name="attachment_failed">Die Datei konnte nicht gespeichert werden. Versuch es noch einmal.</string>
+    <string name="attachment_offline">Für Anhänge brauchst du eine Verbindung. Versuch es noch einmal, wenn du online bist.</string>
+</resources>

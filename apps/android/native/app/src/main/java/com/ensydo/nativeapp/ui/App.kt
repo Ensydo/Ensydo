@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
@@ -595,6 +596,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
                     checklist = card?.checklist ?: CardChecklist(),
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
+                    // @feature:attachments.add
+                    attachButton = req.task?.let { task ->
+                        { CardAttachButton({ uris -> vm.attachments.attach(task.id, uris, System.currentTimeMillis()) }) }
+                    },
+                    attachments = req.task?.let { task ->
+                        { m ->
+                            val uploads by vm.files.uploads.collectAsState()
+                            val errors = rememberAttachErrors(vm.files.ended, task.id)
+                            CardAttachments(card?.attachments.orEmpty(), FilesHub.of(uploads, task.id), onOpen = null, onRemove = null, modifier = m, errors = errors)
+                        }
+                    },
                     // Its own card, in this one's place.
                     onOpenSubtask = { sub ->
                         ui.cardTaskId = null

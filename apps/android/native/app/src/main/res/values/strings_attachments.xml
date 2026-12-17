@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task's attachments on its card; the web's messages of the same name. -->
+<resources>
+    <string name="attachments">Attachments</string>
+    <string name="attach_file">Attach a file</string>
+    <string name="attach_photos">Choose photos or videos</string>
+    <string name="attach_files">Files</string>
+    <string name="attachment_removed">Attachment removed</string>
+    <string name="attachment_remove">Remove attachment</string>
+    <string name="attachment_open">Open %1$s</string>
+    <string name="size_bytes">%1$s B</string>
+    <string name="size_kb">%1$s KB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="attachment_uploading">Uploading %1$s…</string>
+    <string name="attachment_too_big">That file is too big, or you\'ve reached this server\'s limit for attachments.</string>
+    <string name="attachment_no_access">You can\'t add files to this list.</string>
+    <string name="attachment_failed">The file couldn\'t be saved. Try again.</string>
+    <string name="attachment_offline">Attachments need a connection. Try again when you\'re online.</string>
+</resources>

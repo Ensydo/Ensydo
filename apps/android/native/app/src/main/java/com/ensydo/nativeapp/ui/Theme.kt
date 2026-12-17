@@ -184,6 +184,22 @@ class EnsydoColors(val dark: Boolean) {
 
     // Pinned's own colour (group-look.ts: violet-600 / violet-400 for the name, violet-500 for the pin); data, as the web's eslint exception says.
     val violet500 = Ok.lch(0.606f, 0.25f, 292.717f)
+
+    /** An attachment's badge by its kind (`attachment-kind.ts` `TINT`, Tailwind 4; data, as the web's eslint exception says), and its white label. */
+    fun attachmentTint(kind: String): Color = when (kind) {
+        "image" -> Ok.lch(0.685f, 0.169f, 237.323f) // sky-500
+        "drawing" -> Ok.lch(0.656f, 0.241f, 354.308f) // pink-500
+        "video" -> violet500
+        "pdf" -> red500
+        "audio" -> Ok.lch(0.705f, 0.213f, 47.604f) // orange-500
+        "text" -> Ok.lch(0.554f, 0.046f, 257.417f) // slate-500
+        "doc" -> Ok.lch(0.546f, 0.245f, 262.881f) // blue-600
+        "sheet" -> Ok.lch(0.596f, 0.145f, 163.225f) // emerald-600
+        "slides" -> Ok.lch(0.646f, 0.222f, 41.116f) // orange-600
+        "zip" -> amber500
+        else -> Ok.lch(0.552f, 0.016f, 285.938f) // zinc-500
+    }
+    val onAttachmentTint = Color.White
     val pinnedName = if (dark) Ok.lch(0.702f, 0.183f, 293.541f) else Ok.lch(0.541f, 0.281f, 293.009f)
 
     /** layout.css `--shadow-float`. */

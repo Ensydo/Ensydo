@@ -30,7 +30,7 @@ class AttachActions(
         if (uris.isEmpty()) return
         scope.launch(Dispatchers.IO) {
             uris.forEachIndexed { i, uri ->
-                val (name, size) = describe(uri) ?: return@forEachIndexed
+                val (name, size) = describe(uri) ?: return@forEachIndexed files.unreadable(item)
                 val kind = resolver.getType(uri).orEmpty()
                 val transfer = files.transferName()
                 // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.

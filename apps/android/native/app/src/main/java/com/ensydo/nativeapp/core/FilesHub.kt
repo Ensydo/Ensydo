@@ -43,6 +43,11 @@ class FilesHub {
     /** An upload starts: its placeholder shows at once. */
     fun started(upload: Upload) = running.update { it + upload }
 
+    /** A picked file that couldn't be read to start with: its card says so, as for a failed upload. */
+    fun unreadable(item: String) {
+        ends.tryEmit(FilesNote.Done("attach", item, null, null, "failed", "file_io", null, null, null, null))
+    }
+
     /** An upload no core took: its placeholder goes. */
     fun dropped(transfer: String) = running.update { list -> list.filterNot { it.transfer == transfer } }
 
@@ -57,5 +62,10 @@ class FilesHub {
                 ends.tryEmit(note)
             }
         }
+    }
+
+    companion object {
+        /** The uploads under way to [item], from [uploads]. */
+        fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
     }
 }
