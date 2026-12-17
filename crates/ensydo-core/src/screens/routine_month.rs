@@ -4,7 +4,7 @@
 //! cycles it or opens its Add sheet (`dayTap`), and on a chore in a list, whom each done day is
 //! credited to (`credits`). Facts only: the shell words the month and the weekdays.
 
-use ensydo_kernel::habits::{shift_date, week_of};
+use ensydo_kernel::habits::{first_day, shift_date, week_of};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::routines::{Kind, Track, credits, day_progress, days_between};
 use ensydo_kernel::view::ViewData;
@@ -15,7 +15,7 @@ use super::Cx;
 use super::members::{self, Avatar, Fetch, People};
 use super::routine_taps::{self, DayTap};
 use super::routines::by_person_days;
-use super::routines_page::day_state;
+use super::routines_page::day_state_from;
 
 /// What a tap on a day does (`dayTap`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,10 +185,12 @@ pub fn build<'a>(
     };
     let pad = usize::try_from(days_between(&start, &first).unwrap_or(0)).unwrap_or(0);
     let mut days = Vec::new();
+    // Where its history starts, found once (it reads every check-in).
+    let begins = first_day(&t.data);
     let mut d = first.clone();
     let mut n = 1;
     while d.starts_with(&month) {
-        let hd = day_state(&t, d.clone(), today, ws);
+        let hd = day_state_from(&t, d.clone(), today, ws, &begins);
         let tap = (takes_part && d.as_str() <= today).then(|| match routine_taps::day_tap(h, &d) {
             DayTap::Edit => MonthTap::Edit,
             DayTap::Write { .. } => MonthTap::Cycle,

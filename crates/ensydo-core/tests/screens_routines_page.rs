@@ -6,7 +6,8 @@
 
 use ensydo_core::screens::routines::Progress;
 use ensydo_core::screens::routines_page::{
-    GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesLook, details, page,
+    GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesLook, RoutinesView,
+    details, page,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -147,6 +148,7 @@ fn cards_and_details_are_the_webs() {
             got["lessOn"] = d.less_on.into();
             got["add"] = d.add.into();
             got["daysDone"] = d.days_done.into();
+            got["monthDays"] = want["monthDays"].clone();
             got["pies"] = d.card.week.iter().map(|d| d.pie).collect::<Vec<_>>().into();
             got["year"] = d
                 .year
@@ -290,6 +292,182 @@ fn the_look_round_trips_and_stays_small() {
         serde_json::from_value(json!({ "by": "list", "todayOnly": true })).unwrap();
     assert_eq!(l.by, GroupBy::List);
     assert!(l.today_only);
+    assert_eq!(l.view, RoutinesView::Table);
+    let month = RoutinesLook {
+        view: RoutinesView::Month,
+        ..RoutinesLook::default()
+    };
+    assert_eq!(
+        serde_json::to_value(&month).unwrap(),
+        json!({ "view": "month" })
+    );
+    for v in ["table", "week", "month", "year", "compact"] {
+        let l: RoutinesLook = serde_json::from_value(json!({ "view": v })).unwrap();
+        assert_eq!(serde_json::to_value(l.view).unwrap(), json!(v));
+    }
+}
+
+fn states(days: &[ensydo_core::screens::routines_page::HistoryDay]) -> Vec<&str> {
+    days.iter().map(|d| d.state.as_str()).collect()
+}
+
+/// Each view fills only its own history, as the web's `HabitHistory.svelte` draws it: Week the
+/// 7 days ending today, Month this month's days after its blanks, Year 53 weeks; Compact none.
+#[test]
+fn each_view_carries_the_webs_history_and_only_its_own() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let mut checked = 0;
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(today, case);
+        let ppl = people(case);
+        let want = |id: &str| {
+            case["routines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let at = |view: RoutinesView| {
+            let look = RoutinesLook {
+                view,
+                ..RoutinesLook::default()
+            };
+            page(&v, &cx, &look, &|_| ppl.clone())
+        };
+        let cards = |p: &ensydo_core::screens::routines_page::RoutinesPage| {
+            p.groups
+                .iter()
+                .flat_map(|g| g.routines.clone())
+                .collect::<Vec<_>>()
+        };
+        for view in [
+            RoutinesView::Table,
+            RoutinesView::Week,
+            RoutinesView::Month,
+            RoutinesView::Year,
+            RoutinesView::Compact,
+        ] {
+            let p = at(view);
+            assert_eq!(p.view, view);
+            assert_eq!(p.today, today);
+            assert_eq!(
+                p.days.len(),
+                match view {
+                    RoutinesView::Table => 14,
+                    RoutinesView::Week => 7,
+                    _ => 0,
+                },
+                "{view:?}"
+            );
+            assert_eq!(p.month.is_some(), view == RoutinesView::Month, "{view:?}");
+            if let Some(m) = &p.month {
+                assert_eq!(m.month, "2026-10");
+                assert_eq!(json!(m.pad), case["monthPad"], "pad");
+                let ws = case["weekStartsOn"].as_i64().unwrap();
+                assert_eq!(m.weekdays[0], ws);
+                assert_eq!(m.weekdays.len(), 7);
+            }
+            let cs = cards(&p);
+            assert!(!cs.is_empty());
+            for c in &cs {
+                let w = want(&c.id);
+                let id = &c.id;
+                assert_eq!(c.recent.is_empty(), view != RoutinesView::Table, "{id}");
+                match view {
+                    RoutinesView::Week => {
+                        assert_eq!(json!(states(&c.week)), w["week"], "{id} week");
+                        let pies: Vec<_> = c.week.iter().map(|d| d.pie).collect();
+                        assert_eq!(n(&json!(pies)), n(&w["pies"]), "{id} pies");
+                        assert_eq!(c.week.last().unwrap().date, today);
+                        assert_eq!(
+                            c.week
+                                .iter()
+                                .zip(&p.days)
+                                .filter(|(d, h)| d.date != h.date)
+                                .count(),
+                            0
+                        );
+                    }
+                    RoutinesView::Month => {
+                        assert_eq!(json!(states(&c.month)), w["monthDays"], "{id} month");
+                        assert_eq!(c.month[0].date, "2026-10-01");
+                        assert_eq!(c.month.last().unwrap().date, "2026-10-31");
+                        for d in &c.month {
+                            assert_eq!(d.ahead, d.date.as_str() > today, "{id} {}", d.date);
+                        }
+                    }
+                    RoutinesView::Year => {
+                        assert_eq!(json!(states(&c.year).join(" ")), w["year"], "{id} year");
+                    }
+                    RoutinesView::Table | RoutinesView::Compact => {}
+                }
+                assert_eq!(c.week.is_empty(), view != RoutinesView::Week, "{id}");
+                assert_eq!(c.month.is_empty(), view != RoutinesView::Month, "{id}");
+                assert_eq!(c.year.is_empty(), view != RoutinesView::Year, "{id}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 300, "{checked}");
+}
+
+/// Year on an account of many routines with a year of check-ins each: every card has its 53
+/// weeks, and the days before a routine's first day are `none` without asking the kernel.
+#[test]
+fn a_large_account_in_year_builds_every_card() {
+    let fx = fixture();
+    let mut v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let template = v.habits[0].clone();
+    let checkins: serde_json::Map<String, Value> = (0..365)
+        .map(|i| {
+            let d = ensydo_kernel::habits::shift_date(today, -i).unwrap();
+            (d, json!({ "count": 1 }))
+        })
+        .collect();
+    v.habits = (0..40)
+        .map(|i| {
+            let mut h = template.clone();
+            h.insert("id".into(), json!(format!("h{i}")));
+            h.insert("category".into(), Value::Null);
+            h["data"]["checkins"] = Value::Object(checkins.clone());
+            h["data"]["startDate"] = json!("2025-01-01");
+            h
+        })
+        .collect();
+    let cx = cx(today, &fx["cases"][0]);
+    let look = RoutinesLook {
+        view: RoutinesView::Year,
+        ..RoutinesLook::default()
+    };
+    let p = page(&v, &cx, &look, &|_| None);
+    let cards: Vec<&RoutineCard> = p.groups.iter().flat_map(|g| &g.routines).collect();
+    assert_eq!(cards.len(), 40);
+    assert!(
+        cards
+            .iter()
+            .all(|c| c.year.len() == 53 * 7 && c.recent.is_empty())
+    );
+    assert!(cards[0].year.iter().filter(|d| d.state == "done").count() >= 300);
+    // A routine younger than the year: `none` up to its first day.
+    v.habits.truncate(1);
+    v.habits[0]["data"]["checkins"] = json!({});
+    v.habits[0]["data"]["startDate"] = json!("2026-10-01");
+    let p = page(&v, &cx, &look, &|_| None);
+    let year = &p
+        .groups
+        .iter()
+        .flat_map(|g| &g.routines)
+        .next()
+        .unwrap()
+        .year;
+    let first = year.iter().position(|d| d.state != "none").unwrap();
+    assert_eq!(year[first].date, "2026-10-01");
+    assert!(year[..first].iter().all(|d| d.pie.is_none() && !d.ahead));
 }
 
 #[test]
@@ -310,7 +488,8 @@ fn a_card_has_the_tables_days() {
             c.id
         );
         assert_eq!(c.recent.last().unwrap().date, today);
-        assert_eq!(c.recent[7..], c.week[..], "{}", c.id);
+        // The table carries no other history.
+        assert!(c.week.is_empty() && c.month.is_empty() && c.year.is_empty());
         // The details name a times routine's period (none stored: a Do routine of its goal's).
         let d = details(&v, &cx, &c.id, &|_| None).unwrap();
         let h = v.habits.iter().find(|h| h["id"] == c.id.as_str()).unwrap();

@@ -419,7 +419,25 @@ function facts(h: Habit, me: string | null, ws: 0 | 1, people: string[] | null) 
     year: Array.from({ length: 53 * 7 }, (_, i) =>
       routineDayState(h.data, shiftDate(first, i), TODAY, ws),
     ).join(' '),
+    // HabitHistory.svelte's month (a card in Month): the month's days, the 1st to its last
+    monthDays: thisMonth().map((d) => routineDayState(h.data, d, TODAY, ws)),
   };
+}
+
+/** HabitHistory.svelte `monthDays`' days of today's month */
+function thisMonth() {
+  const first = `${TODAY.slice(0, 7)}-01`;
+  const days: string[] = [];
+  for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = shiftDate(d, 1)) days.push(d);
+  return days;
+}
+
+/** HabitHistory.svelte `monthDays`' blanks before the 1st */
+function monthPad(ws: 0 | 1) {
+  const first = `${TODAY.slice(0, 7)}-01`;
+  let pad = 0;
+  for (let d = weekOf(first, ws); d < first; d = shiftDate(d, 1)) pad++;
+  return pad;
 }
 
 afterEach(() => {
@@ -435,6 +453,7 @@ describe('routines-page.fixture.json', () => {
         me,
         weekStartsOn: ws,
         people,
+        monthPad: monthPad(ws),
         pages: looks.map((look) => ({ look, ...page(habits, look, me, ws) })),
         routines: [...habits, ...archived].map((h) => facts(h, me, ws, people)),
       };

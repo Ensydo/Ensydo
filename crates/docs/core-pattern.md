@@ -466,7 +466,9 @@ add's parser for nothing).
   apart, as rows with their name only. Each card carries numbers: the day's ring and progress,
   the streak, best, total, on-time share and rate, a chore's days until due, who did it last and
   whose turn it is (the people of every list with a chore taking turns are asked while the page
-  is shown, whoever takes part), and its week's day states. A routine's details
+  is shown, whoever takes part), and the day states of the view in `look` (Table: the last 14
+  days; Week: 7; Month: this month's, with the calendar's blanks on the page; Year: 53 whole
+  weeks; Compact: none), so a view pays only for its own history. A routine's details
   (`{"screen":"routine","id":…}`, archived ones too) add this period's and this month's counts,
   Skip today, the minus and + Add beside today's ring (whether each is offered, and whether the
   minus is on, as `HabitDetail.svelte` decides), and a year of day states (53 whole weeks; the shell shows those

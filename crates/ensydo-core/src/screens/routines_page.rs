@@ -8,19 +8,23 @@
 //! days", "Sam's turn", "12 / 20 pages", "4 weeks").
 //!
 //! What this device or the account keeps about the page comes in the key ([`RoutinesLook`]): the
-//! grouping, the sidebar's switches and solos, Relevant today, and which lists the user doesn't
-//! own (the core doesn't know the spaces' roles yet). Not here: what a drag holds open (the shell
-//! keeps an empty group while its drag lasts), the people panel of the details (who did which
-//! day, by name), and the width-dependent number of weeks of a card's year grid: the details give
-//! a whole year ([`RoutineDetails::year`]), a card its week ([`RoutineCard::week`]).
+//! grouping, the view, the sidebar's switches and solos, Relevant today, and which lists the user
+//! doesn't own (the core doesn't know the spaces' roles yet). Not here: what a drag holds open
+//! (the shell keeps an empty group while its drag lasts), the people panel of the details (who
+//! did which day, by name), and the width-dependent number of weeks of a year grid: the details
+//! and a card in Year give a whole year ([`RoutineDetails::year`], [`RoutineCard::year`]).
+//!
+//! The page fills a card's history only for the view it's shown in ([`RoutinesView`]): the
+//! table's recent days, the week, the month or the year; Compact none. A year is ~370 days a
+//! routine, so the other views don't pay for it.
 
 use std::collections::BTreeSet;
 
-use ensydo_kernel::habits::{habit_stats, shift_date, week_of, weekday_of};
-use ensydo_kernel::js::truthy;
+use ensydo_kernel::habits::{first_day, habit_stats, shift_date, week_of, weekday_of};
+use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::routines::{
-    Kind, Often, Period, Track, day_progress, due_in, is_due_on, last_by, period_progress,
-    routine_day_state, routine_stats, turn_of,
+    Kind, Often, Period, Track, day_progress, days_between, due_in, is_due_on, last_by,
+    period_progress, routine_day_state_from, routine_stats, turn_of,
 };
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
@@ -59,6 +63,33 @@ impl GroupBy {
     }
 }
 
+/// How the page shows its routines (`habits.ts` `HabitsView`): a card each with its history (the
+/// last 7 days, this month, a year), a table (a row each, the last days as columns) or a line
+/// each (no history). The shell keeps it per device, as the web's `prefs.habitsViewPhone`.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum RoutinesView {
+    /// A row each, the last days as columns (`HabitTable.svelte`; the web's first view).
+    #[default]
+    Table,
+    /// A card each with its last 7 days.
+    Week,
+    /// A card each with this month's calendar.
+    Month,
+    /// A card each with its year: a square a day, a column a week.
+    Year,
+    /// A line each, no history (`ListHabitRow.svelte`).
+    Compact,
+}
+
+impl RoutinesView {
+    fn is_default(&self) -> bool {
+        *self == Self::Table
+    }
+}
+
 /// How the page is shown: kept by the shell (the web's `prefs` and the settings record's
 /// `habitsHidden`). Changing it is a new [`super::ScreenKey::Routines`]: hide the old one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -67,6 +98,9 @@ pub struct RoutinesLook {
     /// The grouping (`prefs.routinesGroupBy`).
     #[serde(skip_serializing_if = "GroupBy::is_default")]
     pub by: GroupBy,
+    /// The view (`prefs.habitsView`, `prefs.habitsViewPhone`): what history the cards carry.
+    #[serde(skip_serializing_if = "RoutinesView::is_default")]
+    pub view: RoutinesView,
     /// Rows switched off: `mine`, `list:<id>`, `people`, `cat:<id>`, `cat:`, `cat:shared`
     /// (the settings record's `habitsHidden`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -215,11 +249,21 @@ pub struct RoutineCard {
     pub checked_by: Vec<String>,
     /// The small label.
     pub label: Option<Label>,
-    /// The 7 days ending today.
+    /// The 7 days ending today, oldest first: Week, and the details (empty in the other views).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub week: Vec<HistoryDay>,
     /// The Routines table's days: the [`RECENT_DAYS`] ending today, oldest first (`routines-days.ts`
-    /// `tableDays`: the shell shows the last as many as fit, 5 to 14).
+    /// `tableDays`: the shell shows the last as many as fit, 5 to 14): Table, and the details.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<HistoryDay>,
+    /// Month: this month's days, the 1st to its last (the days after today `none`, ahead);
+    /// [`RoutinesPage::month`] says where the 1st goes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub month: Vec<HistoryDay>,
+    /// Year: whole weeks from the week a year back up to this one, oldest first, a week's days
+    /// in its order (as [`RoutineDetails::year`]); the shell shows the last weeks that fit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub year: Vec<HistoryDay>,
     /// How often, in words ("Every day", "On weekdays", "At most 3 a week").
     pub often: OftenSays,
 }
@@ -464,9 +508,40 @@ pub struct RoutinesPage {
     pub hidden_count: usize,
     /// There are routines at all (archived ones aside).
     pub any: bool,
-    /// The table's day header: the [`RECENT_DAYS`] ending today, oldest first, matching each
-    /// card's `recent` (the shell shows the newest that fit and words the weekday).
+    /// The view the cards' history was filled for.
+    pub view: RoutinesView,
+    /// Today (`YYYY-MM-DD`): the day ringed in a card's history.
+    pub today: String,
+    /// The days over the cards' days, oldest first: in Table the [`RECENT_DAYS`] ending today
+    /// (each card's `recent`; the shell shows the newest that fit), in Week the 7 ending today
+    /// (each card's `week`); empty in the others. The shell words the weekday.
     pub days: Vec<TableDay>,
+    /// Month: the calendar's head, the same for every card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month: Option<MonthHead>,
+}
+
+/// The head of Month's calendars (`HabitHistory.svelte` `monthDays`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthHead {
+    /// The month (`YYYY-MM`).
+    pub month: String,
+    /// The weekdays in the week's order (0 = Sunday), from the week's first day.
+    pub weekdays: Vec<i64>,
+    /// Blanks before the 1st.
+    pub pad: usize,
+}
+
+fn month_head(today: &str, ws: i64) -> Option<MonthHead> {
+    let month = today.get(..7)?.to_owned();
+    let first = format!("{month}-01");
+    let start = week_of(&first, ws).ok()?;
+    Some(MonthHead {
+        weekdays: (0..7).map(|i| (ws + i) % 7).collect(),
+        pad: usize::try_from(days_between(&start, &first).ok()?).ok()?,
+        month,
+    })
 }
 
 /// A day in the Routines table's header.
@@ -483,8 +558,8 @@ pub struct TableDay {
     pub today: bool,
 }
 
-fn table_days(today: &str) -> Vec<TableDay> {
-    (1 - RECENT_DAYS..=0)
+fn table_days(today: &str, count: i64) -> Vec<TableDay> {
+    (1 - count..=0)
         .filter_map(|n| shift_date(today, n).ok())
         .filter_map(|date| {
             let weekday = weekday_of(&date).ok()?;
@@ -673,8 +748,86 @@ impl<'a> Switches<'a> {
     }
 }
 
+/// Which history a card carries.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum History {
+    /// The page's view.
+    View(RoutinesView),
+    /// The details: the week and the recent days.
+    Details,
+}
+
+impl History {
+    fn has(self, view: RoutinesView) -> bool {
+        match self {
+            Self::View(v) => v == view,
+            Self::Details => matches!(view, RoutinesView::Week | RoutinesView::Table),
+        }
+    }
+}
+
+/// The days from `today` moved by `from` up to `today`, each as [`day_state`].
+fn days_to_today(t: &Track, from: i64, today: &str, ws: i64) -> Vec<HistoryDay> {
+    let first = first_day(&t.data);
+    (from..=0)
+        .filter_map(|n| shift_date(today, n).ok())
+        .map(|d| day_state_from(t, d, today, ws, &first))
+        .collect()
+}
+
+/// This month's days, the 1st to its last.
+fn month_days(t: &Track, today: &str, ws: i64) -> Vec<HistoryDay> {
+    let Some(month) = today.get(..8) else {
+        return Vec::new();
+    };
+    let first = first_day(&t.data);
+    let mut out = Vec::new();
+    let mut d = format!("{month}01");
+    while d.starts_with(month) {
+        let Ok(next) = shift_date(&d, 1) else { break };
+        out.push(day_state_from(t, d, today, ws, &first));
+        d = next;
+    }
+    out
+}
+
+/// Whole weeks from the week a year back up to this one (53 weeks). The routine's first day
+/// is found once (it reads every check-in); the days before it are `none` without asking.
+fn year_days(t: &Track, today: &str, ws: i64) -> Vec<HistoryDay> {
+    let Some(first) = week_of(today, ws)
+        .ok()
+        .and_then(|w| shift_date(&w, -7 * 52).ok())
+    else {
+        return Vec::new();
+    };
+    let start = first_day(&t.data);
+    let mut out = Vec::with_capacity(53 * 7);
+    let mut d = first;
+    for _ in 0..53 * 7 {
+        let Ok(next) = shift_date(&d, 1) else { break };
+        out.push(if cmp_utf16(&d, &start).is_lt() {
+            HistoryDay {
+                ahead: d.as_str() > today,
+                date: d,
+                state: "none".to_owned(),
+                pie: None,
+            }
+        } else {
+            day_state_from(t, d, today, ws, &start)
+        });
+        d = next;
+    }
+    out
+}
+
 /// A routine's card. `people`: its list's people for turns ([`super::routines::list_people`]).
-fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> RoutineCard {
+fn card(
+    cx: &Cx,
+    h: &Obj,
+    label: Option<Label>,
+    people: Option<&[String]>,
+    history: History,
+) -> RoutineCard {
     let today = cx.today.as_str();
     let ws = cx.week_start;
     let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
@@ -757,14 +910,26 @@ fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> Ro
         turn,
         checked_by,
         label,
-        week: (-6..=0)
-            .filter_map(|n| shift_date(today, n).ok())
-            .map(|d| day_state(&t, d, today, ws))
-            .collect(),
-        recent: (1 - RECENT_DAYS..=0)
-            .filter_map(|n| shift_date(today, n).ok())
-            .map(|d| day_state(&t, d, today, ws))
-            .collect(),
+        week: if history.has(RoutinesView::Week) {
+            days_to_today(&t, -6, today, ws)
+        } else {
+            Vec::new()
+        },
+        recent: if history.has(RoutinesView::Table) {
+            days_to_today(&t, 1 - RECENT_DAYS, today, ws)
+        } else {
+            Vec::new()
+        },
+        month: if history.has(RoutinesView::Month) {
+            month_days(&t, today, ws)
+        } else {
+            Vec::new()
+        },
+        year: if history.has(RoutinesView::Year) {
+            year_days(&t, today, ws)
+        } else {
+            Vec::new()
+        },
         often: OftenSays::of(
             t.routine.kind,
             &t.routine.often,
@@ -775,9 +940,16 @@ fn card(cx: &Cx, h: &Obj, label: Option<Label>, people: Option<&[String]>) -> Ro
     }
 }
 
-/// A day of a routine's history: its state, pie and whether it's ahead.
-pub(super) fn day_state(t: &Track, date: String, today: &str, ws: i64) -> HistoryDay {
-    let state = routine_day_state(t, &date, today, ws).unwrap_or("none");
+/// A day of a routine's history: its state, pie and whether it's ahead. `first`: the routine's
+/// first day ([`first_day`]), worked out once for a run of days since it reads every check-in.
+pub(super) fn day_state_from(
+    t: &Track,
+    date: String,
+    today: &str,
+    ws: i64,
+    first: &str,
+) -> HistoryDay {
+    let state = routine_day_state_from(t, &date, today, ws, first).unwrap_or("none");
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -904,7 +1076,7 @@ pub fn page(
     };
     let card_of = |h: &Obj| {
         let ppl = list_of(h).and_then(people);
-        card(cx, h, label_of(h), ppl.as_deref())
+        card(cx, h, label_of(h), ppl.as_deref(), History::View(look.view))
     };
 
     let mut groups: Vec<Group> = match look.by {
@@ -1023,7 +1195,18 @@ pub fn page(
         kinds: kinds_sw,
         hidden_count,
         any: !habits.is_empty(),
-        days: table_days(today),
+        view: look.view,
+        today: today.to_owned(),
+        days: match look.view {
+            RoutinesView::Table => table_days(today, RECENT_DAYS),
+            RoutinesView::Week => table_days(today, 7),
+            _ => Vec::new(),
+        },
+        month: if look.view == RoutinesView::Month {
+            month_head(today, cx.week_start)
+        } else {
+            None
+        },
     }
 }
 
@@ -1046,7 +1229,7 @@ pub fn details(
     let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
     let ppl = list_of(h).and_then(people);
     // The details have no chip (`HabitDetail.svelte`).
-    let card = card(cx, h, None, ppl.as_deref());
+    let card = card(cx, h, None, ppl.as_deref(), History::Details);
     let period = match &t.routine.often {
         Often::Times { per, .. } if t.routine.kind == Kind::Build && *per != Period::Day => {
             period_progress(&t, today, ws, None)
@@ -1060,9 +1243,10 @@ pub fn details(
         _ => None,
     };
     let mut month = Month::default();
+    let first = first_day(&t.data);
     let mut d = format!("{}01", today.get(..8).unwrap_or(today));
     while d.as_str() <= today {
-        let s = routine_day_state(&t, &d, today, ws).unwrap_or("none");
+        let s = routine_day_state_from(&t, &d, today, ws, &first).unwrap_or("none");
         if s == "done" {
             month.done += 1;
         }
@@ -1079,16 +1263,7 @@ pub fn details(
     let plain = super::routine_taps::day_tap(h, today) != super::routine_taps::DayTap::Edit;
     let watching = truthy(h.get("watching"));
     let takes_part = truthy(h.get("takesPart"));
-    let year = week_of(today, ws)
-        .ok()
-        .and_then(|w| shift_date(&w, -7 * 52).ok())
-        .map(|first| {
-            (0..53 * 7)
-                .filter_map(|n| shift_date(&first, n).ok())
-                .map(|date| day_state(&t, date, today, ws))
-                .collect()
-        })
-        .unwrap_or_default();
+    let year = year_days(&t, today, ws);
     Some(RoutineDetails {
         description: opt(h, "description").unwrap_or_default(),
         category: opt(h, "category"),
