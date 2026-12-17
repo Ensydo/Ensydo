@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# cloud-pr <task code>…: a cloud worker's landing, the REST stand-in for Ensydo's `dev/pr` (which
+# needs GraphQL and the Ensydo Bot's token, neither of which a cloud session has). Run it from the
+# worker's worktree of Ensydo/Ensydo, on a branch named `cloud/<code>-<slug>` (the supervisor finds
+# the PR by the code in the branch name, todo-loop `loop.py`).
+#  1. clean worktree, on that branch; fetch main; rebase onto it only when the branch conflicts with
+#     it (the merge queue tests on top of main anyway; an unneeded rebase reruns the checks)
+#  2. conventional subjects, no merges, no fixup!/squash!/`chore: wip` (as dev/pr checks them)
+#  3. dev/public-check on the tree and the branch's commits (the public-repo guard)
+#  4. push to the newest of `<branch>`, `<branch>-r<N>` (older -r<N> names are from before
+#     2026-12-14) with --force-with-lease, so a rebase updates the same PR instead of opening a new
+#     one; it closes any other open PR of the branch family with a comment pointing to this one
+#  5. open the PR (or reuse the open one), auto-merge on (rebase, the repo's default) through the
+#     CCR route; the merge queue merges it once its checks are green
+# Last line: `PR OPEN: <url> (auto-merge on|off: <why>)` (exit 0) or `PR REFUSED: <why>` (exit 2),
+# `PR FAILED: <why>` (exit 4).
+set -uo pipefail
+REPO=Ensydo/Ensydo
+refuse() { echo "PR REFUSED: $*"; exit 2; }
+fail() { echo "PR FAILED: $*"; exit 4; }
+[ $# -ge 1 ] || refuse "usage: cloud-pr <task code>…"
+root=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "not in a git worktree"
+cd "$root"
+branch=$(git rev-parse --abbrev-ref HEAD)
+case "$branch" in cloud/"$1"*) ;; *) refuse "branch $branch: name it cloud/$1-<slug> (git branch -m cloud/$1-<slug>)";; esac
+[ -z "$(git status --porcelain)" ] || refuse "the worktree isn't clean (commit or remove what git status shows)"
+for p in rebase-merge rebase-apply MERGE_HEAD; do [ -e "$(git rev-parse --git-path $p)" ] && refuse "a rebase or merge is in progress"; done
+
+git fetch -q origin main || fail "git fetch origin main"
+if ! git merge-tree --write-tree origin/main HEAD >/dev/null 2>&1; then
+  if ! git rebase -q origin/main >/dev/null 2>&1; then
+    git rebase --abort >/dev/null 2>&1
+    refuse "the branch conflicts with origin/main: rebase by hand, then run cloud-pr again"
+  fi
+fi
+n=$(git rev-list --count origin/main..HEAD)
+[ "$n" -gt 0 ] || refuse "nothing to land: the branch has no commits over origin/main"
+bad=$(git log --format='%h%x1f%s%x1f%p' origin/main..HEAD | python3 -c '
+import re,sys
+T="feat|fix|perf|refactor|test|docs|style|build|ci|chore|revert"
+ok=re.compile(r"^(%s)(\(([a-z0-9][a-z0-9/_.-]*)\))?(!)?: (\S.*)$" % T)
+for l in sys.stdin:
+    sha,subj,parents=l.rstrip("\n").split("\x1f")
+    at=f"{sha} \"{subj}\""
+    if len(parents.split())>1: print(f"{at}: a merge commit (rebase instead)")
+    elif re.match(r"^(fixup|squash|amend)! ",subj): print(f"{at}: squash it first (autosquash)")
+    elif re.match(r"^chore(\([^)]*\))?: wip\b",subj,re.I): print(f"{at}: a WIP commit, squash the branch into real commits")
+    elif not (ok.match(subj) or re.match(r"^(Merge |Revert \")",subj)): print(f"{at}: not a conventional commit (AGENTS.md, Workflow)")')
+[ -z "$bad" ] || refuse "commit subjects: $bad"
+if [ -x dev/public-check ]; then
+  dev/public-check HEAD origin/main..HEAD >/tmp/cloud-pr-public-check.log 2>&1 ||
+    refuse "dev/public-check failed: $(tail -n 5 /tmp/cloud-pr-public-check.log)"
+fi
+
+# Push to the newest name of the family; a rebase replaces it with --force-with-lease (same PR).
+fam=$(git ls-remote -q origin "refs/heads/$branch" "refs/heads/$branch-r*" | awk '{print $2}' | sed 's|refs/heads/||' |
+  python3 -c 'import sys,re
+b=sys.argv[1]; names=[l.strip() for l in sys.stdin if l.strip()]
+def n(x): m=re.fullmatch(re.escape(b)+r"-r(\d+)",x); return int(m.group(1)) if m else (1 if x==b else -1)
+names=[x for x in names if n(x)>0]; names.sort(key=n)
+print(" ".join(names))' "$branch")
+newest=${fam##* }; target=${newest:-$branch}
+lease=$(git ls-remote -q origin "refs/heads/$target" | awk '{print $1}')
+git push -q --force-with-lease="refs/heads/$target:$lease" origin "HEAD:refs/heads/$target" 2>/tmp/cloud-pr-push.log ||
+  fail "push $target: $(tail -n 3 /tmp/cloud-pr-push.log)"
+
+api() { gh api -H "Accept: application/vnd.github+json" "$@"; }
+owner=${REPO%%/*}
+open_pr() { api "repos/$REPO/pulls?state=open&head=$owner:$1" --jq '.[0] | select(.) | "\(.number) \(.html_url)"' 2>/dev/null; }
+read -r num url < <(open_pr "$target")
+if [ -z "${num:-}" ]; then
+  title=$(git log --reverse --format=%s origin/main..HEAD | head -n 1)
+  [ "$n" -gt 1 ] && title="$title (+$((n - 1)))"
+  links=$(for c in "$@"; do echo "- https://app.ensydo.com/t/$c"; done)
+  body=$(printf '%s\n\n%s\n' "$(git log --reverse --format='### %s%n%n%b' origin/main..HEAD)" "Tasks:
+$links")
+  read -r num url < <(api -X POST "repos/$REPO/pulls" -f "title=$title" -f "head=$target" -f base=main -f "body=$body" \
+    --jq '"\(.number) \(.html_url)"' 2>/tmp/cloud-pr-api.log) || fail "opening the PR: $(tail -n 3 /tmp/cloud-pr-api.log)"
+  [ -n "${num:-}" ] || fail "opening the PR: $(tail -n 3 /tmp/cloud-pr-api.log)"
+fi
+# Every other open PR of the family goes: only one may sit in the merge queue.
+for name in $fam; do
+  [ "$name" = "$target" ] && continue
+  read -r old _ < <(open_pr "$name")
+  if [ -n "${old:-}" ]; then
+    api -X POST "repos/$REPO/issues/$old/comments" -f "body=Replaced by $url." >/dev/null 2>&1
+    api -X PATCH "repos/$REPO/pulls/$old" -f state=closed >/dev/null 2>&1
+  fi
+  old=""
+done
+if out=$(api -X PUT "repos/$REPO/pulls/$num/ccr/auto_merge" -f merge_method=rebase 2>&1); then
+  echo "PR OPEN: $url (auto-merge on)"
+else
+  echo "PR OPEN: $url (auto-merge off: $(echo "$out" | tail -n 1 | cut -c1-200))"
+fi

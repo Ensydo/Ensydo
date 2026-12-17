@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Sets up a cloud agent session: the ensydo CLI, its paired agent login (from ENSYDO_AGENT_STATE),
+# and /tmp/cloud-pr for landing PRs over REST. Run once: bash dev/cloud/init. Last line: ENSYDO READY or ENSYDO FAILED.
+# ensydo-cloud-init: makes the `ensydo` CLI ready in a cloud session (supervisor wake or worker).
+#  1. no `ensydo` on PATH (the environment's setup script didn't install it): download the copy the
+#     latest release attaches (release.yml `cli` job) to ~/.local/bin
+#  2. not logged in and ENSYDO_AGENT_STATE is set: unpack it into the CLI's home. It is the agent
+#     Claude's paired login (session.json + the meta rows that unlock it; bin/ensydo-agent-state.mjs),
+#     made once with bin/ensydo-agent-pack; the CLI pulls the lists again:
+#     agents sign in only with a one-time 10-minute pairing code (Ensydo docs/decisions/agents-are-
+#     identities-owned-by-a-person-paired-by-a-one.md) and can't have API keys, so every fresh VM
+#     restores the same paired session (user, 2026-12-13: this now, reusable agent keys later).
+#  3. else, with ENSYDO_API_KEY: `ensydo login --key -`. Such a key acts as a whole person, so only
+#     for a person's own scripts; adds a missing `ensydo_key_` prefix.
+# Never prints the key. Last line: `ENSYDO READY: <whoami line>` (exit 0) or `ENSYDO FAILED: <why>` (1).
+set -uo pipefail
+fail() { echo "ENSYDO FAILED: $*"; exit 1; }
+if ! command -v ensydo >/dev/null 2>&1; then
+  mkdir -p "$HOME/.local/bin"
+  curl -fsSL -o "$HOME/.local/bin/ensydo" https://github.com/Ensydo/Ensydo/releases/latest/download/ensydo.mjs ||
+    fail "no ensydo on PATH and the release download failed"
+  chmod +x "$HOME/.local/bin/ensydo"
+  export PATH="$HOME/.local/bin:$PATH"
+  ln -sf "$HOME/.local/bin/ensydo" /usr/local/bin/ensydo 2>/dev/null || true
+fi
+home=${ENSYDO_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/ensydo}
+if [ -n "${ENSYDO_AGENT_STATE:-}" ] && [ ! -f "$home/session.json" ]; then
+  err=$(node --no-warnings "$(dirname "$0")/ensydo-agent-state.mjs" restore "$home" 2>&1 </dev/null) ||
+    fail "$err"
+fi
+if ! ensydo whoami >/dev/null 2>&1; then
+  if [ -n "${ENSYDO_AGENT_STATE:-}" ]; then
+    fail "the paired agent session in ENSYDO_AGENT_STATE no longer works (signed out?): pair again with bin/ensydo-agent-pack"
+  fi
+  [ -n "${ENSYDO_API_KEY:-}" ] || fail "neither ENSYDO_AGENT_STATE nor ENSYDO_API_KEY is set in the environment"
+  key=$ENSYDO_API_KEY
+  case "$key" in ensydo_key_*) ;; *) key="ensydo_key_$key";; esac
+  out=$(printf '%s' "$key" | ENSYDO_API_KEY= ensydo login https://app.ensydo.com --key - 2>&1) ||
+    fail "login: $(echo "$out" | grep -v -i fingerprint | tail -n 2)"
+fi
+install -m 755 "$(dirname "$0")/cloud-pr" /tmp/cloud-pr || fail "installing /tmp/cloud-pr"
+who=$(ensydo whoami 2>&1 | head -n 1) || fail "whoami: $who"
+echo "ENSYDO READY: $who"
