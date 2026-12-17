@@ -1352,9 +1352,12 @@ impl Screens {
             ScreenKey::CalendarDays { from, count } => {
                 any(&|t| calendar_days::concerns(t, cx, from.as_deref(), *count))
             }
+            // Its tags and their open counts: only a task carrying tags (as it was or is now)
+            // changes them; the settings record changing is more than tasks (worked out again).
+            ScreenKey::Settings => any(&|t| tag_picker::tagged(t)),
             // Its calendar's records and files, never a task.
             ScreenKey::CalendarEvent { .. } => false,
-            // Lists, routines, calendars and settings: never a task.
+            // Lists, routines and calendars: never a task.
             ScreenKey::CalendarLayers => false,
             _ => true,
         }
@@ -2441,6 +2444,67 @@ mod tests {
         s.note("set");
         assert!(s.reminder_ids.is_empty());
         assert!(s.settings_ids.is_empty());
+    }
+
+    /// Settings (shown for the whole run by the Android app, for the rows' swipes) is worked out
+    /// again only when a task carrying tags was touched, or more than tasks (the settings record):
+    /// a plain task write doesn't walk every task for its tags.
+    #[test]
+    fn settings_is_worked_out_again_only_when_its_tags_can_change() {
+        use std::collections::BTreeMap;
+
+        use ensydo_kernel::view::Record;
+        use serde_json::json;
+
+        use super::{Screen, ScreenKey, Screens, Touched, fallback_cx};
+        use crate::feature::Effects;
+
+        let mut s = Screens {
+            cx: Some(fallback_cx(0)),
+            loaded: true,
+            ..Screens::default()
+        };
+        let task = |tags: serde_json::Value| {
+            json!({ "id": "t", "listId": "l", "kind": "task", "title": "t", "tags": tags })
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+        };
+        s.builder.add(Record {
+            id: "set".into(),
+            space_id: "me".into(),
+            payload: json!({ "type": "settings", "fields": { "swipeRight": "delete" } })
+                .as_object()
+                .cloned(),
+        });
+        s.note("set");
+        let open = BTreeMap::new();
+        let refresh = |s: &mut Screens, touched: Option<&Touched>| {
+            s.shown.insert(ScreenKey::Settings, Screen::Loading);
+            let mut fx = Effects::new(&open, 1);
+            s.refresh_telling(&mut fx, std::collections::BTreeSet::new(), touched);
+            matches!(s.shown.get(&ScreenKey::Settings), Some(Screen::Settings(_)))
+        };
+        // A task without tags, as it was and is now: kept as it was.
+        let plain = Touched {
+            tasks: vec![task(json!([])), task(json!([]))],
+        };
+        assert!(!refresh(&mut s, Some(&plain)));
+        // Tagged now, or as it was: worked out again.
+        let tagged = Touched {
+            tasks: vec![task(json!([])), task(json!(["work"]))],
+        };
+        assert!(refresh(&mut s, Some(&tagged)));
+        let untagged = Touched {
+            tasks: vec![task(json!(["work"])), task(json!([]))],
+        };
+        assert!(refresh(&mut s, Some(&untagged)));
+        // The settings record (more than tasks): worked out again, with its swipes.
+        assert!(refresh(&mut s, None));
+        let Some(Screen::Settings(set)) = s.shown.get(&ScreenKey::Settings) else {
+            panic!("no settings");
+        };
+        assert_eq!(set.prefs.swipe_right, "delete");
     }
 
     /// A routine's details ask for its own list's people (archived or not), the Routines page

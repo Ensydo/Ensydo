@@ -333,7 +333,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.someday', title: 'Park a task in Someday with no date', web: 'done', android: 'done' },
   { id: 'tasks.subtasks', title: 'Add subtasks under a task; the row shows progress', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.suggest-steps', title: 'Suggest steps for a task as faded draft subtasks', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
-  { id: 'tasks.swipe-actions', title: 'Swipe a task row on touch to complete, select, delete, set dates, or open its menu', web: 'done', android: 'partial:hkuvXXNi' },
+  { id: 'tasks.swipe-actions', title: 'Swipe a task row on touch to complete, select, delete, set dates, or open its menu', web: 'done', android: 'done' },
   { id: 'tasks.task-links', title: 'Links to other tasks show as chips and open the task', web: 'done', android: 'done' },
   { id: 'tasks.task-peek', title: 'The mouse resting on a link to a task shows that task beside it', web: 'done', android: 'n/a:a peek is for a mouse resting on a link (TaskLinkPeek); a touch screen has no resting pointer' },
   { id: 'tasks.templates', title: 'Create a new list from a template; dates shift to the day used', web: 'done', android: 'gap:hkuvXXNi' },
