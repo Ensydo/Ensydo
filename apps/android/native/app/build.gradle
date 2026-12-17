@@ -116,6 +116,9 @@ dependencies {
     implementation 'androidx.compose.material3:material3:1.4.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    // Scan a document (Scanner.kt): ML Kit's scanner, its screens and models in Play services, offered
+    // only where they're there (docs/decisions/native-app-document-scanner-with-a-runtime-check.md).
+    implementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"

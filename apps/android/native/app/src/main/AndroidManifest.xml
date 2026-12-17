@@ -68,7 +68,8 @@
             </intent-filter>
         </receiver>
         <!-- An opened attachment the app doesn't show itself goes to another app (ACTION_VIEW), as a
-             content: URI with a one-off read grant; only the cache's transfers/ is shared. -->
+             content: URI with a one-off read grant, and the camera app writes a photo to attach
+             into transfers/taken/ (TakePicture); only the cache's transfers/ is shared. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
@@ -84,6 +85,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
+        </intent>
+        <!-- Whether a camera app takes a photo for the attach button's Take a photo (it writes into
+             the FileProvider's taken/, so the app needs no camera permission). -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
     </queries>
 </manifest>
