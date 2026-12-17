@@ -150,7 +150,8 @@ data class RoutineDayModel(
             )
         }
 
-        private fun person(p: JSONObject): DayPerson {
+        /** A person (the core's `routine_day::Person`); also the routine editor's Who. */
+        internal fun person(p: JSONObject): DayPerson {
             val a = p.getJSONObject("avatar")
             return DayPerson(
                 id = p.getString("id"),

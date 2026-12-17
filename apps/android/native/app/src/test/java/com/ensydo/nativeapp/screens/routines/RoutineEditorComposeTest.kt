@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -178,5 +179,49 @@ class RoutineEditorComposeTest : NotesComposeTest() {
             ),
             changes,
         )
+    }
+
+    // @feature:habits.create
+    @Test
+    fun a_list_and_whose_check_ins_count_are_sent() {
+        open(0, "placeEditors")
+        rule.onNodeWithTag("routine-editor-mode-each").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-editor-list").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-editor-list-me").assertIsDisplayed()
+        rule.onNodeWithTag("routine-editor-list-l2").performClick()
+        // Back on the routine once it's picked.
+        rule.onNodeWithTag("routine-editor-name").assertIsDisplayed()
+        assertEquals(
+            listOf(
+                """ {"change":"mode","mode":"each"}""",
+                """ {"change":"list","list":"l2"}""",
+            ),
+            changes,
+        )
+    }
+
+    // @feature:habits.chores
+    @Test
+    fun who_takes_turns_is_sent() {
+        open(2, "placeEditors")
+        rule.onNodeWithTag("routine-editor-who").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-editor-who-one").performClick()
+        rule.onNodeWithTag("routine-editor-turn-me").performClick()
+        assertEquals(
+            listOf(
+                """ {"change":"who","mode":"one"}""",
+                """ {"change":"turn","person":"me","on":false}""",
+            ),
+            changes,
+        )
+    }
+
+    // @feature:habits.chores
+    @Test
+    fun the_last_one_in_the_turns_cant_be_switched_off() {
+        open(3, "placeEditors")
+        rule.onNodeWithTag("routine-editor-who").performScrollTo().performClick()
+        rule.onNodeWithTag("routine-editor-turn-u2").assertIsNotEnabled()
+        rule.onNodeWithTag("routine-editor-turn-me").assertIsEnabled()
     }
 }

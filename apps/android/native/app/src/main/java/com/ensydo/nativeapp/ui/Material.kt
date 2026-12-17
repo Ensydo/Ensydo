@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -163,3 +165,19 @@ internal fun filterChipColors(): SelectableChipColors {
 @Composable
 internal fun filterChipBorder(selected: Boolean): BorderStroke =
     FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = Color.Transparent, selectedBorderColor = Color.Transparent)
+
+/**
+ * A stock switch's colours from the tokens: one that's on but can't be changed (the last one in a
+ * chore's turns) keeps the primary track, at half strength as the web's disabled controls, so it
+ * still reads as on in both themes.
+ */
+@Composable
+internal fun switchColors(): SwitchColors {
+    val c = LocalColors.current
+    return SwitchDefaults.colors(
+        disabledCheckedTrackColor = c.primary.copy(alpha = 0.5f),
+        disabledCheckedThumbColor = c.onPrimary,
+        disabledCheckedBorderColor = Color.Transparent,
+        disabledCheckedIconColor = c.primary,
+    )
+}

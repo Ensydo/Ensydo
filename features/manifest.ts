@@ -131,7 +131,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done' },
-  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'gap:VxPdxWHB' },
+  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'partial:VxPdxWHB' },
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'partial:VxPdxWHB' },
   { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done' },
