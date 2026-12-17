@@ -11,10 +11,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -106,17 +108,32 @@ internal class SwipeTracker(private val trigger: Float, private val slop: Float,
     }
 }
 
-/** The actions of a task row today: right marks done (the checkbox's own animation and write); left has none yet. */
+/**
+ * The tasks selected for a bulk action as rows see them: the core's selection screen's ids, and
+ * what picks or unpicks one (wACw0oRv). None where nothing selects (previews, tests).
+ */
+@Immutable
+class RowSelection(val picked: Set<String> = emptySet(), val toggle: ((String) -> Unit)? = null)
+
+val LocalRowSelection = compositionLocalOf { RowSelection() }
+
+/**
+ * The actions of a task row, the web's defaults (synced-settings `swipeRight`/`swipeLeft`): right
+ * marks done (the checkbox's own animation and write), left selects it (or lets it go).
+ */
 @Composable
 fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): SwipeActions {
     val c = LocalColors.current
     val label = stringResource(R.string.mark_done)
-    return remember(task, label, c) {
+    val select = stringResource(R.string.swipe_select)
+    val toggle = LocalRowSelection.current.toggle
+    return remember(task, label, select, c, toggle) {
         SwipeActions(
             right = SwipeAction(label, c.success) {
                 // Done again: unticks, as the web's `ontoggle(!completedAt)`; else the row's own check-off.
                 if (task.done) onCheck(task, false) else ui.checkOff = task.id
             },
+            left = toggle?.let { pick -> SwipeAction(select, c.primary) { pick(task.id) } },
         )
     }
 }
@@ -150,14 +167,15 @@ fun SwipeRow(
     val offset: () -> Float = { if (active) dx else settle.value }
     val moved by remember { derivedStateOf { offset() != 0f } }
     val toRight by remember { derivedStateOf { offset() > 0f } }
+    // Selected for a bulk action: the row stands on the highlight's colour.
+    val selected = task.id in LocalRowSelection.current.picked
 
     Box(
         modifier
             .fillMaxWidth()
             .semantics {
-                customActions = listOfNotNull(
-                    actions.right?.let { a -> CustomAccessibilityAction(a.label) { a.run(); true } },
-                )
+                this.selected = selected
+                customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
             }
             .pointerInput(inset) {
                 val maxTrigger = 110.dp.toPx()
@@ -225,12 +243,12 @@ fun SwipeRow(
             Modifier
                 .graphicsLayer { translationX = offset() }
                 .then(
-                    if (moved) {
-                        // The page's colour under the moved row, rounded like its highlight.
+                    if (moved || selected) {
+                        // The page's colour under the moved row (the highlight's when selected), rounded like its highlight.
                         Modifier.drawBehind {
                             val side = 8.dp.toPx()
                             drawRoundRect(
-                                c.background,
+                                if (selected) c.accent else c.background,
                                 topLeft = Offset(side, 0f),
                                 size = Size(size.width - 2 * side, size.height),
                                 cornerRadius = CornerRadius(EnsydoTokens.radius.row.toPx()),

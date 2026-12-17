@@ -41,6 +41,7 @@ object LucidePaths {
     val Flag = listOf("M4 22V4a1 1 0 0 1 .4 -.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067 -.8A1 1 0 0 1 20 4v10a1 1 0 0 1 -.4 .8A6 6 0 0 1 16 16c-3 0 -5 -2 -8 -2a6 6 0 0 0 -4 1.528")
     val TextAlignStart = listOf("M21 5H3", "M15 12H3", "M17 19H3")
     val Undo2 = listOf("M9 14L4 9l5 -5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1 -5.5 5.5H11")
+    val FolderInput = listOf("M2 9V5a2 2 0 0 1 2 -2h3.9a2 2 0 0 1 1.69 .9l.81 1.2a2 2 0 0 0 1.67 .9H20a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2v-1", "M2 13h8", "m7 16l3 -3l-3 -3")
     val Trash2 = listOf("M10 11v6", "M14 11v6", "M19 6v14a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2V6", "M3 6h18", "M8 6V4a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2")
     val CalendarArrowUp = listOf("m14 17l4 -4l4 4", "M16 2v3", "M18 21v-8", "M21 10.343V5a2 2 0 0 0 -2 -2H5a2 2 0 0 0 -2 2v14a2 2 0 0 0 2 2h9", "M3 9h18", "M8 2v3")
     val UserRound = listOf("M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M20 21a8 8 0 0 0 -16 0")
