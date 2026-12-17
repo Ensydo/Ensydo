@@ -13,11 +13,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +34,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.BarSections
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -76,31 +82,42 @@ internal fun headingIndex(model: ListModel, folded: Set<String>, key: String): I
  */
 // @feature:views.jump-menu
 @Composable
-fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, inset: Int, modifier: Modifier = Modifier) {
+fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, inset: Int, ui: Chrome, modifier: Modifier = Modifier) {
     val shows by remember(listState) { derivedStateOf { listState.canScrollBackward || listState.canScrollForward } }
     var open by remember { mutableStateOf(false) }
     val c = LocalColors.current
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
     val seen by animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
-    if (seen == 0f) return
     val scope = rememberCoroutineScope()
+    val sections = remember(model) { jumpSections(model) }
+    fun go(index: Int, offset: Int = 0) {
+        open = false
+        scope.launch {
+            if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset)
+        }
+    }
+    // Browse slid left (views.phone-bar): the same sections, scrolled to as from here (whether or
+    // not the button shows: a list that fits has its sections too).
+    val insetNow by rememberUpdatedState(inset)
+    val goNow by rememberUpdatedState<(Int, Int) -> Unit> { i, o -> go(i, o) }
+    DisposableEffect(model, folded) {
+        val mine = BarSections(sections.map { BarChoice(it.key, ChoiceKind.Section, it.name) }) { key ->
+            headingIndex(model, folded, key)?.let { goNow(it, -insetNow) }
+        }
+        ui.barSections = mine
+        onDispose { if (ui.barSections === mine) ui.barSections = null }
+    }
+    if (seen == 0f) return
     val label = stringResource(R.string.jump_menu)
     val untitled = stringResource(R.string.untitled)
     val completed = stringResource(R.string.view_completed)
-    val sections = remember(model) { jumpSections(model) }
     // The section at the top when it opens: marked (the web's `here`).
     val here = if (open) {
         val top = listState.firstVisibleItemIndex
         sections.lastOrNull { s -> headingIndex(model, folded, s.key)?.let { it <= top } == true }?.key
     } else {
         null
-    }
-    fun go(index: Int, offset: Int = 0) {
-        open = false
-        scope.launch {
-            if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset)
-        }
     }
     Box(modifier) {
         Box(

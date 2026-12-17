@@ -6,8 +6,12 @@ import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What a place opens (the core's `ChoiceKind`, crates/ensydo-core/src/screens/bar.rs). */
-enum class ChoiceKind { Inbox, View, Tool, Search, Filter, List, Area }
+/**
+ * What a place opens (the core's `ChoiceKind`, crates/ensydo-core/src/screens/bar.rs). [Section]
+ * is the app's own, never the core's: a list's section in Browse's strip ([BarChoice.value] its
+ * part's key, [BarChoice.name] null for Completed).
+ */
+enum class ChoiceKind { Inbox, View, Tool, Search, Filter, List, Area, Section }
 
 /**
  * A place: what a bar button or a picker row opens (the core's `Choice`). [name] is a list's,

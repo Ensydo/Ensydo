@@ -362,7 +362,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'partial:wACw0oRv' },
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'gap:6mdGTUh4' },
-  { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'partial:6mdGTUh4' },
+  { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
   { id: 'views.saved-filters', title: 'Create, edit and delete saved filters (tags, lists, priority, dates, assignee, status) shown in the sidebar', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.shared-with-you', title: 'Lists shared with me listed apart from my areas', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.show-older', title: 'Show older completed tasks on demand', web: 'done', android: 'gap:6mdGTUh4' },

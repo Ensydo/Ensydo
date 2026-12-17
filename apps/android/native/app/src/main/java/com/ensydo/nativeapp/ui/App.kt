@@ -191,6 +191,9 @@ class Chrome {
 
     /** A task dragged onto another list through Browse (tasks.move). */
     val listDrop = ListDrop(picks)
+
+    /** The list page's sections, for Browse slid left; null: no list's sections on screen. */
+    var barSections by mutableStateOf<BarSections?>(null)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
