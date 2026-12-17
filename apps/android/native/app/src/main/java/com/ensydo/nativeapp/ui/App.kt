@@ -240,7 +240,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val toggle = remember(selection) { { id: String -> selection.toggle(id) } }
     val hold = remember(selection) { { id: String -> selection.hold(id) } }
     val rowSelection = remember(picked, toggle, hold) { RowSelection(picked?.picked.orEmpty(), toggle, hold) }
-    val rowWrites = remember(vm) { RowWrites(trash = vm::trash, startIn = vm::startIn) }
+    // A row swiped to Pick date: its When picker (the web's row date editor).
+    var rowWhen by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(route, signedOut) { rowWhen = null }
     // The synced settings (the activity's one, which the theme and the rows follow too).
     val synced: SettingsViewModel = viewModel { SettingsViewModel(vm.screens) }
 
@@ -291,9 +293,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (p == Place.Inbox) (state.inboxId ?: state.session?.userId)?.let { if (state.spaceId != it) vm.open(it) }
     }
 
-    fun openTask(task: TaskRow) {
+    /** A row tapped, or swiped to Menu ([more]: the card opens with ⋯ shown, the row's menu here). */
+    fun openTask(task: TaskRow, more: Boolean = false) {
         // While tasks are selected, a tap picks (or lets go of) the row, as the web's touch tap.
-        if (selection.active) {
+        if (!more && selection.active) {
             selection.toggle(task.id)
             return
         }
@@ -302,7 +305,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // A row on screen (list page or Today) has bounds; rows leaving the screen remove theirs.
         val onScreen = rect != null && rect.top > 0f
         ui.cardTaskId = if (onScreen) task.id else null
-        ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None)
+        ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None, more = more)
+    }
+    val rowWrites = remember(vm) {
+        RowWrites(trash = vm::trash, startIn = vm::startIn, pickDate = { rowWhen = it }, menu = { openTask(it, more = true) })
     }
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
@@ -617,6 +623,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
                 TaskCardOverlay(
                     req = req,
+                    startMore = req.more,
                     listName = state.browse?.name(cardList) ?: "Inbox",
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
@@ -779,6 +786,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ready) RevokedHost(state.revoked, barBottom + Bar.height + 8.dp, onGone = vm::revokedSeen)
 
         RoutineEditorSheet(vm.routineEditor)
+        rowWhen?.let { id ->
+            // Its task gone (deleted, or moved under a new id) once shown: closed, not left hidden and watched.
+            val dated = rememberCard(vm, id)
+            var shown by remember(id) { mutableStateOf(false) }
+            LaunchedEffect(dated == null) { if (dated != null) shown = true else if (shown) rowWhen = null }
+            WhenSheet(
+                model = dated?.dates,
+                visible = true,
+                first = WhenPage.Main,
+                onEdit = { edit -> vm.editWhen(id, edit) },
+                onDismiss = { rowWhen = null },
+                read = vm::readWhen,
+                other = vm::reminderOther,
+            )
+        }
 
         // An opened attachment: full screen over the card, or handed to another app.
         // @feature:attachments.viewer

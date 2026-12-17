@@ -38,6 +38,8 @@ class SwipeRowComposeTest : NotesComposeTest() {
 
     private val trashed = mutableListOf<String>()
     private val started = mutableListOf<Pair<String, Int>>()
+    private val dated = mutableListOf<String>()
+    private val menus = mutableListOf<String>()
 
     /** The Settings screen's `swipes` as the core publishes them (the defaults: a note can't be completed). */
     private fun published(task: RowSwipe = RowSwipe("complete", "select"), note: RowSwipe = RowSwipe("none", "select")) =
@@ -47,7 +49,7 @@ class SwipeRowComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val ui = remember { Chrome() }
-                val writes = remember { RowWrites(trash = { trashed += it }, startIn = { id, d -> started += id to d }) }
+                val writes = remember { RowWrites(trash = { trashed += it }, startIn = { id, d -> started += id to d }, pickDate = { dated += it }, menu = { menus += it.id }) }
                 CompositionLocalProvider(LocalRowSelection provides selection, LocalSynced provides synced, LocalRowWrites provides writes) {
                     Box(Modifier.fillMaxWidth()) {
                         SwipeRow(task, ui, { t, d -> checked += t.id to d }, Modifier.testTag("swipe")) {
@@ -83,6 +85,20 @@ class SwipeRowComposeTest : NotesComposeTest() {
         swipe(600f)
         await { started.isNotEmpty() }
         assertEquals(listOf("t1" to 0), started)
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun pick_date_opens_its_date_picker_and_menu_its_menu() {
+        show(synced = published(task = RowSwipe("date", "menu")))
+        swipe(600f)
+        await { dated.isNotEmpty() }
+        assertEquals(listOf("t1"), dated)
+        swipe(-900f)
+        await { menus.isNotEmpty() }
+        assertEquals(listOf("t1"), menus)
+        assertTrue(checked.isEmpty() && trashed.isEmpty() && started.isEmpty())
+        assertEquals(0, opened)
     }
 
     // @feature:settings.swipe-actions

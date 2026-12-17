@@ -204,6 +204,7 @@ fn shown() -> Vec<ScreenKey> {
             look: look(),
         },
         ScreenKey::Notes { look: look() },
+        ScreenKey::Settings,
         ScreenKey::Selection {
             ids: vec![
                 "task3".into(),

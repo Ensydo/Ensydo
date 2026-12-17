@@ -198,6 +198,9 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
     val anytime = if (dark) Ok.lch(0.704f, 0.14f, 182.503f) else Ok.lch(0.6f, 0.118f, 184.704f)
     val someday = if (dark) Ok.lch(0.709f, 0.01f, 56.259f) else Ok.lch(0.553f, 0.013f, 58.071f)
 
+    /** The Menu swipe's layer (lib/swipe.ts `bg-slate-500`; data, as the web's eslint exception says). */
+    val slate500 = Ok.lch(0.554f, 0.046f, 257.417f)
+
     // Pinned's own colour (group-look.ts: violet-600 / violet-400 for the name, violet-500 for the pin); data, as the web's eslint exception says.
     val violet500 = Ok.lch(0.606f, 0.25f, 292.717f)
 
@@ -208,7 +211,7 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
         "video" -> violet500
         "pdf" -> red500
         "audio" -> Ok.lch(0.705f, 0.213f, 47.604f) // orange-500
-        "text" -> Ok.lch(0.554f, 0.046f, 257.417f) // slate-500
+        "text" -> slate500
         "doc" -> Ok.lch(0.546f, 0.245f, 262.881f) // blue-600
         "sheet" -> Ok.lch(0.596f, 0.145f, 163.225f) // emerald-600
         "slides" -> Ok.lch(0.646f, 0.222f, 41.116f) // orange-600

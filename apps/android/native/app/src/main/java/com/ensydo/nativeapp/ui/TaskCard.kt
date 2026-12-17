@@ -140,6 +140,8 @@ data class CardRequest(
     val nonce: Long = System.nanoTime(),
     val section: String? = null,
     val at: CalendarSpot? = null,
+    /** Opens with its ⋯ menu shown (a row swiped to Menu). */
+    val more: Boolean = false,
 )
 
 /** A day tapped on the calendar ([date], `YYYY-MM-DD`), at [minute] from midnight on its hours (unsnapped: the core picks the time), or on its all-day row (null). */
@@ -393,7 +395,7 @@ fun TaskCardOverlay(
      * changed title, the notes), so they reach the task before it moves under a new id.
      */
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
-    /** Opens with ⋯'s sheet shown (a screenshot of it). */
+    /** Opens with ⋯'s sheet shown: a row swiped to Menu (its menu is the card's), and screenshots of it. */
     startMore: Boolean = false,
     /** Its subtasks from the core's task card, open ones first, and how many of them are done. */
     subtasks: List<Task> = emptyList(),

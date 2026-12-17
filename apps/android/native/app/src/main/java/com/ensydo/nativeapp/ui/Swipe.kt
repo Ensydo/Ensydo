@@ -163,11 +163,17 @@ fun swipeLabel(key: String): Int = when (key) {
 }
 
 /**
- * What a row's swipe writes besides ticking and picking (the core's batch events): delete it, or
- * start it on a day counted from today (the core works out which day). None in previews and tests.
+ * What a row's swipe does besides ticking and picking: delete it, or start it on a day counted
+ * from today (the core's batch events; the core works out which day), or open its date picker or
+ * its menu (the card's ⋯, which is the row's menu here). None in previews and tests.
  */
 @Immutable
-class RowWrites(val trash: ((String) -> Unit)? = null, val startIn: ((String, Int) -> Unit)? = null)
+class RowWrites(
+    val trash: ((String) -> Unit)? = null,
+    val startIn: ((String, Int) -> Unit)? = null,
+    val pickDate: ((String) -> Unit)? = null,
+    val menu: ((Task) -> Unit)? = null,
+)
 
 val LocalRowWrites = compositionLocalOf { RowWrites() }
 
@@ -175,9 +181,8 @@ val LocalRowWrites = compositionLocalOf { RowWrites() }
  * The actions of a task row (TaskRow.svelte `swiped`), each direction as the core worked it out for
  * the row's kind from Settings › Gestures (the Settings screen's `swipes`): Mark as done ticks it
  * (the checkbox's own animation and write; done already, it unticks), Select picks it (or lets it
- * go), Delete trashes it, Today and Tomorrow start it then, keeping its time. Pick date and Menu
- * have nothing to open on a row here yet (the web's row date editor and row menu): like Nothing,
- * the row moves with resistance and does nothing.
+ * go), Delete trashes it, Today and Tomorrow start it then, keeping its time, Pick date opens the
+ * When picker for it (the web's row date editor) and Menu its card with ⋯ open (the row menu).
  */
 @Composable
 fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): SwipeActions {
@@ -199,6 +204,8 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
             "delete" -> writes.trash?.let { trash -> SwipeAction(label, c.destructive) { trash(task.id) } }
             "today" -> writes.startIn?.let { start -> SwipeAction(label, c.info) { start(task.id, 0) } }
             "tomorrow" -> writes.startIn?.let { start -> SwipeAction(label, c.warning) { start(task.id, 1) } }
+            "date" -> writes.pickDate?.let { pick -> SwipeAction(label, c.info) { pick(task.id) } }
+            "menu" -> writes.menu?.let { open -> SwipeAction(label, c.slate500) { open(task) } }
             else -> null
         }
         SwipeActions(right = action(right, rightLabel), left = action(left, leftLabel))
