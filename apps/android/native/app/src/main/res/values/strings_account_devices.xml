@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/en.json (same names). -->
+<resources>
+    <string name="apps_signed_in">Signed in</string>
+    <string name="devices_this_badge">This device</string>
+    <string name="devices_times">Last active %1$s · logged in %2$s</string>
+    <string name="devices_load_failed">Couldn\'t load your devices. Are you offline?</string>
+    <string name="devices_logout_failed">Couldn\'t log that device out. Are you offline?</string>
+    <string name="devices_logout_others">Log out all other devices</string>
+    <string name="device_unknown">Unknown device</string>
+    <string name="device_browser">Browser</string>
+    <string name="device_app">Android app</string>
+    <string name="device_cli">Command line</string>
+    <string name="device_extension">%1$s extension</string>
+    <string name="device_on">%1$s on %2$s</string>
+    <string name="loading">Loading…</string>
+    <plurals name="devices_logout_others_confirm">
+        <item quantity="one">Log out the other device? It needs your password or a passkey to come back.</item>
+        <item quantity="other">Log out the %d other devices? Each needs your password or a passkey to come back.</item>
+    </plurals>
+</resources>

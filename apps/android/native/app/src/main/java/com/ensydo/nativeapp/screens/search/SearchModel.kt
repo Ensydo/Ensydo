@@ -30,6 +30,7 @@ data class Ago(val count: Int, val unit: Unit) {
     enum class Unit { Day, Hour, Minute }
 
     companion object {
+        /** The core's `Ago` (`{"count":2,"unit":"hour"}`). */
         fun parse(a: JSONObject): Ago {
             val unit = when (val u = a.getString("unit")) {
                 "day" -> Unit.Day

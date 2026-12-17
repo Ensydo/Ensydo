@@ -78,6 +78,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
+import com.ensydo.nativeapp.ui.account.EncryptedNote
+import com.ensydo.nativeapp.ui.account.PrivacySheet
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
@@ -970,25 +972,35 @@ private fun Destination(
                 vm.nav.go(Route.Inbox)
             },
         )
-        Route.Settings -> SettingsScreen(
-            AppearanceStore.of(LocalContext.current),
-            ui,
-            // @feature:account.change-password
-            // @feature:account.email-confirm
-            account = state.session?.let { session ->
-                {
-                    AccountSettingsSection(
-                        state.accountSettings,
-                        session.email,
-                        vm::accountSettingsShown,
-                        vm::accountFormOpened,
-                        vm::sendEmailCode,
-                        vm::confirmEmail,
-                        vm::changePassword,
-                    )
-                }
-            },
-        )
+        Route.Settings -> {
+            // One visit to Settings: the Account section asks the core once (accountSettingsShown).
+            DisposableEffect(Unit) { onDispose { vm.accountSettingsLeft() } }
+            SettingsScreen(
+                AppearanceStore.of(LocalContext.current),
+                ui,
+                // @feature:account.change-password
+                // @feature:account.email-confirm
+                // @feature:account.logout-others
+                // @feature:account.privacy-note
+                account = state.session?.let { session ->
+                    {
+                        AccountSettingsSection(
+                            state.accountSettings,
+                            session.email,
+                            vm::accountSettingsShown,
+                            vm::accountFormOpened,
+                            vm::sendEmailCode,
+                            vm::confirmEmail,
+                            vm::changePassword,
+                            // @feature:account.logout-others
+                            onLogOutDevice = vm::logOutDevice,
+                            onLogOutOthers = vm::logOutOtherDevices,
+                            onPrivacyOpened = vm::privacyOpened,
+                        )
+                    }
+                },
+            )
+        }
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }
@@ -1253,10 +1265,17 @@ internal fun ColumnScope.SignInBody(
     }
     SignInError(state.signInError, signUp = up)
     val ready = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty()
+    // @feature:account.privacy-note
+    // The privacy note, from under Create account or the sign-in's Privacy link.
+    var privacy by rememberSaveable { mutableStateOf(false) }
+    // No server asked yet: the note stays general.
+    PrivacySheet(privacy, info = null, onDismiss = { privacy = false })
     if (up) {
         PrimaryButton(stringResource(R.string.login_create_account), "signup-submit", enabled = ready) {
             onSignUp(server, email, password)
         }
+        // @feature:account.privacy-note
+        EncryptedNote(onPrivacy = { privacy = true })
     } else {
         PrimaryButton(if (state.signingIn) "Signing in…" else "Sign in", "signin-submit", enabled = ready) {
             onSubmit(server, email, password)
@@ -1269,5 +1288,14 @@ internal fun ColumnScope.SignInBody(
         LocalColors.current.mutedForeground,
         Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = { onMode(!up, server) }).testTag("signin-mode"),
     )
+    // @feature:account.privacy-note
+    if (!up) {
+        Txt(
+            stringResource(R.string.privacy),
+            Type.xs,
+            LocalColors.current.mutedForeground,
+            Modifier.align(Alignment.CenterHorizontally).tap(onClick = { privacy = true }).padding(horizontal = 8.dp, vertical = 4.dp).testTag("login-privacy"),
+        )
+    }
     Spacer(Modifier.height(8.dp))
 }

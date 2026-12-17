@@ -36,6 +36,8 @@ import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
+import com.ensydo.nativeapp.ui.account.DeviceRow
+import com.ensydo.nativeapp.ui.account.DevicesError
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -531,6 +533,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Settings › Account: changing the password. */
         data object ChangePassword : Flow
+
+        /** Settings › Account: the signed-in devices (`sessions`). */
+        data object Sessions : Flow
+
+        /** Settings › Account: logging one other device out (`revokeSession`). */
+        data object RevokeSession : Flow
+
+        /** Settings › Account: logging every other device out (`revokeOtherSessions`). */
+        data object RevokeOthers : Flow
+
+        /** Settings › Account: what the server says about itself, for the privacy note (`instance`). */
+        data object Instance : Flow
     }
 
     private var flow: Flow? = null
@@ -553,6 +567,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.EmailCode -> emailCodeSent(note)
             Flow.ConfirmEmail -> emailConfirmed(note)
             Flow.ChangePassword -> passwordChanged(note)
+            Flow.Sessions -> sessionsListed(note)
+            Flow.RevokeSession, Flow.RevokeOthers -> sessionsRevoked(note)
+            Flow.Instance -> instanceInfo(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
@@ -560,10 +577,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             logoutWaiting = false
             logout()
         }
-        if (flow == null) queuedFlow?.let {
-            queuedFlow = null
-            it()
-        }
+        if (flow == null) queuedFlows.keys.firstOrNull()?.let { queuedFlows.remove(it)?.invoke() }
     }
 
     private fun signedIn(f: Flow.SignIn, note: AccountNote) {
@@ -686,7 +700,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Signed out: the core goes, and with it the session, the reminders and the screen's state (the web's `forget`). */
     private fun forgetHere() {
-        queuedFlow = null
+        queuedFlows.clear()
+        accountSettingsAsked = false
         closeDriver()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
@@ -729,13 +744,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun accountFlow(f: Flow, busy: (AccountSettingsState) -> AccountSettingsState, event: (Long) -> JSONObject) {
         val d = driver
         if (d == null || state.phase != Phase.Ready || state.loggingOut) return
-        state = state.copy(accountSettings = busy(state.accountSettings))
         // Another account flow is running (the cold start's unlock, the email's status): this one
-        // goes when it ended, busy until then (the last tap wins).
+        // goes when it ended (of each kind, the last tap wins). It shows busy only once it started,
+        // so a queued one that never starts (logged out meanwhile) leaves nothing busy.
         if (flow != null) {
-            queuedFlow = { accountFlow(f, { it }, event) }
+            queuedFlows.remove(f)
+            queuedFlows[f] = { accountFlow(f, busy, event) }
             return
         }
+        state = state.copy(accountSettings = busy(state.accountSettings))
         flow = f
         val at = now()
         d.send { event(at) }
@@ -747,16 +764,88 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun failure(note: AccountNote) = (note as? AccountNote.Failed)?.code ?: "failed"
 
-    /** Settings › Account is shown: asks whether the address is confirmed (`emailStatus`). */
+    /**
+     * Settings › Account is shown: asks whether the address is confirmed (`emailStatus`) and for
+     * the signed-in devices (`sessions`).
+     */
     // @feature:account.email-confirm
+    // @feature:account.logout-others
     fun accountSettingsShown() {
-        // Confirmed stays confirmed: no need to ask each time the section scrolls into view.
-        if (state.accountSettings.emailVerified == true) return
-        accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
+        // Once per visit to Settings (the web's page mount), not each time the section scrolls back
+        // into view: Settings' list composes it anew then.
+        if (accountSettingsAsked) return
+        accountSettingsAsked = true
+        // Confirmed stays confirmed.
+        if (state.accountSettings.emailVerified != true) {
+            accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
+        }
+        loadDevices()
     }
 
-    /** An account settings flow asked for while another ran: it starts when that one ended. */
-    private var queuedFlow: (() -> Unit)? = null
+    /** Settings › Account asked the core this visit (reset when Settings is left). */
+    private var accountSettingsAsked = false
+
+    /** Settings was left: the next visit asks again. */
+    fun accountSettingsLeft() {
+        accountSettingsAsked = false
+    }
+
+    /** The privacy note opened in Settings: asks the server about itself once (`instance`). */
+    // @feature:account.privacy-note
+    fun privacyOpened() {
+        if (state.accountSettings.instance != null) return
+        accountFlow(Flow.Instance, { it }) { at -> event("account", "instance").put("now", at) }
+    }
+
+    private fun instanceInfo(note: AccountNote) {
+        // Failed: the note stays general (the web's `info = null`).
+        if (note is AccountNote.Instance) account { it.copy(instance = note.info) }
+        else Log.w(TAG, "instance: ${failure(note)}")
+    }
+
+    /** Account settings flows asked for while another ran, in order: each starts when the one before ended. */
+    private val queuedFlows = LinkedHashMap<Flow, () -> Unit>()
+
+    /** Asks the core for the signed-in devices (`sessions`): it answers them as the list shows them. */
+    private fun loadDevices() = accountFlow(Flow.Sessions, { it }) { at -> event("account", "sessions").put("now", at) }
+
+    private fun sessionsListed(note: AccountNote) = account {
+        if (note is AccountNote.Sessions) {
+            it.copy(devices = note.devices, devicesError = null)
+        } else {
+            Log.w(TAG, "sessions: ${failure(note)}")
+            it.copy(devicesError = DevicesError.Load)
+        }
+    }
+
+    /**
+     * Logs a device out (DeviceList's `revoke`): this device's row logs this device out ([logout]);
+     * another's ends its session (`revokeSession`), and the list is asked for again.
+     */
+    // @feature:account.logout-others
+    fun logOutDevice(row: DeviceRow) {
+        if (row.current) return logout()
+        if (state.accountSettings.devicesBusy) return
+        accountFlow(Flow.RevokeSession, { it.copy(devicesBusy = true, devicesError = null) }) { at ->
+            event("account", "revokeSession").put("now", at).put("id", row.id)
+        }
+    }
+
+    /** "Log out all other devices" confirmed (`revokeOtherSessions`): every session but this one and API keys'. */
+    // @feature:account.logout-others
+    fun logOutOtherDevices() {
+        if (state.accountSettings.devicesBusy) return
+        accountFlow(Flow.RevokeOthers, { it.copy(devicesBusy = true, devicesError = null) }) { at ->
+            event("account", "revokeOtherSessions").put("now", at)
+        }
+    }
+
+    private fun sessionsRevoked(note: AccountNote) {
+        val ok = note is AccountNote.SessionsEnded
+        if (!ok) Log.w(TAG, "revoke: ${failure(note)}")
+        account { it.copy(devicesBusy = false, devicesError = if (ok) null else DevicesError.LogOut) }
+        if (ok) loadDevices()
+    }
 
     private fun emailStatus(note: AccountNote) {
         if (note is AccountNote.EmailStatus) account { it.copy(emailVerified = note.verified) }
