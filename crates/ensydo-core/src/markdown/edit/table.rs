@@ -174,7 +174,7 @@ impl Ed {
     }
 
     /// The path of the first or last textblock inside a node.
-    fn edge_textblock(&self, path: &[usize], first: bool) -> Option<Vec<usize>> {
+    pub(super) fn edge_textblock(&self, path: &[usize], first: bool) -> Option<Vec<usize>> {
         let mut path = path.to_vec();
         let mut node = self.node(&path)?;
         while !super::is_textblock(&node.kind) {
@@ -232,6 +232,7 @@ mod tests {
             stored: None,
             anchor: None,
             table: false,
+            cells: None,
         }
     }
 

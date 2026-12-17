@@ -91,7 +91,8 @@ pub fn markdown_rows(doc: &str, server: &str) -> Result<String, MarkdownError> {
 }
 
 /// [`markdown_apply`] with everything the editor draws next: `{"doc":…,"caret":…,"rows":[…],
-/// "markdown":"…"}`, so one call per keystroke gives the shell the new rows and the Markdown to
+/// "markdown":"…","cells":…}` (`cells`: the selected range of table cells to draw,
+/// `{"table":[…],"top":r,"left":c,"bottom":r,"right":c}`, or `null`), so one call per keystroke gives the shell the new rows and the Markdown to
 /// save. `server` as in [`markdown_open`].
 ///
 /// # Errors
@@ -112,8 +113,9 @@ pub fn markdown_edit(
     let (doc, caret) = markdown::apply(&doc, &caret, &edit).map_err(|e| failed(&e))?;
     let rows = markdown::rows_for(&doc, &Origins::of(server));
     let markdown = markdown::serialize(&doc);
+    let cells = markdown::selected_cells(&doc, &caret);
     serde_json::to_string(&serde_json::json!({
-        "doc": doc, "caret": caret, "rows": rows, "markdown": markdown,
+        "doc": doc, "caret": caret, "rows": rows, "markdown": markdown, "cells": cells,
     }))
     .map_err(|e| failed(&e))
 }
@@ -162,6 +164,22 @@ pub fn title_replace_link(
     markdown::replace_title_link(title, from as usize, to as usize, text, href.as_deref())
 }
 
+/// What a copy of the caret's range of table cells puts on the clipboard as text, as the web's
+/// editor copies it (`ensydo_core::markdown::copy_cells`); `None` without a range. A cut is this,
+/// then the `cut` edit.
+///
+/// # Errors
+/// [`MarkdownError::Decode`] when an argument isn't what it should be.
+#[uniffi::export]
+pub fn markdown_copy(doc: &str, caret: &str) -> Result<Option<String>, MarkdownError> {
+    let failed = |e: &dyn std::fmt::Display| MarkdownError::Decode {
+        reason: e.to_string(),
+    };
+    let doc: Node = serde_json::from_str(doc).map_err(|e| failed(&e))?;
+    let caret: Caret = serde_json::from_str(caret).map_err(|e| failed(&e))?;
+    Ok(markdown::copy_cells(&doc, &caret))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +206,34 @@ mod tests {
             "- [ ] milk\n- [ ] \n\n"
         );
         assert!(markdown_apply(&doc, r#"{"path":[],"offset":0}"#, r#"{"op":"enter"}"#).is_err());
+    }
+
+    #[test]
+    fn selects_copies_and_cuts_cells() {
+        let doc = markdown_parse("| a | b |\n| --- | --- |\n| 1 | 2 |");
+        let caret = r#"{"path":[0,0,0,0],"offset":1}"#;
+        let out: serde_json::Value = serde_json::from_str(
+            &markdown_edit(&doc, caret, r#"{"op":"selectCells","dir":"right"}"#, "").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["caret"]["cells"], serde_json::json!([0, 0]));
+        assert_eq!(
+            out["cells"],
+            serde_json::json!({"table":[0],"top":0,"left":0,"bottom":0,"right":1})
+        );
+        let (doc, caret) = (out["doc"].to_string(), out["caret"].to_string());
+        assert_eq!(
+            markdown_copy(&doc, &caret).unwrap().as_deref(),
+            Some("a\n\nb")
+        );
+        let cut: serde_json::Value =
+            serde_json::from_str(&markdown_edit(&doc, &caret, r#"{"op":"cut"}"#, "").unwrap())
+                .unwrap();
+        assert!(cut["cells"].is_null());
+        assert_eq!(
+            markdown_copy(&doc, r#"{"path":[0,0,0,0],"offset":1}"#).unwrap(),
+            None
+        );
     }
 
     #[test]

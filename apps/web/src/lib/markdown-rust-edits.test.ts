@@ -21,7 +21,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { Editor } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
-import { TextSelection } from '@tiptap/pm/state';
+import { Selection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { safeHref } from './links.js';
@@ -38,7 +38,15 @@ type Step =
   | { op: 'enter' | 'shiftEnter' | 'backspace' | 'tab' | 'shiftTab' | 'toggleCheck' }
   | { op: 'paste'; text: string }
   | { op: 'setLink'; from: number; to: number; text: string; href: string }
-  | { op: 'unlink'; from: number; to: number };
+  | { op: 'unlink'; from: number; to: number }
+  | { op: 'selectCells' | 'arrow'; dir: Dir }
+  | { op: 'dragCells'; table: number[]; anchor: [number, number]; head: [number, number] }
+  | { op: 'toggleMark'; mark: 'bold' | 'italic' | 'strike' | 'code' }
+  | { op: 'cut' }
+  | { op: 'copy' };
+
+/** An arrow key's direction */
+type Dir = 'left' | 'right' | 'up' | 'down';
 
 /** What a scenario says: typing and deleting at the caret are written short, and made into `replace`s */
 type Plan =
@@ -96,10 +104,63 @@ function open(md: string): Editor {
  */
 function afterSelectedTable(editor: Editor): number | null {
   const { selection } = editor.state;
-  if (!(selection instanceof CellSelection)) return null;
+  if (!(selection instanceof CellSelection) || inCells.has(editor)) return null;
   if (!selection.isRowSelection() || !selection.isColSelection()) return null;
   const start = selection.$anchorCell.before(-1);
   return start + selection.$anchorCell.node(-1).nodeSize + 1;
+}
+
+/**
+ * The editors whose cell selection a cell step made (Shift and an arrow, a drag): the native
+ * editor keeps those as a range of cells (its caret's `cells`), its caret at the start of the head
+ * cell's first textblock. A table selected whole by Backspace after it is the same selection on
+ * the web, which the native editor keeps as its caret's `table`.
+ */
+const inCells = new WeakSet<Editor>();
+
+/** The cell range's anchor cell, `[row, column]` in its table, null when no cells are selected */
+function cellAnchor(editor: Editor): [number, number] | null {
+  const { selection } = editor.state;
+  if (!(selection instanceof CellSelection) || !inCells.has(editor)) return null;
+  const $cell = selection.$anchorCell;
+  return [$cell.index(-1), $cell.index()];
+}
+
+/** Where the native editor's caret is in a cell range: the start of the head cell's first textblock */
+function cellCaret(editor: Editor): number | null {
+  const { selection, doc } = editor.state;
+  if (!(selection instanceof CellSelection) || !inCells.has(editor)) return null;
+  return Selection.findFrom(doc.resolve(selection.$headCell.pos + 1), 1, true)?.head ?? null;
+}
+
+/** The cell at `[row, column]` of the table at a path of child indices */
+function cellAt(editor: Editor, table: number[], [row, col]: [number, number]) {
+  let pos = 0;
+  let node = editor.state.doc;
+  for (const i of [...table, row, col]) {
+    for (let k = 0; k < i; k++) pos += node.child(k).nodeSize;
+    node = node.child(i);
+    pos += 1;
+  }
+  return editor.state.doc.resolve(pos - 1);
+}
+
+/** What the last `copy` or `cut` step put on the clipboard */
+let copied: string | null = null;
+
+/** The clipboard's text after a `copy` or `cut` event on the editor (prosemirror-view's handlers) */
+function clipboard(editor: Editor, type: 'copy' | 'cut'): string {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const data: Record<string, string> = {};
+  Object.defineProperty(event, 'clipboardData', {
+    value: {
+      clearData: () => {},
+      setData: (t: string, v: string) => (data[t] = v),
+      getData: (t: string) => data[t] ?? '',
+    },
+  });
+  editor.view.dom.dispatchEvent(event);
+  return data['text/plain'] ?? '';
 }
 
 /**
@@ -124,26 +185,27 @@ function caretAfterPastedCells(editor: Editor) {
 /** The description, the caret marked where it is (typed in as text would be) */
 function written(editor: Editor): string {
   const { state } = editor;
-  const tr = state.tr.insertText(CARET, afterSelectedTable(editor) ?? state.selection.head);
+  const at = afterSelectedTable(editor) ?? cellCaret(editor) ?? state.selection.head;
+  const tr = state.tr.insertText(CARET, at);
   return editor.markdown!.serialize(tr.doc.toJSON());
 }
 
 /** The selection's other end in the caret's textblock, null for a caret (or a selection across textblocks, which the native editor has no place for) */
 function anchor(editor: Editor): number | null {
-  if (afterSelectedTable(editor) !== null) return null;
+  if (afterSelectedTable(editor) !== null || cellCaret(editor) !== null) return null;
   const { $anchor, $head, empty } = editor.state.selection;
   return !empty && $anchor.sameParent($head) ? $anchor.parentOffset : null;
 }
 
 /** The caret's place in its textblock, as the native editor counts it */
 function offset(editor: Editor): number {
-  if (afterSelectedTable(editor) !== null) return 0;
+  if (afterSelectedTable(editor) !== null || cellCaret(editor) !== null) return 0;
   return editor.state.selection.$head.parentOffset;
 }
 
 /** A key, as the keymaps of the extensions take it */
-function press(editor: Editor, key: string, shiftKey = false): boolean {
-  const event = { key, shiftKey, altKey: false, ctrlKey: false, metaKey: false, keyCode: 0 };
+function press(editor: Editor, key: string, shiftKey = false, ctrlKey = false): boolean {
+  const event = { key, shiftKey, altKey: false, ctrlKey, metaKey: false, keyCode: 0 };
   return !!someProp(editor, 'handleKeyDown', (f: (v: unknown, e: unknown) => boolean) =>
     f(editor.view, event),
   );
@@ -183,9 +245,45 @@ function pasteInto(editor: Editor, text: string, html = '') {
   editor.view.dom.dispatchEvent(event);
 }
 
+/** The arrow keys' names */
+const ARROW = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' };
+/** StarterKit's shortcuts for the marks (Ctrl is `Mod` off a Mac) */
+const MARK_KEY = {
+  bold: ['b', false],
+  italic: ['i', false],
+  strike: ['s', true],
+  code: ['e', false],
+} as const;
+
 /** What a step does in the web's editor */
 function play(editor: Editor, step: Step, html = '') {
   switch (step.op) {
+    // A cell range (`prosemirror-tables`: Shift and an arrow at the edge of a cell, a drag across
+    // cells; an arrow leaves the range) and what the keys do on it.
+    case 'selectCells':
+      if (press(editor, ARROW[step.dir], true)) inCells.add(editor);
+      return;
+    case 'arrow':
+      if (editor.state.selection instanceof CellSelection) press(editor, ARROW[step.dir]);
+      return;
+    case 'dragCells': {
+      const sel = new CellSelection(
+        cellAt(editor, step.table, step.anchor),
+        cellAt(editor, step.table, step.head),
+      );
+      editor.view.dispatch(editor.state.tr.setSelection(sel));
+      inCells.add(editor);
+      return;
+    }
+    case 'toggleMark': {
+      const [key, shift] = MARK_KEY[step.mark];
+      press(editor, key, shift, true);
+      return;
+    }
+    case 'copy':
+    case 'cut':
+      copied = clipboard(editor, step.op);
+      return;
     case 'replace':
       typeInto(editor, step.from, step.to, step.text);
       return;
@@ -203,7 +301,8 @@ function play(editor: Editor, step: Step, html = '') {
       return;
     case 'backspace': {
       // (Inside a text the Compose text field deletes, by grapheme, and sends a `replace`.)
-      if (offset(editor) > 0) throw new Error('backspace inside a text is a replace');
+      if (cellCaret(editor) === null && offset(editor) > 0)
+        throw new Error('backspace inside a text is a replace');
       press(editor, 'Backspace');
       return;
     }
@@ -280,6 +379,10 @@ type Scenario = {
   anchors?: (number | null)[];
   /** Whether the table before the caret's textblock is selected whole after each step; only where a step selects one */
   tables?: boolean[];
+  /** The cell range's anchor cell (`[row, column]`) after each step, null when none; only where a step selects cells */
+  cells?: ([number, number] | null)[];
+  /** What a `copy` or `cut` step put on the clipboard as text, null for the other steps; only where a step copies */
+  copied?: (string | null)[];
 };
 
 /** A scenario played on the web's editor: every step, and the description after it */
@@ -289,10 +392,16 @@ function scenario(md: string, plans: Plan[]): Scenario {
   const at: string[] = [];
   const anchors: (number | null)[] = [];
   const tables: boolean[] = [];
+  const cells: ([number, number] | null)[] = [];
+  const copies: (string | null)[] = [];
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor));
+    copied = null;
     play(editor, step, 'html' in plan ? plan.html : '');
     if (step.op === 'paste') caretAfterPastedCells(editor);
+    if (!(editor.state.selection instanceof CellSelection)) inCells.delete(editor);
+    cells.push(cellAnchor(editor));
+    copies.push(copied);
     steps.push(step);
     at.push(written(editor));
     anchors.push(anchor(editor));
@@ -307,6 +416,8 @@ function scenario(md: string, plans: Plan[]): Scenario {
     out,
     ...(anchors.some((a) => a !== null) ? { anchors } : {}),
     ...(tables.some(Boolean) ? { tables } : {}),
+    ...(cells.some((c) => c !== null) ? { cells } : {}),
+    ...(copies.some((c) => c !== null) ? { copied: copies } : {}),
   };
 }
 
@@ -329,6 +440,21 @@ const setLink = (from: number, to: number, text: string, href: string): Plan => 
   href,
 });
 const unlink = (from: number, to: number): Plan => ({ op: 'unlink', from, to });
+/** Shift and an arrow (a cell range at the edge of a cell, or a bigger one) */
+const shift = (dir: Dir): Plan => ({ op: 'selectCells', dir });
+const arrow = (dir: Dir): Plan => ({ op: 'arrow', dir });
+/** A drag from one cell to another of the table at `table` */
+const drag = (anchor: [number, number], head: [number, number], table = [0]): Plan => ({
+  op: 'dragCells',
+  table,
+  anchor,
+  head,
+});
+const mark = (m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({ op: 'toggleMark', mark: m });
+const cut: Plan = { op: 'cut' };
+const copy: Plan = { op: 'copy' };
+/** A table of three rows, for the cell ranges */
+const T3 = '| a | b |\n| --- | --- |\n| 1 | **2** |\n| x y | z |';
 
 /** Scenarios: `[start, steps]`, written by hand: what people do in a description. */
 const scenarios: [string, Plan[]][] = [
@@ -792,6 +918,60 @@ const scenarios: [string, Plan[]][] = [
   ['> ‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
   ['- ‸', [paste('---')]],
   ['- a\n- ‸', [paste('---')]],
+  // Tables: a range of cells (Shift and the arrows, a drag) and what the keys do on it
+  [T3.replace('a ', 'a‸ '), [shift('right')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), shift('down')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('left')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('left'), shift('left')]],
+  [T3.replace(' a', ' ‸a'), [shift('left')]],
+  [T3.replace(' b', ' ‸b'), [shift('left')]],
+  [T3.replace('x y', 'x‸ y'), [shift('right')]],
+  [T3.replace('x y', 'x y‸'), [shift('up')]],
+  [T3.replace(' a', ' ‸a'), [shift('down')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), arrow('right')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), arrow('left')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), arrow('up')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), arrow('down')]],
+  [T3.replace('z ', 'z‸ '), [shift('left'), arrow('left')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), back]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), back, back]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), back]],
+  [
+    'p\n\n' + T3.replace('a ', 'a‸ ') + '\n\nq',
+    [shift('right'), shift('down'), shift('down'), back],
+  ],
+  [T3.replace('a ', 'a‸ ') + '\n\nq', [shift('right'), shift('down'), shift('down'), back]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), mark('bold')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), mark('bold'), mark('bold')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), mark('bold')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('italic')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('strike')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('code')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('code'), mark('bold')]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), mark('code'), mark('code')]],
+  ['| `a‸` | b |\n| --- | --- |\n| 1 | 2 |', [shift('right'), mark('bold'), mark('bold')]],
+  ['| *a*‸ | b |\n| --- | --- |\n| 1 | 2 |', [shift('right'), mark('italic')]],
+  ['| ‸ | |\n| --- | --- |\n| 1 | 2 |', [shift('right'), mark('bold')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), copy]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), copy, mark('bold'), copy]],
+  [
+    '| a | ![pic](https://example.com/p.png) |\n| --- | --- |\n| 1‸ | 2 |',
+    [shift('up'), shift('right'), copy],
+  ],
+  ['| ‸ | 2 |\n| --- | --- |\n| 3 | 4 |', [typed('- a'), enter, typed('b'), shift('right'), copy]],
+  ['| ‸ | 2 |\n| --- | --- |\n| 3 | 4 |', [typed('- a'), enter, typed('b'), shift('right'), back]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), cut]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), cut, typed('!')]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), cut]],
+  [T3.replace('a ', 'a‸ '), [drag([1, 0], [2, 1])]],
+  [T3.replace('a ', 'a‸ '), [drag([2, 1], [0, 0]), back]],
+  [T3.replace('a ', 'a‸ '), [drag([1, 1], [1, 1])]],
+  [T3.replace('a ', 'a‸ '), [drag([2, 1], [0, 0]), cut]],
+  ['> | a‸ | b |\n> | --- | --- |\n> | 1 | 2 |', [shift('right'), shift('down'), back]],
+  ['- x\n\n  | a‸ | b |\n  | --- | --- |\n  | 1 | 2 |', [shift('right'), shift('down'), back]],
+  ['p‸\n\n' + T3, [drag([0, 1], [1, 1], [1])]],
+  [T3.replace('a ', 'a‸ '), [drag([0, 0], [1, 1]), shift('down')]],
   // The link menu: Save and Remove
   [
     'See [the ‸docs](https://example.com/docs) now',
