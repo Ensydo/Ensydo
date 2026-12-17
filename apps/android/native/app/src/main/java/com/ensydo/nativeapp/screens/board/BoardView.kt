@@ -96,6 +96,7 @@ fun BoardColumns(
     modifier: Modifier = Modifier,
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     menus: SectionMenus? = null,
+    columnWidth: Int? = null,
 ) {
     // On a phone, the Completed column shows only while the Completed chip is on (the web's).
     val doneOpen = showDone || !isPhone()
@@ -104,7 +105,7 @@ fun BoardColumns(
             if (board.doneColumn && doneOpen && board.done.isNotEmpty()) listOf(Shown.Done(board.done)) else emptyList()
     }
     val state = rememberLazyListState()
-    val width = columnWidth()
+    val width = columnWidth(columnWidth)
     // The column in view (the one nearest the start once snapped): the +'s new task goes to its end.
     val inView by remember(state, shown) {
         derivedStateOf {
@@ -238,11 +239,16 @@ private const val LIFT_SCALE = 1.03f
 
 /** A phone's width (the web's `shell.phone`), not a tablet's. */
 @Composable
-private fun isPhone(): Boolean = LocalConfiguration.current.screenWidthDp < 600
+internal fun isPhone(): Boolean = LocalConfiguration.current.screenWidthDp < 600
 
 /** A column's width: most of a phone's screen (the web's `85vw`), else the web's default column. */
 @Composable
-private fun columnWidth(): Dp = if (isPhone()) LocalConfiguration.current.screenWidthDp.dp * 0.85f else 320.dp
+private fun columnWidth(chosen: Int?): Dp = if (isPhone()) LocalConfiguration.current.screenWidthDp.dp * 0.85f else (chosen ?: COLUMN_WIDTH).dp
+
+/** A column's width on a tablet (dp): the default and the range View options' Column width offers (the web's `board-column-width.ts`). */
+const val COLUMN_WIDTH = 320
+const val MIN_COLUMN_WIDTH = 200
+const val MAX_COLUMN_WIDTH = 640
 
 /** The bottom's room under a column's cards: the bottom bar floats over it. */
 @Composable
