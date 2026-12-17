@@ -349,6 +349,27 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Q"), listOf("Z", "Z")) }
     }
 
+    // An IME's paste over a range of cells (text committed at once that is the clipboard's) fills
+    // every cell, as Ctrl+V does; a word committed that isn't the clipboard's is typing.
+    // @feature:tasks.description
+    @Test
+    fun anImePasteOverARangeOfCellsFillsThem() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n| x | y |")
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("test", "Zz"))
+        rule.onNodeWithTag("notes-row-2").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-2").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(1, 0) && cellSelected(1, 1) }
+        rule.onNodeWithTag("notes-row-3").performTextInput("Qq")
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Qq"), listOf("x", "y")) }
+        rule.onNodeWithTag("notes-row-4").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-4").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(2, 0) && cellSelected(2, 1) }
+        rule.onNodeWithTag("notes-row-5").performTextInput("Zz")
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Qq"), listOf("Zz", "Zz")) }
+    }
+
     /** A Markdown table's cells, row by row (a delimiter row's as `---`). */
     private fun cells(markdown: String): List<List<String>> =
         markdown.lines().filter { it.isNotBlank() }.map { row ->
