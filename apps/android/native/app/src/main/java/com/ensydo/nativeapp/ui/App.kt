@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -78,6 +79,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
+import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.EncryptedNote
 import com.ensydo.nativeapp.ui.account.PrivacySheet
 import com.ensydo.nativeapp.screens.CardModel
@@ -1062,6 +1064,8 @@ private fun Destination(
                 // @feature:account.email-confirm
                 // @feature:account.logout-others
                 // @feature:account.privacy-note
+                // @feature:account.delete
+                // @feature:account.safety-code
                 account = state.session?.let { session ->
                     {
                         AccountSettingsSection(
@@ -1076,6 +1080,10 @@ private fun Destination(
                             onLogOutDevice = vm::logOutDevice,
                             onLogOutOthers = vm::logOutOtherDevices,
                             onPrivacyOpened = vm::privacyOpened,
+                            // @feature:account.delete
+                            deleteSheet = { close ->
+                                DeleteAccountSheet(vm.screens, state.accountSettings, vm::deleteAccount, onCancel = close)
+                            },
                         )
                     }
                 },
@@ -1197,6 +1205,8 @@ internal fun SheetField(
     keyboard: KeyboardType = KeyboardType.Text,
     ime: ImeAction = ImeAction.Next,
     secret: Boolean = false,
+    /** Capital letters on the keyboard (a word typed to confirm). */
+    capitals: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
@@ -1208,7 +1218,11 @@ internal fun SheetField(
             singleLine = true,
             textStyle = Type.input.copy(color = c.foreground),
             cursorBrush = SolidColor(c.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboard,
+                imeAction = ime,
+                capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+            ),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
                 .fillMaxWidth()

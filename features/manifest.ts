@@ -28,7 +28,7 @@ export const APPS: Manifest['APPS'] = {
 export const FEATURES: Feature[] = [
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done' },
-  { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done' },
   { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done' },
   { id: 'account.forgot-password', title: 'Request a password-reset email and set a new password from the link', web: 'done', android: 'done' },
   { id: 'account.login', title: 'Log in with email and password (password also unlocks the data)', web: 'done', android: 'done' },
@@ -43,7 +43,7 @@ export const FEATURES: Feature[] = [
   { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'partial:m6z6i52m' },
-  { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done' },
   { id: 'account.sign-up-invite-only', title: 'Sign up on an invite-only server through an invitation link', web: 'done', android: 'done' },
   { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done' },

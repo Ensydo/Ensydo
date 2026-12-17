@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/de.json (same names). -->
+<resources>
+    <string name="delete_account">Konto löschen</string>
+    <string name="delete_account_desc">Löscht dein Konto auf diesem Server und alles, was nur du hast.</string>
+    <string name="delete_account_what">Deine Aufgaben, Listen, Dateien, Geräte, Passkeys und Agenten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Was du in Listen anderer geschrieben hast, bleibt und wird als von einem gelöschten Konto angezeigt. Für eine Kopie mach vorher ein Backup (Einstellungen › Deine Daten).</string>
+    <string name="delete_account_list_kept">Bleibt für die Mitglieder</string>
+    <string name="delete_account_list_deleted">Wird für alle darin gelöscht</string>
+    <string name="delete_account_hand_to">An %1$s übergeben</string>
+    <string name="delete_account_delete_list">Für alle löschen</string>
+    <string name="delete_account_confirm">Mein Konto löschen</string>
+    <string name="delete_account_last_admin">Du bist der einzige Admin dieses Servers: Mach zuerst jemand anderen zum Admin (Admin › Personen).</string>
+    <string name="delete_account_lists_changed">Wer in deinen geteilten Listen ist, hat sich inzwischen geändert: Prüf sie oben und versuch es noch einmal.</string>
+    <string name="local_delete_go">Löschen…</string>
+    <string name="server_failed">Das hat nicht geklappt. Bist du offline?</string>
+    <string name="settings_fingerprint">Dein Sicherheitscode</string>
+    <string name="settings_fingerprint_desc">Wer Listen mit dir teilt, kann ihn vergleichen, um sicherzugehen, dass du es wirklich bist.</string>
+    <string name="delete_account_type">Zum Bestätigen %1$s eingeben</string>
+    <string name="delete_account_type_wrong">Gib zum Bestätigen %1$s ein.</string>
+    <string name="delete_account_word">LÖSCHEN</string>
+</resources>

@@ -43,6 +43,7 @@ import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.nativeapp.ui.account.DevicesError
+import com.ensydo.nativeapp.ui.account.Handover
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -571,6 +572,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Settings › Account: what the server says about itself, for the privacy note (`instance`). */
         data object Instance : Flow
+
+        /** Settings › Account: this account's safety code (`safetyCode`). */
+        data object SafetyCode : Flow
+
+        /** Settings › Account: deleting the account (`deleteAccount`). */
+        data object DeleteAccount : Flow
     }
 
     private var flow: Flow? = null
@@ -596,6 +603,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.Sessions -> sessionsListed(note)
             Flow.RevokeSession, Flow.RevokeOthers -> sessionsRevoked(note)
             Flow.Instance -> instanceInfo(note)
+            Flow.SafetyCode -> safetyCodeShown(note)
+            Flow.DeleteAccount -> accountDeleted(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
@@ -806,6 +815,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
         }
         loadDevices()
+        // @feature:account.safety-code
+        if (state.accountSettings.safetyCode == null) {
+            accountFlow(Flow.SafetyCode, { it }) { at -> event("account", "safetyCode").put("now", at) }
+        }
+    }
+
+    private fun safetyCodeShown(note: AccountNote) {
+        if (note is AccountNote.SafetyCode) account { it.copy(safetyCode = note.code) }
+        else Log.w(TAG, "safety code: ${failure(note)}")
+    }
+
+    /**
+     * Deletes the account (`deleteAccount`, the web's `app.deleteAccount`): the core proves it
+     * with the [password], hands over or deletes each shared list the user owns as the core's
+     * Delete account screen worked out ([lists]), then clears the store. Deleted, the app returns
+     * to the signed-out start as after logging out; the password goes to the core and nowhere else.
+     */
+    // @feature:account.delete
+    fun deleteAccount(password: String, lists: List<Handover>) {
+        val email = state.session?.email ?: return
+        if (state.accountSettings.deleteBusy || password.isEmpty() || driver == null || state.phase != Phase.Ready) return
+        // No sync starts while the core deletes (it stops the engine itself once deleted); a
+        // failure starts syncing again.
+        syncPoll?.stop()
+        syncPoll = null
+        pushSoon?.cancel()
+        accountFlow(Flow.DeleteAccount, { it.copy(deleteBusy = true, deleteError = null) }) { at ->
+            event("account", "deleteAccount").put("now", at).put("email", email).put("password", password)
+                .put("lists", JSONArray(lists.map { it.json() }))
+        }
+    }
+
+    private fun accountDeleted(note: AccountNote) {
+        if (note is AccountNote.Deleted) {
+            // The core cleared the store: what's left here goes, as after logging out.
+            forgetHere()
+            return
+        }
+        Log.w(TAG, "delete account: ${failure(note)}")
+        account { it.copy(deleteBusy = false, deleteError = failure(note)) }
+        poll().run()
     }
 
     /** Settings › Account asked the core this visit (reset when Settings is left). */
@@ -938,7 +988,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A form of Settings › Account opened: the last answer's message goes. */
-    fun accountFormOpened() = account { it.copy(emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false) }
+    fun accountFormOpened() = account { it.copy(emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false, deleteError = null) }
 
     /** A log-out tapped while another account flow ran: it follows that flow's end. */
     private var logoutWaiting = false
