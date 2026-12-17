@@ -316,6 +316,7 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
         icon: Some("lucide:carrot".into()),
         color: Some("green".into()),
         board: true,
+        for_routine: false,
     });
     let (made, ids, error) = done(&notes);
     assert_eq!(error, None);
@@ -344,12 +345,59 @@ fn a_plain_new_list_has_no_layout_and_no_looks() {
         icon: None,
         color: None,
         board: false,
+        for_routine: false,
     }));
     assert_eq!(error, None);
     let f = w.fields(&made.unwrap());
     assert_eq!(f["name"], "");
     assert!(f.get("layout").is_none_or(Value::is_null), "{f}");
     assert!(f["color"].is_null() && f["icon"].is_null(), "{f}");
+}
+
+// A routine's Share makes a list of its own for it (tlVB9U2o): marked, so it's never a list
+// in the sidebar, and without looks.
+#[test]
+fn a_list_made_for_a_routine_is_marked_and_has_no_looks() {
+    let mut w = world(&[list("a5", &json!({}))]);
+    let notes = w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "Read".into(),
+        icon: None,
+        color: None,
+        board: false,
+        for_routine: true,
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    assert_eq!(ids, vec![id.clone()]);
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Read");
+    assert_eq!(f["forRoutine"], true);
+    assert!(f.get("color").is_none_or(Value::is_null), "{f}");
+    assert!(f["order"].as_str().unwrap() > "a5");
+    // The shell sends it as JSON, the flag left out for a plain list.
+    let e: ListsEvent = serde_json::from_value(json!({
+        "event": "create", "now": 1, "name": "Read", "forRoutine": true,
+    }))
+    .unwrap();
+    assert!(matches!(
+        e,
+        ListsEvent::Create {
+            for_routine: true,
+            ..
+        }
+    ));
+    let plain = serde_json::to_value(ListsEvent::Create {
+        now: 1,
+        name: String::new(),
+        icon: None,
+        color: None,
+        board: false,
+        for_routine: false,
+    })
+    .unwrap();
+    assert!(plain.get("forRoutine").is_none(), "{plain}");
 }
 
 // @feature:lists.edit

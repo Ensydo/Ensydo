@@ -56,6 +56,10 @@ pub enum Event {
         /// It shows as a board.
         #[serde(default)]
         board: bool,
+        /// Made for one routine (`ListFields.forRoutine`): a routine's Share made it, so it's
+        /// never shown as a list (`createList(…, { forRoutine: true })`); no looks are written.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_routine: bool,
     },
     /// Edit list's Save (`saveList` for a list that exists): what's given of its name, icon and
     /// colour (the web's dialog saves all three); and the description field under the list's
@@ -325,6 +329,7 @@ async fn run(
             icon,
             color,
             board,
+            for_routine,
             ..
         } => {
             let order = order_between(last_order(engine).await?.as_deref(), None)
@@ -332,9 +337,15 @@ async fn run(
             let mut values = Obj::new();
             values.insert("name".into(), Value::String(name));
             values.insert("order".into(), Value::String(order));
+            if for_routine {
+                values.insert("forRoutine".into(), Value::Bool(true));
+            }
             let id = create_list(engine, &values, None).await.map_err(err)?;
             *made = Some(id.clone());
             wrote.push(id.clone());
+            if for_routine {
+                return Ok(None);
+            }
             // Its looks, as `newList` writes them after the list (`updateList(…, record)`).
             let mut looks = Obj::new();
             looks.insert("color".into(), or_null(color));
@@ -544,7 +555,7 @@ fn iso(now: i64) -> Result<String, String> {
 
 /// The order of the last of the user's lists that aren't the Inbox (`view.lists.filter((l) =>
 /// !l.inbox).at(-1)?.order`): the view's lists are the live ones, archived ones apart.
-async fn last_order(engine: &Engine) -> Result<Option<String>, String> {
+pub(crate) async fn last_order(engine: &Engine) -> Result<Option<String>, String> {
     let records = engine
         .storage
         .list_records()
