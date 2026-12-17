@@ -151,6 +151,7 @@ fn loaded_from(records: Vec<LocalRecord>, sunday: bool, feed: String, email: Opt
             day_first: true,
         },
         week_starts_on: sunday.then_some(0),
+        server: None,
         email: email.map(str::to_owned),
     }));
     // No screens kept from before.

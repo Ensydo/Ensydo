@@ -1,6 +1,9 @@
 package com.ensydo.nativeapp
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.TitleLink
+import com.ensydo.nativeapp.screens.titleLinks
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,10 +76,12 @@ data class TaskRow(
     /** Comments by others not read yet. */
     val unread: Int = 0,
     val attachments: Int = 0,
+    /** The links in its title (the core's `titleLinks`), with the tasks they point to. */
+    val links: List<TitleLink> = emptyList(),
 ) {
     companion object {
-        /** The core's row (camelCase JSON). Call it off the main thread. */
-        fun parse(r: JSONObject): TaskRow = TaskRow(
+        /** The core's row (camelCase JSON), its title's links to tasks from [linked]. Call it off the main thread. */
+        fun parse(r: JSONObject, linked: Map<String, LinkedTask> = emptyMap()): TaskRow = TaskRow(
             id = r.getString("id"),
             title = r.getString("title"),
             done = r.getBoolean("done"),
@@ -112,6 +117,7 @@ data class TaskRow(
             comments = r.optInt("comments"),
             unread = r.optInt("unread"),
             attachments = r.optInt("attachments"),
+            links = titleLinks(r, linked),
         )
 
         internal fun date(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")

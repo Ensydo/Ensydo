@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use edit::{Caret, Edit, EditError, apply};
-pub use links::{LinkRun, Origins, task_codes};
+pub use links::{LinkRun, Origins, TitleLink, classify, task_codes, title_links};
 pub use parse::parse;
 pub use rows::{Marker, Row, RowKind, Span, SpanMark, rows, rows_for};
 pub use serialize::serialize;

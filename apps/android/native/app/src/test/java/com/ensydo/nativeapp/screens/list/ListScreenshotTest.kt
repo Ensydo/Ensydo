@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -14,6 +16,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SheetKind
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.screens.TitleLink
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +49,26 @@ class ListScreenshotTest {
                 }
             }
         }
+
+    // Links in titles: a link to a task is a chip with its title, a Markdown link its text.
+    // @feature:tasks.task-links
+    @Test
+    fun titleLinks() {
+        val chip = "https://app.ensydo.com/t/Tr1pPl4n"
+        val title = "Book after $chip and read [the guide](https://x.org)"
+        val links = listOf(
+            TitleLink(11, 11 + chip.length, chip, "Tr1pPl4n", true, LinkedTask("Tr1pPl4n", "t", "Plan the route", false)),
+            TitleLink(title.indexOf("[the"), title.length, "the guide"),
+        )
+        val done = "Pack, see https://app.ensydo.com/t/D0neT4sk"
+        val doneLinks = listOf(TitleLink(10, done.length, done.substring(10), "D0neT4sk", true, LinkedTask("D0neT4sk", "d", "Buy the tickets", true)))
+        val first = sampleList.parts[0]
+        val rows = listOf(
+            PartRow(TaskRow("l1", title, false, "work", links = links), 0),
+            PartRow(TaskRow("l2", done, false, "work", links = doneLinks), 0),
+        )
+        capture("list-title-links-light", model = sampleList.copy(parts = listOf(first.copy(rows = rows, open = 2)) + sampleList.parts.drop(1)))
+    }
 
     // @feature:sections.manage @feature:views.completed-toggle
     @Test

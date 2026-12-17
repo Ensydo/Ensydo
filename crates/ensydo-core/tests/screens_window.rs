@@ -91,6 +91,7 @@ fn shown_of(keys: &[ScreenKey], window: Option<(u32, u32)>, records: Vec<LocalRe
             day_first: true,
         },
         week_starts_on: None,
+        server: None,
         email: None,
     }));
     let id = |out: &[Request], all: bool| {

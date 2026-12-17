@@ -1,0 +1,223 @@
+//! Links in task titles (AhwwSInz, the web's `TitleText.svelte`): a row says where its title's
+//! links are, the JSON the shell reads marks those to the server's tasks and carries those
+//! tasks for their chips, and a change to a linked task tells the screen again, though none of
+//! its rows changed.
+#![cfg(all(feature = "screens", feature = "markdown"))]
+#![expect(clippy::unwrap_used, reason = "a test: a panic fails it")]
+
+use ensydo_core::screens::{self, Language, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+
+const NOON: i64 = 1_797_332_400_000;
+
+fn record(id: &str, space: &str, kind: &str, fields: &Value, rev: u64) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn records(linked_title: &str, other_title: &str) -> Vec<LocalRecord> {
+    vec![
+        record(
+            "list0",
+            "list0",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+            1,
+        ),
+        record(
+            "list1",
+            "list1",
+            "list",
+            &json!({ "name": "Trip", "order": "a1" }),
+            1,
+        ),
+        record(
+            "taskTr1pPl4n",
+            "list1",
+            "item",
+            &json!({ "kind": "task", "title": linked_title, "order": "b0" }),
+            if linked_title == "Plan the route" {
+                1
+            } else {
+                2
+            },
+        ),
+        record(
+            "taskOther",
+            "list1",
+            "item",
+            &json!({ "kind": "task", "title": other_title, "order": "b1" }),
+            if other_title == "Pack" { 1 } else { 2 },
+        ),
+        record(
+            "taskA",
+            "list0",
+            "item",
+            &json!({ "kind": "task", "order": "b2",
+                     "title": "See https://app.ensydo.com/t/Tr1pPl4n and [docs](https://x.org)" }),
+            1,
+        ),
+        record(
+            "taskB",
+            "list0",
+            "item",
+            &json!({ "kind": "task", "order": "b3",
+                     "title": "[elsewhere](https://other.example/t/Tr1pPl4n)" }),
+            1,
+        ),
+    ]
+}
+
+fn asked(requests: &[Request]) -> (u32, StorageOp) {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .unwrap()
+}
+
+fn told(requests: &[Request]) -> Vec<ScreenKey> {
+    requests
+        .iter()
+        .filter_map(|r| match &r.effect {
+            Effect::Screens { changed } => Some(changed.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn home() -> ScreenKey {
+    ScreenKey::List {
+        id: "list0".into(),
+        look: screens::list::ListLook::default(),
+    }
+}
+
+fn trip() -> ScreenKey {
+    ScreenKey::List {
+        id: "list1".into(),
+        look: screens::list::ListLook::default(),
+    }
+}
+
+fn loaded() -> Core {
+    let mut core = Core::new();
+    let out = core.update(Event::Screens(screens::Event::Start {
+        now: NOON,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: None,
+        server: Some("https://app.ensydo.com".into()),
+        email: None,
+    }));
+    let (meta, _) = asked(&out);
+    let (id, _) = asked(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
+    for key in [home(), trip()] {
+        core.update(Event::Screens(screens::Event::Show { key }));
+    }
+    core.resolve(
+        id,
+        Answer::Records {
+            records: records("Plan the route", "Pack"),
+        },
+    )
+    .unwrap();
+    core
+}
+
+fn read(core: &Core, key: &ScreenKey) -> Value {
+    serde_json::from_str(&core.screens().shell_json(key).unwrap().unwrap()).unwrap()
+}
+
+/// Task `id`'s row anywhere in `v`.
+fn row<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(o) if o.get("id") == Some(&json!(id)) && o.contains_key("listName") => {
+            Some(v)
+        }
+        Value::Object(o) => o.values().find_map(|v| row(v, id)),
+        Value::Array(a) => a.iter().find_map(|v| row(v, id)),
+        _ => None,
+    }
+}
+
+/// Changes task `changed` of list1, the tasks of list1 then titled so: what the core tells.
+fn retitle(core: &mut Core, changed: &str, linked: &str, other: &str) -> Vec<ScreenKey> {
+    let ids = vec![changed.to_owned()];
+    let (id, _) = asked(&core.update(Event::Screens(screens::Event::Changed { ids: ids.clone() })));
+    let all = records(linked, other);
+    let read = ids
+        .iter()
+        .map(|i| all.iter().find(|r| &r.id == i).cloned())
+        .collect();
+    told(&core.resolve(id, Answer::Many { records: read }).unwrap())
+}
+
+#[test]
+fn a_titles_links_to_the_servers_tasks_are_chips_with_the_tasks_title() {
+    let core = loaded();
+    let home = read(&core, &home());
+    assert_eq!(
+        row(&home, "taskA").unwrap()["titleLinks"],
+        json!([
+            { "from": 4, "to": 37, "text": "https://app.ensydo.com/t/Tr1pPl4n",
+              "url": "https://app.ensydo.com/t/Tr1pPl4n", "task": "Tr1pPl4n", "bare": true },
+            { "from": 42, "to": 63, "text": "docs", "url": "https://x.org/" },
+        ])
+    );
+    // Another server's link to a task with the same code is a link like any other.
+    assert_eq!(
+        row(&home, "taskB").unwrap()["titleLinks"],
+        json!([{ "from": 0, "to": 45, "text": "elsewhere",
+                 "url": "https://other.example/t/Tr1pPl4n" }])
+    );
+    assert_eq!(
+        home["linkedTasks"],
+        json!([{ "code": "Tr1pPl4n", "id": "taskTr1pPl4n", "title": "Plan the route",
+                 "done": false, "listId": "list1" }])
+    );
+    // A screen whose titles have no links reads as before.
+    let trip = read(&core, &trip());
+    assert!(row(&trip, "taskOther").unwrap().get("titleLinks").is_none());
+    assert!(trip.get("linkedTasks").is_none());
+}
+
+#[test]
+fn a_change_to_a_linked_task_tells_the_screen_whose_chips_name_it() {
+    let mut core = loaded();
+    read(&core, &home());
+    read(&core, &trip());
+    // Another task of the other list: the list is told, the one linking to it isn't.
+    assert_eq!(
+        retitle(&mut core, "taskOther", "Plan the route", "Pack the bags"),
+        vec![trip()]
+    );
+    // The linked task: both are, and the chip has its new title.
+    let changed = retitle(&mut core, "taskTr1pPl4n", "Book the ferry", "Pack the bags");
+    assert!(changed.contains(&home()), "{changed:?}");
+    assert_eq!(
+        read(&core, &home())["linkedTasks"][0]["title"],
+        json!("Book the ferry")
+    );
+}

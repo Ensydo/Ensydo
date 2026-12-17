@@ -395,19 +395,24 @@ fn linked_tasks(view: &ViewData, body: &str) -> Vec<LinkedTask> {
         .into_iter()
         .filter_map(|code| {
             let id = index.task(&code, view)?;
-            let t = view.tasks.get(&id)?;
-            let list_id = text(t, "listId")?;
-            Some(LinkedTask {
-                title: super::arrange::plain_title(&text(t, "title").unwrap_or_default())
-                    .trim()
-                    .to_owned(),
-                done: truthy(t.get("completedAt")) || truthy(t.get("deletedAt")),
-                list_id,
-                code,
-                id,
-            })
+            linked_task(view, &code, &id)
         })
         .collect()
+}
+
+/// Task `id`, linked to by `code`, as a chip shows it (`taskChip`).
+#[cfg(feature = "markdown")]
+pub(super) fn linked_task(view: &ViewData, code: &str, id: &str) -> Option<LinkedTask> {
+    let t = view.tasks.get(id)?;
+    Some(LinkedTask {
+        title: super::arrange::plain_title(&text(t, "title").unwrap_or_default())
+            .trim()
+            .to_owned(),
+        done: truthy(t.get("completedAt")) || truthy(t.get("deletedAt")),
+        list_id: text(t, "listId")?,
+        code: code.to_owned(),
+        id: id.to_owned(),
+    })
 }
 
 /// (Only the native notes editor draws chips: the Markdown is read with its feature.)

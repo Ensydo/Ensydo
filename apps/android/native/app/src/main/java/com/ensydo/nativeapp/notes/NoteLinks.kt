@@ -62,7 +62,7 @@ class NoteLinkContext(
 }
 
 /** How a chip looks (the web's `.task-link`, layout.css): open, done, or not on this device. */
-private fun chipStyle(task: LinkedTask?, c: EnsydoColors): SpanStyle = when {
+internal fun chipStyle(task: LinkedTask?, c: EnsydoColors): SpanStyle = when {
     task == null -> SpanStyle(color = c.mutedForeground, background = c.chipQuiet, fontWeight = FontWeights.fontNormal)
     task.done -> SpanStyle(
         color = c.mutedForeground,
@@ -74,7 +74,7 @@ private fun chipStyle(task: LinkedTask?, c: EnsydoColors): SpanStyle = when {
 }
 
 /** The square before a chip's title: the web draws a rounded one, ticked when the task is done. */
-private fun chipMark(task: LinkedTask?) = if (task?.done == true) "☑" else "▢"
+internal fun chipMark(task: LinkedTask?) = if (task?.done == true) "☑" else "▢"
 
 /** What a chip says: its mark and the task's title, or the code of a task this device doesn't have. */
 internal fun chipLabel(link: NoteLink, ctx: NoteLinkContext): String {

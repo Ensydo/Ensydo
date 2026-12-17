@@ -150,9 +150,174 @@ pub fn task_codes(markdown: &str) -> Vec<String> {
     found
 }
 
+/// A link in a task's title (`links.ts` `titleParts`): a Markdown link (`[text](url)`) or a
+/// plain address (`https://…`, `mailto:…`, `www.…`) the app opens. Where it is written, in UTF-16
+/// units, its text (a Markdown link's label) and where it opens (`safeHref`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TitleLink {
+    /// Start, UTF-16 units.
+    pub from: usize,
+    /// End, UTF-16 units.
+    pub to: usize,
+    /// Its text: a Markdown link's label, or the address as written.
+    pub text: String,
+    /// Where it opens, as the URL standard writes it.
+    pub url: String,
+}
+
+/// `LINK`'s Markdown alternative at the start of `s`, `[label](url)` with the label
+/// `[^\]\n]+` and the address `(?:[^()\s]|\([^()\s]*\))+`: the label, the address and the
+/// length of the whole link.
+fn markdown_title_link(s: &str) -> Option<(&str, &str, usize)> {
+    let rest = s.strip_prefix('[')?;
+    let close = rest.find([']', '\n'])?;
+    if close == 0 || !rest.get(close..)?.starts_with(']') {
+        return None;
+    }
+    let label = rest.get(..close)?;
+    let after = rest.get(close + 1..)?.strip_prefix('(')?;
+    let mut chars = after.char_indices();
+    let mut end = None;
+    while let Some((i, c)) = chars.next() {
+        match c {
+            ')' => {
+                end = Some(i);
+                break;
+            }
+            '(' => loop {
+                match chars.next() {
+                    Some((_, ')')) => break,
+                    Some((_, c)) if c != '(' && !c.is_whitespace() => {}
+                    _ => return None,
+                }
+            },
+            c if c.is_whitespace() => return None,
+            _ => {}
+        }
+    }
+    let end = end.filter(|&e| e > 0)?;
+    Some((label, after.get(..end)?, 1 + close + 2 + end + 1))
+}
+
+/// `LINK`'s plain alternative at the start of `s` (after a word boundary): the length of the
+/// address, which doesn't end in punctuation.
+fn plain_title_link(s: &str) -> Option<usize> {
+    let head = s.get(..8).unwrap_or(s).to_ascii_lowercase();
+    let prefix = ["https://", "http://", "mailto:", "www."]
+        .into_iter()
+        .find(|p| head.starts_with(p))?
+        .len();
+    let address = s.get(prefix..)?;
+    let run = address
+        .find(|c: char| c.is_whitespace() || c == '<' || c == '>')
+        .unwrap_or(address.len());
+    address
+        .get(..run)?
+        .char_indices()
+        .rfind(|&(_, c)| {
+            !matches!(
+                c,
+                '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '"' | ')' | ']'
+            )
+        })
+        .map(|(i, c)| prefix + i + c.len_utf8())
+}
+
+const fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// The links of a task's title, as the web's `titleParts` finds them (a link the app doesn't open
+/// stays text).
+#[must_use]
+pub fn title_links(title: &str) -> Vec<TitleLink> {
+    let mut out = Vec::new();
+    if !title.contains(['[', ':', '.']) {
+        return out;
+    }
+    let units = |s: &str| s.encode_utf16().count();
+    let mut i = 0;
+    let mut prev: Option<char> = None;
+    while let Some(s) = title.get(i..).filter(|s| !s.is_empty()) {
+        let found = markdown_title_link(s).or_else(|| {
+            (!prev.is_some_and(is_word))
+                .then(|| plain_title_link(s))
+                .flatten()
+                .and_then(|len| s.get(..len).map(|a| (a, a, len)))
+        });
+        if let Some((text, url, len)) = found {
+            let at = units(title.get(..i).unwrap_or_default());
+            let whole = units(s.get(..len).unwrap_or_default());
+            if let Some(url) = safe_href(url) {
+                out.push(TitleLink {
+                    from: at,
+                    to: at + whole,
+                    text: text.to_owned(),
+                    url,
+                });
+            }
+            prev = s.get(..len).and_then(|a| a.chars().last());
+            i += len;
+            continue;
+        }
+        let c = s.chars().next().unwrap_or_default();
+        prev = Some(c);
+        i += c.len_utf8();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn titled(title: &str) -> Vec<(usize, usize, String, String)> {
+        title_links(title)
+            .into_iter()
+            .map(|l| (l.from, l.to, l.text, l.url))
+            .collect()
+    }
+
+    #[test]
+    fn a_titles_links_as_the_web_finds_them() {
+        let l = |from, to, text: &str, url: &str| (from, to, text.to_owned(), url.to_owned());
+        assert_eq!(
+            titled("Read [the doc](https://x.org/a) now"),
+            vec![l(5, 31, "the doc", "https://x.org/a")]
+        );
+        // A plain address ends before punctuation; "www." gets its scheme.
+        assert_eq!(
+            titled("see https://x.org/a. and www.y.de!"),
+            vec![
+                l(4, 19, "https://x.org/a", "https://x.org/a"),
+                l(25, 33, "www.y.de", "https://www.y.de/")
+            ]
+        );
+        // One level of parentheses in a Markdown link's address.
+        assert_eq!(
+            titled("[a](https://x.org/(b)) c"),
+            vec![l(0, 22, "a", "https://x.org/(b)")]
+        );
+        // UTF-16 offsets.
+        assert_eq!(
+            titled("😀 https://x.org"),
+            vec![l(3, 16, "https://x.org", "https://x.org/")]
+        );
+        // What the app doesn't open stays text, and isn't read again as a plain address.
+        assert_eq!(titled("[a](javascript:alert(1))"), vec![]);
+        assert_eq!(titled("no [link] here"), vec![]);
+        // After a dot is a word's boundary (as the web's `\b`), after a letter isn't.
+        assert_eq!(
+            titled("x.https://y.org xhttps://z.org"),
+            vec![l(2, 15, "https://y.org", "https://y.org/")]
+        );
+        assert_eq!(titled("[x]"), vec![]);
+        assert_eq!(titled("plain title"), vec![]);
+        assert_eq!(
+            titled("Mail mailto:a@b.de"),
+            vec![l(5, 18, "mailto:a@b.de", "mailto:a@b.de")]
+        );
+    }
 
     fn task(href: &str, text: &str) -> Option<String> {
         classify(href, text, &Origins::of("https://app.ensydo.com")).1

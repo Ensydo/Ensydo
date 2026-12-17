@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -254,7 +255,15 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, modifier: Modifie
     val words = currentRowWords()
     val items = remember(task, showList, words, c) { rowDetails(task, showList, words, c) }
     val untitled = task.title.isBlank()
-    val title = if (untitled) stringResource(R.string.untitled) else task.title
+    val untitledWord = stringResource(R.string.untitled)
+    // Its links as their text, a link to a task as its chip (the web's TitleText.svelte).
+    val title = remember(task.title, task.links, c, untitledWord) {
+        when {
+            untitled -> AnnotatedString(untitledWord)
+            task.links.isEmpty() -> AnnotatedString(task.title)
+            else -> titleText(task.title, task.links, c, untitledWord)
+        }
+    }
     val style = Type.rowTitle.copy(
         color = if (task.done || untitled) c.mutedForeground else c.foreground,
         fontStyle = if (untitled) FontStyle.Italic else null,

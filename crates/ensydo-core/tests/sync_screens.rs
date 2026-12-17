@@ -168,6 +168,7 @@ impl Shell {
                 day_first: true,
             },
             week_starts_on: None,
+            server: None,
             email: None,
         }));
         s.update(Event::Screens(screens::Event::Show { key: today() }));

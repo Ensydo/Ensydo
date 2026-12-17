@@ -121,6 +121,7 @@ impl Shell {
                 day_first: true,
             },
             week_starts_on: None,
+            server: None,
             email: None,
         }));
         self
@@ -526,6 +527,7 @@ fn before_the_engine_is_open_the_screen_fails_without_a_loop() {
             day_first: true,
         },
         week_starts_on: None,
+        server: None,
         email: None,
     }));
     s.show();
@@ -661,6 +663,7 @@ fn a_new_start_keeps_the_people_today_has() {
         inbox_name: "Inbox".into(),
         language: Language::default(),
         week_starts_on: Some(0),
+        server: None,
         email: None,
     }));
     assert_eq!(s.asked, 1, "not asked again");
