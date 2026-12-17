@@ -660,7 +660,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
                     // @feature:attachments.add
                     attachButton = req.task?.let { task ->
-                        { CardAttachButton({ uris -> vm.attachments.attach(task.id, uris, System.currentTimeMillis()) }) }
+                        {
+                            // @feature:attachments.camera-scan
+                            val taking = remember(task.id) {
+                                AttachTaking(
+                                    newPhoto = { vm.attachments.newPhoto(System.currentTimeMillis()) },
+                                    photoTaken = { path, ok -> vm.attachments.photoTaken(task.id, path, ok, System.currentTimeMillis()) },
+                                    cameraFailed = { path -> vm.attachments.cameraFailed(task.id, path) },
+                                    scanned = { pdf -> vm.attachments.scanned(task.id, pdf, System.currentTimeMillis()) },
+                                    scanFailed = { vm.attachments.scanFailed(task.id) },
+                                )
+                            }
+                            val sources by vm.attachSources.collectAsState()
+                            CardAttachButton({ uris -> vm.attachments.attach(task.id, uris, System.currentTimeMillis()) }, taking = taking, sources = sources)
+                        }
                     },
                     attachments = req.task?.let { task ->
                         { m ->

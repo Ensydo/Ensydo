@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the app shares with other apps (FileProvider, `${applicationId}.files`): only the opened
-     attachments in the cache's transfers/, handed on with ACTION_VIEW for one read. -->
+<!-- What the app shares with other apps (FileProvider, `${applicationId}.files`): only the cache's
+     transfers/: the opened attachments, handed on with ACTION_VIEW for one read, and taken/, where
+     the camera app writes a photo to attach (TakePicture, a one-off write grant). -->
 <paths>
     <cache-path name="opened" path="transfers/" />
 </paths>
