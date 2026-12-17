@@ -785,6 +785,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Writes a list's description (its page's editor; Markdown, as the web's ListNotes stores it). A
+     * list's record is its own space's (`repo/lists.rs`); the page reads it back from the core's list
+     * screen.
+     */
+    fun setListDescription(listId: String, description: String) {
+        write(listId, listId) { JSONObject().put("description", description) }
+    }
+
+    /**
      * Ticks or unticks a task through the core's `batch` Done and Not done, as the web's `toggle`
      * completes and reopens: a repeating one moves on to its next occurrence and leaves a done
      * copy (`complete_item`), a reopened one is no longer won't do, and both say who did it.

@@ -112,9 +112,9 @@ class ListModelTest {
                 part("sec:s2", section("s2", "Empty"), emptyList(), 0),
             ),
         )
-        // The page's header and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
-        assertEquals(listOf(3, 7), headingIndices(m, emptySet()))
-        assertEquals(listOf(3, 5), headingIndices(m, setOf("s1")))
+        // The page's header, the description and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
+        assertEquals(listOf(4, 8), headingIndices(m, emptySet()))
+        assertEquals(listOf(4, 6), headingIndices(m, setOf("s1")))
     }
 
     /** A long list read by windows: 1 pinned row, 2 loose, This week's 3, Empty; items 3 to 7 read. */
@@ -149,14 +149,24 @@ class ListModelTest {
         assertTrue(m != ListModel.parse(moved))
     }
 
+    // @feature:notes.list-description
+    @Test
+    fun aListsDescriptionComesWithItsScreenReadWholeOrByWindows() {
+        assertEquals("", ListModel.parse(windowed).description)
+        val described = JSONObject(windowed.toString()).put("description", "Plan for **the week**")
+        assertEquals("Plan for **the week**", ListModel.parse(described).description)
+        val whole = screen("section", part("none", null, listOf(row("a")), 1)).put("description", "Notes")
+        assertEquals("Notes", ListModel.parse(whole).description)
+    }
+
     @Test
     fun theRowsOnScreenAreTheCoresItems() {
         val m = ListModel.parse(windowed)
-        // The page: header, filters, then Pinned (gap, heading, row, gap), the loose rows, This week (gap, heading, 3 rows), Empty.
-        assertEquals(1..3, coreRange(m, emptySet(), 0, 7))
-        assertEquals(5..6, coreRange(m, emptySet(), 9, 11))
+        // The page: header, description, filters, then Pinned (gap, heading, row, gap), the loose rows, This week (gap, heading, 3 rows), Empty.
+        assertEquals(1..3, coreRange(m, emptySet(), 0, 8))
+        assertEquals(5..6, coreRange(m, emptySet(), 10, 12))
         // Folded, This week's rows aren't on the page.
-        assertNull(coreRange(m, setOf("s1"), 8, 14))
+        assertNull(coreRange(m, setOf("s1"), 9, 15))
         // Read whole: no items to read around.
         assertNull(coreRange(ListModel.parse(screen("section", part("none", null, listOf(row("a")), 1))), emptySet(), 0, 10))
     }

@@ -474,6 +474,43 @@ fn a_null_is_a_value_not_a_removal() {
     assert_eq!(fields.get("completedAt"), Some(&Value::Null), "{fields}");
 }
 
+/// A write sets fields of any stored record, a list's too (its description, as the web's
+/// `updateList` writes it and the native app's list page does), and keeps it a list.
+#[test]
+fn a_write_sets_a_lists_description() {
+    let mut w = World::new(SEED);
+    let list = LocalRecord {
+        id: "list-1".into(),
+        space_id: "list-1".into(),
+        key_id: "k1".into(),
+        payload: Some(obj(
+            json!({ "type": "list", "schema": 4, "t": "00000000100aadev1",
+                                  "fields": { "name": "Work", "order": "a0" } }),
+        )),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    };
+    w.records.insert("list-1".into(), list);
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: RecordRef {
+            space_id: "list-1".into(),
+            id: "list-1".into(),
+            key_id: "k1".into(),
+        },
+        fields: obj(json!({ "description": "Plan for **the week**" })),
+    });
+    w.settle();
+    assert_eq!(w.done().last(), Some(&write_ok("list-1")));
+    let payload = w.records["list-1"].payload.as_ref().unwrap();
+    assert_eq!(payload["type"], "list");
+    assert_eq!(payload["fields"]["name"], "Work");
+    assert_eq!(payload["fields"]["description"], "Plan for **the week**");
+}
+
 #[test]
 fn a_write_pushes_with_a_sync() {
     let mut w = World::new(SEED);
