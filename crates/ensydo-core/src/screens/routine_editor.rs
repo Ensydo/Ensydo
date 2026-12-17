@@ -4,6 +4,12 @@
 //! each change ([`EditorInput::Change`]); the core applies the change by the web's rules (a switch of
 //! kind keeps how often where it can, how much stays within what a check-in holds) and words every
 //! row. [`crate::features::routine::Event::Save`] writes it.
+//!
+//! Where a new routine goes (`HabitEditor.svelte`'s list, who, mode and category rows, with
+//! `RoutineWhoPanel` and `HabitModeChoice`): the lists it can go into, whose check-ins count in a
+//! list shared with others (Together · Each of us, for Do), who does a chore there, and its
+//! category when it's the user's own. A list's people are what the screens know of them
+//! (`Screens::list_members`); while they aren't known the list reads as not shared.
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::routines::{Kind as KernelKind, Often, Period, default_step, routine_of};
@@ -12,7 +18,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::members::{self, Fetch, People};
+use super::routine_day::Person;
 use super::routine_taps::MAX_DAY_AMOUNT;
+use super::routines::list_people;
 use super::routines_page::OftenSays;
 
 type Obj = Map<String, Value>;
@@ -407,6 +416,90 @@ pub enum Shape {
     Days,
 }
 
+/// Whose check-ins count in a list shared with others (`HabitMode`): Together or Each of us.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    /// Together: everyone's check-ins count toward one.
+    #[default]
+    Together,
+    /// Each of us: everyone keeps their own.
+    Each,
+}
+
+impl Mode {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Together => "together",
+            Self::Each => "each",
+        }
+    }
+}
+
+/// Who does a chore (`HabitWho`'s `mode`): anyone, taking turns, or always one person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhoMode {
+    /// Anyone (also no who, and a mode this version doesn't know).
+    Anyone,
+    /// Taking turns among `members`.
+    Turns,
+    /// Always `person`.
+    One,
+}
+
+/// A stored who (`{mode, members?, person?}`), as `RoutineWhoPanel` reads it.
+fn who_parts(who: &Value) -> (WhoMode, Vec<String>, Option<String>) {
+    let mode = match who.get("mode").and_then(Value::as_str) {
+        Some("turns") => WhoMode::Turns,
+        Some("one") => WhoMode::One,
+        _ => WhoMode::Anyone,
+    };
+    let members = who
+        .get("members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let person = who.get("person").and_then(Value::as_str).map(str::to_owned);
+    (mode, members, person)
+}
+
+/// `RoutineWhoPanel`'s `inTurns` (who's in the turns: everyone until some are switched off) and
+/// `person` (the one picked, if among `ids`).
+fn turns_and_one(who: &Value, ids: &[String]) -> (WhoMode, Vec<String>, Option<String>) {
+    let (mode, members, person) = who_parts(who);
+    let in_turns = if mode == WhoMode::Turns {
+        members.into_iter().filter(|m| ids.contains(m)).collect()
+    } else {
+        ids.to_vec()
+    };
+    let one = person.filter(|p| mode == WhoMode::One && ids.contains(p));
+    (mode, in_turns, one)
+}
+
+/// `whoFor`: who with only the list's people (`ids`) in it.
+fn who_for(who: &Value, ids: &[String]) -> Value {
+    let (mode, members, person) = who_parts(who);
+    match mode {
+        WhoMode::One => match person {
+            Some(p) if ids.contains(&p) => who.clone(),
+            _ => Value::Null,
+        },
+        WhoMode::Turns => {
+            let members: Vec<String> = members.into_iter().filter(|m| ids.contains(m)).collect();
+            if members.is_empty() {
+                Value::Null
+            } else {
+                json!({ "mode": "turns", "members": members })
+            }
+        }
+        WhoMode::Anyone => who.clone(),
+    }
+}
+
 /// The routine being made or edited, as the shell keeps it while the editor is open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -437,6 +530,12 @@ pub struct Draft {
     pub custom: bool,
     /// The shape picked in Custom… (else the value's).
     pub shape: Option<Shape>,
+    /// The list it's in (an edit: not changed here), or a new one goes into (none: Only me).
+    #[serde(default)]
+    pub list: Option<String>,
+    /// A new Do routine in a list shared with others: Together or Each of us.
+    #[serde(default)]
+    pub mode: Mode,
 }
 
 /// What the shell asks.
@@ -449,6 +548,12 @@ pub enum EditorInput {
         id: Option<String>,
         /// The time (ms): picks a new routine's colour among the fewest used.
         now: i64,
+        /// A new routine's list (the + in an open list); none: the user's own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        list: Option<String>,
+        /// A new routine's category (a category's +).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        category: Option<String>,
     },
     /// Applies `change` to `draft`.
     Change {
@@ -566,6 +671,39 @@ pub enum Change {
         /// As typed.
         step: i64,
     },
+    /// The list a new routine goes into: one of [`Editor::lists`], or none for Only me.
+    List {
+        /// The list's id; none: Only me.
+        list: Option<String>,
+    },
+    /// Together or Each of us.
+    Mode {
+        /// Which.
+        mode: Mode,
+    },
+    /// A category of [`Editor::categories`], or none for No category.
+    Category {
+        /// Its id; none: No category.
+        category: Option<String>,
+    },
+    /// Who does the chore: anyone, taking turns (everyone in them until some are switched off),
+    /// or one person (the one picked before, else the first).
+    Who {
+        /// Which.
+        mode: WhoMode,
+    },
+    /// Someone in the turns switched on or off (the last one stays on).
+    Turn {
+        /// Their user id.
+        person: String,
+        /// In the turns.
+        on: bool,
+    },
+    /// The one person who does the chore.
+    One {
+        /// Their user id.
+        person: String,
+    },
 }
 
 /// A preset as the menu shows it.
@@ -662,6 +800,56 @@ pub struct ColorPanel {
     pub custom: Option<CustomHue>,
 }
 
+/// A list a new routine can go into.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListPick {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// How many others do routines there (`doingWith`); 0 while its people aren't known.
+    pub others: usize,
+    /// Picked.
+    pub on: bool,
+}
+
+/// A category to pick.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryPick {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Picked.
+    pub on: bool,
+}
+
+/// One of the list's people in Who.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhoPerson {
+    /// Who (the shell says "You" for the user).
+    pub person: Person,
+    /// In the turns (Taking turns).
+    pub in_turns: bool,
+    /// The last one in the turns: their switch can't be turned off.
+    pub fixed: bool,
+    /// The one person (One person).
+    pub one: bool,
+}
+
+/// Who does a chore (`RoutineWhoPanel`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhoPanel {
+    /// Anyone, Taking turns or One person.
+    pub mode: WhoMode,
+    /// The list's people, the user first.
+    pub people: Vec<WhoPerson>,
+}
+
 /// The editor: the draft and what each row and panel shows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -692,18 +880,223 @@ pub struct Editor {
     pub can_add_reminder: bool,
     /// The longest description.
     pub description_max: usize,
+    /// The list row shows (a new routine, with a list to go into).
+    pub show_list: bool,
+    /// The lists a new routine can go into, after Only me (on when none of them is).
+    pub lists: Vec<ListPick>,
+    /// A new routine goes into one of [`Self::lists`].
+    pub in_list: bool,
+    /// That list has others in it.
+    pub shared: bool,
+    /// Together · Each of us shows (a new Do routine in a list shared with others).
+    pub show_mode: bool,
+    /// The category row shows (there are categories, and it's the user's own).
+    pub show_category: bool,
+    /// The categories, after No category (on when none of them is).
+    pub categories: Vec<CategoryPick>,
+    /// Who shows (a chore in a list shared with others).
+    pub show_who: bool,
+    /// Who's panel (its people empty when it doesn't show).
+    pub who: WhoPanel,
+}
+
+/// What saving a draft depends on besides the draft (`HabitEditor.svelte`'s `inList`, `shared`,
+/// `showWho` and `people`, and the categories).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Setting {
+    /// The user's categories' ids.
+    pub categories: Vec<String>,
+    /// A new routine goes into its list.
+    pub in_list: bool,
+    /// That list has others in it.
+    pub shared: bool,
+    /// Who shows: the list's people's ids (the user first).
+    pub who: Option<Vec<String>>,
+}
+
+/// What the rows that place the routine show for a draft.
+struct Places {
+    lists: Vec<ListPick>,
+    categories: Vec<CategoryPick>,
+    in_list: bool,
+    shared: bool,
+    /// The people of the list the routine is (or goes) in, when someone else is in it.
+    people: Option<Vec<Person>>,
+}
+
+impl Places {
+    fn ids(&self) -> Vec<String> {
+        self.people.iter().flatten().map(|p| p.id.clone()).collect()
+    }
+}
+
+/// `others` (`doingWith`): a list's people other than the user who do routines there; none while
+/// they aren't known.
+fn others<'a>(
+    list: &str,
+    me: Option<&str>,
+    members_of: &dyn Fn(&str) -> Option<&'a People>,
+) -> Vec<String> {
+    members_of(list)
+        .and_then(|p| list_people(&p.members, me))
+        .into_iter()
+        .flatten()
+        .filter(|id| Some(id.as_str()) != me)
+        .collect()
+}
+
+/// The lists a new routine can go into (`habits.lists`): not the Inbox, an archived list, an
+/// area or a list made for a routine.
+fn list_choices(view: &ViewData) -> impl Iterator<Item = (&String, &Obj)> {
+    view.lists
+        .iter()
+        .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
+        .filter(|(id, f)| {
+            view.inbox.as_ref() != Some(*id)
+                && !truthy(f.get("inbox"))
+                && !truthy(f.get("archivedAt"))
+                && !truthy(f.get("forRoutine"))
+                && f.get("kind").and_then(Value::as_str) != Some("area")
+        })
+}
+
+/// Where `d` goes and who does it, in `cx` over `view`; `members_of`: a list's people as known.
+fn places<'a>(
+    view: &ViewData,
+    cx: &Cx,
+    members_of: &dyn Fn(&str) -> Option<&'a People>,
+    d: &Draft,
+) -> Places {
+    let me = cx.me.as_deref();
+    let creating = d.id.is_none();
+    let lists: Vec<ListPick> = list_choices(view)
+        .map(|(id, f)| ListPick {
+            id: id.clone(),
+            name: f
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            others: others(id, me, members_of).len(),
+            on: d.list.as_ref() == Some(id),
+        })
+        .collect();
+    let picked = lists.iter().find(|l| l.on);
+    let in_list = creating && picked.is_some();
+    let shared = in_list && picked.is_some_and(|l| l.others > 0);
+    let categories = view
+        .habit_categories
+        .iter()
+        .filter_map(|c| {
+            let id = c.get("id").and_then(Value::as_str)?;
+            Some(CategoryPick {
+                id: id.to_owned(),
+                name: c
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                on: d.category.as_deref() == Some(id),
+            })
+        })
+        .collect();
+    // The list the routine is (or goes) in, when someone else is in it: a chore's Who. An
+    // edit's is the routine's list as it is now (another device may have moved it since the
+    // editor opened), not the draft's.
+    let who_list = match d.id.as_deref() {
+        None => picked.map(|l| l.id.as_str()),
+        Some(id) => view
+            .habits
+            .iter()
+            .chain(&view.archived_habits)
+            .find(|h| h.get("id").and_then(Value::as_str) == Some(id))
+            .and_then(|h| h.get("listId"))
+            .and_then(Value::as_str)
+            .filter(|l| !l.is_empty()),
+    };
+    let people = who_list.and_then(|list| {
+        let others = others(list, me, members_of);
+        if others.is_empty() {
+            return None;
+        }
+        let rows = members_of(list).map(|p| members::build(view, cx, list, Some(p), Fetch::Ready));
+        let person = |user: &str| {
+            let (name, avatar) = rows
+                .iter()
+                .flat_map(|r| &r.people)
+                .find(|r| r.id == user)
+                .map_or_else(
+                    || members::person_of(view, user),
+                    |r| (r.name.clone(), r.avatar.clone()),
+                );
+            Person {
+                id: user.to_owned(),
+                name,
+                you: Some(user) == me,
+                avatar,
+            }
+        };
+        Some(
+            me.into_iter()
+                .chain(others.iter().map(String::as_str))
+                .map(person)
+                .collect(),
+        )
+    });
+    Places {
+        lists,
+        categories,
+        in_list,
+        shared,
+        people,
+    }
+}
+
+/// What saving `d` depends on, in `cx` over `view`; `members_of`: a list's people as known.
+#[must_use]
+pub fn setting<'a>(
+    view: &ViewData,
+    cx: &Cx,
+    members_of: &dyn Fn(&str) -> Option<&'a People>,
+    d: &Draft,
+) -> Setting {
+    let p = places(view, cx, members_of, d);
+    Setting {
+        categories: p.categories.iter().map(|c| c.id.clone()).collect(),
+        in_list: p.in_list,
+        shared: p.shared,
+        who: (d.kind == Kind::Chore && p.people.is_some()).then(|| p.ids()),
+    }
 }
 
 /// The editor for `input` in `cx`, over `view`; none for a routine that isn't there, or one the
-/// user only watches.
+/// user only watches. `members_of`: a list's people as the screens know them.
 #[must_use]
-pub fn editor(view: &ViewData, cx: &Cx, input: EditorInput) -> Option<Editor> {
+pub fn editor<'a>(
+    view: &ViewData,
+    cx: &Cx,
+    members_of: &dyn Fn(&str) -> Option<&'a People>,
+    input: EditorInput,
+) -> Option<Editor> {
     let draft = match input {
         EditorInput::Start { id: Some(id), .. } => start(view, &id)?,
-        EditorInput::Start { id: None, now } => new_draft(view, now),
-        EditorInput::Change { draft, change } => changed(*draft, change),
+        EditorInput::Start {
+            id: None,
+            now,
+            list,
+            category,
+        } => Draft {
+            list,
+            category,
+            ..new_draft(view, now)
+        },
+        EditorInput::Change { draft, change } => {
+            let before = places(view, cx, members_of, &draft);
+            changed(*draft, change, &before)
+        }
     };
-    Some(shown(draft, cx.week_start))
+    let at = places(view, cx, members_of, &draft);
+    Some(shown(draft, cx.week_start, at))
 }
 
 /// A routine's draft as it is.
@@ -740,6 +1133,8 @@ fn start(view: &ViewData, id: &str) -> Option<Draft> {
         category: text("category"),
         custom: false,
         shape: None,
+        list: text("listId").filter(|l| !l.is_empty()),
+        mode: Mode::Together,
     })
 }
 
@@ -768,6 +1163,8 @@ fn new_draft(view: &ViewData, now: i64) -> Draft {
         category: None,
         custom: false,
         shape: None,
+        list: None,
+        mode: Mode::Together,
     }
 }
 
@@ -886,8 +1283,8 @@ fn count_range(d: &Draft) -> (i64, i64) {
     (min, max)
 }
 
-/// `draft` with `change` applied, as the editor's panels apply it.
-fn changed(mut d: Draft, change: Change) -> Draft {
+/// `draft` with `change` applied, as the editor's panels apply it; `at`: where it is before.
+fn changed(mut d: Draft, change: Change, at: &Places) -> Draft {
     match change {
         Change::Kind { kind } if kind != d.kind => {
             let often = switched_often(d.kind, kind, &d.often);
@@ -1082,12 +1479,61 @@ fn changed(mut d: Draft, change: Change) -> Draft {
             let hue = custom_of(d.color.as_deref()).map_or(200, |c| c.hue);
             d.color = Some(custom_color(hue, soft));
         }
+        // An edit's list isn't changed here (Move is the details').
+        Change::List { list } if d.id.is_none() => match list {
+            None => d.list = None,
+            Some(l) if at.lists.iter().any(|x| x.id == l) => d.list = Some(l),
+            Some(_) => {}
+        },
+        Change::List { .. } => {}
+        Change::Mode { mode } => d.mode = mode,
+        Change::Category { category } => match category {
+            None => d.category = None,
+            Some(c) if at.categories.iter().any(|x| x.id == c) => d.category = Some(c),
+            Some(_) => {}
+        },
+        Change::Who { mode } => {
+            let ids = at.ids();
+            let (_, in_turns, one) = turns_and_one(&d.who, &ids);
+            match mode {
+                WhoMode::Anyone => d.who = json!({ "mode": "anyone" }),
+                WhoMode::Turns => d.who = json!({ "mode": "turns", "members": in_turns }),
+                WhoMode::One => {
+                    if let Some(p) = one.or_else(|| ids.first().cloned()) {
+                        d.who = json!({ "mode": "one", "person": p });
+                    }
+                }
+            }
+        }
+        Change::Turn { person, on } => {
+            let ids = at.ids();
+            let (_, in_turns, _) = turns_and_one(&d.who, &ids);
+            let next: Vec<&String> = ids
+                .iter()
+                .filter(|x| {
+                    if **x == person {
+                        on
+                    } else {
+                        in_turns.contains(x)
+                    }
+                })
+                .collect();
+            // Someone has to take the turns.
+            if !next.is_empty() {
+                d.who = json!({ "mode": "turns", "members": next });
+            }
+        }
+        Change::One { person } => {
+            if at.ids().contains(&person) {
+                d.who = json!({ "mode": "one", "person": person });
+            }
+        }
     }
     d
 }
 
-/// What the editor shows for `d`.
-fn shown(d: Draft, ws: i64) -> Editor {
+/// What the editor shows for `d`, placed as `at` says.
+fn shown(d: Draft, ws: i64, at: Places) -> Editor {
     let preset = preset_of(d.kind, &d.often);
     let custom = d.custom || preset.is_none();
     let presets = presets(d.kind)
@@ -1134,6 +1580,7 @@ fn shown(d: Draft, ws: i64) -> Editor {
             .collect(),
     };
     let once = d.amount.is_once();
+    let show_who = d.kind == Kind::Chore && at.people.is_some();
     Editor {
         creating: d.id.is_none(),
         limit: d.kind == Kind::Avoid,
@@ -1163,7 +1610,37 @@ fn shown(d: Draft, ws: i64) -> Editor {
             custom: custom_of(d.color.as_deref()),
         },
         description_max: DESCRIPTION_MAX,
+        show_list: d.id.is_none() && !at.lists.is_empty(),
+        in_list: at.in_list,
+        shared: at.shared,
+        show_mode: at.shared && d.kind == Kind::Build,
+        show_category: !at.categories.is_empty() && !at.in_list,
+        show_who,
+        who: who_panel(&d.who, at.people.filter(|_| show_who).unwrap_or_default()),
+        lists: at.lists,
+        categories: at.categories,
         draft: d,
+    }
+}
+
+/// Who's panel for `who` among `people`.
+fn who_panel(who: &Value, people: Vec<Person>) -> WhoPanel {
+    let ids: Vec<String> = people.iter().map(|p| p.id.clone()).collect();
+    let (mode, in_turns, one) = turns_and_one(who, &ids);
+    WhoPanel {
+        mode,
+        people: people
+            .into_iter()
+            .map(|person| {
+                let turn = in_turns.contains(&person.id);
+                WhoPerson {
+                    in_turns: turn,
+                    fixed: turn && in_turns.len() == 1,
+                    one: one.as_ref() == Some(&person.id),
+                    person,
+                }
+            })
+            .collect(),
     }
 }
 
@@ -1191,9 +1668,10 @@ fn one_line(s: &str) -> String {
 }
 
 /// What saving `d` writes (`HabitEditor.svelte` `save`): the record's changes; none without a
-/// name. `categories`: the user's categories' ids.
+/// name. `at`: where it goes ([`setting`]). A new routine's list isn't among them: it's
+/// `create_habit`'s (`d.list` when `at.in_list`).
 #[must_use]
-pub fn changes(d: &Draft, categories: &[&str]) -> Option<Obj> {
+pub fn changes(d: &Draft, at: &Setting) -> Option<Obj> {
     let name = d.name.trim();
     if name.is_empty() {
         return None;
@@ -1224,19 +1702,30 @@ pub fn changes(d: &Draft, categories: &[&str]) -> Option<Obj> {
             serde_json::to_value(&amount).unwrap_or(Value::Null)
         },
     );
-    // A routine edited where there's no Who to show keeps its own; a new one, or one that isn't
-    // a chore, has none.
-    if d.id.is_none() || d.kind != Kind::Chore {
+    // Who as the list has it (a list changed after picking: anyone); a routine edited where
+    // there's no Who to show keeps its own; a new one, or one that isn't a chore, has none.
+    if let Some(ids) = &at.who {
+        c.insert("who".into(), who_for(&d.who, ids));
+    } else if d.id.is_none() || d.kind != Kind::Chore {
         c.insert("who".into(), Value::Null);
     }
     c.insert("reminders".into(), reminders.into());
+    // Categories are the user's own: none for a routine going into a list.
     c.insert(
         "category".into(),
         d.category
-            .as_deref()
-            .filter(|cat| categories.contains(cat))
-            .map_or(Value::Null, Value::from),
+            .as_ref()
+            .filter(|cat| !at.in_list && at.categories.contains(cat))
+            .map_or(Value::Null, |cat| Value::from(cat.as_str())),
     );
+    if d.id.is_none() && at.in_list {
+        let mode = if at.shared && d.kind == Kind::Build {
+            d.mode
+        } else {
+            Mode::Together
+        };
+        c.insert("mode".into(), mode.name().into());
+    }
     Some(c)
 }
 

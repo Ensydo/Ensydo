@@ -856,7 +856,7 @@ impl Screens {
             fallback = fallback_cx(0);
             &fallback
         };
-        routine_editor::editor(self.view(), cx, input)
+        routine_editor::editor(self.view(), cx, &|list| self.list_members(list), input)
     }
 
     /// What quick add reads, as a value another thread can keep: the lists it can name (shared,
@@ -868,6 +868,11 @@ impl Screens {
             lists: Arc::clone(&self.targets),
             cx: self.cx.clone(),
         }
+    }
+
+    /// A list's people as the screens know them (`None` while not known).
+    pub(crate) fn list_members(&self, list: &str) -> Option<&members::People> {
+        self.people.get(list)?.data.as_ref()
     }
 
     /// A list's people for turns (`listPeople`), `None` while not known.
