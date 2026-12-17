@@ -82,6 +82,9 @@ fun BrowseCard(
     view: Route.View? = null,
     onOpenPlace: (Place) -> Unit = {},
     onOpenView: (Route.View) -> Unit = {},
+    /** The saved filter whose page shows (none of the lists is current then). */
+    openFilter: String? = null,
+    onOpenFilter: (String) -> Unit = {},
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
     /** The search field: search lifts over the screen. */
@@ -129,8 +132,8 @@ fun BrowseCard(
             .testTag("browse"),
     ) {
         // Remembered, so the rows' lambdas stay the same until what they use changes.
-        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas) {
-            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas)
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter)
         }
         // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
         // sheet; a gap sets each part apart.
@@ -267,7 +270,7 @@ internal fun BrowseRow(
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,

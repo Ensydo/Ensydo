@@ -153,6 +153,15 @@ sealed interface Route {
         override val tag get() = "route-${kind.key}"
     }
 
+    /**
+     * A saved filter's view (the web's `filter:<id>`): the tasks its rules pick from every list,
+     * opened from Browse as a place of its own.
+     */
+    data class Filter(val id: String) : Top {
+        override val coreKey: String get() = JSONObject().put("screen", "view").put("view", JSONObject().put("kind", "filter").put("id", id)).toString()
+        override val tag = "route-filter"
+    }
+
     /** The views [View] opens, by the core's `kind`. */
     enum class ViewKind(val key: String) { Anytime("anytime"), Someday("someday") }
 

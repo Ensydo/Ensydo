@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /**
  * A view of tasks from every list as the core publishes it (crates/ensydo-core/src/screens/views.rs
- * `ViewScreen`): a tag's view now, Anytime, Someday and saved filters later. Its groups in the
+ * `ViewScreen`): a tag's view, Anytime, Someday or a saved filter (with its description). Its groups in the
  * core's order, each a [ListPart] with the list's heading (none for grouping none, the core's
  * `all`; a list's group named by its list), then the Completed section when the Completed chip
  * puts them there. Nothing is cut, sorted or grouped here.
@@ -35,7 +35,14 @@ data class ViewPageModel(
     val offersDone: Boolean,
     /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /** A saved filter's id; null for the others. */
+    val id: String? = null,
+    /** A saved filter's description as stored (markdown); empty when it has none. */
+    val description: String = "",
 ) {
+    /** A saved filter's page: its description goes under its title. */
+    val filter: Boolean get() = kind == "filter"
+
     val windowed: Boolean get() = count >= 0
 
     /** No open task to show (a Completed section alone doesn't count). */
@@ -43,13 +50,17 @@ data class ViewPageModel(
 
     companion object {
         fun parse(json: JSONObject): ViewPageModel {
-            val kind = json.getJSONObject("view").getString("kind")
+            val view = json.getJSONObject("view")
+            val kind = view.getString("kind")
+            val id = if (kind == "filter") view.optString("id") else null
+            // @feature:notes.list-description
+            val description = if (json.isNull("description")) "" else json.optString("description")
             val name = if (json.isNull("name")) null else json.optString("name").ifEmpty { null }
             val options = ListModel.optionsOf(json.getJSONObject("options"))
             val offersDone = json.optBoolean("offersDone")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
-            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked)
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description)
             val parts = buildList {
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
@@ -64,7 +75,7 @@ data class ViewPageModel(
                     add(ListPart(DONE, PartHead.Completed, done, done.size))
                 }
             }
-            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone)
+            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description)
         }
 
         /**

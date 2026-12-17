@@ -568,7 +568,7 @@ private fun <T : Any> rememberLast(value: T?): T? {
  * core's echo of a write doesn't reopen it over what was typed since.
  */
 @Composable
-private fun ListNotes(id: String, description: String, describe: Long, onDescribe: (String) -> Unit, core: NotesCore) {
+internal fun ListNotes(id: String, description: String, describe: Long, onDescribe: (String) -> Unit, core: NotesCore) {
     // The nonce when the page came: only a later pick opens it.
     val first = remember(id) { describe }
     val opened = describe != first
