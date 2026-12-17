@@ -101,11 +101,17 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
     /** Move: into list [listId], without a section (the native app has no notebooks to turn them into notes). */
     fun move(listId: String) = batch("move") { it.put("listId", listId).put("notebook", false) }
 
-    /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection. */
-    private fun batch(event: String, more: (JSONObject) -> JSONObject) {
+    /** Pin: pins them, or unpins them when every one is pinned; they stay selected, as on the web. */
+    fun pin() = batch("pin", keep = true) { it }
+
+    /** Priority: 0 (none) to 3 (high); they stay selected, as on the web. */
+    fun priority(priority: Int) = batch("priority", keep = true) { it.put("priority", priority) }
+
+    /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection unless [keep]. */
+    private fun batch(event: String, keep: Boolean = false, more: (JSONObject) -> JSONObject) {
         val ids = _state.value?.ids ?: return
         val at = System.currentTimeMillis()
         screens.send { more(JSONObject().put("feature", "batch").put("event", event).put("now", at).put("ids", JSONArray(ids))) }
-        clear()
+        if (!keep) clear()
     }
 }

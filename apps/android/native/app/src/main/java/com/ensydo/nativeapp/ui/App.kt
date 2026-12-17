@@ -288,6 +288,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onDone = selection::complete,
                 onMove = selection::move,
                 onDelete = selection::trash,
+                onPin = selection::pin,
+                onPriority = selection::priority,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         } else if (ready && route !is Route.Card) {

@@ -16,6 +16,7 @@ use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::complete::complete_item;
+use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, move_tree, trash_tree, update_items, with_subtasks_along,
 };
@@ -91,6 +92,22 @@ pub enum Event {
         #[serde(default)]
         members: Option<Vec<String>>,
     },
+    /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
+    Pin {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+    },
+    /// Priority: sets their priority, 0 (none) to 3 (high) (`onpriority`).
+    Priority {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// The priority.
+        priority: u8,
+    },
 }
 
 /// The tasks a Done is completing now: another Done skips them (a double tap would move a
@@ -125,7 +142,9 @@ pub fn update(
         Event::Complete { now, .. }
         | Event::Trash { now, .. }
         | Event::Date { now, .. }
-        | Event::Move { now, .. } => *now,
+        | Event::Move { now, .. }
+        | Event::Pin { now, .. }
+        | Event::Priority { now, .. } => *now,
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
@@ -342,7 +361,61 @@ async fn run(
                     .map_err(|e| e.to_string())?;
             }
         }
+        Event::Pin { now, ids } => {
+            let mut tasks = Vec::new();
+            for id in ids {
+                if let Some(f) = fields(engine, &id).await? {
+                    tasks.push((id, truthy(f.get("pinnedAt"))));
+                }
+            }
+            // All pinned: Pin unpins them; else every one is pinned now (the pinned ones too, as
+            // the web's `onpin` does: they keep their order among themselves by this time).
+            let unpin = tasks.iter().all(|(_, pinned)| *pinned);
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let at = if unpin {
+                Value::Null
+            } else {
+                Value::String(iso_string(now as f64).map_err(|e| e.to_string())?)
+            };
+            let changes = tasks
+                .into_iter()
+                .map(|(id, _)| (id, one("pinnedAt", at.clone())));
+            write(engine, changes.collect(), wrote).await?;
+        }
+        Event::Priority { ids, priority, .. } => {
+            let mut changes = Vec::new();
+            for id in ids {
+                if fields(engine, &id).await?.is_some() {
+                    changes.push((id, one("priority", Value::from(priority.min(3)))));
+                }
+            }
+            write(engine, changes, wrote).await?;
+        }
     }
+    Ok(())
+}
+
+/// Changes of one field.
+fn one(key: &str, value: Value) -> Obj {
+    let mut c = Obj::new();
+    c.insert(key.into(), value);
+    c
+}
+
+/// Writes `updates` in one go (when there are any) and notes their ids in `wrote`.
+async fn write(
+    engine: &Engine,
+    updates: Vec<(String, Obj)>,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+    update_items(engine, updates, true)
+        .await
+        .map_err(|e| e.to_string())?;
+    wrote.extend(ids);
     Ok(())
 }
 
