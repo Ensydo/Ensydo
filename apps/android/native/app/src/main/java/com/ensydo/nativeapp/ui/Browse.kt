@@ -35,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
@@ -45,7 +48,7 @@ import kotlin.math.roundToInt
 /**
  * Browse, the card the pill grows into (MobileBrowse): opens at half height, a swipe up takes it
  * tall, then the lists scroll; a swipe down shrinks it back and closes it. Head: the account,
- * notifications, archive, settings; then Today, Upcoming, Inbox and the lists (areas as small
+ * notifications, archive, settings; then the Inbox, Today, Upcoming, Anytime, Someday and the lists (areas as small
  * headings) with their icon and colour (ListMark) and open count; the current place is filled.
  */
 @Composable
@@ -66,6 +69,10 @@ fun BrowseCard(
     openArea: String? = null,
     /** Opens an area's page (its heading's tap). */
     onOpenArea: (String) -> Unit = {},
+    /** Anytime or Someday shows (none of the lists is current then). */
+    view: Route.View? = null,
+    onOpenPlace: (Place) -> Unit = {},
+    onOpenView: (Route.View) -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -132,7 +139,7 @@ fun BrowseCard(
         ) {
             val browse = state.browse
             // The list page shows the open list: the Inbox, or the one picked here.
-            val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null) state.spaceId else null
+            val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null && view == null) state.spaceId else null
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
             // The calendar, as the web's phone has it among Browse's tools.
             // @feature:calendar.views
@@ -145,8 +152,50 @@ fun BrowseCard(
                 calendar,
                 onClick = onOpenCalendar,
             )
-            BrowseRow(ui, "place:inbox", "Inbox", { mono -> ListMark(inbox = true, color = null, mono = mono) }, browse?.inbox?.late ?: 0, inboxOpen) {
+            BrowseRow(
+                ui,
+                "place:inbox",
+                "Inbox",
+                { mono -> ListMark(inbox = true, color = null, mono = mono) },
+                browse?.inbox?.late ?: 0,
+                inboxOpen,
+                today = browse?.inbox?.today ?: 0,
+            ) {
                 onOpenInbox()
+            }
+            // The smart views under the Inbox, as the web's sidebar block: Today and Upcoming with
+            // the core's numbers, then Anytime and Someday; their icons grey, as the web's Browse
+            // has them (SidebarColumn's `grey`: only the drawer colours them).
+            // @feature:views.sidebar
+            for (smart in browse?.smart.orEmpty()) {
+                val p = when (smart.view) {
+                    "today" -> Place.Today
+                    "upcoming" -> Place.Upcoming
+                    else -> null
+                } ?: continue
+                val today = p == Place.Today
+                BrowseRow(
+                    ui,
+                    "place:${smart.view}",
+                    stringResource(if (today) R.string.view_today else R.string.view_upcoming),
+                    { mono -> GlyphMark(ListGlyph.Lucide(if (today) LucidePaths.CalendarCheck else LucidePaths.CalendarRange), mono ?: c.mutedForeground) },
+                    smart.late,
+                    place == p,
+                    today = smart.today,
+                ) { onOpenPlace(p) }
+            }
+            // @feature:views.anytime
+            // @feature:views.someday
+            for (kind in Route.ViewKind.entries) {
+                val head = viewHead(kind)
+                BrowseRow(
+                    ui,
+                    "place:${kind.key}",
+                    head.title,
+                    { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.mutedForeground) },
+                    0,
+                    view?.kind == kind,
+                ) { onOpenView(Route.View(kind)) }
             }
             for (area in browse?.areas.orEmpty()) {
                 if (area.lists.isEmpty()) continue
@@ -165,7 +214,7 @@ fun BrowseCard(
                     Spacer(Modifier.height(8.dp))
                 }
                 for (list in area.lists) {
-                    BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id) {
+                    BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today) {
                         onOpenList(list.id)
                     }
                 }
@@ -227,7 +276,6 @@ private fun BrowseHead(state: UiState, onAccount: () -> Unit) {
     }
 }
 
-/** One Browse row: 44 dp, radius 14; filled when current; inverted while a sliding finger is on it. */
 /**
  * An area's heading in Browse: small, as the others, over its lists; a tap opens the area's page,
  * which the chevron says. Filled while that page shows.
@@ -250,6 +298,10 @@ private fun AreaHeading(name: String, current: Boolean, tag: String, onClick: ()
     }
 }
 
+/**
+ * One Browse row: 44 dp, radius 14; filled when current; inverted while a sliding finger is on it.
+ * Its numbers are the web's DueCount: the missed ones ([count], red), then Today's ([today], grey).
+ */
 @Composable
 private fun BrowseRow(
     ui: Chrome,
@@ -259,6 +311,8 @@ private fun BrowseRow(
     count: Int,
     current: Boolean,
     quiet: Boolean = false,
+    /** Today's number, after the missed one ([count]); grey, as the web's DueCount. */
+    today: Int = 0,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -281,7 +335,10 @@ private fun BrowseRow(
             mark(if (lit) c.background else null)
             Spacer(Modifier.width(12.dp))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
-            if (count > 0) Txt(count.toString(), Type.body, ink.copy(alpha = 0.6f))
+            // The web's DueCount: the missed ones in red, then Today's in grey.
+            if (count > 0) Txt(count.toString(), Type.countLate, if (lit) ink else c.destructive)
+            if (count > 0 && today > 0) Spacer(Modifier.width(6.dp))
+            if (today > 0) Txt(today.toString(), Type.count, ink.copy(alpha = 0.6f))
         }
     }
 }

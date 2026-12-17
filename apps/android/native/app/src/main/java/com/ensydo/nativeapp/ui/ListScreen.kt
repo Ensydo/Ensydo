@@ -72,7 +72,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Title, mark and colour of the page a place shows; a list with an emoji for its icon has [emoji]. */
-data class PageHead(val title: String, val icon: List<String>, val color: Color, val emoji: String? = null)
+data class PageHead(
+    val title: String,
+    val icon: List<String>,
+    val color: Color,
+    val emoji: String? = null,
+    /** What a built-in view is, one line under its title (the web's PageHeader `view-subtitle`). */
+    val subtitle: String? = null,
+)
 
 /** A list's page head: its name, and its icon in its colour as Browse and the web draw them (ListIcon). */
 @Composable
@@ -186,6 +193,18 @@ fun Page(
                         }
                         if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", onView)
                         HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
+                    }
+                    if (head.subtitle != null) {
+                        Txt(
+                            head.subtitle,
+                            Type.xs,
+                            c.mutedForeground,
+                            Modifier
+                                .padding(start = 40.dp, end = 12.dp)
+                                .offset(y = (-6).dp)
+                                .graphicsLayer { alpha = 1f - pillT }
+                                .testTag("view-subtitle"),
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                 }

@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class BrowseModelTest {
     private val json = JSONObject(
-        """{"inbox":{"id":"in","name":"Inbox","count":{"late":2,"today":1},"icon":{"kind":"lucide","name":"inbox"}},"smart":[],"filters":[],"headings":true,""" +
+        """{"inbox":{"id":"in","name":"Inbox","count":{"late":2,"today":1},"icon":{"kind":"lucide","name":"inbox"}},"smart":[{"view":"today","count":{"late":1,"today":3}},{"view":"upcoming","count":{"late":0,"today":0}}],"filters":[],"headings":true,""" +
             """"areas":[{"id":"w","name":"Work","shared":false,"lists":[{"id":"a","name":"Garden › Beds","count":{"late":0,"today":0},"icon":{"kind":"emoji","emoji":"🌱"},"color":"green"}]},""" +
             """{"id":null,"name":null,"shared":true,"lists":[{"id":"s","name":"Groceries","count":{"late":1,"today":0}}]}]}""",
     )
@@ -28,6 +28,13 @@ class BrowseModelTest {
         assertEquals(listOf(false, true), b.areas.map { it.shared })
         assertEquals(BrowsePlace("s", "Groceries", 1, 0), b.areas[1].lists.single())
         assertEquals(true, b.headings)
+    }
+
+    // @feature:views.sidebar
+    @Test
+    fun readsTheSmartViewsWithTheirNumbersInTheCoresOrder() {
+        val b = BrowseModel.parse(json)!!
+        assertEquals(listOf(BrowseSmart("today", 1, 3), BrowseSmart("upcoming", 0, 0)), b.smart)
     }
 
     @Test

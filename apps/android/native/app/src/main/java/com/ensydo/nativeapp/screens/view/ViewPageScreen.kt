@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
@@ -51,6 +52,8 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
+import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 
 /** What a view's page says with no open task in it: the empty state's heading and line. */
@@ -64,6 +67,20 @@ fun tagHead(tag: String): PageHead = PageHead(tag, LucidePaths.Tag, LocalColors.
 /** A tag's empty state (the web's SmartEmpty for a tag). */
 @Composable
 fun tagEmpty(tag: String): ViewEmpty = ViewEmpty(tag, stringResource(R.string.empty_tag))
+
+/** Anytime's or Someday's page head: its name by its icon, in the web's colour (`VIEW_COLOURS`), and what it is. */
+@Composable
+fun viewHead(kind: Route.ViewKind): PageHead {
+    val c = LocalColors.current
+    return when (kind) {
+        Route.ViewKind.Anytime -> PageHead(stringResource(R.string.view_anytime), LucidePaths.Layers, c.anytime, subtitle = stringResource(R.string.view_anytime_subtitle))
+        Route.ViewKind.Someday -> PageHead(stringResource(R.string.view_someday), LucidePaths.Sofa, c.someday, subtitle = stringResource(R.string.view_someday_subtitle))
+    }
+}
+
+/** Anytime's or Someday's empty state (the web's SmartEmpty: `empty_all` for both). */
+@Composable
+fun viewEmpty(kind: Route.ViewKind): ViewEmpty = ViewEmpty(viewHead(kind).title, stringResource(R.string.empty_all))
 
 /** A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. */
 // @feature:tags.view

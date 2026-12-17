@@ -24,4 +24,16 @@ class NavTest {
         assertEquals(Route.Today, nav.current)
         assertFalse(nav.back())
     }
+
+    // @feature:views.anytime
+    // @feature:views.someday
+    @Test
+    fun anytimeAndSomedayArePlacesOfTheirOwnWithTheCoresViewKey() {
+        val nav = Nav()
+        nav.go(Route.Card("t1"))
+        nav.go(Route.View(Route.ViewKind.Someday))
+        assertEquals(listOf<Route>(Route.View(Route.ViewKind.Someday)), nav.stack.value)
+        assertEquals("""{"screen":"view","view":{"kind":"anytime"}}""", Route.View(Route.ViewKind.Anytime).coreKey)
+        assertEquals("route-someday", Route.View(Route.ViewKind.Someday).tag)
+    }
 }

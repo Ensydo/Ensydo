@@ -48,4 +48,29 @@ class ViewPageRealCoreTest {
             assertEquals(2, titles.size)
         }
     }
+
+    // @feature:views.anytime
+    // @feature:views.someday
+    @Test
+    fun anytimeShowsTheTasksNotPutOffAndSomedayThoseThatAre() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val records = linkedMapOf(
+            "l" to RealCore.record("l", JSONObject().put("name", "Home").put("order", "a0"), type = "list"),
+            "1" to task("1", "Send the invoice"),
+            "2" to RealCore.record("2", JSONObject().put("kind", "task").put("title", "Learn the cello").put("order", "b2").put("someday", true)),
+        )
+        RealCore(records).use { core ->
+            core.start()
+            fun titles(kind: Route.ViewKind): List<String> {
+                val key = Route.View(kind).coreKey
+                core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
+                core.run(RealCore.screens("show").put("key", JSONObject(key)))
+                val model = ViewPageModel.parse(JSONObject(core.screen(key)))
+                assertEquals(kind.key, model.kind)
+                return model.parts.flatMap { p -> p.rows.map { it.task.title } }
+            }
+            assertEquals(listOf("Send the invoice"), titles(Route.ViewKind.Anytime))
+            assertEquals(listOf("Learn the cello"), titles(Route.ViewKind.Someday))
+        }
+    }
 }

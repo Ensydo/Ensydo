@@ -92,6 +92,8 @@ import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.view.ViewPageScreen
 import com.ensydo.nativeapp.screens.view.ViewPageViewModel
+import com.ensydo.nativeapp.screens.view.viewEmpty
+import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.screens.view.tagEmpty
 import com.ensydo.nativeapp.screens.view.tagHead
 import com.ensydo.nativeapp.screens.list.ListPageScreen
@@ -496,6 +498,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 if (state.spaceId != id) vm.open(id)
                                 vm.nav.go(Route.List(id))
+                            },
+                            view = stack.first() as? Route.View,
+                            onOpenPlace = ::openPlace,
+                            onOpenView = { v ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(v)
                             },
                             bin = stack.first() as? Route.Bin,
                             onOpenBin = { bin ->
@@ -938,6 +947,17 @@ private fun Destination(
             vm = viewModel { ViewPageViewModel(vm.screens, requireNotNull(route.coreKey)) },
             head = tagHead(route.name),
             empty = tagEmpty(route.name),
+            tag = route.tag,
+            ui = ui,
+            onOpenTask = onOpenTask,
+            onCheck = { t, done -> vm.setDone(t.id, done) },
+        )
+        // @feature:views.anytime
+        // @feature:views.someday
+        is Route.View -> ViewPageScreen(
+            vm = viewModel { ViewPageViewModel(vm.screens, route.coreKey) },
+            head = viewHead(route.kind),
+            empty = viewEmpty(route.kind),
             tag = route.tag,
             ui = ui,
             onOpenTask = onOpenTask,

@@ -116,6 +116,18 @@ sealed interface Route {
         }
     }
 
+    /**
+     * A view that collects tasks from every list (the core's `ViewKind`): Anytime or Someday,
+     * opened from Browse as a place of its own.
+     */
+    data class View(val kind: ViewKind) : Top {
+        override val coreKey get() = """{"screen":"view","view":{"kind":"${kind.key}"}}"""
+        override val tag get() = "route-${kind.key}"
+    }
+
+    /** The views [View] opens, by the core's `kind`. */
+    enum class ViewKind(val key: String) { Anytime("anytime"), Someday("someday") }
+
     /** A task's card, full screen (the notes editor's home). */
     data class Card(val taskId: String) : Route {
         override val coreKey get() = """{"screen":"task","id":"$taskId"}"""
