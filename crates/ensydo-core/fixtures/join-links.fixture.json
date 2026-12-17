@@ -1,0 +1,159 @@
+{
+  "links": [
+    {
+      "url": "com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org&token=tok-123_x",
+      "link": {
+        "server": "https://ensydo.example.org",
+        "token": "tok-123_x"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org%3A8443%2F&token=a+b%2Bc%2Fd%3D%3D",
+      "link": {
+        "server": "https://ensydo.example.org:8443",
+        "token": "a b+c/d=="
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=http%3A%2F%2Flocalhost%3A5173&token=dev",
+      "link": {
+        "server": "http://localhost:5173",
+        "token": "dev"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=http%3A%2F%2F127.0.0.1%3A3000&token=dev",
+      "link": {
+        "server": "http://127.0.0.1:3000",
+        "token": "dev"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=http%3A%2F%2F%5B%3A%3A1%5D%3A3000&token=dev",
+      "link": {
+        "server": "http://[::1]:3000",
+        "token": "dev"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=http%3A%2F%2Fensydo.example.org&token=clear",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?server=ftp%3A%2F%2Fensydo.example.org&token=x",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?server=not+a+url&token=x",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org&token=",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?server=https%3A%2F%2FEnsydo.Example.org%2Fsome%2Fpath&token=t",
+      "link": {
+        "server": "https://ensydo.example.org",
+        "token": "t"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join/?server=https://e.example&token=t",
+      "link": {
+        "server": "https://e.example",
+        "token": "t"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join/more?server=https://e.example&token=t",
+      "link": {
+        "server": "https://e.example",
+        "token": "t"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join:80?server=https://e.example&token=t",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://auth?server=https://e.example&token=t",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app:///join?server=https://e.example&token=t",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?token=t",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://join?server=https://e.example&token=t&token=u",
+      "link": {
+        "server": "https://e.example",
+        "token": "t"
+      }
+    },
+    {
+      "url": "com.ensydo.app://join?server=https://bücher.example&token=t",
+      "link": {
+        "server": "https://xn--bcher-kva.example",
+        "token": "t"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com/join#token=abc",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com:443/join#token=abc%20d",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc d"
+      }
+    },
+    {
+      "url": "https://self.example:8443/join#token=abc&x=1",
+      "link": {
+        "server": "https://self.example:8443",
+        "token": "abc"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com/join?token=abc",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/join/#token=abc",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/join#token=",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/t/abc",
+      "link": null
+    },
+    {
+      "url": "http://app.ensydo.com/join#token=abc",
+      "link": null
+    },
+    {
+      "url": "other.app://join?server=https://e.example&token=t",
+      "link": null
+    },
+    {
+      "url": "nonsense",
+      "link": null
+    },
+    {
+      "url": "",
+      "link": null
+    }
+  ]
+}

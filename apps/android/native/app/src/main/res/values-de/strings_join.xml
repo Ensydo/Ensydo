@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Signing up through an invitation link (W3vTuRs0). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="join_title">%1$s hat dich eingeladen</string>
+    <string name="join_title_anon">Du bist eingeladen</string>
+    <string name="join_sub">zu Ensydo auf %1$s.</string>
+    <string name="join_have_account">Ich habe schon ein Konto</string>
+    <string name="join_expired_title">Diese Einladung ist abgelaufen</string>
+    <string name="join_invalid">Sie wurde benutzt, ist abgelaufen oder wurde zurückgezogen. Bitte um eine neue, oder fang ohne Konto an und verbinde später eins.</string>
+    <string name="join_expired_start">Ohne Konto loslegen</string>
+    <string name="join_signed_in">Diese App ist schon angemeldet. Melde dich zuerst ab, um die Einladung zu nutzen.</string>
+    <string name="action_login">Anmelden</string>
+</resources>

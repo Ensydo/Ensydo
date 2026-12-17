@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +59,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
+import uniffi.ensydo_core_uniffi.joinLink
 import java.io.File
 
 enum class Phase { Starting, SignedOut, Ready }
@@ -97,9 +99,32 @@ data class UiState(
     val loggingOut: Boolean = false,
     /** The log-out stopped at changes that haven't reached the server: how many (the dialog's "Log out anyway?"). */
     val logoutUnsynced: Int? = null,
+    /** An invitation the app was opened with (a join link), until an account signs in or it's put aside. */
+    val join: Join? = null,
+    /** A join link came while an account is signed in: log out first (the web's `join_signed_in`). */
+    val joinSignedIn: Boolean = false,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
+}
+
+/**
+ * An invitation the app was opened with (the core's `join_link`): its server and token, then what
+ * the server said of it (`invitation`): who sent it ([from]), to which address ([email]), or that
+ * it was used, expired or withdrawn ([expired]). The token stays out of logs.
+ */
+@Immutable
+data class Join(
+    val server: String,
+    val token: String,
+    val from: String? = null,
+    val email: String = "",
+    val expired: Boolean = false,
+) {
+    /** The server as the sheet names it: its origin without the scheme (the web's `new URL(server).host`). */
+    val host: String get() = server.substringAfter("://")
+
+    override fun toString() = "Join($server, expired=$expired)"
 }
 
 /** A recovery key to show once; never logged (its `toString` leaves it out) nor kept. */
@@ -383,6 +408,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Asking for the sign-up's emailed code. */
         data object SignUpCode : Flow
 
+        /** Asking the server about the invitation the app was opened with. */
+        data object Invitation : Flow
+
         data class Unlock(val session: Session) : Flow
 
         data object SignOut : Flow
@@ -397,6 +425,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Flow.SignIn -> signedIn(f, note)
             Flow.Methods -> methods(note)
             Flow.SignUpCode -> codeSent(note)
+            Flow.Invitation -> invitation(note)
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
@@ -419,6 +448,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (note !is AccountNote.SignedIn) {
             val code = (note as? AccountNote.Failed)?.code ?: "failed"
             Log.w(TAG, "sign-in failed: $code")
+            if (f.signUp && code == "invalid_invite") return inviteGone()
+            // An invitation to another address than the one typed: the code proves it after all.
+            val p = pendingSignUp
+            if (f.signUp && code == "code_required" && p != null) {
+                flow = Flow.SignUpCode
+                val at = now()
+                driver?.send { signUpCodeEvent(p, at) }
+                return
+            }
             if (f.signUp) {
                 // On the code step only what the form must fix goes back to it (the web's LoginScreen).
                 if (state.signUpCodeTo != null && code !in SIGN_UP_BACK_TO_FORM) {
@@ -447,6 +485,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             signingUp = false,
             signUpCodeTo = null,
             recoveryKey = note.recoveryKey?.let(::RecoveryKey),
+            join = null,
         )
         val session = Session(f.server, f.email, note.userId, note.token)
         // From now on the shell sends the session's token with every request.
@@ -704,7 +743,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A sign-up's address and password, between asking for the code and signing up with it. */
-    private class PendingSignUp(val server: String, val email: String, val password: String) {
+    private class PendingSignUp(val server: String, val email: String, val password: String, val invite: String?) {
         override fun toString() = "PendingSignUp"
     }
 
@@ -721,6 +760,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Busy until the server answers: no second core, and no sign-up racing this question.
         state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false)
         val s = server.trim().trimEnd('/')
+        // An invitation to this server signs up even where sign-up is by invitation only.
+        if (state.join?.server == s) {
+            state = state.copy(signingIn = false)
+            return
+        }
         val at = now()
         viewModelScope.launch {
             closeDriver()
@@ -728,6 +772,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             flow = Flow.Methods
             d.send { event("account", "methods").put("now", at) }
         }
+    }
+
+    /**
+     * A link the app was opened with (`MainActivity`). A join link (`account.sign-up-invite-only`)
+     * opens its sign-up once the cold start knows whether an account is signed in; signed in, it
+     * says to log out first. Other links are for later.
+     */
+    fun openLink(url: String) {
+        viewModelScope.launch {
+            val link = withContext(Dispatchers.Default) { joinLink(url) } ?: return@launch
+            val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+            if (ready.session != null) {
+                state = state.copy(joinSignedIn = true)
+                return@launch
+            }
+            twoStep = null
+            pendingSignUp = null
+            state = state.copy(
+                join = Join(link.server, link.token),
+                signingUp = true,
+                signingIn = true,
+                signInError = null,
+                signUpCodeTo = null,
+                twoStep = false,
+            )
+            val at = now()
+            closeDriver()
+            val d = openCore(link.server, null) ?: return@launch
+            flow = Flow.Invitation
+            d.send { event("account", "invitation").put("now", at).put("token", link.token) }
+        }
+    }
+
+    private fun invitation(note: AccountNote) {
+        val j = state.join
+        state = when {
+            j == null -> state.copy(signingIn = false)
+            note is AccountNote.Invitation && note.found ->
+                state.copy(signingIn = false, join = j.copy(from = note.from, email = note.email))
+            note is AccountNote.Invitation -> state.copy(signingIn = false, join = j.copy(expired = true))
+            // Offline or the server didn't answer: the sign-up still tries, and says what's wrong then.
+            else -> state.copy(signingIn = false)
+        }
+    }
+
+    /** The server refused the invitation (`invalid_invite`): the sheet says it has expired. */
+    private fun inviteGone() {
+        pendingSignUp = null
+        closeDriver()
+        val j = state.join
+        state = state.copy(
+            signingIn = false,
+            signUpCodeTo = null,
+            signInError = if (j == null) "invalid_invite" else null,
+            join = j?.copy(expired = true),
+        )
+    }
+
+    /** The expired invitation's way out: put it aside, and keep using the app without an account or sign in. */
+    fun dropJoin(signIn: Boolean) {
+        if (state.signingIn) return
+        pendingSignUp = null
+        state = state.copy(join = null, signingUp = false, signUpCodeTo = null, signInError = null)
+        if (!signIn) closeDriver()
+    }
+
+    /** The "log out first" note was read. */
+    fun joinSignedInSeen() {
+        state = state.copy(joinSignedIn = false)
     }
 
     /** Back from creating an account to signing in. */
@@ -753,12 +866,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signUp(server: String, email: String, password: String) {
         if (state.signingIn) return
         state = state.copy(signingIn = true, signInError = null)
-        val p = PendingSignUp(server.trim().trimEnd('/'), email.trim(), password)
+        val s = server.trim().trimEnd('/')
+        val join = state.join?.takeIf { it.server == s && !it.expired }
+        val p = PendingSignUp(s, email.trim(), password, join?.token)
         val at = now()
         viewModelScope.launch {
             closeDriver()
             val d = openCore(p.server, null) ?: return@launch
             pendingSignUp = p
+            // The invitation was mailed to this address (or names none, as the server's setup link): no code
+            // first (the web's LoginScreen); a server that wants one after all answers `code_required`.
+            if (join != null && (join.email.isEmpty() || join.email.equals(p.email, ignoreCase = true))) {
+                sendSignUp(null)
+                return@launch
+            }
             flow = Flow.SignUpCode
             d.send { signUpCodeEvent(p, at) }
         }
@@ -790,6 +911,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun signUpCodeEvent(p: PendingSignUp, at: Long): JSONObject =
         event("account", "signUpCode").put("now", at).put("email", p.email).put("locale", locale())
+            .put("invite", p.invite ?: JSONObject.NULL)
 
     private fun codeSent(note: AccountNote) {
         val p = pendingSignUp ?: run {
@@ -801,6 +923,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 state = state.copy(signingIn = false, signInError = null, signUpCodeTo = p.email)
             // This server mails nothing and needs no code.
             note is AccountNote.CodeSent -> sendSignUp(null)
+            note is AccountNote.Failed && note.code == "invalid_invite" -> inviteGone()
             else -> state = state.copy(signingIn = false, signInError = (note as? AccountNote.Failed)?.code ?: "failed")
         }
     }
@@ -817,7 +940,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = now()
         d.send {
             event("account", "signUp").put("now", at).put("email", p.email).put("password", p.password)
-                .put("locale", locale()).put("code", code ?: JSONObject.NULL)
+                .put("locale", locale()).put("code", code ?: JSONObject.NULL).put("invite", p.invite ?: JSONObject.NULL)
         }
     }
 

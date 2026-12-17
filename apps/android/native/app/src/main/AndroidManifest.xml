@@ -24,10 +24,29 @@
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="uiMode"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Invitations (MainActivity.openLink, the core's join_link), as the Capacitor app
+                 takes them: the invitation email's App Link, verified through the server's
+                 /.well-known/assetlinks.json (so only for the default server), and the web join
+                 page's "Sign up in the app" for any server. Both name com.ensydo.app, which this
+                 app takes over at the switch: until then they reach it only where no package is
+                 named. singleTask: a link while the app is open comes to onNewIntent. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/join" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ensydo.app" android:host="join" />
             </intent-filter>
         </activity>
         <!-- The reminder alarm, its buttons, and what arms it again (reminders/AlarmReceiver.kt). -->

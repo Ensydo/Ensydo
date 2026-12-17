@@ -666,6 +666,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 AccountSheetBody(view, actions)
             }
         }
+        // @feature:account.sign-up-invite-only
+        // An invitation the app was opened with opens its sign-up.
+        LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
+        if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen)
         // @feature:account.logout
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 
@@ -679,6 +683,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ) {
             val password = remember { mutableStateOf("") }
             when {
+                // @feature:account.sign-up-invite-only
+                state.join?.expired == true -> JoinExpiredBody(
+                    onStart = {
+                        vm.dropJoin(signIn = false)
+                        ui.sheet = null
+                    },
+                    onLogin = { vm.dropJoin(signIn = true) },
+                )
                 state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
                 // @feature:account.sign-up
                 state.signUpCodeTo != null ->
@@ -1020,8 +1032,18 @@ internal fun ColumnScope.SignInBody(
     var email by rememberSaveable { mutableStateOf("") }
     var password by passwordState
     val up = state.signingUp
-    SheetTitle(if (up) stringResource(R.string.login_title_signup) else "Sign in")
-    SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
+    // @feature:account.sign-up-invite-only
+    // An invitation names the server, and the address it went to.
+    val join = state.join
+    LaunchedEffect(join?.server) { join?.server?.let { server = it } }
+    LaunchedEffect(join?.email) { join?.email?.takeIf { it.isNotEmpty() && email.isEmpty() }?.let { email = it } }
+    val joining = up && join != null
+    if (up && join != null) {
+        JoinHeader(join)
+    } else {
+        SheetTitle(if (up) stringResource(R.string.login_title_signup) else "Sign in")
+        SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
+    }
     SheetField("Email", email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
     SheetField(
         "Password",
@@ -1055,7 +1077,7 @@ internal fun ColumnScope.SignInBody(
     }
     // @feature:account.sign-up
     Txt(
-        stringResource(if (up) R.string.login_to_login else R.string.login_to_signup),
+        stringResource(if (joining) R.string.join_have_account else if (up) R.string.login_to_login else R.string.login_to_signup),
         Type.row,
         LocalColors.current.mutedForeground,
         Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = { onMode(!up, server) }).testTag("signin-mode"),

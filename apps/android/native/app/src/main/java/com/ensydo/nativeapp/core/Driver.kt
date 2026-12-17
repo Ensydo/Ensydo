@@ -78,6 +78,13 @@ sealed interface AccountNote {
     @Immutable
     data class CodeSent(val sent: Boolean) : AccountNote
 
+    /**
+     * `invitation`: who invited ([from], when the server says) and which address ([email]; empty
+     * for the server's setup link); [found] false when the invitation was used, expired or withdrawn.
+     */
+    @Immutable
+    data class Invitation(val found: Boolean, val from: String? = null, val email: String = "") : AccountNote
+
     /** The sign-in needs its second step: the code, sent with [challenge]. */
     class TwoStep(val challenge: String) : AccountNote {
         override fun toString() = "TwoStep"
@@ -404,6 +411,13 @@ class Driver(
                 result.optBoolean("reset"),
             )
             "codeSent" -> AccountNote.CodeSent(result.optBoolean("sent"))
+            "invitation" -> result.optJSONObject("invitation").let { i ->
+                if (i == null) {
+                    AccountNote.Invitation(found = false)
+                } else {
+                    AccountNote.Invitation(true, i.optString("from").takeUnless { i.isNull("from") || it.isEmpty() }, i.optString("email"))
+                }
+            }
             "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
             "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
             "signedOut" -> AccountNote.SignedOut
