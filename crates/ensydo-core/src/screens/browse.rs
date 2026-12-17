@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
+use super::list::{Section, sections_of};
 use super::row::list_name;
 
 /// A number next to a place (`nav.svelte.ts` `Due`): missed deadlines (`late`, red) and the rest
@@ -46,6 +47,9 @@ pub struct Place {
     pub icon_stored: Option<String>,
     /// Its colour as stored (`blue`, `hue:200`, `hue:200:soft`), `None` for none.
     pub color: Option<String>,
+    /// Its sections in their order, for Move to's second step (`MoveToMenu.svelte`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
 }
 
 /// A list's icon (`lists.ts` `listIcon`): a Lucide icon by name, or an emoji.
@@ -328,6 +332,7 @@ pub fn build(view: &ViewData, cx: &Cx) -> Browse {
             icon: ListIcon::of(stored("icon").as_deref(), view.inbox.as_deref() == Some(id)),
             icon_stored: stored("icon"),
             color: stored("color"),
+            sections: fields.map(sections_of).unwrap_or_default(),
         }
     };
 

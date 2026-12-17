@@ -454,3 +454,29 @@ fn a_soft_colour_and_a_custom_hue_count_for_their_hue() {
     // Every hue once, red twice: the first of those used once
     assert_eq!(browse::fresh_color(all), "orange");
 }
+
+#[test]
+fn places_carry_their_sections_in_order_for_move_to() {
+    let mut r = base();
+    let fields = json!({ "name": "home", "order": "a2", "deletedAt": null });
+    r.push(rec("home", "home", &payload("list", &fields)));
+    let section =
+        |name: &str, order: &str| payload("section", &json!({ "name": name, "order": order }));
+    r.push(rec("s1", "home", &section("Kitchen", "b")));
+    r.push(rec("s2", "home", &section("Garden", "a")));
+    let b = browse_of(r);
+    let home = b.areas[0].lists.iter().find(|l| l.id == "home").unwrap();
+    let names: Vec<_> = home
+        .sections
+        .iter()
+        .map(|s| (s.id.as_str(), s.name.as_str()))
+        .collect();
+    assert_eq!(names, [("s2", "Garden"), ("s1", "Kitchen")]);
+    // None: left out of the JSON.
+    let work = serde_json::to_value(&b.areas[0].lists[0]).unwrap();
+    assert!(work.get("sections").is_none(), "{work}");
+    assert_eq!(
+        serde_json::to_value(home).unwrap()["sections"][0],
+        json!({ "id": "s2", "name": "Garden" })
+    );
+}

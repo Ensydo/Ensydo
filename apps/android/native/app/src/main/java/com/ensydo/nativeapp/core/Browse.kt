@@ -21,7 +21,13 @@ data class BrowsePlace(
     val color: String? = null,
     /** Its icon as stored, for Edit list to start from; null for the default. */
     val iconStored: String? = null,
+    /** Its sections in order, for Move to's second step. */
+    val sections: List<BrowseSection> = emptyList(),
 )
+
+/** A list's section, as Move to offers it. */
+@Immutable
+data class BrowseSection(val id: String, val name: String)
 
 /** An area and its lists; [name] null for "Shared with you" ([shared]) and the unnamed personal one. */
 @Immutable
@@ -71,6 +77,7 @@ data class BrowseModel(
                 p.optJSONObject("icon")?.let(::listGlyph),
                 p.text("color"),
                 p.text("iconStored"),
+                p.optJSONArray("sections")?.objects()?.map { BrowseSection(it.getString("id"), it.optString("name")) }.orEmpty(),
             )
         }
 

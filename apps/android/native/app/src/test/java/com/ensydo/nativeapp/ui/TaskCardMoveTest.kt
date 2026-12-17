@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.core.BrowseSection
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
@@ -16,11 +17,21 @@ import org.junit.Test
 class TaskCardMoveTest : NotesComposeTest() {
     private val task = TaskRow("t1", "Write the report", done = false, listId = "inbox")
     private val lists = BrowseModel(
-        BrowsePlace("inbox", "Inbox", 0, 0),
-        listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))),
+        BrowsePlace("inbox", "Inbox", 0, 0, sections = listOf(BrowseSection("s0", "Later"))),
+        listOf(
+            BrowseArea(
+                null,
+                null,
+                false,
+                listOf(
+                    BrowsePlace("work", "Work", 0, 0),
+                    BrowsePlace("garden", "Garden", 0, 0, sections = listOf(BrowseSection("s1", "Beds"), BrowseSection("s2", "Pond"))),
+                ),
+            ),
+        ),
         headings = false,
     )
-    private val moved = mutableListOf<Pair<String, String>>()
+    private val moved = mutableListOf<Triple<String, String, String?>>()
     private val renamed = mutableListOf<String>()
     private var closed = 0
 
@@ -38,8 +49,8 @@ class TaskCardMoveTest : NotesComposeTest() {
                 onCheckOff = {},
                 onUncheck = {},
                 placeMenu = { expanded, dismiss, done ->
-                    MoveToMenu(expanded, lists, task.listId, dismiss) { id ->
-                        done { moved += task.id to id }
+                    MoveToMenu(expanded, lists, task.listId, dismiss) { id, section ->
+                        done { moved += Triple(task.id, id, section) }
                     }
                 },
             )
@@ -55,8 +66,43 @@ class TaskCardMoveTest : NotesComposeTest() {
         rule.onNodeWithTag("move-to-work").performClick()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
-        assertEquals(listOf("t1" to "work"), moved)
+        assertEquals(listOf(Triple("t1", "work", null)), moved)
         assertEquals(1, closed)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun aListWithSectionsOpensThemAndASectionPickedMovesTheTaskThere() {
+        show()
+        rule.onNodeWithTag("card-place").performClick()
+        rule.onNodeWithTag("move-to-garden").performClick()
+        rule.onNodeWithTag("move-section-s1").assertExists()
+        rule.onNodeWithTag("move-section-s2").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(listOf(Triple("t1", "garden", "s2")), moved)
+    }
+
+    // Its own list picked takes it out of its section (the core skips it when it has none).
+    @Test
+    fun itsOwnListPickedSendsNoSection() {
+        show()
+        rule.onNodeWithTag("card-place").performClick()
+        rule.onNodeWithTag("move-to-inbox").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(listOf(Triple("t1", "inbox", null)), moved)
+    }
+
+    @Test
+    fun itsOwnListsSectionsComeFirstAndTheSecondStepGoesBack() {
+        show()
+        rule.onNodeWithTag("card-place").performClick()
+        rule.onNodeWithTag("move-section-s0").assertExists()
+        rule.onNodeWithTag("move-to-garden").performClick()
+        rule.onNodeWithTag("move-back").performClick()
+        rule.onNodeWithTag("move-to-work").assertExists()
+        rule.onNodeWithTag("move-section-s1").assertDoesNotExist()
     }
 
     // A title changed and not saved yet is written before the move (which gives the task a new id).
@@ -67,9 +113,9 @@ class TaskCardMoveTest : NotesComposeTest() {
         rule.onNodeWithTag("card-place").performClick()
         rule.onNodeWithTag("move-to-work").performClick()
         assertEquals(listOf("Write the final report"), renamed)
-        assertEquals(emptyList<Pair<String, String>>(), moved)
+        assertEquals(emptyList<Triple<String, String, String?>>(), moved)
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
-        assertEquals(listOf("t1" to "work"), moved)
+        assertEquals(listOf(Triple("t1", "work", null)), moved)
     }
 }
