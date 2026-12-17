@@ -122,6 +122,12 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::reminder::Event`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    Reminder {
+        /// The records it wrote, also when it failed after some.
+        ids: Vec<String>,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the

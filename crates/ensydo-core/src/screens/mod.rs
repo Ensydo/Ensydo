@@ -1590,7 +1590,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 ids.insert(id.clone());
             }
             Effect::Sync(SyncOp::Done {
-                call: Call::Batch { ids: wrote },
+                call: Call::Batch { ids: wrote } | Call::Reminder { ids: wrote },
                 ..
             }) => ids.extend(wrote.iter().cloned()),
             #[cfg(feature = "screens")]
