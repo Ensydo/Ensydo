@@ -522,6 +522,14 @@ add's parser for nothing).
   whether the people are known yet (`ready`) and `canShare`. The people of its list and of each
   shared list are asked while it's shown: the shell shows a new key (other picks) before it hides
   the old one, so they stay.
+- Delete account (`{"screen":"deleteAccount","picks":[{"list":…,"to":…|null}]}`,
+  `screens/delete_account.rs`, the web's `delete-account.ts`: `ownedLists`, `pickOf`,
+  `handovers`) gives the shared lists the user owns (from the spaces the last pull stored) that
+  have someone to take them (not the user, not an agent), each with its name, its `heirs` (id and
+  name) and who's picked (`to`: the first heir until the key's `picks` say, `null` deletes it for
+  everyone), the `handovers` the account's `deleteAccount` sends as its `lists`, and how far the
+  lists' people are (`fetch`, and `ready` once every list's are known: they're asked while it's
+  shown).
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
@@ -906,7 +914,9 @@ first try's upload): `Upload::after` is that state machine over the time and the
 
 `features/account/` (m6z6i52m) runs the account flows the same way: signing up and in (with
 two-step sign-in), unlocking on a cold start (the device copy first, then the session), signing
-out, changing the password, the sessions and deleting the account; and the questions a sign-up
+out, changing the password, the sessions, the user's own safety code (`safetyCode`: the
+fingerprint of the sharing keys the master key derives, grouped as the web shows it; `locked`
+without the master key) and deleting the account; and the questions a sign-up
 asks the server first: what it offers (`methods`: open sign-up, invite-only, reset by mail,
 passkeys, Play; the web's `getAuthMethods`), the emailed code (`signUpCode`, `requestSignupCode`:
 `sent: false` when the server can't mail and needs none) and who sent an invitation

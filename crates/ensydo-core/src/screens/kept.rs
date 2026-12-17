@@ -62,12 +62,12 @@ struct Kept {
     screens: Vec<(ScreenKey, Screen)>,
 }
 
-/// Whether a screen's model is kept: not a loading or missing one, nor the members dialog (its
-/// people come from the server).
+/// Whether a screen's model is kept: not a loading or missing one, nor the members dialog or
+/// Delete account (their people come from the server).
 const fn keeps(screen: &Screen) -> bool {
     !matches!(
         screen,
-        Screen::Loading | Screen::Missing | Screen::Members(_)
+        Screen::Loading | Screen::Missing | Screen::Members(_) | Screen::DeleteAccount(_)
     )
 }
 

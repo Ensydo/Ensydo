@@ -2,7 +2,9 @@
 //! answer matters.
 
 use ensydo_core::features::account::api::Failure;
-use ensydo_core::features::account::{AccountOp, Call, Event as AccountEvent, Outcome};
+use ensydo_core::features::account::{
+    AccountOp, Call, Event as AccountEvent, Outcome, safety_code,
+};
 use ensydo_core::{Answer, ComputeOp, Computed, Core, Effect, Event, Request, Secrets, ServerOp};
 use ensydo_kernel::keys::PARAMS_BEFORE;
 use serde_json::json;
@@ -307,4 +309,53 @@ fn instance_asks_the_server_about_itself() {
         json!({"outcome":"instance","info":{"operatorName":"Ada","operatorEmail":"ada@example.org",
                "telemetry":"on","usageStats":true,"email":true,"fcm":false}})
     );
+}
+
+/// The user's own safety code: the web's `fingerprint(await engine.shareIdentity())` for the
+/// master key of `pq.fixture.json` (written by `packages/core` `rust-pq-fixtures.test.ts`).
+#[test]
+fn the_safety_code_is_the_webs_for_the_master_key() {
+    let f: serde_json::Value =
+        serde_json::from_str(include_str!("../../ensydo-kernel/fixtures/pq.fixture.json")).unwrap();
+    let master: Vec<u8> = f["masterKey"]
+        .as_str()
+        .unwrap()
+        .as_bytes()
+        .chunks(2)
+        .map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap())
+        .collect();
+    let want = f["safetyCode"].as_str().unwrap();
+    assert_eq!(safety_code(&master).unwrap(), want);
+    assert_eq!(safety_code(&[1; 16]), Err(Failure::code("bad_key")));
+
+    // As the shell asks it: from the core's master key (the engine opened with it), at once.
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([7; 32]),
+        master_key: Some(Zeroizing::new(master.clone().try_into().unwrap())),
+    });
+    let open: Event = serde_json::from_value(
+        json!({"feature":"sync","event":"open","now":1,"userId":"u1","beforeMerge":false}),
+    )
+    .unwrap();
+    core.update(open);
+    let event: Event =
+        serde_json::from_value(json!({"feature":"account","event":"safetyCode","now":1})).unwrap();
+    let requests = core.update(event);
+    let results = done(&requests);
+    assert_eq!(results.len(), 1, "{requests:?}");
+    assert_eq!(results[0].0, Call::SafetyCode);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"safetyCode","code":want})
+    );
+
+    // Locked (no master key): it says so.
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([7; 32]),
+        master_key: None,
+    });
+    let event: Event =
+        serde_json::from_value(json!({"feature":"account","event":"safetyCode","now":1})).unwrap();
+    let results = done(&core.update(event));
+    assert_eq!(results[0].1, Outcome::Failed(Failure::code("locked")));
 }

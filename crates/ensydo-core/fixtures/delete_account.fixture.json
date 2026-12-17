@@ -1,0 +1,212 @@
+{
+  "me": "me",
+  "spaces": [
+    {
+      "id": "personal",
+      "kind": "personal",
+      "role": "owner",
+      "members": 1
+    },
+    {
+      "id": "mine-alone",
+      "kind": "list",
+      "role": "owner",
+      "members": 1
+    },
+    {
+      "id": "shared",
+      "kind": "list",
+      "role": "owner",
+      "members": 3
+    },
+    {
+      "id": "two",
+      "kind": "list",
+      "role": "owner",
+      "members": 2
+    },
+    {
+      "id": "agent-only",
+      "kind": "list",
+      "role": "owner",
+      "members": 2
+    },
+    {
+      "id": "editing",
+      "kind": "list",
+      "role": "editor",
+      "members": 3
+    },
+    {
+      "id": "watching",
+      "kind": "list",
+      "role": "viewer",
+      "members": 2
+    },
+    {
+      "id": "unknown",
+      "kind": "list",
+      "role": "owner",
+      "members": 2
+    }
+  ],
+  "members": {
+    "shared": [
+      {
+        "id": "me",
+        "email": "me@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "bob",
+        "email": "bob@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "carol",
+        "email": "carol@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "bot",
+        "email": "bot@example.com",
+        "agentOf": "me"
+      }
+    ],
+    "two": [
+      {
+        "id": "dave",
+        "email": "dave@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "me",
+        "email": "me@example.com",
+        "agentOf": null
+      }
+    ],
+    "agent-only": [
+      {
+        "id": "me",
+        "email": "me@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "bot",
+        "email": "bot@example.com",
+        "agentOf": "me"
+      }
+    ],
+    "editing": [
+      {
+        "id": "erin",
+        "email": "erin@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "me",
+        "email": "me@example.com",
+        "agentOf": null
+      }
+    ],
+    "watching": [
+      {
+        "id": "frank",
+        "email": "frank@example.com",
+        "agentOf": null
+      },
+      {
+        "id": "me",
+        "email": "me@example.com",
+        "agentOf": null
+      }
+    ]
+  },
+  "owned": [
+    {
+      "id": "shared",
+      "heirs": ["bob", "carol"]
+    },
+    {
+      "id": "two",
+      "heirs": ["dave"]
+    }
+  ],
+  "picks": [
+    {
+      "picks": {},
+      "handovers": [
+        {
+          "list": "shared",
+          "to": "bob"
+        },
+        {
+          "list": "two",
+          "to": "dave"
+        }
+      ]
+    },
+    {
+      "picks": {
+        "shared": "carol"
+      },
+      "handovers": [
+        {
+          "list": "shared",
+          "to": "carol"
+        },
+        {
+          "list": "two",
+          "to": "dave"
+        }
+      ]
+    },
+    {
+      "picks": {
+        "shared": "",
+        "two": ""
+      },
+      "handovers": [
+        {
+          "list": "shared",
+          "to": null
+        },
+        {
+          "list": "two",
+          "to": null
+        }
+      ]
+    },
+    {
+      "picks": {
+        "two": "dave",
+        "gone": "bob"
+      },
+      "handovers": [
+        {
+          "list": "shared",
+          "to": "bob"
+        },
+        {
+          "list": "two",
+          "to": "dave"
+        }
+      ]
+    },
+    {
+      "picks": {
+        "shared": "erin"
+      },
+      "handovers": [
+        {
+          "list": "shared",
+          "to": "bob"
+        },
+        {
+          "list": "two",
+          "to": "dave"
+        }
+      ]
+    }
+  ]
+}

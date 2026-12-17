@@ -1263,6 +1263,7 @@ impl Phone {
             AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
             AccountEvent::Instance { .. } => AccountCall::Instance,
             AccountEvent::DeleteAccount { .. } => AccountCall::DeleteAccount,
+            AccountEvent::SafetyCode { .. } => AccountCall::SafetyCode,
             AccountEvent::ForgotPassword { .. } => AccountCall::ForgotPassword,
             AccountEvent::CheckReset { .. } => AccountCall::CheckReset,
             AccountEvent::ResetPassword { .. } => AccountCall::ResetPassword,

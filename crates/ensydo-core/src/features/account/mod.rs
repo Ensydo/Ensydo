@@ -132,7 +132,7 @@ impl From<&str> for Sensitive {
 
 /// One shared list the person owns, and what becomes of it when the account goes (the web's
 /// delete dialog): handed to member `to`, or deleted (`None`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Handover {
     /// The list.
@@ -312,6 +312,12 @@ pub enum Event {
         #[serde(default)]
         lists: Vec<Handover>,
     },
+    /// The user's own safety code (Settings › Profile, `settings_fingerprint`): what the people
+    /// they share with compare to check it's them ([`safety_code`]). Needs the master key.
+    SafetyCode {
+        /// The time.
+        now: i64,
+    },
     /// Mails a link to reset a forgotten password (`POST /api/auth/password/forgot`, the web's
     /// `forgotPassword`): the same answer whether the address has an account. A server that
     /// can't mail fails with `unavailable`.
@@ -386,6 +392,7 @@ impl Event {
             | Self::RevokeOtherSessions { now }
             | Self::Instance { now }
             | Self::DeleteAccount { now, .. }
+            | Self::SafetyCode { now }
             | Self::ForgotPassword { now, .. }
             | Self::CheckReset { now, .. }
             | Self::ResetPassword { now, .. } => *now,
@@ -411,6 +418,7 @@ impl Event {
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
             Self::Instance { .. } => Call::Instance,
             Self::DeleteAccount { .. } => Call::DeleteAccount,
+            Self::SafetyCode { .. } => Call::SafetyCode,
             Self::ForgotPassword { .. } => Call::ForgotPassword,
             Self::CheckReset { .. } => Call::CheckReset,
             Self::ResetPassword { .. } => Call::ResetPassword,
@@ -473,6 +481,8 @@ pub enum Call {
     Instance,
     /// [`Event::DeleteAccount`]
     DeleteAccount,
+    /// [`Event::SafetyCode`]
+    SafetyCode,
     /// [`Event::ForgotPassword`]
     ForgotPassword,
     /// [`Event::CheckReset`]
@@ -671,6 +681,12 @@ pub enum Outcome {
     },
     /// The account is gone and the store cleared: drop this core.
     Deleted,
+    /// [`Event::SafetyCode`]: the user's safety code, as the web shows it (32 hex digits in
+    /// groups of four).
+    SafetyCode {
+        /// It.
+        code: String,
+    },
     /// [`Event::ForgotPassword`]: the server took it (a link went out if the address has an
     /// account).
     ResetMailed,
@@ -973,6 +989,13 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             lists,
             ..
         } => delete_account(ctx, &email, &password, &lists).await,
+        Event::SafetyCode { .. } => {
+            let key = ctx.master_key.borrow().clone();
+            let key = key.ok_or_else(|| Failure::code("locked"))?;
+            Ok(Outcome::SafetyCode {
+                code: safety_code(key.as_slice())?,
+            })
+        }
         Event::ForgotPassword { email, locale, .. } => {
             let mut body = Map::new();
             body.insert("email".to_owned(), Value::String(email));
@@ -1504,6 +1527,19 @@ async fn delete_account(
     stop_engine(ctx);
     clear(ctx).await;
     Ok(Outcome::Deleted)
+}
+
+/// The user's own safety code (`ProfilePage.svelte`: `fingerprint(await
+/// engine.shareIdentity())`): the fingerprint of both their sharing keys, derived from the
+/// master key, as [`crate::screens::members`] shows other people's.
+///
+/// # Errors
+/// `bad_key` for a master key that isn't 32 bytes.
+pub fn safety_code(master_key: &[u8]) -> Result<String, Failure> {
+    let bad = |_| Failure::code("bad_key");
+    let identity = ensydo_kernel::keys::derive_identity(master_key).map_err(bad)?;
+    let kem = ensydo_kernel::pq::derive_kem_identity(master_key).map_err(bad)?;
+    ensydo_kernel::keys::fingerprint(&identity.public_key, Some(&kem.public_key)).map_err(bad)
 }
 
 /// `ResetCheck` (protocol.ts): the key blob's recovery slot and rev (never its login slot), the

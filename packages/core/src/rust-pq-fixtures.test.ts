@@ -8,6 +8,7 @@ import {
   deriveIdentity,
   deriveKemIdentity,
   deviceLinkKeyHash,
+  fingerprint,
   openFromDevice,
   openFromUser,
   sealForDevice,
@@ -217,6 +218,12 @@ async function fixtures() {
       kemPublicKey: identity.kemPublicKey,
       kemSecretKey: await hex(identity.kemSecretKey),
     },
+    // The user's own safety code (ProfilePage's `fingerprint(await engine.shareIdentity())`),
+    // for the Rust core's `account::safety_code`.
+    safetyCode: await fingerprint({
+      publicKey: recipient.publicKey,
+      kemPublicKey: identity.kemPublicKey,
+    }),
     deviceLink: {
       seed: await hex(bytes(32, 40)),
       publicKey: devicePublicKey,
