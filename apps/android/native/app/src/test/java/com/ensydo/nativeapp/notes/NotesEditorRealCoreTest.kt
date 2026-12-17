@@ -210,6 +210,80 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertEquals("![the map](https://example.com/map.png) here!", heard.last().trimEnd())
     }
 
+    // An arrow onto a picture selects it as a node, as the web's editor does: Ctrl+C copies its words,
+    // and typing replaces it.
+    // @feature:tasks.description
+    @Test
+    fun anArrowSelectsAPictureThatCopyAndTypingActOn() {
+        show("![the map](https://example.com/map.png) here")
+        fun selection() = rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(1))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !selection().collapsed }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        await { clipboard.primaryClip?.getItemAt(0)?.text?.toString() == "the map" }
+        rule.onNodeWithTag("notes-row-0").performTextInput("X")
+        await { heard.lastOrNull()?.trimEnd() == "X here" }
+        // Away from a picture the field moves its own caret: nothing goes to the core.
+        val before = heard.size
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        assertEquals(before, heard.size)
+    }
+
+    // Ctrl+X puts a selected picture's words on the clipboard and deletes it, as the web's editor does.
+    // @feature:tasks.description
+    @Test
+    fun ctrlXCutsASelectedPicture() {
+        show("ab ![the map](https://example.com/map.png) cd")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(4))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
+        await { heard.lastOrNull()?.trimEnd() == "ab  cd" }
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertEquals("the map", clip?.getItemAt(0)?.text?.toString())
+    }
+
+    // Shift-Enter replaces a selected picture with a line break, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun shiftEnterReplacesASelectedPicture() {
+        show("ab ![p](https://x.com/p.png) cd")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(4))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
+        await { heard.lastOrNull()?.trimEnd() == "ab   \n cd" }
+    }
+
+    // Enter on a selected picture splits the paragraph before it and keeps it (the web's `splitBlock`);
+    // in a list item it deletes it and splits the item there (`splitListItem`).
+    // @feature:tasks.description
+    @Test
+    fun enterOnASelectedPictureSplitsAsTheWebDoes() {
+        show("ab ![p](https://x.com/p.png) cd")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(4))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
+        await { heard.lastOrNull()?.trimEnd() == "ab \n\n![p](https://x.com/p.png) cd" }
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun enterOnASelectedPictureInAListItemDeletesItAndSplits() {
+        show("- a ![p](https://x.com/p.png) b")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(3))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
+        await { heard.lastOrNull()?.trimEnd() == "- a \n-  b" }
+    }
+
     // Ctrl+Z undoes the last step and Ctrl+Shift+Z or Ctrl+Y redoes it, as the web editor's UndoRedo does.
     // @feature:tasks.description
     @Test

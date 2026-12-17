@@ -45,4 +45,21 @@ class NotesModelTest {
         val t = (m.blocks.single() as NoteBlock.Table).table
         assertEquals(2 to 1, t.quote to t.depth)
     }
+
+    // A picture the core selected as a node is read off its caret and sent back as it came; a
+    // plain selection's anchor (Tab into a cell) is not, as the core reads it only with `node`.
+    // @feature:tasks.description
+    @Test
+    fun aPictureSelectedAsANodeRoundTrips() {
+        val caret = NotesModel.parseCaret(org.json.JSONObject("""{"path":[0],"offset":4,"anchor":3,"node":true}"""))
+        assertEquals(true, caret.node)
+        assertEquals(3, caret.nodeAnchor)
+        val sent = org.json.JSONObject(caretJson(caret))
+        assertEquals(3, sent.getInt("anchor"))
+        assertEquals(true, sent.getBoolean("node"))
+        assertEquals(4, sent.getInt("offset"))
+        val plain = NotesModel.parseCaret(org.json.JSONObject("""{"path":[0],"offset":4,"anchor":1}"""))
+        assertNull(plain.nodeAnchor)
+        assertEquals(false, org.json.JSONObject(caretJson(plain)).has("anchor"))
+    }
 }
