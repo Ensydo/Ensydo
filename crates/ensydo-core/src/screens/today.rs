@@ -111,45 +111,56 @@ fn manual(view: &ViewData, a: &Obj, b: &Obj) -> Ordering {
         .then_with(|| cmp_utf16(&text(a, "id"), &text(b, "id")))
 }
 
-/// `arrange.ts` `sortTasks` with sort `due`, ascending: by the date that matters (`whenOf`), the
-/// same date putting higher priorities first, then the manual order. (Not `byDue`: it has no
-/// start-date step.)
-pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &str) {
-    struct Keys<'a, 'b> {
-        task: &'a Obj,
-        when: Option<&'b Obj>,
-        priority: f64,
-        list: usize,
-        order: &'b str,
-        id: &'b str,
+/// A task's keys for [`sort_by_date`]: worked out once per task, not per comparison.
+pub(super) struct DateKeys<'b> {
+    when: Option<&'b Obj>,
+    priority: f64,
+    list: usize,
+    order: &'b str,
+    id: &'b str,
+}
+
+/// [`sort_by_date`]'s comparison, its keys made by [`DateSort::keys`]: Upcoming sorts thousands,
+/// and patches its model by it ([`super::upcoming_patch`]).
+pub(super) struct DateSort<'v> {
+    today: &'v str,
+    day: Obj,
+    lists: BTreeMap<&'v str, usize>,
+}
+
+impl<'v> DateSort<'v> {
+    pub(super) fn new(view: &'v ViewData, today: &'v str) -> Self {
+        Self {
+            today,
+            day: today_due(today),
+            lists: view
+                .lists
+                .iter()
+                .enumerate()
+                .rev()
+                .map(|(i, l)| (l.as_str(), i))
+                .collect(),
+        }
     }
-    let day = today_due(today);
-    // Each task's keys once, not per comparison: Upcoming sorts thousands.
-    let lists: BTreeMap<&str, usize> = view
-        .lists
-        .iter()
-        .enumerate()
-        .rev()
-        .map(|(i, l)| (l.as_str(), i))
-        .collect();
-    let text =
-        |t: &'a Obj, k: &str| -> &'a str { t.get(k).and_then(Value::as_str).unwrap_or_default() };
-    let mut keyed: Vec<Keys<'_, '_>> = tasks
-        .iter()
-        .map(|&t| Keys {
-            task: t,
-            when: pick(t, when_of(t, today), &day),
+
+    /// Task `t`'s keys.
+    pub(super) fn keys<'b>(&'b self, t: &'b Obj) -> DateKeys<'b> {
+        let text = |k: &str| -> &'b str { t.get(k).and_then(Value::as_str).unwrap_or_default() };
+        DateKeys {
+            when: pick(t, when_of(t, self.today), &self.day),
             priority: priority(t),
             list: t
                 .get("listId")
                 .and_then(Value::as_str)
-                .and_then(|id| lists.get(id).copied())
+                .and_then(|id| self.lists.get(id).copied())
                 .unwrap_or(0),
-            order: text(t, "order"),
-            id: text(t, "id"),
-        })
-        .collect();
-    keyed.sort_by(|a, b| {
+            order: text("order"),
+            id: text("id"),
+        }
+    }
+
+    /// The order of two tasks by their keys.
+    pub(super) fn cmp(a: &DateKeys<'_>, b: &DateKeys<'_>) -> Ordering {
         // Tasks without a date go last.
         match (a.when.is_some(), b.when.is_some()) {
             (true, false) => return Ordering::Less,
@@ -161,9 +172,19 @@ pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &s
             .then_with(|| a.list.cmp(&b.list))
             .then_with(|| cmp_utf16(a.order, b.order))
             .then_with(|| cmp_utf16(a.id, b.id))
-    });
-    for (slot, k) in tasks.iter_mut().zip(keyed) {
-        *slot = k.task;
+    }
+}
+
+/// `arrange.ts` `sortTasks` with sort `due`, ascending: by the date that matters (`whenOf`), the
+/// same date putting higher priorities first, then the manual order. (Not `byDue`: it has no
+/// start-date step.)
+pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &str) {
+    let sort = DateSort::new(view, today);
+    let mut keyed: Vec<(&'a Obj, DateKeys<'_>)> =
+        tasks.iter().map(|&t| (t, sort.keys(t))).collect();
+    keyed.sort_by(|a, b| DateSort::cmp(&a.1, &b.1));
+    for (slot, (t, _)) in tasks.iter_mut().zip(keyed) {
+        *slot = t;
     }
 }
 

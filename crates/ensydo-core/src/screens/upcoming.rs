@@ -11,7 +11,7 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
-use super::row::{TaskRow, days_between, task_row_on};
+use super::row::{Row, Rows, days_between};
 use super::today::sort_by_date;
 use super::views::ViewPicks;
 
@@ -40,7 +40,7 @@ pub struct DayGroup {
     /// A day group's distance from today (1 is tomorrow).
     pub days: Option<i64>,
     /// Its tasks.
-    pub rows: Vec<TaskRow>,
+    pub rows: Vec<Row>,
 }
 
 /// What Upcoming shows.
@@ -50,16 +50,16 @@ pub struct Upcoming {
     /// The date, `YYYY-MM-DD`.
     pub today: String,
     /// Pinned tasks, by when they were pinned (`arrange`'s Pinned group, above the others).
-    pub pinned: Vec<TaskRow>,
+    pub pinned: Vec<Row>,
     /// The groups in the web's order: overdue, the days, later, no date.
     pub groups: Vec<DayGroup>,
     /// Completed tasks that were in Upcoming (`doneTasks(view, inUpcoming)`), newest first.
-    pub done: Vec<TaskRow>,
+    pub done: Vec<Row>,
 }
 
 /// `dueBucket`: the group key (its `order` is the position: overdue, days by date, later, none)
 /// of a task: kind, date.
-fn bucket(t: &Obj, today: &str) -> (GroupKind, Option<String>) {
+pub(super) fn bucket(t: &Obj, today: &str) -> (GroupKind, Option<String>) {
     if missed_deadline(t, today) {
         return (GroupKind::Overdue, None);
     }
@@ -83,7 +83,7 @@ fn date_of<'a>(t: &'a Obj, key: &str) -> Option<&'a str> {
 }
 
 /// The position of a group: `dueBucket`'s `order` (`0`, `1<date>`, `8`, `9`).
-fn order(kind: GroupKind, date: Option<&str>) -> String {
+pub(super) fn order(kind: GroupKind, date: Option<&str>) -> String {
     match kind {
         GroupKind::Overdue => "0".into(),
         GroupKind::Day => format!("1{}", date.unwrap_or_default()),
@@ -124,11 +124,18 @@ pub(super) fn picks_of(view: &ViewData, cx: &Cx, list: &str) -> ViewPicks {
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx) -> Upcoming {
     let picks: Vec<ViewPicks> = view.lists.iter().map(|l| picks_of(view, cx, l)).collect();
-    build_from(view, cx, &picks.iter().collect::<Vec<_>>())
+    let rows = Rows::fresh(view, &cx.today, cx.me.as_deref());
+    build_from(&rows, view, cx, &picks.iter().collect::<Vec<_>>())
 }
 
-/// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order.
-pub(super) fn build_from(view: &ViewData, cx: &Cx, picks: &[&ViewPicks]) -> Upcoming {
+/// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order, its rows
+/// from `rows` (the screens keep them between computes: a change makes only its task's again).
+pub(super) fn build_from(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    cx: &Cx,
+    picks: &[&ViewPicks],
+) -> Upcoming {
     let today = cx.today.as_str();
     let tasks_of = |ids: &[String]| {
         ids.iter()
@@ -156,7 +163,7 @@ pub(super) fn build_from(view: &ViewData, cx: &Cx, picks: &[&ViewPicks]) -> Upco
     sort_by_date(view, &mut rest, today);
 
     // A day group's rows don't say its day again (`groupDate`).
-    let row = |t: &Obj, on: Option<&str>| task_row_on(view, t, today, cx.me.as_deref(), on);
+    let row = |t: &Obj, on: Option<&str>| rows.row_on(t, on);
     // Groups in the order their first task came, then by their position (a stable sort).
     let mut groups: Vec<(String, DayGroup)> = Vec::new();
     for t in rest {

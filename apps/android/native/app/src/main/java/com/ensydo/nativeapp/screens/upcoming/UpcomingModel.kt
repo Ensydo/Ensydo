@@ -1,0 +1,107 @@
+package com.ensydo.nativeapp.screens.upcoming
+
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.list.ListPart
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.WindowRows
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Upcoming as the core publishes it (crates/ensydo-core/src/screens/upcoming.rs `Upcoming`), in
+ * the web's order: its pinned tasks, then overdue, each day of the week ahead, later, no date.
+ * Each is a [ListPart] with its heading (a [PartHead.Group] of kind `overdue`, `day`, `later` or
+ * `noDate`), as a list's groups are, so the page draws them with the list's headings and rows.
+ * Nothing is cut, sorted or grouped here.
+ */
+@Immutable
+data class UpcomingModel(
+    /** The date, `YYYY-MM-DD`. */
+    val today: String,
+    val parts: List<ListPart>,
+    /** Completed tasks that were in Upcoming (not shown: the web shows them with the Completed chip). */
+    val doneCount: Int,
+    /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
+    val count: Int = -1,
+) {
+    val windowed: Boolean get() = count >= 0
+
+    val empty: Boolean get() = parts.all { it.rows.isEmpty() }
+
+    companion object {
+        fun parse(json: JSONObject): UpcomingModel {
+            val today = json.getString("today")
+            if (json.has("items")) return windowed(json, today)
+            val parts = buildList {
+                val pinned = rows(json.optJSONArray("pinned"))
+                if (pinned.isNotEmpty()) add(ListPart(PINNED, PartHead.Pinned, pinned, pinned.count { !it.task.done }))
+                val groups = json.optJSONArray("groups") ?: JSONArray()
+                for (i in 0 until groups.length()) {
+                    val g = groups.getJSONObject(i)
+                    val head = dayHead(g)
+                    val rows = rows(g.optJSONArray("rows"))
+                    add(ListPart(keyOf(head), head, rows, rows.count { !it.task.done }))
+                }
+            }
+            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0)
+        }
+
+        /**
+         * Upcoming read by windows (`screens/window.rs`): the parts as the core summed them up, each
+         * with the window's rows read and placeholders for the others. Costs the window and the
+         * parts, however many tasks are coming up.
+         */
+        private fun windowed(json: JSONObject, today: String): UpcomingModel {
+            val from = json.getInt("from")
+            val items = json.getJSONArray("items")
+            val ps = json.getJSONArray("parts")
+            val parts = (0 until ps.length()).map { i ->
+                val p = ps.getJSONObject(i)
+                val at = p.getInt("at")
+                val size = p.getInt("rows")
+                val lo = maxOf(at, from)
+                val hi = minOf(at + size, from + items.length())
+                val read = (lo until hi).map { PartRow(task(items.getJSONObject(it - from).getJSONObject("task")), 0) }
+                val h = p.optJSONObject("head")
+                val head = when {
+                    h == null -> null
+                    h.has("day") -> dayHead(h.getJSONObject("day"))
+                    else -> PartHead.Pinned
+                }
+                ListPart(if (head == null) "rows:$i" else keyOf(head), head, WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at)
+            }
+            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"))
+        }
+
+        private const val PINNED = "pinned"
+
+        /** A group's heading from the core's `DayGroup` (`kind`, `date`, `days`). */
+        private fun dayHead(g: JSONObject): PartHead.Group {
+            val kind = when (val k = g.getString("kind")) {
+                "none" -> "noDate"
+                else -> k
+            }
+            return PartHead.Group(
+                kind = kind,
+                date = if (g.isNull("date")) null else g.optString("date").ifEmpty { null },
+                days = g.optLong("days"),
+                priority = 0,
+                tag = null,
+                listName = null,
+            )
+        }
+
+        /** A part's stable key: its kind, and a day's date. */
+        private fun keyOf(head: PartHead): String = when (head) {
+            is PartHead.Group -> if (head.date != null) "day:" + head.date else head.kind
+            else -> PINNED
+        }
+
+        private fun rows(a: JSONArray?): List<PartRow> =
+            if (a == null) emptyList() else (0 until a.length()).map { PartRow(task(a.getJSONObject(it)), 0) }
+
+        private fun task(t: JSONObject) = TaskRow.parse(t)
+    }
+}

@@ -1,8 +1,8 @@
-//! A view's model patched with what a change touched (`screens/views_patch.rs`) is the model laid
-//! out again: random changes to tasks (titles, completing, orders, starts, Someday, priorities,
+//! A view's model patched with what a change touched (`screens/views_patch.rs`), and Upcoming's
+//! (`screens/upcoming_patch.rs`), is the model laid out again: random changes to tasks (titles, completing, orders, starts, Someday, priorities,
 //! deadlines, tags, pinning, subtasks, moving between lists, the trash, notes), one to three at
 //! a time, each compared with a core that reads every record at once, for Anytime, Someday and
-//! saved filters by several View options. A screen is told it changed exactly when its model
+//! saved filters by several View options, and Upcoming. A screen is told it changed exactly when its model
 //! did.
 #![cfg(feature = "screens")]
 #![expect(
@@ -72,7 +72,7 @@ fn told(requests: &[Request]) -> Vec<ScreenKey> {
         .collect()
 }
 
-/// The keys shown: views by their own options (patched) and by others.
+/// The keys shown: views by their own options (patched) and by others, and Upcoming.
 fn keys() -> Vec<ScreenKey> {
     use screens::arrange::{Dir, Grouping, Sorting, ViewConfig};
     use screens::list::ListLook;
@@ -129,6 +129,7 @@ fn keys() -> Vec<ScreenKey> {
             ViewKind::Someday,
             done(by(Grouping::None, Sorting::Manual, Dir::Asc), true),
         ),
+        ScreenKey::Upcoming,
     ]
 }
 

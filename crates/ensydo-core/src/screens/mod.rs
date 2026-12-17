@@ -49,6 +49,7 @@ pub mod settings;
 pub mod task;
 pub mod today;
 pub mod upcoming;
+mod upcoming_patch;
 pub mod views;
 mod views_patch;
 pub mod window;
@@ -871,7 +872,7 @@ impl Screens {
             ScreenKey::Upcoming => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-                Screen::Upcoming(Box::new(upcoming::build_from(v, cx, &picks)))
+                Screen::Upcoming(Box::new(upcoming::build_from(&rows, v, cx, &picks)))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
             ScreenKey::View { view, look } => {
@@ -1008,29 +1009,29 @@ impl Screens {
         }
     }
 
-    /// Patches shown screen `key`'s model with what `touched` touched ([`list_patch`]).
+    /// Patches shown screen `key`'s model with what `touched` touched ([`list_patch`],
+    /// [`views_patch`], [`upcoming_patch`]).
     fn patch(&mut self, key: &ScreenKey, touched: &Touched) -> list_patch::Patched {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return list_patch::Patched::Not;
         };
-        if let ScreenKey::View { view: kind, .. } = key {
+        if let Some(picker @ (Picker::View(_) | Picker::Upcoming)) = Picker::of(key) {
             let view = self.builder.view();
             let current = self.view_picked.as_ref().is_some_and(|(generation, day)| {
                 *generation == self.generation && *day == cx.today
             });
-            let picks = picks_in(
-                &self.view_picks,
-                current,
-                &Picker::View(kind.clone()),
-                view,
-                cx,
-            );
+            let picks = picks_in(&self.view_picks, current, &picker, view, cx);
             let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-            let Some(Screen::View(model)) = self.shown.get_mut(key) else {
-                return list_patch::Patched::Not;
-            };
             let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
-            return views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today);
+            return match self.shown.get_mut(key) {
+                Some(Screen::View(model)) => {
+                    views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                }
+                Some(Screen::Upcoming(model)) => {
+                    upcoming_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                }
+                _ => list_patch::Patched::Not,
+            };
         }
         let (Some(mut tally), Some(Screen::List(model))) =
             (self.tallies.get(key).copied(), self.shown.get_mut(key))

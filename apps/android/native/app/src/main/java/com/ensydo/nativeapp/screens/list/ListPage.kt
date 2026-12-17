@@ -84,7 +84,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** A section heading's height; the sticky heading is placed by it. */
-private val HEAD_HEIGHT = 40.dp
+internal val HEAD_HEIGHT = 40.dp
 
 /** The items above a list's first heading: the page's header and the filter bar. */
 private const val ITEMS_ABOVE = 2
@@ -357,7 +357,6 @@ private fun PartHeading(
     onSetDone: (DoneMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val c = LocalColors.current
     val head = part.head ?: return
     val key = foldKey(model, part)
     val isFolded = key != null && key in folded
@@ -366,6 +365,17 @@ private fun PartHeading(
         head is PartHead.Completed -> ({ onSetDone(DoneMode.Off) })
         else -> null
     }
+    PartHeadingRow(head, part.open, isFolded, tap, modifier)
+}
+
+/**
+ * A heading's row (a list's section, a group of a list or of Upcoming): its icon, its name, a
+ * day's date and distance, the count of its open tasks, a chevron while [folded], then a
+ * hairline to the row's end. [onTap]: what tapping it does; null: nothing.
+ */
+@Composable
+internal fun PartHeadingRow(head: PartHead, open: Int, folded: Boolean, onTap: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
     val look = groupLook(head)
     val name = headingText(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
@@ -374,7 +384,7 @@ private fun PartHeading(
             .fillMaxWidth()
             .height(HEAD_HEIGHT)
             .background(c.background)
-            .then(if (tap != null) Modifier.tap(onClick = tap) else Modifier)
+            .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -388,8 +398,8 @@ private fun PartHeading(
             Txt(hint, Type.xs, c.subtleForeground, Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.width(8.dp))
-        Txt(part.open.toString(), Type.xs, c.subtleForeground)
-        if (isFolded) {
+        Txt(open.toString(), Type.xs, c.subtleForeground)
+        if (folded) {
             Spacer(Modifier.width(4.dp))
             Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
         }

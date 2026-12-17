@@ -354,13 +354,14 @@ add's parser for nothing).
   (a notification); the shell reads each with `Core::screen(key)` (the native binding's
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
-- A long screen (a list, Anytime, Someday, a saved filter; `screens/window.rs`) is published by
+- A long screen (a list, Anytime, Someday, a saved filter, Upcoming; `screens/window.rs`) is published by
   its window once the shell asked for one with `Window { key, from, to }` (which moves it and
   tells the screen changed; until then, and for other screens, the whole model): the model
   without its rows, groups, parts or completed tasks, plus `count` (every item: headings and
   rows, in the order the shell draws them), `from` and the `items` in the window (a list's
   `{"head":{…PartHead}}` and `{"row":…}`, a view's `{"group":…}`, `{"task":…}` and
-  `{"done":{"count"}}`). The head's `parts` (each part's `key` for a list, heading, where its
+  `{"done":{"count"}}`, Upcoming's pinned `{"group":…}`, its groups' `{"day":{"kind","date","days"}}`
+  and `{"task":…}`, its completed tasks only counted). The head's `parts` (each part's `key` for a list, heading, where its
   rows start among the items, how many and its heading's count) and `doneCount` let the shell lay
   out the whole screen and fill in the window's rows. A window may be asked before `Show`, so the
   first read is one; hiding the screen forgets it. `Core::screen` (the whole model) stays for
@@ -370,9 +371,11 @@ add's parser for nothing).
   Someday, a saved filter) the same, by any grouping but tag and any sort (`sortTasks`' order is
   a total one; `arrange::Sorter`), completed tasks not inline (`screens/views_patch.rs`); what it
   picks from each list is kept and only the touched tasks picked again (`views::patch_picks`).
+  Upcoming's the same, its groups by day and its order by date (`screens/upcoming_patch.rs`,
+  `today::DateSort`, the layout's own comparison).
   Either way rows are kept per task and day (`screens/row.rs`). **Tested** by
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
-  (random changes, compared with a fresh layout);
+  (random changes, compared with a fresh layout, Upcoming's too);
   `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks
   ([decision](../../docs/decisions/2026-12-16-a-long-native-screen-is-read-by-windows.md)).
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's

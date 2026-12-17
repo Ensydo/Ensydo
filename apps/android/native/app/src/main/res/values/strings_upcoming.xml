@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Upcoming page: the web's messages of the same name. -->
+<resources>
+    <string name="view_upcoming">Upcoming</string>
+    <string name="empty_all">No open tasks.</string>
+</resources>

@@ -4,7 +4,7 @@
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
 use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, SmartKind};
-use ensydo_core::screens::row::TaskRow;
+use ensydo_core::screens::row::Row;
 use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -91,7 +91,7 @@ fn browse_of(records: Vec<Record>) -> Browse {
     browse::build(&view_of(records), &cx())
 }
 
-fn titles(rows: &[TaskRow]) -> Vec<&str> {
+fn titles(rows: &[Row]) -> Vec<&str> {
     rows.iter().map(|r| r.title.as_str()).collect()
 }
 

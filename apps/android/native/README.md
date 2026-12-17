@@ -61,8 +61,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   opening the app (within one broadcast's time: about 10 s, else the next sync pushes it). The
   emulator smoke run fires one with the app's process gone and taps its Done. Not yet: the
   Capacitor app's richer body lines (due label, routine progress) and the test notification.
-- The navigation and look of the spike (`spike/rust-android`): Upcoming, Browse and Search
-  are there but empty until the core has their view models.
+- Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
+  (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
+- The navigation and look of the spike (`spike/rust-android`): Search is there but finds nothing
+  yet.
 
 ## How it's built
 

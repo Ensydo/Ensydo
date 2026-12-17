@@ -43,7 +43,6 @@ import org.json.JSONObject
 fun StubScreen(route: Route, ui: Chrome) {
     val c = LocalColors.current
     val head = when (route) {
-        Route.Upcoming -> PageHead("Upcoming", LucidePaths.CalendarRange, c.red500)
         Route.Routines -> PageHead("Routines", LucidePaths.Repeat, c.foreground)
         Route.Settings -> PageHead("Settings", LucidePaths.Settings, c.foreground)
         else -> PageHead("", LucidePaths.List, c.foreground)
