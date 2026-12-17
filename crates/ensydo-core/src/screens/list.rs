@@ -461,6 +461,10 @@ pub struct ListScreen {
     pub description: Option<String>,
     /// It's the Inbox.
     pub inbox: bool,
+    /// It can get a new section (`ListActions.canAddSection`): any list but the Inbox (a place to
+    /// sort from, not into) and an area (it holds lists). A board's column ⋯ Add section left
+    /// and right and its + Add section follow it ([`crate::features::lists::Event::AddSection`]).
+    pub can_add_section: bool,
     /// Its icon (Edit list's, and the header's).
     pub icon: ListIcon,
     /// Its colour's name (`red`), none for none.
@@ -778,6 +782,8 @@ pub(super) fn build_with(
         name: text(f, "name").unwrap_or_default(),
         description: text(f, "description").filter(|d| !d.is_empty()),
         inbox: truthy(f.get("inbox")),
+        can_add_section: !truthy(f.get("inbox"))
+            && f.get("kind").and_then(Value::as_str) != Some("area"),
         icon: ListIcon::of(text(f, "icon").as_deref(), truthy(f.get("inbox"))),
         color: text(f, "color").filter(|c| !c.is_empty()),
         archived: truthy(f.get("archivedAt")),

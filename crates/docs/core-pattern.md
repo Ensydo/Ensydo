@@ -630,7 +630,12 @@ add's parser for nothing).
   `id` and `name`, trimmed, an empty or unchanged one writing nothing; `moveSection` with `id` and
   `up`, which puts it between the next two of its list's live sections that way (in the view's
   order, one without an `order` last), nothing for the first up or the last down, which the
-  list screen's section heads mark `first` and `last` so the ⋯ leaves those out; `deleteSection` to the trash, `deletedAt`, its tasks staying in the list, with the `sectionDeleted` toast whose Undo brings it back).
+  list screen's section heads mark `first` and `last` so the ⋯ leaves those out; `addSection`
+  with `list`, `name` (the shell's default, the web's `add_section`), `beside` and `before`, which
+  writes a section between `beside` and its neighbour that way (a board column's ⋯ Add column
+  left or right), else after the last, nothing on the Inbox or an area (the list screen's
+  `canAddSection` says which, for the shell's menus), and names it in the
+  `Done`'s `added` for the shell to open for renaming; `deleteSection` to the trash, `deletedAt`, its tasks staying in the list, with the `sectionDeleted` toast whose Undo brings it back).
 - A reminder's buttons on a native notification go to the `reminder` feature
   (`{"feature":"reminder","event":"done"|"snooze"|"seen",…}`, `features/reminder.rs`), as the
   web's `native/queue.ts` applied what the Capacitor app queued: Done completes the task (a

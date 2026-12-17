@@ -134,6 +134,10 @@ pub enum Call {
         /// The list [`crate::features::lists::Event::Create`] made, when it made one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         made: Option<String>,
+        /// The section [`crate::features::lists::Event::AddSection`] made, when it made one: the
+        /// shell opens it for renaming.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added: Option<String>,
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.
