@@ -127,10 +127,18 @@ fun NotesEditor(
             autofocus = autofocus,
             placeholder = placeholder,
             onCopyCells = { cut ->
-                state.copyCells(cut) { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ensydo", text))) } }
+                state.copyCells(cut) { text, html ->
+                    // Cells go as an HTML table beside their text, so a paste here, on the web or in a
+                    // spreadsheet keeps them a grid.
+                    val clip = if (html != null) ClipData.newHtmlText("Ensydo", text, html) else ClipData.newPlainText("Ensydo", text)
+                    scope.launch { clipboard.setClipEntry(ClipEntry(clip)) }
+                }
             },
             onPasteCells = { then ->
-                scope.launch { clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.let(then) }
+                scope.launch {
+                    val item = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return@launch
+                    item.text?.toString()?.let { then(it, pastableHtml(item.htmlText)) }
+                }
             },
             onLeaveCells = state::dropCells,
         )
@@ -144,7 +152,7 @@ fun NotesEditor(
  * on one does. [onHistory] hears the web editor's undo and redo keys (`UndoRedo`'s Mod-z, and
  * Shift-Mod-z or Mod-y to redo: true), before a field's own undo sees them. On a range of table
  * cells the core selected, [onCopyCells] copies them (true: cuts them), [onPasteCells] reads the
- * clipboard's text for a paste over them, and [onLeaveCells] hears the user put the caret elsewhere
+ * clipboard's text (and its HTML, when it has some) for a paste over them, and [onLeaveCells] hears the user put the caret elsewhere
  * (the range goes).
  */
 @Composable
@@ -157,7 +165,7 @@ fun NotesEditorContent(
     onHistory: (Boolean) -> Unit = {},
     placeholder: String? = null,
     onCopyCells: (Boolean) -> Unit = {},
-    onPasteCells: ((String) -> Unit) -> Unit = {},
+    onPasteCells: ((String, String?) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
     autofocus: Boolean = false,
 ) {
@@ -385,7 +393,7 @@ internal fun NoteLine(
     inCells: Boolean = false,
     cellEdges: Map<CellDir, Boolean> = emptyMap(),
     onCopyCells: (Boolean) -> Unit = {},
-    onPasteCells: ((String) -> Unit) -> Unit = {},
+    onPasteCells: ((String, String?) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
 ) {
     val c = LocalColors.current
@@ -512,7 +520,7 @@ private fun NoteField(
     inCells: Boolean,
     cellEdges: Map<CellDir, Boolean>,
     onCopyCells: (Boolean) -> Unit,
-    onPasteCells: ((String) -> Unit) -> Unit,
+    onPasteCells: ((String, String?) -> Unit) -> Unit,
     onLeaveCells: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -591,7 +599,7 @@ private fun NoteField(
         val context = LocalContext.current
         val cellsNow by rememberUpdatedState(inCells)
         val pasteOverCells by rememberUpdatedState {
-            onPasteCells { onEdit(EditOp.Paste(it, (value.selection.end - 1).coerceIn(0, row.text.length)), basis) }
+            onPasteCells { text, html -> onEdit(EditOp.Paste(text, (value.selection.end - 1).coerceIn(0, row.text.length), html), basis) }
         }
         // A picture selected as a node is drawn as the picture selected, not as selected text (ProseMirror hides
         // the text selection under a node selection).
@@ -623,14 +631,36 @@ private fun NoteField(
                     }
                     val only = ops.singleOrNull()
                     // A paste from the keyboard app's clipboard (or the field's own) is text committed at once:
-                    // on a range of cells, when it is the clipboard's, it fills them as Ctrl+V does. Only then is
-                    // the clipboard read (not for a key, an emoji or a composed word: a one-character paste
-                    // stays typing in the head cell).
-                    if (inCells && only is EditOp.Replace && graphemes(only.text) > 1 &&
-                        new.composition == null && old.composition == null &&
-                        clipText(context) == only.text
-                    ) {
-                        onEdit(EditOp.Paste(only.text, (old.selection.end - 1).coerceIn(0, row.text.length)), basis)
+                    // more than one character, or the field's own paste. Only for such a candidate is the
+                    // clipboard looked at (not for a key, an emoji or a composed word: a one-character paste
+                    // stays typing in the head cell), and read once.
+                    val committed = new.composition == null && old.composition == null
+                    val candidate = ((only as? EditOp.Replace)?.text?.takeIf { graphemes(it) > 1 }
+                        ?: ops.filterIsInstance<EditOp.Paste>().singleOrNull()?.text)
+                        ?.takeIf { committed }
+                    // (Outside cells only when the clipboard has HTML: reading it is shown to the user.)
+                    val clip = candidate?.takeIf { inCells || hasClipHtml(context) }
+                        ?.let { clipItem(context) }
+                        ?.takeIf { it.text == candidate }
+                    // On a range of cells, when it is the clipboard's, it fills them as Ctrl+V does.
+                    if (inCells && only is EditOp.Replace && clip != null) {
+                        onEdit(EditOp.Paste(only.text, (old.selection.end - 1).coerceIn(0, row.text.length), clip.html), basis)
+                        return@BasicTextField
+                    }
+                    // A paste of the clipboard's text that has HTML beside it (a spreadsheet's cells, cells
+                    // copied here or on the web) is a paste with that HTML: the core makes a table of it,
+                    // or pastes the text. (A one-line paste of it too, which would be typing otherwise.)
+                    val html = clip?.html
+                    if (candidate != null && html != null) {
+                        val withHtml = if (only is EditOp.Replace) {
+                            listOfNotNull(
+                                EditOp.Replace(only.from, only.to, "").takeIf { only.to > only.from },
+                                EditOp.Paste(candidate, only.from, html),
+                            )
+                        } else {
+                            ops.map { if (it is EditOp.Paste) it.copy(html = html) else it }
+                        }
+                        withHtml.forEach { onEdit(it, basis) }
                         return@BasicTextField
                     }
                     if (only is EditOp.Replace) {
@@ -692,7 +722,7 @@ private fun NoteField(
                                 CellKey.Copy -> { onCopyCells(false); return@onPreviewKeyEvent true }
                                 CellKey.Cut -> { onCopyCells(true); return@onPreviewKeyEvent true }
                                 // The clipboard's text fills every cell of the range, as the web pastes it.
-                                CellKey.Paste -> { onPasteCells { onEdit(EditOp.Paste(it, head), basis) }; return@onPreviewKeyEvent true }
+                                CellKey.Paste -> { onPasteCells { text, html -> onEdit(EditOp.Paste(text, head, html), basis) }; return@onPreviewKeyEvent true }
                                 is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
                             }
                         }
@@ -743,11 +773,26 @@ private fun graphemes(text: String): Int {
     return n
 }
 
-/** The clipboard's text, when it holds text. */
-private fun clipText(context: Context): String? =
-    context.getSystemService(ClipboardManager::class.java)
-        ?.takeIf { hasClipText(context) }
-        ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+/** The most HTML sent beside a paste's text (the core reads no more: over it, the text goes alone). */
+internal const val MAX_PASTE_HTML = 256 * 1024
+
+/** A clipboard's [html], when it is short enough for the core to read (a length check only). */
+internal fun pastableHtml(html: String?): String? = html?.takeIf { it.length <= MAX_PASTE_HTML }
+
+/** Whether the clipboard holds HTML, without reading it. */
+private fun hasClipHtml(context: Context): Boolean =
+    context.getSystemService(ClipboardManager::class.java)?.primaryClipDescription?.hasMimeType("text/html") == true
+
+/** The clipboard's first item, read once: its text and its HTML ([pastableHtml]). */
+private class ClipItem(val text: String, val html: String?)
+
+/** The clipboard's first item, when it holds text (reading it is shown to the user on Android 12+). */
+private fun clipItem(context: Context): ClipItem? {
+    val manager = context.getSystemService(ClipboardManager::class.java) ?: return null
+    val clip = manager.primaryClip?.takeIf { it.itemCount > 0 && it.description.hasMimeType("text/*") } ?: return null
+    val item = clip.getItemAt(0)
+    return ClipItem(item.text?.toString() ?: return null, pastableHtml(item.htmlText))
+}
 
 /** What a key in a table cell does with cells (or by a picture): an edit of the core's, a copy or a cut of the range. */
 internal sealed interface CellKey {

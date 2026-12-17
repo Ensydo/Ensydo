@@ -26,7 +26,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   are fields, scrolling sideways when wider than the note, and Tab and Shift+Tab move between its
   cells, Tab in the last one adding a row, as on the web) and sends what the
   user types, Enter, Backspace, Tab, a checkbox and a paste to the core, which does the edit as the
-  web's editor does and answers with the new rows and the Markdown. `NotesEditorState` calls the
+  web's editor does and answers with the new rows and the Markdown. A copy of a range of cells puts
+  their text and an HTML table on the clipboard (`markdown_copy_html`, `ClipData.newHtmlText`); a
+  paste sends the clipboard's HTML beside its text, and the core pastes the cells of a table in it
+  (copied here, on the web or in a spreadsheet) as a grid. `NotesEditorState` calls the
   core on its own thread, in order, and shows only the answer that counts every edit sent. The task
   card shows it under the title. **Links:** the core's rows say per link where it opens and whether
   it points to a task of the signed-in server (`markdown_open`/`markdown_edit` take the server's

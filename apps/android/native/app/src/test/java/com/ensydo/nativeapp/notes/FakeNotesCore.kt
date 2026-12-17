@@ -49,6 +49,9 @@ class FakeNotesCore(
         return if (o.has("cells") || o.optBoolean("node")) "copied" else null
     }
 
+    override fun copyHtml(doc: String, caret: String): String? =
+        if (JSONObject(caret).has("cells")) "<table>copied</table>" else null
+
     private fun row(text: String, check: Boolean = false, path: List<Int> = listOf(0), code: Boolean = false) = JSONObject()
         .put("path", JSONArray(path))
         .put("kind", if (code) "code" else "paragraph").put("level", 0).put("depth", 0).put("quote", 0)

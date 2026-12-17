@@ -477,6 +477,50 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Qq"), listOf("Zz", "Zz")) }
     }
 
+    // Ctrl+C on a range of cells puts their text and an HTML table on the clipboard; Ctrl+V over
+    // another range puts the cells back as a grid (not the whole text in every cell), as on the web.
+    // @feature:tasks.description
+    @Test
+    fun copiedCellsPasteBackAsAGrid() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n| x | y |")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(0, 0) && cellSelected(0, 1) }
+        rule.onNodeWithTag("notes-row-1").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionDown) } }
+        await { cellSelected(0, 0) && cellSelected(1, 1) }
+        rule.onNodeWithTag("notes-row-3").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        await { clipboard.primaryClip?.getItemAt(0)?.htmlText != null }
+        assertEquals("a\n\nb\n\n1\n\n2", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        rule.onNodeWithTag("notes-row-4").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-4").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(2, 0) && cellSelected(2, 1) }
+        rule.onNodeWithTag("notes-row-5").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+        // The range of one row takes the copied cells' first row (`clipCells`).
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("1", "2"), listOf("a", "b")) }
+    }
+
+    // A spreadsheet's cells (their HTML table beside tab-separated text), pasted by the keyboard app
+    // into a paragraph, come in as a table, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun aSpreadsheetsCellsPasteAsATable() {
+        show("note")
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(
+                android.content.ClipData.newHtmlText(
+                    "sheet",
+                    "Name\tQty\nmilk\t2",
+                    "<meta charset=\"utf-8\"><google-sheets-html-origin><style>td{}</style><table><tbody><tr><td>Name</td><td>Qty</td></tr><tr><td>milk</td><td>2</td></tr></tbody></table>",
+                ),
+            )
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(5))
+        rule.onNodeWithTag("notes-row-0").performTextInput("Name\tQty\nmilk\t2")
+        await { heard.lastOrNull()?.let { md -> md.startsWith("note\n\n|") && cells(md.substringAfter("note\n\n")) == listOf(listOf("", ""), listOf("---", "---"), listOf("Name", "Qty"), listOf("milk", "2")) } == true }
+    }
+
     /** A Markdown table's cells, row by row (a delimiter row's as `---`). */
     private fun cells(markdown: String): List<List<String>> =
         markdown.lines().filter { it.isNotBlank() }.map { row ->
