@@ -354,8 +354,8 @@ add's parser for nothing).
   `description`, `boardDone`, `cards`; empty: Same as your defaults). With `notes` on, a row
   whose task has a description carries it in one line (`description`, `descriptionLine`);
   a board's rows don't carry it yet (there's no native board).
-- `view` keys Anytime, Someday and a saved filter (`{"screen":"view","view":{"kind":"filter","id":…}}`),
-  with a `look` as a list's (the web's `ensydo:view-config` and `ensydo:view-done`). Their model
+- `view` keys Anytime, Someday, a saved filter (`{"screen":"view","view":{"kind":"filter","id":…}}`)
+  and a tag (`{"kind":"tag","tag":…}`: the open tasks with it or a tag inside it, by date), with a `look` as a list's (the web's `ensydo:view-config` and `ensydo:view-done`). Their model
   is `groups` across lists (by list until chosen; a filter ungrouped by date) and their completed
   tasks; a filter that picks by status offers no Completed chip, and one that's gone is missing.
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a

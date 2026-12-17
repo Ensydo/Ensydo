@@ -11,6 +11,9 @@ import {
   PAYLOAD_SCHEMA,
   project,
   somedayTasks,
+  taggedTasks,
+  taggedWithin,
+  tagKey,
   type FilterRules,
   type LocalRecord,
   type View,
@@ -80,6 +83,8 @@ const RECORDS = [
   task('q', 'l', 'a9', { completedAt: DONE(13), someday: true }),
   task('r', 'm', 'a4', { completedAt: DONE(12), tags: ['Work'], cancelled: true }),
   task('s', 'm', 'a5', { completedAt: DONE(11), priority: 2, tags: ['work'] }),
+  task('t', 'm', 'a6', { deadline: due(2), tags: ['Work/Meeting'] }),
+  task('u', 'm', 'a7', { completedAt: DONE(10), tags: ['work/meeting/notes'] }),
   filter('f1', 'a0', { tags: ['work'], priorities: [2, 3] }),
   filter('f2', 'a1', { lists: ['m'], status: 'all' }),
   filter('f3', 'a2', { status: 'done' }),
@@ -106,12 +111,22 @@ const local = (r: (typeof RECORDS)[number]): LocalRecord =>
     pending: null,
   }) as unknown as LocalRecord;
 
-type Kind = { kind: 'anytime' } | { kind: 'someday' } | { kind: 'filter'; id: string };
+type Kind =
+  | { kind: 'anytime' }
+  | { kind: 'someday' }
+  | { kind: 'filter'; id: string }
+  | { kind: 'tag'; tag: string };
 type DoneMode = 'off' | 'inline' | 'section';
 
 /** `model.svelte.ts` `smartTasks`, `viewDone`, `smartShown` and `smartGroups` for a view */
 function laidOut(view: View, kind: Kind, config: ViewConfig, mode: DoneMode) {
   const ctx = { today: TODAY, me: ME };
+  if (kind.kind === 'tag') {
+    // `model.svelte.ts` `tagged` and its `viewDone`
+    const tagged = taggedTasks(view, kind.tag, TODAY);
+    const done = doneTasks(view, (t) => taggedWithin(t, kind.tag), `tag\n${tagKey(kind.tag)}`);
+    return laidFrom(view, tagged, done, config, mode);
+  }
   const rules =
     kind.kind === 'filter' ? view.filters.find((f) => f.id === kind.id)!.rules : undefined;
   const tasks =
@@ -128,6 +143,16 @@ function laidOut(view: View, kind: Kind, config: ViewConfig, mode: DoneMode) {
         : (rules!.status ?? 'open') !== 'open'
           ? null
           : doneTasks(view, (t) => matchesFilter(t, { ...rules!, status: 'all' }, ctx));
+  return laidFrom(view, tasks, viewDone, config, mode);
+}
+
+function laidFrom(
+  view: View,
+  tasks: Task[],
+  viewDone: Task[] | null,
+  config: ViewConfig,
+  mode: DoneMode,
+) {
   const shown = mode === 'inline' && viewDone?.length ? [...tasks, ...viewDone] : tasks;
   const groups = arrange(shown, config, { lists: view.lists, today: TODAY });
   return {
@@ -146,12 +171,14 @@ afterAll(() => {
 });
 
 describe('views.fixture.json', () => {
-  it('holds how the web lays out Anytime, Someday and saved filters', () => {
+  it('holds how the web lays out Anytime, Someday, saved filters and tags', () => {
     const view = project(RECORDS.map(local), { me: () => ME });
     const kinds: Kind[] = [
       { kind: 'anytime' },
       { kind: 'someday' },
       ...['f1', 'f2', 'f3', 'f4', 'f5'].map((id) => ({ kind: 'filter' as const, id })),
+      // A tag's view, nested ones included and in any spelling (tags.view, tags.nested)
+      ...['work', 'Home', 'work/meeting', 'none'].map((tag) => ({ kind: 'tag' as const, tag })),
     ];
     const cases: { view: Kind; config: ViewConfig; mode: DoneMode; laid: unknown }[] = [];
     for (const kind of kinds) {
