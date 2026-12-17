@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,7 +10,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,29 +23,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -62,11 +75,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
 import androidx.core.content.FileProvider
 import com.ensydo.nativeapp.AttachmentViewer
+import com.ensydo.nativeapp.Hand
+import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.HandOff
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
+import com.ensydo.nativeapp.core.Downloads
+import com.ensydo.nativeapp.ui.lucide.Download
+import com.ensydo.nativeapp.ui.lucide.Share2
 import com.ensydo.nativeapp.ui.lucide.X
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -81,41 +100,97 @@ private val Backdrop = Color.Black
 
 /**
  * The attachments' viewer on screen (the web's AttachmentViewer.svelte): a picture or a PDF the
- * [viewer] shows, full screen over everything (a dialog, so over the card's sheet too), and the
- * files it hands to other apps, started here, where the activity is. [onNoApp] says so on the
- * card when no app takes one.
+ * [viewer] shows, full screen over everything (a dialog, so over the card's sheet too), with Share
+ * and Download; and the files it hands to other apps or keeps in Downloads, started here, where the
+ * activity is. A file no app can show is kept in Downloads (the web downloads it); [onNoApp] says
+ * so on the card when even that fails.
  */
 // @feature:attachments.viewer
+// @feature:attachments.download-share
 @Composable
 fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit) {
     val context = LocalContext.current
+    // The saves run on the viewer's scope, past this activity: they copy with the application's context.
+    val app = context.applicationContext
+    val notices = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // Before Android 10 the system's "Save as" asks where; the save waiting for it is the viewer's (it outlives a rotation).
+    val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val h = viewer.answered() ?: return@rememberLauncherForActivityResult
+        if (uri == null) viewer.saveEnded(h, null, picked = true, cancelled = true) else viewer.saving(h, picked = true) { uri.takeIf { Downloads.copyTo(app, h.file, it) } }
+    }
     LaunchedEffect(viewer) {
         viewer.handOffs.collect { h ->
-            if (handOff(context, h)) {
-                viewer.handedOff(h)
-            } else {
-                viewer.unhandled(h)
-                onNoApp(h.item)
+            when (h.hand) {
+                Hand.View -> if (handOff(context, h)) viewer.handedOff(h) else viewer.unhandled(h)
+                Hand.Share -> if (share(context, h)) viewer.handedOff(h) else viewer.unhandled(h)
+                Hand.Save -> when {
+                    Downloads.direct -> viewer.saving(h, picked = false) { Downloads.save(app, h.file, h.name, h.mime) }
+                    viewer.askWhere(h) -> try {
+                        saveAs.launch(h.name.ifEmpty { h.file.name })
+                    } catch (e: ActivityNotFoundException) {
+                        viewer.answered()?.let { viewer.saveEnded(it, null, picked = true) }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(viewer) {
+        viewer.notices.collect { n ->
+            val text = when (n) {
+                is Notice.Saved -> context.getString(if (n.picked) R.string.attachment_saved else R.string.attachment_downloaded, n.name)
+                is Notice.SaveFailed -> if (n.fallback) null.also { onNoApp(n.item) } else context.getString(R.string.attachment_save_failed, n.name)
+                is Notice.ShareFailed -> context.getString(R.string.attachment_share_failed, n.name)
+            } ?: return@collect
+            val opens = (n as? Notice.Saved)?.takeIf { !it.picked }
+            scope.launch {
+                notices.currentSnackbarData?.dismiss()
+                val r = notices.showSnackbar(text, opens?.let { context.getString(R.string.attachment_downloaded_open) }, duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed && opens != null) viewSaved(context, opens.uri, opens.mime)
             }
         }
     }
     val shown by viewer.shown.collectAsState()
-    val v = shown ?: return
-    Dialog(
-        onDismissRequest = viewer::close,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        when (v) {
-            is Viewing.Image -> ImageViewer(v, viewer::close) { viewer.cannotShow(v) }
-            is Viewing.Pdf -> PdfViewer(v, viewer.work, viewer::close) { viewer.cannotShow(v) }
+    shown?.let { v ->
+        Dialog(
+            onDismissRequest = viewer::close,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) })
+            Box(Modifier.fillMaxSize()) {
+                when (v) {
+                    is Viewing.Image -> ImageViewer(v, viewer::close, actions) { viewer.cannotShow(v) }
+                    is Viewing.Pdf -> PdfViewer(v, viewer.work, viewer::close, actions) { viewer.cannotShow(v) }
+                }
+                // The notices over the viewer: in its window, which is over the activity's.
+                Notices(notices, Modifier.align(Alignment.BottomCenter))
+            }
         }
     }
+    // Without the viewer: over the screen and the card (both in the activity's window).
+    if (shown == null && notices.currentSnackbarData != null) {
+        Popup(alignment = Alignment.BottomCenter) { Notices(notices, Modifier) }
+    }
 }
+
+/** The saves' and shares' notices: stock Material 3 snackbars. */
+@Composable
+private fun Notices(host: SnackbarHostState, modifier: Modifier) {
+    SnackbarHost(host, modifier.navigationBarsPadding().padding(16.dp).testTag("attachment-notice")) { data ->
+        Snackbar(
+            action = data.visuals.actionLabel?.let { label -> { TextButton(data::performAction) { Text(label) } } },
+        ) { Text(data.visuals.message) }
+    }
+}
+
+/** The viewer's actions on its file. */
+@Immutable
+internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit)
 
 /** Hands [h] to another app (`ACTION_VIEW`, a read grant on its `content:` URI, the system's chooser); false when none takes it. */
 private suspend fun handOff(context: Context, h: HandOff): Boolean {
     val view = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.files", h.file, h.name.ifEmpty { h.file.name }), h.mime)
+        .setDataAndType(contentUri(context, h), h.mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     val any = withContext(Dispatchers.IO) { context.packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty() }
     if (!any) return false
@@ -127,16 +202,47 @@ private suspend fun handOff(context: Context, h: HandOff): Boolean {
     }
 }
 
+/** Sends [h] on (`ACTION_SEND` with the file as its stream, the system's share sheet); false when that couldn't start. */
+private fun share(context: Context, h: HandOff): Boolean {
+    val uri = contentUri(context, h)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType(h.mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The share sheet's preview and the grant to whoever is picked go by the clip.
+    send.clipData = ClipData.newRawUri(h.name, uri)
+    return try {
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+}
+
+/** Opens a file kept in Downloads (the notice's Open); nothing when no app can. */
+private fun viewSaved(context: Context, uri: Uri, mime: String) {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    } catch (e: ActivityNotFoundException) {
+        // Nothing opens it: it's in Downloads all the same.
+    }
+}
+
+/** [h]'s file as a `content:` URI of the app's FileProvider, named as the attachment. */
+private fun contentUri(context: Context, h: HandOff): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.files", h.file, h.name.ifEmpty { h.file.name })
+
 /** A picture, decoded off the main thread at the screen's size; pinch, drag and double-tap zoom. */
 @Composable
-private fun ImageViewer(v: Viewing.Image, onClose: () -> Unit, onCannotShow: () -> Unit) {
+private fun ImageViewer(v: Viewing.Image, onClose: () -> Unit, actions: ViewerActions, onCannotShow: () -> Unit) {
     val screen = LocalWindowInfo.current.containerSize
     val image by produceState<Loaded<ImageBitmap>>(Loaded.Loading, v.file) {
         value = withContext(Dispatchers.IO) { runCatching { decodeImage(v.file, screen)?.asImageBitmap() }.getOrNull() }?.let { Loaded.Ok(it) } ?: Loaded.Failed
     }
     // A type this device can't draw (SVG; AVIF before Android 12) or too big: another app may.
     LaunchedEffect(image) { if (image == Loaded.Failed) onCannotShow() }
-    ImageViewerContent(v.name, image, onClose)
+    ImageViewerContent(v.name, image, onClose, actions)
 }
 
 /** What a viewer has loaded. */
@@ -148,8 +254,8 @@ internal sealed interface Loaded<out T> {
 
 /** The picture viewer, drawn: its bar and the picture (or why there's none). */
 @Composable
-internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClose: () -> Unit) {
-    ViewerFrame(name, onClose) {
+internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClose: () -> Unit, actions: ViewerActions? = null) {
+    ViewerFrame(name, onClose, actions) {
         when (image) {
             is Loaded.Ok -> Image(
                 image.value,
@@ -165,7 +271,7 @@ internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClos
 
 /** A PDF's pages, each rendered off the main thread at the screen's width as it scrolls in. */
 @Composable
-private fun PdfViewer(v: Viewing.Pdf, work: CoroutineScope, onClose: () -> Unit, onCannotShow: () -> Unit) {
+private fun PdfViewer(v: Viewing.Pdf, work: CoroutineScope, onClose: () -> Unit, actions: ViewerActions, onCannotShow: () -> Unit) {
     val doc = remember(v.file) { PdfPages(v.file, work) }
     DisposableEffect(doc) { onDispose { doc.close() } }
     val count by produceState<Loaded<Int>>(Loaded.Loading, doc) {
@@ -173,7 +279,7 @@ private fun PdfViewer(v: Viewing.Pdf, work: CoroutineScope, onClose: () -> Unit,
     }
     // One the platform's renderer can't open (encrypted, broken): another app may.
     LaunchedEffect(count) { if (count == Loaded.Failed) onCannotShow() }
-    ViewerFrame(v.name, onClose) {
+    ViewerFrame(v.name, onClose, actions) {
         when (val n = count) {
             is Loaded.Ok -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = constraints.maxWidth
@@ -204,10 +310,13 @@ private fun PdfPage(doc: PdfPages, index: Int, width: Int) {
     }
 }
 
-/** The viewer's frame: the backdrop, [content], and over it the bar with the name and Close. In the dark theme's colours, whatever the app's. */
+/**
+ * The viewer's frame: the backdrop, [content], and over it the bar with the name, Close, and the
+ * [actions] (Share, Download). In the dark theme's colours, whatever the app's.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewerFrame(name: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, content: @Composable () -> Unit) {
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
         EnsydoMaterial(true) {
@@ -221,10 +330,23 @@ private fun ViewerFrame(name: String, onClose: () -> Unit, content: @Composable 
                             Ico(LucidePaths.X, dark.foreground)
                         }
                     },
+                    actions = {
+                        if (actions != null) {
+                            val share = stringResource(R.string.attachment_share)
+                            val download = stringResource(R.string.attachment_download)
+                            IconButton(onClick = actions.onShare, modifier = Modifier.testTag("viewer-share").semantics { contentDescription = share }) {
+                                Ico(LucidePaths.Share2, dark.foreground)
+                            }
+                            IconButton(onClick = actions.onDownload, modifier = Modifier.testTag("viewer-download").semantics { contentDescription = download }) {
+                                Ico(LucidePaths.Download, dark.foreground)
+                            }
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Backdrop.copy(alpha = 0.6f),
                         titleContentColor = dark.foreground,
                         navigationIconContentColor = dark.foreground,
+                        actionIconContentColor = dark.foreground,
                     ),
                     modifier = Modifier.align(Alignment.TopCenter),
                 )

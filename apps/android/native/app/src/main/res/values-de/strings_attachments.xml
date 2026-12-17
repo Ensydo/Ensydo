@@ -21,4 +21,11 @@
     <string name="attachment_load_failed">Diese Datei konnte nicht geladen werden.</string>
     <string name="attachment_no_app">Keine App auf diesem Gerät kann diese Datei öffnen.</string>
     <string name="viewer_close">Schließen</string>
+    <string name="attachment_download">Herunterladen</string>
+    <string name="attachment_share">Teilen</string>
+    <string name="attachment_share_failed">%1$s konnte nicht geteilt werden</string>
+    <string name="attachment_downloaded">In Downloads gespeichert: %1$s</string>
+    <string name="attachment_saved">Gespeichert: %1$s</string>
+    <string name="attachment_save_failed">%1$s konnte nicht gespeichert werden</string>
+    <string name="attachment_downloaded_open">Öffnen</string>
 </resources>
