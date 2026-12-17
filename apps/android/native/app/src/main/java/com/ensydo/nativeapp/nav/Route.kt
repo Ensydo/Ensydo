@@ -84,6 +84,7 @@ sealed interface Route {
     }
 
     data object Settings : Top {
+        override val coreKey = """{"screen":"settings"}"""
         override val tag = "route-settings"
     }
 

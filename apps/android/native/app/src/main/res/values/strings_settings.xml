@@ -18,4 +18,21 @@
     <string name="format_auto">Automatic</string>
     <string name="animations_on">On</string>
     <string name="animations_off">Off</string>
+    <string name="settings_scope_all">All devices</string>
+    <string name="settings_background">Background</string>
+    <string name="settings_background_light">Light</string>
+    <string name="settings_background_dark">Dark</string>
+    <string name="background_white">White</string>
+    <string name="background_paper">Paper</string>
+    <string name="background_ivory">Ivory</string>
+    <string name="background_graphite">Graphite</string>
+    <string name="background_charcoal">Charcoal</string>
+    <string name="background_ash">Ash</string>
+    <string name="settings_section_sidebar">Sidebar</string>
+    <string name="settings_counts">Show task counts in the sidebar</string>
+    <string name="settings_progress">Show list progress in the sidebar</string>
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_swipe_desc">What swiping a task does on touch screens.</string>
+    <string name="settings_swipe_right">Swipe right</string>
+    <string name="settings_swipe_left">Swipe left</string>
 </resources>

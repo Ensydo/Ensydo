@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,13 +9,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -27,14 +33,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.AnimationsChoice
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
-import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
@@ -47,32 +57,52 @@ import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.Sun
+import com.ensydo.nativeapp.ui.pageTokens
+import com.ensydo.nativeapp.ui.swipeLabel
 import com.ensydo.nativeapp.ui.systemAnimates
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.DarkPages
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * Settings (the web's settings at phone width). So far its Appearance (AppearancePage.svelte):
  * the theme, and this device's layout: density, text size and animations, kept on the device
- * ([AppearanceStore]) and applied at once by the theme.
+ * ([AppearanceStore]) and applied at once by the theme; and the synced ones, the core's Settings
+ * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes.
  */
 @Composable
-fun SettingsScreen(store: AppearanceStore, ui: Chrome, account: (@Composable () -> Unit)? = null) {
+fun SettingsScreen(
+    store: AppearanceStore,
+    synced: SettingsViewModel,
+    ui: Chrome,
+    account: (@Composable () -> Unit)? = null,
+) {
     val look by store.state.collectAsState()
-    SettingsContent(look ?: Appearance(), ui, store::update, account)
+    val settings by synced.state.collectAsState()
+    SettingsContent(look ?: Appearance(), (settings as? ScreenState.Ready)?.model, ui, store::update, synced::set, account)
 }
 
+/**
+ * The page: [look] is this device's, [synced] the core's synced settings (null until it has
+ * published them: their groups wait for it, showing nothing the core hasn't). A synced change goes
+ * to the core ([onSync], a field and its value) and shows once the core publishes it.
+ */
 @Composable
 fun SettingsContent(
     look: Appearance,
+    synced: SettingsModel?,
     ui: Chrome,
     onChange: ((Appearance) -> Appearance) -> Unit,
+    onSync: (String, Any) -> Unit = { _, _ -> },
     /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -99,6 +129,28 @@ fun SettingsContent(
                         label = { themeLabel(it) },
                         icon = { themeIcon(it) to c.mutedForeground },
                     ) { k -> onChange { a -> a.copy(theme = k) } }
+                }
+            }
+        }
+        // The page colour in light and in dark, synced. No accent picker: the web hides it
+        // (appearance.ts ACCENT_PICKER) and shows the brand colour for everyone, as the tokens do here.
+        // @feature:settings.accent
+        if (synced != null) {
+            item(key = "background", contentType = "group") {
+                Group(
+                    stringResource(R.string.settings_background),
+                    stringResource(R.string.settings_scope_all),
+                    Modifier.padding(top = 24.dp).testTag("settings-background"),
+                ) {
+                    // @feature:settings.theme
+                    PageRow(stringResource(R.string.settings_background_light), dark = false, synced.lightBackground) {
+                        onSync("lightBackground", it)
+                    }
+                    Rule()
+                    // @feature:settings.theme
+                    PageRow(stringResource(R.string.settings_background_dark), dark = true, synced.darkBackground) {
+                        onSync("darkBackground", it)
+                    }
                 }
             }
         }
@@ -132,6 +184,40 @@ fun SettingsContent(
                     "settings-animations",
                     label = { animationsLabel(it) },
                 ) { k -> onChange { a -> a.copy(animations = AnimationsChoice.entries.first { it.key == k }) } }
+            }
+        }
+        if (synced != null) {
+            item(key = "sidebar", contentType = "group") {
+                Group(stringResource(R.string.settings_section_sidebar), modifier = Modifier.padding(top = 24.dp)) {
+                    // @feature:settings.sidebar-counts
+                    SwitchRow(stringResource(R.string.settings_counts), synced.showCounts, "settings-show-counts") {
+                        onSync("showCounts", it)
+                    }
+                    Rule()
+                    // @feature:settings.sidebar-counts
+                    SwitchRow(stringResource(R.string.settings_progress), synced.showProgress, "settings-show-progress") {
+                        onSync("showProgress", it)
+                    }
+                }
+            }
+            // Swipes. Synced, so a computer can set the phone's too.
+            item(key = "gestures", contentType = "group") {
+                Group(
+                    stringResource(R.string.settings_gestures),
+                    modifier = Modifier.padding(top = 24.dp, bottom = 24.dp),
+                    note = stringResource(R.string.settings_swipe_desc),
+                ) {
+                    val keys = synced.swipeOptions
+                    // @feature:settings.swipe-actions
+                    SelectRow(stringResource(R.string.settings_swipe_right), keys, synced.swipeRight, "settings-swipe-right", label = { swipeWords(it) }) {
+                        onSync("swipeRight", it)
+                    }
+                    Rule()
+                    // @feature:settings.swipe-actions
+                    SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
+                        onSync("swipeLeft", it)
+                    }
+                }
             }
         }
     }
@@ -250,3 +336,79 @@ private fun animationsLabel(key: String): String = if (key == AnimationsChoice.O
     val now = stringResource(if (systemAnimates()) R.string.animations_on else R.string.animations_off)
     "${stringResource(R.string.format_auto)} ($now)"
 }
+
+/**
+ * A setting that's on or off (SettingsRow with a Switch): its name and the stock M3 switch; the
+ * whole row toggles. `tag` is the row.
+ */
+@Composable
+private fun SwitchRow(title: String, on: Boolean, tag: String, onToggle: (Boolean) -> Unit) {
+    val c = LocalColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = ControlsTouch.control)
+            .toggleable(on, role = Role.Switch, onValueChange = onToggle)
+            .testTag(tag)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null)
+    }
+}
+
+/**
+ * A theme's page colours (AppearancePage.svelte's Background rows): its name, and a swatch per
+ * colour, the colour itself outlined so white shows on white and black on black, the picked one
+ * ticked in that theme's text colour. A name this version doesn't know (a newer app's) shows the
+ * default ticked. `settings-background-<name>` each swatch.
+ */
+@Composable
+private fun PageRow(title: String, dark: Boolean, picked: String, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    val names = (if (dark) DarkPages else LightPages).keys.toList()
+    val current = if (picked in names) picked else names.first()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (name in names) {
+                val page = pageTokens(dark, name)
+                val label = pageLabel(name)
+                val on = name == current
+                Box(
+                    Modifier
+                        .size(ControlsTouch.control)
+                        .clip(CircleShape)
+                        .background(page.background)
+                        .border(1.dp, page.border, CircleShape)
+                        .selectable(on, role = Role.RadioButton) { if (!on) onPick(name) }
+                        .semantics { contentDescription = label }
+                        .testTag("settings-background-$name"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (on) Ico(LucidePaths.Check, page.foreground, 16.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun pageLabel(name: String): String = when (name) {
+    "white" -> stringResource(R.string.background_white)
+    "paper" -> stringResource(R.string.background_paper)
+    "ivory" -> stringResource(R.string.background_ivory)
+    "graphite" -> stringResource(R.string.background_graphite)
+    "charcoal" -> stringResource(R.string.background_charcoal)
+    "ash" -> stringResource(R.string.background_ash)
+    else -> name
+}
+
+@Composable
+private fun swipeWords(key: String) = stringResource(swipeLabel(key))

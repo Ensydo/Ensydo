@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import com.ensydo.nativeapp.ui.tokens.DarkPages
+import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.RowDensity
 import com.ensydo.nativeapp.ui.tokens.TextScale
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +40,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Settings › Appearance: how the app looks on this device. Per device, as the web keeps them
- * (lib/prefs.svelte.ts, localStorage), not synced: they depend on the screen.
+ * (lib/prefs.svelte.ts, localStorage), not synced: they depend on the screen. The page colours
+ * are synced (the core's Settings screen has them); these are this device's copies of them, as the
+ * web's `ensydo:light-bg` / `ensydo:dark-bg`, so the first frame has them before the core is open.
  */
 @Immutable
 data class Appearance(
@@ -47,7 +51,13 @@ data class Appearance(
     val density: DensityChoice = DensityChoice.Normal,
     val textSize: TextSizeChoice = TextSizeChoice.Normal,
     val animations: AnimationsChoice = AnimationsChoice.Auto,
+    val lightBackground: String = DEFAULT_LIGHT_BACKGROUND,
+    val darkBackground: String = DEFAULT_DARK_BACKGROUND,
 )
+
+/** The page colours' defaults (appearance.ts DEFAULT_BACKGROUND): the generated tables' first. */
+val DEFAULT_LIGHT_BACKGROUND: String = LightPages.keys.first()
+val DEFAULT_DARK_BACKGROUND: String = DarkPages.keys.first()
 
 /** The web's `density`: a task row's padding above and below (`--task-row-pt`/`-pb` at a phone's width). */
 enum class DensityChoice(val key: String, val top: Dp, val bottom: Dp) {
@@ -107,12 +117,26 @@ class AppearanceStore(
                 .putString(DENSITY, next.density.key)
                 .putString(TEXT_SIZE, next.textSize.key)
                 .putString(ANIMATIONS, next.animations.key)
+                .putString(LIGHT_BACKGROUND, next.lightBackground)
+                .putString(DARK_BACKGROUND, next.darkBackground)
                 .commit()
             if (next.theme != before?.theme) runCatching { themed(next.theme) }
         }
     }
 
     fun update(change: (Appearance) -> Appearance) = set(change(_state.value ?: Appearance()))
+
+    /**
+     * The synced page colours as the core published them: applied (the theme follows [state])
+     * and kept as this device's copies. After [load] (the same one thread), so it never stands in
+     * for the device's own choices with the defaults.
+     */
+    fun followPages(light: String, dark: String) {
+        disk.launch {
+            val now = _state.value ?: runCatching { read(prefs()) }.getOrDefault(Appearance())
+            if (now.lightBackground != light || now.darkBackground != dark) set(now.copy(lightBackground = light, darkBackground = dark))
+        }
+    }
 
     companion object {
         const val PREFS = "appearance"
@@ -121,6 +145,8 @@ class AppearanceStore(
         const val DENSITY = "ensydo:density"
         const val TEXT_SIZE = "ensydo:text-size"
         const val ANIMATIONS = "ensydo:animations"
+        const val LIGHT_BACKGROUND = "ensydo:light-bg"
+        const val DARK_BACKGROUND = "ensydo:dark-bg"
 
         /** The account sheet's key before this store kept the theme (prefs "ensydo"). */
         const val LEGACY_PREFS = "ensydo"
@@ -132,6 +158,8 @@ class AppearanceStore(
             pick(p.getString(DENSITY, null), DensityChoice::key, DensityChoice.Normal),
             pick(p.getString(TEXT_SIZE, null), TextSizeChoice::key, TextSizeChoice.Normal),
             pick(p.getString(ANIMATIONS, null), AnimationsChoice::key, AnimationsChoice.Auto),
+            p.getString(LIGHT_BACKGROUND, null) ?: DEFAULT_LIGHT_BACKGROUND,
+            p.getString(DARK_BACKGROUND, null) ?: DEFAULT_DARK_BACKGROUND,
         )
 
         @Volatile

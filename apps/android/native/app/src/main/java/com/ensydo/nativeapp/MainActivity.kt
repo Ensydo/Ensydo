@@ -17,12 +17,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.screens.settings.SettingsModel
+import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.EnsydoApp
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
@@ -43,6 +48,14 @@ class MainActivity : ComponentActivity() {
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent)
         setContent {
+            val vm = viewModel<AppViewModel>()
+            // The synced settings, as the core publishes them: the page colours go into this
+            // device's copies, which the theme applies (and the next start's first frame has).
+            val synced = viewModel { SettingsViewModel(vm.screens) }
+            val settings = (synced.state.collectAsState().value as? ScreenState.Ready)?.model
+            LaunchedEffect(settings?.lightBackground, settings?.darkBackground) {
+                if (settings != null) appearance.followPages(settings.lightBackground, settings.darkBackground)
+            }
             val loaded = appearance.state.collectAsState().value
             if (loaded != null) SideEffect { lookApplied = true }
             val look = loaded ?: Appearance()
@@ -56,7 +69,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
             EnsydoTheme(look) {
-                val vm = viewModel<AppViewModel>()
                 // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                 LaunchedEffect(Unit) {
                     if (reported) return@LaunchedEffect
@@ -74,7 +86,7 @@ class MainActivity : ComponentActivity() {
                     vm.states.first { it.phase == Phase.Ready }
                     askForNotifications()
                 }
-                EnsydoApp(vm)
+                CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel())) { EnsydoApp(vm) }
             }
         }
     }

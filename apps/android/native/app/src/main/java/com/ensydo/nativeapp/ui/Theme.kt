@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.ui.tokens.DarkColors
+import com.ensydo.nativeapp.ui.tokens.DarkPages
 import com.ensydo.nativeapp.ui.tokens.DarkTints
 import com.ensydo.nativeapp.ui.tokens.DarkShadows
 import com.ensydo.nativeapp.ui.tokens.Easings
@@ -37,6 +38,7 @@ import com.ensydo.nativeapp.ui.tokens.MotionEasings
 import com.ensydo.nativeapp.ui.tokens.Veil
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LightColors
+import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.LightTints
 import com.ensydo.nativeapp.ui.tokens.TintTone
 import com.ensydo.nativeapp.ui.tokens.LineHeights
@@ -96,6 +98,14 @@ object Ok {
     }
 }
 
+/**
+ * The theme's colours on the page colour [page] (Settings › Appearance, synced: `lightBackground` /
+ * `darkBackground`): [LightPages] / [DarkPages], generated from layout.css's html[data-light-bg] /
+ * html[data-dark-bg]. A name this version doesn't know (a newer app's), or none: the default, as the web.
+ */
+internal fun pageTokens(dark: Boolean, page: String?): com.ensydo.nativeapp.ui.tokens.EnsydoColors =
+    (if (dark) DarkPages else LightPages).let { it[page] ?: if (dark) DarkColors else LightColors }
+
 /** One layer of a CSS box-shadow (no spread). */
 data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
 
@@ -106,8 +116,8 @@ data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
  * (priorities), never a hand-copied value.
  */
 @Immutable
-class EnsydoColors(val dark: Boolean) {
-    private val t = if (dark) DarkColors else LightColors
+class EnsydoColors(val dark: Boolean, page: String? = null) {
+    private val t = pageTokens(dark, page)
 
     val background = t.background
     val foreground = t.foreground
@@ -466,7 +476,8 @@ fun DrawScope.drawShadowLayers(
 @Composable
 fun EnsydoTheme(appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
     val dark = isDark(appearance.theme)
-    val colors = remember(dark) { EnsydoColors(dark) }
+    val page = if (dark) appearance.darkBackground else appearance.lightBackground
+    val colors = remember(dark, page) { EnsydoColors(dark, page) }
     val density = LocalDensity.current
     val scale = appearance.textSize.scale
     val scaled = remember(density, scale) { scaledText(density, scale) }
@@ -476,7 +487,7 @@ fun EnsydoTheme(appearance: Appearance = Appearance(), content: @Composable () -
         LocalDensity provides scaled,
         LocalRowDensity provides appearance.density,
         LocalMotion provides motion,
-    ) { EnsydoMaterial(dark) { ProvideRowWords(content) } }
+    ) { EnsydoMaterial(dark, page) { ProvideRowWords(content) } }
 }
 
 fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t

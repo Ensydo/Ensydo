@@ -7,9 +7,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.AnimationsChoice
@@ -23,6 +28,11 @@ import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LocalRowDensity
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
+import com.ensydo.nativeapp.ui.pageTokens
+import com.ensydo.nativeapp.ui.tokens.DarkColors
+import com.ensydo.nativeapp.ui.tokens.DarkGraphiteColors
+import com.ensydo.nativeapp.ui.tokens.LightColors
+import com.ensydo.nativeapp.ui.tokens.LightPaperColors
 import com.ensydo.nativeapp.ui.tokens.RowDensity
 import com.ensydo.nativeapp.ui.tokens.TextScale
 import org.junit.Assert.assertEquals
@@ -43,13 +53,15 @@ class SettingsComposeTest : NotesComposeTest() {
     private var baseFontScale = 0f
     private var rows = DensityChoice.Normal
     private var reduced = false
+    private var page = Color.Unspecified
+    private val sent = mutableListOf<Pair<String, Any>>()
 
     @Before
     fun clear() {
         prefs.edit().clear().commit()
     }
 
-    private fun show() {
+    private fun show(synced: SettingsModel? = null) {
         rule.setContent {
             baseFontScale = LocalDensity.current.fontScale
             val look = store.state.collectAsState().value ?: Appearance()
@@ -58,12 +70,18 @@ class SettingsComposeTest : NotesComposeTest() {
                 fontScale = LocalDensity.current.fontScale
                 rows = LocalRowDensity.current
                 reduced = LocalMotion.current.reduced
-                SettingsContent(look, remember { Chrome() }, store::update)
+                page = LocalColors.current.background
+                SettingsContent(look, synced, remember { Chrome() }, store::update, onSync = { k, v -> sent += k to v })
             }
         }
     }
 
     private fun stored(key: String) = prefs.getString(key, null)
+
+    /** Scrolls the page until the node tagged [tag] is on screen (a lazy list composes only what shows). */
+    private fun scrollTo(tag: String) {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+    }
 
     // @feature:settings.theme
     @Test
@@ -188,7 +206,7 @@ class SettingsComposeTest : NotesComposeTest() {
     fun signedInTheAccountSectionComesBeforeAppearance() {
         rule.setContent {
             EnsydoTheme(Appearance()) {
-                SettingsContent(Appearance(), remember { Chrome() }, store::update) {
+                SettingsContent(Appearance(), null, remember { Chrome() }, store::update) {
                     Text("Account", Modifier.testTag("account-slot"))
                 }
             }
@@ -196,5 +214,90 @@ class SettingsComposeTest : NotesComposeTest() {
         val account = rule.onNodeWithTag("account-slot").fetchSemanticsNode().boundsInRoot
         val appearance = rule.onNodeWithTag("settings-appearance").fetchSemanticsNode().boundsInRoot
         assertTrue(account.bottom <= appearance.top)
+    }
+
+    // @feature:settings.theme
+    @Test
+    fun aPageColourGoesToTheCoreAndTheThemeFollowsTheCopy() {
+        show(SettingsModel(lightBackground = "white"))
+        assertEquals(LightColors.background, page)
+        rule.onNodeWithTag("settings-background-paper").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<Pair<String, Any>>("lightBackground" to "paper"), sent)
+        // What the core publishes after it: the device's copy, which the theme applies at once.
+        store.followPages("paper", "graphite")
+        await { page == LightPaperColors.background }
+        await { stored(AppearanceStore.LIGHT_BACKGROUND) == "paper" && stored(AppearanceStore.DARK_BACKGROUND) == "graphite" }
+        rule.onNodeWithTag("settings-theme-dark").performClick()
+        await { page == DarkGraphiteColors.background }
+        // The device's own choices stay.
+        assertEquals(ThemeChoice.DARK, store.state.value?.theme)
+    }
+
+    // @feature:settings.theme
+    @Test
+    fun anUnknownPageColourIsTheDefault() {
+        assertEquals(LightColors, pageTokens(false, "sepia"))
+        assertEquals(DarkColors, pageTokens(true, null))
+        prefs.edit().putString(AppearanceStore.DARK_BACKGROUND, "charcoal").commit()
+        assertEquals("charcoal", AppearanceStore.read(prefs).darkBackground)
+        assertEquals("white", AppearanceStore.read(prefs).lightBackground)
+    }
+
+    // @feature:settings.sidebar-counts
+    @Test
+    fun theSidebarSwitchesGoToTheCore() {
+        show(SettingsModel(showCounts = true, showProgress = false))
+        scrollTo("settings-show-progress")
+        rule.onNodeWithTag("settings-show-counts").assertIsOn()
+        rule.onNodeWithTag("settings-show-counts").performClick()
+        rule.onNodeWithTag("settings-show-progress").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<Pair<String, Any>>("showCounts" to false, "showProgress" to true), sent)
+        // Nothing shown ahead of the core: still as it published.
+        rule.onNodeWithTag("settings-show-counts").assertIsOn()
+    }
+
+    // @feature:settings.swipe-actions
+    @Test
+    fun aSwipeChoiceGoesToTheCore() {
+        show(
+            SettingsModel(
+                swipeRight = "complete",
+                swipeLeft = "select",
+                swipeOptions = listOf("select", "complete", "delete", "today", "tomorrow", "date", "menu", "none"),
+            ),
+        )
+        scrollTo("settings-swipe-left")
+        rule.onNodeWithTag("settings-swipe-left-value", useUnmergedTree = true).assertTextEquals("Select")
+        rule.onNodeWithTag("settings-swipe-right").performClick()
+        rule.onNodeWithTag("settings-swipe-right-delete").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<Pair<String, Any>>("swipeRight" to "delete"), sent)
+        assertEquals(0, count("settings-swipe-right-dialog"))
+    }
+
+    // @feature:settings.theme
+    @Test
+    fun theSyncedGroupsWaitForTheCore() {
+        show(null)
+        assertEquals(0, count("settings-background"))
+        assertEquals(0, count("settings-show-counts"))
+        assertEquals(1, count("settings-theme"))
+    }
+
+    // @feature:settings.accent
+    @Test
+    fun noAccentPickerAndTheBrandAccent() {
+        var primary = Color.Unspecified
+        rule.setContent {
+            EnsydoTheme {
+                primary = LocalColors.current.primary
+                SettingsContent(Appearance(), SettingsModel(), remember { Chrome() }, {})
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(0, count("settings-accent"))
+        assertEquals(LightColors.primary, primary)
     }
 }

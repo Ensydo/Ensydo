@@ -91,6 +91,7 @@ function inPage(arg: {
   tintClasses: Record<string, string>;
   shadows: string[];
   textSizes: string[];
+  backgrounds: { light: string[]; dark: string[] };
 }) {
   const html = document.documentElement;
   const holder = document.createElement('div');
@@ -169,6 +170,20 @@ function inPage(arg: {
   };
   const light = read('light');
   const dark = read('dark');
+  // Settings › Appearance › Page colour (synced): each one but the default, as
+  // html[data-light-bg] / html[data-dark-bg] sets it in its theme.
+  const pages: Record<'light' | 'dark', Record<string, Record<string, number | null>>> = {
+    light: {},
+    dark: {},
+  };
+  for (const theme of ['light', 'dark'] as const) {
+    const attr = theme === 'light' ? 'lightBg' : 'darkBg';
+    for (const name of arg.backgrounds[theme]) {
+      html.dataset[attr] = name;
+      pages[theme][name] = read(theme);
+      delete html.dataset[attr];
+    }
+  }
 
   // List colours: one element per hue and strength, one class per tone.
   const tint = (theme: 'light' | 'dark') => {
@@ -241,6 +256,7 @@ function inPage(arg: {
     veil,
     rootText,
     colors: { declared, light, dark },
+    pages,
     tints: { light: tl, dark: td },
     styles,
     gamutP3: matchMedia('(color-gamut: p3)').matches,
@@ -349,6 +365,35 @@ async function build(): Promise<Model> {
       throw new Error(`Tailwind has no utility ${c}: a token was renamed or removed in the CSS`);
   }
 
+  // The page colours (appearance.ts BACKGROUNDS, DEFAULT_BACKGROUND): the default has no rule in
+  // layout.css, each other one an html[data-light-bg] / html[data-dark-bg] rule.
+  const appearance = readFileSync(join(root, 'apps/web/src/lib/appearance.ts'), 'utf8');
+  const defaults = /DEFAULT_BACKGROUND = \{ light: '(\w+)', dark: '(\w+)' \}/.exec(appearance);
+  if (!defaults)
+    throw new Error("appearance.ts no longer has DEFAULT_BACKGROUND = { light: '…', dark: '…' }");
+  const backgrounds = {
+    light: {
+      default: defaults[1]!,
+      others: [...layout.matchAll(/html:not\(\.dark\)\[data-light-bg='(\w+)'\]/g)].map(
+        (m) => m[1]!,
+      ),
+    },
+    dark: {
+      default: defaults[2]!,
+      others: [...layout.matchAll(/html\.dark\[data-dark-bg='(\w+)'\]/g)].map((m) => m[1]!),
+    },
+  };
+  const named = /BACKGROUNDS = \{([\s\S]*?)\n\} as const/.exec(appearance)?.[1] ?? '';
+  for (const theme of ['light', 'dark'] as const) {
+    const block = new RegExp(`${theme}: \\[([\\s\\S]*?)\\]`).exec(named)?.[1] ?? '';
+    const names = [...block.matchAll(/name: '(\w+)'/g)].map((m) => m[1]!);
+    const ours = [backgrounds[theme].default, ...backgrounds[theme].others];
+    if (!names.length || names.sort().join() !== [...ours].sort().join())
+      throw new Error(
+        `appearance.ts BACKGROUNDS.${theme} (${names.join(', ')}) and layout.css's rules with the default (${ours.join(', ')}) differ`,
+      );
+  }
+
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
@@ -388,6 +433,7 @@ async function build(): Promise<Model> {
       tintClasses,
       shadows: SHADOWS,
       textSizes: TEXT_SIZES,
+      backgrounds: { light: backgrounds.light.others, dark: backgrounds.dark.others },
     })) as unknown as {
       shadows: Record<'light' | 'dark', Record<string, string>>;
       veil: Record<string, string>;
@@ -397,6 +443,7 @@ async function build(): Promise<Model> {
         light: Record<string, number | null>;
         dark: Record<string, number | null>;
       };
+      pages: Record<'light' | 'dark', Record<string, Record<string, number | null>>>;
       tints: Record<'light' | 'dark', Record<string, Record<string, number>[]>>;
       styles: Record<string, string>;
       gamutP3: boolean;
@@ -528,6 +575,25 @@ async function build(): Promise<Model> {
       colorNames,
       light: Object.fromEntries(colorNames.map((n) => [n, got.colors.light[n]!])),
       dark: Object.fromEntries(colorNames.map((n) => [n, got.colors.dark[n]!])),
+      pages: Object.fromEntries(
+        (['light', 'dark'] as const).map((theme) => [
+          theme,
+          {
+            default: backgrounds[theme].default,
+            others: Object.fromEntries(
+              backgrounds[theme].others.map((name) => {
+                const all = got.pages[theme][name]!;
+                const base = got.colors[theme];
+                // Only what the page colour changes (the page and what's mixed from it).
+                const changed = colorNames.filter((n) => all[n] !== base[n]);
+                if (!changed.includes('background'))
+                  throw new Error(`the ${theme} page colour ${name} doesn't change --background`);
+                return [name, Object.fromEntries(changed.map((n) => [n, all[n]!]))];
+              }),
+            ),
+          },
+        ]),
+      ) as Model['pages'],
       hues,
       strengths,
       tints: { light: tones(got.tints.light), dark: tones(got.tints.dark) },

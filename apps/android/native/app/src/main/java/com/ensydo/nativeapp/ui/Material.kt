@@ -19,6 +19,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -39,8 +40,8 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
  */
 
 /** M3's roles from the web's colours: the brand blue for primary, the page and card for surfaces, no tint. */
-internal fun materialColors(dark: Boolean): ColorScheme {
-    val w = if (dark) DarkColors else LightColors
+internal fun materialColors(dark: Boolean, page: String? = null): ColorScheme {
+    val w = pageTokens(dark, page)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = w.primary,
@@ -126,8 +127,9 @@ internal val materialShapes = Shapes(
  * control (44 dp, kit.css "Control sizes"), not M3's 48.
  */
 @Composable
-internal fun EnsydoMaterial(dark: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = materialColors(dark), typography = materialType, shapes = materialShapes) {
+internal fun EnsydoMaterial(dark: Boolean, page: String? = null, content: @Composable () -> Unit) {
+    val scheme = remember(dark, page) { materialColors(dark, page) }
+    MaterialTheme(colorScheme = scheme, typography = materialType, shapes = materialShapes) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides ControlsTouch.control, content = content)
     }
 }

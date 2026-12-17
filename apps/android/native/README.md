@@ -91,6 +91,17 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   so back returns to it. Not yet: the completed subtasks and the page's Done section (not in the
   core yet), a row's section (the core's area rows carry none), dragging a task to another
   list, the area's board, menu and New list here. An area gone while open leaves for the Inbox.
+- **Settings, synced** (`SettingsViewModel`, the core's Settings screen; FBi7xRUQ): the page colour
+  in light and in dark, the sidebar's counts and progress, and what swiping a task right and left
+  does. One `SettingsViewModel` for the activity reads them; a change is the core's `settings`
+  `update` event and shows once the core publishes it. The page colours go into this device's
+  copies (`ensydo:light-bg`, `ensydo:dark-bg` in `appearance`), which `EnsydoTheme` applies from the
+  generated `LightPages` / `DarkPages` (`pnpm tokens:android`, from layout.css's
+  `html[data-light-bg]` / `[data-dark-bg]`). The rows' swipes are the Settings screen's `swipes`,
+  worked out by the core per row kind (a note only what fits it; `LocalSynced`, `rowSwipeActions`):
+  select, complete, delete, and start on Today or Tomorrow (the core's batch `date` with
+  `{"days": n}`); Pick date and Menu do nothing yet (no row date editor or row menu). Browse hides its
+  counts when they're off. No accent picker, as the web's. Not yet: the formats, the Notes view.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words
