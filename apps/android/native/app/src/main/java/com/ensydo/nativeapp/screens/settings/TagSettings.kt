@@ -60,6 +60,15 @@ class TagSettingsActions(
     val onColor: (tag: String, color: String?) -> Unit,
 )
 
+/** No tag actions (previews and tests that don't touch Tags). */
+internal val noTagActions = TagSettingsActions({ _, _ -> }, {}, { _, _ -> })
+
+/** Settings › Tags (the web's TagSettings.svelte): every tag, to rename, recolour or remove. */
+internal val tagsPage: SettingsPage = { a ->
+    // Nothing until the core's settings arrive (as the other pages), not a false "no tags".
+    a.synced?.let { synced -> item(key = "tags", contentType = "section") { TagSettingsSection(synced.tags, a.tags) } }
+}
+
 /**
  * Settings → Tags (the web's TagSettings.svelte), one group: every tag with its colour and how many
  * open tasks carry it; a tap opens it in place to rename it, pick its colour (at once) or remove it
@@ -78,7 +87,8 @@ fun TagSettingsSection(tags: List<TagSetting>, actions: TagSettingsActions, modi
         if (tags.isEmpty()) {
             Txt(stringResource(R.string.settings_tags_empty), Type.row, c.mutedForeground, Modifier.padding(16.dp).testTag("tags-empty"), maxLines = 3)
         } else {
-            Group(stringResource(R.string.settings_tags)) {
+            // No title: the page's heading names it, and its description is the page's (as the web's).
+            Group(null) {
                 tags.forEachIndexed { i, t ->
                     if (i > 0) Rule()
                     key(t.tag) {
@@ -96,13 +106,6 @@ fun TagSettingsSection(tags: List<TagSetting>, actions: TagSettingsActions, modi
                 }
             }
         }
-        Txt(
-            stringResource(R.string.settings_tags_desc),
-            Type.meta,
-            c.mutedForeground,
-            Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp),
-            maxLines = 4,
-        )
     }
 }
 

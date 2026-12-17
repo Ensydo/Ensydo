@@ -3,12 +3,18 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.ui.Appearance
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPanel
 import com.ensydo.nativeapp.ui.ColorPick
@@ -184,5 +190,26 @@ class TagSettingsTest {
         compose.onAllNodesWithTag("settings-tag-row")[0].performClick()
         compose.waitForIdle()
         captureScreenRoboImage("screenshots/settings-tags-dark.png")
+    }
+
+    /**
+     * Settings › Tags is the core's tags on the page (opening one asks the core's colour picker, not
+     * loaded here: the section's own tests above open them); nothing before the core's settings.
+     */
+    // @feature:tags.settings
+    @Test
+    fun theTagsPageListsTheCoresTags() {
+        var synced by mutableStateOf<SettingsModel?>(null)
+        compose.setContent {
+            EnsydoTheme {
+                SettingsContent(Appearance(), synced, remember { Chrome() }, {}, page = "tags")
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tags-empty").assertDoesNotExist()
+        compose.onNodeWithTag("settings-tags").assertDoesNotExist()
+        synced = SettingsModel(tags = parseTagSettings(json))
+        compose.waitForIdle()
+        assertEquals(3, compose.onAllNodesWithTag("settings-tag-row").fetchSemanticsNodes().size)
     }
 }
