@@ -26,6 +26,7 @@
 //! again ([`Touched`]). Labels aren't here: rows carry dates and counts, the shell words them.
 
 pub mod alarms;
+pub mod area;
 pub mod arrange;
 pub mod attachment;
 pub mod board;
@@ -191,6 +192,11 @@ pub enum ScreenKey {
         /// list, as the web's `ensydo:list-looks`. Changing it is a new key: hide the old one.
         #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
         look: list::ListLook,
+    },
+    /// An area's page: its lists' open tasks, a part per list.
+    Area {
+        /// The area's id.
+        id: String,
     },
     /// A list as a board: its columns and Completed column. Takes the same look as
     /// [`ScreenKey::List`]; a list shows as one or the other.
@@ -443,6 +449,8 @@ pub enum Screen {
     List(Box<list::ListScreen>),
     /// [`ScreenKey::Board`].
     Board(Box<board::BoardScreen>),
+    /// [`ScreenKey::Area`].
+    Area(Box<area::AreaScreen>),
     /// [`ScreenKey::Task`].
     Task(Box<task::TaskCard>),
     /// [`ScreenKey::Upcoming`].
@@ -1055,6 +1063,8 @@ impl Screens {
                 .map_or(Screen::Missing, |l| Screen::List(Box::new(l))),
             ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
+            ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
+                .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
             ScreenKey::Task { id } => {
                 task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
             }
@@ -1117,6 +1127,18 @@ impl Screens {
         match key {
             ScreenKey::List { id, .. } | ScreenKey::Board { id, .. } => {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
+            }
+            ScreenKey::Area { id } => {
+                // Its lists now, and those on the page as last built (a list just moved out).
+                let mut lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();
+                if let Some(Screen::Area(a)) = self.shown.get(key) {
+                    lists.extend(a.lists.iter().map(|p| p.id.clone()));
+                }
+                any(&|t| {
+                    t.get("listId")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|l| lists.iter().any(|x| x == l))
+                })
             }
             ScreenKey::Upcoming => any(&|t| upcoming::concerns(cx, t)),
             ScreenKey::Browse => any(&|t| browse::concerns(cx, t)),

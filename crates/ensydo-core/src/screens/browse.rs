@@ -218,7 +218,7 @@ fn truthy(o: &Obj, key: &str) -> bool {
 
 /// The lists the sidebar lists (`listedList`: not one made for a routine; the core doesn't know
 /// the watched ones), for `areaGroups`.
-fn listed_lists(view: &ViewData) -> Vec<AreaList> {
+pub(super) fn listed_lists(view: &ViewData) -> Vec<AreaList> {
     view.lists
         .iter()
         .filter_map(|id| view.all_lists.get(id).map(|l| (id, &l.fields)))
