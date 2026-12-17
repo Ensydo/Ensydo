@@ -77,6 +77,7 @@ import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
+import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
@@ -941,7 +942,25 @@ private fun Destination(
             },
             onRestore = { id -> vm.restoreList(route, id) },
         )
-        Route.Settings -> SettingsScreen(AppearanceStore.of(LocalContext.current), ui)
+        Route.Settings -> SettingsScreen(
+            AppearanceStore.of(LocalContext.current),
+            ui,
+            // @feature:account.change-password
+            // @feature:account.email-confirm
+            account = state.session?.let { session ->
+                {
+                    AccountSettingsSection(
+                        state.accountSettings,
+                        session.email,
+                        vm::accountSettingsShown,
+                        vm::accountFormOpened,
+                        vm::sendEmailCode,
+                        vm::confirmEmail,
+                        vm::changePassword,
+                    )
+                }
+            },
+        )
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }

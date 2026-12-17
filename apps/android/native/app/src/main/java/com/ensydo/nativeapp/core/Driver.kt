@@ -117,6 +117,16 @@ sealed interface AccountNote {
     /** Signed out and the store cleared: drop this core. */
     data object SignedOut : AccountNote
 
+    /** `changePassword`: the password changed (the server logged the other devices out). */
+    data object PasswordChanged : AccountNote
+
+    /** `emailStatus`: whether the account's address is confirmed. */
+    @Immutable
+    data class EmailStatus(val verified: Boolean) : AccountNote
+
+    /** `confirmEmail`: the address is confirmed. */
+    data object EmailConfirmed : AccountNote
+
     /**
      * It failed, with the core's code (`invalid_credentials`, `unreachable`, …); for `unsynced`,
      * [count] is how many changes haven't reached the server; for a password reset, the [step]
@@ -651,6 +661,9 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "signedOut" -> AccountNote.SignedOut
     "resetMailed" -> AccountNote.ResetMailed
     "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"))
+    "passwordChanged" -> AccountNote.PasswordChanged
+    "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
+    "emailConfirmed" -> AccountNote.EmailConfirmed
     "failed" -> AccountNote.Failed(
         result.optString("code").ifEmpty { "failed" },
         if (result.has("count")) result.optInt("count") else null,

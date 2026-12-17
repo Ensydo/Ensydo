@@ -63,16 +63,23 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * ([AppearanceStore]) and applied at once by the theme.
  */
 @Composable
-fun SettingsScreen(store: AppearanceStore, ui: Chrome) {
+fun SettingsScreen(store: AppearanceStore, ui: Chrome, account: (@Composable () -> Unit)? = null) {
     val look by store.state.collectAsState()
-    SettingsContent(look ?: Appearance(), ui, store::update)
+    SettingsContent(look ?: Appearance(), ui, store::update, account)
 }
 
 @Composable
-fun SettingsContent(look: Appearance, ui: Chrome, onChange: ((Appearance) -> Appearance) -> Unit) {
+fun SettingsContent(
+    look: Appearance,
+    ui: Chrome,
+    onChange: ((Appearance) -> Appearance) -> Unit,
+    /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
+    account: (@Composable () -> Unit)? = null,
+) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
     Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
+        if (account != null) item(key = "account", contentType = "section") { Box(Modifier.padding(bottom = 24.dp)) { account() } }
         item(key = "appearance", contentType = "heading") {
             Txt(
                 stringResource(R.string.settings_appearance),

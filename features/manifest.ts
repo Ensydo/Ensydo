@@ -27,9 +27,9 @@ export const APPS: Manifest['APPS'] = {
 // prettier-ignore
 export const FEATURES: Feature[] = [
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done' },
   { id: 'account.forgot-password', title: 'Request a password-reset email and set a new password from the link', web: 'done', android: 'done' },
   { id: 'account.login', title: 'Log in with email and password (password also unlocks the data)', web: 'done', android: 'done' },
   { id: 'account.login-other-server', title: 'Log in to a self-hosted server by entering its address', web: 'done', android: 'done' },

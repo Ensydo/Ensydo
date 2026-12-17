@@ -1,9 +1,12 @@
 package com.ensydo.nativeapp.screens.settings
 
 import android.content.Context
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -177,5 +180,21 @@ class SettingsComposeTest : NotesComposeTest() {
         await { stored(AppearanceStore.THEME) == "system" && told.size == 2 }
         Thread.sleep(50)
         assertEquals(listOf(ThemeChoice.DARK, ThemeChoice.SYSTEM), told.toList())
+    }
+
+    // @feature:account.change-password
+    // @feature:account.email-confirm
+    @Test
+    fun signedInTheAccountSectionComesBeforeAppearance() {
+        rule.setContent {
+            EnsydoTheme(Appearance()) {
+                SettingsContent(Appearance(), remember { Chrome() }, store::update) {
+                    Text("Account", Modifier.testTag("account-slot"))
+                }
+            }
+        }
+        val account = rule.onNodeWithTag("account-slot").fetchSemanticsNode().boundsInRoot
+        val appearance = rule.onNodeWithTag("settings-appearance").fetchSemanticsNode().boundsInRoot
+        assertTrue(account.bottom <= appearance.top)
     }
 }
