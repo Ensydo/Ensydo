@@ -182,6 +182,11 @@ class EnsydoColors(val dark: Boolean) {
     val red500 = Ok.lch(0.637f, 0.237f, 25.331f)
     val blue500 = Ok.lch(0.623f, 0.214f, 259.815f)
 
+    // The smart views' icons (lists.ts `VIEW_COLOURS`, Tailwind 4): Anytime teal-600 / teal-500,
+    // Someday stone-500 / stone-400.
+    val anytime = if (dark) Ok.lch(0.704f, 0.14f, 182.503f) else Ok.lch(0.6f, 0.118f, 184.704f)
+    val someday = if (dark) Ok.lch(0.709f, 0.01f, 56.259f) else Ok.lch(0.553f, 0.013f, 58.071f)
+
     // Pinned's own colour (group-look.ts: violet-600 / violet-400 for the name, violet-500 for the pin); data, as the web's eslint exception says.
     val violet500 = Ok.lch(0.606f, 0.25f, 292.717f)
 
@@ -402,6 +407,9 @@ object Type {
     val rowSemibold = s(TextSizes.textRow, LineHeights.textSm, FontWeights.fontSemibold)
     val body = s(TextSizes.textSm, LineHeights.textSm)
     val bodyMedium = s(TextSizes.textSm, LineHeights.textSm, FontWeights.fontMedium)
+    /** A place's numbers in Browse (the web's DueCount): Today's, and the missed ones (semibold), tabular. */
+    val count = s(TextSizes.textSm, LineHeights.textSm).copy(fontFeatureSettings = "tnum")
+    val countLate = s(TextSizes.textSm, LineHeights.textSm, FontWeights.fontSemibold).copy(fontFeatureSettings = "tnum")
     val meta = s(TextSizes.textMeta, LineHeights.textSm)
     val rowMeta = s(TextSizes.textRowMeta, LineHeights.textXs)
     val xs = s(TextSizes.textXs, LineHeights.textXs)
