@@ -613,7 +613,7 @@ fn first_textblock_from(doc: &Node, at: &[usize]) -> Option<Vec<usize>> {
 
 /// The text of a node's content as Tiptap's `getTextBetween` writes it: a blank line before every
 /// block but the first, a `hardBreak` as a line break, an `image` as its alt text (else its address).
-fn text_between(content: &[Node], first: &mut bool, out: &mut String) {
+pub(super) fn text_between(content: &[Node], first: &mut bool, out: &mut String) {
     for node in content {
         if !is_inline(node) && !std::mem::take(first) {
             out.push_str("\n\n");

@@ -164,8 +164,9 @@ pub fn title_replace_link(
     markdown::replace_title_link(title, from as usize, to as usize, text, href.as_deref())
 }
 
-/// What a copy of the caret's range of table cells puts on the clipboard as text, as the web's
-/// editor copies it (`ensydo_core::markdown::copy_cells`); `None` without a range. A cut is this,
+/// What a copy of the caret's range of table cells, or of the image it selects as a node, puts on
+/// the clipboard as text, as the web's editor copies it (`ensydo_core::markdown::copy_cells`,
+/// `copy_node`: the image's alt text, else its address); `None` without either. A cut is this,
 /// then the `cut` edit.
 ///
 /// # Errors
@@ -177,7 +178,7 @@ pub fn markdown_copy(doc: &str, caret: &str) -> Result<Option<String>, MarkdownE
     };
     let doc: Node = serde_json::from_str(doc).map_err(|e| failed(&e))?;
     let caret: Caret = serde_json::from_str(caret).map_err(|e| failed(&e))?;
-    Ok(markdown::copy_cells(&doc, &caret))
+    Ok(markdown::copy_cells(&doc, &caret).or_else(|| markdown::copy_node(&doc, &caret)))
 }
 
 #[cfg(test)]

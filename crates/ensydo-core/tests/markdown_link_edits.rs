@@ -14,6 +14,7 @@ fn caret(offset: usize) -> Caret {
         anchor: None,
         table: false,
         cells: None,
+        node: false,
     }
 }
 

@@ -21,7 +21,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { Editor } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
-import { Selection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { safeHref } from './links.js';
@@ -248,6 +248,27 @@ function pasteInto(editor: Editor, text: string, html = '') {
 
 /** The arrow keys' names */
 const ARROW = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' };
+
+/**
+ * A key pressed as the browser sends it: a real `keydown` on the editor's element, which the view
+ * hands to the plugins' `handleKeyDown` and then to its own `captureKeyDown` (it reads `keyCode`).
+ */
+function keydown(editor: Editor, key: string, keyCode: number) {
+  const event = new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true });
+  editor.view.dom.dispatchEvent(event);
+}
+
+/**
+ * The selection's start in its textblock when it's an inline node selected (an image after an
+ * arrow onto it: prosemirror-view's `selectHorizontally`), null otherwise. The native editor
+ * keeps it as its caret's `anchor` with `node`, the caret at the node's end (NodeSelection's head).
+ */
+function nodeFrom(editor: Editor): number | null {
+  const { selection } = editor.state;
+  return selection instanceof NodeSelection && selection.node.isInline
+    ? selection.$from.parentOffset
+    : null;
+}
 /** StarterKit's shortcuts for the marks (Ctrl is `Mod` off a Mac) */
 const MARK_KEY = {
   bold: ['b', false],
@@ -265,9 +286,13 @@ function play(editor: Editor, step: Step, html = '') {
       if (press(editor, ARROW[step.dir], true)) inCells.add(editor);
       return;
     case 'arrow':
-      // On a range, or at a cell's edge (`prosemirror-tables`' `arrow`); elsewhere the browser
-      // moves the caret, which jsdom doesn't: the core's answer is then no change either.
-      press(editor, ARROW[step.dir]);
+      // On a range, or at a cell's edge (`prosemirror-tables`' `arrow`); left and right also reach
+      // the view's own `selectHorizontally` (an image next to the caret selected as a node, the
+      // caret put before or after a selected one). Elsewhere the browser moves the caret, which
+      // happy-dom doesn't: the core's answer is then no change either.
+      if (step.dir === 'left' || step.dir === 'right')
+        keydown(editor, ARROW[step.dir], step.dir === 'left' ? 37 : 39);
+      else press(editor, ARROW[step.dir]);
       return;
     case 'dragCells': {
       const sel = new CellSelection(
@@ -307,7 +332,14 @@ function play(editor: Editor, step: Step, html = '') {
       // Typed over a range of cells: prosemirror-view's keypress on a selection that isn't text
       // (the input rules first, else `insertText` over the selection, which `CellSelection` takes).
       const { selection } = editor.state;
-      if (selection instanceof CellSelection && step.text) {
+      // Backspace on an image selected as a node: the keymap's `deleteSelection` (the native
+      // editor's text field sends it as a deletion of the image's range).
+      if (selection instanceof NodeSelection && !step.text) {
+        press(editor, 'Backspace');
+        return;
+      }
+      // (And typed over one: the same keypress as over a range of cells.)
+      if ((selection instanceof CellSelection || selection instanceof NodeSelection) && step.text) {
         const { from, to } = selection;
         const handled = someProp(
           editor,
@@ -393,9 +425,11 @@ function units(plan: Plan): Plan[] {
   return 'type' in plan ? [...plan.type].map((c) => ({ type: c })) : [plan];
 }
 
-/** The step a plan comes to, with the caret where it is */
-function stepOf(plan: Plan, at: number): Step {
-  if ('type' in plan) return { op: 'replace', from: at, to: at, text: plan.type };
+/** The step a plan comes to, with the caret where it is (over the image selected as a node, at `node`) */
+function stepOf(plan: Plan, at: number, node: number | null): Step {
+  if ('type' in plan) return { op: 'replace', from: node ?? at, to: at, text: plan.type };
+  if (node !== null && 'op' in plan && plan.op === 'backspace')
+    return { op: 'replace', from: node, to: at, text: '' };
   if ('del' in plan) return { op: 'replace', from: at - plan.del, to: at, text: '' };
   if ('fwd' in plan) return { op: 'replace', from: at, to: at + plan.fwd, text: '' };
   if ('select' in plan)
@@ -417,6 +451,8 @@ type Scenario = {
   cells?: ([number, number] | null)[];
   /** What a `copy` or `cut` step put on the clipboard as text, null for the other steps; only where a step copies */
   copied?: (string | null)[];
+  /** Whether an image is selected as a node after each step (its range `anchors`..the caret); only where a step selects one */
+  nodes?: boolean[];
 };
 
 /** A scenario played on the web's editor: every step, and the description after it */
@@ -428,8 +464,9 @@ function scenario(md: string, plans: Plan[]): Scenario {
   const tables: boolean[] = [];
   const cells: ([number, number] | null)[] = [];
   const copies: (string | null)[] = [];
+  const nodes: boolean[] = [];
   for (const plan of plans.flatMap(units)) {
-    const step = stepOf(plan, offset(editor));
+    const step = stepOf(plan, offset(editor), nodeFrom(editor));
     copied = null;
     // A paste over a range of cells keeps one over the pasted cells (`insertCells`).
     const overCells = editor.state.selection instanceof CellSelection;
@@ -442,6 +479,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     at.push(written(editor));
     anchors.push(anchor(editor));
     tables.push(afterSelectedTable(editor) !== null);
+    nodes.push(nodeFrom(editor) !== null);
   }
   const out = at.at(-1) ?? written(editor);
   editor.destroy();
@@ -454,6 +492,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     ...(tables.some(Boolean) ? { tables } : {}),
     ...(cells.some((c) => c !== null) ? { cells } : {}),
     ...(copies.some((c) => c !== null) ? { copied: copies } : {}),
+    ...(nodes.some(Boolean) ? { nodes } : {}),
   };
 }
 
@@ -495,6 +534,9 @@ const shiftClick = (head: [number, number], table = [0]): Plan => ({
 const mark = (m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({ op: 'toggleMark', mark: m });
 const cut: Plan = { op: 'cut' };
 const copy: Plan = { op: 'copy' };
+/** Two images, for the node selections */
+const P = '![p](https://x.com/p.png)';
+const Q = '![q](https://x.com/q.png)';
 /** A table of three rows, for the cell ranges */
 const T3 = '| a | b |\n| --- | --- |\n| 1 | **2** |\n| x y | z |';
 
@@ -1080,6 +1122,32 @@ const scenarios: [string, Plan[]][] = [
   ['See [the ‸docs](https://example.com/docs) now', [unlink(4, 12)]],
   ['See **[the ‸docs](https://example.com/docs)** now', [unlink(4, 12)]],
   ['- [the ‸docs](https://example.com/docs)', [unlink(0, 8), typed('!')]],
+  // An image selected as a node (prosemirror-view's `selectHorizontally`): an arrow onto it, off it,
+  // and what typing, Backspace, a cut and a copy do on it
+  [`ab ‸${P} cd`, [arrow('right')]],
+  [`ab ${P}‸ cd`, [arrow('left')]],
+  [`‸${P} cd`, [arrow('right'), arrow('left')]],
+  [`ab ‸${P}`, [arrow('right'), arrow('right')]],
+  [`ab ${P}‸`, [arrow('left'), arrow('right')]],
+  [`- a ‸${P}`, [arrow('right'), typed('xy')]],
+  [`‸${P}${Q}`, [arrow('right'), arrow('right'), arrow('right'), arrow('left')]],
+  [`${P}${Q}‸`, [arrow('left'), arrow('left'), arrow('left')]],
+  [`ab ‸${P} cd`, [arrow('right'), back, typed('z')]],
+  [`**ab ‸${P} cd**`, [arrow('right'), typed('z')]],
+  [`ab ‸${P} cd`, [arrow('right'), copy, cut]],
+  [`ab ‸![](https://x.com/p.png) cd`, [arrow('right'), copy]],
+  [`a ‸[${P}](https://example.com/) b`, [arrow('right'), copy, arrow('left')]],
+  [`| a ‸${P} | b |\n| --- | --- |\n| 1 | 2 |`, [arrow('right'), arrow('down'), arrow('right')]],
+  [`ab ‸${P} cd`, [arrow('right'), enter]],
+  [`ab ‸${P} cd`, [arrow('right'), paste('xy')]],
+  [`ab ‸${P} cd`, [arrow('right'), shiftEnter]],
+  [`- [ ] a ‸${P}`, [arrow('right'), toggle, arrow('left')]],
+  // Enter on it in a list or task item: Tiptap's `splitListItem` deletes it
+  [`- a ‸${P} b`, [arrow('right'), enter]],
+  [`- [ ] a ‸${P} b`, [arrow('right'), enter]],
+  [`- a ‸${P}`, [arrow('right'), enter]],
+  [`- ‸${P}`, [arrow('right'), enter]],
+  [`- a\n  - b ‸${P}`, [arrow('right'), enter]],
 ];
 
 const corpus = scenarios.map(([md, plans]) => scenario(md, plans));

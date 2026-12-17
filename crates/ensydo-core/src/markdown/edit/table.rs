@@ -233,6 +233,7 @@ mod tests {
             anchor: None,
             table: false,
             cells: None,
+            node: false,
         }
     }
 

@@ -11,14 +11,15 @@
 //! (tests/markdown_edits.rs).
 //!
 //! A range of table cells (Shift and the arrows, a drag) and what typing, Enter, Tab, Backspace, a
-//! paste, a cut, a copy and the marks' shortcuts do on it are in `cells.rs`.
+//! paste, a cut, a copy and the marks' shortcuts do on it are in `cells.rs`; an image selected as
+//! a node (an arrow onto it) and what the keys do on it in `nodes.rs`.
 //!
 //! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
 //! rule), a paste over a range of cells in the header row (`prosemirror-tables` puts body cells
 //! there, which leaves the Markdown an empty header: here the header keeps the text) and of a list
 //! over a range (the web keeps its text, here each cell gets the list), and what a table-wide
-//! selection does (a paste of cells, typing over it),
-//! node selections, a
+//! selection does (a paste of cells, typing over it), a block node selected (an arrow onto a
+//! horizontal rule), the marks' shortcuts, Tab and the link menu on an image selected as a node, a
 //! plain-text list with letters or roman numerals as markers (the web makes a list with a
 //! `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
 //! ASCII top-level domain and plain email addresses (internationalised domains, credentials in an
@@ -32,6 +33,7 @@ mod inline;
 mod keys;
 mod link_edit;
 mod lists;
+mod nodes;
 mod paste;
 mod rules;
 mod table;
@@ -42,6 +44,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Mark, Node};
 pub use cells::{CellRange, Dir, copy_cells, selected_cells};
+pub use nodes::copy_node;
 pub(super) use rules::safe_href;
 
 /// Where the caret is: the path of child indices from the document to a textblock (a
@@ -58,10 +61,20 @@ pub struct Caret {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stored: Option<Vec<Mark>>,
     /// The other end of a selection in the same textblock (the caret is its head): `None` for a
-    /// plain caret. Only an answer has one: Tab and Shift-Tab select the text of the cell they
-    /// move to, as the web's editor does (`goToNextCell`), so typing replaces it.
+    /// plain caret. Tab and Shift-Tab select the text of the cell they move to, as the web's
+    /// editor does (`goToNextCell`), so typing replaces it; an edit reads it back only with
+    /// [`Caret::node`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<usize>,
+    /// The selection `anchor..offset` is one inline image selected as a node (ProseMirror's
+    /// `NodeSelection`: an arrow onto it, nodes.rs): the shell draws the image selected, not
+    /// highlighted text. The shell sends it back, with `anchor`, with the next edit: an arrow puts
+    /// the caret before or after it, Backspace and a cut delete it, a paste and Shift-Enter replace
+    /// it, typing over it is a [`Edit::Replace`] of its range; Enter (outside a list or task
+    /// item, where it deletes it and splits the item), a checkbox and up and down keep it, as the
+    /// web's editor does, the other edits drop it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub node: bool,
     /// The table right before the caret's textblock is selected whole: Backspace at the start of
     /// a textblock after a table selects it (the caret stays), and the next Backspace deletes it,
     /// as the web's editor does (`selectNodeBackward`, Tiptap's `deleteTableWhenAllCellsSelected`).
@@ -101,7 +114,7 @@ pub enum Edit {
     /// this: the text field knows the graphemes and sends a [`Edit::Replace`] over the range it
     /// deletes; an offset above 0 here is a mistake of the shell ([`EditError::NotAtStart`]).
     /// On a range of cells (Backspace or Delete) it empties them, or deletes the table when they
-    /// are all of it.
+    /// are all of it; on an image selected as a node ([`Caret::node`]) it deletes the image.
     Backspace,
     /// Tab.
     Tab,
@@ -160,10 +173,12 @@ pub enum Edit {
         head: [usize; 2],
     },
     /// An arrow without Shift on a range of cells: the range goes, the caret to the head cell's
-    /// start (right, down) or to the end of the text before it (left, up). Without a range, at a
-    /// cell's edge (for up and down the shell says the caret is on its first or last line), the
-    /// caret goes to the next cell or out of the table; elsewhere nothing: the text field moves
-    /// its caret.
+    /// start (right, down) or to the end of the text before it (left, up). On an image selected as
+    /// a node ([`Caret::node`]): left puts the caret before it, right after it (up and down change
+    /// nothing). Without either, at a cell's edge (for up and down the shell says the caret is on
+    /// its first or last line), the caret goes to the next cell or out of the table; else left
+    /// (right) with an image right before (after) the caret selects it as a node
+    /// (prosemirror-view's `selectHorizontally`); elsewhere nothing: the text field moves its caret.
     Arrow {
         /// Which arrow.
         dir: Dir,
@@ -175,7 +190,8 @@ pub enum Edit {
         mark: String,
     },
     /// A cut of a range of cells, after the shell copied them ([`copy_cells`]): their content
-    /// goes, the table stays, and the caret goes to the last one.
+    /// goes, the table stays, and the caret goes to the last one. Of an image selected as a node,
+    /// after the shell copied it ([`copy_node`]): the image goes.
     Cut,
 }
 
@@ -211,6 +227,11 @@ pub(super) struct Ed {
     pub(super) cells_in: Option<[usize; 2]>,
     /// The range of cells' anchor the edit leaves.
     pub(super) cells: Option<[usize; 2]>,
+    /// The start of the image selected as a node when the edit began (see [`Caret::node`]), the
+    /// caret at its end.
+    pub(super) node_in: Option<usize>,
+    /// The edit leaves the image at `anchor..offset` selected as a node.
+    pub(super) node: bool,
 }
 
 impl Ed {
@@ -226,8 +247,14 @@ impl Ed {
             table: false,
             cells_in: caret.cells,
             cells: None,
+            node_in: caret
+                .anchor
+                .filter(|&a| caret.node && a + 1 == caret.offset && caret.cells.is_none()),
+            node: false,
         };
         ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+        // (Only an image is selected as a node.)
+        ed.node_in = ed.node_in.filter(|&a| nodes::image_at(ed.content(), a));
         ed
     }
 }
@@ -243,7 +270,11 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
     if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
         return Err(EditError::NotInTextblock);
     }
-    if matches!(edit, Edit::Backspace) && ed.cells_in.is_none() && ed.offset > 0 {
+    if matches!(edit, Edit::Backspace)
+        && ed.cells_in.is_none()
+        && ed.node_in.is_none()
+        && ed.offset > 0
+    {
         return Err(EditError::NotAtStart);
     }
     let len = inline::len(ed.content());
@@ -258,6 +289,22 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             ed.tab_on_cells(matches!(edit, Edit::ShiftTab));
         }
         Edit::Paste { text } if ed.cells_in.is_some() => ed.paste_over_cells(text),
+        // On an image selected as a node (nodes.rs)
+        Edit::Backspace | Edit::Cut if ed.node_in.is_some() => ed.delete_node(),
+        Edit::Paste { text } if ed.node_in.is_some() => {
+            ed.delete_node();
+            ed.paste(text);
+        }
+        Edit::ShiftEnter if ed.node_in.is_some() => {
+            ed.delete_node();
+            ed.shift_enter();
+        }
+        Edit::Enter if ed.node_in.is_some() => ed.enter_on_node(),
+        Edit::ToggleCheck if ed.node_in.is_some() => {
+            ed.toggle_check();
+            ed.anchor = ed.node_in;
+            ed.node = true;
+        }
         Edit::Replace { from, to, text } => ed.replace(*from, *to, text),
         Edit::Enter => ed.enter(),
         Edit::ShiftEnter => ed.shift_enter(),
@@ -280,7 +327,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             head,
         } => ed.drag_cells(table, *anchor, *head),
         Edit::ExtendCells { table, head } => ed.extend_cells(table, *head),
-        Edit::Arrow { dir } => ed.leave_cells(*dir),
+        Edit::Arrow { dir } => ed.arrow(*dir),
         Edit::ToggleMark { mark } => ed.toggle_cell_mark(mark),
         Edit::Cut => ed.cut_cells(),
     }
@@ -294,6 +341,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             anchor: ed.anchor,
             table: ed.table,
             cells: ed.cells,
+            node: ed.node,
         },
     ))
 }
