@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import kotlin.math.abs
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -113,6 +116,11 @@ fun settleMs(dy: Float, v: Float, density: Float): Int =
 fun EnsydoSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
+    /**
+     * False for a sheet only its own button closes (a recovery key shown once): no swipe, back or
+     * scrim tap hides it, and the window is kept out of screenshots and the recents.
+     */
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!visible) return
@@ -120,7 +128,12 @@ fun EnsydoSheet(
     val r = EnsydoTokens.radius.sheet
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || it != SheetValue.Hidden }),
+        properties = if (dismissible) {
+            ModalBottomSheetProperties()
+        } else {
+            ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false)
+        },
         shape = RoundedCornerShape(topStart = r, topEnd = r),
         containerColor = c.popover,
         contentColor = c.foreground,

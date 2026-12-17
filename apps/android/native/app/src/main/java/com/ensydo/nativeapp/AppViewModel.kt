@@ -87,6 +87,12 @@ data class UiState(
     val pagePainted: Boolean = false,
     /** The theme picked in the account sheet: `system`, `light` or `dark` (kept on this device). */
     val theme: String = "system",
+    /** The sign-in sheet creates an account (its "Create account" mode). */
+    val signingUp: Boolean = false,
+    /** Sign-up's second step: the code mailed to this address. */
+    val signUpCodeTo: String? = null,
+    /** A sign-up's new recovery key, shown once until the user says it's saved. */
+    val recoveryKey: RecoveryKey? = null,
     /** Logging out: the core is syncing and ending the session. */
     val loggingOut: Boolean = false,
     /** The log-out stopped at changes that haven't reached the server: how many (the dialog's "Log out anyway?"). */
@@ -94,6 +100,12 @@ data class UiState(
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
+}
+
+/** A recovery key to show once; never logged (its `toString` leaves it out) nor kept. */
+@Immutable
+class RecoveryKey(val value: String) {
+    override fun toString() = "RecoveryKey"
 }
 
 /**
@@ -362,7 +374,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Which account flow is running, so its end knows what it ended. */
     private sealed interface Flow {
-        data class SignIn(val server: String, val email: String) : Flow
+        /** Signing in, or (with [signUp]) the sign-up itself. */
+        data class SignIn(val server: String, val email: String, val signUp: Boolean = false) : Flow
+
+        /** Asking the server what it offers, before a sign-up. */
+        data object Methods : Flow
+
+        /** Asking for the sign-up's emailed code. */
+        data object SignUpCode : Flow
 
         data class Unlock(val session: Session) : Flow
 
@@ -376,6 +395,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         flow = null
         when (f) {
             is Flow.SignIn -> signedIn(f, note)
+            Flow.Methods -> methods(note)
+            Flow.SignUpCode -> codeSent(note)
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
@@ -398,6 +419,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (note !is AccountNote.SignedIn) {
             val code = (note as? AccountNote.Failed)?.code ?: "failed"
             Log.w(TAG, "sign-in failed: $code")
+            if (f.signUp) {
+                // On the code step only what the form must fix goes back to it (the web's LoginScreen).
+                if (state.signUpCodeTo != null && code !in SIGN_UP_BACK_TO_FORM) {
+                    state = state.copy(signingIn = false, signInError = code)
+                    return
+                }
+                pendingSignUp = null
+                closeDriver()
+                state = state.copy(signingIn = false, signInError = code, signUpCodeTo = null)
+                return
+            }
             // A wrong code (or offline) may be typed again; anything else starts over.
             if (twoStep != null && code in CODE_AGAIN) {
                 state = state.copy(signingIn = false, signInError = code)
@@ -409,7 +441,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         twoStep = null
-        state = state.copy(twoStep = false)
+        pendingSignUp = null
+        state = state.copy(
+            twoStep = false,
+            signingUp = false,
+            signUpCodeTo = null,
+            recoveryKey = note.recoveryKey?.let(::RecoveryKey),
+        )
         val session = Session(f.server, f.email, note.userId, note.token)
         // From now on the shell sends the session's token with every request.
         http?.token = note.token
@@ -663,6 +701,129 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         twoStep = null
         closeDriver()
         state = state.copy(twoStep = false, signingIn = false, signInError = null)
+    }
+
+    /** A sign-up's address and password, between asking for the code and signing up with it. */
+    private class PendingSignUp(val server: String, val email: String, val password: String) {
+        override fun toString() = "PendingSignUp"
+    }
+
+    private var pendingSignUp: PendingSignUp? = null
+
+    /**
+     * The sheet's "Create account": asks [server] what it offers (`methods`). A server without open
+     * sign-up goes back to signing in, with why (invite-only, or no new accounts).
+     */
+    fun startSignUp(server: String) {
+        if (state.signingIn) return
+        twoStep = null
+        pendingSignUp = null
+        // Busy until the server answers: no second core, and no sign-up racing this question.
+        state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false)
+        val s = server.trim().trimEnd('/')
+        val at = now()
+        viewModelScope.launch {
+            closeDriver()
+            val d = openCore(s, null) ?: return@launch
+            flow = Flow.Methods
+            d.send { event("account", "methods").put("now", at) }
+        }
+    }
+
+    /** Back from creating an account to signing in. */
+    fun toSignIn() {
+        if (state.signingIn) return
+        pendingSignUp = null
+        state = state.copy(signingUp = false, signUpCodeTo = null, signInError = null)
+    }
+
+    private fun methods(note: AccountNote) {
+        state = when {
+            note is AccountNote.Methods && !note.signup ->
+                state.copy(signingIn = false, signingUp = false, signInError = if (note.inviteOnly) "invite_only" else "signup_disabled")
+            note is AccountNote.Failed -> state.copy(signingIn = false, signInError = note.code)
+            else -> state.copy(signingIn = false)
+        }
+    }
+
+    /**
+     * Creates an account: first the code that proves the address (`signUpCode`), then, with the
+     * code (or at once when the server mails none), `signUp`. The password goes to the core only.
+     */
+    fun signUp(server: String, email: String, password: String) {
+        if (state.signingIn) return
+        state = state.copy(signingIn = true, signInError = null)
+        val p = PendingSignUp(server.trim().trimEnd('/'), email.trim(), password)
+        val at = now()
+        viewModelScope.launch {
+            closeDriver()
+            val d = openCore(p.server, null) ?: return@launch
+            pendingSignUp = p
+            flow = Flow.SignUpCode
+            d.send { signUpCodeEvent(p, at) }
+        }
+    }
+
+    /** Back from the code to the sign-up form. */
+    fun signUpBack() {
+        if (state.signingIn) return
+        pendingSignUp = null
+        state = state.copy(signUpCodeTo = null, signInError = null)
+    }
+
+    /** "No email?": mails a new code to the same address. */
+    fun resendSignUpCode() {
+        val p = pendingSignUp ?: return
+        if (state.signingIn) return
+        val d = driver ?: return
+        state = state.copy(signingIn = true, signInError = null)
+        flow = Flow.SignUpCode
+        val at = now()
+        d.send { signUpCodeEvent(p, at) }
+    }
+
+    /** Sign-up's second step: the code from the email. */
+    fun signUpWithCode(code: String) {
+        if (state.signingIn || code.isBlank()) return
+        sendSignUp(code.filterNot(Char::isWhitespace))
+    }
+
+    private fun signUpCodeEvent(p: PendingSignUp, at: Long): JSONObject =
+        event("account", "signUpCode").put("now", at).put("email", p.email).put("locale", locale())
+
+    private fun codeSent(note: AccountNote) {
+        val p = pendingSignUp ?: run {
+            state = state.copy(signingIn = false)
+            return
+        }
+        when {
+            note is AccountNote.CodeSent && note.sent ->
+                state = state.copy(signingIn = false, signInError = null, signUpCodeTo = p.email)
+            // This server mails nothing and needs no code.
+            note is AccountNote.CodeSent -> sendSignUp(null)
+            else -> state = state.copy(signingIn = false, signInError = (note as? AccountNote.Failed)?.code ?: "failed")
+        }
+    }
+
+    private fun sendSignUp(code: String?) {
+        val p = pendingSignUp
+        val d = driver
+        if (p == null || d == null) {
+            state = state.copy(signingIn = false, signUpCodeTo = null)
+            return
+        }
+        state = state.copy(signingIn = true, signInError = null)
+        flow = Flow.SignIn(p.server, p.email, signUp = true)
+        val at = now()
+        d.send {
+            event("account", "signUp").put("now", at).put("email", p.email).put("password", p.password)
+                .put("locale", locale()).put("code", code ?: JSONObject.NULL)
+        }
+    }
+
+    /** The recovery key is saved (or the user moved on): it leaves the screen and memory. */
+    fun recoveryKeyDone() {
+        state = state.copy(recoveryKey = null)
     }
 
     /** The shown list page has its first content: what the cold-start metric waits for. */
@@ -938,6 +1099,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Failures of the second step after which the code may be typed again. */
         private val CODE_AGAIN = setOf("wrong_code", "unreachable")
+
+        /** A sign-up's errors that leave the code step for the form (the web's LoginScreen); the rest stay. */
+        private val SIGN_UP_BACK_TO_FORM = setOf("email_taken", "signup_disabled", "password_login_disabled")
+
+        /** The language for the server's mails: one the web's messages have, else the server's default. */
+        private fun locale(): Any = java.util.Locale.getDefault().language.takeIf { it == "en" || it == "de" } ?: JSONObject.NULL
 
         /** The login-device token per email (`device:<email>`), so the server skips its new-device email. */
         private const val DEVICE_PREFIX = "device:"

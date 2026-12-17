@@ -44,7 +44,7 @@ export const FEATURES: Feature[] = [
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done' },
   { id: 'account.sign-up-invite-only', title: 'Sign up on an invite-only server through an invitation link', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'gap:m6z6i52m' },

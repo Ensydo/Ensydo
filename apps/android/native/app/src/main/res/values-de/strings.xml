@@ -12,4 +12,7 @@
     <string name="action_delete">Löschen</string>
     <string name="action_save">Speichern</string>
     <string name="list_inbox">Eingang</string>
+    <string name="action_continue">Weiter</string>
+    <string name="action_copy">Kopieren</string>
+    <string name="action_copied">Kopiert</string>
 </resources>

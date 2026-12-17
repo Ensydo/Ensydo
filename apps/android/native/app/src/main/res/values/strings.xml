@@ -14,4 +14,7 @@
     <string name="action_delete">Delete</string>
     <string name="action_save">Save</string>
     <string name="list_inbox">Inbox</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
 </resources>

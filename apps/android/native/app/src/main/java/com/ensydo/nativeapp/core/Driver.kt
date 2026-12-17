@@ -62,10 +62,21 @@ sealed interface SyncNote {
  * The token stays out of logs: [SignedIn]'s `toString` leaves it out.
  */
 sealed interface AccountNote {
-    /** Signed in and unlocked: keep [token] as the session, and [device] for this email's next sign-in. */
-    class SignedIn(val userId: String, val token: String, val device: String?) : AccountNote {
+    /**
+     * Signed in (or up) and unlocked: keep [token] as the session, and [device] for this email's
+     * next sign-in. A sign-up's keys came with [recoveryKey], to show once and never keep.
+     */
+    class SignedIn(val userId: String, val token: String, val device: String?, val recoveryKey: String? = null) : AccountNote {
         override fun toString() = "SignedIn"
     }
+
+    /** What the server offers (`methods`): open sign-up, sign-up by invitation only, reset by email. */
+    @Immutable
+    data class Methods(val signup: Boolean, val inviteOnly: Boolean, val reset: Boolean) : AccountNote
+
+    /** `signUpCode`: whether a code was mailed (no: this server can't mail and needs none). */
+    @Immutable
+    data class CodeSent(val sent: Boolean) : AccountNote
 
     /** The sign-in needs its second step: the code, sent with [challenge]. */
     class TwoStep(val challenge: String) : AccountNote {
@@ -385,7 +396,14 @@ class Driver(
                 result.getString("userId"),
                 result.getString("token"),
                 result.optString("device").ifEmpty { null },
+                result.optString("recoveryKey").ifEmpty { null },
             )
+            "methods" -> AccountNote.Methods(
+                result.optBoolean("signup"),
+                result.optBoolean("inviteOnly"),
+                result.optBoolean("reset"),
+            )
+            "codeSent" -> AccountNote.CodeSent(result.optBoolean("sent"))
             "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
             "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
             "signedOut" -> AccountNote.SignedOut
