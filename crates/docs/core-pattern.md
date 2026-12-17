@@ -513,6 +513,17 @@ add's parser for nothing).
   isn't lost); Snooze (`until: "short"|"morning"`) works out the end in the screens'
   zone, writes `snoozedUntil` and marks the reminder seen; Seen marks the ones swiped away. Its
   `Done` (`call: reminder`) names the records written, the alarms read them again.
+- The task card's When picker (`DueEditor.svelte`, `RepeatPanel.svelte`): the card's `picker`
+  has its facts (the start it works from, Today as a draft for a task without one; the quick
+  starts and deadlines; the deadline's countdown; the week's order; the repeat page's unit,
+  days, ends and next line), which the shell words. A tap is one event of the `when` feature
+  (`{"feature":"when","event":"edit","now":…,"id":…,"edit":"start"|"quick"|"time"|"deadline"|"someday"|"clear"|"repeat",…}`,
+  `features/when.rs`): the change is worked out from the task as stored, as the picker hands
+  its `onchange` (the draft's start brought along, "one reminder" kept across all day and
+  timed, a rule on the month's last day moving the start there), and written as the card's
+  `change` writes it (`itemChanges`, the automatic reminder, a new start ending a snooze). Its
+  `Done` is `call: batch` with the task's id. Checked against `fixtures/when.fixture.json`,
+  which `apps/web/src/lib/rust-when-fixtures.test.ts` writes.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

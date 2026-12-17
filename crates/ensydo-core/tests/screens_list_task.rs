@@ -383,6 +383,96 @@ fn card_repeat_ends_by_count_or_date_and_pauses() {
 }
 
 #[test]
+fn card_picker_offers_the_webs_days_and_a_draft_start() {
+    // 2026-12-15 is a Tuesday.
+    let c = card(&card_view(
+        &json!({ "deadline": { "date": "2026-12-18", "time": null } }),
+        vec![],
+    ));
+    let p = &c.picker;
+    assert!(p.draft);
+    assert_eq!(p.start, Some(json!({ "date": "2026-12-15", "time": null })));
+    let quick: Vec<_> = p
+        .quick
+        .iter()
+        .map(|q| (q.kind.as_str(), q.date.as_str(), q.on))
+        .collect();
+    // The draft's Today shows picked, as the web's `isOn` reads it.
+    assert_eq!(
+        quick,
+        [
+            ("today", "2026-12-15", true),
+            ("evening", "2026-12-15", false),
+            ("tomorrow", "2026-12-16", false),
+            ("nextWeek", "2026-12-21", false),
+        ]
+    );
+    let deadline: Vec<_> = p
+        .deadline_quick
+        .iter()
+        .map(|q| (q.kind.as_str(), q.date.as_str(), q.on, q.note.as_deref()))
+        .collect();
+    assert_eq!(
+        deadline,
+        [
+            ("today", "2026-12-15", false, Some("weekday")),
+            ("tomorrow", "2026-12-16", false, Some("weekday")),
+            ("friday", "2026-12-18", true, Some("dayMonth")),
+            ("nextWeek", "2026-12-21", false, Some("dayMonth")),
+        ]
+    );
+    assert_eq!(p.countdown, Some(3));
+    assert_eq!(p.week, [1, 2, 3, 4, 5, 6, 0]);
+    assert!(p.repeat.is_none());
+    // Someday: no draft.
+    let someday = card(&card_view(&json!({ "someday": true }), vec![]));
+    assert!(someday.picker.start.is_none() && !someday.picker.draft);
+}
+
+#[test]
+fn card_picker_says_how_a_repeat_runs() {
+    let c = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null }, "evening": true,
+                 "repeat": { "freq": "weekly", "interval": 1, "days": [4, 0, 2], "from": "done" },
+                 "repeatEnd": { "left": 4 } }),
+        vec![],
+    ));
+    assert!(!c.picker.draft);
+    assert!(c.picker.quick.iter().any(|q| q.kind == "evening" && q.on));
+    let r = c.picker.repeat.unwrap();
+    assert_eq!(
+        (r.unit.as_str(), r.freq.as_str(), r.interval, r.workdays),
+        ("week", "weekly", 1, false)
+    );
+    assert_eq!(r.days, [2, 4, 0]);
+    assert_eq!(
+        (r.end.as_str(), r.left, r.from_done),
+        ("count", Some(4), true)
+    );
+    assert_eq!(r.next_line, "daysAfterDone");
+    let workdays = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "weekly", "interval": 1, "days": [1, 2, 3, 4, 5] } }),
+        vec![],
+    ))
+    .picker
+    .repeat
+    .unwrap();
+    assert_eq!((workdays.unit.as_str(), workdays.workdays), ("day", true));
+    let monthly = card(&card_view(
+        &json!({ "start": { "date": "2027-02-28", "time": null },
+                 "repeat": { "freq": "monthly", "interval": 2, "day": 31, "last": true },
+                 "repeatEnd": { "paused": true } }),
+        vec![],
+    ))
+    .picker
+    .repeat
+    .unwrap();
+    assert_eq!((monthly.month_day, monthly.last), (31, true));
+    assert_eq!((monthly.paused, monthly.next_line.as_str()), (true, "none"));
+}
+
+#[test]
 fn card_reminders_sorted_with_when_they_fire() {
     // Berlin is UTC+1 in winter: 2026-12-20 10:00 is 09:00 UTC.
     let v = card_view(
