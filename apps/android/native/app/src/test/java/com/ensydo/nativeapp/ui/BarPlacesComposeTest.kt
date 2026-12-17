@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.BarSlotsStore
 import com.ensydo.nativeapp.screens.bar.BarViewModel
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -215,6 +216,80 @@ class BarPlacesComposeTest : NotesComposeTest() {
         }
         rule.waitForIdle()
         rule.onNodeWithTag("nav-strip-upcoming").assertDoesNotExist()
+        rule.onNodeWithTag("nav-search").performTouchInput { up() }
+    }
+
+    // @feature:views.phone-bar
+    @Test
+    fun browseSlidLeftOffersTheListsSectionsAndScrollsToOne() {
+        val ui = Chrome()
+        val gone = mutableListOf<String>()
+        val keys = (1..6).map { "s$it" }
+        ui.barSections = BarSections(keys.map { BarChoice(it, ChoiceKind.Section, if (it == "s6") null else "Part $it") }) { gone += it }
+        show(BarViewModel(Core(), BarSlotsStore.Memory()), ui)
+        rule.onNodeWithTag("nav-browse").assertExists()
+        // The list's last four, next to Browse; let go on one, the list scrolls to it.
+        slideOnto("nav-browse", -30f, "s4")
+        assertEquals(listOf("s4"), gone)
+        assertEquals(emptyList<BarChoice>(), opened)
+        rule.onNodeWithTag("nav-strip-s4").assertDoesNotExist()
+    }
+
+    // @feature:views.phone-bar
+    @Test
+    fun browsesStripScrollsTheEarlierSectionsInWhileTheFingerRestsAtItsEnd() {
+        val ui = Chrome()
+        val gone = mutableListOf<String>()
+        ui.barSections = BarSections((1..6).map { BarChoice("s$it", ChoiceKind.Section, "Part $it") }) { gone += it }
+        show(BarViewModel(Core(), BarSlotsStore.Memory()), ui)
+        rule.onNodeWithTag("nav-browse").performTouchInput {
+            down(center)
+            moveBy(Offset(-30f, 0f))
+            moveBy(Offset(-30f, 0f))
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-strip-s2").assertDoesNotExist()
+        val origin = rule.onNodeWithTag("nav-browse").fetchSemanticsNode().boundsInRoot.topLeft
+        val far = rule.onNodeWithTag("nav-strip-s3").fetchSemanticsNode().boundsInRoot.center
+        rule.onNodeWithTag("nav-browse").performTouchInput { moveTo(far - origin) }
+        // (Resting there: one more section each time, until the first is in sight.)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-strip-s2").assertExists()
+        rule.onNodeWithTag("nav-strip-s1").assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-strip-s1").assertExists()
+        rule.onNodeWithTag("nav-strip-s6").assertDoesNotExist()
+        rule.onNodeWithTag("nav-browse").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("s1"), gone)
+    }
+
+    // @feature:views.phone-bar
+    @Test
+    fun searchHeldThenSlidLeftStillOffersThePlacesOpenedLast() {
+        val ui = Chrome()
+        val vm = BarViewModel(Core(), BarSlotsStore.Memory())
+        show(vm, ui)
+        await { vm.state.value != null }
+        vm.shown("garden")
+        vm.shown("today")
+        await { vm.state.value?.recent?.map { it.value } == listOf("garden") }
+        rule.onNodeWithTag("nav-search").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        assertEquals(BarCard.Places, ui.barCard)
+        rule.onNodeWithTag("nav-search").performTouchInput {
+            moveBy(Offset(-30f, 0f))
+            moveBy(Offset(-30f, 0f))
+        }
+        rule.waitForIdle()
+        assertEquals(null, ui.barCard)
+        rule.onNodeWithTag("nav-strip-garden").assertExists()
         rule.onNodeWithTag("nav-search").performTouchInput { up() }
     }
 }

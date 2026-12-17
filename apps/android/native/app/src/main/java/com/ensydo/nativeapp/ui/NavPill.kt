@@ -82,6 +82,7 @@ import com.ensydo.nativeapp.ui.lucide.StickyNote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -448,6 +449,20 @@ private fun BarButtons(
     // A strip in the bar: a place slid right (the views no place opens) or Search slid left (the
     // places opened last); it takes the other buttons' room.
     var strip by remember { mutableStateOf<BarStrip?>(null) }
+    // More of Browse's sections than fit: the finger resting on the far cell brings the next ones
+    // in, on the one next to Browse the ones it moved past (the web's strip scroll).
+    val lit = ui.picks.lit
+    LaunchedEffect(strip, lit) {
+        val st = strip ?: return@LaunchedEffect
+        val step = when (lit) {
+            "$STRIP${st.shown.lastIndex}" -> if (st.more) 1 else 0
+            "${STRIP}0" -> if (st.shift > 0) -1 else 0
+            else -> 0
+        }
+        if (step == 0) return@LaunchedEffect
+        delay(STRIP_REST_MS)
+        strip = st.copy(shift = st.shift + step)
+    }
     BoxWithConstraints(modifier) {
         val pillW = maxWidth
         // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
@@ -564,31 +579,40 @@ private fun BarButtons(
                     }
                 },
                 onSlidePick = { key -> ui.onPick(key) },
-                // Browse's sections come later (6mdGTUh4); a card open keeps its own gestures.
-                onStripOpen = { right ->
+                // Search and Browse slid left take their strip even once held or with their own
+                // card open (it closes); another card open keeps its own gestures.
+                onStripOpen = { right, held ->
+                    val own = held || ui.barCard == (if (place == null) BarCard.Browse else BarCard.Search)
                     val items = when {
-                        place == null || cardShown -> emptyList()
-                        search -> if (right) emptyList() else recent
-                        right -> peek
+                        cardShown && !(own && !right && (search || place == null)) -> emptyList()
+                        // (The list's last sections next to Browse, the earlier ones scrolling in.)
+                        place == null -> if (right) emptyList() else ui.barSections?.items.orEmpty().asReversed()
+                        search -> if (right) emptyList() else recent.take(4)
+                        right -> peek.take(4)
                         else -> emptyList()
                     }
                     if (items.isEmpty()) {
                         false
                     } else {
-                        strip = BarStrip(i, right, items.take(4))
+                        if (own) ui.barCard = null
+                        strip = BarStrip(i, right, items)
                         true
                     }
                 },
                 onStripEnd = { key ->
-                    val picked = key?.removePrefix(STRIP)?.toIntOrNull()?.let { strip?.items?.getOrNull(it) }
+                    val picked = key?.removePrefix(STRIP)?.toIntOrNull()?.let { strip?.shown?.getOrNull(it) }
                     strip = null
-                    if (picked != null) onStrip(picked)
+                    when {
+                        picked == null -> Unit
+                        picked.kind == ChoiceKind.Section -> ui.barSections?.go?.invoke(picked.value)
+                        else -> onStrip(picked)
+                    }
                 },
             )
         }
         strip?.let { st ->
             val lit = ui.picks.lit
-            st.items.take(st.slots.size).forEachIndexed { k, choice ->
+            st.shown.forEachIndexed { k, choice ->
                 val key = "$STRIP$k"
                 StripCell(
                     choice = choice,
@@ -604,6 +628,13 @@ private fun BarButtons(
     }
 }
 
+/**
+ * The sections of the list on screen for Browse slid left (the jump menu's, as [ChoiceKind.Section]
+ * places, in the list's order), and [go], which scrolls to one by its part's key.
+ */
+@Immutable
+class BarSections(val items: List<BarChoice>, val go: (String) -> Unit)
+
 /** Keys of a strip's cells in [PickRegistry]. */
 private const val STRIP = "strip:"
 
@@ -612,10 +643,19 @@ private const val STRIP = "strip:"
  * the buttons on that side, the first next to [from] (the web's: what fits beside it).
  */
 @Immutable
-private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>) {
-    /** The button places (0–4) on the side it slid to, nearest first: one item each, the rest left out. */
+private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>, val shift: Int = 0) {
+    /** The button places (0–4) on the side it slid to, nearest first: one item each. */
     val slots: List<Int> = (1..4).map { from + (if (right) it else -it) }.filter { it in 0..4 }
+
+    /** The items in sight, nearest first: from [shift] on, one per slot. */
+    val shown: List<BarChoice> get() = items.drop(shift).take(slots.size)
+
+    /** Whether items lie beyond the far cell. */
+    val more: Boolean get() = shift + slots.size < items.size
 }
+
+/** How long the finger rests on a strip's end before the next item scrolls in. */
+private const val STRIP_REST_MS = 450L
 
 /** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. */
 @Composable
@@ -663,7 +703,7 @@ private fun BarButton(
     onTap: () -> Unit,
     onHoldOpen: () -> Unit,
     onSlidePick: (String) -> Unit,
-    onStripOpen: (right: Boolean) -> Boolean = { false },
+    onStripOpen: (right: Boolean, held: Boolean) -> Boolean = { _, _ -> false },
     onStripEnd: (String?) -> Unit = {},
 ) {
     val motion = LocalMotion.current
@@ -738,12 +778,22 @@ private fun BarButton(
                                         mode = 1
                                         haptics.tick()
                                         holdOpen()
-                                    } else if (abs(d.x) > abs(d.y) && stripOpen(d.x > 0)) {
+                                    } else if (abs(d.x) > abs(d.y) && stripOpen(d.x > 0, false)) {
                                         mode = 3
                                         haptics.tick()
                                     } else {
                                         mode = 2
                                     }
+                                }
+                            }
+                            // Held a moment before sliding (its card open): a slide left still takes
+                            // the strip, so a slower second try works like the first (the web's).
+                            if (mode == 1) {
+                                val d = ch.position - down.position
+                                if (-d.x > 2 * slop && abs(d.x) > abs(d.y) * 1.5f && stripOpen(false, true)) {
+                                    mode = 3
+                                    picks.lit = null
+                                    haptics.tick()
                                 }
                             }
                             if (mode == 1 || mode == 3) {

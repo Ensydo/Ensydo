@@ -27,6 +27,7 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Search
 
 /**
@@ -47,7 +48,7 @@ fun barRoute(choice: BarChoice): Route? = when (choice.kind) {
     }
     ChoiceKind.List -> Route.List(choice.value)
     ChoiceKind.Area -> Route.Area(choice.value)
-    ChoiceKind.Search, ChoiceKind.Filter -> null
+    ChoiceKind.Search, ChoiceKind.Filter, ChoiceKind.Section -> null
 }
 
 /**
@@ -101,6 +102,7 @@ fun placeLabel(choice: BarChoice): String = when (choice.kind) {
         else -> choice.value
     }
     ChoiceKind.List, ChoiceKind.Area, ChoiceKind.Filter -> choice.name?.ifEmpty { null } ?: stringResource(R.string.untitled)
+    ChoiceKind.Section -> choice.name?.ifEmpty { stringResource(R.string.untitled) } ?: stringResource(R.string.view_completed)
 }
 
 /** A place's icon: the app's for a view or a tool, the core's for a list, an area or a filter. */
@@ -118,6 +120,7 @@ fun placeGlyph(choice: BarChoice): ListGlyph = when (choice.kind) {
     ChoiceKind.Tool -> ListGlyph.Lucide(if (choice.value == "calendar") LucidePaths.CalendarDays else LucidePaths.Repeat)
     ChoiceKind.List, ChoiceKind.Filter -> choice.icon ?: ListGlyph.Lucide(LucidePaths.List)
     ChoiceKind.Area -> choice.icon ?: ListGlyph.Lucide(LucidePaths.Layers)
+    ChoiceKind.Section -> ListGlyph.Lucide(LucidePaths.Rows3)
 }
 
 /** A place's mark in the picker, as Browse draws its rows (the smart views' icons grey). */

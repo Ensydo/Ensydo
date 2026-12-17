@@ -457,6 +457,7 @@ fun ListContent(
                 folded,
                 listState,
                 inset = insetPx,
+                ui = ui,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Bar.edge + Bar.plus + 12.dp, bottom = Bar.bottom() + Bar.height + Bar.plusLift),
