@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The calendar's views and moving about (the web's calendar_* messages). -->
+    <string name="calendar_view_menu">Calendar view</string>
+    <string name="calendar_schedule">Schedule</string>
+    <string name="calendar_day">Day</string>
+    <string name="calendar_three_days">3 days</string>
+    <string name="calendar_month">Month</string>
+    <string name="calendar_jump">Go to a date</string>
+    <string name="calendar_go_today">Go to today</string>
+    <string name="calendar_nothing">Nothing planned.</string>
+</resources>

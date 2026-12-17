@@ -864,5 +864,190 @@
       "to": "2027-06-01",
       "days": ["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]
     }
+  ],
+  "placed": [
+    {
+      "blocks": [
+        {
+          "key": "a",
+          "start": 540,
+          "end": 600,
+          "point": false
+        },
+        {
+          "key": "b",
+          "start": 570,
+          "end": 630,
+          "point": false
+        },
+        {
+          "key": "c",
+          "start": 600,
+          "end": 660,
+          "point": false
+        },
+        {
+          "key": "d",
+          "start": 720,
+          "end": 720,
+          "point": true
+        },
+        {
+          "key": "e",
+          "start": 740,
+          "end": 800,
+          "point": false
+        }
+      ],
+      "placed": [
+        {
+          "key": "a",
+          "column": 0,
+          "columns": 2
+        },
+        {
+          "key": "b",
+          "column": 1,
+          "columns": 2
+        },
+        {
+          "key": "c",
+          "column": 0,
+          "columns": 2
+        },
+        {
+          "key": "d",
+          "column": 0,
+          "columns": 2
+        },
+        {
+          "key": "e",
+          "column": 1,
+          "columns": 2
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "key": "x",
+          "start": 0,
+          "end": 5,
+          "point": false
+        },
+        {
+          "key": "y",
+          "start": 10,
+          "end": 20,
+          "point": false
+        },
+        {
+          "key": "Z",
+          "start": 10,
+          "end": 1440,
+          "point": false
+        },
+        {
+          "key": "z",
+          "start": 10,
+          "end": 20,
+          "point": false
+        },
+        {
+          "key": "w",
+          "start": 30,
+          "end": 40,
+          "point": false
+        }
+      ],
+      "placed": [
+        {
+          "key": "x",
+          "column": 0,
+          "columns": 4
+        },
+        {
+          "key": "Z",
+          "column": 1,
+          "columns": 4
+        },
+        {
+          "key": "y",
+          "column": 2,
+          "columns": 4
+        },
+        {
+          "key": "z",
+          "column": 3,
+          "columns": 4
+        },
+        {
+          "key": "w",
+          "column": 0,
+          "columns": 4
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "key": "p",
+          "start": 540,
+          "end": 585,
+          "point": false
+        },
+        {
+          "key": "q",
+          "start": 540,
+          "end": 540,
+          "point": true
+        },
+        {
+          "key": "r",
+          "start": 560,
+          "end": 560,
+          "point": true
+        },
+        {
+          "key": "s",
+          "start": 590,
+          "end": 600,
+          "point": false
+        },
+        {
+          "key": "t",
+          "start": 1410,
+          "end": 1440,
+          "point": false
+        }
+      ],
+      "placed": [
+        {
+          "key": "p",
+          "column": 0,
+          "columns": 3
+        },
+        {
+          "key": "q",
+          "column": 1,
+          "columns": 3
+        },
+        {
+          "key": "r",
+          "column": 2,
+          "columns": 3
+        },
+        {
+          "key": "s",
+          "column": 0,
+          "columns": 1
+        },
+        {
+          "key": "t",
+          "column": 0,
+          "columns": 1
+        }
+      ]
+    }
   ]
 }

@@ -25,10 +25,22 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -72,12 +84,30 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** The calendar from its view model: a month a page, swiped sideways, this month's in the middle. */
+/** What the calendar shows at once on a phone (the web's `PhoneRange`): days a page, and its name. */
+enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
+    Schedule(14, R.string.calendar_schedule, "schedule"),
+    Day(1, R.string.calendar_day, "day"),
+    ThreeDays(3, R.string.calendar_three_days, "3day"),
+    Month(0, R.string.calendar_month, "month"),
+}
+
+/** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
 @Composable
 fun CalendarScreen(vm: CalendarViewModel) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
-    CalendarContent(pager) { month -> heldMonth(vm, month) }
+    var range by rememberSaveable { mutableStateOf(CalendarRange.Month) }
+    var anchor by rememberSaveable { mutableStateOf<String?>(null) }
+    CalendarContent(
+        pager,
+        monthOf = { month -> heldMonth(vm, month) },
+        range = range,
+        anchor = anchor,
+        onRange = { range = it; anchor = null },
+        onAnchor = { anchor = it },
+        daysOf = { from -> heldDays(vm, from, range.count) },
+    )
 }
 
 /** [month]'s model while the page that asks for it is drawn. */
@@ -92,46 +122,95 @@ private fun heldMonth(vm: CalendarViewModel, month: String?): ScreenState<Calend
     return state?.collectAsState()?.value ?: ScreenState.Loading
 }
 
-/** The pager's pages: this month's in the middle, about eight years either way. */
+/** [count] days from [from] while the page that asks for them is drawn. */
+@Composable
+private fun heldDays(vm: CalendarViewModel, from: String?, count: Int): ScreenState<CalendarDaysModel> {
+    var state by remember(from, count) { mutableStateOf<StateFlow<ScreenState<CalendarDaysModel>>?>(null) }
+    DisposableEffect(from, count) {
+        state = vm.holdDays(from, count)
+        onDispose { vm.releaseDays(from, count) }
+    }
+    return state?.collectAsState()?.value ?: ScreenState.Loading
+}
+
+/** The pager's pages: today's in the middle, about eight years of months either way. */
 private const val PAGES = 200
 private const val CENTRE = PAGES / 2
 
 /**
- * The calendar's page for the months [monthOf] gives (a month as `YYYY-MM`, null for this one's):
- * stateless, so previews and the screenshot test draw it from fixed models. Pages other than the
- * middle one are the months before and after the core's `thisMonth`.
+ * The calendar's page for the months [monthOf] gives (a month as `YYYY-MM`, null for this one's)
+ * or the runs of days [daysOf] gives (from a `YYYY-MM-DD`, null for today): stateless, so previews
+ * and the screenshot test draw it from fixed models. The middle page is [anchor]'s (null: today's);
+ * the others are the months or runs before and after it, as the core names them.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarContent(pager: PagerState, monthOf: @Composable (String?) -> ScreenState<CalendarModel>) {
+fun CalendarContent(
+    pager: PagerState,
+    monthOf: @Composable (String?) -> ScreenState<CalendarModel>,
+    range: CalendarRange = CalendarRange.Month,
+    anchor: String? = null,
+    onRange: (CalendarRange) -> Unit = {},
+    onAnchor: (String?) -> Unit = {},
+    daysOf: @Composable (String?) -> ScreenState<CalendarDaysModel> = { ScreenState.Loading },
+    /** The time of day now (where Day and 3 days open on today); fixed in tests. */
+    now: () -> java.time.LocalTime = { java.time.LocalTime.now() },
+) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val scope = rememberCoroutineScope()
-    val centre = (monthOf(null) as? ScreenState.Ready)?.model
-    val monthAt = { page: Int ->
-        if (page == CENTRE) null else centre?.let { YearMonth.parse(it.thisMonth).plusMonths((page - CENTRE).toLong()).toString() }
+    val month = range == CalendarRange.Month
+    // The middle page: the anchor's month or run (null: today's).
+    val centreKey = if (month) anchor?.take(7) else anchor
+    val centre = if (month) (monthOf(centreKey) as? ScreenState.Ready)?.model else null
+    val centreDays = if (month) null else (daysOf(centreKey) as? ScreenState.Ready)?.model
+    // The other pages' months or first days, as the core names them: each shown page's prev and next.
+    val keys = remember(range, anchor) { mutableStateMapOf<Int, String>() }
+    val keyAt = { page: Int -> if (page == CENTRE) centreKey else keys[page] }
+    val named = { page: Int, prev: String, next: String ->
+        keys.putIfAbsent(page - 1, prev)
+        keys.putIfAbsent(page + 1, next)
     }
+    val today = centre?.today ?: centreDays?.today
+    var picking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
-        // The month, then Today (the web's phone header; its month menu, Layers, View and Plan aren't built yet).
+        // The month (a tap goes to a date), then the view menu and Today (the web's phone header; Layers and Plan aren't built yet).
         Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = status + 10.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val shown = if (pager.currentPage == CENTRE) centre?.thisMonth else monthAt(pager.currentPage)
+            val shown = (keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from)?.take(7)
+            val jump = stringResource(R.string.calendar_jump)
             Txt(
                 shown?.let { monthName(it) }.orEmpty(),
                 Type.title,
                 c.foreground,
-                Modifier.weight(1f).padding(start = 8.dp, end = 4.dp).testTag("calendar-title"),
+                Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp, end = 4.dp)
+                    .clickable(onClickLabel = jump) { picking = true }
+                    .testTag("calendar-title"),
             )
-            if (centre != null) {
-                val label = stringResource(R.string.day_today)
+            ViewMenu(range) { r ->
+                onRange(r)
+                scope.launch { pager.scrollToPage(CENTRE) }
+            }
+            if (today != null) {
+                val label = stringResource(R.string.calendar_go_today)
                 // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
                 IconButton(
-                    onClick = { scope.launch { pager.animateScrollToPage(CENTRE) } },
+                    onClick = {
+                        if (anchor == null) {
+                            scope.launch { pager.animateScrollToPage(CENTRE) }
+                        } else {
+                            onAnchor(null)
+                            scope.launch { pager.scrollToPage(CENTRE) }
+                        }
+                    },
                     modifier = Modifier.testTag("calendar-today").semantics { contentDescription = label },
                 ) {
-                    TodayIcon(centre.today.takeLast(2).trimStart('0'), c.foreground)
+                    TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
                 }
             }
         }
@@ -139,12 +218,71 @@ fun CalendarContent(pager: PagerState, monthOf: @Composable (String?) -> ScreenS
             state = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             beyondViewportPageCount = 1,
-            key = { it },
+            key = { "${range.tag}:$anchor:$it" },
         ) { page ->
-            val month = monthAt(page)
-            if (page == CENTRE || month != null) {
-                val state = monthOf(month)
-                if (state is ScreenState.Ready) MonthGrid(state.model, Modifier.padding(bottom = nav + BAR_ROOM))
+            val key = keyAt(page)
+            if (page != CENTRE && key == null) return@HorizontalPager
+            if (month) {
+                val state = monthOf(key)
+                if (state is ScreenState.Ready) {
+                    LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
+                    MonthGrid(state.model, Modifier.padding(bottom = nav + BAR_ROOM))
+                }
+            } else {
+                run {
+                    val state = daysOf(key)
+                    if (state is ScreenState.Ready) {
+                        LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
+                        if (range == CalendarRange.Schedule) {
+                            Schedule(state.model, nav + BAR_ROOM)
+                        } else {
+                            DaysGrid(state.model, nav + BAR_ROOM, now)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
+    EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
+        Txt(stringResource(R.string.calendar_jump), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        com.ensydo.nativeapp.ui.dates.Calendar(today, false, "calendar-jump") { date ->
+            picking = false
+            onAnchor(date)
+            scope.launch { pager.scrollToPage(CENTRE) }
+        }
+        Spacer(Modifier.height(nav + 12.dp))
+    }
+}
+
+/** The view menu (the web's phone one): Schedule, Day, 3 days, Month; a stock M3 menu. */
+@Composable
+private fun ViewMenu(range: CalendarRange, onPick: (CalendarRange) -> Unit) {
+    val c = LocalColors.current
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.calendar_view_menu)
+    Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.testTag("calendar-view").semantics { contentDescription = label },
+        ) {
+            Ico(LucidePaths.CalendarRange, c.foreground, 20.dp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
+            for (r in CalendarRange.entries) {
+                DropdownMenuItem(
+                    text = { Txt(stringResource(r.label), Type.row, c.foreground) },
+                    onClick = {
+                        open = false
+                        if (r != range) onPick(r)
+                    },
+                    trailingIcon = if (r == range) {
+                        { Ico(LucidePaths.Check, c.foreground, 16.dp) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.testTag("calendar-view-${r.tag}"),
+                )
             }
         }
     }
@@ -273,9 +411,9 @@ private fun DayNumber(day: MonthDay, modifier: Modifier) {
 }
 
 /** How a chip or bar is drawn: the web's `eventTint`, `taskTint`, a deadline's and a repeat's. */
-private data class Look(val fill: Color, val ink: Color, val style: TextStyle, val ring: Color? = null, val dashed: Color? = null)
+internal data class Look(val fill: Color, val ink: Color, val style: TextStyle, val ring: Color? = null, val dashed: Color? = null)
 
-private fun eventLook(c: EnsydoColors, color: String?, free: Boolean): Look {
+internal fun eventLook(c: EnsydoColors, color: String?, free: Boolean): Look {
     // A calendar's colour this app doesn't know is blue, as on the web.
     val tone = c.tone(color) ?: c.tone("blue")!!
     return if (free) {
@@ -285,10 +423,10 @@ private fun eventLook(c: EnsydoColors, color: String?, free: Boolean): Look {
     }
 }
 
-private fun taskLook(c: EnsydoColors, color: String?): Look =
+internal fun taskLook(c: EnsydoColors, color: String?): Look =
     c.tone(color)?.let { Look(it.solid, it.onSolid, Type.chip) } ?: Look(c.neutralSolid, Color.White, Type.chip)
 
-private fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
+internal fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
     ItemKind.Event -> eventLook(c, item.color, item.free)
     ItemKind.Task -> taskLook(c, item.color)
     ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium)
@@ -309,7 +447,7 @@ private fun Chip(item: MonthItem) {
 }
 
 @Composable
-private fun Bar(bar: MonthBar, modifier: Modifier) {
+internal fun Bar(bar: MonthBar, modifier: Modifier) {
     val c = LocalColors.current
     val look = if (bar.taskId == null) eventLook(c, bar.color, bar.free) else taskLook(c, bar.color)
     val start = if (bar.cutStart) 0.dp else 2.dp
@@ -325,7 +463,15 @@ private fun Bar(bar: MonthBar, modifier: Modifier) {
 
 /** A chip's or bar's box: its fill, ring or dashed outline, and its title cut short. */
 @Composable
-private fun Pill(title: String, look: Look, struck: Boolean, shape: RoundedCornerShape, modifier: Modifier) {
+internal fun Pill(
+    title: String,
+    look: Look,
+    struck: Boolean,
+    shape: RoundedCornerShape,
+    modifier: Modifier,
+    align: Alignment = Alignment.CenterStart,
+    inner: PaddingValues = PaddingValues(horizontal = 2.dp),
+) {
     val outline = look.ring ?: look.dashed
     Box(
         modifier
@@ -348,8 +494,8 @@ private fun Pill(title: String, look: Look, struck: Boolean, shape: RoundedCorne
                     }
                 },
             )
-            .padding(horizontal = 2.dp),
-        contentAlignment = Alignment.CenterStart,
+            .padding(inner),
+        contentAlignment = align,
     ) {
         Txt(title, if (struck) look.style.copy(textDecoration = TextDecoration.LineThrough) else look.style, look.ink)
     }
@@ -393,7 +539,7 @@ internal val sampleMonth: CalendarModel by lazy {
 @Composable
 private fun CalendarPreview() {
     EnsydoTheme {
-        CalendarContent(rememberPagerState(initialPage = CENTRE) { PAGES }) { ScreenState.Ready(sampleMonth) }
+        CalendarContent(rememberPagerState(initialPage = CENTRE) { PAGES }, monthOf = { ScreenState.Ready(sampleMonth) })
     }
 }
 

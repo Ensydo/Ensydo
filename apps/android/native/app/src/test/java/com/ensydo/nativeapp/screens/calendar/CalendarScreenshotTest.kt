@@ -19,11 +19,20 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CalendarScreenshotTest {
-    private val model = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
+    private fun json(name: String) = JSONObject(javaClass.getResource("/$name")!!.readText())
+    private val model = CalendarModel.parse(json("calendar-month.json"))
+    private val days = CalendarDaysModel.parse(json("calendar-days.json"))
+    private val schedule = CalendarDaysModel.parse(json("calendar-schedule.json"))
 
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, range: CalendarRange = CalendarRange.Month) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            CalendarContent(rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES }) { ScreenState.Ready(model) }
+            CalendarContent(
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                monthOf = { ScreenState.Ready(model) },
+                range = range,
+                now = { java.time.LocalTime.of(10, 0) },
+                daysOf = { ScreenState.Ready(if (range == CalendarRange.Schedule) schedule else days) },
+            )
         }
     }
 
@@ -35,4 +44,22 @@ class CalendarScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("calendar-month-dark")
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun threeDaysLight() = capture("calendar-3day-light", CalendarRange.ThreeDays)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun threeDaysDark() = capture("calendar-3day-dark", CalendarRange.ThreeDays)
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun scheduleLight() = capture("calendar-schedule-light", CalendarRange.Schedule)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun scheduleDark() = capture("calendar-schedule-dark", CalendarRange.Schedule)
 }

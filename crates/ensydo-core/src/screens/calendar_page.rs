@@ -201,7 +201,7 @@ pub(super) fn range(month: &str, week_start: i64) -> Option<(String, String)> {
     Some((first, end))
 }
 
-fn text<'a>(o: &'a Obj, key: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(o: &'a Obj, key: &str) -> Option<&'a str> {
     o.get(key).and_then(Value::as_str)
 }
 
@@ -249,7 +249,7 @@ fn grid(cx: &Cx, month: Option<&str>) -> Option<(String, String)> {
 }
 
 /// Whether task `t` can be on a grid of `[first, end)`.
-fn on_grid(t: &Obj, first: &str, end: &str) -> bool {
+pub(super) fn on_grid(t: &Obj, first: &str, end: &str) -> bool {
     if text(t, "kind").is_some_and(|k| k != "task") {
         return false;
     }
@@ -300,18 +300,18 @@ fn minutes_in_day(ms: f64, day: &str, cx: &Cx) -> i64 {
 }
 
 /// A span (`Span`): whole days `from` up to `to` (exclusive).
-struct Span {
-    key: String,
-    from: String,
-    to: String,
-    task_id: Option<String>,
-    title: String,
-    color: Option<String>,
-    free: bool,
+pub(super) struct Span {
+    pub(super) key: String,
+    pub(super) from: String,
+    pub(super) to: String,
+    pub(super) task_id: Option<String>,
+    pub(super) title: String,
+    pub(super) color: Option<String>,
+    pub(super) free: bool,
 }
 
 /// `spanBars` over a week.
-fn span_bars(spans: &[Span], days: &[String]) -> Vec<MonthBar> {
+pub(super) fn span_bars(spans: &[Span], days: &[String]) -> Vec<MonthBar> {
     let (Some(first), Some(last)) = (days.first(), days.last()) else {
         return Vec::new();
     };
@@ -402,34 +402,60 @@ pub(super) fn picks_of(view: &ViewData, cx: &Cx, month: Option<&str>, list: &str
 #[derive(Default)]
 struct Slot {
     untimed: Vec<Untimed>,
-    timed: Vec<(i64, MonthItem)>,
+    timed: Vec<Timed>,
 }
 
-/// The month `month` (`YYYY-MM`; `None`: today's): every day of its weeks with its items, and
-/// each week's bars. `picks`: what [`picks_of`] took from each of `view.lists`, in their order.
-#[must_use]
-pub(super) fn build(
+/// Moves and resizes snap to this many minutes (`SNAP`); an event is drawn at least this long.
+pub(super) const SNAP: i64 = 15;
+/// `POINT_ROOM`: the minutes a timed task without a duration keeps free below it in the layout.
+pub(super) const POINT_ROOM: i64 = 30;
+
+/// A timed item in its day (`Timed`): minutes from midnight, end exclusive.
+pub(super) struct Timed {
+    pub(super) start: i64,
+    pub(super) end: i64,
+    /// A time but no duration: a chip at its time with no length (`taskBlock`).
+    pub(super) point: bool,
+    pub(super) item: MonthItem,
+}
+
+impl Timed {
+    /// `taskBlock`: from `start` for `duration` minutes, cut at midnight; none: a point.
+    fn task(start: i64, duration: f64, item: MonthItem) -> Self {
+        #[expect(clippy::cast_possible_truncation, reason = "minutes of a day")]
+        let end = (start + duration.round() as i64).min(24 * 60);
+        Self {
+            start,
+            end: if duration > 0.0 { end } else { start },
+            point: duration <= 0.0,
+            item,
+        }
+    }
+}
+
+/// What [`collect`] found for a run of days: the spans over several days, and each day's items.
+pub(super) struct Collected {
+    /// Tasks over several days, then events covering whole days.
+    pub(super) spans: Vec<Span>,
+    /// Per day (each of `days`, in order): its untimed items sorted (deadlines, tasks, done
+    /// ones, repeats; higher priority first) and its timed ones by start.
+    pub(super) days_out: Vec<(Vec<MonthItem>, Vec<Timed>)>,
+}
+
+/// `byDay` and `spans` (`calendar-page/view.svelte.ts`) over `days` (consecutive). `picks`: what
+/// [`picks_of`] took from each of `view.lists`, in their order.
+pub(super) fn collect(
     view: &ViewData,
     cx: &Cx,
     cals: &Calendars,
     layers: &Layers<'_>,
-    month: Option<&str>,
+    days: &[String],
     picks: &[&ViewPicks],
-) -> CalendarMonth {
-    let this_month = cx.today.get(..7).unwrap_or_default().to_owned();
-    let ym = month_or_today(month, cx);
-    let month = shift_month(ym, 0);
-    let days = month_days(&month, cx.week_start);
+) -> Collected {
     let (Some(first), Some(last)) = (days.first().cloned(), days.last()) else {
-        return CalendarMonth {
-            prev: shift_month(ym, -1),
-            next: shift_month(ym, 1),
-            month,
-            this_month,
-            today: cx.today.clone(),
-            next_day_at: cx.tz.next_midnight(cx.now),
-            weekdays: Vec::new(),
-            weeks: Vec::new(),
+        return Collected {
+            spans: Vec::new(),
+            days_out: Vec::new(),
         };
     };
     let end = add_days(last, 1.0);
@@ -531,7 +557,8 @@ pub(super) fn build(
         {
             let item = task_item(t, ItemKind::Task, id_of(t));
             if let Some(time) = start_time(t) {
-                slot.timed.push((minutes_of(time), item));
+                slot.timed
+                    .push(Timed::task(minutes_of(time), duration(t), item));
             } else {
                 starts.push((
                     start,
@@ -589,9 +616,12 @@ pub(super) fn build(
             if o.all_day || spanned.contains(&key) || *s >= to || *t <= from {
                 continue;
             }
-            slot.timed.push((
-                minutes_in_day(*s, day, cx),
-                MonthItem {
+            let start = minutes_in_day(*s, day, cx);
+            slot.timed.push(Timed {
+                start,
+                end: minutes_in_day(*t, day, cx).max(start + SNAP),
+                point: false,
+                item: MonthItem {
                     key,
                     kind: ItemKind::Event,
                     task_id: None,
@@ -601,21 +631,64 @@ pub(super) fn build(
                     done: e.declined,
                     due: false,
                 },
-            ));
+            });
         }
     }
+
+    let days_out = days
+        .iter()
+        .map(|d| slots.remove(d.as_str()).unwrap_or_default())
+        .map(
+            |Slot {
+                 mut untimed,
+                 mut timed,
+             }| {
+                untimed.sort_by(|a, b| a.rank.cmp(&b.rank).then(b.priority.cmp(&a.priority)));
+                timed.sort_by_key(|t| t.start);
+                (untimed.into_iter().map(|u| u.item).collect(), timed)
+            },
+        )
+        .collect();
+    Collected { spans, days_out }
+}
+
+/// The month `month` (`YYYY-MM`; `None`: today's): every day of its weeks with its items, and
+/// each week's bars. `picks`: what [`picks_of`] took from each of `view.lists`, in their order.
+#[must_use]
+pub(super) fn build(
+    view: &ViewData,
+    cx: &Cx,
+    cals: &Calendars,
+    layers: &Layers<'_>,
+    month: Option<&str>,
+    picks: &[&ViewPicks],
+) -> CalendarMonth {
+    let this_month = cx.today.get(..7).unwrap_or_default().to_owned();
+    let ym = month_or_today(month, cx);
+    let month = shift_month(ym, 0);
+    let days = month_days(&month, cx.week_start);
+    if days.is_empty() {
+        return CalendarMonth {
+            prev: shift_month(ym, -1),
+            next: shift_month(ym, 1),
+            month,
+            this_month,
+            today: cx.today.clone(),
+            next_day_at: cx.tz.next_midnight(cx.now),
+            weekdays: Vec::new(),
+            weeks: Vec::new(),
+        };
+    }
+    let Collected { spans, days_out } = collect(view, cx, cals, layers, &days, picks);
+    let mut days_out = days_out.into_iter();
+    let today = cx.today.as_str();
 
     let mut weeks = Vec::new();
     for week in days.chunks(7) {
         let bars = span_bars(&spans, week);
         let mut out_days = Vec::new();
         for (col, date) in week.iter().enumerate() {
-            let Slot {
-                untimed: mut un,
-                timed: mut ti,
-            } = slots.remove(date.as_str()).unwrap_or_default();
-            un.sort_by(|a, b| a.rank.cmp(&b.rank).then(b.priority.cmp(&a.priority)));
-            ti.sort_by_key(|(start, _)| *start);
+            let (un, ti) = days_out.next().unwrap_or_default();
             let mut bar_lines: Vec<u32> = bars
                 .iter()
                 .filter(|b| usize::from(b.start) <= col && usize::from(b.end) >= col)
@@ -633,8 +706,7 @@ pub(super) fn build(
                 bar_lines,
                 items: un
                     .into_iter()
-                    .map(|u| u.item)
-                    .chain(ti.into_iter().map(|(_, it)| it))
+                    .chain(ti.into_iter().map(|t| t.item))
                     .collect(),
             });
         }

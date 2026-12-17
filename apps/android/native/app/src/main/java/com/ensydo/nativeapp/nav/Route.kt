@@ -49,6 +49,13 @@ sealed interface Route {
         } else {
             """{"screen":"calendar","month":"$month"}"""
         }
+
+        /** The core's key for [count] days from [from] (`YYYY-MM-DD`), or from today without one. */
+        fun daysKeyOf(from: String?, count: Int) = if (from == null) {
+            """{"screen":"calendarDays","count":$count}"""
+        } else {
+            """{"screen":"calendarDays","from":"$from","count":$count}"""
+        }
     }
 
     data object Settings : Top {

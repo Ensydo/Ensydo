@@ -1,0 +1,133 @@
+{
+  "screen": "calendarDays",
+  "from": "2026-12-14",
+  "prev": "2026-12-11",
+  "next": "2026-12-17",
+  "today": "2026-12-15",
+  "nextDayAt": 1797375600000,
+  "bars": [],
+  "days": [
+    {
+      "date": "2026-12-14",
+      "day": 14,
+      "weekday": 1,
+      "today": false,
+      "spans": [],
+      "untimed": [
+        {
+          "key": "sprint",
+          "kind": "task",
+          "taskId": "sprint",
+          "title": "Plan the sprint",
+          "color": "blue",
+          "free": false,
+          "done": false,
+          "due": false
+        }
+      ],
+      "blocks": []
+    },
+    {
+      "date": "2026-12-15",
+      "day": 15,
+      "weekday": 2,
+      "today": true,
+      "spans": [],
+      "untimed": [
+        {
+          "key": "pr",
+          "kind": "task",
+          "taskId": "pr",
+          "title": "Review PR",
+          "color": "blue",
+          "free": false,
+          "done": false,
+          "due": false
+        },
+        {
+          "key": "mom",
+          "kind": "task",
+          "taskId": "mom",
+          "title": "Call mom",
+          "color": null,
+          "free": false,
+          "done": false,
+          "due": false
+        },
+        {
+          "key": "rep:water:2026-12-15",
+          "kind": "ghost",
+          "taskId": "water",
+          "title": "Water the plants",
+          "color": "green",
+          "free": false,
+          "done": false,
+          "due": false
+        }
+      ],
+      "blocks": [
+        {
+          "item": {
+            "key": "home/sync/2026-12-15T09:00:00.000Z",
+            "kind": "event",
+            "taskId": null,
+            "title": "Team sync",
+            "color": "violet",
+            "free": false,
+            "done": false,
+            "due": false
+          },
+          "start": 600,
+          "end": 630,
+          "point": false,
+          "column": 0,
+          "columns": 1
+        },
+        {
+          "item": {
+            "key": "home/lunch",
+            "kind": "event",
+            "taskId": null,
+            "title": "Lunch with Sam",
+            "color": "violet",
+            "free": false,
+            "done": false,
+            "due": false
+          },
+          "start": 720,
+          "end": 780,
+          "point": false,
+          "column": 0,
+          "columns": 1
+        }
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "day": 16,
+      "weekday": 3,
+      "today": false,
+      "spans": [],
+      "untimed": [],
+      "blocks": [
+        {
+          "item": {
+            "key": "rel",
+            "kind": "task",
+            "taskId": "rel",
+            "title": "Release",
+            "color": "blue",
+            "free": false,
+            "done": false,
+            "due": false
+          },
+          "start": 540,
+          "end": 570,
+          "point": false,
+          "column": 0,
+          "columns": 1
+        }
+      ]
+    }
+  ]
+}

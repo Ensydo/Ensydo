@@ -30,6 +30,7 @@ pub mod arrange;
 pub mod attachment;
 pub mod board;
 pub mod browse;
+pub mod calendar_days;
 pub mod calendar_page;
 pub mod calendars;
 mod kept;
@@ -234,6 +235,15 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         month: Option<String>,
     },
+    /// The calendar's Day, 3 days or Schedule (phones): `count` days from `from` with their
+    /// spans, untimed items and placed timed blocks.
+    CalendarDays {
+        /// The first day, `YYYY-MM-DD`; none: today.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+        /// How many days (1 to 14).
+        count: u8,
+    },
     /// The Routines page.
     Routines {
         /// How this device shows it (grouping, switches, Relevant today) and which lists the
@@ -305,6 +315,8 @@ enum Picker {
     View(views::ViewKind),
     /// The calendar's month (none: today's).
     Calendar(Option<String>),
+    /// The calendar's run of days.
+    CalendarDays(Option<String>, u8),
 }
 
 impl Picker {
@@ -313,6 +325,9 @@ impl Picker {
             ScreenKey::Upcoming => Some(Self::Upcoming),
             ScreenKey::View { view, .. } => Some(Self::View(view.clone())),
             ScreenKey::Calendar { month } => Some(Self::Calendar(month.clone())),
+            ScreenKey::CalendarDays { from, count } => {
+                Some(Self::CalendarDays(from.clone(), *count))
+            }
             _ => None,
         }
     }
@@ -323,6 +338,9 @@ impl Picker {
             Self::Upcoming => upcoming::picks_of(view, cx, list),
             Self::View(kind) => views::picks_of(view, cx, kind, list),
             Self::Calendar(month) => calendar_page::picks_of(view, cx, month.as_deref(), list),
+            Self::CalendarDays(from, count) => {
+                calendar_days::picks_of(view, cx, from.as_deref(), *count, list)
+            }
         }
     }
 
@@ -332,6 +350,9 @@ impl Picker {
             Self::Upcoming => upcoming::concerns(cx, t),
             Self::View(kind) => views::concerns(view, cx, kind, t),
             Self::Calendar(month) => calendar_page::concerns(t, cx, month.as_deref()),
+            Self::CalendarDays(from, count) => {
+                calendar_days::concerns(t, cx, from.as_deref(), *count)
+            }
         }
     }
 }
@@ -427,6 +448,8 @@ pub enum Screen {
     Calendars(Box<calendars::CalendarsScreen>),
     /// [`ScreenKey::Calendar`].
     Calendar(Box<calendar_page::CalendarMonth>),
+    /// [`ScreenKey::CalendarDays`].
+    CalendarDays(Box<calendar_days::CalendarDays>),
     /// [`ScreenKey::Routines`].
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
@@ -977,6 +1000,19 @@ impl Screens {
                     &picks,
                 )))
             }
+            ScreenKey::CalendarDays { from, count } => {
+                let layers = calendar_page::Layers::of(self.settings_fields());
+                let picks = self.picks(&Picker::CalendarDays(from.clone(), *count), v, cx);
+                let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
+                Screen::CalendarDays(Box::new(calendar_days::build(
+                    v,
+                    cx,
+                    &self.calendars,
+                    &layers,
+                    (from.as_deref(), *count),
+                    &picks,
+                )))
+            }
             ScreenKey::List { id, look } => list::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |l| Screen::List(Box::new(l))),
             ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
@@ -1064,6 +1100,9 @@ impl Screens {
             ScreenKey::TagPicker { ids, .. } => any(&|t| tag_picker::concerns(ids, t)),
             ScreenKey::Calendar { month } => {
                 any(&|t| calendar_page::concerns(t, cx, month.as_deref()))
+            }
+            ScreenKey::CalendarDays { from, count } => {
+                any(&|t| calendar_days::concerns(t, cx, from.as_deref(), *count))
             }
             _ => true,
         }
