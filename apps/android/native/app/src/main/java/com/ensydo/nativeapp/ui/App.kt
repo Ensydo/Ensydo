@@ -174,7 +174,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.go(Route.Inbox) }
 
-    // The tasks selected for a bulk action (a left swipe): for the screen they were picked on,
+    // The tasks selected for a bulk action (a left swipe or a long press): for the screen they were picked on,
     // so another screen, or signing out, lets them go (the web clears `picked` on another view).
     // The view model outlives a rotation, and so does the selection.
     val selection: SelectionViewModel = viewModel { SelectionViewModel(vm.screens) }
@@ -182,7 +182,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(route) { selection.onScreen(route) }
     LaunchedEffect(signedOut) { if (signedOut) selection.clear() }
     val toggle = remember(selection) { { id: String -> selection.toggle(id) } }
-    val rowSelection = remember(picked, toggle) { RowSelection(picked?.picked.orEmpty(), toggle) }
+    val hold = remember(selection) { { id: String -> selection.hold(id) } }
+    val rowSelection = remember(picked, toggle, hold) { RowSelection(picked?.picked.orEmpty(), toggle, hold) }
 
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard

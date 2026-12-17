@@ -83,6 +83,11 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
         asked.update { if (id in it) it - id else it + id }
     }
 
+    /** Picks [id] and keeps it picked (a long press, the web's `hold`): holding a picked one again doesn't let it go. */
+    fun hold(id: String) {
+        asked.update { if (id in it) it else it + id }
+    }
+
     fun clear() {
         asked.value = emptyList()
     }
