@@ -35,4 +35,32 @@
     <string name="settings_swipe_desc">Was Wischen über eine Aufgabe auf Touchscreens tut.</string>
     <string name="settings_swipe_right">Nach rechts wischen</string>
     <string name="settings_swipe_left">Nach links wischen</string>
+    <!-- Notifications (NotificationsPage.svelte). -->
+    <string name="settings_notifications">Benachrichtigungen</string>
+    <string name="settings_notifications_here">Benachrichtigungen auf diesem Gerät</string>
+    <string name="settings_notifications_test">Test-Benachrichtigung senden</string>
+    <string name="settings_notifications_test_failed">Dieses Gerät konnte keine Benachrichtigung zeigen.</string>
+    <string name="notif_test_title">Test-Erinnerung</string>
+    <string name="notif_test_body">So sieht eine Erinnerung auf diesem Gerät aus.</string>
+    <string name="default_reminder">Standard-Erinnerung</string>
+    <string name="default_reminder_desc">Kommt dazu, wenn eine Aufgabe ohne Erinnerungen eine Uhrzeit bekommt</string>
+    <string name="default_reminder_off">Keine</string>
+    <string name="nudge_setting">Überfällig</string>
+    <string name="nudge_setting_desc">Eine Benachrichtigung mit allem, was überfällig ist</string>
+    <string name="nudge_off">Aus</string>
+    <string name="nudge_daily">Jeden Tag</string>
+    <string name="nudge_weekdays">Montag bis Freitag</string>
+    <string name="streak_setting">Serie</string>
+    <string name="streak_setting_desc">Eine Erinnerung am letzten Tag, an dem eine Routine ihre Serie hält</string>
+    <string name="settings_activity">Aktivität in geteilten Listen</string>
+    <string name="settings_activity_desc">Wird gezeigt, solange die App offen ist. Es wird auf diesem Gerät ermittelt, deshalb erfährt der Server nie, wen es betrifft.</string>
+    <string name="notify_assigned">Mir wird eine Aufgabe zugewiesen</string>
+    <string name="notify_comments">Kommentare zu Aufgaben, denen ich folge</string>
+    <string name="notify_comments_desc">Aufgaben, die dir oder von dir zugewiesen sind, die du erstellt oder kommentiert hast</string>
+    <string name="notify_completed">Eine Aufgabe, der ich folge, ist erledigt</string>
+    <string name="notify_all">Alle Aktivität</string>
+    <string name="notify_all_desc">Jede neue Aufgabe, jeder Kommentar und jedes Erledigen durch andere</string>
+    <string name="settings_own_devices">Deine anderen Geräte</string>
+    <string name="notify_own_devices">Änderungen von meinen anderen Geräten</string>
+    <string name="notify_own_devices_desc">Änderst du eine Aufgabe auf einem anderen Gerät, sagt eine Karte hier, was sich geändert hat</string>
 </resources>

@@ -243,7 +243,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'gap:FBi7xRUQ' },
-  { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'gap:FBi7xRUQ' },
+  { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done' },
   { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'gap:FBi7xRUQ' },

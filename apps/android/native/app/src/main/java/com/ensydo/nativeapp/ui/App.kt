@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,6 +85,7 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.settings.NotifyDevice
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
@@ -974,26 +976,31 @@ private fun Destination(
                 vm.nav.go(Route.Inbox)
             },
         )
-        Route.Settings -> SettingsScreen(
-            AppearanceStore.of(LocalContext.current),
-            synced,
-            ui,
-            // @feature:account.change-password
-            // @feature:account.email-confirm
-            account = state.session?.let { session ->
-                {
-                    AccountSettingsSection(
-                        state.accountSettings,
-                        session.email,
-                        vm::accountSettingsShown,
-                        vm::accountFormOpened,
-                        vm::sendEmailCode,
-                        vm::confirmEmail,
-                        vm::changePassword,
-                    )
-                }
-            },
-        )
+        Route.Settings -> {
+            val context = LocalContext.current
+            val app = context.applicationContext as Application
+            SettingsScreen(
+                AppearanceStore.of(context),
+                synced,
+                ui,
+                viewModel { NotifyDevice(app) },
+                // @feature:account.change-password
+                // @feature:account.email-confirm
+                account = state.session?.let { session ->
+                    {
+                        AccountSettingsSection(
+                            state.accountSettings,
+                            session.email,
+                            vm::accountSettingsShown,
+                            vm::accountFormOpened,
+                            vm::sendEmailCode,
+                            vm::confirmEmail,
+                            vm::changePassword,
+                        )
+                    }
+                },
+            )
+        }
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }

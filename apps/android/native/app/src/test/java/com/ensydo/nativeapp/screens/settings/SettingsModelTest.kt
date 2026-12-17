@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import com.ensydo.nativeapp.ui.dates.ReminderWord
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,7 +15,10 @@ class SettingsModelTest {
     fun readsTheSyncedPreferences() {
         val json = JSONObject(
             """{"screen":"settings","prefs":{"showCounts":false,"showProgress":true,"swipeRight":"delete","swipeLeft":"none",""" +
-                """"notifyAssigned":true,"detailActions":["due"],"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
+                """"notifyAssigned":true,"notifyComments":true,"notifyCompleted":true,"notifyAll":false,"notifyOwnDevices":true,""" +
+                """"detailActions":["due"],"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
+                """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
+                """"reminderWords":{"choices":[],"picked":null},""" +
                 """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"auto","dateFormat":"auto","weekStart":"mon",""" +
                 """"swipeOptions":["select","delete","none"],""" +
                 """"swipes":{"task":{"right":"delete","left":"none"},"note":{"right":"delete","left":"none"}},"tags":[]}""",
@@ -41,5 +45,37 @@ class SettingsModelTest {
         val m = SettingsModel()
         assertEquals(listOf(true, false), listOf(m.showCounts, m.showProgress))
         assertEquals(listOf("complete", "select", "white", "ash"), listOf(m.swipeRight, m.swipeLeft, m.lightBackground, m.darkBackground))
+    }
+
+    /** The notification switches and pickers, as the core writes them (settings.rs `notify`, `reminderWords`). */
+    // @feature:settings.notifications
+    @Test
+    fun readsTheNotificationPickers() {
+        val json = JSONObject(
+            """{"prefs":{"showCounts":true,"showProgress":false,"swipeRight":"complete","swipeLeft":"select","notifyAssigned":false,""" +
+                """"notifyComments":true,"notifyCompleted":false,"notifyAll":true,"notifyOwnDevices":false,"lightBackground":"white","darkBackground":"ash"},""" +
+                """"swipeOptions":[],"swipes":{},""" +
+                """"notify":{"reminders":[null,0,-60],"reminder":-45,"nudges":[{"days":"off","time":null},{"days":"weekdays","time":"07:00"}],""" +
+                """"nudge":{"days":"daily","time":"06:15"},"streaks":[null,"12:00"],"streak":null},""" +
+                """"reminderWords":{"choices":[null,{"kind":"onTime","amount":0,"unit":"minute","time":null},""" +
+                """{"kind":"before","amount":1,"unit":"hour","time":null}],"picked":{"kind":"before","amount":45,"unit":"minute","time":null}}}""",
+        )
+        val m = SettingsModel.parse(json)
+        assertEquals(listOf(false, true, false, true, false), listOf(m.notifyAssigned, m.notifyComments, m.notifyCompleted, m.notifyAll, m.notifyOwnDevices))
+        assertEquals(
+            NotifyChoices(
+                reminders = listOf(
+                    ReminderChoice(null, null),
+                    ReminderChoice(0, ReminderWord("onTime", 0, "minute", null)),
+                    ReminderChoice(-60, ReminderWord("before", 1, "hour", null)),
+                ),
+                reminder = ReminderChoice(-45, ReminderWord("before", 45, "minute", null)),
+                nudges = listOf(NudgeChoice("off", null), NudgeChoice("weekdays", "07:00")),
+                nudge = NudgeChoice("daily", "06:15"),
+                streaks = listOf(null, "12:00"),
+                streak = null,
+            ),
+            m.notify,
+        )
     }
 }
