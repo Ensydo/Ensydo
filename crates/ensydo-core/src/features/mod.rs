@@ -6,6 +6,8 @@ pub mod account;
 pub mod add;
 #[cfg(feature = "screens")]
 pub mod batch;
+#[cfg(feature = "screens")]
+pub mod checklist;
 pub mod complete;
 pub mod files;
 pub mod list;

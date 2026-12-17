@@ -1,0 +1,455 @@
+//! A task's checklist from its card (`features::checklist`, 6y2Ot1Oc) on a core whose engine a
+//! [`World`] answers like a store: turning the notes into a checklist takes their checkbox lines
+//! out as lines, turning it back puts the lines at the end of the notes and deletes them, and a
+//! line's box ticks it.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::checklist::Event as ChecklistEvent;
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::{Event as ScreensEvent, Language};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+/// 2026-12-16 12:00 in Berlin.
+const NOON: i64 = 1_797_418_800_000;
+
+/// The shell: a store answering every storage request at once, and the notifications.
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    now: i64,
+}
+
+impl World {
+    /// A core over `records`, each list with its key, the settings as `reminder` says, the
+    /// engine open as `me` and the screens started (when `start`).
+    fn new(
+        me: &str,
+        now: i64,
+        records: &[LocalRecord],
+        reminder: &Value,
+        start: Option<&Value>,
+    ) -> Self {
+        let id_key = derive_id_key(&MASTER).unwrap();
+        let mut store: BTreeMap<String, LocalRecord> =
+            records.iter().map(|r| (r.id.clone(), r.clone())).collect();
+        let stored = |id: String, payload: Value| LocalRecord {
+            id,
+            space_id: me.into(),
+            key_id: "master".into(),
+            payload: payload.as_object().cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        for r in records {
+            let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
+            if is_list {
+                let id = record_ids::key(id_key.as_slice(), &r.id, 1).unwrap();
+                let key = json!({
+                    "type": "key", "schema": 4, "spaceId": r.id, "version": 1,
+                    "key": to_base64(&[7; 32]), "t": "00000000100aadev1",
+                });
+                store.insert(id.clone(), stored(id, key));
+            }
+        }
+        if *reminder != json!("unset") {
+            let id = record_ids::settings(id_key.as_slice()).unwrap();
+            let settings = json!({
+                "type": "settings", "schema": 4, "t": "00000000100aadev1",
+                "fields": { "defaultReminder": reminder },
+            });
+            store.insert(id.clone(), stored(id, settings));
+        }
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(SEED),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            records: store,
+            // This schema and keyed ids already: nothing to start over or move.
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+            ]),
+            open: Vec::new(),
+            notes: Vec::new(),
+            now,
+        };
+        w.event(Event::Sync(SyncEvent::Open {
+            now,
+            user_id: me.into(),
+            before_merge: false,
+        }));
+        w.settle();
+        if let Some(language) = start {
+            w.event(Event::Screens(ScreensEvent::Start {
+                now,
+                zone: language["zone"].as_str().unwrap().into(),
+                me: Some(me.into()),
+                email: None,
+                inbox_name: "Inbox".into(),
+                language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
+                week_starts_on: None,
+                server: None,
+            }));
+            w.settle();
+        }
+        w.notes.clear();
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+    }
+
+    fn settle(&mut self) {
+        self.settle_from(false);
+    }
+
+    /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
+    fn settle_from(&mut self, last_first: bool) {
+        while !self.open.is_empty() {
+            let r = if last_first {
+                self.open.pop().unwrap()
+            } else {
+                self.open.remove(0)
+            };
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                other => panic!("not a storage request: {other:?}"),
+            };
+            let requests = self
+                .core
+                .resolve_at(r.id.unwrap(), self.now, answer)
+                .unwrap();
+            self.take(requests);
+        }
+    }
+
+    /// The store: each op in one transaction.
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All => records(&|_| true),
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    p.get("fields")
+                        .and_then(|f| f.get("parent"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records
+                            .get(&row.record.id)
+                            .map_or((0, 0), |s| (s.rev, s.seq))
+                            != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// Runs `e`; the core's notes.
+    fn checklist(&mut self, e: ChecklistEvent) -> Vec<SyncOp> {
+        self.notes.clear();
+        self.event(Event::Checklist(e));
+        self.settle();
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Record `id`'s stored fields.
+    fn fields(&self, id: &str) -> Value {
+        self.records[id].payload.as_ref().unwrap()["fields"].clone()
+    }
+}
+
+fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "00000000100aadev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// A world with list `l1` and task `t1` with `fields` (over a plain task's).
+fn world(fields: &Value) -> World {
+    let mut task = json!({
+        "title": "Shop", "list": "l1", "order": "a0", "body": "",
+        "checklistMode": false, "checklist": {}, "deletedAt": null,
+    });
+    task.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    let records = [
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+        ),
+        record("t1", "l1", "item", &task),
+    ];
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    World::new("u1", NOON, &records, &json!("unset"), Some(&start))
+}
+
+/// The task's lines that aren't deleted: (text, ticked), by order.
+fn lines(w: &World) -> Vec<(String, bool)> {
+    let f = w.fields("t1");
+    let mut l: Vec<(String, String, bool)> = f["checklist"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|e| &e["fields"])
+        .filter(|l| l["deletedAt"].is_null())
+        .map(|l| {
+            (
+                l["order"].as_str().unwrap().to_owned(),
+                l["text"].as_str().unwrap().to_owned(),
+                !l["done"].is_null(),
+            )
+        })
+        .collect();
+    l.sort();
+    l.into_iter().map(|(_, t, d)| (t, d)).collect()
+}
+
+/// What a checklist call wrote, from its Done; panics on an error.
+fn wrote(notes: &[SyncOp]) -> Vec<String> {
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Batch { ids, .. },
+            error: None,
+        }) => ids.clone(),
+        other => panic!("no clean Done first: {other:?}"),
+    }
+}
+
+// @feature:tasks.checklist-mode
+#[test]
+fn the_notes_become_a_checklist_and_back() {
+    let mut w = world(&json!({ "body": "On the way home\n- [ ] milk\n- [x] eggs" }));
+    let on = ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+    };
+    assert_eq!(wrote(&w.checklist(on.clone())), vec!["t1".to_owned()]);
+    let f = w.fields("t1");
+    assert_eq!(f["body"], "On the way home");
+    assert_eq!(f["checklistMode"], true);
+    assert_eq!(
+        lines(&w),
+        vec![("milk".into(), false), ("eggs".into(), true)]
+    );
+
+    // On again writes nothing.
+    assert!(wrote(&w.checklist(on)).is_empty());
+
+    let off = ChecklistEvent::Mode {
+        now: NOON + 1000,
+        id: "t1".into(),
+        on: false,
+        body: None,
+    };
+    assert_eq!(wrote(&w.checklist(off)), vec!["t1".to_owned()]);
+    let f = w.fields("t1");
+    assert_eq!(f["body"], "On the way home\n\n- [ ] milk\n- [x] eggs");
+    assert_eq!(f["checklistMode"], false);
+    assert!(lines(&w).is_empty());
+}
+
+// @feature:tasks.checklist
+#[test]
+fn a_box_ticks_its_line_and_unticks_it() {
+    let mut w = world(&json!({ "body": "- [ ] milk" }));
+    w.checklist(ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+    });
+    let id = w.fields("t1")["checklist"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .next()
+        .unwrap()
+        .clone();
+    let tick = |done| ChecklistEvent::Tick {
+        now: NOON,
+        id: "t1".into(),
+        line: id.clone(),
+        done,
+    };
+    assert_eq!(wrote(&w.checklist(tick(true))), vec!["t1".to_owned()]);
+    assert_eq!(lines(&w), vec![("milk".into(), true)]);
+    w.checklist(tick(false));
+    assert_eq!(lines(&w), vec![("milk".into(), false)]);
+    // A line that isn't there writes nothing.
+    let gone = ChecklistEvent::Tick {
+        now: NOON,
+        id: "t1".into(),
+        line: "nope".into(),
+        done: true,
+    };
+    assert!(wrote(&w.checklist(gone)).is_empty());
+}
+
+#[test]
+fn a_note_has_no_checklist() {
+    let mut w = world(&json!({ "kind": "note", "body": "- [ ] milk" }));
+    let on = ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+    };
+    assert!(wrote(&w.checklist(on)).is_empty());
+    assert_eq!(w.fields("t1")["body"], "- [ ] milk");
+}
+
+// @feature:tasks.checklist
+#[test]
+fn add_puts_a_line_after_the_others() {
+    let mut w = world(&json!({ "body": "- [ ] milk" }));
+    let add = |text: &str| ChecklistEvent::Add {
+        now: NOON,
+        id: "t1".into(),
+        text: text.into(),
+    };
+    // Not a checklist yet: nothing.
+    assert!(wrote(&w.checklist(add("eggs"))).is_empty());
+    w.checklist(ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+    });
+    assert_eq!(wrote(&w.checklist(add("  eggs "))), vec!["t1".to_owned()]);
+    assert!(wrote(&w.checklist(add("   "))).is_empty());
+    assert_eq!(
+        lines(&w),
+        vec![("milk".into(), false), ("eggs".into(), false)]
+    );
+}
+
+// @feature:tasks.checklist-mode
+#[test]
+fn the_notes_as_typed_are_what_is_split() {
+    let mut w = world(&json!({ "body": "Shop" }));
+    let on = ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: Some("Shop\n- [ ] milk".into()),
+    };
+    assert_eq!(wrote(&w.checklist(on)), vec!["t1".to_owned()]);
+    assert_eq!(w.fields("t1")["body"], "Shop");
+    assert_eq!(lines(&w), vec![("milk".into(), false)]);
+}

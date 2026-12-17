@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
@@ -629,6 +630,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("when", "edit").put("now", at).put("id", id).also(edit::into) }
+    }
+
+    /**
+     * A tap on task [id]'s checklist or the band's toggle: the core's `checklist` event, which
+     * splits the notes into lines and back, adds a line or ticks one, from the task as stored.
+     */
+    fun checklist(id: String, tap: ChecklistTap) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            when (tap) {
+                is ChecklistTap.Mode -> event("checklist", "mode").put("now", at).put("id", id).put("on", tap.on).apply { tap.body?.let { put("body", it) } }
+                is ChecklistTap.Add -> event("checklist", "add").put("now", at).put("id", id).put("text", tap.text)
+                is ChecklistTap.Tick -> event("checklist", "tick").put("now", at).put("id", id).put("line", tap.line).put("done", tap.done)
+            }
+        }
     }
 
     /**

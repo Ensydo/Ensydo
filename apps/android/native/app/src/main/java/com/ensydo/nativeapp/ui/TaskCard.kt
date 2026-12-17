@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
@@ -365,6 +366,10 @@ fun TaskCardOverlay(
     onSubtaskCheck: (Task, Boolean) -> Unit = { _, _ -> },
     /** A subtask's title: its own card. */
     onOpenSubtask: (Task) -> Unit = {},
+    /** Its checklist from the core's task card. */
+    checklist: CardChecklist = CardChecklist(),
+    /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
+    onChecklist: (Task, ChecklistTap) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -397,7 +402,12 @@ fun TaskCardOverlay(
     // and an echo must not reopen the note over what was typed since. Only another change reaches the editor.
     val savedBodies = remember { HashSet<String>() }
     val shownBody = remember { arrayOfNulls<String>(1) }
-    if (body != null && body !in savedBodies) shownBody[0] = body
+    // What the editor holds now (the last typed, else the core's), for the checklist toggle to split or join.
+    val latestBody = remember { arrayOfNulls<String>(1) }
+    if (body != null && body !in savedBodies && shownBody[0] != body) {
+        shownBody[0] = body
+        latestBody[0] = body
+    }
     fun flushBody() {
         val b = pendingBody ?: return
         pendingBody = null
@@ -601,7 +611,10 @@ fun TaskCardOverlay(
                     title = title,
                     onTitle = { title = it },
                     body = if (isNew) null else shownBody[0],
-                    onBody = { pendingBody = it },
+                    onBody = {
+                        pendingBody = it
+                        latestBody[0] = it
+                    },
                     isNote = task?.kind == "note",
                     notesCore = notesCore,
                     links = cardLinks,
@@ -630,6 +643,22 @@ fun TaskCardOverlay(
                     onSubtaskCheck = onSubtaskCheck,
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
+                    checklist = if (isNew) CardChecklist() else checklist,
+                    onChecklist = { tap ->
+                        if (task != null) {
+                            if (tap is ChecklistTap.Mode) {
+                                // The notes as typed travel with the toggle, so the split or the join starts
+                                // from them (the web's edit.flush()), and the core's answer is shown, even
+                                // when it's a text this card wrote before (the web's edit.wrote()).
+                                val md = latestBody[0] ?: shownBody[0] ?: ""
+                                pendingBody = null
+                                savedBodies.clear()
+                                onChecklist(task, tap.copy(body = md))
+                            } else {
+                                onChecklist(task, tap)
+                            }
+                        }
+                    },
                 )
             },
         ) { ms, cons ->
@@ -746,6 +775,8 @@ private fun CardContent(
     subtaskProgress: Progress?,
     onSubtaskCheck: (Task, Boolean) -> Unit,
     onOpenSubtask: (Task) -> Unit,
+    checklist: CardChecklist,
+    onChecklist: (ChecklistTap) -> Unit,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -841,11 +872,19 @@ private fun CardContent(
                     core = notesCore,
                     links = links,
                     // Notes write their own; a task's notes are its description (the web's words for each).
-                    placeholder = stringResource(if (isNote) R.string.note_placeholder else R.string.description_placeholder),
+                    placeholder = stringResource(
+                        when {
+                            isNote -> R.string.note_placeholder
+                            checklist.on -> R.string.checklist_note_placeholder
+                            else -> R.string.description_placeholder
+                        },
+                    ),
                     // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
                     modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
                 )
             }
+            // Its checklist, 16 under the notes (the web's heading's mt-4).
+            CardChecklistSection(checklist, onChecklist, bodyAlpha.padding(start = 2.dp, top = 16.dp))
             // Its subtasks, 16 under the notes (the web's mt-4).
             CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
             // (The web's chips sit 11.5 under the note.)
@@ -905,6 +944,9 @@ private fun CardContent(
             }
             if (dates != null) {
                 WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
+            }
+            if (checklist.allowed && !isNew) {
+                ChecklistToggle(checklist.on, { onChecklist(ChecklistTap.Mode(it)) }, Modifier.padding(end = 8.dp))
             }
             if (onMore != null) {
                 // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).

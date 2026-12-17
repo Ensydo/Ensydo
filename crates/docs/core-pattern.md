@@ -584,6 +584,15 @@ add's parser for nothing).
   `change` writes it (`itemChanges`, the automatic reminder, a new start ending a snooze). Its
   `Done` is `call: batch` with the task's id. Checked against `fixtures/when.fixture.json`,
   which `apps/web/src/lib/rust-when-fixtures.test.ts` writes.
+- The task card's checklist (`checklist.svelte.ts`, `checklist.ts`): the card carries its open
+  lines (`checklist`) and done ones (`checklistDone`), `checklistMode` and `checklistProgress`.
+  A tap is one event of the `checklist` feature (`features/checklist.rs`):
+  `{"feature":"checklist","event":"mode","now":…,"id":…,"on":…}` splits the notes' checkbox
+  lines into lines after the others (`splitChecklist`) or puts the lines back at the end of the
+  notes and deletes them (`joinChecklist`); `"add"` (`text`) adds a line after the others;
+  `"tick"` (`line`, `done`) ticks one. `mode` carries the notes as the editor has them (`body`), so
+  what was typed and not written yet is split too. `checklistAllowed` is false on a note. Lines are written entry by entry (`update_checklist`),
+  the notes and the mode as fields. Its `Done` is `call: batch` with the task's id.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

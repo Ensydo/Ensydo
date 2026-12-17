@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task card's checklist; the web's messages of the same name. -->
+<resources>
+    <string name="checklist">Checklist</string>
+    <string name="checklist_on">Turn into a checklist</string>
+    <string name="checklist_off">Back to a plain description</string>
+    <string name="checklist_add">Add an item</string>
+    <string name="checklist_completed">Done (%1$d)</string>
+    <string name="checklist_note_placeholder">Add a note</string>
+</resources>
