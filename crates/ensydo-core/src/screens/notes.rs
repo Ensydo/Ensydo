@@ -26,6 +26,9 @@ pub const NOTES_CONFIG: ViewConfig = ViewConfig {
     sort: Sorting::Changed,
     dir: Dir::Asc,
     done: None,
+    lines: None,
+    notes: None,
+    cards: None,
 };
 
 /// `groupings('notes')`: dates are a task's.
@@ -146,14 +149,12 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
         ),
     };
     NotesScreen {
-        options: ListOptions {
-            group: config.group,
-            sort: config.sort,
-            dir: config.dir,
-            done_mode: DoneMode::Off,
-            groupings: NOTES_GROUPINGS.to_vec(),
-            sortings: NOTES_SORTINGS.to_vec(),
-        },
+        options: ListOptions::of(
+            config,
+            DoneMode::Off,
+            NOTES_GROUPINGS.to_vec(),
+            NOTES_SORTINGS.to_vec(),
+        ),
         groups: groups
             .into_iter()
             .map(|(key, ts)| NotesGroup {

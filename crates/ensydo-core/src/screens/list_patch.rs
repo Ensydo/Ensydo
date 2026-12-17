@@ -127,7 +127,12 @@ fn patchable<'a>(
 ) -> Option<BTreeSet<&'a str>> {
     let id = model.id.as_str();
     let o = &model.options;
-    if o.group != Grouping::Section || o.sort != Sorting::Manual || o.done_mode != DoneMode::Off {
+    // Rows with their descriptions are laid out again.
+    if o.group != Grouping::Section
+        || o.sort != Sorting::Manual
+        || o.done_mode != DoneMode::Off
+        || o.notes
+    {
         return None;
     }
     if !tally.ordered {
@@ -256,6 +261,7 @@ fn apply(
             depth: 0,
             apart: None,
             task: rows.row(t),
+            description: None,
         };
         part_insert(&mut model.parts, at, &row)?;
         model.rows.insert(at, row.clone());

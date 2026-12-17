@@ -85,6 +85,9 @@ fn keys() -> Vec<ScreenKey> {
             sort,
             dir,
             done: None,
+            lines: None,
+            notes: None,
+            cards: None,
         }),
         ..ListLook::default()
     };

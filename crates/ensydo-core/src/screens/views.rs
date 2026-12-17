@@ -46,12 +46,18 @@ impl ViewKind {
                 sort: Sorting::Manual,
                 dir: Dir::Asc,
                 done: None,
+                lines: None,
+                notes: None,
+                cards: None,
             },
             Self::Filter { .. } => ViewConfig {
                 group: Grouping::None,
                 sort: Sorting::Due,
                 dir: Dir::Asc,
                 done: None,
+                lines: None,
+                notes: None,
+                cards: None,
             },
         }
     }
@@ -391,14 +397,12 @@ pub(super) fn build_from(
     Some(ViewScreen {
         view: kind.clone(),
         name,
-        options: ListOptions {
-            group: config.group,
-            sort: config.sort,
-            dir: config.dir,
+        options: ListOptions::of(
+            config,
             done_mode,
-            groupings: VIEW_GROUPINGS.to_vec(),
-            sortings: SORTINGS.to_vec(),
-        },
+            VIEW_GROUPINGS.to_vec(),
+            SORTINGS.to_vec(),
+        ),
         groups,
         done: done.into_iter().map(row).collect(),
         offers_done,

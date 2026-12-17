@@ -5,7 +5,10 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::arrange::{GroupKey, Grouping, ViewConfig};
-use ensydo_core::screens::list::{self, DoneMode, ListLook, ListScreen};
+use ensydo_core::screens::board;
+use ensydo_core::screens::list::{
+    self, DoneMode, ListLook, ListScreen, ViewChange, description_line, view_changes,
+};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
 use ensydo_kernel::tags::tag_key;
@@ -222,4 +225,332 @@ fn the_look_round_trips_and_an_empty_one_is_left_out_of_the_key() {
     };
     assert_eq!(look.show_done, Some(true));
     assert_eq!(look.view.unwrap().group, Grouping::Due);
+}
+
+/// Two lists, one with its own record `view`, and tasks with descriptions.
+fn small(record_view: Option<Value>) -> ViewData {
+    let item = |id: &str, order: &str, body: Option<&str>| {
+        let mut fields = json!({ "kind": "task", "title": id, "order": order });
+        if let Some(b) = body {
+            fields
+                .as_object_mut()
+                .unwrap()
+                .insert("body".into(), json!(b));
+        }
+        Record {
+            id: id.into(),
+            space_id: "l".into(),
+            payload:
+                json!({ "schema": 4, "t": "0mxn86q5c000dev1", "type": "item", "fields": fields })
+                    .as_object()
+                    .cloned(),
+        }
+    };
+    let mut list = json!({ "name": "L", "order": "a0", "deletedAt": null });
+    if let Some(v) = record_view {
+        list.as_object_mut().unwrap().insert("view".into(), v);
+    }
+    let records = vec![
+        Record {
+            id: "l".into(),
+            space_id: "l".into(),
+            payload:
+                json!({ "schema": 4, "t": "0mxn81kyo000dev1", "type": "list", "fields": list })
+                    .as_object()
+                    .cloned(),
+        },
+        item(
+            "a",
+            "a0",
+            Some("# Plan\n\n- [x] milk\n> said so\n2. two\n#tag stays"),
+        ),
+        item("b", "a1", Some("  \n ")),
+        item("c", "a2", None),
+    ];
+    let watched = IndexMap::new();
+    project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    )
+}
+
+fn config(v: Value) -> ViewConfig {
+    serde_json::from_value(v).unwrap()
+}
+
+// @feature:views.options
+#[test]
+fn a_record_view_gives_its_title_lines_description_and_cards() {
+    let v = json!({ "group": "due", "sort": "title", "dir": "asc", "lines": 0, "notes": true, "cards": true });
+    let c = ViewConfig::of_record(Some(&v)).unwrap();
+    assert_eq!(
+        (c.lines, c.notes, c.cards),
+        (Some(0), Some(true), Some(true))
+    );
+    let c = ViewConfig::of_record(Some(
+        &json!({ "group": "due", "sort": "title", "dir": "asc" }),
+    ))
+    .unwrap();
+    assert_eq!((c.lines, c.notes, c.cards), (None, None, None));
+    // The look keeps them in the key, and leaves out what's unset.
+    let c = config(json!({ "group": "section", "sort": "manual", "dir": "asc", "lines": 3 }));
+    assert_eq!(
+        serde_json::to_value(c).unwrap(),
+        json!({ "group": "section", "sort": "manual", "dir": "asc", "lines": 3 })
+    );
+}
+
+// @feature:views.options
+#[test]
+fn title_lines_and_descriptions_default_and_follow_the_look() {
+    let v = small(None);
+    let cx = cx("2026-12-15");
+    let s = list::build(&v, &cx, "l", &ListLook::default()).unwrap();
+    assert_eq!((s.options.lines, s.options.notes), (2, false));
+    assert_eq!(s.options.view, ViewConfig::LIST);
+    let look = ListLook {
+        view: Some(config(
+            json!({ "group": "section", "sort": "manual", "dir": "asc", "lines": 0, "notes": true }),
+        )),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx, "l", &look).unwrap();
+    assert_eq!((s.options.lines, s.options.notes), (0, true));
+    assert_eq!(s.options.view, look.view.unwrap());
+    // The device's defaults apply to a list without a view of its own.
+    let look = ListLook {
+        default_view: Some(config(
+            json!({ "group": "section", "sort": "manual", "dir": "asc", "lines": 4 }),
+        )),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx, "l", &look).unwrap();
+    assert_eq!(s.options.lines, 4);
+    assert!(s.options.changed.is_empty());
+}
+
+// @feature:views.options
+#[test]
+fn view_options_offer_the_title_lines_and_say_when_the_order_applies() {
+    let v = small(None);
+    let cx = cx("2026-12-15");
+    let s = list::build(&v, &cx, "l", &ListLook::default()).unwrap();
+    assert_eq!(s.options.line_choices, [1, 2, 3, 4, 0]);
+    // Manual has no direction to choose.
+    assert!(!s.options.dir_applies);
+    // A record's own number of lines is offered too, before All.
+    let look = ListLook {
+        view: Some(config(
+            json!({ "group": "section", "sort": "title", "dir": "asc", "lines": 6 }),
+        )),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx, "l", &look).unwrap();
+    assert_eq!(s.options.line_choices, [1, 2, 3, 4, 6, 0]);
+    assert!(s.options.dir_applies);
+}
+
+// @feature:views.options
+#[test]
+fn what_changed_against_the_defaults_is_named_in_view_options_order() {
+    let base = json!({ "group": "section", "sort": "manual", "dir": "asc" });
+    let with = |k: &str, x: Value| {
+        let mut c = base.clone();
+        c.as_object_mut().unwrap().insert(k.into(), x);
+        config(c)
+    };
+    let d = config(base.clone());
+    assert_eq!(view_changes(&d, &d), []);
+    // Manual order has no direction.
+    assert_eq!(view_changes(&with("dir", json!("desc")), &d), []);
+    assert_eq!(
+        view_changes(&with("sort", json!("due")), &d),
+        [ViewChange::Sort]
+    );
+    let due = with("sort", json!("due"));
+    let mut due_desc = due;
+    due_desc.dir = ensydo_core::screens::arrange::Dir::Desc;
+    assert_eq!(view_changes(&due_desc, &due), [ViewChange::Sort]);
+    assert_eq!(
+        view_changes(&with("group", json!("tag")), &d),
+        [ViewChange::Group]
+    );
+    // Unset lines are 2, unset descriptions and cards off, an unset Completed column shown.
+    assert_eq!(view_changes(&with("lines", json!(2)), &d), []);
+    assert_eq!(
+        view_changes(&with("lines", json!(0)), &d),
+        [ViewChange::TitleLines]
+    );
+    assert_eq!(view_changes(&with("notes", json!(false)), &d), []);
+    assert_eq!(
+        view_changes(&with("notes", json!(true)), &d),
+        [ViewChange::Description]
+    );
+    assert_eq!(view_changes(&with("done", json!("column")), &d), []);
+    assert_eq!(
+        view_changes(&with("done", json!("hidden")), &d),
+        [ViewChange::BoardDone]
+    );
+    assert_eq!(view_changes(&with("cards", json!(false)), &d), []);
+    assert_eq!(
+        view_changes(&with("cards", json!(true)), &d),
+        [ViewChange::Cards]
+    );
+    let all = config(json!({
+        "group": "due", "sort": "title", "dir": "asc", "lines": 1, "notes": true,
+        "done": "hidden", "cards": true
+    }));
+    assert_eq!(
+        view_changes(&all, &d),
+        [
+            ViewChange::Sort,
+            ViewChange::Group,
+            ViewChange::TitleLines,
+            ViewChange::Description,
+            ViewChange::BoardDone,
+            ViewChange::Cards
+        ]
+    );
+    assert_eq!(
+        serde_json::to_value(view_changes(&all, &d)).unwrap(),
+        json!([
+            "sort",
+            "group",
+            "titleLines",
+            "description",
+            "boardDone",
+            "cards"
+        ])
+    );
+
+    // On the screen: against the look's defaults, else by section in the dragged order.
+    let v = small(None);
+    let cx = cx("2026-12-15");
+    let look = ListLook {
+        view: Some(with("group", json!("tag"))),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx, "l", &look).unwrap();
+    assert_eq!(s.options.changed, [ViewChange::Group]);
+    let look = ListLook {
+        default_view: Some(with("group", json!("tag"))),
+        ..look
+    };
+    assert!(
+        list::build(&v, &cx, "l", &look)
+            .unwrap()
+            .options
+            .changed
+            .is_empty()
+    );
+    let look = ListLook {
+        view: Some(with("cards", json!(true))),
+        ..Default::default()
+    };
+    let b = board::build(&v, &cx, "l", &look).unwrap();
+    assert_eq!(b.options.changed, [ViewChange::Cards]);
+}
+
+// @feature:views.options
+#[test]
+fn reset_writes_the_defaults_over_a_record_view_and_else_clears_the_look() {
+    let cx = cx("2026-12-15");
+    let defaults = config(json!({ "group": "due", "sort": "due", "dir": "asc", "notes": true }));
+    let look = ListLook {
+        view: Some(config(
+            json!({ "group": "tag", "sort": "title", "dir": "asc" }),
+        )),
+        default_view: Some(defaults),
+        ..Default::default()
+    };
+    let s = list::build(&small(None), &cx, "l", &look).unwrap();
+    assert_eq!(s.options.reset, None);
+    let recorded = small(Some(
+        json!({ "group": "priority", "sort": "title", "dir": "desc" }),
+    ));
+    let s = list::build(&recorded, &cx, "l", &look).unwrap();
+    assert_eq!(s.options.reset, Some(defaults));
+    // Without defaults of its own, the device's are by section in the dragged order.
+    let s = list::build(&recorded, &cx, "l", &ListLook::default()).unwrap();
+    assert_eq!(s.options.reset, Some(ViewConfig::LIST));
+    assert_eq!(s.options.changed, [ViewChange::Sort, ViewChange::Group]);
+    let json = serde_json::to_value(&s.options).unwrap();
+    assert_eq!(
+        json["reset"],
+        json!({ "group": "section", "sort": "manual", "dir": "asc" })
+    );
+    assert_eq!(json["lines"], json!(2));
+    assert_eq!(json["notes"], json!(false));
+}
+
+// @feature:views.options
+#[test]
+fn rows_carry_their_description_in_one_line_only_while_descriptions_show() {
+    let v = small(None);
+    let cx = cx("2026-12-15");
+    let described = |look: &ListLook| -> Vec<(String, Option<String>)> {
+        let s = list::build(&v, &cx, "l", look).unwrap();
+        let mut rows: Vec<_> = s
+            .rows
+            .iter()
+            .chain(s.groups.iter().flat_map(|g| &g.rows))
+            .collect();
+        rows.extend(s.parts.iter().flat_map(|p| &p.rows));
+        rows.iter()
+            .map(|r| (r.task.id.clone(), r.description.clone()))
+            .collect()
+    };
+    assert!(
+        described(&ListLook::default())
+            .iter()
+            .all(|(_, d)| d.is_none())
+    );
+    let row = list::build(&v, &cx, "l", &ListLook::default())
+        .unwrap()
+        .rows[0]
+        .clone();
+    assert!(
+        serde_json::to_value(&row)
+            .unwrap()
+            .get("description")
+            .is_none()
+    );
+    for group in ["section", "priority"] {
+        let look = ListLook {
+            view: Some(config(
+                json!({ "group": group, "sort": "manual", "dir": "asc", "notes": true }),
+            )),
+            ..Default::default()
+        };
+        let d = described(&look);
+        let line = Some("Plan · milk · said so · two · #tag stays".to_owned());
+        assert!(d.contains(&("a".into(), line)), "{group}: {d:?}");
+        assert!(d.contains(&("b".into(), None)), "{group}: {d:?}");
+        assert!(d.contains(&("c".into(), None)), "{group}: {d:?}");
+    }
+}
+
+#[test]
+fn a_description_line_drops_markdown_marks_as_the_web() {
+    assert_eq!(description_line(""), "");
+    assert_eq!(description_line("## Heading\nbody"), "Heading · body");
+    assert_eq!(description_line("####### seven"), "####### seven");
+    assert_eq!(description_line(">quote\n>  spaced"), "quote · spaced");
+    assert_eq!(
+        description_line("- one\n* two\n+ three"),
+        "one · two · three"
+    );
+    assert_eq!(description_line("-no space\n1.no"), "-no space · 1.no");
+    assert_eq!(description_line("1. one\n10) ten"), "one · ten");
+    assert_eq!(
+        description_line("- [ ] open\n- [X] done\n- [x]tight"),
+        "open · done · [x]tight"
+    );
+    // Only the first mark goes.
+    assert_eq!(description_line("> - nested"), "- nested");
+    assert_eq!(description_line("\u{a0} a \n\n\t\n b"), "a · b");
 }
