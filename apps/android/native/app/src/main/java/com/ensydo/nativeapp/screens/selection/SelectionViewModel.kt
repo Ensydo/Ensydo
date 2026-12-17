@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -117,11 +116,19 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
     /** When: one tap in the When picker, made to each of them; they stay selected, as on the web. */
     fun editWhen(edit: WhenEdit) = batch("when", keep = true) { it.also(edit::into) }
 
+    /** Tag (the tag sheet): adds [tag] to those without it, or removes it from all; they stay selected, as on the web. */
+    fun tag(tag: String, add: Boolean) {
+        BatchEvents.tag(screens, _state.value?.ids ?: return, tag, add)
+    }
+
+    /** Assign: to member [assignee], or unassigns them (null); they stay selected, as on the web. */
+    fun assign(assignee: String?) {
+        BatchEvents.assign(screens, _state.value?.ids ?: return, assignee)
+    }
+
     /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection unless [keep]. */
     private fun batch(event: String, keep: Boolean = false, more: (JSONObject) -> JSONObject) {
-        val ids = _state.value?.ids ?: return
-        val at = System.currentTimeMillis()
-        screens.send { more(JSONObject().put("feature", "batch").put("event", event).put("now", at).put("ids", JSONArray(ids))) }
+        BatchEvents.send(screens, event, _state.value?.ids ?: return, more)
         if (!keep) clear()
     }
 }

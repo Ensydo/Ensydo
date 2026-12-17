@@ -67,7 +67,7 @@ class SelectionScreenshotTest {
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                     )
                 }
-                BulkBar(selection, lists, {}, {}, {}, {}, {}, {}, {}, {}, Modifier.align(Alignment.BottomCenter))
+                BulkBar(selection, lists, {}, {}, {}, {}, {}, {}, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

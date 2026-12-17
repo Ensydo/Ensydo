@@ -12,4 +12,9 @@
     <string name="batch_to_note">In Notiz umwandeln</string>
     <string name="batch_to_task">In Aufgabe umwandeln</string>
     <string name="batch_date">Datum</string>
+    <string name="add_tag">Tag hinzufügen</string>
+    <string name="assign">Zuweisen</string>
+    <string name="unassign">Zuweisung entfernen</string>
+    <string name="assignee_you">%1$s (du)</string>
+    <string name="agents_unnamed">Agent</string>
 </resources>

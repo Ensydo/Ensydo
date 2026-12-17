@@ -40,7 +40,9 @@ import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.PinOff
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
+import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -49,8 +51,9 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
  * the count, then Date (the When picker), Done (when some are open), Move to a list (their own one
  * marked), Delete, and
- * More: Pin (Unpin when every one is pinned), a priority and Turn into a note or a task, which keep
- * the selection, as on the web.
+ * Tags (the tag sheet), Delete, and More: Pin (Unpin when every one is pinned), Assign (the member
+ * picker, when their list is shared), a priority and Turn into a note or a task, which keep the
+ * selection, as on the web.
  */
 // @feature:tasks.selection
 @Composable
@@ -65,6 +68,9 @@ fun BulkBar(
     onPin: () -> Unit,
     onPriority: (Int) -> Unit,
     onConvert: (note: Boolean) -> Unit,
+    onTags: () -> Unit,
+    /** Assign (the member picker), offered when their one list is shared; null: not offered. */
+    onAssign: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
@@ -109,6 +115,7 @@ fun BulkBar(
                 }
             }
         }
+        BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, c.mutedForeground) }
         BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
         Box {
             BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, c.mutedForeground) }
@@ -127,6 +134,17 @@ fun BulkBar(
                     },
                     modifier = Modifier.testTag("bulk-pin"),
                 )
+                if (onAssign != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.assign)) },
+                        leadingIcon = { Ico(LucidePaths.UserRound, c.mutedForeground, 18.dp) },
+                        onClick = {
+                            more = false
+                            onAssign()
+                        },
+                        modifier = Modifier.testTag("bulk-assign"),
+                    )
+                }
                 HorizontalDivider()
                 Text(
                     stringResource(R.string.batch_priority),
@@ -198,7 +216,7 @@ private fun BulkBarPreview() {
         BulkBar(
             SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
             BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
-            {}, {}, {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         )
     }
 }

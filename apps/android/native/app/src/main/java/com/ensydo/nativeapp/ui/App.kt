@@ -88,6 +88,8 @@ import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
+import com.ensydo.nativeapp.screens.members.AssigneesModel
+import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.today.TodayScreen
@@ -308,6 +310,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val bulk = picked
         // The When picker for the selected tasks (the bulk bar's Date), on top while they stay selected.
         var bulkDates by remember { mutableStateOf(false) }
+        // The bulk bar's tag sheet and member picker.
+        var bulkTags by remember { mutableStateOf(false) }
+        var bulkAssign by remember { mutableStateOf(false) }
+        // Their one list's people while they're selected: Assign is offered when it's shared.
+        val bulkList = bulk?.listId?.takeIf { ready && route !is Route.Card }
+        // The sheets close with the selection, so none opens by itself with the next one.
+        LaunchedEffect(bulk == null) {
+            if (bulk == null) {
+                bulkDates = false
+                bulkTags = false
+                bulkAssign = false
+            }
+        }
+        val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
+        val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         if (ready && route !is Route.Card && bulk != null) {
             BulkBar(
                 selection = bulk,
@@ -320,8 +337,27 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onPin = selection::pin,
                 onPriority = selection::priority,
                 onConvert = selection::convert,
+                onTags = { bulkTags = true },
+                onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+            TagSheet(
+                screens = vm.screens,
+                ids = bulk.ids,
+                visible = bulkTags,
+                onDismiss = { bulkTags = false },
+                onPick = selection::tag,
+                many = true,
+            )
+            if (bulkList != null) {
+                MemberPicker(
+                    screens = vm.screens,
+                    list = bulkList,
+                    visible = bulkAssign,
+                    onDismiss = { bulkAssign = false },
+                    onAssign = selection::assign,
+                )
+            }
             WhenSheet(
                 model = bulk.dates,
                 visible = bulkDates,

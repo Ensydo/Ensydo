@@ -18,8 +18,10 @@ class BulkBarComposeTest : NotesComposeTest() {
     private val turned = mutableListOf<Boolean>()
 
     private var dated = 0
+    private var tagged = 0
+    private var assigning = 0
 
-    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false, dates: WhenModel? = null) {
+    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false, dates: WhenModel? = null, shared: Boolean = false) {
         rule.setContent {
             EnsydoTheme {
                 BulkBar(
@@ -33,6 +35,8 @@ class BulkBarComposeTest : NotesComposeTest() {
                     onPin = { pins.add(Unit) },
                     onPriority = { priorities.add(it) },
                     onConvert = { turned.add(it) },
+                    onTags = { tagged++ },
+                    onAssign = if (shared) ({ assigning++ }) else null,
                 )
             }
         }
@@ -56,6 +60,31 @@ class BulkBarComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("bulk-more").performClick()
         rule.onNodeWithTag("bulk-pin").assert(hasText("Unpin")).performClick()
         assertEquals(1, pins.size)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun tags_opens_the_tag_sheet() {
+        show(pinned = false)
+        rule.onNodeWithTag("bulk-tags").performClick()
+        assertEquals(1, tagged)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun more_offers_assign_only_for_a_shared_list() {
+        show(pinned = false)
+        rule.onNodeWithTag("bulk-more").performClick()
+        assertEquals(0, count("bulk-assign"))
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun more_assigns_them_in_a_shared_list() {
+        show(pinned = false, shared = true)
+        rule.onNodeWithTag("bulk-more").performClick()
+        rule.onNodeWithTag("bulk-assign").performClick()
+        assertEquals(1, assigning)
     }
 
     // @feature:tasks.batch-actions
