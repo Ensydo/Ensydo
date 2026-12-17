@@ -23,8 +23,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings › Appearance at the phone's 412 dp, light and dark, and with Dark and Extra large
  * chosen on a light phone (the choice, not the system, decides), against app/screenshots. The
- * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups, and
- * down to its Notifications and Language & region.
+ * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups; its
+ * Notifications, Language & region with the formats, and Your data's Delete everything.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -138,8 +138,25 @@ class SettingsScreenshotTest {
     fun notificationsAndLanguageDark() =
         capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true), page = "notifications")
 
-    // @feature:settings.language
+    // The language, then the synced formats.
+    // @feature:settings.language @feature:settings.formats
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun language() = capture("settings-general", language = LanguageChoice.System, page = "general")
+
+    // @feature:settings.formats
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun formatsDark() =
+        capture("settings-general-dark", synced = SettingsModel(timeFormat = "12", dateFormat = "ymd", weekStart = "mon"), language = LanguageChoice.System, page = "general")
+
+    // @feature:settings.local-delete
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun data() = capture("settings-data", page = "data")
+
+    // @feature:settings.local-delete
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun dataDark() = capture("settings-data-dark", page = "data")
 }

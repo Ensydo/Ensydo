@@ -97,8 +97,9 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * ([AppearanceStore]) and applied at once by the theme; the synced ones, the core's Settings
  * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; its
  * Notifications (NotificationsPage.svelte): this device's ([NotifyDevice]) and the synced
- * preferences; its Language ([LanguageStore], Android 13 on); Help and About. [onBack] goes back
- * to the list, [onLink] follows About's links.
+ * preferences; its Language ([LanguageStore], Android 13 on) and the synced formats; Your data's
+ * Delete everything ([onDeleteLocal]); Help and About. [onBack] goes back to the list, [onLink]
+ * follows About's links.
  */
 @Composable
 fun SettingsScreen(
@@ -110,6 +111,7 @@ fun SettingsScreen(
     device: NotifyDevice,
     onBack: () -> Unit,
     onLink: (SettingsLink) -> Unit,
+    onDeleteLocal: () -> Unit = {},
     account: (@Composable () -> Unit)? = null,
 ) {
     val look by store.state.collectAsState()
@@ -164,6 +166,7 @@ fun SettingsScreen(
         version = BuildConfig.VERSION_NAME,
         onLink = onLink,
         onResetTips = synced::resetTips,
+        onDeleteLocal = onDeleteLocal,
         account = account,
     )
 }
@@ -176,7 +179,8 @@ fun SettingsScreen(
  * 13), [device] its notifications:
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
  * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
- * the app's (About), and [onLink] follows one of About's links.
+ * the app's (About), [onLink] follows one of About's links, and [onDeleteLocal] deletes everything
+ * on this device (Your data).
  */
 @Composable
 fun SettingsContent(
@@ -196,6 +200,7 @@ fun SettingsContent(
     version: String = "",
     onLink: (SettingsLink) -> Unit = {},
     onResetTips: () -> Unit = {},
+    onDeleteLocal: () -> Unit = {},
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -205,7 +210,8 @@ fun SettingsContent(
         when (page) {
             "appearance" -> appearance(look, synced, onChange, onSync)
             "notifications" -> notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
-            "general" -> language(language, onLanguage)
+            "general" -> general(language, onLanguage, synced, onSync)
+            "data" -> data(onDeleteLocal)
             "help" -> help(synced, onSync, onResetTips, onLink)
             "about" -> about(version, onLink)
             // Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,

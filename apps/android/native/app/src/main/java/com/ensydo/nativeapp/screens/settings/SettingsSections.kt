@@ -103,6 +103,9 @@ private fun groupLabel(id: String): Int? = when (id) {
 @StringRes
 private fun searchLabel(name: String): Int? = when (name) {
     "settings_language" -> R.string.settings_language
+    "settings_time_format" -> R.string.settings_time_format
+    "settings_date_format" -> R.string.settings_date_format
+    "settings_week_start" -> R.string.settings_week_start
     "settings_theme" -> R.string.settings_theme
     "settings_background" -> R.string.settings_background
     "settings_density" -> R.string.settings_density
@@ -116,6 +119,7 @@ private fun searchLabel(name: String): Int? = when (name) {
     "nudge_setting" -> R.string.nudge_setting
     "settings_activity" -> R.string.settings_activity
     "ai_meaning" -> R.string.ai_meaning
+    "local_delete_group" -> R.string.local_delete_group
     "settings_get_apps" -> R.string.settings_get_apps
     else -> null
 }

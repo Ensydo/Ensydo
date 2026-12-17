@@ -70,25 +70,28 @@ class MainActivity : ComponentActivity() {
                     SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
                 )
             }
-            EnsydoTheme(look) {
-                // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
-                LaunchedEffect(Unit) {
-                    if (reported) return@LaunchedEffect
-                    vm.states.first { it.listPainted }
-                    withFrameNanos { }
-                    if (!reported) {
-                        reported = true
-                        reportFullyDrawn()
-                        Log.i("EnsydoStart", "listPainted ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms")
+            // Around the theme: its row words follow the synced time and date formats.
+            CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel())) {
+                EnsydoTheme(look) {
+                    // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
+                    LaunchedEffect(Unit) {
+                        if (reported) return@LaunchedEffect
+                        vm.states.first { it.listPainted }
+                        withFrameNanos { }
+                        if (!reported) {
+                            reported = true
+                            reportFullyDrawn()
+                            Log.i("EnsydoStart", "listPainted ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms")
+                        }
                     }
+                    // Signed in: reminders need the permission to show (Android 13 on); asked once per start
+                    // until it's given or refused for good (Android stops asking then).
+                    LaunchedEffect(Unit) {
+                        vm.states.first { it.phase == Phase.Ready }
+                        askForNotifications()
+                    }
+                    EnsydoApp(vm)
                 }
-                // Signed in: reminders need the permission to show (Android 13 on); asked once per start
-                // until it's given or refused for good (Android stops asking then).
-                LaunchedEffect(Unit) {
-                    vm.states.first { it.phase == Phase.Ready }
-                    askForNotifications()
-                }
-                CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel())) { EnsydoApp(vm) }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -16,8 +17,9 @@ import java.util.Locale
 
 /**
  * How a row words its dates (`apps/web/src/lib/dates.ts` `dayLabel`, `dueLabel`, `deadlineLabel`):
- * the core picks which word ([DateFact.word], the countdown); this has the words and the locale's
- * formats. One per screen: [LocalRowWords].
+ * the core picks which word ([DateFact.word], the countdown); this has the words, the locale's
+ * date formats (as the web's: Settings' date format is for dates in numbers only, which rows don't
+ * show) and the clock Settings › General picked ([hours24]). One per screen: [LocalRowWords].
  */
 @Immutable
 class RowWords(
@@ -80,10 +82,26 @@ class RowWords(
     private fun date(d: DateFact): LocalDate? = runCatching { LocalDate.parse(d.date) }.getOrNull()
 }
 
+/** On a 24-hour clock: the time format Settings › General picked (synced), or (`auto`) the phone's. */
+internal fun clock24(timeFormat: String, phone: Boolean): Boolean = when (timeFormat) {
+    "24" -> true
+    "12" -> false
+    else -> phone
+}
+
+/** Whether times show on a 24-hour clock here: [clock24] with the synced setting and the phone's. */
+@Composable
+fun is24Hour(): Boolean {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val phone = remember(context, config) { android.text.format.DateFormat.is24HourFormat(context) }
+    return clock24(LocalSynced.current.timeFormat, phone)
+}
+
 /** The row words, provided once for the app's tree by [ProvideRowWords] (in [EnsydoTheme]). */
 val LocalRowWords = staticCompositionLocalOf<RowWords?> { null }
 
-/** Provides [LocalRowWords] to [content]: read once per configuration and clock setting. */
+/** Provides [LocalRowWords] to [content]: read once per configuration and clock. */
 @Composable
 fun ProvideRowWords(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalRowWords provides rowWords(), content = content)
@@ -97,7 +115,7 @@ fun currentRowWords(): RowWords = LocalRowWords.current ?: rowWords()
 private fun rowWords(): RowWords {
     val config = LocalConfiguration.current
     val context = LocalContext.current
-    val hours24 = android.text.format.DateFormat.is24HourFormat(context)
+    val hours24 = is24Hour()
     return remember(config, hours24) {
         val res = context.resources
         val left = (1..7).map { res.getQuantityString(R.plurals.deadline_days_left, it, it) }
