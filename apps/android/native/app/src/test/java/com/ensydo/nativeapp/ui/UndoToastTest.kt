@@ -58,6 +58,22 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("3 tasks moved to another list").assertExists()
     }
 
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskMadeATaskNamesItsParent() {
+        val t = parse("""{"kind":"unnested","count":1,"under":"Plan the trip"}""")
+        assertEquals(UndoToast(7, "unnested", 1, under = "Plan the trip"), t)
+        words(t)
+        rule.onNodeWithText("No longer a subtask of \"Plan the trip\"").assertExists()
+    }
+
+    // @feature:tasks.unnest
+    @Test
+    fun severalMadeTasksAreCounted() {
+        words(parse("""{"kind":"unnested","count":3,"under":null}"""))
+        rule.onNodeWithText("3 tasks no longer subtasks").assertExists()
+    }
+
     @Test
     fun anUnpinSaysUnpin() {
         val t = parse("""{"kind":"pinned","count":2,"unpinned":true}""")

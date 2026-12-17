@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -72,6 +73,7 @@ class CardMenuTest {
                             onPriority = if (actions) { t, p -> calls += "priority:${t.id}:$p" } else null,
                             onConvert = if (actions) { t, note -> calls += "convert:${t.id}:$note" } else null,
                             onDuplicate = if (actions) { t -> calls += "duplicate:${t.id}" } else null,
+                            onUnnest = if (actions) { t -> calls += "unnest:${t.id}" } else null,
                             // Another feature's entry, as the lists worker's Move to.
                             moreEntries = listOf(CardMenuEntry("move", "Move to…", LucidePaths.FolderInput) { calls += "move" }),
                             startMore = startMore,
@@ -99,6 +101,27 @@ class CardMenuTest {
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
         assertEquals(listOf("more-menu", "menu-done", "menu-pin", "menu-move", "menu-delete"), tags())
+    }
+
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtasksMoreMakesItANormalTaskAndTheCardStays() {
+        task = task.copy(parent = "p1")
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-unnest", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("unnest:t1"), calls)
+        compose.onNodeWithTag("card-title").assertExists()
+    }
+
+    // @feature:tasks.unnest
+    @Test
+    fun aTopLevelTaskHasNoMakeItATask() {
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        assertTrue("menu-unnest" !in tags())
     }
 
     // @feature:tasks.pin

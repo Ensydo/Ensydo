@@ -4,4 +4,10 @@
     <string name="subtasks">Subtasks</string>
     <string name="subtasks_own">tasks of their own, also in %1$s</string>
     <string name="mark_not_done">Mark as not done</string>
+    <string name="unnest_task">Make it a normal task</string>
+    <string name="toast_unnested">No longer a subtask of \"%1$s\"</string>
+    <plurals name="toast_batch_unnested">
+        <item quantity="one">%d task no longer a subtask</item>
+        <item quantity="other">%d tasks no longer subtasks</item>
+    </plurals>
 </resources>

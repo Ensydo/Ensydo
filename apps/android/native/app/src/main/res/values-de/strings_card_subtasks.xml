@@ -4,4 +4,10 @@
     <string name="subtasks">Unteraufgaben</string>
     <string name="subtasks_own">eigene Aufgaben, auch in %1$s</string>
     <string name="mark_not_done">Als nicht erledigt markieren</string>
+    <string name="unnest_task">Zur normalen Aufgabe machen</string>
+    <string name="toast_unnested">Keine Unteraufgabe von „%1$s“ mehr</string>
+    <plurals name="toast_batch_unnested">
+        <item quantity="one">%d Aufgabe ist keine Unteraufgabe mehr</item>
+        <item quantity="other">%d Aufgaben sind keine Unteraufgaben mehr</item>
+    </plurals>
 </resources>

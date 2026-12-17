@@ -69,6 +69,11 @@ fun undoText(t: UndoToast): String? {
             if (t.archived) R.string.toast_list_archived else R.string.toast_list_unarchived,
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
+        "unnested" -> if (one) {
+            stringResource(R.string.toast_unnested, t.under.ifEmpty { stringResource(R.string.untitled) })
+        } else {
+            pluralStringResource(R.plurals.toast_batch_unnested, t.count, t.count)
+        }
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         "tagRenamed" -> pluralStringResource(R.plurals.toast_tag_renamed, t.count, t.count, t.name)
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)

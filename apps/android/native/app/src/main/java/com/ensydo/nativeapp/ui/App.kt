@@ -711,6 +711,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
                     onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
+                    onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },

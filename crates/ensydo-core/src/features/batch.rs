@@ -24,6 +24,7 @@ use ensydo_kernel::dates::add_days;
 use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
+use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, undo_complete};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
@@ -36,7 +37,8 @@ use ensydo_kernel::repo::settings::{
 use ensydo_kernel::repo::trash::purge_items;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
-use ensydo_kernel::tasks::{reorder, when_obj, with_tag};
+use ensydo_kernel::tasks::{is_apart, reorder, when_obj, with_tag};
+use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -45,7 +47,7 @@ use crate::feature::Effects;
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
-use crate::screens::arrange::{Grouping, Sorting};
+use crate::screens::arrange::{Grouping, Sorting, plain_title};
 use crate::screens::board::ColumnKey;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::zone::Tz;
@@ -230,6 +232,16 @@ pub enum Event {
         /// What was tapped.
         #[serde(flatten)]
         edit: when::Edit,
+    },
+    /// Make it a task (`unnest`, `unnestAll`): subtasks become top-level tasks of their own.
+    /// One shown apart from its parent (in another section) stays where it shows; any other goes
+    /// right after its top ancestor shown with it, in that one's section. Unpinned either way;
+    /// tasks that aren't subtasks stay as they are.
+    Unnest {
+        /// The time (ms).
+        now: i64,
+        /// The subtasks.
+        ids: Vec<String>,
     },
     /// Undo: puts back what the action numbered `undo` ([`Undoable::undo`]) did. One undone
     /// already, or dropped (more than [`KEPT`] since), does nothing.
@@ -431,6 +443,14 @@ pub enum Toast {
         /// How many tasks.
         count: usize,
     },
+    /// Subtasks made tasks: one, `toast_unnested` (its parent named, plain; none: `untitled`);
+    /// more, `toast_batch_unnested`.
+    Unnested {
+        /// How many.
+        count: usize,
+        /// The parent's title, plain, when it's one.
+        under: Option<String>,
+    },
 }
 
 /// One action's inverse.
@@ -544,6 +564,7 @@ pub fn update(
         | Event::RemoveTag { now, .. }
         | Event::ColorTag { now, .. }
         | Event::Assign { now, .. }
+        | Event::Unnest { now, .. }
         | Event::Undo { now, .. } => *now,
     };
     let undid = match &event {
@@ -593,6 +614,10 @@ pub fn update(
         Event::Drop { list_id, part, .. } => shown_part(screens, list_id, part),
         _ => None,
     };
+    let unnest = match &event {
+        Event::Unnest { ids, .. } => unnest_plan(screens.view(), ids),
+        _ => Unnest::default(),
+    };
     let (kept, bridge) = (sharing.kept_members(), host.bridge());
     let (undos, last) = (Rc::clone(&batches.undos), Rc::clone(&batches.last));
     host.run_task(now, fx, move |engine| async move {
@@ -625,6 +650,7 @@ pub fn update(
                     today: &today,
                     target,
                     shown,
+                    unnest,
                 };
                 run(&engine, event, &at, &people, &mut wrote).await
             }
@@ -768,6 +794,110 @@ struct At<'a> {
     target: Option<(String, bool)>,
     /// A Drop's part as its list's screen shows it ([`shown_part`]).
     shown: Option<Shown>,
+    /// An Unnest's writes, worked out of the view ([`unnest_plan`]).
+    unnest: Unnest,
+}
+
+/// What a Make it a task writes: each subtask's changes and its fields as they were, and its
+/// parent's plain title when it's one.
+#[derive(Default, Clone)]
+struct Unnest {
+    writes: Vec<(String, Obj, Obj)>,
+    parent: Option<String>,
+}
+
+/// The fields an Unnest changes (and its Undo puts back).
+const UNNEST_KEYS: [&str; 4] = ["parent", "section", "order", "pinnedAt"];
+
+/// `unnest` for each of `ids` that's an open subtask in the view: apart from its parent (another
+/// of the list's sections), only `parent` and `pinnedAt` cleared; else also into its top
+/// ancestor's section (no further up than one shown apart) and `order` right after that one,
+/// before the next open top-level task there. Several under one top go after it in the order
+/// given (the web's one-by-one `unnestAll` puts each later one first: a selection comes out
+/// reversed there; nothing sends several here yet).
+fn unnest_plan(view: &ViewData, ids: &[String]) -> Unnest {
+    let tasks = &view.tasks;
+    let parent_of = |t: &Obj| {
+        t.get("parent")
+            .and_then(Value::as_str)
+            .and_then(|p| tasks.get(p))
+    };
+    let known = |t: &Obj| -> BTreeSet<&str> {
+        let list = t
+            .get("listId")
+            .and_then(Value::as_str)
+            .and_then(|l| view.all_lists.get(l));
+        list.and_then(|l| l.fields.get("sections")?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.get("id")?.as_str())
+            .collect()
+    };
+    let text = |t: &Obj, k: &str| t.get(k).and_then(Value::as_str).map(str::to_owned);
+    let mut out = Unnest::default();
+    // The order each top's next one goes after: the last one placed there.
+    let mut after: BTreeMap<String, String> = BTreeMap::new();
+    for id in ids {
+        let Some(task) = tasks.get(id) else { continue };
+        if !truthy(task.get("parent")) || truthy(task.get("deletedAt")) {
+            continue;
+        }
+        // (A subtask whose parent is gone isn't in the view: no row offers it.)
+        let Some(parent) = parent_of(task) else {
+            continue;
+        };
+        let known = known(task);
+        let mut changes = Obj::new();
+        changes.insert("parent".into(), Value::Null);
+        changes.insert("pinnedAt".into(), Value::Null);
+        let apart = is_apart(task, Some(parent), &known);
+        if !apart {
+            let mut top = parent;
+            while let Some(up) = parent_of(top)
+                && !is_apart(top, Some(up), &known)
+            {
+                top = up;
+            }
+            let top_id = text(top, "id").unwrap_or_default();
+            let top_order = text(top, "order");
+            let before = after.get(&top_id).cloned().or(top_order.clone());
+            let section = top.get("section").cloned().unwrap_or(Value::Null);
+            let list = top.get("listId");
+            let next = tasks
+                .values()
+                .filter(|t| {
+                    t.get("listId") == list
+                        && !truthy(t.get("parent"))
+                        && !truthy(t.get("deletedAt"))
+                        && !truthy(t.get("completedAt"))
+                        && t.get("section").unwrap_or(&Value::Null) == &section
+                })
+                .filter_map(|t| t.get("order").and_then(Value::as_str))
+                .filter(|o| top_order.as_deref().is_some_and(|top| *o > top))
+                .min();
+            let Ok(order) = order_between(before.as_deref(), next) else {
+                continue;
+            };
+            after.insert(top_id, order.clone());
+            changes.insert("section".into(), section);
+            changes.insert("order".into(), order.into());
+        }
+        if out.writes.is_empty() {
+            let title = parent.get("title").and_then(Value::as_str).unwrap_or("");
+            out.parent = Some(plain_title(title));
+        }
+        // Undo puts back what changed: apart, only `parent` and `pinnedAt`.
+        let was = if apart {
+            as_was(task, ["parent", "pinnedAt"].iter())
+        } else {
+            as_was(task, UNNEST_KEYS.iter())
+        };
+        out.writes.push((id.clone(), changes, was));
+    }
+    if out.writes.len() != 1 {
+        out.parent = None;
+    }
+    out
 }
 
 /// A part of a list's page a task can be dropped in: its top-level tasks in the order shown,
@@ -1430,6 +1560,24 @@ async fn run(
             write(engine, changes.collect(), wrote).await?;
             let count = back.len();
             (count > 0).then_some((Back::Fields(back), Toast::Pinned { count, unpinned }))
+        }
+        Event::Unnest { .. } => {
+            let Unnest { writes, parent } = &at.unnest;
+            let (count, parent) = (writes.len(), parent.clone());
+            let mut back = Vec::new();
+            let mut changes = Vec::new();
+            for (id, c, was) in writes {
+                back.push((id.clone(), was.clone()));
+                changes.push((id.clone(), c.clone()));
+            }
+            write(engine, changes, wrote).await?;
+            (count > 0).then_some((
+                Back::Fields(back),
+                Toast::Unnested {
+                    count,
+                    under: parent,
+                },
+            ))
         }
         Event::Priority { ids, priority, .. } => {
             let mut tasks = Vec::new();

@@ -2642,3 +2642,100 @@ fn drop_takes_no_subtask_under_its_parent_nor_a_task_of_another_list() {
     assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", Place::Start)).is_empty());
     assert!(wrote(&drop_in(&mut w, "o", "sec:s1", Place::Start)).is_empty());
 }
+
+#[test]
+fn make_it_a_task_puts_a_subtask_after_its_top_ancestor_or_keeps_one_apart_where_it_shows() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            section("s2", "l1"),
+            item("p", "l1", &json!({ "order": "a1", "section": "s1" })),
+            item("r", "l1", &json!({ "order": "a2", "section": "s2" })),
+            item("q", "l1", &json!({ "order": "a3", "section": "s1" })),
+            item(
+                "c",
+                "l1",
+                &json!({ "order": "b0", "section": "s1", "parent": "p", "title": "[Call](https://example.com) mum" }),
+            ),
+            item(
+                "d",
+                "l1",
+                &json!({ "order": "b1", "section": "s1", "parent": "c", "pinnedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item(
+                "e",
+                "l1",
+                &json!({ "order": "b2", "section": "s2", "parent": "p" }),
+            ),
+            item("plain", "l1", &json!({ "order": "a4", "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    // A nested one: after its top ancestor, before the next open top-level task in its section.
+    let notes = w.batch(BatchEvent::Unnest {
+        now: NOON,
+        ids: vec!["d".into(), "plain".into()],
+    });
+    done_well(&notes);
+    let u = undoable(&notes);
+    assert_eq!(
+        u.toast,
+        Toast::Unnested {
+            count: 1,
+            under: Some("Call mum".into())
+        }
+    );
+    let d = w.fields("d");
+    assert_eq!(d["parent"], Value::Null);
+    assert_eq!(d["pinnedAt"], Value::Null);
+    assert_eq!(d["section"], json!("s1"));
+    let order = d["order"].as_str().unwrap().to_owned();
+    assert!(order.as_str() > "a1" && order.as_str() < "a3", "{order}");
+    assert_eq!(w.fields("plain")["order"], json!("a4"));
+    // Undo puts it back under its parent, pinned again.
+    done_well(&w.batch(BatchEvent::Undo {
+        now: NOON,
+        undo: u.undo,
+    }));
+    let d = w.fields("d");
+    assert_eq!(d["parent"], json!("c"));
+    assert_eq!(d["order"], json!("b1"));
+    assert_eq!(d["pinnedAt"], json!("2026-01-01T00:00:00.000Z"));
+    // Several: one apart from its parent stays where it shows; the toast counts them.
+    let notes = w.batch(BatchEvent::Unnest {
+        now: NOON,
+        ids: vec!["e".into(), "c".into()],
+    });
+    done_well(&notes);
+    assert_eq!(
+        undoable(&notes).toast,
+        Toast::Unnested {
+            count: 2,
+            under: None
+        }
+    );
+    let e = w.fields("e");
+    assert_eq!(
+        (&e["parent"], &e["section"], &e["order"]),
+        (&Value::Null, &json!("s2"), &json!("b2"))
+    );
+    let c = w.fields("c");
+    assert_eq!(c["parent"], Value::Null);
+    assert!(c["order"].as_str().unwrap() > "a1" && c["order"].as_str().unwrap() < "a3");
+}
+
+#[test]
+fn the_unnest_event_as_json() {
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "unnest", "now": 1, "ids": ["a"] }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Unnest {
+            now: 1,
+            ids: vec!["a".into()]
+        })
+    );
+}
