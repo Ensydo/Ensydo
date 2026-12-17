@@ -1,0 +1,51 @@
+package com.ensydo.nativeapp.screens.view
+
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.RealCore
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * A tag's view end to end on the real core (the Rust library on the JVM: `-PrustLib=crates/target/debug`
+ * after `crates/dev/core-kotlin.sh`; skipped without it): the route's key, the core's model read by
+ * windows, [ViewPageModel.parse].
+ */
+@RunWith(RobolectricTestRunner::class)
+class ViewPageRealCoreTest {
+    private fun task(id: String, title: String, vararg tags: String) = RealCore.record(
+        id,
+        JSONObject().put("kind", "task").put("title", title).put("order", "b$id").put("tags", JSONArray(tags.toList())),
+    )
+
+    // @feature:tags.view
+    // @feature:tags.nested
+    @Test
+    fun openingATagShowsItsTasksAndThoseOfTheTagsInsideIt() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val records = linkedMapOf(
+            "l" to RealCore.record("l", JSONObject().put("name", "Home").put("order", "a0"), type = "list"),
+            "1" to task("1", "Send the invoice", "work"),
+            "2" to task("2", "Prepare the standup", "work/meeting"),
+            "3" to task("3", "Water the plants", "home"),
+            "4" to task("4", "Read about workshops", "workshop"),
+        )
+        RealCore(records).use { core ->
+            core.start()
+            val key = requireNotNull(Route.Tag("work").coreKey)
+            core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
+            core.run(RealCore.screens("show").put("key", JSONObject(key)))
+            val model = ViewPageModel.parse(JSONObject(core.screen(key)))
+            assertTrue(model.windowed)
+            assertEquals("tag", model.kind)
+            val titles = model.parts.flatMap { p -> p.rows.map { it.task.title } }
+            assertEquals(setOf("Send the invoice", "Prepare the standup"), titles.toSet())
+            assertEquals(2, titles.size)
+        }
+    }
+}

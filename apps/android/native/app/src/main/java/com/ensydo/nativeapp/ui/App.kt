@@ -85,6 +85,10 @@ import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
+import com.ensydo.nativeapp.screens.view.ViewPageScreen
+import com.ensydo.nativeapp.screens.view.ViewPageViewModel
+import com.ensydo.nativeapp.screens.view.tagEmpty
+import com.ensydo.nativeapp.screens.view.tagHead
 import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.search.SearchViewModel
@@ -297,6 +301,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 ui.headerMenu = null
                 if (vm.states.value.spaceId != id) vm.open(id)
                 vm.nav.go(Route.List(id))
+            },
+            // A tag's view, over the place (the web's search opens `tag:<name>`).
+            onOpenTag = { tag ->
+                ui.barCard = null
+                ui.headerMenu = null
+                vm.nav.go(Route.Tag(tag))
             },
         )
     }
@@ -815,6 +825,15 @@ private fun Destination(
         Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) })
         Route.Upcoming -> UpcomingScreen(
             vm = viewModel { UpcomingViewModel(vm.screens) },
+            ui = ui,
+            onOpenTask = onOpenTask,
+            onCheck = { t, done -> vm.setDone(t.id, done) },
+        )
+        is Route.Tag -> ViewPageScreen(
+            vm = viewModel { ViewPageViewModel(vm.screens, requireNotNull(route.coreKey)) },
+            head = tagHead(route.name),
+            empty = tagEmpty(route.name),
+            tag = route.tag,
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },

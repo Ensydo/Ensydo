@@ -825,7 +825,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addTask(title: String, section: String? = null) {
         if (title.isBlank() || unlockedAs == null) return
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
-        // starting today), Upcoming (the Inbox, from tomorrow), else the Inbox.
+        // starting today), Upcoming (the Inbox, from tomorrow), a tag's view (the Inbox, with
+        // the tag), else the Inbox.
         val route = nav.current
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         val at = now()
@@ -838,6 +839,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 route == Route.Today -> JSONObject().put("from", "today")
                 route == Route.Upcoming -> JSONObject().put("from", "upcoming")
+                // A tag's view: the Inbox, with the tag (the web's `withTag`).
+                route is Route.Tag -> JSONObject().put("from", "tag").put("tag", route.name)
                 else -> JSONObject().put("from", "other")
             }
             JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from).put("notebooks", JSONArray())

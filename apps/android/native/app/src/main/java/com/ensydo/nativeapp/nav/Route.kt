@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONObject
 
 /**
  * Where the app is: one value per screen. The top-level ones are the nav bar's and Settings';
@@ -66,6 +67,16 @@ sealed interface Route {
     data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""
         override val tag = "route-list"
+    }
+
+    /**
+     * A tag's view (the web's `tag:<name>`): the open tasks with tag [name] or one inside it, from
+     * every list. Opened over the current place (from Search); back closes it.
+     */
+    data class Tag(val name: String) : Route {
+        // Built as JSON, so a name with quotes or backslashes stays one string.
+        override val coreKey: String get() = JSONObject().put("screen", "view").put("view", JSONObject().put("kind", "tag").put("tag", name)).toString()
+        override val tag = "route-tag"
     }
 
     /** A task's card, full screen (the notes editor's home). */

@@ -765,6 +765,8 @@ private fun headingText(head: PartHead): String = when (head) {
         "priority" -> priorityLabel(head.priority)
         "tag" -> head.tag.orEmpty()
         "noTag" -> stringResource(R.string.group_no_tag)
+        // A view's group by list (the core names the list).
+        "list" -> head.listName.orEmpty()
         else -> ""
     }
 }

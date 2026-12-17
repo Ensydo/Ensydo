@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Views of tasks from every list (a tag's): the web's messages of the same name. -->
+<resources>
+    <string name="empty_tag">No open tasks with this tag.</string>
+</resources>
