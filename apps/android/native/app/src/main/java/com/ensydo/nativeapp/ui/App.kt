@@ -496,9 +496,19 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // New list (from Browse) and Edit list (the list's ⋮).
         val editing = ui.listShown.takeIf { ui.sheet == SheetKind.EditList }
         EnsydoSheet(visible = ui.sheet == SheetKind.NewList || editing != null, onDismiss = { ui.sheet = null }) {
-            ListEditBody(editing?.name) { name, board ->
+            val place = editing?.let { state.browse?.place(it.id) }
+            ListEditBody(
+                name = editing?.name,
+                color = if (editing != null) place?.color else state.browse?.freshColor,
+                icon = place?.iconStored,
+            ) { name, board, color, icon ->
                 ui.sheet = null
-                if (editing != null) vm.editList(editing.id, name) else vm.createList(name, board)
+                if (editing != null) {
+                    vm.editList(editing.id, name, color, icon)
+                } else {
+                    // Left as it started: the core's fresh colour now (Browse may have come after the sheet opened).
+                    vm.createList(name, board, if (color != null) color.value else state.browse?.freshColor, icon?.value)
+                }
             }
         }
 
@@ -750,9 +760,10 @@ internal fun SheetField(
     keyboard: KeyboardType = KeyboardType.Text,
     ime: ImeAction = ImeAction.Next,
     secret: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
         BasicTextField(
             value = value,
