@@ -32,6 +32,13 @@ impl Ed {
     /// `splitListItem(type)`: Enter in an item splits it; false where the next command (lifting
     /// the empty block) is to act.
     pub(super) fn split_list_item(&mut self) -> bool {
+        self.split_list_item_after(false)
+    }
+
+    /// [`Self::split_list_item`], `emptied`: the item had content when the key came (an image
+    /// selected as a node, deleted first), so it splits even though it is empty now, as
+    /// `splitListItem` checks for an empty item before it deletes the selection.
+    pub(super) fn split_list_item_after(&mut self, emptied: bool) -> bool {
         let Some((parent_path, index)) = self.split_path().map(|(p, i)| (p.to_vec(), i)) else {
             return false;
         };
@@ -43,7 +50,7 @@ impl Ed {
             return false;
         };
         let carried = self.carried_marks();
-        let empty = inline::len(self.content()) == 0;
+        let empty = !emptied && inline::len(self.content()) == 0;
         let last = index + 1 == item.content.len();
         if empty && last {
             // An empty last item of a nested list becomes an item of the list around it.

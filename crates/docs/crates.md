@@ -21,7 +21,7 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
   times them. `src/markdown/` (feature `markdown`, the native binding's) is the native notes
   editor's document: a note's Markdown read (pulldown-cmark) and written (a port of
   `@tiptap/markdown`'s serializer) as the web's editor does, byte for byte, and its edits
-  (`markdown::apply`: typing with the input rules, Enter, Backspace, Tab (also between table cells, selecting a cell's text), a checkbox, a paste, as
+  (`markdown::apply`: typing with the input rules, Enter, Backspace, Tab (also between table cells, selecting a cell's text), a checkbox, a paste, an arrow onto an image selecting it as a node, as
   Tiptap's keymaps and rules do them) and the rows it draws (`markdown::rows`: one per textblock, a table cell's rows saying where in the table they are) ([decision](../../docs/decisions/2026-12-16-the-native-notes-editor-writes-tiptap-s-markdown-from-rust.md)).
 - `dev/cli-kernel.sh`: ensydo-wasm for the CLI (apps/cli): the shim's crate with web glue and no
   name section, into `target/cli-kernel/`, which the CLI's build embeds (the CLI runs on it, see

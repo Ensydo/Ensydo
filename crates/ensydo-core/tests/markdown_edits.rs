@@ -7,7 +7,7 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::markdown::{
-    Caret, Edit, EditError, Mark, Node, apply, copy_cells, parse, serialize,
+    Caret, Edit, EditError, Mark, Node, apply, copy_cells, copy_node, parse, serialize,
 };
 use serde::Deserialize;
 
@@ -46,6 +46,10 @@ struct Scenario {
     /// What a copy or a cut step put on the clipboard, when a step in the scenario copies.
     #[serde(default)]
     copied: Vec<Option<String>>,
+    /// Whether an image is selected as a node after each step, when a step in the scenario selects
+    /// one.
+    #[serde(default)]
+    nodes: Vec<bool>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the test reads its fixture file")]
@@ -109,6 +113,7 @@ fn take_caret(node: &mut Node, path: &mut Vec<usize>) -> Option<Caret> {
             anchor: None,
             table: false,
             cells: None,
+            node: false,
         });
     }
     for (i, child) in node.content.iter_mut().enumerate() {
@@ -210,8 +215,9 @@ fn edits_as_tiptap_does() {
         assert_eq!(s.steps.len(), s.at.len());
         for (i, (step, want)) in s.steps.iter().zip(&s.at).enumerate() {
             let copied = match step {
-                Step::Copy(_) => copy_cells(&doc, &caret),
-                Step::Edit(Edit::Cut) => copy_cells(&doc, &caret),
+                Step::Copy(_) | Step::Edit(Edit::Cut) => {
+                    copy_cells(&doc, &caret).or_else(|| copy_node(&doc, &caret))
+                }
                 Step::Edit(_) => None,
             };
             if let Step::Edit(edit) = step {
@@ -255,6 +261,15 @@ fn edits_as_tiptap_does() {
                 ));
                 break;
             }
+            // (A scenario without `nodes` selects none.)
+            let want_node = s.nodes.get(i).copied().unwrap_or(false);
+            if caret.node != want_node {
+                failures.push(format!(
+                    "{:?} step {i}: image selected {want_node} vs {}",
+                    s.md, caret.node
+                ));
+                break;
+            }
             if let Some(want) = s.tables.get(i)
                 && &caret.table != want
             {
@@ -287,6 +302,7 @@ fn a_caret_outside_a_textblock_is_an_error() {
         anchor: None,
         table: false,
         cells: None,
+        node: false,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Enter).unwrap_err(),
@@ -304,6 +320,7 @@ fn a_backspace_inside_a_text_is_an_error() {
         anchor: None,
         table: false,
         cells: None,
+        node: false,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Backspace).unwrap_err(),
@@ -336,6 +353,7 @@ fn last_caret(doc: &Node) -> Caret {
         anchor: None,
         table: false,
         cells: None,
+        node: false,
     }
 }
 
@@ -377,6 +395,7 @@ fn a_long_paste_is_read_in_linear_time() {
         anchor: None,
         table: false,
         cells: None,
+        node: false,
     };
     let text = "**a ".repeat(400_000);
     assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());
