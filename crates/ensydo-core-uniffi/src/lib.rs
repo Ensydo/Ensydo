@@ -416,6 +416,26 @@ pub fn color_picker(input: &str) -> Result<String, CoreError> {
     serde_json::to_string(&ensydo_core::screens::colors::picker(input)).map_err(|e| encode(&e))
 }
 
+/// The invitation a link the app was opened with holds: where to sign up, with which token.
+#[derive(uniffi::Record)]
+pub struct JoinLink {
+    /// The server's origin.
+    pub server: String,
+    /// The invitation's token.
+    pub token: String,
+}
+
+/// The invitation in a link the app was opened with
+/// (`ensydo_core::features::account::join_link`); none for any other link. Pure and quick.
+#[uniffi::export]
+#[must_use]
+pub fn join_link(url: &str) -> Option<JoinLink> {
+    ensydo_core::features::account::join_link::join_link(url).map(|l| JoinLink {
+        server: l.server,
+        token: l.token,
+    })
+}
+
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {

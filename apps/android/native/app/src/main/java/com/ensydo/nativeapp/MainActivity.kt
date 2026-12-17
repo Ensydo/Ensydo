@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
         val appearance = AppearanceStore.of(this)
         appearance.load()
         holdFirstFrame()
+        // A link that opened the app; not again when the activity is only made anew (a rotation).
+        if (savedInstanceState == null) openLink(intent)
         setContent {
             val loaded = appearance.state.collectAsState().value
             if (loaded != null) SideEffect { lookApplied = true }
@@ -89,6 +92,20 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         })
+    }
+
+    // A link while the app is open (singleTask).
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    /** A VIEW intent's link goes to the view model, which reads it off the main thread. */
+    private fun openLink(intent: Intent?) {
+        // Reopened from Recents, Android hands over the link that first opened the app again: not a new one.
+        val fresh = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        val url = fresh?.dataString ?: return
+        ViewModelProvider(this)[AppViewModel::class.java].openLink(url)
     }
 
     // M on a hardware keyboard that no field typed (the web's shortcut): Move to.

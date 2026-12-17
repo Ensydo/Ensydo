@@ -1,0 +1,84 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.Join
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+/** Signing up through an invitation link: the join form, the expired invitation, and signed in already. */
+class JoinComposeTest : NotesComposeTest() {
+    private val taps = mutableListOf<String>()
+    private val invited = Join("https://tasks.example.org:8443", "tok", from = "Ada", email = "bob@example.com")
+    private val joining = UiState(phase = Phase.SignedOut, signingUp = true, join = invited)
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun theJoinFormNamesWhoInvitedAndSignsUpOnTheirServer() {
+        rule.setContent {
+            EnsydoTheme {
+                Column {
+                    SignInBody(
+                        joining,
+                        onSignUp = { s, e, p -> taps += "signUp:$s:$e:$p" },
+                        onMode = { up, s -> taps += "mode:$up:$s" },
+                    ) { _, _, _ -> }
+                }
+            }
+        }
+        rule.onNodeWithText("Ada invited you").assertIsDisplayed()
+        rule.onNodeWithTag("join-sub").assertTextContains("to Ensydo on tasks.example.org:8443.")
+        // The invitation names the server: no field for it.
+        assertFalse(rule.onAllNodes(androidx.compose.ui.test.hasTestTag("signin-server")).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithTag("signin-email").assertTextContains("bob@example.com")
+        rule.onNodeWithTag("signin-password").performTextInput("correct horse")
+        rule.onNodeWithTag("signup-submit").performClick()
+        rule.onNodeWithTag("signin-mode").assertTextContains("I already have an account").performClick()
+        assertEquals(
+            listOf(
+                "signUp:https://tasks.example.org:8443:bob@example.com:correct horse",
+                "mode:false:https://tasks.example.org:8443",
+            ),
+            taps,
+        )
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anInvitationWithoutSenderOrAddressStillJoins() {
+        val anon = joining.copy(join = Join("https://e.example", "tok"))
+        rule.setContent { EnsydoTheme { Column { SignInBody(anon) { _, _, _ -> } } } }
+        rule.onNodeWithText("You're invited").assertIsDisplayed()
+        rule.onNodeWithTag("join-sub").assertTextContains("to Ensydo on e.example.")
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anExpiredInvitationOffersStartingWithoutAnAccountOrLoggingIn() {
+        rule.setContent {
+            EnsydoTheme { Column { JoinExpiredBody(onStart = { taps += "start" }, onLogin = { taps += "login" }) } }
+        }
+        rule.onNodeWithText("This invitation has expired").assertIsDisplayed()
+        rule.onNodeWithTag("join-expired-start").performClick()
+        rule.onNodeWithTag("join-expired-login").performClick()
+        assertEquals(listOf("start", "login"), taps)
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun aJoinLinkWhileSignedInSaysToLogOutFirst() {
+        rule.setContent { EnsydoTheme { JoinSignedInDialog(onDone = { taps += "done" }) } }
+        rule.onNodeWithText("This app is signed in already. Log out first to use the invitation.").assertIsDisplayed()
+        rule.onNodeWithTag("join-signed-in-done").performClick()
+        assertEquals(listOf("done"), taps)
+    }
+}

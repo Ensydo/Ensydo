@@ -18,6 +18,8 @@
 //! [`Sensitive`], so a trace with a sign-in holds it and doesn't replay (by design).
 
 pub mod api;
+#[cfg(feature = "screens")]
+pub mod join_link;
 
 use std::cell::RefCell;
 use std::rc::Rc;

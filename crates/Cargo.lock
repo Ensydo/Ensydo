@@ -720,6 +720,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "unicode-normalization",
+ "url",
  "zeroize",
 ]
 

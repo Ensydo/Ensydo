@@ -1,0 +1,79 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.Join
+import com.ensydo.nativeapp.R
+
+/** The join form's header (the web's LoginScreen in join mode): who invited, to which server. */
+// @feature:account.sign-up-invite-only
+@Composable
+internal fun ColumnScope.JoinHeader(join: Join) {
+    SheetTitle(join.from?.let { stringResource(R.string.join_title, it) } ?: stringResource(R.string.join_title_anon))
+    Txt(
+        stringResource(R.string.join_sub, join.host),
+        Type.body,
+        LocalColors.current.mutedForeground,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("join-sub"),
+        maxLines = 2,
+    )
+}
+
+/**
+ * The invitation was used, expired or withdrawn (the web's expired join screen): go on without an
+ * account ([onStart]), or log in to an account there is ([onLogin]).
+ */
+// @feature:account.sign-up-invite-only
+@Composable
+internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit) {
+    SheetTitle(stringResource(R.string.join_expired_title))
+    Txt(
+        stringResource(R.string.join_invalid),
+        Type.body,
+        LocalColors.current.mutedForeground,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("join-expired"),
+        maxLines = 4,
+    )
+    PrimaryButton(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
+    Txt(
+        stringResource(R.string.action_login),
+        Type.row,
+        LocalColors.current.mutedForeground,
+        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onLogin).testTag("join-expired-login"),
+    )
+    Spacer(Modifier.height(8.dp))
+}
+
+/** A join link came while an account is signed in (the web's `join_signed_in` note). */
+// @feature:account.sign-up-invite-only
+@Composable
+internal fun JoinSignedInDialog(onDone: () -> Unit) {
+    val c = LocalColors.current
+    AlertDialog(
+        onDismissRequest = onDone,
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("join-signed-in"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        textContentColor = c.mutedForeground,
+        text = { Text(stringResource(R.string.join_signed_in)) },
+        confirmButton = {
+            TextButton(onClick = onDone, modifier = Modifier.testTag("join-signed-in-done")) {
+                Text(stringResource(R.string.action_done), color = c.foreground)
+            }
+        },
+    )
+}
