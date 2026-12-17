@@ -45,6 +45,7 @@ pub mod routine_day;
 pub mod routine_editor;
 pub mod routine_month;
 pub mod routine_move;
+pub mod routine_share;
 pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
@@ -274,6 +275,18 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pick: Option<routine_move::MovePick>,
     },
+    /// A routine's Share… "With people": the people offered, who's ticked, and what Share does
+    /// ([`routine_share`]). Ticking someone is a new key: hide the old one.
+    RoutineShare {
+        /// The habit's id.
+        id: String,
+        /// Who's ticked; none: as the sheet opens (the people of its list).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        picks: Option<Vec<routine_share::Pick>>,
+        /// Whose check-ins count, as picked (`together` or `each`); none: as it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
+    },
     /// A routine's day: its Add sheet and what a tap asks ([`routine_day`]).
     RoutineDay {
         /// The habit's id.
@@ -470,6 +483,8 @@ pub enum Screen {
     RoutineMonth(Box<routine_month::RoutineMonth>),
     /// [`ScreenKey::RoutineMove`].
     RoutineMove(Box<routine_move::RoutineMove>),
+    /// [`ScreenKey::RoutineShare`].
+    RoutineShare(Box<routine_share::RoutineShare>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
     /// [`ScreenKey::Alarms`].
@@ -765,6 +780,7 @@ fn wanted_people(
     shown: &BTreeMap<ScreenKey, Screen>,
     cx: Option<&Cx>,
     view: &ViewData,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
 ) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = shown
         .keys()
@@ -790,10 +806,15 @@ fn wanted_people(
             _ => None,
         })
         .collect();
-    // A routine's Move sheet: its own list's people (who's invited to it).
+    // A routine's Move sheet: its own list's people (who's invited to it); its Share sheet's
+    // also those of every list the user shares.
     for k in shown.keys() {
-        if let ScreenKey::RoutineMove { id, .. } = k {
-            out.extend(routine_move::wanted(view, id));
+        match k {
+            ScreenKey::RoutineMove { id, .. } => out.extend(routine_move::wanted(view, id)),
+            ScreenKey::RoutineShare { id, .. } => {
+                out.extend(routine_share::wanted(view, id, spaces));
+            }
+            _ => {}
         }
     }
     let today = shown.contains_key(&ScreenKey::Today);
@@ -933,6 +954,23 @@ impl Screens {
         routines::list_people(&data.members, me)
     }
 
+    /// The Share sheet asked for, worked out as it would be shown (shown or not), with who each
+    /// person is; `None` before a start or for a routine that isn't there.
+    pub(crate) fn routine_share(
+        &self,
+        asked: &routine_share::Asked<'_>,
+    ) -> Option<routine_share::Worked> {
+        let cx = self.cx.as_ref()?;
+        let members = |list: &str| self.people.get(list)?.data.as_ref();
+        let failed = |list: &str| self.people.get(list).is_some_and(|p| p.failed);
+        let known = routine_share::Known {
+            spaces: &self.spaces,
+            people: &members,
+            failed: &failed,
+        };
+        routine_share::work_out(self.builder.view(), cx, asked, &known)
+    }
+
     /// The spaces the user is in as of the last pull.
     pub(crate) fn spaces(&self) -> &[ensydo_types::protocol::SpaceInfo] {
         &self.spaces
@@ -994,6 +1032,22 @@ impl Screens {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
                 routine_move::build(v, cx, id, pick.as_ref(), &self.spaces, &members)
                     .map_or(Screen::Missing, |m| Screen::RoutineMove(Box::new(m)))
+            }
+            ScreenKey::RoutineShare { id, picks, mode } => {
+                let members = |list: &str| self.people.get(list)?.data.as_ref();
+                let failed = |list: &str| self.people.get(list).is_some_and(|p| p.failed);
+                let asked = routine_share::Asked {
+                    id,
+                    picks: picks.as_deref(),
+                    mode: mode.as_deref(),
+                };
+                let known = routine_share::Known {
+                    spaces: &self.spaces,
+                    people: &members,
+                    failed: &failed,
+                };
+                routine_share::work_out(v, cx, &asked, &known)
+                    .map_or(Screen::Missing, |w| Screen::RoutineShare(Box::new(w.model)))
             }
             ScreenKey::RoutineMonth { id, month } => {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
@@ -1354,7 +1408,12 @@ impl Screens {
 
     /// The lists [`people`] keeps the people of.
     fn wanted_people(&self) -> BTreeSet<String> {
-        wanted_people(&self.shown, self.cx.as_ref(), self.builder.view())
+        wanted_people(
+            &self.shown,
+            self.cx.as_ref(),
+            self.builder.view(),
+            &self.spaces,
+        )
     }
 
     /// Keeps the calendars in step with the records and the clock (once every record was read);
@@ -1550,11 +1609,12 @@ impl Screens {
     /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
     /// needs them is shown (a routine's Move sheet): when it's shown, and after a sync.
     fn read_spaces(&self, fx: &mut Effects<'_>) {
-        if !self
-            .shown
-            .keys()
-            .any(|k| matches!(k, ScreenKey::RoutineMove { .. }))
-        {
+        if !self.shown.keys().any(|k| {
+            matches!(
+                k,
+                ScreenKey::RoutineMove { .. } | ScreenKey::RoutineShare { .. }
+            )
+        }) {
             return;
         }
         fx.ask(
@@ -1690,7 +1750,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 return;
             }
             let screen = s.compute(&key);
-            let spaces = matches!(key, ScreenKey::RoutineMove { .. });
+            let spaces = matches!(
+                key,
+                ScreenKey::RoutineMove { .. } | ScreenKey::RoutineShare { .. }
+            );
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
                 fx.tell(Effect::Screens { changed: vec![key] });
@@ -1919,6 +1982,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                     Call::Checkin { written, .. }
                     | Call::RoutineSet { written, .. }
                     | Call::RoutineMoved { written, .. }
+                    | Call::RoutineShared { written, .. }
                     | Call::RoutineSaved { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),
@@ -1979,6 +2043,26 @@ pub(crate) fn people(
             {
                 for slot in s.people.values_mut().filter(|p| p.failed) {
                     slot.failed = false;
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
+            // A routine's Share changed the people of the list it's in now.
+            if let Effect::Sync(SyncOp::Done {
+                call:
+                    Call::RoutineShared {
+                        list: Some(list),
+                        changes,
+                        invites,
+                        ..
+                    },
+                ..
+            }) = &r.effect
+            {
+                if (!changes.is_empty() || !invites.is_empty())
+                    && let Some(slot) = s.people.get_mut(list)
+                {
                     slot.stale = true;
                     changed = true;
                 }
@@ -2168,7 +2252,7 @@ mod tests {
         };
         let wanted = |key: ScreenKey| {
             let shown = BTreeMap::from([(key, super::Screen::Loading)]);
-            wanted_people(&shown, Some(&cx), &view)
+            wanted_people(&shown, Some(&cx), &view, &[])
                 .into_iter()
                 .collect::<Vec<_>>()
         };

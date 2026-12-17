@@ -88,9 +88,7 @@ use self::sharer::{CoreSharer, encode_query};
 use crate::boundary::Effect;
 use crate::feature::Effects;
 use crate::features::account::api::{Api, Failure, user_of};
-use crate::features::sync::Host;
-#[cfg(feature = "screens")]
-use crate::features::sync::{Engine, host::Bridge};
+use crate::features::sync::{Engine, Host, host::Bridge};
 
 /// The role an invitation or a change gives (the owner is made by [`Event::MakeOwner`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -693,55 +691,143 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
     host.set_now(event.now());
     let call = event.call();
     let bridge = host.bridge();
-    let (nesting, registered) = (Rc::clone(&state.nesting), Rc::clone(&state.registered));
-    let kept = Rc::clone(&state.members);
-    let gate = Rc::clone(&state.housekeeping);
+    let flows = state.flows();
     host.spawn_with_engine(move |engine| async move {
         let result = match engine {
             None => Outcome::Failed(Failure::code("not_open")),
-            Some(engine) => {
-                let s = CoreSharer {
-                    me: engine.personal_space().to_owned(),
-                    engine,
-                    state: nesting,
-                    api: Api::new(Rc::clone(&bridge)),
-                };
-                let result = run(&s, &registered, &gate, event)
-                    .await
-                    .unwrap_or_else(Outcome::Failed);
-                for message in s.api.warnings.take() {
-                    bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
-                }
-                match (&call, &result) {
-                    (Call::Members { list }, Outcome::Members { .. }) => {
-                        kept.borrow_mut().insert(list.clone(), result.clone());
-                    }
-                    (
-                        Call::Invite { list }
-                        | Call::InviteByEmail { list }
-                        | Call::WithdrawInvite { list }
-                        | Call::SetRole { list, .. }
-                        | Call::Remove { list, .. }
-                        | Call::MakeOwner { list }
-                        | Call::Leave { list },
-                        Outcome::Invited { .. }
-                        | Outcome::InvitedByEmail { .. }
-                        | Outcome::Withdrawn
-                        | Outcome::RoleSet
-                        | Outcome::Removed { .. }
-                        | Outcome::OwnerMade { .. }
-                        | Outcome::Left,
-                    ) => {
-                        kept.borrow_mut().remove(list);
-                    }
-                    _ => {}
-                }
-                result
-            }
+            Some(engine) => flows.run(engine, &bridge, event).await,
         };
         bridge.tell(Effect::Sharing(SharingOp::Done { call, result }));
     });
     host.run_tasks(fx);
+}
+
+/// What another feature's flow needs to run sharing's flows on the open engine (a routine's
+/// Share invites through them): the state the flows share, as [`update`] hands it to each.
+#[derive(Clone)]
+pub(crate) struct Flows {
+    nesting: Rc<NestingState>,
+    registered: Rc<Cell<bool>>,
+    kept: Rc<RefCell<BTreeMap<String, Outcome>>>,
+    gate: Rc<Lock>,
+}
+
+impl State {
+    /// The handle [`Flows::run`] runs a flow with.
+    pub(crate) fn flows(&self) -> Flows {
+        Flows {
+            nesting: Rc::clone(&self.nesting),
+            registered: Rc::clone(&self.registered),
+            kept: Rc::clone(&self.members),
+            gate: Rc::clone(&self.housekeeping),
+        }
+    }
+}
+
+impl Flows {
+    /// The sharer the flows work with, on `engine`.
+    fn sharer(&self, engine: Rc<Engine>, bridge: &Rc<Bridge>) -> CoreSharer {
+        CoreSharer {
+            me: engine.personal_space().to_owned(),
+            engine,
+            state: Rc::clone(&self.nesting),
+            api: Api::new(Rc::clone(bridge)),
+        }
+    }
+
+    /// Runs `event`'s flow on the open engine to its end, as [`update`] does, telling its
+    /// warnings and keeping (or dropping) the members it brought or changed; returns how it ended
+    /// (the caller tells it).
+    pub(crate) async fn run(
+        &self,
+        engine: Rc<Engine>,
+        bridge: &Rc<Bridge>,
+        event: Event,
+    ) -> Outcome {
+        let call = event.call();
+        let s = self.sharer(engine, bridge);
+        let result = run(&s, &self.registered, &self.gate, event)
+            .await
+            .unwrap_or_else(Outcome::Failed);
+        self.after(&s, bridge, &call, &result);
+        result
+    }
+
+    /// Invites someone the user already shares a list with, by their id (the routine's Share,
+    /// the web's `#invite`): the keys the server has for their address now when that account is
+    /// theirs (their lists' copy may be from before they reset it), else the `known` keys their
+    /// lists have, never another account's; then [`Event::Invite`] from its check of the key on,
+    /// after a sync. No keys at all: `no_key`.
+    #[cfg(feature = "screens")]
+    pub(crate) async fn invite_member(
+        &self,
+        engine: Rc<Engine>,
+        bridge: &Rc<Bridge>,
+        list: &str,
+        known: Member,
+        role: Option<Role>,
+    ) -> Outcome {
+        let call = Call::Invite {
+            list: list.to_owned(),
+        };
+        let s = self.sharer(engine, bridge);
+        let result = async {
+            s.engine
+                .sync()
+                .await
+                .map_err(|e| Failure::from_engine(&e))?;
+            let fresh = match &known.email {
+                Some(email) => find_user(&s, email).await.ok().flatten(),
+                None => None,
+            };
+            let user = match fresh.filter(|f| f.id == known.id) {
+                Some(f) => f,
+                None if !known.public_key.is_empty() => ensydo_kernel::sharing::UserInfo {
+                    id: known.id.clone(),
+                    email: known.email.clone(),
+                    public_key: known.public_key.clone(),
+                    kem_public_key: known.kem_public_key.clone(),
+                },
+                None => return Ok(Outcome::Failed(Failure::code("no_key"))),
+            };
+            invite_user(&s, list, user, role, None).await
+        }
+        .await
+        .unwrap_or_else(Outcome::Failed);
+        self.after(&s, bridge, &call, &result);
+        result
+    }
+
+    /// After a flow: its warnings told, the members it brought kept, those it changed dropped.
+    fn after(&self, s: &CoreSharer, bridge: &Rc<Bridge>, call: &Call, result: &Outcome) {
+        for message in s.api.warnings.take() {
+            bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
+        }
+        match (call, result) {
+            (Call::Members { list }, Outcome::Members { .. }) => {
+                self.kept.borrow_mut().insert(list.clone(), result.clone());
+            }
+            (
+                Call::Invite { list }
+                | Call::InviteByEmail { list }
+                | Call::WithdrawInvite { list }
+                | Call::SetRole { list, .. }
+                | Call::Remove { list, .. }
+                | Call::MakeOwner { list }
+                | Call::Leave { list },
+                Outcome::Invited { .. }
+                | Outcome::InvitedByEmail { .. }
+                | Outcome::Withdrawn
+                | Outcome::RoleSet
+                | Outcome::Removed { .. }
+                | Outcome::OwnerMade { .. }
+                | Outcome::Left,
+            ) => {
+                self.kept.borrow_mut().remove(list);
+            }
+            _ => {}
+        }
+    }
 }
 
 async fn run(
@@ -1009,6 +1095,18 @@ async fn invite(
             email: email.to_lowercase(),
         });
     };
+    invite_user(s, list, user, role, trusted_fingerprint).await
+}
+
+/// [`invite`] once the person is known (with their keys): refuses a member, checks the key,
+/// trusts a new one, invites them to the list and the lists inside it.
+async fn invite_user(
+    s: &CoreSharer,
+    list: &str,
+    user: ensydo_kernel::sharing::UserInfo,
+    role: Option<Role>,
+    trusted_fingerprint: Option<&str>,
+) -> Result<Outcome, Failure> {
     let people = s
         .members(list)
         .await

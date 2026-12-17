@@ -143,7 +143,7 @@ pub(crate) fn shown<'a>(view: &'a ViewData, id: &str) -> Option<&'a Obj> {
 }
 
 /// The list the routine is in; none: Only me.
-fn list_of(h: &Obj) -> Option<&str> {
+pub(crate) fn list_of(h: &Obj) -> Option<&str> {
     h.get("listId")
         .and_then(Value::as_str)
         .filter(|l| !l.is_empty())

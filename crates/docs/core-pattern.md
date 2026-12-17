@@ -499,6 +499,19 @@ add's parser for nothing).
   picked, with `onlyMePicked`, `modeShown` (a list is picked) and `action`, what the button does
   (`none`: Move, off; `save`: only the mode changes; `moveTo` with the list's id and name;
   `moveToMe`).
+- A routine's Share sheet, With people (`{"screen":"routineShare","id":…,"picks":[{"id":…}|{"email":…,"watches":true}],"mode":…}`,
+  `screens/routine_share.rs`, the web's `routine-share.ts`: `sharePeople`, `planShare`, `ownList`,
+  `emailId`) takes what the shell picked (no `picks`: the people of its list now, watchers as their
+  role says; no `mode`: the one it has) and gives the people offered (the routine's list's people,
+  then everyone in the user's shared lists, then the emails picked; each with name, email, avatar,
+  `ticked`, `watches`, `inList`, `byEmail`), the list it's in, whether its list is its own
+  (`ownList`), the `plan` (`none`, `move` into a shared list with exactly those people, `members`
+  changes to its own list, `new` list for the routine), who's `added` and `removed`, the `widen`
+  offer (someone picked is in a list it's in but it isn't theirs: join all of that list), the
+  button's `action` (`save`, `shareWith` with the count and one name, `moveTo` a list, `share`),
+  whether the people are known yet (`ready`) and `canShare`. The people of its list and of each
+  shared list are asked while it's shown: the shell shows a new key (other picks) before it hides
+  the old one, so they stay.
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
@@ -715,6 +728,26 @@ with it, as on the web; if that write fails, the move still stands. Then `Done {
 habit's records and the new one's, which the screens read again. A routine that isn't there, that
 the user only watches, a list the Move sheet doesn't offer (but the one it's in) or another mode
 ends with the reason as `error` and writes nothing.
+
+Share with people is
+`{"feature":"routine","event":"share","id":…,"picks":[…],"mode":…,"widen":false,"local":false,"now":…}`
+(the Share sheet's key, as it was when the button was tapped), in the same queue. `local`: the
+profile has no account (the web's `app.local`), and the share is refused before anything is
+written. Otherwise it works the plan out again from storage and the people the sheet asked (none
+known yet: it refuses), then writes the local part first: a `move` into the list, a `new` list
+(`lists` `create` with `forRoutine`, no looks) and the move into it, or with `widen` the move into
+the list offered (only its mode, when it's there already). Only then come the server's: for
+`members` each remove and role change (`sharing` `Remove`, `SetRole`; the first that fails ends it),
+then the invitations through the sharing flows: an address (`email:…`) by `Invite`, and with no
+account `noteInvited` and `InviteByEmail`; someone the user shares a list with by the keys the
+server has for their address only when that account is theirs, else the keys their lists know
+(never trusting another account's on first use). Offline the move still stands and each
+invitation's outcome is `failed`. Then `Done { call: routineShared, id, moved, name, plan, widen,
+list, listName, changes, invites, written }`: `changes` and `invites` carry each person's sharing
+outcome. A `keyChanged` one the shell shows; once the user agrees it sends the sharing feature's
+`Invite` for that list again with `trustedFingerprint` set. No account, a routine that isn't there
+or that the user only watches, another mode, an unknown pick or nothing to share ends with the
+reason as `error` and writes nothing.
 
 The editor's Save is `{"feature":"routine","event":"save","draft":…,"now":…}`: the draft's
 changes (`HabitEditor.svelte` `save`: the name trimmed, the description on one line, how much
