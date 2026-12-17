@@ -671,7 +671,13 @@ add's parser for nothing).
   list there as `nestList` does (a shared area gets its `parent` and its people, offline the next
   time; the user's own, their placement), then reorders the lists the sidebar shows there when the
   user owns or edits it. The web's question before a move that changes who sees the list
-  (AreaMoveDialog) stays the shell's. `archive` and `trash` take `withLists`: an area's lists go
+  (AreaMoveDialog) stays the shell's: a list screen's `moveTargets` (`browse::move_targets`, with the
+  spaces stored at the last pull) are the areas its Move to area offers without that question, the
+  one it shows in `here`. Browse groups by the stored roles too (a member's list outside an area is
+  Shared with you, loose lists go to the first own area no one else is in); its areas carry `mine`
+  (Archive and Delete), `movable` (`at` among the user's own, `moveArea`'s count, and `last`),
+  `iconStored` and `color` for Edit area, and `inside`, the names of the lists inside, deep, for the
+  question an area's Archive and Delete ask first. A `createArea`'s Done says `madeArea`. `archive` and `trash` take `withLists`: an area's lists go
   along (`trash`: a list's lists inside, deep, and the toast's `inside`), else they leave the area
   first; an area taken out of the archive brings back its lists archived with it. Their Undo writes
   back each list's field; lists that left the area stay out, as on the web.

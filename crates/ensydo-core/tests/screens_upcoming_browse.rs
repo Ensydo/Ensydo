@@ -9,6 +9,7 @@ use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
 use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_types::protocol::SpaceInfo;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -348,6 +349,108 @@ fn areas_hold_their_lists_and_the_first_one_takes_the_unplaced() {
             ("job-area", vec!["office"])
         ]
     );
+}
+
+// An area carries its looks for Edit area and the lists inside it, deep, for its Archive's and
+// Delete's question.
+// @feature:areas.manage
+#[test]
+fn an_area_carries_its_looks_and_its_lists_inside() {
+    let mut r = base();
+    let fields = json!({ "name": "home", "kind": "area", "order": "b1", "icon": "lucide:house", "color": "teal", "deletedAt": null });
+    r.push(rec("home", "home", &payload("list", &fields)));
+    r.push(area("club", "b2"));
+    r.push(in_area("garden", "c1", "home"));
+    r.push(in_area("beds", "c1", "garden"));
+    let b = browse_of(r);
+    let home = &b.areas[0];
+    assert_eq!(home.icon_stored.as_deref(), Some("lucide:house"));
+    assert_eq!(home.color.as_deref(), Some("teal"));
+    assert_eq!(home.inside, ["garden", "beds"]);
+    let club = &b.areas[1];
+    assert_eq!(
+        (club.icon_stored.as_deref(), club.color.as_deref()),
+        (None, None)
+    );
+    assert!(club.inside.is_empty());
+}
+
+fn spaces(v: &Value) -> Vec<SpaceInfo> {
+    serde_json::from_value(v.clone()).unwrap()
+}
+
+// A member's area between the user's own: it can't be moved or archived by them, and the own
+// areas' places skip it, as the core's `moveArea` counts them; the loose lists go to the first
+// own area no one else is in.
+// @feature:areas.manage
+#[test]
+fn only_the_users_own_areas_move_and_loose_lists_go_to_the_first_unshared_one() {
+    let mut r = base();
+    r.push(area("club", "b0"));
+    r.push(area("home", "b1"));
+    r.push(area("theirs", "b2"));
+    r.push(area("job", "b3"));
+    let spaces = spaces(&json!([
+        { "id": "club", "kind": "list", "role": "owner", "members": 2 },
+        { "id": "theirs", "kind": "list", "role": "editor", "members": 2 }
+    ]));
+    let b = browse::build_with(&view_of(r), &cx(), &spaces);
+    let shape: Vec<_> = b
+        .areas
+        .iter()
+        .map(|a| {
+            (
+                a.id.as_deref().unwrap(),
+                a.mine,
+                a.movable.map(|m| (m.at, m.last)),
+                a.lists.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            ("club", true, Some((0, false)), vec![]),
+            ("home", true, Some((1, false)), vec!["work"]),
+            ("theirs", false, None, vec![]),
+            ("job", true, Some((2, true)), vec![]),
+        ]
+    );
+}
+
+// Move to area offers every area but those the web would ask about first: into an area shared
+// with others, or, for a list shared by its area, out of it. A list the user doesn't own isn't
+// asked about. The one it shows in is marked.
+// @feature:areas.move-list
+#[test]
+fn move_to_area_leaves_out_the_moves_that_would_change_who_sees_the_list() {
+    let mut r = base();
+    r.push(area("home", "b1"));
+    r.push(area("club", "b2"));
+    r.push(in_area("garden", "c1", "home"));
+    let fields = json!({ "name": "chess", "order": "c2", "parent": "club", "sharedParent": "club", "deletedAt": null });
+    r.push(rec("chess", "chess", &payload("list", &fields)));
+    r.push(list("lent", "c3", false));
+    let spaces = spaces(&json!([
+        { "id": "club", "kind": "list", "role": "owner", "members": 3 },
+        { "id": "chess", "kind": "list", "role": "owner", "members": 3 },
+        { "id": "lent", "kind": "list", "role": "editor", "members": 2 }
+    ]));
+    let v = view_of(r);
+    let targets = |id: &str| -> Vec<(String, bool)> {
+        browse::move_targets(&v, &spaces, id)
+            .into_iter()
+            .map(|t| (t.id, t.here))
+            .collect()
+    };
+    assert_eq!(targets("garden"), [("home".to_owned(), true)]);
+    assert_eq!(targets("chess"), [("club".to_owned(), true)]);
+    assert_eq!(
+        targets("lent"),
+        [("home".to_owned(), false), ("club".to_owned(), false)]
+    );
+    assert!(targets("home").is_empty());
+    assert!(targets("inbox").is_empty());
 }
 
 #[test]

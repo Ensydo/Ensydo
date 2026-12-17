@@ -349,6 +349,16 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
         board: true,
         for_routine: false,
     });
+    assert!(matches!(
+        notes.first(),
+        Some(SyncOp::Done {
+            call: Call::Lists {
+                made_area: false,
+                ..
+            },
+            ..
+        })
+    ));
     let (made, ids, error) = done(&notes);
     assert_eq!(error, None);
     let id = made.unwrap();
@@ -1328,6 +1338,17 @@ fn create_area(w: &mut World, name: &str) -> String {
     });
     let (made, _, error) = done(&notes);
     assert_eq!(error, None);
+    // Said to be an area, so the shell doesn't open it as a list.
+    assert!(matches!(
+        notes.first(),
+        Some(SyncOp::Done {
+            call: Call::Lists {
+                made_area: true,
+                ..
+            },
+            ..
+        })
+    ));
     made.unwrap()
 }
 

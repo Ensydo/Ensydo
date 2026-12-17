@@ -546,12 +546,14 @@ mod tests {
                     name: Some("Home".into()),
                     shared: false,
                     lists: vec![place("garden", "Garden"), place("chores", "Chores")],
+                    ..Default::default()
                 },
                 AreaEntry {
                     id: None,
                     name: None,
                     shared: true,
                     lists: vec![place("trip", "Trip")],
+                    ..Default::default()
                 },
             ],
             headings: true,

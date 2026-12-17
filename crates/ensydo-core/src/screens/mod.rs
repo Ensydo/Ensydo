@@ -1220,8 +1220,12 @@ impl Screens {
                     &picks,
                 )))
             }
-            ScreenKey::List { id, look } => list::build_with(&rows, v, cx, id, look)
-                .map_or(Screen::Missing, |l| Screen::List(Box::new(l))),
+            ScreenKey::List { id, look } => {
+                list::build_with(&rows, v, cx, id, look).map_or(Screen::Missing, |mut l| {
+                    l.move_targets = browse::move_targets(v, &self.spaces, id);
+                    Screen::List(Box::new(l))
+                })
+            }
             ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
@@ -1248,7 +1252,7 @@ impl Screens {
                 u.events = calendars::upcoming(&self.calendars, v, cx);
                 Screen::Upcoming(Box::new(u))
             }
-            ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::Browse => Screen::Browse(Box::new(browse::build_with(v, cx, &self.spaces))),
             ScreenKey::Bar {
                 slots,
                 opens,
@@ -1825,16 +1829,10 @@ impl Screens {
     }
 
     /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
-    /// needs them is shown (a routine's Move sheet): when it's shown, and after a sync.
+    /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
+    /// after a sync.
     fn read_spaces(&self, fx: &mut Effects<'_>) {
-        if !self.shown.keys().any(|k| {
-            matches!(
-                k,
-                ScreenKey::RoutineMove { .. }
-                    | ScreenKey::RoutineShare { .. }
-                    | ScreenKey::DeleteAccount { .. }
-            )
-        }) {
+        if !self.shown.keys().any(needs_spaces) {
             return;
         }
         fx.ask(
@@ -1861,6 +1859,19 @@ impl Screens {
             crate::Waiting::Screens(Waiting::Reread { generation, ids }),
         );
     }
+}
+
+/// A screen built with the stored spaces ([`Screens::spaces`]): a routine's Move and Share
+/// sheets, Browse (its areas' owners and people) and a list (its Move to area).
+fn needs_spaces(key: &ScreenKey) -> bool {
+    matches!(
+        key,
+        ScreenKey::RoutineMove { .. }
+            | ScreenKey::RoutineShare { .. }
+            | ScreenKey::DeleteAccount { .. }
+            | ScreenKey::Browse
+            | ScreenKey::List { .. }
+    )
 }
 
 /// Handles an [`Event`].
@@ -1969,12 +1980,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 return;
             }
             let screen = s.compute(&key);
-            let spaces = matches!(
-                key,
-                ScreenKey::RoutineMove { .. }
-                    | ScreenKey::RoutineShare { .. }
-                    | ScreenKey::DeleteAccount { .. }
-            );
+            let spaces = needs_spaces(&key);
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
                 fx.tell(Effect::Screens { changed: vec![key] });
