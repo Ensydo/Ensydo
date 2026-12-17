@@ -236,6 +236,17 @@
       "timeFormat": "auto",
       "dateFormat": "auto",
       "weekStart": "auto",
+      "swipeOptions": ["select", "complete", "delete", "today", "tomorrow", "date", "menu", "none"],
+      "swipes": {
+        "task": {
+          "right": "complete",
+          "left": "select"
+        },
+        "note": {
+          "right": "none",
+          "left": "select"
+        }
+      },
       "tags": [
         {
           "tag": "2do",
@@ -417,6 +428,17 @@
       "timeFormat": "auto",
       "dateFormat": "auto",
       "weekStart": "auto",
+      "swipeOptions": ["select", "complete", "delete", "today", "tomorrow", "date", "menu", "none"],
+      "swipes": {
+        "task": {
+          "right": "complete",
+          "left": "select"
+        },
+        "note": {
+          "right": "none",
+          "left": "select"
+        }
+      },
       "tags": [
         {
           "tag": "2do",
@@ -713,6 +735,17 @@
       "timeFormat": "24",
       "dateFormat": "dmy",
       "weekStart": "sun",
+      "swipeOptions": ["select", "complete", "delete", "today", "tomorrow", "date", "menu", "none"],
+      "swipes": {
+        "task": {
+          "right": "select",
+          "left": "delete"
+        },
+        "note": {
+          "right": "select",
+          "left": "delete"
+        }
+      },
       "tags": [
         {
           "tag": "2do",
@@ -901,6 +934,17 @@
       "timeFormat": "auto",
       "dateFormat": "auto",
       "weekStart": "mon",
+      "swipeOptions": ["select", "complete", "delete", "today", "tomorrow", "date", "menu", "none"],
+      "swipes": {
+        "task": {
+          "right": "complete",
+          "left": "select"
+        },
+        "note": {
+          "right": "none",
+          "left": "select"
+        }
+      },
       "tags": [
         {
           "tag": "2do",
