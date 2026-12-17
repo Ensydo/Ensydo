@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.WhenChip
@@ -44,6 +46,19 @@ internal val emptyCard = """{
     "deadlineQuick":[{"kind":"today","date":"2026-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2026-12-18","on":false,"note":"weekday"},
       {"kind":"friday","date":"2026-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":"dayMonth"}],
     "countdown":null,"week":[1,2,3,4,5,6,0],"repeat":null}
+}"""
+
+/** A task repeating every 2 weeks on Monday and Wednesday, 3 times more. */
+internal val repeatCard = """{
+  "row":{"id":"t3","title":"Water the plants","done":false,"start":{"date":"2026-12-16","time":null,"days":-1,"word":"weekday"},
+    "deadline":null,"someday":false,"repeats":true,"reminds":false},
+  "body":"","when":{"day":null,"tone":"late"},"next":["2026-12-28","2026-12-30"],
+  "picker":{"start":{"date":"2026-12-16","time":null},"draft":false,
+    "quick":[{"kind":"today","date":"2026-12-17","on":false,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2026-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
+    "deadlineQuick":[],"countdown":null,"week":[1,2,3,4,5,6,0],
+    "repeat":{"unit":"week","freq":"weekly","interval":2,"workdays":false,"days":[1,3],"monthDay":16,"last":false,
+      "fromDone":false,"end":"count","until":null,"untilDay":null,"ownDays":[1,3],"left":3,"paused":false,"nextLine":"dates"}}
 }"""
 
 /** The When picker: what it reads of the core's card, what each tap sends, and its pages. */
@@ -103,6 +118,80 @@ class WhenTest {
         assertEquals("""{"edit":"time","which":"start","time":null}""", json(WhenEdit.Time(false, null)))
         assertEquals("""{"edit":"deadline","date":null}""", json(WhenEdit.Deadline(null)))
         assertEquals("""{"edit":"clear"}""", json(WhenEdit.Clear))
+        assertEquals("""{"edit":"repeat","change":{"edit":"step","by":-1}}""", json(WhenEdit.Repeat(RepeatChange.Step(-1))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"unit","unit":"none"}}""", json(WhenEdit.Repeat(RepeatChange.Unit("none"))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"fromDone","on":true}}""", json(WhenEdit.Repeat(RepeatChange.FromDone(true))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"end","end":"date"}}""", json(WhenEdit.Repeat(RepeatChange.End("date"))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"until","date":"2027-01-31"}}""", json(WhenEdit.Repeat(RepeatChange.Until("2027-01-31"))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"left","count":7}}""", json(WhenEdit.Repeat(RepeatChange.Left(7))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"paused","on":true}}""", json(WhenEdit.Repeat(RepeatChange.Paused(true))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"daily","workdays":true}}""", json(WhenEdit.Repeat(RepeatChange.Daily(true))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"day","day":0}}""", json(WhenEdit.Repeat(RepeatChange.Day(0))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"last","on":true}}""", json(WhenEdit.Repeat(RepeatChange.Last(true))))
+    }
+
+    @Test
+    fun readsTheRepeatFacts() {
+        val m = WhenModel.parse(JSONObject(repeatCard))
+        val r = m.repeat!!
+        assertEquals("week", r.unit)
+        assertEquals(2, r.interval)
+        assertEquals(listOf(1, 3), r.days)
+        assertEquals("count", r.end)
+        assertEquals(3, r.left)
+        assertEquals(null, r.until)
+        assertEquals(listOf(1, 3), r.ownDays)
+        assertEquals(listOf("2026-12-28", "2026-12-30"), m.next)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 0), m.week)
+        assertEquals(null, WhenModel.parse(JSONObject(sampleCard)).repeat)
+    }
+
+    // @feature:tasks.repeat
+    @Test
+    fun theRepeatPageSendsEachChange() {
+        show(repeatCard)
+        compose.onNodeWithTag("tile-repeat").performClick()
+        compose.onNodeWithTag("repeat-summary").assertIsDisplayed()
+        compose.onNodeWithTag("repeat-day-5").performClick()
+        compose.onNodeWithTag("repeat-less").performClick()
+        compose.onNodeWithTag("repeat-unit-month").performClick()
+        // The unit it's in sends nothing.
+        compose.onNodeWithTag("repeat-unit-week").performClick()
+        assertEquals(
+            listOf(RepeatChange.Day(5), RepeatChange.Step(-1), RepeatChange.Unit("month")).map(WhenEdit::Repeat),
+            sent,
+        )
+        // Back to the main page, where the tile clears it.
+        compose.onNodeWithTag("page-done").performClick()
+        compose.onNodeWithTag("repeat-clear").performClick()
+        assertEquals(WhenEdit.Repeat(RepeatChange.Unit("none")), sent.last())
+    }
+
+    // @feature:tasks.repeat-after-completion
+    // @feature:tasks.repeat-end-pause
+    @Test
+    fun theRepeatPageCountsEndsAndPauses() {
+        show(repeatCard, WhenPage.Repeat)
+        compose.onNodeWithTag("repeat-mode").performClick()
+        compose.onNodeWithTag("repeat-paused").performClick()
+        compose.onNodeWithTag("repeat-ends").performClick()
+        compose.onNodeWithTag("repeat-end-kind-date").performClick()
+        assertEquals(
+            listOf(RepeatChange.FromDone(true), RepeatChange.Paused(true), RepeatChange.End("date")).map(WhenEdit::Repeat),
+            sent,
+        )
+        compose.onNodeWithTag("repeat-left").performTextReplacement("7")
+        compose.onNodeWithTag("repeat-left").performImeAction()
+        assertEquals(WhenEdit.Repeat(RepeatChange.Left(7)), sent.last())
+    }
+
+    // @feature:tasks.repeat
+    @Test
+    fun withoutARepeatThePageOffersTheUnits() {
+        show(emptyCard, WhenPage.Repeat)
+        assertEquals(0, compose.onAllNodesWithTagCount("repeat-interval"))
+        compose.onNodeWithTag("repeat-unit-day").performClick()
+        assertEquals(WhenEdit.Repeat(RepeatChange.Unit("day")), sent.last())
     }
 
     // @feature:tasks.due-date

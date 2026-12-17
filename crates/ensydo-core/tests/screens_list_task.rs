@@ -450,6 +450,8 @@ fn card_picker_says_how_a_repeat_runs() {
         ("count", Some(4), true)
     );
     assert_eq!(r.next_line, "daysAfterDone");
+    assert_eq!(r.own_days, [4, 0, 2]);
+    assert_eq!(r.until_day, None);
     let workdays = card(&card_view(
         &json!({ "start": { "date": "2026-12-15", "time": null },
                  "repeat": { "freq": "weekly", "interval": 1, "days": [1, 2, 3, 4, 5] } }),
@@ -469,6 +471,22 @@ fn card_picker_says_how_a_repeat_runs() {
     .repeat
     .unwrap();
     assert_eq!((monthly.month_day, monthly.last), (31, true));
+    assert!(monthly.own_days.is_empty());
+    let until = card(&card_view(
+        &json!({ "start": { "date": "2026-12-15", "time": null },
+                 "repeat": { "freq": "weekly", "interval": 1 },
+                 "repeatEnd": { "until": "2027-03-01" } }),
+        vec![],
+    ))
+    .picker
+    .repeat
+    .unwrap();
+    // Falls on the start's day: no days of its own.
+    assert!(until.own_days.is_empty());
+    assert_eq!(until.days.len(), 1);
+    let day = until.until_day.unwrap();
+    assert_eq!(day.date, "2027-03-01");
+    assert!(day.days > 0);
     assert_eq!((monthly.paused, monthly.next_line.as_str()), (true, "none"));
 }
 

@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.Clock
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Moon
+import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.lucide.Sunrise
 import com.ensydo.nativeapp.ui.lucide.X
@@ -85,7 +86,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** The picker's pages (`DueEditor.svelte` `Panel`): Wann, the start's time, the deadline and its time. */
-enum class WhenPage { Main, Time, Deadline, DeadlineTime }
+enum class WhenPage { Main, Time, Deadline, DeadlineTime, Repeat }
 
 /** The times one tap sets (TimePanel's `SUGGESTED`). */
 private val SUGGESTED = listOf("09:00", "12:00", "15:00", "18:00", "20:00")
@@ -132,6 +133,7 @@ internal fun WhenContent(m: WhenModel, first: WhenPage, onEdit: (WhenEdit) -> Un
                     WhenPage.Time -> TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
                     WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
                     WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
+                    WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
                 }
             }
         }
@@ -174,7 +176,7 @@ private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) 
         }
     }
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
-    // The start's time and the deadline, two by two (Repeat and Reminders join them).
+    // The start's time, the deadline and the repeat, two by two (Reminders join them).
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PageTile(
             name = "time",
@@ -195,6 +197,19 @@ private fun MainPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPage) 
             onClear = { onEdit(WhenEdit.Deadline(null)) },
             onClick = { show(WhenPage.Deadline) },
         )
+    }
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // @feature:tasks.repeat
+        PageTile(
+            name = "repeat",
+            icon = LucidePaths.RefreshCw,
+            label = stringResource(R.string.repeat_label),
+            value = m.repeat?.let { repeatLabel(it) },
+            enabled = m.pickerStart != null,
+            onClear = { onEdit(WhenEdit.Repeat(RepeatChange.Unit("none"))) },
+            onClick = { show(WhenPage.Repeat) },
+        )
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -294,7 +309,7 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
 
 /** Where a page is: its name, which goes back too (the phone has no head row of its own). */
 @Composable
-private fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
+internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
     val c = LocalColors.current
     val back = stringResource(R.string.action_back)
     Row(
@@ -397,7 +412,7 @@ private fun RowScope.PageTile(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick: (String) -> Unit) {
+internal fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick: (String) -> Unit) {
     val c = LocalColors.current
     val millis = selected?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
     val state = rememberDatePickerState(initialSelectedDateMillis = millis, initialDisplayedMonthMillis = millis)
@@ -473,9 +488,9 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
 }
 
 @Composable
-private fun locale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+internal fun locale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-private fun pattern(locale: Locale, skeleton: String): DateTimeFormatter =
+internal fun pattern(locale: Locale, skeleton: String): DateTimeFormatter =
     DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
 /** `longDate`: "Fri, 19 Dec", with the year when it isn't this year's. */

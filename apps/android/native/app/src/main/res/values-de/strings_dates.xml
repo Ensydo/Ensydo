@@ -109,4 +109,17 @@
         <item quantity="one">%1$d Jahr</item>
         <item quantity="other">%1$d Jahre</item>
     </plurals>
+    <string name="repeat_daily">Täglich</string>
+    <string name="repeat_weekly">Wöchentlich</string>
+    <string name="repeat_monthly">Monatlich</string>
+    <string name="repeat_yearly">Jährlich</string>
+    <string name="repeat_after_completion">%1$s nach Erledigung</string>
+    <string name="repeat_with_until">%1$s, bis %2$s</string>
+    <string name="repeat_with_paused">%1$s, pausiert</string>
+    <string name="repeat_end_date_label">Letzter Tag</string>
+    <string name="interval">Intervall</string>
+    <plurals name="repeat_with_left">
+        <item quantity="one">%1$s, noch %2$d Mal</item>
+        <item quantity="other">%1$s, noch %2$d Mal</item>
+    </plurals>
 </resources>

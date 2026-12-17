@@ -206,6 +206,11 @@ pub struct RepeatFacts {
     pub end: String,
     /// Its end date.
     pub until: Option<String>,
+    /// Its end date as the tile says it (`repeatLabel`'s `dayLabel`).
+    pub until_day: Option<DateFact>,
+    /// A weekly rule's own weekdays as stored, in their stored order (`repeatLabel`'s "on …");
+    /// none when it falls on the start's day.
+    pub own_days: Vec<i64>,
     /// How many times are left.
     pub left: Option<i64>,
     /// Paused.
@@ -555,7 +560,7 @@ fn in_week_order(mut days: Vec<i64>) -> Vec<i64> {
 }
 
 /// `RepeatPanel.svelte`'s and `repeat-summary.ts`'s facts of `rule` from `start`.
-fn repeat_facts(rule: &Rule, start: &str) -> RepeatFacts {
+fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts {
     use crate::features::when::{is_workdays, month_day, repeat_unit, rule_days};
     let freq = rule
         .get("freq")
@@ -609,6 +614,18 @@ fn repeat_facts(rule: &Rule, start: &str) -> RepeatFacts {
         }
         .to_owned(),
         until: rule.get("until").and_then(Value::as_str).map(str::to_owned),
+        until_day: rule
+            .get("until")
+            .and_then(Value::as_str)
+            .and_then(|d| fact_on(d, None, today)),
+        own_days: if weekly {
+            rule.get("days")
+                .and_then(Value::as_array)
+                .map(|d| d.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        },
         left: rule.get("left").and_then(Value::as_i64),
         paused,
         next_line: next_line.to_owned(),
@@ -683,7 +700,7 @@ fn picker(t: &Obj, cx: &Cx) -> Picker {
     let repeat = t
         .get("repeat")
         .and_then(Value::as_object)
-        .map(|r| repeat_facts(r, start_date.as_deref().unwrap_or(today)));
+        .map(|r| repeat_facts(r, start_date.as_deref().unwrap_or(today), today));
     Picker {
         start: start.map(Value::Object),
         draft,
