@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.titleLinks
 import org.json.JSONArray
@@ -63,7 +64,7 @@ data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow
  * [notes]: rows show their description; [view]: all of it as a config (what a choice changes,
  * and what Use for new lists keeps); [reset]: what Reset sets the look's view to, null to clear
  * it; [changed]: what differs from this device's defaults, in View options' order (`sort`,
- * `group`, `titleLines`, `description`, `boardDone`, `cards`), empty when nothing does.
+ * `group`, `titleLines`, `description`, `boardDone`, `cards`, `columnWidth`), empty when nothing does.
  */
 @Immutable
 data class ListOptions(
@@ -82,6 +83,8 @@ data class ListOptions(
     val view: ViewConfig = ViewConfig(group, sort, dir),
     val reset: ViewConfig? = null,
     val changed: List<String> = emptyList(),
+    /** A board's columns' width as it applies (dp): the list's own, else this device's (the core's). */
+    val columnWidth: Int = COLUMN_WIDTH,
 )
 
 /**
@@ -154,6 +157,7 @@ data class ListModel(
                 view = ViewConfig.fromJson(o.optJSONObject("view")) ?: ViewConfig(group, sort, dir),
                 reset = ViewConfig.fromJson(o.optJSONObject("reset")),
                 changed = strings(o.optJSONArray("changed")),
+                columnWidth = o.optInt("columnWidth", COLUMN_WIDTH),
             )
         }
 

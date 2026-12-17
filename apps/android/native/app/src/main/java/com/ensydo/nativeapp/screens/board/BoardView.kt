@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.SectionDropdown
 import com.ensydo.nativeapp.screens.list.SectionMenuButton
 import com.ensydo.nativeapp.screens.list.SectionMenus
 import com.ensydo.nativeapp.screens.list.SectionNameField
@@ -282,7 +283,7 @@ private fun TasksColumn(
             PartHeadingRow(
                 head, column.count, folded = false, onTap = null,
                 title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
-                end = if (section != null && menus != null) ({ SectionMenuButton(section.id) { menus.open = section.id } }) else null,
+                end = if (section != null && menus != null) ({ ColumnMenu(section, menus) }) else null,
                 background = if (cards) c.cardsColumn else c.background,
             )
             LazyColumn(
@@ -298,6 +299,28 @@ private fun TasksColumn(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A column's ⋯: a phone's opens the page's sheet ([menus]); a tablet's drops a stock menu down
+ * from the ⋯ itself, as the web's SectionHeader off a phone.
+ */
+// @feature:board.columns
+@Composable
+private fun ColumnMenu(section: PartHead.Section, menus: SectionMenus) {
+    val phone = isPhone()
+    Box {
+        SectionMenuButton(section.id) { menus.open = section.id }
+        if (!phone) {
+            SectionDropdown(
+                expanded = menus.open == section.id,
+                first = section.first,
+                last = section.last,
+                sideways = true,
+                onDismiss = { if (menus.open == section.id) menus.open = null },
+            ) { menus.pick(section, it) }
         }
     }
 }

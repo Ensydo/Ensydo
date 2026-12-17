@@ -1,15 +1,17 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.Context
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.json.JSONException
 import org.json.JSONObject
 
 /**
  * What the device keeps per list: its [ListLook] (the web's `ensydo:list-looks`) and which
  * sections are folded (`lists.collapsed`), and once for all lists the View options Use for new
- * lists chose (`ensydo:list-defaults`). All read and write disk: never call these on the main
+ * lists chose (`ensydo:list-defaults`, and a board's column width, `ensydo:board-column-w`). All read and write disk: never call these on the main
  * thread.
  */
 interface ListStore {
@@ -26,9 +28,13 @@ interface ListStore {
     fun folded(): Set<String>
     fun saveFolded(keys: Set<String>)
 
-    /** The list's board columns' width on this device (dp, View options' Column width); null: the default. */
-    fun columnWidth(listId: String): Int? = null
-    fun saveColumnWidth(listId: String, width: Int) {}
+    /** This device's column width for boards that chose none (dp); null: the core's. */
+    fun defaultColumnWidth(): Int? = null
+    /** Saves it and tells [defaultColumnWidths]. */
+    fun saveDefaultColumnWidth(width: Int) {}
+
+    /** Each new [defaultColumnWidth] once saved: every open list re-keys with it. */
+    val defaultColumnWidths: Flow<Int> get() = emptyFlow()
 }
 
 /** [ListStore] in the app's SharedPreferences: one JSON string per list, and the folded keys. */
@@ -73,19 +79,23 @@ class PrefsListStore(context: Context) : ListStore {
         prefs.edit().putStringSet(FOLDED, keys.toSet()).apply()
     }
 
-    override fun columnWidth(listId: String): Int? = prefs.getInt(COLUMN_W + listId, 0).takeIf { it > 0 }
+    override fun defaultColumnWidth(): Int? = prefs.getInt(DEFAULT_COLUMN_W, 0).takeIf { it > 0 }
 
-    override fun saveColumnWidth(listId: String, width: Int) {
-        prefs.edit().putInt(COLUMN_W + listId, width).apply()
+    override fun saveDefaultColumnWidth(width: Int) {
+        prefs.edit().putInt(DEFAULT_COLUMN_W, width).apply()
+        DEFAULT_COLUMN_WIDTHS.tryEmit(width)
     }
+
+    override val defaultColumnWidths: Flow<Int> get() = DEFAULT_COLUMN_WIDTHS
 
     private companion object {
         const val LOOK = "look:"
-        const val COLUMN_W = "column-w:"
+        const val DEFAULT_COLUMN_W = "default-column-w"
         const val FOLDED = "folded"
         const val DEFAULT_VIEW = "default-view"
 
         /** One for the app: each list page has a store of its own, and every open list hears it (the newest replayed, for a list whose watch starts after its look was read). */
         val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
+        val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
     }
 }

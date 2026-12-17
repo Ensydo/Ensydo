@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import com.ensydo.nativeapp.ui.lucide.ArrowRight
 import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What a section heading's ⋯ does; null on a page without it (a preview). */
 class SectionActions(
@@ -60,7 +63,7 @@ class SectionActions(
  */
 @Stable
 class SectionMenus(val actions: SectionActions) {
-    /** The section whose ⋯ sheet is open. */
+    /** The section whose ⋯ (a sheet, or a tablet board's dropdown) is open. */
     var open by mutableStateOf<String?>(null)
     var renaming by mutableStateOf<String?>(null)
 
@@ -97,8 +100,7 @@ sealed interface SectionPick {
 
 /**
  * A section's ⋯ on a phone (`SectionHeader.svelte` `menuItems` in a `MenuSheet`, here the app's
- * stock sheet): its name, then Rename, Move up (not the first), Move down (not the last) and
- * Delete section. Picking one closes the sheet ([onPick]).
+ * stock sheet): its name, then [SectionMenuItems]. Picking one closes the sheet ([onPick]).
  */
 // @feature:sections.manage
 @Composable
@@ -111,18 +113,51 @@ fun SectionMenu(name: String, first: Boolean, last: Boolean, sideways: Boolean =
             c.foreground,
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
-        Item(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
-        if (!first) {
-            // A board's column moves left and right (the web's `section_move_left`).
-            val (icon, label) = if (sideways) LucidePaths.ArrowLeft to R.string.section_move_left else LucidePaths.ArrowUp to R.string.section_move_up
-            Item(icon, stringResource(label), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
-        }
-        if (!last) {
-            val (icon, label) = if (sideways) LucidePaths.ArrowRight to R.string.section_move_right else LucidePaths.ArrowDown to R.string.section_move_down
-            Item(icon, stringResource(label), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
-        }
-        Item(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
+        SectionMenuItems(first, last, sideways, onPick)
     }
+}
+
+/**
+ * A section's ⋯ on a tablet (`SectionHeader.svelte`'s dropdown, off a phone): a stock Material 3
+ * menu under the ⋯ it was opened from (put it in the ⋯'s box), with [SectionMenuItems].
+ */
+// @feature:sections.manage
+@Composable
+fun SectionDropdown(expanded: Boolean, first: Boolean, last: Boolean, sideways: Boolean, onDismiss: () -> Unit, onPick: (SectionPick) -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Radii.radiusXl),
+        modifier = Modifier.testTag("section-menu-dropdown"),
+    ) {
+        SectionMenuItems(first, last, sideways, onPick)
+    }
+}
+
+/**
+ * A section's ⋯ choices (`SectionHeader.svelte` `menuItems`): Rename, Move up (not the first),
+ * Move down (not the last), or left and right for a board's column ([sideways]), and Delete section.
+ */
+@Composable
+private fun SectionMenuItems(first: Boolean, last: Boolean, sideways: Boolean, onPick: (SectionPick) -> Unit) {
+    val c = LocalColors.current
+    Item(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
+    if (!first) {
+        // A board's column moves left and right (the web's `section_move_left`).
+        if (sideways) {
+            Item(LucidePaths.ArrowLeft, stringResource(R.string.section_move_left), c.foreground, "section-move-left") { onPick(SectionPick.Move(up = true)) }
+        } else {
+            Item(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
+        }
+    }
+    if (!last) {
+        if (sideways) {
+            Item(LucidePaths.ArrowRight, stringResource(R.string.section_move_right), c.foreground, "section-move-right") { onPick(SectionPick.Move(up = false)) }
+        } else {
+            Item(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
+        }
+    }
+    Item(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
 }
 
 /** A row of the menu: stock M3, our icon. */
