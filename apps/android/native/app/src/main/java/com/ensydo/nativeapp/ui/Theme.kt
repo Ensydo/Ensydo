@@ -138,6 +138,8 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
     val sidebarAccent = t.sidebarAccent
     val fillQuiet = t.fillQuiet
     val outline = t.outline
+    /** A field's edge (`--input`); routines' empty days in the dark. */
+    val input = t.input
     val state = t.state
     val stateForeground = t.stateForeground
     val selection = t.selection

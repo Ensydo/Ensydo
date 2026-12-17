@@ -54,6 +54,52 @@ class RoutinesModelTest {
         assertTrue(m.days.dropLast(1).none { it.today })
     }
 
+    /** A month view's page: its view, today, the calendar's head and each card's month. */
+    // @feature:habits.page
+    @Test
+    fun readsAMonthsPage() {
+        val json = JSONObject(
+            """{"screen":"routines","by":"category","headed":false,"allHidden":false,"any":true,"hiddenCount":0,""" +
+                """"places":[],"categories":[],"kinds":[],"archived":[],"view":"month","today":"2026-12-16",""" +
+                """"month":{"month":"2026-12","weekdays":[1,2,3,4,5,6,0],"pad":1},""" +
+                """"groups":[{"key":"","kind":{"type":"none"},"routines":[${card("a").replace(""""week":${days(7)},"recent":${days(14)},""", """"month":${days(14)},""")}]}],"days":[]}""",
+        )
+        val m = RoutinesModel.parse(json)
+        assertEquals(RoutinesView.Month, m.view)
+        assertEquals("2026-12-16", m.today)
+        assertEquals(MonthHead(listOf(1, 2, 3, 4, 5, 6, 0), 1), m.month)
+        val a = m.groups.single().routines.single()
+        assertEquals(14, a.month.size)
+        assertTrue(a.week.isEmpty() && a.recent.isEmpty() && a.year.isEmpty())
+        assertTrue(a.takesPart)
+    }
+
+    /** The cards' grid follows the web's: phones' Month two dense (one past 1.3× the font), else 16 rem (Year 22) at least. */
+    // @feature:habits.page
+    @Test
+    fun cardsSitAsTheWebsGridDoes() {
+        val dp = { v: Float -> androidx.compose.ui.unit.Dp(v) }
+        assertEquals(CardGrid(2, dense = true), cardGrid(RoutinesView.Month, dp(396f), 1f))
+        assertEquals(CardGrid(1, dense = true), cardGrid(RoutinesView.Month, dp(396f), 1.5f))
+        // A tablet's month: not dense, as many as fit.
+        assertEquals(CardGrid(3, dense = false), cardGrid(RoutinesView.Month, dp(800f), 1f))
+        assertEquals(CardGrid(1, dense = false), cardGrid(RoutinesView.Week, dp(396f), 1f))
+        assertEquals(CardGrid(3, dense = false), cardGrid(RoutinesView.Week, dp(800f), 1f))
+        assertEquals(CardGrid(2, dense = false), cardGrid(RoutinesView.Week, dp(800f), 1.5f))
+        assertEquals(CardGrid(2, dense = false), cardGrid(RoutinesView.Year, dp(800f), 1f))
+        assertEquals(CardGrid(1, dense = false), cardGrid(RoutinesView.Year, dp(396f), 1f))
+    }
+
+    /** The view picks the core's key; Table, the default, is the bare key the shell watched before. */
+    // @feature:habits.page
+    @Test
+    fun theViewIsInTheKey() {
+        assertEquals("""{"screen":"routines"}""", RoutinesViewModel.key(RoutinesView.Table))
+        assertEquals("""{"screen":"routines","look":{"view":"year"}}""", RoutinesViewModel.key(RoutinesView.Year))
+        assertEquals(RoutinesView.Compact, RoutinesView.of("compact"))
+        assertEquals(RoutinesView.Table, RoutinesView.of("nonsense"))
+    }
+
     @Test
     fun readsTheDetails() {
         val json = JSONObject(

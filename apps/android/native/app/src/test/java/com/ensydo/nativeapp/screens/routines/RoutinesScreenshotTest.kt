@@ -34,7 +34,16 @@ class RoutinesScreenshotTest {
     private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState()) {}
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}) {}
+            }
+        }
+    }
+
+    /** The page in [view]. */
+    private fun view(name: String, view: RoutinesView) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                RoutinesContent(ScreenState.Ready(sampleRoutines(view)), remember { Chrome() }, rememberLazyListState(), onView = {}) {}
             }
         }
     }
@@ -155,4 +164,44 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun moveDark() = move("routine-move-dark")
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun weekViewLight() = view("routines-week-light", RoutinesView.Week)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun weekViewDark() = view("routines-week-dark", RoutinesView.Week)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun monthViewLight() = view("routines-month-light", RoutinesView.Month)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun monthViewDark() = view("routines-month-dark", RoutinesView.Month)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun yearViewLight() = view("routines-year-light", RoutinesView.Year)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun yearViewDark() = view("routines-year-dark", RoutinesView.Year)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun compactViewLight() = view("routines-compact-light", RoutinesView.Compact)
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun compactViewDark() = view("routines-compact-dark", RoutinesView.Compact)
 }

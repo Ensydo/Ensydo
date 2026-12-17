@@ -70,7 +70,7 @@ fun EnsydoColors.dayFill(state: String, ink: RoutineInk, small: Boolean = false,
         ahead && !dark -> Color.Transparent
         // The year's small squares: a flat part fill; a round day: its pie on the grey ([DayMark]).
         state == "partial" && small -> ink.mark.copy(alpha = if (dark) 0.35f else 0.31f)
-        state == "partial" -> if (dark) mutedForeground.copy(alpha = 0.20f) else foreground.copy(alpha = 0.12f)
+        state == "partial" -> if (dark) input else foreground.copy(alpha = 0.12f)
         else -> plainFill(state, ink, slip)
     }
 }
@@ -80,9 +80,11 @@ private fun EnsydoColors.plainFill(state: String, ink: RoutineInk, slip: Color):
         in FULL -> ink.mark
         "slip" -> slip.copy(alpha = 0.45f)
         "over" -> slip
-        "skipped", "none" -> if (dark) mutedForeground.copy(alpha = 0.10f) else foreground.copy(alpha = 0.06f)
+        // (Dark: the kit's outline and input greys, a step lighter than the web's muted 10 % and
+        // 20 %, which barely show on a card's wash.)
+        "skipped", "none" -> if (dark) outline else foreground.copy(alpha = 0.06f)
         "off" -> Color.Transparent
-        else -> if (dark) mutedForeground.copy(alpha = 0.20f) else foreground.copy(alpha = 0.12f)
+        else -> if (dark) input else foreground.copy(alpha = 0.12f)
     }
 }
 

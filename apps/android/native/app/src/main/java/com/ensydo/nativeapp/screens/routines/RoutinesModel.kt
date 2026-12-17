@@ -21,6 +21,29 @@ data class RoutineDay(
     val ahead: Boolean = false,
 )
 
+/**
+ * How the page shows its routines (the core's `RoutinesView`, `habits.ts` `HabitsView`), in the
+ * web's phone order: a card each with its week, month or year; a table; a line each. [core] is
+ * its name in the core's key and this device's preference.
+ */
+enum class RoutinesView(val core: String) {
+    Week("week"),
+    Month("month"),
+    Year("year"),
+    Table("table"),
+    Compact("compact"),
+    ;
+
+    companion object {
+        /** The view named [name]; the table (the web's first) for none or one this app doesn't know. */
+        fun of(name: String?): RoutinesView = entries.firstOrNull { it.core == name } ?: Table
+    }
+}
+
+/** Month's calendar head, the same for every card: [weekdays] in the week's order (0 = Sunday), [pad] blanks before the 1st. */
+@Immutable
+data class MonthHead(val weekdays: List<Int>, val pad: Int)
+
 /** A column of the table's day header (the core's `TableDay`): [weekday] 0 = Sunday, [day] of the month. */
 @Immutable
 data class DayHead(val date: String, val weekday: Int, val day: Int, val today: Boolean)
@@ -92,6 +115,18 @@ data class Routine(
     /** The table's days, oldest first, today last: the screen shows the last as many as fit. */
     val recent: List<RoutineDay>,
     val often: OftenSays,
+    /** The user takes part: the card has today's check. */
+    val takesPart: Boolean = true,
+    /** Today: 0–1, for the check's fill. */
+    val fraction: Double = 0.0,
+    /** The card's small label: its list grouped by category, its category grouped by list (empty: untitled). */
+    val label: String? = null,
+    /** Week: the 7 days ending today. */
+    val week: List<RoutineDay> = emptyList(),
+    /** Month: this month's days, the 1st to its last ([RoutinesModel.month] places the 1st). */
+    val month: List<RoutineDay> = emptyList(),
+    /** Year: whole weeks, oldest first, a week's days in a row: the screen shows the last weeks that fit. */
+    val year: List<RoutineDay> = emptyList(),
 )
 
 /** What a group of the page is; its heading comes from the app's strings or the group's name. */
@@ -128,8 +163,14 @@ data class RoutinesModel(
     val archived: List<ArchivedRoutine>,
     /** There's a routine at all. */
     val any: Boolean,
-    /** The table's day header: the days of the routines' [Routine.recent], oldest first. */
+    /** The day header over the routines' days, oldest first: Table's [Routine.recent], Week's [Routine.week]. */
     val days: List<DayHead>,
+    /** The view the core filled the routines' history for. */
+    val view: RoutinesView = RoutinesView.Table,
+    /** Today (`YYYY-MM-DD`): the day ringed. */
+    val today: String = "",
+    /** Month: the calendars' head. */
+    val month: MonthHead? = null,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutinesModel {
@@ -147,6 +188,11 @@ data class RoutinesModel(
                 any = json.optBoolean("any"),
                 days = (json.optJSONArray("days") ?: JSONArray()).objects().map {
                     DayHead(it.getString("date"), it.getInt("weekday"), it.getInt("day"), it.optBoolean("today"))
+                },
+                view = RoutinesView.of(json.str("view")),
+                today = json.optString("today"),
+                month = json.optJSONObject("month")?.let { m ->
+                    MonthHead(m.getJSONArray("weekdays").let { a -> List(a.length()) { a.getInt(it) } }, m.getInt("pad"))
                 },
             )
         }
@@ -239,6 +285,12 @@ internal fun routine(c: JSONObject): Routine {
         turn = c.str("turn"),
         recent = days(c.optJSONArray("recent")),
         often = often(c.optJSONObject("often")),
+        takesPart = c.optBoolean("takesPart", true),
+        fraction = c.optDouble("fraction", 0.0),
+        label = c.optJSONObject("label")?.optString("name"),
+        week = days(c.optJSONArray("week")),
+        month = days(c.optJSONArray("month")),
+        year = days(c.optJSONArray("year")),
     )
 }
 

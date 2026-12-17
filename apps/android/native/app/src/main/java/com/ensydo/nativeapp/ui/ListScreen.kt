@@ -142,6 +142,8 @@ fun Page(
     modifier: Modifier = Modifier,
     /** The list's View button (beside ⋮), when the page has View options. */
     onView: (() -> Unit)? = null,
+    /** A menu the View button opens, anchored to it (a `DropdownMenu` its caller keeps open). */
+    viewMenu: (@Composable () -> Unit)? = null,
     /** Drawn over the rows, under the header pill (a list's sticky section heading). */
     overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
@@ -191,7 +193,7 @@ fun Page(
                             Spacer(Modifier.width(8.dp))
                             Txt(head.title, Type.title, c.foreground, Modifier.testTag("list-title"))
                         }
-                        if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", onView)
+                        if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", if (pill) null else viewMenu, onView)
                         HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
                     }
                     if (head.subtitle != null) {
@@ -244,7 +246,7 @@ fun Page(
                         c.foreground,
                         Modifier.weight(1f).graphicsLayer { translationX = 24.dp.toPx() * (1f - pillT) },
                     )
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", onView)
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
@@ -252,18 +254,22 @@ fun Page(
     }
 }
 
+/** A header button; [menu], when it has one, drops from it (the header's or the pill's, whichever shows). */
 @Composable
-private fun HeaderButton(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
+private fun HeaderButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = LocalColors.current
-    PressBox(
-        onClick = onClick,
-        modifier = Modifier
-            .size(44.dp)
-            .testTag(tag)
-            .semantics { contentDescription = label },
-        shape = CircleShape,
-    ) {
-        Ico(icon, c.foreground, 20.dp)
+    Box {
+        PressBox(
+            onClick = onClick,
+            modifier = Modifier
+                .size(44.dp)
+                .testTag(tag)
+                .semantics { contentDescription = label },
+            shape = CircleShape,
+        ) {
+            Ico(icon, c.foreground, 20.dp)
+        }
+        menu?.invoke()
     }
 }
 
