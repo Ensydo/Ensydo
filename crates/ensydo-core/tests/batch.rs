@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::batch::Event as BatchEvent;
+use ensydo_core::features::batch::{Event as BatchEvent, ItemKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -1006,6 +1006,79 @@ fn the_pin_and_priority_events_as_json() {
             now: 1,
             ids: vec!["a".into()],
             priority: 2
+        })
+    );
+}
+
+fn turn(kind: ItemKind, ids: &[&str], notebooks: &[&str]) -> BatchEvent {
+    BatchEvent::Kind {
+        now: NOON,
+        ids: ids.iter().map(|&s| s.into()).collect(),
+        kind,
+        notebooks: notebooks.iter().map(|&s| s.into()).collect(),
+    }
+}
+
+fn kind_of(w: &World, id: &str) -> Value {
+    w.fields(id).get("kind").cloned().unwrap_or(Value::Null)
+}
+
+#[test]
+fn open_tasks_turn_into_notes_done_ones_and_notes_stay() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "b",
+                "l1",
+                &json!({ "completedAt": "2026-01-01T00:00:00.000Z" }),
+            ),
+            item("n", "l1", &json!({ "kind": "note" })),
+            item("x", "l1", &json!({ "kind": "event" })),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(turn(ItemKind::Note, &["a", "b", "n", "x"], &[]));
+    done_well(&notes);
+    assert_eq!(wrote(&notes), vec!["a".to_owned()]);
+    assert_eq!(kind_of(&w, "a"), json!("note"));
+    assert_eq!(kind_of(&w, "b"), json!("task"));
+    // A kind this version doesn't know isn't touched.
+    assert_eq!(kind_of(&w, "x"), json!("event"));
+}
+
+#[test]
+fn notes_turn_into_tasks_except_in_a_notebook() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("book"),
+            item("n", "l1", &json!({ "kind": "note" })),
+            item("m", "book", &json!({ "kind": "note" })),
+            item("t", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(turn(ItemKind::Task, &["n", "m", "t"], &["book"]));
+    assert_eq!(wrote(&notes), vec!["n".to_owned()]);
+    assert_eq!(kind_of(&w, "n"), json!("task"));
+    assert_eq!(kind_of(&w, "m"), json!("note"));
+}
+
+#[test]
+fn the_kind_event_as_json() {
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "kind", "now": 1, "ids": ["a"], "kind": "note" }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Kind {
+            now: 1,
+            ids: vec!["a".into()],
+            kind: ItemKind::Note,
+            notebooks: Vec::new(),
         })
     );
 }

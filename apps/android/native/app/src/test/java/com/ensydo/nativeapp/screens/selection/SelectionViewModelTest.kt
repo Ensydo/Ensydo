@@ -123,7 +123,7 @@ class SelectionViewModelTest {
 
     // @feature:tasks.batch-actions
     @Test
-    fun pinAndPrioritySendTheirEventsAndKeepTheSelection() {
+    fun pinPriorityAndTurnIntoSendTheirEventsAndKeepTheSelection() {
         val screens = Fake()
         val vm = SelectionViewModel(screens)
         vm.toggle("a")
@@ -139,6 +139,12 @@ class SelectionViewModelTest {
         assertEquals("priority", priority.getString("event"))
         assertEquals(3, priority.getInt("priority"))
         assertEquals(listOf("a", "b"), priority.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
+        vm.convert(note = true)
+        val kind = wait { screens.sent.getOrNull(2) }
+        assertEquals("kind", kind.getString("event"))
+        assertEquals("note", kind.getString("kind"))
+        vm.convert(note = false)
+        assertEquals("task", wait { screens.sent.getOrNull(3) }.getString("kind"))
         // Still selected, as on the web: another action can follow.
         assertEquals(listOf("a", "b"), vm.state.value?.ids)
         assertTrue(vm.active)
@@ -184,8 +190,8 @@ class SelectionViewModelTest {
 
     @Test
     fun theModelParsesTheCoresJson() {
-        val m = SelectionModel.parse(JSONObject("""{"screen":"selection","ids":["b","a"],"listId":null,"open":1,"pinned":true}"""))
-        assertEquals(SelectionModel(listOf("b", "a"), null, 1, true), m)
+        val m = SelectionModel.parse(JSONObject("""{"screen":"selection","ids":["b","a"],"listId":null,"open":1,"pinned":true,"toNote":true,"toTask":false}"""))
+        assertEquals(SelectionModel(listOf("b", "a"), null, 1, true, toNote = true, toTask = false), m)
         assertEquals(setOf("a", "b"), m.picked)
         assertEquals("l", SelectionModel.parse(JSONObject("""{"ids":[],"listId":"l","open":0,"pinned":false}""")).listId)
         assertEquals(key("b", "a"), ScreenHub.canonical(JSONObject("""{"ids":["b","a"],"screen":"selection"}""")))

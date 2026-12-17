@@ -37,6 +37,8 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.PinOff
+import com.ensydo.nativeapp.ui.lucide.SquareCheck
+import com.ensydo.nativeapp.ui.lucide.StickyNote
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -45,7 +47,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
  * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
  * the count, then Done (when some are open), Move to a list (their own one marked), Delete, and
- * More: Pin (Unpin when every one is pinned) and a priority, which keep the selection, as on the web.
+ * More: Pin (Unpin when every one is pinned), a priority and Turn into a note or a task, which keep
+ * the selection, as on the web.
  */
 // @feature:tasks.selection
 @Composable
@@ -58,6 +61,7 @@ fun BulkBar(
     onDelete: () -> Unit,
     onPin: () -> Unit,
     onPriority: (Int) -> Unit,
+    onConvert: (note: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
@@ -136,6 +140,29 @@ fun BulkBar(
                         modifier = Modifier.testTag("bulk-priority-$p"),
                     )
                 }
+                if (selection.toNote || selection.toTask) HorizontalDivider()
+                if (selection.toNote) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.batch_to_note)) },
+                        leadingIcon = { Ico(LucidePaths.StickyNote, c.mutedForeground, 18.dp) },
+                        onClick = {
+                            more = false
+                            onConvert(true)
+                        },
+                        modifier = Modifier.testTag("bulk-to-note"),
+                    )
+                }
+                if (selection.toTask) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.batch_to_task)) },
+                        leadingIcon = { Ico(LucidePaths.SquareCheck, c.mutedForeground, 18.dp) },
+                        onClick = {
+                            more = false
+                            onConvert(false)
+                        },
+                        modifier = Modifier.testTag("bulk-to-task"),
+                    )
+                }
             }
         }
     }
@@ -165,7 +192,7 @@ private fun BulkBarPreview() {
         BulkBar(
             SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
             BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
-            {}, {}, {}, {}, {}, {},
+            {}, {}, {}, {}, {}, {}, {},
         )
     }
 }

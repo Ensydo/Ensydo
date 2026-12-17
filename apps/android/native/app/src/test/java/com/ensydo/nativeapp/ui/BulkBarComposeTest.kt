@@ -13,16 +13,18 @@ import org.junit.Test
 class BulkBarComposeTest : NotesComposeTest() {
     private val pins = mutableListOf<Unit>()
     private val priorities = mutableListOf<Int>()
+    private val turned = mutableListOf<Boolean>()
 
-    private fun show(pinned: Boolean) {
+    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false) {
         rule.setContent {
             EnsydoTheme {
                 BulkBar(
-                    SelectionModel(listOf("a", "b"), "work", open = 2, pinned = pinned),
+                    SelectionModel(listOf("a", "b"), "work", open = 2, pinned = pinned, toNote = toNote, toTask = toTask),
                     null,
                     {}, {}, {}, {},
                     onPin = { pins.add(Unit) },
                     onPriority = { priorities.add(it) },
+                    onConvert = { turned.add(it) },
                 )
             }
         }
@@ -57,5 +59,25 @@ class BulkBarComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("bulk-more").performClick()
         rule.onNodeWithTag("bulk-priority-0").performClick()
         assertEquals(listOf(3, 0), priorities)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun more_turns_them_into_notes_or_tasks_when_some_can() {
+        show(pinned = false, toNote = true, toTask = true)
+        rule.onNodeWithTag("bulk-more").performClick()
+        rule.onNodeWithTag("bulk-to-note").performClick()
+        rule.onNodeWithTag("bulk-more").performClick()
+        rule.onNodeWithTag("bulk-to-task").performClick()
+        assertEquals(listOf(true, false), turned)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun no_turn_into_when_none_can() {
+        show(pinned = false)
+        rule.onNodeWithTag("bulk-more").performClick()
+        assertEquals(0, count("bulk-to-note"))
+        assertEquals(0, count("bulk-to-task"))
     }
 }

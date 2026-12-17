@@ -57,6 +57,7 @@ fn view() -> ViewData {
                 &json!({ "completedAt": "2026-12-03T10:00:00.000Z" }),
             ),
             item("d", "l2", &json!({})),
+            item("n", "l2", &json!({ "kind": "note" })),
             item(
                 "gone",
                 "l1",
@@ -85,6 +86,8 @@ fn one_list_all_pinned() {
             list_id: Some("l1".into()),
             open: 2,
             pinned: true,
+            to_note: true,
+            to_task: false,
         }
     );
 }
@@ -98,6 +101,8 @@ fn several_lists_some_done_not_all_pinned() {
             list_id: None,
             open: 2,
             pinned: false,
+            to_note: true,
+            to_task: false,
         }
     );
 }
@@ -111,6 +116,8 @@ fn deleted_and_unknown_tasks_drop_out() {
             list_id: Some("l1".into()),
             open: 0,
             pinned: false,
+            to_note: false,
+            to_task: false,
         }
     );
     assert_eq!(of(&["gone"]), Selection::default());
@@ -120,6 +127,19 @@ fn deleted_and_unknown_tasks_drop_out() {
 fn its_json_is_what_the_shell_reads() {
     assert_eq!(
         serde_json::to_value(of(&["a", "d"])).ok(),
-        Some(json!({ "ids": ["a", "d"], "listId": null, "open": 2, "pinned": false }))
+        Some(
+            json!({ "ids": ["a", "d"], "listId": null, "open": 2, "pinned": false,
+                    "toNote": true, "toTask": false })
+        )
     );
+}
+
+#[test]
+fn notes_among_them_offer_turning_into_tasks() {
+    let s = of(&["n", "c"]);
+    // The done task stays as it is: only the note turns.
+    assert!(s.to_task);
+    assert!(!s.to_note);
+    let s = of(&["n", "d"]);
+    assert!(s.to_task && s.to_note);
 }

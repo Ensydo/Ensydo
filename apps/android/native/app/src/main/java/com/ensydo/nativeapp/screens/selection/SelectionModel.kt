@@ -6,10 +6,18 @@ import org.json.JSONObject
 /**
  * The tasks selected for a bulk action, as the core's selection screen has them
  * (crates/ensydo-core/src/screens/selection.rs): the ones still there, in the order picked, their
- * list when they share one, how many are open, and whether all are pinned.
+ * list when they share one, how many are open, whether all are pinned, and whether some can turn
+ * into a note (open tasks) or a task (notes).
  */
 @Immutable
-data class SelectionModel(val ids: List<String>, val listId: String?, val open: Int, val pinned: Boolean) {
+data class SelectionModel(
+    val ids: List<String>,
+    val listId: String?,
+    val open: Int,
+    val pinned: Boolean,
+    val toNote: Boolean = false,
+    val toTask: Boolean = false,
+) {
     /** A row draws as selected when its id is here. */
     val picked: Set<String> = ids.toSet()
 
@@ -21,6 +29,8 @@ data class SelectionModel(val ids: List<String>, val listId: String?, val open: 
                 listId = json.optString("listId").takeUnless { json.isNull("listId") || it.isEmpty() },
                 open = json.optInt("open"),
                 pinned = json.optBoolean("pinned"),
+                toNote = json.optBoolean("toNote"),
+                toTask = json.optBoolean("toTask"),
             )
         }
 
