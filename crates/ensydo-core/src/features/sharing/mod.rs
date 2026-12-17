@@ -89,6 +89,8 @@ use crate::boundary::Effect;
 use crate::feature::Effects;
 use crate::features::account::api::{Api, Failure, user_of};
 use crate::features::sync::Host;
+#[cfg(feature = "screens")]
+use crate::features::sync::{Engine, host::Bridge};
 
 /// The role an invitation or a change gives (the owner is made by [`Event::MakeOwner`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -629,6 +631,52 @@ impl State {
     pub fn members(&self, list: &str) -> Option<Outcome> {
         self.members.borrow().get(list).cloned()
     }
+
+    /// The members kept, for [`move_members`] in another feature's task.
+    #[cfg(feature = "screens")]
+    pub(crate) fn kept_members(&self) -> Rc<RefCell<BTreeMap<String, Outcome>>> {
+        Rc::clone(&self.members)
+    }
+}
+
+/// The user ids a task moved into list `list` may stay assigned to: the web's
+/// `app.membersOf(listId)` that `moveTree` hands `moveItem` (an assignee not among them is
+/// dropped). A list the last pull didn't see shared (fewer than two people, as `refreshMembers`
+/// skips it) has none, so it needs no server, offline and without an account. A shared one's
+/// members are the ones a `Members` brought, else they're asked of the server first (and kept);
+/// when that fails it's an error: a move never goes ahead without them.
+///
+/// # Errors
+/// When the stored spaces can't be read, or a shared list's members can't be fetched.
+#[cfg(feature = "screens")]
+pub(crate) async fn move_members(
+    kept: &RefCell<BTreeMap<String, Outcome>>,
+    engine: &Engine,
+    bridge: &Rc<Bridge>,
+    list: &str,
+) -> Result<Vec<String>, String> {
+    let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
+    if !spaces.iter().any(|s| s.id == list && s.members >= 2) {
+        return Ok(Vec::new());
+    }
+    let known = kept.borrow().get(list).cloned();
+    let people = match known {
+        Some(o) => o,
+        None => {
+            let api = Api::new(Rc::clone(bridge));
+            let fetched = members(&api, list).await;
+            for message in api.warnings.take() {
+                bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
+            }
+            let fetched = fetched.map_err(|f| format!("the list's members: {}", f.code))?;
+            kept.borrow_mut().insert(list.to_owned(), fetched.clone());
+            fetched
+        }
+    };
+    Ok(match people {
+        Outcome::Members { members, .. } => members.into_iter().map(|m| m.id).collect(),
+        _ => Vec::new(),
+    })
 }
 
 impl std::fmt::Debug for State {
@@ -729,7 +777,7 @@ async fn run(
                 _ => Err(Failure::of(status, &json)),
             }
         }
-        Event::Members { list, .. } => members(s, &list).await,
+        Event::Members { list, .. } => members(&s.api, &list).await,
         Event::Contacts { .. } => contacts(s).await,
         Event::SetRole {
             list, user, role, ..
@@ -1034,10 +1082,10 @@ async fn invite_by_email(
 }
 
 /// A list's people, with the ids the raw answer has and the kernel's types leave out.
-async fn members(s: &CoreSharer, list: &str) -> Result<Outcome, Failure> {
+async fn members(api: &Api, list: &str) -> Result<Outcome, Failure> {
     // A list the server doesn't know yet has just this user (the web's `load()`).
     let path = format!("/spaces/{}/members", enc(list));
-    let (status, json) = s.api.fetch(Method::Get, &path, None).await?;
+    let (status, json) = api.fetch(Method::Get, &path, None).await?;
     let json = match status {
         200..300 => json,
         404 => json!({}),

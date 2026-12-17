@@ -172,7 +172,14 @@ impl Core {
             Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Batch(e) => {
-                batch::update(&self.batches, &self.screens, &mut self.sync, e, &mut fx);
+                batch::update(
+                    &self.batches,
+                    &self.screens,
+                    &self.sharing,
+                    &mut self.sync,
+                    e,
+                    &mut fx,
+                );
             }
             #[cfg(feature = "screens")]
             Event::Reminder(e) => {

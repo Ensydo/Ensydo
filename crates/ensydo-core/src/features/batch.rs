@@ -26,6 +26,8 @@ use serde_json::Value;
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::sharing;
+use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 use crate::screens::zone::Tz;
@@ -83,8 +85,9 @@ pub enum Event {
         /// the device): a task moved there becomes a note (`intoNotebook`).
         #[serde(default)]
         notebook: bool,
-        /// The user ids of that list's members, when the shell knows them: an assignee who isn't
-        /// one is dropped (`moveItem`'s `members`); none keeps assignees.
+        /// The user ids of that list's members: an assignee who isn't one is dropped
+        /// (`moveItem`'s `members`). None: the core takes that list's itself, as the web's
+        /// `moveTree` does.
         #[serde(default)]
         members: Option<Vec<String>>,
     },
@@ -113,6 +116,7 @@ impl Drop for Completed {
 pub fn update(
     batches: &Batches,
     screens: &Screens,
+    sharing: &sharing::State,
     host: &mut sync::Host,
     mut event: Event,
     fx: &mut Effects<'_>,
@@ -133,11 +137,12 @@ pub fn update(
         _ => None,
     };
     let tz = screens.cx_at(now).tz.clone();
+    let (kept, bridge) = (sharing.kept_members(), host.bridge());
     host.run_task(now, fx, move |engine| async move {
         let _held = held;
         let mut wrote = Vec::new();
         let done = match engine {
-            Some(engine) => run(&engine, event, &tz, &mut wrote).await,
+            Some(engine) => run(&engine, event, &tz, &People(&kept, &bridge), &mut wrote).await,
             None => Err("the engine isn't open".to_owned()),
         };
         let error = done.err();
@@ -187,12 +192,19 @@ impl Moved for Pairs {
     }
 }
 
+/// What a Move needs to take its target list's members itself ([`sharing::move_members`]).
+struct People<'a>(
+    &'a RefCell<std::collections::BTreeMap<String, sharing::Outcome>>,
+    &'a Rc<Bridge>,
+);
+
 /// The engine task; `wrote` gets the ids of the records written, also those written before a
 /// failure (the screens read them again, and they're pushed).
 async fn run(
     engine: &Rc<Engine>,
     event: Event,
     tz: &Tz,
+    people: &People<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
     let engine = engine.as_ref();
@@ -260,6 +272,15 @@ async fn run(
                     tasks.push((id, list, f));
                 }
             }
+            // To another list: without the shell's, that list's members, as the web's `moveTree`
+            // takes them (`app.membersOf`); fetched first when they aren't known, and none moves
+            // without them. Within its list none are needed.
+            let members = match members {
+                None if tasks.iter().any(|(_, list, _)| *list != list_id) => {
+                    Some(sharing::move_members(people.0, engine, people.1, &list_id).await?)
+                }
+                given => given,
+            };
             // Subtasks go along with their parent.
             let picked: BTreeSet<String> = tasks.iter().map(|(id, ..)| id.clone()).collect();
             let section = section.map_or(Value::Null, Value::String);

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::batch::Event as BatchEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -35,6 +35,9 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// The server's answer to `/spaces/l2/members`, and how often it was asked.
+    members: (u16, Value),
+    asked: u32,
 }
 
 impl World {
@@ -95,6 +98,8 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            members: (503, json!({})),
+            asked: 0,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -147,6 +152,14 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                Effect::Server(ServerOp::Fetch { path, .. }) => {
+                    assert!(path.ends_with("/spaces/l2/members"), "asked {path}");
+                    self.asked += 1;
+                    Answer::Response {
+                        status: self.members.0,
+                        body: serde_json::to_vec(&self.members.1).unwrap(),
+                    }
+                }
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self
@@ -688,6 +701,118 @@ fn moved_to_a_shared_list_an_assignee_who_isnt_a_member_is_dropped() {
         .collect();
     assignees.sort_by_key(Value::is_null);
     assert_eq!(assignees, [json!("u3"), Value::Null]);
+}
+
+/// Tasks a (assigned to u2) and b (to u3) in l1, and l2 to move them to.
+fn assigned() -> World {
+    world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({ "assignee": "u2", "assignedBy": "u1" })),
+            item("b", "l1", &json!({ "assignee": "u3", "assignedBy": "u1" })),
+        ],
+        &json!("unset"),
+    )
+}
+
+/// The last pull saw l2 with `members` people.
+fn l2_has(w: &mut World, members: u32) {
+    w.meta.insert(
+        "spaces".into(),
+        json!([{ "id": "l2", "kind": "list", "role": "owner", "members": members }]).to_string(),
+    );
+}
+
+/// The assignees of the tasks in l2, the assigned first.
+fn assignees_in_l2(w: &World) -> Vec<Value> {
+    let mut out: Vec<Value> = in_list(w, "l2")
+        .iter()
+        .map(|f| f.get("assignee").cloned().unwrap_or(Value::Null))
+        .collect();
+    out.sort_by_key(Value::is_null);
+    out
+}
+
+fn people(ids: &[&str]) -> Value {
+    let p: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({ "id": id, "email": null, "publicKey": "" }))
+        .collect();
+    json!({ "members": p, "invited": [] })
+}
+
+#[test]
+fn moved_without_members_to_a_shared_list_the_core_fetches_them_first() {
+    let mut w = assigned();
+    l2_has(&mut w, 2);
+    w.members = (200, people(&["u1", "u3"]));
+    done_well(&w.batch(move_to("l2", None, &["a", "b"])));
+    assert_eq!(w.asked, 1);
+    assert_eq!(assignees_in_l2(&w), [json!("u3"), Value::Null]);
+}
+
+#[test]
+fn a_shared_lists_members_fetched_once_are_kept_for_the_next_move() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({ "assignee": "u3", "assignedBy": "u1" })),
+            item("b", "l1", &json!({ "assignee": "u3", "assignedBy": "u1" })),
+        ],
+        &json!("unset"),
+    );
+    l2_has(&mut w, 2);
+    w.members = (200, people(&["u1", "u3"]));
+    done_well(&w.batch(move_to("l2", None, &["a"])));
+    // Offline now: the members kept still hold.
+    w.members = (503, json!({}));
+    done_well(&w.batch(move_to("l2", None, &["b"])));
+    assert_eq!(w.asked, 1);
+    assert_eq!(assignees_in_l2(&w), [json!("u3"), json!("u3")]);
+}
+
+#[test]
+fn moved_to_a_list_that_isnt_shared_assignees_are_dropped_without_asking() {
+    let mut w = assigned();
+    // Not in the last pull (never synced, or no account), then only the user's own.
+    done_well(&w.batch(move_to("l2", None, &["a"])));
+    l2_has(&mut w, 1);
+    done_well(&w.batch(move_to("l2", None, &["b"])));
+    assert_eq!(w.asked, 0);
+    assert_eq!(assignees_in_l2(&w), [Value::Null, Value::Null]);
+}
+
+#[test]
+fn within_a_shared_list_a_move_needs_no_members() {
+    let mut w = world(
+        &[
+            list("l2"),
+            section("s2", "l2"),
+            item("a", "l2", &json!({ "assignee": "u3" })),
+        ],
+        &json!("unset"),
+    );
+    l2_has(&mut w, 2);
+    done_well(&w.batch(move_to("l2", Some("s2"), &["a"])));
+    assert_eq!(w.asked, 0);
+    assert_eq!(w.fields("a")["assignee"], json!("u3"));
+}
+
+#[test]
+fn a_shared_lists_members_that_cant_be_fetched_stop_the_move() {
+    let mut w = assigned();
+    l2_has(&mut w, 2);
+    let notes = w.batch(move_to("l2", None, &["a", "b"]));
+    assert_eq!(w.asked, 1);
+    let failed = notes.iter().any(|n| {
+        matches!(n, SyncOp::Done { call: Call::Batch { ids }, error: Some(_) } if ids.is_empty())
+    });
+    assert!(failed, "{notes:?}");
+    // Nothing moved.
+    assert!(in_list(&w, "l2").is_empty());
+    assert_eq!(in_list(&w, "l1").len(), 2);
 }
 
 #[test]
