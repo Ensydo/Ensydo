@@ -1,7 +1,7 @@
 //! Tab and Shift-Tab in a table (`@tiptap/extension-table`'s keymap over `prosemirror-tables`):
 //! `goToNextCell` and `goToPreviousCell`, and at the last cell of the table `addRowAfter` and then
 //! the next cell. A move selects the text of the cell it goes to, as the web's editor does, so
-//! typing replaces it.
+//! typing replaces it. And a table pasted into a cell (`insertCells`).
 
 use super::super::Node;
 use super::Ed;
@@ -70,6 +70,92 @@ impl Ed {
         true
     }
 
+    /// A table pasted into the caret's cell (`prosemirror-tables`' `pastedCells` and `insertCells`,
+    /// for tables without spans, as Markdown's are): the table grows to the right and down where
+    /// the pasted cells need room (a new cell is a header where its row ends in one, a new row's
+    /// cell where the last row's is), and the pasted cells replace those from the caret's cell on.
+    /// The web selects the pasted cells; the caret goes to the end of the last one's text. False
+    /// when the caret is not in a cell.
+    pub(super) fn insert_cells(&mut self, pasted: &Node) -> bool {
+        let Some(depth) = self.cell_depth() else {
+            return false;
+        };
+        let (Some(table_path), Some(&top), Some(&left)) = (
+            self.path.get(..depth - 2).map(<[usize]>::to_vec),
+            self.path.get(depth - 2),
+            self.path.get(depth - 1),
+        ) else {
+            return false;
+        };
+        // `ensureRectangular`: short rows are filled with empty body cells.
+        let mut cells: Vec<Vec<Node>> = pasted.content.iter().map(|r| r.content.clone()).collect();
+        let width = cells.iter().map(Vec::len).max().unwrap_or(0);
+        if width == 0 {
+            return false;
+        }
+        for row in &mut cells {
+            row.resize_with(width, empty_cell);
+        }
+        let (right, bottom) = (left + width, top + cells.len());
+        let Some(table) = self.node_mut(&table_path) else {
+            return false;
+        };
+        // `growTable`.
+        let map_width = table
+            .content
+            .iter()
+            .map(|r| r.content.len())
+            .max()
+            .unwrap_or(0);
+        if right > map_width {
+            for row in &mut table.content {
+                let header = row.content.last().is_some_and(|c| c.kind == "tableHeader");
+                let add = if header { empty_header() } else { empty_cell() };
+                row.content.resize(right, add);
+            }
+        }
+        if bottom > table.content.len() {
+            let last: Vec<bool> = table
+                .content
+                .last()
+                .map(|r| r.content.iter().map(|c| c.kind == "tableHeader").collect())
+                .unwrap_or_default();
+            let row = Node::new("tableRow").with_content(
+                (0..map_width.max(right))
+                    .map(|i| {
+                        if i < map_width && last.get(i).copied().unwrap_or(false) {
+                            empty_header()
+                        } else {
+                            empty_cell()
+                        }
+                    })
+                    .collect(),
+            );
+            table.content.resize(bottom, row);
+        }
+        for (r, pasted_row) in cells.into_iter().enumerate() {
+            if let Some(row) = table.content.get_mut(top + r)
+                && let Some(span) = row.content.get_mut(left..right)
+            {
+                for (cell, new) in span.iter_mut().zip(pasted_row) {
+                    *cell = new;
+                }
+            }
+        }
+        let mut last = table_path;
+        last.extend([bottom - 1, right - 1]);
+        let Some(end) = self.edge_textblock(&last, false) else {
+            return false;
+        };
+        self.offset = self
+            .node(&end)
+            .map_or(0, |b| super::inline::len(&b.content));
+        self.path = end;
+        self.anchor = None;
+        self.stored = None;
+        true
+    }
+
     /// The caret at the end of a cell's text with the text selected (`TextSelection.between`): the
     /// selection is kept when it lies in one textblock.
     fn select_cell_text(&mut self, cell_path: &[usize]) {
@@ -102,6 +188,16 @@ impl Ed {
         }
         Some(path)
     }
+}
+
+/// An empty body cell (`cell.createAndFill()`).
+fn empty_cell() -> Node {
+    Node::new("tableCell").with_content(vec![paragraph()])
+}
+
+/// An empty header cell.
+fn empty_header() -> Node {
+    Node::new("tableHeader").with_content(vec![paragraph()])
 }
 
 /// The cell after `(row, col)` in reading order, given each row's number of cells.
@@ -233,18 +329,24 @@ mod tests {
     }
 
     #[test]
-    fn a_table_pasted_into_a_cell_comes_in_as_text() {
+    fn a_table_pasted_into_a_cell_goes_over_the_cells_and_grows_the_table() {
         let doc = parse(TABLE);
-        let (doc, _) = apply(
+        let (doc, caret) = apply(
             &doc,
-            &at(&[0, 1, 0, 0], 1),
+            &at(&[0, 1, 1, 0], 1),
             &Edit::Paste {
                 text: "| x | y |\n| --- | --- |\n| 3 | 4 |".into(),
             },
         )
         .unwrap();
         let table = doc.content.first().unwrap();
-        assert_eq!(table.content.len(), 2);
-        assert!(!serialize(&doc).contains("| 3   | 4 "));
+        // One column and one row more; the pasted cells from the caret's on.
+        assert_eq!(table.content.len(), 3);
+        assert!(table.content.iter().all(|r| r.content.len() == 3));
+        assert_eq!(
+            (caret.path, caret.offset, caret.anchor),
+            (vec![0, 2, 2, 0], 1, None)
+        );
+        assert!(serialize(&doc).contains("| 1   | x   | y   |"));
     }
 }
