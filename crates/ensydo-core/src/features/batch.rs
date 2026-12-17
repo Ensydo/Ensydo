@@ -31,7 +31,7 @@ use ensydo_kernel::repo::items::{
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, tag_key};
-use ensydo_kernel::tasks::with_tag;
+use ensydo_kernel::tasks::{reorder, with_tag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -40,9 +40,10 @@ use crate::feature::Effects;
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
-use crate::screens::Screens;
+use crate::screens::arrange::{Grouping, Sorting};
 use crate::screens::row::{DateFact, date_fact, list_name};
 use crate::screens::zone::Tz;
+use crate::screens::{Screen, Screens};
 
 /// How many Undos the core keeps: the shell offers the newest while its toast is up, so older
 /// ones are dropped. Each holds its action's inverse, never a copy of the tasks.
@@ -127,6 +128,27 @@ pub enum Event {
         /// `moveTree` does.
         #[serde(default)]
         members: Option<Vec<String>>,
+    },
+    /// Drop: task `id`, dragged on its list's page, let go at place `to` among the top-level
+    /// tasks of part `part` there (a [`ListPart`](crate::screens::list::ListPart) key of the
+    /// list's screen as shown: `none` or `sec:<id>`), the web's drag `#dropped`. In manual order
+    /// it takes an order key between its new neighbours (every task there a new one when those
+    /// tie, `reorder`), `to` counted over the part's shown top-level rows (completed ones shown
+    /// among them too); sorted, only its section changes (the web's taking of a neighbour's
+    /// date or priority, `adoptChanges`, isn't here yet). Into another section it goes with its
+    /// subtasks; out of Pinned it's unpinned; a completed one opens again. Pinned, Completed and
+    /// the parts of other groupings take no drop. No toast, as on the web.
+    Drop {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// Its list.
+        list_id: String,
+        /// The part it was let go in.
+        part: String,
+        /// Its place among that part's top-level tasks, counted with it in place.
+        to: u32,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -374,6 +396,7 @@ pub fn update(
         | Event::Trash { now, .. }
         | Event::Date { now, .. }
         | Event::Move { now, .. }
+        | Event::Drop { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
@@ -411,6 +434,10 @@ pub fn update(
         }
         _ => None,
     };
+    let shown = match &event {
+        Event::Drop { list_id, part, .. } => shown_part(screens, list_id, part),
+        _ => None,
+    };
     let (kept, bridge) = (sharing.kept_members(), host.bridge());
     let (undos, last) = (Rc::clone(&batches.undos), Rc::clone(&batches.last));
     host.run_task(now, fx, move |engine| async move {
@@ -442,6 +469,7 @@ pub fn update(
                     tz: &tz,
                     today: &today,
                     target,
+                    shown,
                 };
                 run(&engine, event, &at, &people, &mut wrote).await
             }
@@ -511,6 +539,46 @@ struct At<'a> {
     tz: &'a Tz,
     today: &'a str,
     target: Option<(String, bool)>,
+    /// A Drop's part as its list's screen shows it ([`shown_part`]).
+    shown: Option<Shown>,
+}
+
+/// A part of a list's page a task can be dropped in: its top-level tasks in the order shown,
+/// and whether the list is in manual order.
+struct Shown {
+    tops: Vec<String>,
+    manual: bool,
+    /// The list's subtasks shown away from their parent, as top-level rows of a part.
+    apart: Vec<String>,
+}
+
+/// Part `part` of list `list_id`'s screen as shown, when it takes a drop (a section's, or the
+/// tasks without one, grouped by section).
+fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
+    if part != "none" && !part.starts_with("sec:") {
+        return None;
+    }
+    screens.shown().values().find_map(|s| match s {
+        Screen::List(l) if l.id == list_id && l.options.group == Grouping::Section => {
+            let rows = &l.parts.iter().find(|p| p.key == part)?.rows;
+            Some(Shown {
+                tops: rows
+                    .iter()
+                    .filter(|r| r.depth == 0)
+                    .map(|r| r.task.id.clone())
+                    .collect(),
+                manual: l.options.sort == Sorting::Manual,
+                apart: l
+                    .parts
+                    .iter()
+                    .flat_map(|p| &p.rows)
+                    .filter(|r| r.depth == 0 && r.apart.is_some())
+                    .map(|r| r.task.id.clone())
+                    .collect(),
+            })
+        }
+        _ => None,
+    })
 }
 
 /// What a Move needs to take its target list's members itself ([`sharing::move_members`]).
@@ -813,6 +881,57 @@ async fn run(
                 // Some within the list and some from others: both put back.
                 (false, false) => Some((Back::Both(sections, trees), toast)),
             }
+        }
+        Event::Drop {
+            id,
+            list_id,
+            part,
+            to,
+            ..
+        } => {
+            let (Some(shown), Some((list, task))) = (&at.shown, stored(engine, &id).await?) else {
+                return Ok(None);
+            };
+            // Only a task of this list, and no subtask under its parent.
+            if list != list_id || (text(&task, "parent").is_some() && !shown.apart.contains(&id)) {
+                return Ok(None);
+            }
+            let mut updates: Vec<(String, Obj)> = Vec::new();
+            // A completed one takes its place even sorted, as the web's: it has it in manual order.
+            if shown.manual || truthy(task.get("completedAt")) {
+                let mut orders = Vec::new();
+                for t in &shown.tops {
+                    if let Some(f) = fields(engine, t).await? {
+                        orders.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
+                    }
+                }
+                let pairs: Vec<(&str, &str)> = orders
+                    .iter()
+                    .map(|(t, o)| (t.as_str(), o.as_str()))
+                    .collect();
+                for (t, order) in reorder(&pairs, &id, f64::from(to)).map_err(|e| e.to_string())? {
+                    updates.push((t, one("order", Value::String(order))));
+                }
+            }
+            let section = part.strip_prefix("sec:");
+            let mut changes = Obj::new();
+            if text(&task, "section") != section {
+                changes.insert("section".into(), section.map_or(Value::Null, Value::from));
+            }
+            if truthy(task.get("pinnedAt")) {
+                changes.insert("pinnedAt".into(), Value::Null);
+            }
+            if truthy(task.get("completedAt")) {
+                changes.insert("completedAt".into(), Value::Null);
+            }
+            if !changes.is_empty() {
+                match updates.iter_mut().find(|(t, _)| *t == id) {
+                    Some((_, own)) => own.extend(changes),
+                    None => updates.push((id, changes)),
+                }
+            }
+            write(engine, updates, wrote).await?;
+            None
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();

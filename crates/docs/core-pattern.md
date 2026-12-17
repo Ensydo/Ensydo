@@ -530,7 +530,11 @@ add's parser for nothing).
   only turns won't do, an open repeating one gives up this occurrence, or with `series: true`
   the whole series (its Undo and toast: `wontDo`). Move takes `listId`, `section`,
   and from the shell `notebook` (the list shows as one: tasks become notes) and `members`
-  (assignees who aren't one are dropped). Its `Done` (`call: batch`) names the records
+  (assignees who aren't one are dropped). A row dragged on a list's page and let go goes as
+  `{"event":"drop","id","listId","part","to"}`: `part` is the key of the shown part it landed
+  in (`none` or `sec:<id>`) and `to` its place among that part's top-level tasks; the core
+  reads the part from the list's shown screen and, as the web's drag `#dropped`, reorders
+  (manual order), changes the section (subtasks along), unpins and reopens. Its `Done` (`call: batch`) names the records
   written, the copies a move to another list made among them, which the screens read again.
   Undo is the shell's.
   Tag (`"tag"`, `tag`, `add`) adds a tag to those without it (and room for it) or removes it
