@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
@@ -33,15 +35,17 @@ data class UpcomingModel(
     companion object {
         fun parse(json: JSONObject): UpcomingModel {
             val today = json.getString("today")
-            if (json.has("items")) return windowed(json, today)
+            // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
+            val linked = linkedTasks(json)
+            if (json.has("items")) return windowed(json, today, linked)
             val parts = buildList {
-                val pinned = rows(json.optJSONArray("pinned"))
+                val pinned = rows(json.optJSONArray("pinned"), linked)
                 if (pinned.isNotEmpty()) add(ListPart(PINNED, PartHead.Pinned, pinned, pinned.count { !it.task.done }))
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
                     val g = groups.getJSONObject(i)
                     val head = dayHead(g)
-                    val rows = rows(g.optJSONArray("rows"))
+                    val rows = rows(g.optJSONArray("rows"), linked)
                     add(ListPart(keyOf(head), head, rows, rows.count { !it.task.done }))
                 }
             }
@@ -53,7 +57,7 @@ data class UpcomingModel(
          * with the window's rows read and placeholders for the others. Costs the window and the
          * parts, however many tasks are coming up.
          */
-        private fun windowed(json: JSONObject, today: String): UpcomingModel {
+        private fun windowed(json: JSONObject, today: String, linked: Map<String, LinkedTask>): UpcomingModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
@@ -63,7 +67,7 @@ data class UpcomingModel(
                 val size = p.getInt("rows")
                 val lo = maxOf(at, from)
                 val hi = minOf(at + size, from + items.length())
-                val read = (lo until hi).map { PartRow(task(items.getJSONObject(it - from).getJSONObject("task")), 0) }
+                val read = (lo until hi).map { PartRow(task(items.getJSONObject(it - from).getJSONObject("task"), linked), 0) }
                 val h = p.optJSONObject("head")
                 val head = when {
                     h == null -> null
@@ -99,9 +103,9 @@ data class UpcomingModel(
             else -> PINNED
         }
 
-        private fun rows(a: JSONArray?): List<PartRow> =
-            if (a == null) emptyList() else (0 until a.length()).map { PartRow(task(a.getJSONObject(it)), 0) }
+        private fun rows(a: JSONArray?, linked: Map<String, LinkedTask>): List<PartRow> =
+            if (a == null) emptyList() else (0 until a.length()).map { PartRow(task(a.getJSONObject(it), linked), 0) }
 
-        private fun task(t: JSONObject) = TaskRow.parse(t)
+        private fun task(t: JSONObject, linked: Map<String, LinkedTask>) = TaskRow.parse(t, linked)
     }
 }
