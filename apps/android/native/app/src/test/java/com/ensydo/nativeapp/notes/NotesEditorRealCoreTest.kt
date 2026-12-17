@@ -109,6 +109,39 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertEquals("# Title\n\n", heard.last())
     }
 
+    // Backspace right after an input rule undoes it, as on the web: the text as typed, the rule not run.
+    // @feature:tasks.description
+    @Test
+    fun backspaceRightAfterABoldShortcutUndoesIt() {
+        show("")
+        "**a**".forEachIndexed { i, c ->
+            rule.onNodeWithTag("notes-row-0").performTextInput(c.toString())
+            settle(i + 1)
+        }
+        assertEquals("**a**", heard.last())
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
+        settle(6)
+        assertEquals("\\*\\*a\\*\\*", heard.last())
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun backspaceRightAfterAListShortcutUndoesIt() {
+        show("")
+        rule.onNodeWithTag("notes-row-0").performTextInput("-")
+        settle(1)
+        rule.onNodeWithTag("notes-row-0").performTextInput(" ")
+        settle(2)
+        assertEquals("- \n\n", heard.last())
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
+        settle(3)
+        assertEquals("- ", heard.last())
+        // Only the very next key: typing goes on in the paragraph.
+        rule.onNodeWithTag("notes-row-0").performTextInput("a")
+        settle(4)
+        assertEquals("- a", heard.last())
+    }
+
     // Tab goes to the next cell with its text selected, and Tab in the last cell adds a row, as on the web.
     // @feature:tasks.description
     @Test

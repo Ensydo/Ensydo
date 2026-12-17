@@ -44,20 +44,30 @@ data class UniffiNotesCore(private val server: String) : NotesCore {
  * The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for
  * this row; [table] when the core said the table before it is selected whole; [cells], the anchor
  * cell of the range of cells the core selected; [node], the start of the picture the core selected
- * as a node, sent as `anchor` with `node`).
+ * as a node, sent as `anchor` with `node`; [undo], the input rule the core's last answer ran, which
+ * a Backspace right after it undoes).
  */
-fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false, cells: List<Int>? = null, node: Int? = null): String = JSONObject().apply {
+fun caretJson(
+    path: List<Int>,
+    offset: Int,
+    stored: String?,
+    table: Boolean = false,
+    cells: List<Int>? = null,
+    node: Int? = null,
+    undo: String? = null,
+): String = JSONObject().apply {
     put("path", JSONArray(path))
     put("offset", offset)
     if (stored != null) put("stored", JSONArray(stored))
     if (table) put("table", true)
     if (cells != null) put("cells", JSONArray(cells))
     if (node != null) put("anchor", node).put("node", true)
+    if (undo != null) put("undo", JSONObject(undo))
 }.toString()
 
-/** The core's JSON for [caret] as it answered it: its marks, the table, the range of cells and the picture it selected. */
+/** The core's JSON for [caret] as it answered it: its marks, the table, the range of cells, the picture it selected and the rule it ran. */
 fun caretJson(caret: NoteCaret): String =
-    caretJson(caret.path, caret.offset, caret.stored, caret.table, caret.cells, caret.nodeAnchor)
+    caretJson(caret.path, caret.offset, caret.stored, caret.table, caret.cells, caret.nodeAnchor, caret.undo)
 
 /** The core's JSON for an edit. */
 fun EditOp.toJson(): String = JSONObject().apply {

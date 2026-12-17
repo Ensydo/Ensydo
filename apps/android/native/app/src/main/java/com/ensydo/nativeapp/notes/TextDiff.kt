@@ -89,6 +89,8 @@ fun EditOp.atCaret(offset: Int, rowText: String, anchor: Int? = null): EditOp = 
 private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this) {
     is EditOp.Replace ->
         if (text.isNotEmpty()) EditOp.Replace(offset, offset, text)
+        // At the row's start, a deletion is Backspace there (after `- ` made a list, it undoes it).
+        else if (offset == 0) EditOp.Backspace
         else EditOp.Replace(backBy(rowText, offset, to - from), offset, "")
     is EditOp.Enter -> EditOp.Enter(offset)
     is EditOp.ShiftEnter -> EditOp.ShiftEnter(offset)

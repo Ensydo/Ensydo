@@ -62,4 +62,17 @@ class NotesModelTest {
         assertNull(plain.nodeAnchor)
         assertEquals(false, org.json.JSONObject(caretJson(plain)).has("anchor"))
     }
+
+    // The input rule the core ran is read off its caret as it came and sent back as it was.
+    // @feature:tasks.description
+    @Test
+    fun anInputRulesUndoRoundTrips() {
+        val undo = """{"at":[0],"index":0,"count":1,"nodes":[{"type":"text","text":"**a*"}],"path":[0],"from":4,"to":4,"text":"*","after":1}"""
+        val caret = NotesModel.parseCaret(org.json.JSONObject("""{"path":[0],"offset":1,"stored":[],"undo":$undo}"""))
+        assertEquals(org.json.JSONObject(undo).toString(), caret.undo)
+        val sent = org.json.JSONObject(caretJson(caret))
+        assertEquals(org.json.JSONObject(undo).toString(), sent.getJSONObject("undo").toString())
+        assertEquals(false, org.json.JSONObject(caretJson(caret.copy(undo = null))).has("undo"))
+        assertNull(NotesModel.parseCaret(org.json.JSONObject("""{"path":[0],"offset":1}""")).undo)
+    }
 }

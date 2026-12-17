@@ -120,6 +120,8 @@ class NotesEditorStateTest {
         assertEquals(EditOp.Replace(2, 4, ""), EditOp.Replace(7, 9, "").atCaret(4, "abcdef"))
         assertEquals(EditOp.Replace(3, 4, ""), EditOp.Backspace.atCaret(4, "abcdef"))
         assertEquals(EditOp.Backspace, EditOp.Backspace.atCaret(0, "abcdef"))
+        // A deletion at the row's start is Backspace there.
+        assertEquals(EditOp.Backspace, EditOp.Replace(1, 2, "").atCaret(0, "abcdef"))
         // Back over a surrogate pair whole: 😀 is two units.
         assertEquals(EditOp.Replace(1, 3, ""), EditOp.Backspace.atCaret(3, "a\uD83D\uDE00"))
         assertEquals(EditOp.Enter(4), EditOp.Enter(9).atCaret(4, "abcdef"))
@@ -446,5 +448,61 @@ class NotesEditorStateTest {
         s.copyCells(cut = false) {}
         settle()
         assertEquals(emptyList<String>(), core.copies)
+    }
+
+    // An input rule the core ran (`**a**`): its undo goes back with the next edit in the caret's row,
+    // and a Backspace typed in the text from before the rule's answer is made before the core's caret.
+    // @feature:tasks.description
+    @Test
+    fun anInputRulesUndoGoesBackWithTheNextBackspace() {
+        val undo = """{"at":[0],"index":0,"count":1,"nodes":[],"path":[0],"from":4,"to":4,"text":"*","after":1}"""
+        val core = FakeNotesCore(
+            caretAfter = { listOf(0) to 1 },
+            rowsAfter = { listOf(Triple(listOf(0), "a", false)) },
+            undoAfter = { n -> undo.takeIf { n == 1 } },
+        )
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0), EditOp.Replace(4, 4, "*"), basis = 1)
+        settle()
+        assertEquals(org.json.JSONObject(undo).toString(), s.model.value?.caret?.undo)
+        // Typed in the field that still showed `**a*`: made before the core's caret, with the undo.
+        s.send(listOf(0), EditOp.Replace(4, 5, ""), basis = 1)
+        settle()
+        val sent = org.json.JSONObject(core.calls.last().second)
+        assertEquals(1, sent.getJSONObject("undo").getInt("after"))
+        val edit = org.json.JSONObject(core.calls.last().third)
+        assertEquals(0, edit.getInt("from"))
+        assertEquals(1, edit.getInt("to"))
+        // The answer ran no rule: the next edit has none to undo.
+        assertNull(s.model.value?.caret?.undo)
+    }
+
+    // A moved caret, an undo or a redo: Backspace no longer undoes the rule.
+    // @feature:tasks.description
+    @Test
+    fun anInputRulesUndoGoesWhenTheCaretMovesOrHistoryStepsBack() {
+        val undo = """{"at":[],"index":0,"count":1,"nodes":[],"path":[0],"from":1,"to":1,"text":" ","after":0}"""
+        val core = FakeNotesCore(caretAfter = { listOf(0) to 0 }, undoAfter = { undo })
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0), EditOp.Replace(1, 1, " "))
+        settle()
+        assertNotNull(s.model.value?.caret?.undo)
+        s.dropCells()
+        settle()
+        assertNull(s.model.value?.caret?.undo)
+        s.send(listOf(0), EditOp.Replace(1, 1, " "))
+        settle()
+        clock += 1_000
+        s.send(listOf(0), EditOp.Replace(1, 1, " "))
+        settle()
+        assertNotNull(s.model.value?.caret?.undo)
+        s.undo()
+        settle()
+        assertNull(s.model.value?.caret?.undo)
+        s.send(listOf(0), EditOp.Backspace)
+        settle()
+        assertEquals(false, org.json.JSONObject(core.calls.last().second).has("undo"))
     }
 }
