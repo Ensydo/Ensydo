@@ -15,8 +15,10 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::lists::Event as ListsEvent;
 use ensydo_core::features::reminder::Event as ReminderEvent;
-use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
-use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, Role};
+use ensydo_core::features::routine::{
+    Ask, Event as RoutineEvent, Invitee, Outcome, Set, ShareAsk, ShareToast, Tap, ToastKind,
+};
+use ensydo_core::features::sharing::{Outcome as SharingOutcome, Role};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_editor::{
     self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Mode,
@@ -25,7 +27,7 @@ use ensydo_core::screens::routine_editor::{
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
 use ensydo_core::screens::routine_move::{MoveAction, MoveList, MovePick, RoutineMove};
 use ensydo_core::screens::routine_share::{
-    Action as ShareAction, Pick, RoutineShare, SharePlan, WidenOffer,
+    Action as ShareAction, NotePart, Pick, RoutineShare, SharePlan, Way, WidenOffer,
 };
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -50,6 +52,8 @@ struct World {
     meta: BTreeMap<String, String>,
     open: Vec<Request>,
     notes: Vec<SyncOp>,
+    /// The sharing feature's notes (its flows' ends).
+    sharing: Vec<Effect>,
     /// What the server answers for a list's people (`GET …/spaces/<list>/members`); others 503.
     members: BTreeMap<String, Value>,
     /// Records whose writes fail.
@@ -123,6 +127,7 @@ impl World {
             ]),
             open: Vec::new(),
             notes: Vec::new(),
+            sharing: Vec::new(),
             members: BTreeMap::new(),
             failing: Vec::new(),
             server: None,
@@ -153,6 +158,7 @@ impl World {
             match (&r.id, &r.effect) {
                 (Some(_), _) => self.open.push(r),
                 (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, e @ Effect::Sharing(_)) => self.sharing.push(e.clone()),
                 (None, _) => {}
             }
         }
@@ -2653,6 +2659,8 @@ struct Server {
     pending: Vec<(String, Value)>,
     /// Roles set and people removed: the method, the path and the body.
     changed: Vec<(Method, String, Value)>,
+    /// It can't invite by email (open sign-up without SMTP).
+    no_mail: bool,
 }
 
 impl Server {
@@ -2765,6 +2773,10 @@ impl Server {
                 self.shares.push((list.to_owned(), sent()));
                 ok(json!({}))
             }
+            (Method::Post, "pending") if self.no_mail => Answer::Response {
+                status: 409,
+                body: serde_json::to_vec(&json!({ "error": "no_mail" })).unwrap(),
+            },
             (Method::Post, "pending") => {
                 self.pending.push((list.to_owned(), sent()));
                 ok(json!({ "via": "email" }))
@@ -2890,6 +2902,42 @@ impl World {
         d
     }
 
+    /// The event the shell sends when the user says yes to one of Share's asks.
+    fn answer_event(ask: ShareAsk) -> Event {
+        Event::Routine(RoutineEvent::Answer {
+            ask,
+            locale: None,
+            now: NOW,
+        })
+    }
+
+    /// Answers one of Share's asks yes; the call the shell is told.
+    fn answer_call(&mut self, ask: ShareAsk) -> Call {
+        self.notes.clear();
+        self.event(Self::answer_event(ask));
+        self.settle();
+        let mut done = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done {
+                    call: call @ Call::RoutineAnswered { .. },
+                    error: None,
+                } => Some(call),
+                _ => None,
+            });
+        let d = done.next().unwrap();
+        assert_eq!(done.next(), None);
+        d
+    }
+
+    /// Answers one of Share's asks yes; how the invitation went, its toast and its asks.
+    fn answer(&mut self, ask: ShareAsk) -> (Invitee, Option<ShareToast>, Vec<ShareAsk>) {
+        match self.answer_call(ask) {
+            Call::RoutineAnswered { invite, end, .. } => (invite, end.toast, end.asks),
+            other => panic!("not answered: {other:?}"),
+        }
+    }
+
     /// The ids of the routines in `space`.
     fn routines_in(&self, space: &str) -> Vec<String> {
         self.records
@@ -2909,6 +2957,14 @@ fn outcomes(call: &Call) -> Vec<(String, SharingOutcome)> {
             .iter()
             .map(|i| (i.person.clone(), i.outcome.clone()))
             .collect(),
+        other => panic!("not shared: {other:?}"),
+    }
+}
+
+/// What a share's call says to toast and ask.
+fn end(call: &Call) -> (Option<&ShareToast>, &[ShareAsk]) {
+    match call {
+        Call::RoutineShared { end, .. } => (end.toast.as_ref(), end.asks.as_slice()),
         other => panic!("not shared: {other:?}"),
     }
 }
@@ -2935,6 +2991,11 @@ fn a_routine_of_the_user_alone_gets_a_list_of_its_own_with_whoever_is_picked() {
     assert!(sheet.ready && !sheet.can_share && !sheet.in_list && !sheet.shared);
     assert_eq!(sheet.plan, SharePlan::None);
     assert_eq!(sheet.action, ShareAction::Share);
+    // Only me: it opens With people, nothing picked.
+    assert_eq!(sheet.opens, Way::People);
+    assert!(sheet.picks.is_empty() && sheet.by_email.is_empty());
+    // Ticking someone puts their pick in.
+    assert_eq!(sheet.people[0].pick, pick("sam"));
     assert_eq!(
         sheet
             .people
@@ -2967,6 +3028,13 @@ fn a_routine_of_the_user_alone_gets_a_list_of_its_own_with_whoever_is_picked() {
         ("email:new@example.com", "new@example.com", true, true)
     );
     assert!(sheet.people[0].watches);
+    // The picks as the core has them (the address in lower case): what changes start from.
+    assert_eq!(sheet.picks, [watcher("sam"), address("new@example.com")]);
+    assert_eq!(
+        (sheet.people[0].pick.clone(), new.pick.clone()),
+        (watcher("sam"), address("new@example.com"))
+    );
+    assert_eq!(sheet.by_email, ["new@example.com"]);
     // Share: the list made for it, the routine moved there, then the invitations.
     let (call, error) = w.share("h", picks, "each", false);
     assert_eq!(error, None);
@@ -2983,6 +3051,17 @@ fn a_routine_of_the_user_alone_gets_a_list_of_its_own_with_whoever_is_picked() {
     };
     assert_eq!(list_name.as_deref(), Some("Read"));
     assert!(written.contains(made) && written.contains(moved));
+    // Everyone invited, by the names the sheet showed; nothing to ask.
+    assert_eq!(
+        end(&call),
+        (
+            Some(&ShareToast::Invited {
+                names: vec!["sam".into(), "new@example.com".into()],
+                list_name: "Read".into(),
+            }),
+            &[][..]
+        )
+    );
     let f = w.fields(made);
     assert_eq!(
         (f["name"].clone(), f["forRoutine"].clone()),
@@ -3046,6 +3125,7 @@ fn offline_the_routine_still_moves_and_the_invitations_say_they_failed() {
         outcomes(&call).as_slice(),
         [(_, SharingOutcome::Failed(_))]
     ));
+    assert_eq!(end(&call).0, Some(&ShareToast::Failed));
 }
 
 // @feature:habits.share
@@ -3065,6 +3145,9 @@ fn someone_added_to_a_list_it_is_in_moves_it_out_or_joins_all_of_the_list() {
     let sheet = w.share_sheet(&there, None, None);
     assert!(sheet.ready && sheet.shared && !sheet.own_list);
     assert_eq!(sheet.via.as_deref(), Some("Garden"));
+    // In one of the user's lists: it opens In a list.
+    assert_eq!(sheet.opens, Way::List);
+    assert_eq!(sheet.picks, [pick("alex")]);
     assert_eq!(
         sheet
             .people
@@ -3087,6 +3170,7 @@ fn someone_added_to_a_list_it_is_in_moves_it_out_or_joins_all_of_the_list() {
             list: garden.clone(),
             list_name: "Garden".into(),
             add: vec!["sam".into()],
+            names: vec!["sam".into()],
         })
     );
     // All of Garden instead: it stays, Sam joins Garden.
@@ -3095,6 +3179,13 @@ fn someone_added_to_a_list_it_is_in_moves_it_out_or_joins_all_of_the_list() {
     assert!(
         matches!(&call, Call::RoutineShared { widen: true, list: Some(l), .. } if *l == garden),
         "{call:?}"
+    );
+    assert_eq!(
+        end(&call).0,
+        Some(&ShareToast::Invited {
+            names: vec!["sam".into()],
+            list_name: "Garden".into(),
+        })
     );
     assert_eq!(w.routines_in(&garden).len(), 1);
     assert!(matches!(
@@ -3119,9 +3210,164 @@ fn someone_added_to_a_list_it_is_in_moves_it_out_or_joins_all_of_the_list() {
         matches!(&call, Call::RoutineShared { list: None, .. }),
         "{call:?}"
     );
+    // It moved: "“Read” is only yours again".
+    assert_eq!(
+        end(&call).0,
+        Some(&ShareToast::Moved {
+            name: "Read".into(),
+            list_name: None,
+        })
+    );
     assert!(w.routines_in(&garden).is_empty());
     assert_eq!(w.routines_in(ME).len(), 1);
     assert_eq!(w.server().shares.len(), 1, "nobody else invited");
+}
+
+// @feature:habits.share
+#[test]
+fn the_sheet_says_what_share_does_as_the_web_does() {
+    let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+    // The user's alone: who'll see it, the check-ins that stay theirs; who only watches, apart.
+    let (mut w, _) = family();
+    let sheet = w.share_sheet("h", None, None);
+    assert!(sheet.note.is_empty() && sheet.watch_note.is_empty());
+    let sheet = w.share_sheet("h", Some(vec![watcher("sam"), pick("kim")]), None);
+    assert_eq!(
+        sheet.note,
+        [NotePart::Sees { names: s(&["kim"]) }, NotePart::Yours]
+    );
+    assert_eq!(
+        sheet.watch_note,
+        [NotePart::Watch {
+            names: s(&["sam"]),
+            name: "Read".into()
+        }]
+    );
+    // Only watchers: "yours" goes with what they'll see.
+    let sheet = w.share_sheet("h", Some(vec![watcher("sam")]), None);
+    assert!(sheet.note.is_empty());
+    assert_eq!(
+        sheet.watch_note,
+        [
+            NotePart::Watch {
+                names: s(&["sam"]),
+                name: "Read".into()
+            },
+            NotePart::Yours
+        ]
+    );
+    // In Garden with Alex: someone new moves it out into its own list, said by name.
+    let mut w = World::new(&[("h", plain())]);
+    let garden = w.list("Garden");
+    let there = w.moved("h", Some(&garden), "together");
+    let alex = account("alex", "alex@example.com", 0x33);
+    let sam = account("sam", "sam@example.com", 0x11);
+    let club = w.list("Club");
+    w.serving(&[
+        (&garden, vec![in_list(&alex, "editor")]),
+        (&club, vec![in_list(&sam, "editor")]),
+    ]);
+    assert!(w.share_sheet(&there, None, None).note.is_empty());
+    let sheet = w.share_sheet(&there, Some(vec![pick("alex"), pick("sam")]), None);
+    assert_eq!(
+        sheet.note,
+        [
+            NotePart::NotInOne {
+                name: "sam".into(),
+                list: "Garden".into()
+            },
+            NotePart::OwnList {
+                name: "Read".into(),
+                names: s(&["alex", "sam"]),
+                list: "Garden".into()
+            }
+        ]
+    );
+    // Alex left out for Sam: Alex loses it, it leaves Garden.
+    let sheet = w.share_sheet(&there, Some(vec![pick("sam")]), None);
+    assert_eq!(
+        sheet.note,
+        [
+            NotePart::Loses {
+                names: s(&["alex"]),
+                name: "Read".into()
+            },
+            NotePart::Leaves {
+                list: "Garden".into(),
+                names: s(&["sam"])
+            }
+        ]
+    );
+    // Alex only watches now: that's for all of Garden, so it moves.
+    let sheet = w.share_sheet(&there, Some(vec![watcher("alex")]), None);
+    assert_eq!(
+        sheet.note,
+        [NotePart::RoleMoves {
+            name: "Read".into(),
+            names: s(&["alex"]),
+            list: "Garden".into()
+        }]
+    );
+    // Nobody: back to Only me (`habit_move_out`).
+    let sheet = w.share_sheet(&there, Some(vec![]), None);
+    assert_eq!(
+        sheet.note,
+        [
+            NotePart::Loses {
+                names: s(&["alex"]),
+                name: "Read".into()
+            },
+            NotePart::Out
+        ]
+    );
+    // Its own list: who's taken out, who does it now; who only watches apart.
+    let mut w = World::new(&[("h", plain())]);
+    let own = w.list("Read");
+    let there = w.moved("h", Some(&own), "together");
+    w.mark_for_routine(&own);
+    let sam = account("sam", "sam@example.com", 0x11);
+    let kim = account("kim", "kim@example.com", 0x22);
+    w.serving(&[(&own, vec![in_list(&sam, "viewer"), in_list(&kim, "viewer")])]);
+    let sheet = w.share_sheet(&there, Some(vec![pick("sam")]), None);
+    assert_eq!(
+        sheet.note,
+        [
+            NotePart::Loses {
+                names: s(&["kim"]),
+                name: "Read".into()
+            },
+            NotePart::DoesNow { names: s(&["sam"]) }
+        ]
+    );
+    assert!(sheet.watch_note.is_empty());
+}
+
+// @feature:habits.share
+#[test]
+fn only_its_mode_changing_moves_nothing_and_toasts_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let garden = w.list("Garden");
+    let there = w.moved("h", Some(&garden), "together");
+    let alex = account("alex", "alex@example.com", 0x33);
+    w.serving(&[(&garden, vec![in_list(&alex, "editor")])]);
+    let sheet = w.share_sheet(&there, None, Some("each"));
+    assert_eq!(
+        sheet.plan,
+        SharePlan::Move {
+            list_id: Some(garden.clone())
+        }
+    );
+    assert_eq!(sheet.action, ShareAction::Save);
+    let (call, error) = w.share(&there, sheet.picks, "each", false);
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineShared { list: Some(l), .. } if *l == garden),
+        "{call:?}"
+    );
+    assert_eq!(end(&call).0, None);
+    let now_there = w.routines_in(&garden);
+    assert_eq!(now_there.len(), 1);
+    assert_eq!(w.fields(&now_there[0])["mode"], json!("each"));
 }
 
 // @feature:habits.share
@@ -3137,6 +3383,8 @@ fn the_people_of_its_own_list_change_in_place() {
     let sheet = w.share_sheet(&there, None, None);
     assert!(sheet.own_list && sheet.shared);
     assert_eq!(sheet.via, None, "a list made for it isn't named");
+    // A list made for it isn't one of the user's lists: With people.
+    assert_eq!(sheet.opens, Way::People);
     assert_eq!(
         sheet
             .people
@@ -3155,6 +3403,8 @@ fn the_people_of_its_own_list_change_in_place() {
         panic!("not shared: {call:?}")
     };
     assert_eq!(moved.as_deref(), Some(there.as_str()));
+    // Only roles changed: nothing to toast.
+    assert_eq!(end(&call).0, None);
     assert_eq!(
         changes
             .iter()
@@ -3371,18 +3621,118 @@ fn a_changed_key_is_reported_and_sent_again_once_trusted() {
         panic!("{invitee:?}")
     };
     assert_eq!(invitee.email.as_deref(), Some("sam@example.com"));
+    // The shell asks about it, with the name the sheet showed; nobody was invited: no toast.
+    let (toast, asks) = end(&call);
+    assert_eq!(toast, None);
+    assert_eq!(
+        asks,
+        [ShareAsk::KeyChanged {
+            list: made.clone(),
+            list_name: "Pages".into(),
+            email: "sam@example.com".into(),
+            name: "sam".into(),
+            watches: false,
+            fingerprint: fingerprint.clone(),
+        }]
+    );
     assert_eq!(w.server().shares.len(), 1);
-    // The shell asks, the user agrees: the sharing feature's invite with that fingerprint.
-    w.event(Event::Sharing(SharingEvent::Invite {
-        now: NOW,
-        list: made.clone(),
-        email: "sam@example.com".into(),
-        role: None,
-        trusted_fingerprint: Some(fingerprint.clone()),
-    }));
-    w.settle();
+    let ask = asks[0].clone();
+    // Sam resets their keys once more before the user says yes: asked anew, with the new code.
+    let again = account("sam", "sam@example.com", 0x66);
+    w.server().accounts.insert("sam@example.com".into(), again);
+    let (invite, toast, asks) = w.answer(ask);
+    let SharingOutcome::KeyChanged {
+        fingerprint: newer, ..
+    } = &invite.outcome
+    else {
+        panic!("{invite:?}")
+    };
+    assert_ne!(newer, fingerprint);
+    assert_eq!(toast, None);
+    let [
+        ShareAsk::KeyChanged {
+            fingerprint: asked, ..
+        },
+    ] = asks.as_slice()
+    else {
+        panic!("{asks:?}")
+    };
+    assert_eq!(asked, newer);
+    assert_eq!(w.server().shares.len(), 1);
+    // The user agrees: invited with that key, and the toast says so.
+    let (invite, toast, asks) = w.answer(asks[0].clone());
+    assert!(
+        matches!(invite.outcome, SharingOutcome::Invited { .. }),
+        "{invite:?}"
+    );
+    assert_eq!(
+        toast,
+        Some(ShareToast::Invited {
+            names: vec!["sam".into()],
+            list_name: "Pages".into(),
+        })
+    );
+    assert!(asks.is_empty());
     assert_eq!(w.server().shares.len(), 2);
     assert_eq!(w.server().shares[1].0, *made);
+}
+
+// @feature:share.routines
+#[test]
+fn an_address_asked_about_is_invited_by_email_once_the_user_says_yes() {
+    let (mut w, family) = family();
+    let (invite, toast, asks) = w.answer(ShareAsk::NoAccount {
+        list: family.clone(),
+        list_name: "Family".into(),
+        email: "new@example.com".into(),
+        name: "new@example.com".into(),
+    });
+    assert!(
+        matches!(invite.outcome, SharingOutcome::InvitedByEmail { .. }),
+        "{invite:?}"
+    );
+    assert_eq!(
+        toast,
+        Some(ShareToast::Invited {
+            names: vec!["new@example.com".into()],
+            list_name: "Family".into(),
+        })
+    );
+    assert!(asks.is_empty());
+    assert_eq!(w.server().pending.len(), 1);
+    // The server can't email: "not everyone could be invited".
+    w.server().no_mail = true;
+    let (invite, toast, _) = w.answer(ShareAsk::NoAccount {
+        list: family,
+        list_name: "Family".into(),
+        email: "other@example.com".into(),
+        name: "other@example.com".into(),
+    });
+    assert_eq!(invite.outcome, SharingOutcome::NoMail);
+    assert_eq!(toast, Some(ShareToast::Failed));
+}
+
+// @feature:habits.share
+#[test]
+fn an_invitation_that_cant_go_out_among_others_toasts_that_not_everyone_could_be() {
+    let (mut w, _) = family();
+    w.share_sheet("h", None, None);
+    w.server().no_mail = true;
+    let picks = vec![pick("sam"), address("new@example.com")];
+    let (call, error) = w.share("h", picks, "together", false);
+    assert_eq!(error, None);
+    assert!(
+        matches!(
+            outcomes(&call).as_slice(),
+            [
+                (_, SharingOutcome::Invited { .. }),
+                (_, SharingOutcome::NoMail)
+            ]
+        ),
+        "{call:?}"
+    );
+    // As the web's `#invite`: one that failed says so, over who was invited.
+    assert_eq!(end(&call), (Some(&ShareToast::Failed), &[][..]));
 }
 
 #[test]
@@ -3433,10 +3783,28 @@ fn the_native_apps_share_sample_is_the_cores() {
     let picked = w.share_sheet("h", Some(picks.clone()), Some("each"));
     let event = World::share_event("h", picks.clone(), "each", false);
     let (call, _) = w.share("h", picks, "each", false);
+    // Sam reset their keys: the next routine's Share asks; trusted, the answer ends it.
+    let fresh = account("sam", "sam@example.com", 0x44);
+    w.server().accounts.insert("sam@example.com".into(), fresh);
+    w.records
+        .insert("p".into(), stored("p", ME, "habit", &pages()));
+    w.restart();
+    w.share_sheet("p", None, None);
+    let (asked, _) = w.share("p", vec![pick("sam")], "together", false);
+    let ask = end(&asked).1.first().cloned().unwrap();
+    let answer = World::answer_event(ask.clone());
+    let answered = w.answer_call(ask);
+    // A routine in one of the user's lists: its sheet opens In a list.
+    let mut g = World::new(&[("h", plain())]);
+    let garden = g.list("Garden");
+    let there = g.moved("h", Some(&garden), "together");
+    let alex = account("alex", "alex@example.com", 0x33);
+    g.serving(&[(&garden, vec![in_list(&alex, "editor")])]);
+    let in_garden = g.share_sheet(&there, None, None);
     let json = serde_json::to_string_pretty(&json!({
-        "sheets": [opens, picked],
-        "events": [event],
-        "calls": [call],
+        "sheets": [opens, picked, in_garden],
+        "events": [event, answer],
+        "calls": [call, asked, answered],
     }))
     .unwrap()
         + "\n";

@@ -275,8 +275,14 @@ impl Event {
     fn call(&self) -> Call {
         match self {
             Self::RegisterIdentity { .. } => Call::RegisterIdentity,
-            Self::Invite { list, .. } => Call::Invite { list: list.clone() },
-            Self::InviteByEmail { list, .. } => Call::InviteByEmail { list: list.clone() },
+            Self::Invite { list, email, .. } => Call::Invite {
+                list: list.clone(),
+                email: Some(email.clone()),
+            },
+            Self::InviteByEmail { list, email, .. } => Call::InviteByEmail {
+                list: list.clone(),
+                email: Some(email.clone()),
+            },
             Self::WithdrawInvite { list, .. } => Call::WithdrawInvite { list: list.clone() },
             Self::Members { list, .. } => Call::Members { list: list.clone() },
             Self::SetRole { list, user, .. } => Call::SetRole {
@@ -316,11 +322,18 @@ pub enum Call {
     Invite {
         /// The list.
         list: String,
+        /// Whom: their address (none for someone invited by the keys their lists know without
+        /// one), so the shell knows which of its invitations ended.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
     },
     /// [`Event::InviteByEmail`]
     InviteByEmail {
         /// The list.
         list: String,
+        /// The address invited.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
     },
     /// [`Event::WithdrawInvite`]
     WithdrawInvite {
@@ -769,6 +782,7 @@ impl Flows {
     ) -> Outcome {
         let call = Call::Invite {
             list: list.to_owned(),
+            email: known.email.clone(),
         };
         let s = self.sharer(engine, bridge);
         let result = async {
@@ -808,8 +822,8 @@ impl Flows {
                 self.kept.borrow_mut().insert(list.clone(), result.clone());
             }
             (
-                Call::Invite { list }
-                | Call::InviteByEmail { list }
+                Call::Invite { list, .. }
+                | Call::InviteByEmail { list, .. }
                 | Call::WithdrawInvite { list }
                 | Call::SetRole { list, .. }
                 | Call::Remove { list, .. }

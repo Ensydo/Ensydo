@@ -774,8 +774,8 @@ fn changes_people<'a>(call: &'a sharing::Call, result: &sharing::Outcome) -> Opt
     use sharing::{Call as C, Outcome as O};
     match (call, result) {
         (
-            C::Invite { list }
-            | C::InviteByEmail { list }
+            C::Invite { list, .. }
+            | C::InviteByEmail { list, .. }
             | C::WithdrawInvite { list }
             | C::SetRole { list, .. }
             | C::Remove { list, .. }
@@ -2104,6 +2104,18 @@ pub(crate) fn people(
                 if (!changes.is_empty() || !invites.is_empty())
                     && let Some(slot) = s.people.get_mut(list)
                 {
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
+            // One of its asks answered: the people of that list changed.
+            if let Effect::Sync(SyncOp::Done {
+                call: Call::RoutineAnswered { list, .. },
+                ..
+            }) = &r.effect
+            {
+                if let Some(slot) = s.people.get_mut(list) {
                     slot.stale = true;
                     changed = true;
                 }

@@ -49,7 +49,7 @@ use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 use crate::screens::routine_editor::{self, Draft};
 use crate::screens::routine_move;
-use crate::screens::routine_share::{self, Pick, SharePlan, email_of_id};
+use crate::screens::routine_share::{self, Pick, SharePlan, email_id, email_of_id};
 use crate::screens::routine_taps::{self, Change, Plan};
 
 /// What the shell asks of this feature.
@@ -127,6 +127,19 @@ pub enum Event {
         /// The time (ms): the engine's clock.
         now: i64,
     },
+    /// The user said yes to one of Share's asks ([`ShareAsk`]): invites them again, a changed
+    /// key trusted as the user saw it (the sharing feature's `invite` with
+    /// `trustedFingerprint`, to watch only as Share would have), an address with no account by
+    /// email; done tells [`Call::RoutineAnswered`] with its toast and any new ask.
+    Answer {
+        /// The ask, as Share's end gave it.
+        ask: ShareAsk,
+        /// The language of an invitation by email (`en` or `de`).
+        #[serde(default)]
+        locale: Option<String>,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
 }
 
 /// Someone taken out of a routine's own list, or given another role there.
@@ -155,6 +168,140 @@ pub struct Invitee {
     /// How it went (the sharing feature's: `invited`, `invitedByEmail`, `noMail`, `noAccount`,
     /// `keyChanged` or `failed`).
     pub outcome: sharing::Outcome,
+}
+
+/// What a routine's Share toasts once it's done (the web's `feedback.note` in `shareWith`): the
+/// first that holds of someone not invited, everyone invited, it moved elsewhere; none for the rest
+/// (only its mode changed, only roles or people taken out, or only asks).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "toast",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ShareToast {
+    /// "Not everyone could be invited": a change or an invitation failed (offline, no mail, no
+    /// key).
+    Failed,
+    /// "Invited {names} to “{list}”".
+    Invited {
+        /// Who was invited, by name as the sheet showed them ("" for none: the shell's
+        /// "Untitled"; an address's: the address), in the order picked.
+        names: Vec<String>,
+        /// The list ("" when untitled).
+        list_name: String,
+    },
+    /// "“{name}” moved to {list}", or with no list "“{name}” is only yours again".
+    Moved {
+        /// The routine's name ("" when untitled).
+        name: String,
+        /// The list's name ("" when untitled); none: Only me.
+        list_name: Option<String>,
+    },
+}
+
+/// An invitation Share asks the user about: the shell asks, and a yes sends the sharing
+/// feature's event ([`sharing::Event::Invite`] with the fingerprint, or
+/// [`sharing::Event::InviteByEmail`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "ask", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ShareAsk {
+    /// Their key changed since the user last shared with them: show `fingerprint`; trusting it
+    /// invites them again with it.
+    KeyChanged {
+        /// The list.
+        list: String,
+        /// Its name ("" when untitled).
+        list_name: String,
+        /// Their address.
+        email: String,
+        /// Their name as the sheet showed them ("" for none), for the toast once invited.
+        name: String,
+        /// Invited to watch only.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        watches: bool,
+        /// Their key's fingerprint now.
+        fingerprint: String,
+    },
+    /// Nobody has that address here: "Email them an invite".
+    NoAccount {
+        /// The list.
+        list: String,
+        /// Its name ("" when untitled).
+        list_name: String,
+        /// The address.
+        email: String,
+        /// Their name as the sheet showed them ("" for none), for the toast once invited.
+        name: String,
+    },
+}
+
+/// What the shell shows of a routine's Share once it's done.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareEnd {
+    /// What it toasts; none: nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toast: Option<ShareToast>,
+    /// The invitations to ask the user about, in order (a key that changed, an address with no
+    /// account).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<ShareAsk>,
+}
+
+/// Share's toast and asks from how its changes and invitations went (see [`ShareToast`]):
+/// `list` the list it's in now and its name, `moved` its Move's toast when it moved elsewhere.
+fn share_end(
+    changes: &[PeopleChange],
+    invites: &[(Invitee, String)],
+    list: Option<(&str, &str)>,
+    moved: Option<ShareToast>,
+) -> (Option<ShareToast>, Vec<ShareAsk>) {
+    let mut failed = changes
+        .iter()
+        .any(|c| matches!(c.outcome, sharing::Outcome::Failed(_)));
+    let mut names = Vec::new();
+    let mut asks = Vec::new();
+    for (i, name) in invites {
+        let (list, list_name) = list.map_or((String::new(), String::new()), |(l, n)| {
+            (l.to_owned(), n.to_owned())
+        });
+        match (&i.outcome, &i.email) {
+            (sharing::Outcome::Invited { .. } | sharing::Outcome::InvitedByEmail { .. }, _) => {
+                names.push(name.clone());
+            }
+            (sharing::Outcome::KeyChanged { fingerprint, .. }, Some(email)) if !list.is_empty() => {
+                asks.push(ShareAsk::KeyChanged {
+                    list,
+                    list_name,
+                    email: email.clone(),
+                    name: name.clone(),
+                    watches: i.watches,
+                    fingerprint: fingerprint.clone(),
+                });
+            }
+            (sharing::Outcome::NoAccount { email }, _) if !list.is_empty() => {
+                asks.push(ShareAsk::NoAccount {
+                    list,
+                    list_name,
+                    email: email.clone(),
+                    name: name.clone(),
+                });
+            }
+            _ => failed = true,
+        }
+    }
+    let toast = if failed {
+        Some(ShareToast::Failed)
+    } else if !names.is_empty() {
+        Some(ShareToast::Invited {
+            names,
+            list_name: list.map(|(_, n)| n.to_owned()).unwrap_or_default(),
+        })
+    } else {
+        moved
+    };
+    (toast, asks)
 }
 
 /// What [`Event::Set`] changes.
@@ -404,6 +551,9 @@ pub fn update(
                 local,
             };
             return share_routine(checkins, screens, sharing, host, share, now, fx);
+        }
+        Event::Answer { ask, locale, now } => {
+            return answer(sharing, host, ask, locale, now, fx);
         }
     };
     let cx = screens.cx_at(now);
@@ -984,6 +1134,8 @@ struct Person {
     email: Option<String>,
     /// Them as the lists they're in know them (someone the user shares a list with).
     known: Option<Member>,
+    /// Their name as the sheet shows them (an address's: the address), for the toast.
+    name: String,
     /// Invited to watch only.
     watches: bool,
 }
@@ -1046,6 +1198,7 @@ fn share_routine(
               changes: Vec<PeopleChange>,
               invites: Vec<Invitee>,
               written: Vec<String>,
+              (toast, asks): (Option<ShareToast>, Vec<ShareAsk>),
               error: Option<String>| {
             let (list, list_name) = list.map_or((None, None), |(l, n)| (Some(l), Some(n)));
             Effect::Sync(SyncOp::Done {
@@ -1059,6 +1212,7 @@ fn share_routine(
                     list_name,
                     changes,
                     invites,
+                    end: Box::new(ShareEnd { toast, asks }),
                     written,
                 },
                 error,
@@ -1067,7 +1221,15 @@ fn share_routine(
     };
     let Some(w) = worked.filter(|_| why.is_none()) else {
         let error = why.unwrap_or_default().to_owned();
-        fx.tell(done(None, None, vec![], vec![], vec![], Some(error)));
+        fx.tell(done(
+            None,
+            None,
+            vec![],
+            vec![],
+            vec![],
+            Default::default(),
+            Some(error),
+        ));
         return;
     };
     let watchers: Vec<&str> = w
@@ -1085,6 +1247,14 @@ fn share_routine(
                 .map(str::to_owned)
                 .or_else(|| user.and_then(|u| u.email.clone())),
             known: user.cloned(),
+            name: w
+                .model
+                .people
+                .iter()
+                .find(|p| p.id == *id)
+                .map(|p| p.name.clone())
+                .or_else(|| email_of_id(id).map(str::to_owned))
+                .unwrap_or_default(),
             watches: watchers.contains(&id.as_str()),
         }
     };
@@ -1111,6 +1281,16 @@ fn share_routine(
         Target::Into(Some(l)) | Target::Stays(l) => list_name(l),
         Target::Into(None) | Target::New => name.clone(),
     };
+    // It moves elsewhere (not only its mode where it is): "moved to {list}".
+    let moved_toast = match &plan {
+        SharePlan::Move { list_id } if !widen && *list_id != w.model.list => {
+            Some(ShareToast::Moved {
+                name: name.clone(),
+                list_name: list_id.as_deref().map(list_name),
+            })
+        }
+        _ => None,
+    };
     let (mode, locale) = (sh.mode, sh.locale);
     let turn = checkins.turn();
     let flows = sharing.flows();
@@ -1119,7 +1299,15 @@ fn share_routine(
         turn.wait().await;
         let Some(engine) = engine else {
             let error = "the engine isn't open".to_owned();
-            return vec![done(None, None, vec![], vec![], vec![], Some(error))];
+            return vec![done(
+                None,
+                None,
+                vec![],
+                vec![],
+                vec![],
+                Default::default(),
+                Some(error),
+            )];
         };
         // The local writes first: they stand whatever the server says.
         let local = match &target {
@@ -1134,7 +1322,17 @@ fn share_routine(
         drop(turn);
         let (moved, list, written) = match local {
             Ok(l) => l,
-            Err(error) => return vec![done(None, None, vec![], vec![], vec![], Some(error))],
+            Err(error) => {
+                return vec![done(
+                    None,
+                    None,
+                    vec![],
+                    vec![],
+                    vec![],
+                    Default::default(),
+                    Some(error),
+                )];
+            }
         };
         let list = list.filter(|l| !l.is_empty());
         let mut changes = Vec::new();
@@ -1184,14 +1382,22 @@ fn share_routine(
         if let Some(to) = list.as_deref().filter(|_| error.is_none()) {
             for p in &people {
                 let outcome = invite(&flows, &engine, &bridge, to, p, now, locale.clone()).await;
-                invites.push(Invitee {
+                let invitee = Invitee {
                     person: p.id.clone(),
                     email: p.email.clone(),
                     watches: p.watches,
                     outcome,
-                });
+                };
+                invites.push((invitee, p.name.clone()));
             }
         }
+        let end = share_end(
+            &changes,
+            &invites,
+            list.as_deref().map(|l| (l, named.as_str())),
+            moved_toast,
+        );
+        let invites: Vec<Invitee> = invites.into_iter().map(|(i, _)| i).collect();
         let wrote = !written.is_empty();
         let mut out = vec![done(
             Some(moved),
@@ -1199,6 +1405,7 @@ fn share_routine(
             changes,
             invites,
             written,
+            end,
             error,
         )];
         if wrote {
@@ -1206,6 +1413,106 @@ fn share_routine(
         }
         out
     });
+}
+
+/// Handles [`Event::Answer`]: the invitation asked about, sent again through the sharing
+/// feature's flows; its end worded as Share's ([`share_end`]): invited, a key that changed again
+/// (asked anew), or failed.
+fn answer(
+    sharing: &sharing::State,
+    host: &mut sync::Host,
+    ask: ShareAsk,
+    locale: Option<String>,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let (list, list_name, email, name, watches) = match &ask {
+        ShareAsk::KeyChanged {
+            list,
+            list_name,
+            email,
+            name,
+            watches,
+            ..
+        } => (list, list_name, email, name, *watches),
+        ShareAsk::NoAccount {
+            list,
+            list_name,
+            email,
+            name,
+        } => (list, list_name, email, name, false),
+    };
+    let (list, list_name, email, name) =
+        (list.clone(), list_name.clone(), email.clone(), name.clone());
+    let flows = sharing.flows();
+    let bridge = host.bridge();
+    host.run_task(now, fx, move |engine| async move {
+        let outcome = match engine {
+            None => sharing::Outcome::Failed(Failure::code("no_engine")),
+            Some(engine) => match &ask {
+                ShareAsk::KeyChanged { fingerprint, .. } => {
+                    let event = sharing::Event::Invite {
+                        now,
+                        list: list.clone(),
+                        email: email.clone(),
+                        role: watches.then_some(Role::Viewer),
+                        trusted_fingerprint: Some(fingerprint.clone()),
+                    };
+                    flows.run(engine, &bridge, event).await
+                }
+                ShareAsk::NoAccount { .. } => {
+                    invite_by_email(&flows, &engine, &bridge, &list, &email, now, locale).await
+                }
+            },
+        };
+        let invitee = Invitee {
+            person: email_id(&email),
+            email: Some(email.clone()),
+            watches,
+            outcome,
+        };
+        let (toast, asks) = share_end(
+            &[],
+            &[(invitee.clone(), name)],
+            Some((list.as_str(), list_name.as_str())),
+            None,
+        );
+        vec![Effect::Sync(SyncOp::Done {
+            call: Call::RoutineAnswered {
+                list,
+                invite: invitee,
+                end: Box::new(ShareEnd { toast, asks }),
+            },
+            error: None,
+        })]
+    });
+}
+
+/// Invites `address` to `list` by email, noted first (as the list's Share does for an address
+/// with no account), so the list's keys reach them once their account is ready.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+async fn invite_by_email(
+    flows: &sharing::Flows,
+    engine: &Rc<Engine>,
+    bridge: &Rc<sync::host::Bridge>,
+    list: &str,
+    address: &str,
+    now: i64,
+    locale: Option<String>,
+) -> sharing::Outcome {
+    if let Err(e) = note_invited(engine, list, address, now as f64).await {
+        return sharing::Outcome::Failed(Failure::from_engine(&e));
+    }
+    let event = sharing::Event::InviteByEmail {
+        now,
+        list: list.to_owned(),
+        email: address.to_owned(),
+        locale,
+    };
+    flows.run(Rc::clone(engine), bridge, event).await
 }
 
 /// Where [`Event::Share`] puts the routine.
@@ -1223,10 +1530,6 @@ enum Target {
 /// their account is ready); someone the user shares a list with by the keys the server has for
 /// their address when that account is theirs, else by the keys their lists know. Through the sharing feature's flows: their key is checked, a changed
 /// one ends in `keyChanged`.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "ms times are well within f64's integers"
-)]
 async fn invite(
     flows: &sharing::Flows,
     engine: &Rc<Engine>,
@@ -1251,16 +1554,7 @@ async fn invite(
         if !matches!(outcome, sharing::Outcome::NoAccount { .. }) {
             return outcome;
         }
-        if let Err(e) = note_invited(engine, list, address, now as f64).await {
-            return sharing::Outcome::Failed(Failure::from_engine(&e));
-        }
-        let event = sharing::Event::InviteByEmail {
-            now,
-            list: list.to_owned(),
-            email: address.to_owned(),
-            locale,
-        };
-        return flows.run(Rc::clone(engine), bridge, event).await;
+        return invite_by_email(flows, engine, bridge, list, address, now, locale).await;
     }
     match &p.known {
         Some(known) => {

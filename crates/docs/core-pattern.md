@@ -505,10 +505,16 @@ add's parser for nothing).
   `emailId`) takes what the shell picked (no `picks`: the people of its list now, watchers as their
   role says; no `mode`: the one it has) and gives the people offered (the routine's list's people,
   then everyone in the user's shared lists, then the emails picked; each with name, email, avatar,
-  `ticked`, `watches`, `inList`, `byEmail`), the list it's in, whether its list is its own
+  `ticked`, `watches`, `inList`, `byEmail` and the `pick` ticking them puts in), the `picks` as it
+  has them (what the shell's changes start from), the addresses ticked to invite `byEmail`, the way
+  it `opens` (`list` for a routine in one of the user's lists, else `people`), the list it's in, whether its list is its own
   (`ownList`), the `plan` (`none`, `move` into a shared list with exactly those people, `members`
   changes to its own list, `new` list for the routine), who's `added` and `removed`, the `widen`
-  offer (someone picked is in a list it's in but it isn't theirs: join all of that list), the
+  offer (someone picked is in a list it's in but it isn't theirs: join all of that list, with the
+  `names` of who joins), the
+  `note` and `watchNote` under it (the web's `note()`: sentences by message, `loses`, `leaves`,
+  `roleMoves`, `notInOne`/`notInMany`, `ownList`, `sees`, `seesNobody`, `doesNow`, `yours`,
+  `stays`, `prefs`, `out`, `watch`, with their names; the shell words them), the
   button's `action` (`save`, `shareWith` with the count and one name, `moveTo` a list, `share`),
   whether the people are known yet (`ready`) and `canShare`. The people of its list and of each
   shared list are asked while it's shown: the shell shows a new key (other picks) before it hides
@@ -776,9 +782,16 @@ account `noteInvited` and `InviteByEmail`; someone the user shares a list with b
 server has for their address only when that account is theirs, else the keys their lists know
 (never trusting another account's on first use). Offline the move still stands and each
 invitation's outcome is `failed`. Then `Done { call: routineShared, id, moved, name, plan, widen,
-list, listName, changes, invites, written }`: `changes` and `invites` carry each person's sharing
-outcome. A `keyChanged` one the shell shows; once the user agrees it sends the sharing feature's
-`Invite` for that list again with `trustedFingerprint` set. No account, a routine that isn't there
+list, listName, changes, invites, toast, asks, written }`: `changes` and `invites` carry each
+person's sharing outcome; `toast` is what the shell says (`failed` when someone couldn't be
+invited, else `invited` with the names the sheet showed, else `moved` when it went elsewhere; none
+for only its mode, roles or asks), and `asks` the invitations to ask about (`keyChanged` with the
+fingerprint, `noAccount`), each with its list, address and name. Once the user agrees the shell
+sends `{"feature":"routine","event":"answer","ask":…,"locale":…,"now":…}` with that ask: the core
+sends the invitation again (`Invite` with `trustedFingerprint`, as a viewer when they only watch;
+or `noteInvited` and `InviteByEmail`) and ends in `Done { call: routineAnswered, list, invite,
+toast, asks }`, worded as Share's: `invited`, a key that changed again asked anew, else `failed`.
+No account, a routine that isn't there
 or that the user only watches, another mode, an unknown pick or nothing to share ends with the
 reason as `error` and writes nothing.
 

@@ -18,7 +18,10 @@
           "ticked": false,
           "watches": false,
           "inList": false,
-          "byEmail": false
+          "byEmail": false,
+          "pick": {
+            "id": "sam"
+          }
         },
         {
           "id": "kim",
@@ -32,9 +35,15 @@
           "ticked": false,
           "watches": false,
           "inList": false,
-          "byEmail": false
+          "byEmail": false,
+          "pick": {
+            "id": "kim"
+          }
         }
       ],
+      "picks": [],
+      "byEmail": [],
+      "opens": "people",
       "ready": true,
       "mode": "together",
       "inList": false,
@@ -70,7 +79,10 @@
           "ticked": true,
           "watches": false,
           "inList": false,
-          "byEmail": false
+          "byEmail": false,
+          "pick": {
+            "id": "sam"
+          }
         },
         {
           "id": "kim",
@@ -84,7 +96,11 @@
           "ticked": true,
           "watches": true,
           "inList": false,
-          "byEmail": false
+          "byEmail": false,
+          "pick": {
+            "id": "kim",
+            "watches": true
+          }
         },
         {
           "id": "email:new@example.com",
@@ -98,9 +114,28 @@
           "ticked": true,
           "watches": false,
           "inList": false,
-          "byEmail": true
+          "byEmail": true,
+          "pick": {
+            "email": "new@example.com"
+          }
         }
       ],
+      "picks": [
+        {
+          "id": "sam"
+        },
+        {
+          "id": "kim",
+          "watches": true
+        },
+        {
+          "email": "new@example.com"
+        }
+      ],
+      "byEmail": [
+        "new@example.com"
+      ],
+      "opens": "people",
       "ready": true,
       "mode": "each",
       "inList": true,
@@ -121,12 +156,81 @@
       ],
       "removed": [],
       "widen": null,
+      "note": [
+        {
+          "part": "sees",
+          "names": [
+            "sam",
+            "new@example.com"
+          ]
+        },
+        {
+          "part": "yours"
+        }
+      ],
+      "watchNote": [
+        {
+          "part": "watch",
+          "names": [
+            "kim"
+          ],
+          "name": "Read"
+        }
+      ],
       "action": {
         "action": "shareWith",
         "count": 3,
         "name": null
       },
       "canShare": true,
+      "watching": false
+    },
+    {
+      "id": "68ec984a-abd6-4968-a108-270623d36966",
+      "name": "Read",
+      "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "via": "Garden",
+      "people": [
+        {
+          "id": "alex",
+          "name": "alex",
+          "email": "alex@example.com",
+          "avatar": {
+            "picture": null,
+            "color": "amber",
+            "letters": "A"
+          },
+          "ticked": true,
+          "watches": false,
+          "inList": true,
+          "byEmail": false,
+          "pick": {
+            "id": "alex"
+          }
+        }
+      ],
+      "picks": [
+        {
+          "id": "alex"
+        }
+      ],
+      "byEmail": [],
+      "opens": "list",
+      "ready": true,
+      "mode": "together",
+      "inList": true,
+      "shared": true,
+      "ownList": false,
+      "plan": {
+        "kind": "none"
+      },
+      "added": [],
+      "removed": [],
+      "widen": null,
+      "action": {
+        "action": "share"
+      },
+      "canShare": false,
       "watching": false
     }
   ],
@@ -149,6 +253,20 @@
       ],
       "mode": "each",
       "widen": false,
+      "locale": null,
+      "now": 1793275200000
+    },
+    {
+      "feature": "routine",
+      "event": "answer",
+      "ask": {
+        "ask": "keyChanged",
+        "list": "28d62452-d8b3-474e-b267-0f1f34444a5b",
+        "listName": "Pages",
+        "email": "sam@example.com",
+        "name": "sam",
+        "fingerprint": "2672 d37a 857c 6218 8b8f 6e23 d29b 3d22"
+      },
       "locale": null,
       "now": 1793275200000
     }
@@ -196,12 +314,83 @@
           }
         }
       ],
+      "toast": {
+        "toast": "invited",
+        "names": [
+          "sam",
+          "kim",
+          "new@example.com"
+        ],
+        "listName": "Read"
+      },
       "written": [
         "h",
         "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
         "b004237a-9232-8905-c6aa-c0e327ad1b1d",
         "68ec984a-abd6-4968-a108-270623d36966"
       ]
+    },
+    {
+      "call": "routineShared",
+      "id": "p",
+      "moved": "ed5445d9-3ad0-4a04-ac53-062999b709ee",
+      "name": "Pages",
+      "plan": {
+        "kind": "new",
+        "people": [
+          "sam"
+        ]
+      },
+      "list": "28d62452-d8b3-474e-b267-0f1f34444a5b",
+      "listName": "Pages",
+      "invites": [
+        {
+          "person": "sam",
+          "email": "sam@example.com",
+          "outcome": {
+            "outcome": "keyChanged",
+            "userId": "sam",
+            "publicKey": "ipxu3Ymy5zjyiB5X0fBDJi/E2U+n76k7P1oA8vwBMjc=",
+            "kemPublicKey": "bngsvukUF6MSqEJeIVCfZvfK3lGOKUpbg+emxFM1Q9wut0Od2is2waiFPdA9UOMzRIJ/tGWBzbi77SIeydq+F6Cpv7hU9+BkWliIZHwXjEmbRQucBzVN1SSOfRV6KbewS6EGG+IQWxUtndrPk1Ci6pKApUADNCHD+dygm8oh4IJUBAYg/Ua8ojhtx9jCrVoM/tnM56vPAzUv2Ic3e5SXyiyPpIV4mzZ1R0C9tOCxR2dmzvcfOuhe/zYhDywt6DGr+1esCYBB68PCnhHOvBJOiLYFqkgnrrx21at17ycL+Oe6llhISIqquhZhy4JiPkAZ44Y3hfa6WCwy7Sx+EzWwV+ox0rJdQvnDQOdYKwsbN3qNfgEpCSVcxwGdaHyHCBDNgncUYcplksZvnXWBxjo4gjN5THArASRhOcYGDuQ5PPLL6SBE0dsrvow5Ywk6WGmk2xglbPef72mkEXFFg+bCXWsl3cM8RSYCrDi8GdBvVPprCNCoQ4bFeXCUL7o/y3eck/gtw5tlsDsMTAQ/N2FcmEp2IeV4PPiQG+y4VQQLedJ2QRWb6xSEbDdyz4cdnIS5yDyv++xbwis/p4O1XYh9pYAs/3S67iYdZoF5mnlEDniw8fIraPl3Msg7tLd4KMUdxPci59xLKwLACvJSVMAGK2ce/UyVBIyiEANVc9TBLdTJvpFx1kZL3rAT4nmiprSzxPSlr+MTbVeaH1JInqEnLqhwwstVN8Urr+wmERgUfFBGjlyVBBxwUqprTxVIIacrNlYviLqv1FSiMjATqcZ/JNEgAjW7thwakKgTx3q2iqCK/eK0hKMW59I8SjezILOUFPs+HiFELPuH0ypehSGLzNsSgEGwDsITZNOxC0oFSUxEp5yODErBAnvPY/BDfcjOlOim4Bm7kZQ+OihhJkEAzOPEUiaGbTmbkLNlB5hGryC3iPqKaQQsGxgmwzAjJ1A4u1isTtYui3mmoAeG/4osR1a3QFvCBJlB9uho+BugNxuNCiOm0CQMeAAPRSmt43iqc7HKNnmhIoLP8sLKQ+OrDXAHSmLHqcYXxMTKrJQzNqLEySMjFKuKnQILDSuKLqUH83m1DUc+DcBKtfVg5aAO+siTCNNoaqKCmsC55GoK65HIrvWx5LFUz5LNCIVMSYSfmlseO3x+37VzfpxzNtNqDohj3fxznUsHJupVaHeaSRloqMdY6IdecYW1xuMve/FnVqiZGylwhkp9hJxb8xYNcQQ0aRsDVeJwu9kTqxGxb7pW7gY9CWpOE+QRopVg5+w/9ZXMShVvVdcWIAlT7ztZGpxPOpmd/XElraB4ZBxG0pw5NFWHe1ScVGWJFMp1I4tjYao/i+OeuLWuBykV+fEeMpWuXxzExwiyZFp4eMBY9JIHbXGTyhZ97bYq1nhfXNWEurE2FVRz9ENvFOq9r3GV0dg8UbZWJ5M+xukJ0XxxGweVz2XG1UPJXFI081nP/ZAtGDLFCACejXlelcqkuLq5XRkto1W6qZosNFoyF2XEDkYo4KtE5WQ85kKLZBplVrgroaCo1iqwN2TcMKj9tFV0mU2MVrrjMMTCktqOHiguxFOg4vP5M6u9vUHfwaVT84oeOWgqEHAkSB8oppWnugZEMQ==",
+            "fingerprint": "2672 d37a 857c 6218 8b8f 6e23 d29b 3d22"
+          }
+        }
+      ],
+      "asks": [
+        {
+          "ask": "keyChanged",
+          "list": "28d62452-d8b3-474e-b267-0f1f34444a5b",
+          "listName": "Pages",
+          "email": "sam@example.com",
+          "name": "sam",
+          "fingerprint": "2672 d37a 857c 6218 8b8f 6e23 d29b 3d22"
+        }
+      ],
+      "written": [
+        "p",
+        "ed5445d9-3ad0-4a04-ac53-062999b709ee",
+        "f7b541cc-740f-80a9-c6e8-f855de68982b",
+        "28d62452-d8b3-474e-b267-0f1f34444a5b"
+      ]
+    },
+    {
+      "call": "routineAnswered",
+      "list": "28d62452-d8b3-474e-b267-0f1f34444a5b",
+      "invite": {
+        "person": "email:sam@example.com",
+        "email": "sam@example.com",
+        "outcome": {
+          "outcome": "invited",
+          "userId": "sam"
+        }
+      },
+      "toast": {
+        "toast": "invited",
+        "names": [
+          "sam"
+        ],
+        "listName": "Pages"
+      }
     }
   ]
 }
