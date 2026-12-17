@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.OpenedFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
@@ -43,6 +44,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -185,6 +188,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A task's attachment writes (attach, cancel, remove, restore). */
     val attachments by lazy { AttachActions(getApplication<Application>().contentResolver, files, viewModelScope) { e -> driver?.send(e) ?: false } }
 
+    /** The opened attachments' plaintext files, the shell's to delete. */
+    private val openedFiles by lazy { OpenedFiles(Transfers.dirOf(getApplication())) }
+
+    /** The opened files' deletes and the viewer's own file work: they finish after the view model is cleared. */
+    private val fileWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // @feature:attachments.viewer
+    /** The attachments' viewer: what's opening, what shows full screen, what goes to another app. */
+    val viewer = AttachmentViewer(
+        resolve = { name -> openedFiles.file(name) },
+        discard = { name -> fileWork.launch { openedFiles.discard(name) } },
+        transferName = files::transferName,
+        send = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
+        cancel = { transfer -> attachments.cancel(transfer, now()) },
+        work = fileWork,
+    )
+
     /** Where the app is: the back stack. */
     val nav = Nav()
 
@@ -261,6 +281,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
+        // Opened files left from before (handed to other apps, or shown when the app went): gone.
+        viewModelScope.launch(Dispatchers.IO) { openedFiles.sweep() }
+        viewModelScope.launch { files.ended.collect(viewer::ended) }
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
             if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
@@ -609,6 +632,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncPoll = null
         syncDone(false)
         screens.attach(null)
+        // The account's opened files go with it: nothing of it stays on screen or on disk.
+        viewer.reset()
         driver?.close()
         driver = null
         http = null

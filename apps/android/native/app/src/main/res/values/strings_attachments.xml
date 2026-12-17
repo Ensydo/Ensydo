@@ -17,4 +17,8 @@
     <string name="attachment_no_access">You can\'t add files to this list.</string>
     <string name="attachment_failed">The file couldn\'t be saved. Try again.</string>
     <string name="attachment_offline">Attachments need a connection. Try again when you\'re online.</string>
+    <string name="attachment_opening">Opening %1$s…</string>
+    <string name="attachment_load_failed">This file couldn\'t be loaded.</string>
+    <string name="attachment_no_app">No app on this device can open this file.</string>
+    <string name="viewer_close">Close</string>
 </resources>
