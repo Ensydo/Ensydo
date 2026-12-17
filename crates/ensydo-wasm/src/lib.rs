@@ -1,5 +1,5 @@
 //! The WASM shim: the ported kernel under the TS core's API, so `packages/core`'s vitest tests run
-//! against Rust (`shim/`, crates/AGENTS.md "The WASM shim").
+//! against Rust (`shim/`, crates/docs/wasm-shim.md).
 //!
 //! Each export stands in for one export of a core module. Its JS name is
 //! `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, with `/` and

@@ -1,7 +1,7 @@
 /**
  * The WASM kernel under the core's exports, for both loaders: `runtime.ts` (the core's tests, in
- * Node) and `browser.ts` (the web app built with ENSYDO_CORE=rust, crates/AGENTS.md "The WASM
- * shim"). Each loads ensydo-wasm its own way, then calls `install` and takes its `port` from
+ * Node) and `browser.ts` (the web app built with ENSYDO_CORE=rust, crates/docs/wasm-shim.md).
+ * Each loads ensydo-wasm its own way, then calls `install` and takes its `port` from
  * `standIns`.
  */
 import * as account from '../../../packages/core/src/account.ts';

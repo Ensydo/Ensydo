@@ -9,7 +9,7 @@ import { PayloadSchema } from './schema';
 import { encodeWire } from './wire';
 
 /**
- * The Rust types' fixtures (crates/AGENTS.md, "Fixtures"): each value as TS writes it, the bytes
+ * The Rust types' fixtures (crates/docs/fixtures.md): each value as TS writes it, the bytes
  * the Rust tests (crates/ensydo-types/tests/fixtures.rs) must write again after parsing them.
  * After changing a schema or a sample: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-fixtures`.
  */

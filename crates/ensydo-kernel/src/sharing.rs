@@ -546,7 +546,7 @@ pub async fn open_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     // It opened, so it is from their key: JSON serde_json doesn't read (a number beyond f64, a
     // lone surrogate, nesting past 128, all of which JSON.parse takes) is a share this port can't
-    // use, not a wrong sender (crates/AGENTS.md).
+    // use, not a wrong sender (crates/docs/porting.md).
     let mut value: Value = serde_json::from_str(text)
         .map_err(|e| SharingError::BadShare(format!("it isn't JSON the kernel reads ({e})")))?;
     let message = check_share_message(&value, space_id);
@@ -648,7 +648,7 @@ fn check_version(v: &Value) -> Check<u64> {
     if n < 1.0 {
         return Err(issue("value", Some(">=1"), &received(Some(v))));
     }
-    // Beyond 2^53 no key version goes: valibot takes it, the port refuses it (crates/AGENTS.md).
+    // Beyond 2^53 no key version goes: valibot takes it, the port refuses it (crates/docs/porting.md).
     version_of(v).ok_or_else(|| {
         issue(
             "value",

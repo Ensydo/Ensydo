@@ -53,7 +53,7 @@ const FULL_RUST_E2E_SEES = [
 const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
 
 /**
- * What the shim's run sees (crates/AGENTS.md, "The WASM shim"): `packages/core`'s tests on
+ * What the shim's run sees (crates/docs/wasm-shim.md): `packages/core`'s tests on
  * `ensydo-wasm` and the crates it builds, and the dependencies both install. Not the Rust server,
  * which the shim doesn't build, nor the crates' docs.
  */
@@ -120,7 +120,7 @@ export interface Plan {
   /** The Rust workspace's fmt, clippy and tests (`cargo test --workspace`) */
   rust: boolean;
   /**
-   * The whole web e2e suite on the Rust kernel too (crates/AGENTS.md, "The WASM shim"), a gate on
+   * The whole web e2e suite on the Rust kernel too (crates/docs/wasm-shim.md), a gate on
    * pull requests like `e2e`. In full runs and when the kernel, its shim or the switch changed.
    */
   rustE2e: boolean;

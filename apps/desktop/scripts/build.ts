@@ -30,7 +30,7 @@ const dist = join(root, 'dist');
 const server = (process.env.ENSYDO_DEFAULT_SERVER ?? 'https://app.ensydo.com').replace(/\/+$/, '');
 
 const shimWasm = join(root, '../../crates/target/shim-pkg/ensydo_wasm_bg.wasm');
-// The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"), as the server's image has it.
+// The web app on the Rust kernel (crates/docs/wasm-shim.md), as the server's image has it.
 
 if (!process.argv.includes('--no-web')) {
   if (!existsSync(shimWasm))

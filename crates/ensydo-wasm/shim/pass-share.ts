@@ -1,5 +1,5 @@
 /**
- * The shim pass share (crates/AGENTS.md, "The WASM shim"): of `packages/core`'s tests, how many
+ * The shim pass share (crates/docs/wasm-shim.md): of `packages/core`'s tests, how many
  * pass against the Rust kernel. Builds the WASM, runs the tests once as TS (which ones there are:
  * those that pass) and once on the shim, and prints passing/total, the files with passing tests
  * and the unported functions that fail the most tests first. With $GITHUB_STEP_SUMMARY set (CI),
@@ -166,7 +166,7 @@ if (failing.length > 50) console.error(`::error::and ${failing.length - 50} more
 if (failing.length)
   console.error(
     'Every counted core test must pass on Rust: port what it needs to the kernel, or mark the' +
-      ' file in not-kernel/ when its subject stays TS (crates/AGENTS.md, "The WASM shim").',
+      ' file in not-kernel/ when its subject stays TS (crates/docs/wasm-shim.md).',
   );
 
 if (broken.length || failing.length) exit(1);

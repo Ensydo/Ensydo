@@ -7,7 +7,7 @@ they are the system's, so the apps behave as before.
 
 - **One seam for all three.** **Why:** the Rust kernel takes the clock and randomness as inputs
   ([its guardrails](rust-core-guardrails.md)), and its shim runs the core's own tests against it
-  (crates/AGENTS.md, "The WASM shim"). With one seam, a test can replay a run (a fixed clock,
+  (crates/docs/wasm-shim.md). With one seam, a test can replay a run (a fixed clock,
   seeded bytes) on TS and on Rust alike, and the shim hands the Rust code the same values the TS
   would have read.
 - **Enforced by ESLint** (`eslint.config.js`, packages/core). **Why:** a direct `Date.now()` in a

@@ -1,5 +1,5 @@
 /**
- * The CLI's runtime for the Rust kernel (crates/AGENTS.md, "The WASM shim"): the shim's stand-ins
+ * The CLI's runtime for the Rust kernel (crates/docs/wasm-shim.md): the shim's stand-ins
  * (dev/build.ts, and vitest.config.ts with ENSYDO_CORE=rust) import this for `port`. It loads
  * ensydo-wasm, embedded in the bundle or as crates/dev/cli-kernel.sh built it, before any core
  * module runs (a top-level await every stand-in waits for), then hands each core export its

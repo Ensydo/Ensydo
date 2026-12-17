@@ -1359,7 +1359,7 @@ jobs:
 
   # ── The web on the Rust kernel (nwRrWGTQ, ZybIBs80) ──────────────────────────────────────────
   # The web app built with ENSYDO_CORE=rust (apps/web/vite.config.ts: the core's exports from the
-  # WASM kernel where they're ported, crates/AGENTS.md "The WASM shim"), on this run's server: the
+  # WASM kernel where they're ported, crates/docs/wasm-shim.md), on this run's server: the
   # whole e2e suite's pass share, the failures by cause, the WASM's size and the start times next
   # to the TS build's. In full runs and when the kernel, its shim or the switch changed (plan);
   # never in the merge queue. In `gate` on pull requests: a test that fails on Rust alone too is
@@ -2023,8 +2023,8 @@ jobs:
     if: needs.plan.outputs.native == 'true' && inputs.only != 'android'
     uses: ./.github/workflows/native-app.yml
 
-  # packages/core's tests on the Rust kernel through the WASM shim (crates/AGENTS.md, "The WASM
-  # shim"): every test the core passes as TS must pass on Rust too, unless its file is in
+  # packages/core's tests on the Rust kernel through the WASM shim (crates/docs/wasm-shim.md):
+  # every test the core passes as TS must pass on Rust too, unless its file is in
   # not-kernel/, so the kernel can't fall behind the core before the switch. The pass share goes
   # into the summary.
   shim:

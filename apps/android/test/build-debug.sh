@@ -10,7 +10,7 @@ SERVER=${1:?usage: build-debug.sh <server url> [out.apk]}
 OUT=${2:-$PWD/test/out/ensydo-debug.apk}
 mkdir -p "$(dirname "$OUT")"
 
-# The web app on the Rust kernel, as the release builds it (crates/AGENTS.md, "The WASM shim").
+# The web app on the Rust kernel, as the release builds it (crates/docs/wasm-shim.md).
 "$REPO/crates/ensydo-wasm/shim/build.sh" --app
 ENSYDO_CORE=rust VITE_DEFAULT_SERVER=$SERVER pnpm -C ../web build
 node "$REPO/crates/ensydo-wasm/shim/kernel-check.ts" ../web/build

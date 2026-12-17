@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rustfmt over every .rs file of the workspace (crates/AGENTS.md, "Module lists"). `cargo fmt`
+# rustfmt over every .rs file of the workspace (crates/docs/wasm-shim.md, "Module lists"). `cargo fmt`
 # only reaches the modules a `mod` line names, and ensydo-wasm's generated bindings list is
 # `include!`d, which it doesn't follow. `fmt.sh` formats, `fmt.sh --check` reports; a directory
 # argument formats another workspace (guardrails.sh's canary).

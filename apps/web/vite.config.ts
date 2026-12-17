@@ -35,7 +35,7 @@ function tag(): string {
 
 /**
  * ENSYDO_CORE=rust: the core's exports from the Rust kernel where they're ported, through the WASM
- * shim (crates/AGENTS.md, "The WASM shim"; nwRrWGTQ), in the app and its workers. For CI's e2e on
+ * shim (crates/docs/wasm-shim.md; nwRrWGTQ), in the app and its workers. For CI's e2e on
  * the kernel (ci.yml `rust-web`) and by hand; needs the shim's WASM built first
  * (crates/ensydo-wasm/shim/build.sh). Unset, the core is the TS and the build is as before.
  */

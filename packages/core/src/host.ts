@@ -2,7 +2,7 @@
  * What the core takes from its host: the time, the time zone and random bytes. The core reads
  * them only through here, never `Date.now()`, `new Date()`, `crypto.getRandomValues` or
  * libsodium's `randombytes_buf` itself, so a test can replay a run with `setHost`, and the Rust
- * kernel (crates/AGENTS.md, "The WASM shim") gets the same inputs as the TS it replaces.
+ * kernel (crates/docs/wasm-shim.md) gets the same inputs as the TS it replaces.
  *
  * Not covered: what libsodium draws inside a call (the header of `crypto_secretstream_*_init_push`
  * in files.ts), and the time a network call waits (calendar-fetch.ts, sync/transport.ts).

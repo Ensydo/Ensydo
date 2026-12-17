@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 /**
  * What the CLI calls in the Rust kernel's WASM build (rust-core.ts, `ensydo data-check`): ensydo-wasm, the
- * kernel under the TS core's API (crates/AGENTS.md, "The WASM shim"), each export named
+ * kernel under the TS core's API (crates/docs/wasm-shim.md), each export named
  * `<module>__<export>` after the TS function it ports.
  */
 export interface KernelGlue {

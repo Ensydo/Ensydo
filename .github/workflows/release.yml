@@ -445,7 +445,7 @@ jobs:
         run: node packages/release/src/gh-release.ts draft "$SHA" "$TAG"
 
   # The Rust kernel's WASM build the clients' web app runs on (crates/ensydo-wasm/shim/build.sh
-  # --app; ENSYDO_CORE=rust, crates/AGENTS.md "The WASM shim"), built once for the Android app,
+  # --app; ENSYDO_CORE=rust, crates/docs/wasm-shim.md), built once for the Android app,
   # the extension and the desktop apps (wiHwodtg). The server's image builds its own (Dockerfile).
   # On the runner itself (its rustup takes the toolchain from crates/rust-toolchain.toml).
   kernel:
@@ -545,7 +545,7 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
 
-      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      # The web app on the Rust kernel (crates/docs/wasm-shim.md): the `kernel` job's WASM.
       - name: Download the kernel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -921,7 +921,7 @@ jobs:
           ref: ${{ needs.version.outputs.sha }}
           fetch-depth: 0
 
-      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      # The web app on the Rust kernel (crates/docs/wasm-shim.md): the `kernel` job's WASM.
       - name: Download the kernel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1057,7 +1057,7 @@ jobs:
         with:
           node-version: '24'
 
-      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      # The web app on the Rust kernel (crates/docs/wasm-shim.md): the `kernel` job's WASM.
       - name: Download the kernel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1111,7 +1111,7 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
 
-      # The web app on the Rust kernel (crates/AGENTS.md, "The WASM shim"): the `kernel` job's WASM.
+      # The web app on the Rust kernel (crates/docs/wasm-shim.md): the `kernel` job's WASM.
       - name: Download the kernel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

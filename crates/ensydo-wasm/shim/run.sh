@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# packages/core's tests against the Rust kernel (crates/AGENTS.md, "The WASM shim"): builds the
+# packages/core's tests against the Rust kernel (crates/docs/wasm-shim.md): builds the
 # WASM, then runs vitest with the shim's config. Arguments go to vitest: test files to run
 # (`sync/engine`), `-t <name>`, a reporter.
 set -euo pipefail

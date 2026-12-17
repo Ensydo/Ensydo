@@ -2,8 +2,8 @@
  * Builds the CLI into one file for Node 24 (dist/ensydo.mjs), with packages/core and
  * packages/client bundled, and the Rust kernel for `ensydo data-check` embedded when
  * `crates/dev/cli-kernel.sh` has built it: appended in a comment, read and unpacked at start
- * (src/kernel-embedded.ts). With it, the CLI runs on the Rust kernel: the shim (crates/AGENTS.md,
- * "The WASM shim") swaps every core export the CLI imports for its port, the real TS where not
+ * (src/kernel-embedded.ts). With it, the CLI runs on the Rust kernel: the shim
+ * (crates/docs/wasm-shim.md) swaps every core export the CLI imports for its port, the real TS where not
  * ported (src/rust-core.ts); data-check keeps the TS core, which it compares the kernel to.
  * Without the kernel, the build is the TS core (a dev convenience) and data-check says it has none.
  *

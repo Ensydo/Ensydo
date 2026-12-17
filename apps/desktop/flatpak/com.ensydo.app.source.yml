@@ -118,7 +118,7 @@ modules:
       # --ignore-scripts: none is needed (esbuild runs from its @esbuild/linux-* package,
       # Electron comes from the zip below).
       - pnpm install --offline --frozen-lockfile --trust-lockfile --ignore-scripts
-      # The Rust kernel's WASM the web app runs on (crates/AGENTS.md, "The WASM shim"); the desktop
+      # The Rust kernel's WASM the web app runs on (crates/docs/wasm-shim.md); the desktop
       # build refuses to go on without it.
       - crates/ensydo-wasm/shim/build.sh --app
       - pnpm --filter @ensydo/desktop build
