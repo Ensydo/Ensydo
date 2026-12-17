@@ -126,8 +126,20 @@ sealed interface CardOrigin {
     data object None : CardOrigin
 }
 
-/** [section]: a new task's place in the open list (a board's column in view): `""` for no section, null for its end as quick add picks it. */
-data class CardRequest(val task: Task?, val origin: CardOrigin, val nonce: Long = System.nanoTime(), val section: String? = null)
+/**
+ * [section]: a new task's place in the open list (a board's column in view): `""` for no section, null for its end as quick add picks it.
+ * [at]: a new task's day on the calendar, and where on its hours the finger was.
+ */
+data class CardRequest(
+    val task: Task?,
+    val origin: CardOrigin,
+    val nonce: Long = System.nanoTime(),
+    val section: String? = null,
+    val at: CalendarSpot? = null,
+)
+
+/** A day tapped on the calendar ([date], `YYYY-MM-DD`), at [minute] from midnight on its hours (unsnapped: the core picks the time), or on its all-day row (null). */
+data class CalendarSpot(val date: String, val minute: Int?)
 
 // FloatTaskCard's insides at phone width (dp from the card's left and top): the grip's strip, the
 // title's line (16.5/22.7) and the box (20) centred on it.

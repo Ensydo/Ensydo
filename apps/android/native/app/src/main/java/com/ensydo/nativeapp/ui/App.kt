@@ -150,6 +150,8 @@ class Chrome {
     var boardSection: String? = null
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
+    /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
+    var newTaskAt: (CalendarSpot) -> Unit = {}
     var listDragging by mutableStateOf(false)
 
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
@@ -319,6 +321,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         ui.openRoutineEditor = vm.routineEditor::open
+        // @feature:calendar.add-task
+        ui.newTaskAt = { spot ->
+            ui.barCard = null
+            ui.cardTaskId = null
+            ui.card = CardRequest(null, CardOrigin.None, at = spot)
+        }
         ui.onPick = { k ->
             when {
                 k == "place:inbox" -> openPlace(Place.Inbox)
@@ -528,7 +536,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     listName = state.browse?.name(cardList) ?: "Inbox",
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
-                    onSave = { title -> vm.addTask(title, req.section) },
+                    onSave = { title -> vm.addTask(title, req.section, req.at) },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     notesCore = notesCore,
@@ -812,7 +820,7 @@ private fun Destination(
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
         Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
-        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) })
+        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) })
         Route.Upcoming -> UpcomingScreen(
             vm = viewModel { UpcomingViewModel(vm.screens) },
             ui = ui,

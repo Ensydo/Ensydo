@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -95,7 +96,7 @@ enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
 /** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
 @Composable
-fun CalendarScreen(vm: CalendarViewModel) {
+fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     var range by rememberSaveable { mutableStateOf(CalendarRange.Month) }
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -109,6 +110,7 @@ fun CalendarScreen(vm: CalendarViewModel) {
         daysOf = { from -> heldDays(vm, from, range.count) },
         onMove = vm::move,
         onResize = vm::resize,
+        onAdd = onAdd,
     )
 }
 
@@ -161,6 +163,8 @@ fun CalendarContent(
     onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
     /** A task's bottom edge dropped: its id and the edge in minutes (unsnapped). */
     onResize: (String, Int) -> Unit = { _, _ -> },
+    /** An empty hour tapped: a new task there (its day and the finger's minute). */
+    onAdd: (CalendarSpot) -> Unit = {},
 ) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -242,7 +246,7 @@ fun CalendarContent(
                         if (range == CalendarRange.Schedule) {
                             Schedule(state.model, nav + BAR_ROOM)
                         } else {
-                            DaysGrid(state.model, nav + BAR_ROOM, now, onMove = onMove, onResize = onResize)
+                            DaysGrid(state.model, nav + BAR_ROOM, now, onMove = onMove, onResize = onResize, onAdd = onAdd)
                         }
                     }
                 }

@@ -43,6 +43,7 @@ use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::calendar;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::quick_add::{QuickAddInput, has_note_prefix, targets};
 use crate::screens::{Cx, Screens};
@@ -134,6 +135,15 @@ pub enum AddedFrom {
         /// opened on a list puts it (`NewTaskDraft.svelte` `blank`).
         #[serde(default)]
         place: Option<Place>,
+    },
+    /// The calendar's hours or a day (the web's `calendar-page/place.svelte.ts` `newTask`): the
+    /// Inbox, on `date`, at the half hour `minute` is in ([`calendar::new_at`]), or all day.
+    Calendar {
+        /// `YYYY-MM-DD`.
+        date: String,
+        /// Minutes from midnight where the finger was, unsnapped; none: the day, no time.
+        #[serde(default)]
+        minute: Option<i64>,
     },
     /// Any other screen (Anytime, Browse, search…): the Inbox, no date. (The page filter is
     /// on top of a screen, not one: [`Event::Add`]'s `filter`.)
@@ -297,6 +307,10 @@ pub fn plan(
     let default_due = match from {
         AddedFrom::Today => Some(json!({ "date": today, "time": null })),
         AddedFrom::Upcoming => Some(json!({ "date": add_days(&today, 1.0), "time": null })),
+        AddedFrom::Calendar { date, minute } => Some(json!({
+            "date": date,
+            "time": minute.map(|m| calendar::hhmm(calendar::new_at(m))),
+        })),
         _ => None,
     };
     let text = &input.text;

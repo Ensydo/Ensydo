@@ -6,9 +6,12 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -43,6 +46,7 @@ class CalendarDragTest {
     private val days = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
     private val moves = mutableListOf<Triple<String, String, Int?>>()
     private val resizes = mutableListOf<Pair<String, Int>>()
+    private val adds = mutableListOf<CalendarSpot>()
 
     private fun show() = compose.setContent {
         EnsydoTheme {
@@ -55,6 +59,7 @@ class CalendarDragTest {
                 daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(days) else ScreenState.Loading },
                 onMove = { id, date, minute -> moves += Triple(id, date, minute) },
                 onResize = { id, end -> resizes += id to end },
+                onAdd = { adds += it },
             )
         }
     }
@@ -116,5 +121,34 @@ class CalendarDragTest {
         compose.waitForIdle()
         assertEquals(emptyList<Any>(), moves)
         assertEquals(emptyList<Any>(), resizes)
+    }
+
+    // @feature:calendar.add-task
+    @Test
+    fun aTapOnAnEmptyHourAddsATaskThere() {
+        show()
+        // Another day than Release's, at 9:40: 40 minutes under Release's top (9:00), measured from
+        // the hours' part on screen (the grid opens scrolled).
+        val other = if (day == 0) 1 else 0
+        val nine = release().fetchSemanticsNode().boundsInRoot.top
+        val hours = compose.onNodeWithTag("calendar-hours")
+        val top = hours.fetchSemanticsNode().boundsInRoot.top
+        hours.performTouchInput {
+            click(Offset(width / days.days.size * (other + 0.5f), nine - top + hour * 40 / 60f))
+        }
+        compose.waitForIdle()
+        val spot = adds.single()
+        assertEquals(days.days[other].date, spot.date)
+        // Unsnapped: the core starts it at 9:30, the half hour under the finger.
+        assertEquals(9 * 60.0 + 40, spot.minute!!.toDouble(), 2.0)
+    }
+
+    // @feature:calendar.add-task
+    @Test
+    fun aTapOnABlockAddsNothing() {
+        show()
+        release().performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), adds)
     }
 }

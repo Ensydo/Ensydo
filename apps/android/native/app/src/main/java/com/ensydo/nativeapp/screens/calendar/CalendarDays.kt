@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import java.time.DayOfWeek
@@ -114,8 +116,10 @@ internal fun DaysGrid(
     modifier: Modifier = Modifier,
     onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
     onResize: (String, Int) -> Unit = { _, _ -> },
+    onAdd: (CalendarSpot) -> Unit = {},
 ) {
     val c = LocalColors.current
+    val add by rememberUpdatedState(onAdd)
     val line = c.border.copy(alpha = c.border.alpha * 0.8f)
     val n = model.days.size.coerceAtLeast(1)
     val density = LocalDensity.current
@@ -143,7 +147,18 @@ internal fun DaysGrid(
                         )
                     }
                     Box(
-                        Modifier.padding(start = GUTTER, end = EDGE).fillMaxSize().drawBehind {
+                        Modifier.padding(start = GUTTER, end = EDGE).fillMaxSize()
+                            // @feature:calendar.add-task
+                            // An empty hour tapped: a new task at the half hour under the finger
+                            // (the core picks it from the minute); a block's own tap stops it.
+                            .pointerInput(model.days) {
+                                detectTapGestures { at ->
+                                    val i = (at.x / size.width * n).toInt()
+                                    if (i in model.days.indices) add(CalendarSpot(model.days[i].date, (at.y / HOUR.toPx() * 60).toInt()))
+                                }
+                            }
+                            .testTag("calendar-hours")
+                            .drawBehind {
                             val w = 1.dp.toPx()
                             for (h in 1 until 24) {
                                 val y = HOUR.toPx() * h
@@ -272,6 +287,8 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
         Box(
             Modifier
                 .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
+                // A tap on a block isn't a tap on the empty hour behind it (no new task there).
+                .pointerInput(Unit) { detectTapGestures { } }
                 .width(w - 2.dp)
                 .layout { m, k ->
                     val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(CHIP.roundToPx())
