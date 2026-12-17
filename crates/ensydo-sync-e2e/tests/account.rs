@@ -250,7 +250,7 @@ fn sign_up_asks_the_server_first() {
         &server,
         AccountEvent::Invitation {
             now,
-            token: "A".repeat(43),
+            token: "A".repeat(43).into(),
         },
     );
     assert_eq!(out, Outcome::Invitation { invitation: None });
@@ -259,7 +259,7 @@ fn sign_up_asks_the_server_first() {
         &server,
         AccountEvent::Invitation {
             now,
-            token: "not-a-token".to_owned(),
+            token: "not-a-token".into(),
         },
     );
     assert_eq!(out, Outcome::Invitation { invitation: None });
@@ -642,4 +642,306 @@ fn two_step_with_another_challenge_is_no_sign_in() {
         },
     );
     assert_eq!(failed(&out), "no_sign_in");
+}
+
+/// Signs up as `name` with a synced task; the phone, the email and the recovery key.
+fn signed_up_with_recovery(server: &Server, clock: &Clock, name: &str) -> (Phone, String, String) {
+    let email = email(name);
+    let mut phone = Phone::new(clock, name);
+    let out = phone.sign_up(server, &email, &PW);
+    let recovery = signed_in(&out).1.expect("a recovery key").to_owned();
+    assert_eq!(phone.open(server), None);
+    assert_eq!(
+        phone.write(server, TASK, json!({ "title": "x", "order": "a" })),
+        None
+    );
+    assert_eq!(phone.sync(server), None);
+    (phone, email, recovery)
+}
+
+/// The recovery key with its first character changed: well-formed, but not this account's.
+fn another_recovery_key(right: &str) -> String {
+    let mut chars = right.chars();
+    let first = chars.next().unwrap();
+    let other = if first == '0' { '1' } else { '0' };
+    format!("{other}{}", chars.as_str())
+}
+
+fn reset(
+    phone: &mut Phone,
+    server: &Server,
+    token: &str,
+    email: &str,
+    recovery_key: Option<&str>,
+    start_over: bool,
+    code: Option<String>,
+) -> Outcome {
+    let now = phone.now();
+    phone.account(
+        server,
+        AccountEvent::ResetPassword {
+            now,
+            token: token.into(),
+            email: email.to_owned(),
+            password: NEW_PW.as_str().into(),
+            recovery_key: recovery_key.map(Into::into),
+            start_over,
+            code: code.map(Into::into),
+        },
+    )
+}
+
+fn check_reset(
+    phone: &mut Phone,
+    server: &Server,
+    token: &str,
+    email: &str,
+    recovery_key: Option<&str>,
+) -> Outcome {
+    let now = phone.now();
+    phone.account(
+        server,
+        AccountEvent::CheckReset {
+            now,
+            token: token.into(),
+            email: email.to_owned(),
+            recovery_key: recovery_key.map(Into::into),
+        },
+    )
+}
+
+#[test]
+fn reset_password_keeps_the_data_with_the_recovery_key() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (first, email, recovery) = signed_up_with_recovery(&server, &clock, "forgot");
+    let mut phone = Phone::new(&clock, "two");
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ForgotPassword {
+            now,
+            email: email.clone(),
+            locale: Some("de".to_owned()),
+        },
+    );
+    assert_eq!(out, Outcome::ResetMailed);
+    // An address without an account: the same answer.
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ForgotPassword {
+            now,
+            email: crate::email("nobody"),
+            locale: None,
+        },
+    );
+    assert_eq!(out, Outcome::ResetMailed);
+
+    let token = server.reset_token(&email);
+    // Neither `Debug` nor a trace (serde) shows the link's token or the recovery key.
+    let event = AccountEvent::ResetPassword {
+        now: 0,
+        token: token.as_str().into(),
+        email: email.clone(),
+        password: NEW_PW.as_str().into(),
+        recovery_key: Some(recovery.as_str().into()),
+        start_over: false,
+        code: None,
+    };
+    let shown = format!("{event:?}{}", serde_json::to_string(&event).unwrap());
+    assert!(
+        !shown.contains(&token) && !shown.contains(&recovery),
+        "{shown}"
+    );
+    let bad = "A".repeat(43);
+    let out = check_reset(&mut phone, &server, &bad, &email, None);
+    assert_eq!(failed(&out), "invalid_token");
+    let out = check_reset(&mut phone, &server, &token, &email, None);
+    assert_eq!(
+        out,
+        Outcome::ResetCheck {
+            has_data: true,
+            passkeys: 0,
+            two_step: false
+        }
+    );
+    let wrong = another_recovery_key(&recovery);
+    let out = check_reset(&mut phone, &server, &token, &email, Some(&wrong));
+    assert_eq!(failed(&out), "wrong_recovery_key");
+    let out = check_reset(&mut phone, &server, &token, &email, Some("not a key"));
+    assert_eq!(failed(&out), "malformed_recovery_key");
+    let out = check_reset(&mut phone, &server, &token, &email, Some(&recovery));
+    assert!(matches!(out, Outcome::ResetCheck { .. }), "{out:?}");
+
+    // Nothing sent but the check: the link still works after each of these.
+    let out = reset(
+        &mut phone,
+        &server,
+        &bad,
+        &email,
+        Some(&recovery),
+        false,
+        None,
+    );
+    assert_eq!(failed(&out), "invalid_token");
+    let out = reset(&mut phone, &server, &token, &email, None, false, None);
+    assert_eq!(failed(&out), "keys_required");
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&wrong),
+        false,
+        None,
+    );
+    assert_eq!(failed(&out), "wrong_recovery_key");
+
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        None,
+    );
+    let (user_id, new_recovery) = signed_in(&out);
+    assert_eq!(user_id, first.user_id);
+    assert_eq!(new_recovery, None);
+    // Unlocked: the engine opens and reads the task.
+    assert_eq!(phone.open(&server), None);
+    assert_eq!(phone.sync(&server), None);
+    assert_eq!(phone.title(TASK), Some(json!("x")));
+    // The link is used up, and the old session ended.
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        None,
+    );
+    assert_eq!(failed(&out), "invalid_token");
+    let (status, _) = server.json("GET", "/api/me", first.token.as_deref(), Value::Null);
+    assert_eq!(status, 401);
+
+    let mut third = Phone::new(&clock, "three");
+    assert_eq!(
+        failed(&third.sign_in(&server, &email, &PW)),
+        "invalid_credentials"
+    );
+    signed_in(&third.sign_in(&server, &email, &NEW_PW));
+    assert_eq!(third.open(&server), None);
+    assert_eq!(third.sync(&server), None);
+    assert_eq!(third.title(TASK), Some(json!("x")));
+    // The recovery key still opens the data (its slot came back unchanged).
+    let now = third.now();
+    let token = server.reset_token(&email);
+    let out = third.account(
+        &server,
+        AccountEvent::CheckReset {
+            now,
+            token: token.as_str().into(),
+            email: email.clone(),
+            recovery_key: Some(recovery.as_str().into()),
+        },
+    );
+    assert!(
+        matches!(out, Outcome::ResetCheck { has_data: true, .. }),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn reset_password_starting_over_empties() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (first, email, _) = signed_up_with_recovery(&server, &clock, "over");
+    let mut phone = Phone::new(&clock, "two");
+    let token = server.reset_token(&email);
+    let out = reset(&mut phone, &server, &token, &email, None, true, None);
+    let (user_id, recovery) = signed_in(&out);
+    // A new, empty account under a new id, with new keys to write down.
+    assert_ne!(user_id, first.user_id);
+    assert!(recovery.is_some_and(|k| !k.is_empty()));
+    assert_eq!(phone.open(&server), None);
+    assert_eq!(phone.sync(&server), None);
+    assert_eq!(phone.title(TASK), None);
+    let mut third = Phone::new(&clock, "three");
+    signed_in(&third.sign_in(&server, &email, &NEW_PW));
+    assert_eq!(third.open(&server), None);
+    assert_eq!(third.sync(&server), None);
+    assert_eq!(third.title(TASK), None);
+}
+
+#[test]
+fn reset_password_with_two_step_asks_for_the_code() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (first, email, recovery) = signed_up_with_recovery(&server, &clock, "twostep");
+    let secret = enable_two_step(&server, &first);
+    let mut phone = Phone::new(&clock, "two");
+    let token = server.reset_token(&email);
+    let out = check_reset(&mut phone, &server, &token, &email, None);
+    assert!(
+        matches!(out, Outcome::ResetCheck { two_step: true, .. }),
+        "{out:?}"
+    );
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        None,
+    );
+    assert_eq!(failed(&out), "code_required");
+    // A blank code is no code.
+    let blank = Some("  ".to_owned());
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        blank,
+    );
+    assert_eq!(failed(&out), "code_required");
+    let step = ensydo_server::two_step::step_of(ensydo_server::two_step::now_ms());
+    let good = ensydo_server::two_step::totp_at(&secret, step + 1);
+    let wrong = if good == "000000" { "000001" } else { "000000" };
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        Some(wrong.to_owned()),
+    );
+    assert_eq!(failed(&out), "wrong_code");
+    let out = reset(
+        &mut phone,
+        &server,
+        &token,
+        &email,
+        Some(&recovery),
+        false,
+        Some(good),
+    );
+    signed_in(&out);
+    assert_eq!(phone.open(&server), None);
+    assert_eq!(phone.sync(&server), None);
+    assert_eq!(phone.title(TASK), Some(json!("x")));
 }

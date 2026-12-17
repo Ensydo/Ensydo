@@ -1,10 +1,11 @@
 //! The account flows: signing up and in (two-step too), unlocking on a cold start, signing out,
-//! changing the password, the sessions and deleting the account, and what a sign-up asks first
-//! (the server's methods, the emailed code, an invitation). Mirrors the web's
+//! changing and resetting the password, the sessions and deleting the account, and what a
+//! sign-up asks first (the server's methods, the emailed code, an invitation). Mirrors the web's
 //! `api.ts` (`passwordLogin`, `loginParams`, `changePassword`, `twoStepLogin`, `getAuthMethods`,
-//! `requestSignupCode`, `previewInvitation`) and
-//! `app/account.svelte.ts` (`unlock`, `changePassword`), `app.svelte.ts` (`logout`,
-//! `deleteAccount`) and `DeviceList.svelte`, on the kernel's `account.rs` and `keys.rs`.
+//! `requestSignupCode`, `previewInvitation`, `forgotPassword`, `checkPasswordReset`,
+//! `resetPassword`) and `app/account.svelte.ts` (`unlock`, `changePassword`), `app.svelte.ts`
+//! (`logout`, `deleteAccount`), `ResetPassword.svelte` and `DeviceList.svelte`, on the kernel's
+//! `account.rs` and `keys.rs`.
 //!
 //! Like the sync engine's calls these are futures on the core's executor
 //! ([`crate::features::sync::Host`]): their server calls are [`crate::ServerOp::Fetch`]
@@ -28,7 +29,8 @@ use ensydo_kernel::account::{
     LoginWrapKeys, bind_device, open_password_keys, unlock_from_session, unlock_on_device,
 };
 use ensydo_kernel::keys::{
-    KeyError, PARAMS_BEFORE, checked_login_params, uses_login_key, wrap_with_login_key,
+    KeyError, PARAMS_BEFORE, checked_login_params, unwrap_recovery_slot, uses_login_key,
+    wrap_with_login_key,
 };
 use ensydo_kernel::legacy_labels::AllLoginKeys;
 use ensydo_kernel::random::Random;
@@ -36,7 +38,8 @@ use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component};
-use ensydo_types::keys::{KeyBlob, LoginLabels, LoginParams, UnlockSlot};
+use ensydo_types::js::Num;
+use ensydo_types::keys::{KeyBlob, LoginLabels, LoginParams, RecoverySlot, UnlockSlot};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
@@ -48,7 +51,8 @@ use crate::features::sync::host::HostStorage;
 use crate::features::sync::random::Stream;
 use crate::features::sync::{Engine, Host};
 
-/// A password, as it came in: never written out (a trace holds `""`), never in `Debug`.
+/// A password (or another secret the user brings: a recovery key, a reset link's token), as it
+/// came in: never written out (a trace holds `""`), never in `Debug`.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Password(pub Zeroizing<String>);
 
@@ -237,7 +241,7 @@ pub enum Event {
         /// The time.
         now: i64,
         /// The invitation's token.
-        token: String,
+        token: Sensitive,
     },
     /// Whether the account's address is confirmed (`GET /api/me`'s `emailVerified`: true also
     /// for an account without one, and an agent's); [`Outcome::EmailStatus`].
@@ -297,6 +301,58 @@ pub enum Event {
         #[serde(default)]
         lists: Vec<Handover>,
     },
+    /// Mails a link to reset a forgotten password (`POST /api/auth/password/forgot`, the web's
+    /// `forgotPassword`): the same answer whether the address has an account. A server that
+    /// can't mail fails with `unavailable`.
+    ForgotPassword {
+        /// The time.
+        now: i64,
+        /// The address.
+        email: String,
+        /// The language of the mail.
+        #[serde(default)]
+        locale: Option<String>,
+    },
+    /// What a reset link asks before the new password (`POST /api/auth/password/reset/check`,
+    /// the web's `checkPasswordReset`): [`Outcome::ResetCheck`], or `invalid_token` for a link
+    /// that doesn't work (any more). With `recovery_key` (an account with data) it also checks
+    /// that key opens the data (`wrong_recovery_key`, `malformed_recovery_key`), as the web's
+    /// key step does before asking for the password. The link stays usable.
+    CheckReset {
+        /// The time.
+        now: i64,
+        /// The link's token.
+        token: Password,
+        /// The link's address.
+        email: String,
+        /// The recovery key to check.
+        #[serde(default)]
+        recovery_key: Option<Password>,
+    },
+    /// Sets a new password with a reset link and signs in (`POST /api/auth/password/reset`, the
+    /// web's `resetPassword`): ends as [`Outcome::SignedIn`], the master key unlocked for the
+    /// engine's `Open`. An account with data keeps it with its `recovery_key` (the master key
+    /// is wrapped with the new password here) or, with `start_over`, loses it and carries on
+    /// empty under a new user id (the outcome then holds the new recovery key).
+    ResetPassword {
+        /// The time.
+        now: i64,
+        /// The link's token.
+        token: Password,
+        /// The link's address.
+        email: String,
+        /// The new password.
+        password: Password,
+        /// The recovery key, which opens the data.
+        #[serde(default)]
+        recovery_key: Option<Password>,
+        /// Delete the data and start over empty.
+        #[serde(default)]
+        start_over: bool,
+        /// The two-step code (or a backup code), when [`Outcome::ResetCheck`] said `two_step`.
+        #[serde(default)]
+        code: Option<Sensitive>,
+    },
 }
 
 impl Event {
@@ -317,7 +373,10 @@ impl Event {
             | Self::Sessions { now }
             | Self::RevokeSession { now, .. }
             | Self::RevokeOtherSessions { now }
-            | Self::DeleteAccount { now, .. } => *now,
+            | Self::DeleteAccount { now, .. }
+            | Self::ForgotPassword { now, .. }
+            | Self::CheckReset { now, .. }
+            | Self::ResetPassword { now, .. } => *now,
         }
     }
 
@@ -339,6 +398,9 @@ impl Event {
             Self::RevokeSession { id, .. } => Call::RevokeSession { id: id.clone() },
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
             Self::DeleteAccount { .. } => Call::DeleteAccount,
+            Self::ForgotPassword { .. } => Call::ForgotPassword,
+            Self::CheckReset { .. } => Call::CheckReset,
+            Self::ResetPassword { .. } => Call::ResetPassword,
         }
     }
 }
@@ -396,6 +458,27 @@ pub enum Call {
     RevokeOtherSessions,
     /// [`Event::DeleteAccount`]
     DeleteAccount,
+    /// [`Event::ForgotPassword`]
+    ForgotPassword,
+    /// [`Event::CheckReset`]
+    CheckReset,
+    /// [`Event::ResetPassword`]
+    ResetPassword,
+}
+
+/// `Revoked` (api.ts): what a password reset ended besides the sessions, for the app to say so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Revoked {
+    /// API keys.
+    #[serde(default)]
+    pub api_keys: u64,
+    /// Agents' sessions.
+    #[serde(default)]
+    pub agents: u64,
+    /// Passkeys (all but the one that opened the data).
+    #[serde(default)]
+    pub passkeys: u64,
 }
 
 /// `InvitationPreview` (protocol.ts): who invited, for the join form.
@@ -452,6 +535,9 @@ pub enum Outcome {
         /// stored).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         recovery_key: Option<Sensitive>,
+        /// [`Event::ResetPassword`]: what the reset ended besides the sessions, when anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revoked: Option<Revoked>,
     },
     /// The sign-in needs its second step: [`Event::TwoStep`] with this challenge.
     TwoStep {
@@ -514,6 +600,18 @@ pub enum Outcome {
     },
     /// The account is gone and the store cleared: drop this core.
     Deleted,
+    /// [`Event::ForgotPassword`]: the server took it (a link went out if the address has an
+    /// account).
+    ResetMailed,
+    /// [`Event::CheckReset`]: the link works; what the reset will ask (`ResetCheck`).
+    ResetCheck {
+        /// The account has data: the reset needs its recovery key, or starts over.
+        has_data: bool,
+        /// How many of its passkeys can unlock (passkey unlocking isn't in the core yet).
+        passkeys: u64,
+        /// Two-step sign-in is on: the reset needs its code.
+        two_step: bool,
+    },
     /// It failed; nothing of it stayed, unless the code says so.
     Failed(Failure),
 }
@@ -677,7 +775,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         }
         Event::Invitation { token, .. } => {
             // In the body, not the URL: a token in a query lands in a proxy's access log.
-            let body = serde_json::json!({ "token": token });
+            let body = serde_json::json!({ "token": token.expose() });
             match ctx
                 .api
                 .fetch(Method::Post, "/auth/invitation", Some(&body))
@@ -786,6 +884,54 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             lists,
             ..
         } => delete_account(ctx, &email, &password, &lists).await,
+        Event::ForgotPassword { email, locale, .. } => {
+            let mut body = Map::new();
+            body.insert("email".to_owned(), Value::String(email));
+            insert(&mut body, "locale", locale);
+            ctx.api
+                .ok(
+                    Method::Post,
+                    "/auth/password/forgot",
+                    Some(&Value::Object(body)),
+                )
+                .await?;
+            Ok(Outcome::ResetMailed)
+        }
+        Event::CheckReset {
+            token,
+            email,
+            recovery_key,
+            ..
+        } => {
+            let check = check_reset(&ctx.api, &token.0, &email).await?;
+            if let (Some(keys), Some(recovery_key)) = (&check.keys, &recovery_key) {
+                open_with_recovery_key(&keys.recovery, recovery_key)?;
+            }
+            Ok(Outcome::ResetCheck {
+                has_data: check.keys.is_some(),
+                passkeys: check.passkeys,
+                two_step: check.two_step,
+            })
+        }
+        Event::ResetPassword {
+            token,
+            email,
+            password,
+            recovery_key,
+            start_over,
+            code,
+            ..
+        } => {
+            let reset = Reset {
+                token: &token.0,
+                email: &email,
+                password: &password,
+                recovery_key: recovery_key.as_ref(),
+                start_over,
+                code: code.as_ref(),
+            };
+            reset_password(ctx, &reset).await
+        }
     }
 }
 
@@ -999,6 +1145,7 @@ async fn signed_in(
             token,
             device,
             recovery_key,
+            revoked: None,
         }),
         Err(failure) => {
             // The server made a session this device won't use: end it rather than leave it.
@@ -1257,4 +1404,130 @@ async fn delete_account(
     stop_engine(ctx);
     clear(ctx).await;
     Ok(Outcome::Deleted)
+}
+
+/// `ResetCheck` (protocol.ts): the key blob's recovery slot and rev (never its login slot), the
+/// passkeys that unlock, whether two-step sign-in is on.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetCheck {
+    keys: Option<ResetKeys>,
+    #[serde(default)]
+    passkeys: u64,
+    #[serde(default)]
+    two_step: bool,
+}
+
+#[derive(Deserialize)]
+struct ResetKeys {
+    recovery: RecoverySlot,
+    rev: u64,
+}
+
+/// `checkPasswordReset`: `invalid_token` for a link that doesn't work.
+async fn check_reset(api: &Api, token: &str, email: &str) -> Result<ResetCheck, Failure> {
+    // In the body, not the URL: a token in a query lands in a proxy's access log.
+    let body = json!({ "token": token, "email": email });
+    let json = api
+        .ok(Method::Post, "/auth/password/reset/check", Some(&body))
+        .await?;
+    serde_json::from_value(json).map_err(|_| Failure::code("bad_answer"))
+}
+
+/// `unwrapRecoverySlot` with the typed key: the master key, or `wrong_recovery_key` (it doesn't
+/// open the slot) or `malformed_recovery_key` (it can't be one: not 32 letters and digits).
+fn open_with_recovery_key(
+    slot: &RecoverySlot,
+    recovery_key: &Password,
+) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    unwrap_recovery_slot(slot, &recovery_key.0).map_err(|e| match e {
+        KeyError::WrongRecoveryKey => Failure::code("wrong_recovery_key"),
+        KeyError::MalformedRecoveryKey => Failure::code("malformed_recovery_key"),
+        other => key_failure(&other),
+    })
+}
+
+/// What [`Event::ResetPassword`] brings.
+struct Reset<'a> {
+    token: &'a str,
+    email: &'a str,
+    password: &'a Password,
+    recovery_key: Option<&'a Password>,
+    start_over: bool,
+    code: Option<&'a Sensitive>,
+}
+
+/// `ResetPassword.svelte`'s `save` with `api.resetPassword`: the check again (the recovery slot
+/// and its rev), the master key from the recovery key, the new password's keys and the master
+/// key wrapped with them; then signed in as [`sign_in`] ends, so the new login slot opens it.
+async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Failure> {
+    let check = check_reset(&ctx.api, reset.token, reset.email).await?;
+    // Asked before the password's Argon2id: the server would refuse the same.
+    let opened = match (&check.keys, reset.start_over) {
+        (Some(keys), false) => {
+            let Some(recovery_key) = reset.recovery_key else {
+                return Err(Failure::code("keys_required"));
+            };
+            Some((open_with_recovery_key(&keys.recovery, recovery_key)?, keys))
+        }
+        _ => None,
+    };
+    // A blank code is no code (the web leaves an empty one out).
+    let code = reset
+        .code
+        .map(|c| c.expose().trim())
+        .filter(|c| !c.is_empty());
+    if check.two_step && code.is_none() {
+        return Err(Failure::code("code_required"));
+    }
+    let params = login_params(&ctx.api, reset.email).await?;
+    let (fresh, send_kdf) =
+        new_password_keys(&ctx.api, reset.email, reset.password, &params).await?;
+    let mut body = Map::new();
+    body.insert("token".into(), reset.token.into());
+    body.insert("email".into(), reset.email.into());
+    body.insert("password".into(), fresh.now.auth_key.clone().into());
+    if send_kdf {
+        let kdf = serde_json::to_value(fresh.kdf).map_err(|_| Failure::code("encode"))?;
+        body.insert("kdf".into(), kdf);
+    }
+    if let Some((master_key, keys)) = &opened {
+        let slot = wrap_with_login_key(
+            &mut ctx.rng,
+            master_key.as_slice(),
+            fresh.now.wrap_key.as_slice(),
+            &fresh.kdf,
+        )
+        .map_err(|e| key_failure(&e))?;
+        // The recovery slot goes back as it came: the server refuses another.
+        let blob = KeyBlob {
+            v: Num,
+            passphrase: UnlockSlot::Login(slot),
+            recovery: keys.recovery.clone(),
+        };
+        body.insert("keys".into(), json!({ "blob": blob, "rev": keys.rev }));
+    }
+    if reset.start_over {
+        body.insert("startOver".into(), true.into());
+    }
+    if let Some(code) = code {
+        body.insert("code".into(), code.into());
+    }
+    body.insert("app".into(), true.into());
+    let answer = ctx
+        .api
+        .ok(
+            Method::Post,
+            "/auth/password/reset",
+            Some(&Value::Object(body)),
+        )
+        .await?;
+    let revoked = answer
+        .get("revoked")
+        .and_then(|r| serde_json::from_value::<Revoked>(r.clone()).ok());
+    let mut outcome = signed_in(ctx, fresh, None, &answer).await?;
+    if let Outcome::SignedIn { revoked: slot, .. } = &mut outcome {
+        *slot = revoked;
+    }
+    Ok(outcome)
 }

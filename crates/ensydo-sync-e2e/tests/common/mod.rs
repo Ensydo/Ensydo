@@ -408,6 +408,20 @@ impl Server {
         })
     }
 
+    /// A reset link's token for `email`, made the way `/auth/password/forgot` makes it (whose
+    /// mail a test can't read).
+    pub fn reset_token(&self, email: &str) -> String {
+        let state = Arc::clone(self.state.as_ref().expect("the server is down"));
+        let email = email.to_owned();
+        self.rt.block_on(async move {
+            let db = state.pool.get().await.unwrap();
+            ensydo_server::logins::create_password_reset(&**db, &state.data_key, &email)
+                .await
+                .unwrap()
+                .expect("no account with that address")
+        })
+    }
+
     /// Signs `name` up through the API (the mailed code made the way the server makes it), with
     /// login keys derived as a client derives them.
     pub fn sign_up(&self, name: &str) -> Account {
@@ -1248,6 +1262,9 @@ impl Phone {
             AccountEvent::RevokeSession { id, .. } => AccountCall::RevokeSession { id: id.clone() },
             AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
             AccountEvent::DeleteAccount { .. } => AccountCall::DeleteAccount,
+            AccountEvent::ForgotPassword { .. } => AccountCall::ForgotPassword,
+            AccountEvent::CheckReset { .. } => AccountCall::CheckReset,
+            AccountEvent::ResetPassword { .. } => AccountCall::ResetPassword,
         };
         let (ops, _) = self.run(server, Event::Account(event));
         let mut results = Vec::new();

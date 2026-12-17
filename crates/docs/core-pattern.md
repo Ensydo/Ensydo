@@ -863,7 +863,14 @@ out, changing the password, the sessions and deleting the account; and the quest
 asks the server first: what it offers (`methods`: open sign-up, invite-only, reset by mail,
 passkeys, Play; the web's `getAuthMethods`), the emailed code (`signUpCode`, `requestSignupCode`:
 `sent: false` when the server can't mail and needs none) and who sent an invitation
-(`invitation`, `previewInvitation`: none when the link doesn't work). Each is a future on the
+(`invitation`, `previewInvitation`: none when the link doesn't work). A forgotten password
+(W3vTuRs0): `forgotPassword` mails the link (`resetMailed`), `checkReset` says what the link
+asks (`resetCheck`: `hasData`, `passkeys`, `twoStep`; given a `recoveryKey` it checks that too,
+`wrong_recovery_key` or `malformed_recovery_key`), and `resetPassword` sets the new password
+and ends signed in like a sign-in: the recovery key opens the master key, which goes back
+wrapped with the new password's login key beside the unchanged recovery slot, or `startOver`
+loses the data for a new, empty account (`signedIn` then holds its new recovery key;
+`revoked` says what else the reset ended). Each is a future on the
 host's executor, built from the kernel's `account.rs` and `keys.rs`; its server calls are
 `ServerOp::Fetch` requests with JSON bodies (`features/account/api.rs`, the kernel's
 `AccountApi` among them) and its meta reads and writes storage requests. Each ends with one
@@ -881,7 +888,8 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   server (`unsynced`, unless `force`), stop the engine, end the session, clear the store.
   Deleting the account stops the engine and clears the store too. Both leave a core to drop:
   the shell makes a new one for the next account.
-- **Passwords** come in as `Password`, which writes itself as `""` and never shows in `Debug`.
+- **Passwords** (and a recovery key typed for a reset) come in as `Password`, which writes
+  itself as `""` and never shows in `Debug`.
   The key derivation is an effect ("Heavy work off the core's thread", below), so the password
   leaves the core once, inside `ComputeOp::LoginKeys` as `Sensitive` (real in the JSON the shell
   hands to `compute`, redacted in `Debug`), and the keys come back in `Computed::LoginKeys`
@@ -894,8 +902,8 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
   for the engine's.
 - Not yet in the core: strengthening a weak
-  login, passkeys (and so deleting a passkey-only account), email changes and the password
-  reset (sharing and attachments are covered by their sections below).
+  login, passkeys (and so deleting a passkey-only account, or opening the data with one in a
+  password reset), email changes (sharing and attachments are covered by their sections below).
 
 ### Heavy work off the core's thread
 
