@@ -58,4 +58,12 @@
     <string name="batch_done">Erledigt</string>
     <string name="batch_move">Verschieben</string>
     <string name="action_delete">Löschen</string>
+    <string name="link_open">Link öffnen</string>
+    <string name="link_copy">Link kopieren</string>
+    <string name="link_copied">Link kopiert</string>
+    <string name="link_edit">Link bearbeiten</string>
+    <string name="link_remove">Link entfernen</string>
+    <string name="link_text">Text</string>
+    <string name="format_link_url">Linkadresse</string>
+    <string name="action_save">Speichern</string>
 </resources>

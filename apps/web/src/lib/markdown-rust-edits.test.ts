@@ -23,6 +23,7 @@ import { Editor } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
 import { TextSelection } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
+import { safeHref } from './links.js';
 import { MarkdownPaste, markdownSchema } from './markdown-schema.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
@@ -34,7 +35,9 @@ const CARET = '‸';
 type Step =
   | { op: 'replace'; from: number; to: number; text: string }
   | { op: 'enter' | 'shiftEnter' | 'backspace' | 'tab' | 'shiftTab' | 'toggleCheck' }
-  | { op: 'paste'; text: string };
+  | { op: 'paste'; text: string }
+  | { op: 'setLink'; from: number; to: number; text: string; href: string }
+  | { op: 'unlink'; from: number; to: number };
 
 /** What a scenario says: typing and deleting at the caret are written short, and made into `replace`s */
 type Plan =
@@ -187,6 +190,33 @@ function play(editor: Editor, step: Step, html = '') {
     case 'paste':
       pasteInto(editor, step.text, html);
       return;
+    // The link menu (LinkMenu.svelte's Save and Remove, as MarkdownEditor.svelte makes them)
+    case 'setLink': {
+      const href = safeHref(step.href.trim());
+      if (!href) return;
+      const start = editor.state.selection.$head.start();
+      editor
+        .chain()
+        .insertContentAt(
+          { from: start + step.from, to: start + step.to },
+          {
+            type: 'text',
+            text: step.text.trim() || href,
+            marks: [{ type: 'link', attrs: { href } }],
+          },
+        )
+        .run();
+      return;
+    }
+    case 'unlink': {
+      const start = editor.state.selection.$head.start();
+      editor
+        .chain()
+        .setTextSelection({ from: start + step.from, to: start + step.to })
+        .unsetLink()
+        .run();
+      return;
+    }
   }
 }
 
@@ -244,6 +274,14 @@ const del = (n: number): Plan => ({ del: n });
 const paste = (text: string): Plan => ({ op: 'paste', text });
 /** A paste with the HTML twin most apps copy beside the text */
 const pasteTwin = (text: string, html: string): Plan => ({ op: 'paste', text, html });
+const setLink = (from: number, to: number, text: string, href: string): Plan => ({
+  op: 'setLink',
+  from,
+  to,
+  text,
+  href,
+});
+const unlink = (from: number, to: number): Plan => ({ op: 'unlink', from, to });
 
 /** Scenarios: `[start, steps]`, written by hand: what people do in a description. */
 const scenarios: [string, Plan[]][] = [
@@ -691,6 +729,20 @@ const scenarios: [string, Plan[]][] = [
   ['> ‸', [paste('| a | b |\n| --- | --- |\n| 1 | 2 |')]],
   ['- ‸', [paste('---')]],
   ['- a\n- ‸', [paste('---')]],
+  // The link menu: Save and Remove
+  [
+    'See [the ‸docs](https://example.com/docs) now',
+    [setLink(4, 12, 'the guide', 'example.org/guide')],
+  ],
+  ['See [the ‸docs](https://example.com/docs) now', [setLink(4, 12, ' ', 'https://a.example')]],
+  ['See [the ‸docs](https://example.com/docs) now', [setLink(4, 12, 'x', 'javascript:alert(1)')]],
+  [
+    'See **[the ‸docs](https://example.com/docs)** now',
+    [setLink(4, 12, 'the guide', 'https://b.example/')],
+  ],
+  ['See [the ‸docs](https://example.com/docs) now', [unlink(4, 12)]],
+  ['See **[the ‸docs](https://example.com/docs)** now', [unlink(4, 12)]],
+  ['- [the ‸docs](https://example.com/docs)', [unlink(0, 8), typed('!')]],
 ];
 
 const corpus = scenarios.map(([md, plans]) => scenario(md, plans));

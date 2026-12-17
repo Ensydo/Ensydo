@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -176,6 +177,9 @@ class TaskCardNotesTest : NotesComposeTest() {
         await { count("notes-row-0") > 0 }
         rule.onNodeWithTag("card-title").performTextInput("!")
         rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
+        // The chip's menu, then its Open.
+        await { count("link-menu-open") > 0 }
+        rule.onNodeWithTag("link-menu-open").performClick()
         await { rule.mainClock.advanceTimeBy(100); opened.isNotEmpty() }
         assertEquals(listOf("!Write the report"), renamed)
         assertEquals(listOf("task-1"), opened)

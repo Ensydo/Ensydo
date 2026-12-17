@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.ui.LocalColors
@@ -447,63 +449,81 @@ private fun NoteField(
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, fieldLinks, chips::originalChar) }
-    BasicTextField(
-        value = value,
-        visualTransformation = chips,
-        onTextLayout = { layout = it },
-        onValueChange = { new ->
-            val old = value
-            if (new.text == old.text) {
-                value = new.copy(selection = clampSelection(new.selection, new.text))
-                return@BasicTextField
-            }
-            val ops = TextDiff.edits(old.text, new.text, composing = new.composition != null, oldStart = old.selection.min, newCaret = new.selection.max)
-            val only = ops.singleOrNull()
-            if (only is EditOp.Replace) {
-                // Typing shows at once; the sentinel stays in front.
-                val text = if (new.text.startsWith(SENTINEL)) new.text else SENTINEL + new.text
-                val lift = text.length - new.text.length
-                val next = shiftSpans(spans, only)
-                spans = next
-                val nextLinks = shiftLinks(noteLinks, only)
-                noteLinks = nextLinks
-                value = TextFieldValue(
-                    styled(text, shift(next), c, ink, inField(nextLinks), links),
-                    TextRange((new.selection.start + lift).coerceAtLeast(1), (new.selection.end + lift).coerceAtLeast(1)),
-                    new.composition?.let { TextRange(it.start + lift, it.end + lift) },
-                )
-            }
-            // Anything else (Enter, Backspace, a paste) waits for the core's rows: the field keeps what it had.
-            ops.forEach { onEdit(it, basis) }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (code) {
-                    Modifier
-                        .background(c.muted, RoundedCornerShape(Radii.radiusSm))
-                        .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
-                } else {
-                    Modifier
-                },
-            )
-            .linkTaps(finder) { links.open(it.copy(from = it.from - 1, to = it.to - 1)) }
-            .focusRequester(focusRequester)
-            .onFocusChanged { onFocus(it.isFocused) }
-            .testTag("notes-row-$index")
-            .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val at = (value.selection.start - 1).coerceAtLeast(0)
-                when {
-                    e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
-                    e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
-                    e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
-                    else -> false
+    // The link tapped: its menu shows under it (NoteLinkMenu).
+    var tapped by remember { mutableStateOf<LinkTap?>(null) }
+    Box {
+        BasicTextField(
+            value = value,
+            visualTransformation = chips,
+            onTextLayout = { layout = it },
+            onValueChange = { new ->
+                val old = value
+                if (new.text == old.text) {
+                    value = new.copy(selection = clampSelection(new.selection, new.text))
+                    return@BasicTextField
                 }
+                val ops = TextDiff.edits(old.text, new.text, composing = new.composition != null, oldStart = old.selection.min, newCaret = new.selection.max)
+                val only = ops.singleOrNull()
+                if (only is EditOp.Replace) {
+                    // Typing shows at once; the sentinel stays in front.
+                    val text = if (new.text.startsWith(SENTINEL)) new.text else SENTINEL + new.text
+                    val lift = text.length - new.text.length
+                    val next = shiftSpans(spans, only)
+                    spans = next
+                    val nextLinks = shiftLinks(noteLinks, only)
+                    noteLinks = nextLinks
+                    value = TextFieldValue(
+                        styled(text, shift(next), c, ink, inField(nextLinks), links),
+                        TextRange((new.selection.start + lift).coerceAtLeast(1), (new.selection.end + lift).coerceAtLeast(1)),
+                        new.composition?.let { TextRange(it.start + lift, it.end + lift) },
+                    )
+                }
+                // Anything else (Enter, Backspace, a paste) waits for the core's rows: the field keeps what it had.
+                ops.forEach { onEdit(it, basis) }
             },
-        textStyle = style,
-        cursorBrush = SolidColor(c.foreground),
-    )
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (code) {
+                        Modifier
+                            .background(c.muted, RoundedCornerShape(Radii.radiusSm))
+                            .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
+                    } else {
+                        Modifier
+                    },
+                )
+                .linkTaps(finder) { link, at ->
+                    val inRow = link.copy(from = link.from - 1, to = link.to - 1)
+                    val text = row.text.substring(inRow.from.coerceIn(0, row.text.length), inRow.to.coerceIn(0, row.text.length))
+                    val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
+                    tapped = LinkTap(inRow, text, IntOffset(at.x.roundToInt(), bottom.roundToInt()))
+                }
+                .focusRequester(focusRequester)
+                .onFocusChanged { onFocus(it.isFocused) }
+                .testTag("notes-row-$index")
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val at = (value.selection.start - 1).coerceAtLeast(0)
+                    when {
+                        e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
+                        e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
+                        e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
+                        else -> false
+                    }
+                },
+            textStyle = style,
+            cursorBrush = SolidColor(c.foreground),
+        )
+        tapped?.let { tap ->
+            NoteLinkMenu(
+                tap,
+                onOpen = { links.open(tap.link) },
+                onSave = { text, href -> onEdit(EditOp.SetLink(tap.link.from, tap.link.to, text, href), basis) },
+                onRemove = { onEdit(EditOp.Unlink(tap.link.from, tap.link.to), basis) },
+                onDismiss = { tapped = null },
+            )
+        }
+    }
 }
 
 /** The selection a core [caret] says, in the field's text (with the [SENTINEL] in front). */

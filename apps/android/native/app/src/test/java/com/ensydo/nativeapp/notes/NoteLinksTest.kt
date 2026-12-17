@@ -7,6 +7,8 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import com.ensydo.nativeapp.ui.EnsydoColors
@@ -169,8 +171,20 @@ class NoteLinksComposeTest : NotesComposeTest() {
         NoteRow(listOf(index), RowKind.Paragraph, 0, 0, NoteMarker.None, 0, null, text, links.map { NoteSpan(it.from, it.to, listOf(NoteMark.Link(it.href))) }, links)
     }
 
+    private val edits = mutableListOf<EditOp>()
+
     private fun show(model: NotesModel, ctx: NoteLinkContext) {
-        rule.setContent { EnsydoTheme { NotesEditorContent(model, { true }, { _, _, _ -> }, links = ctx) } }
+        rule.setContent { EnsydoTheme { NotesEditorContent(model, { true }, { _, op, _ -> edits += op }, links = ctx) } }
+        rule.waitForIdle()
+    }
+
+    private fun tapAt(x: Float) {
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(x, centerY)) }
+        rule.waitForIdle()
+    }
+
+    private fun menu(item: String) {
+        rule.onNodeWithTag("link-menu-$item").performClick()
         rule.waitForIdle()
     }
 
@@ -187,11 +201,13 @@ class NoteLinksComposeTest : NotesComposeTest() {
         show(model(row(0, url, listOf(l))), NoteLinkContext(tasks, openTask = { opened += it }, openUrl = { opened += "url:$it" }))
         assertTrue(text("notes-row-0").contains("Plan the route"))
         assertFalse(text("notes-row-0").contains("app.ensydo.com"))
-        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
-        rule.waitForIdle()
-        assertEquals(listOf("task-1"), opened)
-        // Not the text's tap: no caret, no keyboard.
+        tapAt(16f)
+        // Not the text's tap: no caret, no keyboard; its menu.
         rule.onNodeWithTag("notes-row-0").assertIsNotFocused()
+        assertEquals(emptyList<String>(), opened)
+        menu("open")
+        assertEquals(listOf("task-1"), opened)
+        assertEquals(0, count("link-menu"))
     }
 
     // @feature:tasks.task-links
@@ -222,18 +238,52 @@ class NoteLinksComposeTest : NotesComposeTest() {
 
     // @feature:tasks.description
     @Test
-    fun aTapOnALinkOpensItInTheBrowserAndAnywhereElseIsTheFields() {
+    fun aTapOnALinkShowsItsMenuWhoseOpenOpensItAndAnywhereElseIsTheFields() {
         val opened = mutableListOf<String>()
         val text = "https://example.com/ and more words here"
         val l = link(0, "https://example.com/".length, "https://example.com/")
         show(model(row(0, text, listOf(l))), NoteLinkContext(openUrl = { opened += it }))
-        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
-        rule.waitForIdle()
+        tapAt(16f)
+        assertEquals(1, count("link-menu"))
+        menu("open")
         assertEquals(listOf("https://example.com/"), opened)
-        // The last words are no link: the field takes the tap (and the caret).
+        // The last words are no link: the field takes the tap (and the caret), no menu.
         rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(width - 12f, centerY)) }
         rule.waitForIdle()
+        assertEquals(0, count("link-menu"))
         assertEquals(1, opened.size)
+    }
+
+    // The web's LinkMenu on a touch screen (8soyYMrN): Edit changes the link's text and address, Remove takes the link away.
+    // @feature:tasks.task-links
+    @Test
+    fun theLinkMenuEditsAndRemovesTheLinkThroughTheCore() {
+        val l = link(0, 12, "https://example.com/docs")
+        show(model(row(0, "the docs now and more", listOf(l))), NoteLinkContext())
+        tapAt(16f)
+        menu("edit")
+        rule.onNodeWithTag("link-menu-text").performTextReplacement("the guide")
+        rule.onNodeWithTag("link-menu-url").performTextReplacement("https://example.org/guide")
+        menu("save")
+        assertEquals(listOf<EditOp>(EditOp.SetLink(0, 12, "the guide", "https://example.org/guide")), edits)
+        assertEquals(0, count("link-menu"))
+        tapAt(16f)
+        menu("remove")
+        assertEquals(EditOp.Unlink(0, 12), edits.last())
+    }
+
+    // @feature:tasks.task-links
+    @Test
+    fun copyPutsTheAddressOnTheClipboardAndSaysSo() {
+        val l = link(0, "https://example.com/".length, "https://example.com/")
+        show(model(row(0, "https://example.com/ and more", listOf(l))), NoteLinkContext())
+        tapAt(16f)
+        menu("copy")
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertEquals("https://example.com/", clip?.getItemAt(0)?.text?.toString())
+        // The menu stays, saying so.
+        assertEquals(1, count("link-menu"))
     }
 
     // @feature:tasks.description
@@ -241,8 +291,8 @@ class NoteLinksComposeTest : NotesComposeTest() {
     fun anAddressTheAppDoesNotOpenIsOnlyText() {
         val opened = mutableListOf<String>()
         show(model(row(0, "javascript:1", listOf(link(0, 12, null)))), NoteLinkContext(openUrl = { opened += it }, openTask = { opened += it }))
-        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(16f, centerY)) }
-        rule.waitForIdle()
+        tapAt(16f)
+        assertEquals(0, count("link-menu"))
         assertEquals(emptyList<String>(), opened)
     }
 }
