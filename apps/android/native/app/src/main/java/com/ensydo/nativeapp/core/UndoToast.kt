@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `droppedDay`, `droppedPriority` or the shell's `commentDeleted`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority` or the shell's `commentDeleted`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -39,7 +39,12 @@ data class UndoToast(
     val call: String = "batch",
     /** A deleted comment's id: its Undo restores it (`comments.restore`), the shell's own toast. */
     val restore: String = "",
+    /** What a Duplicate left in the original (`listDuplicated`), in order: `done`, `comments`, `files`, `assignees`. */
+    val left: List<String> = emptyList(),
+    /** The list its Undo shows again (a Duplicate's original, the core's `of`); empty: none. */
+    val show: String = "",
 ) {
+
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */
     fun answeredBy(call: String, undid: Long?): Boolean = call == this.call && undid == undo
 
@@ -63,6 +68,8 @@ data class UndoToast(
                 archived = t.optBoolean("archived"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),
                 level = t.optInt("level"),
+                show = t.optString("of"),
+                left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )
         }
     }

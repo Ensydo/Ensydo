@@ -2,7 +2,8 @@
 //! `ListActions.newList` (a plain list or a board, at the end, no template or area), `saveList`
 //! for one that exists (its name, icon and colour), `ListDescription.svelte`'s field under the
 //! list's title (`data.updateList(id, { description })`), `#archive` (a list, not an area) and
-//! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; and a section's
+//! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; `duplicateList`
+//! through the kernel's `duplicate_list` (the copy is `made`); and a section's
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
 //! `delete_section` (wACw0oRv), and a new one beside another or at the end (`addSection`,
 //! ZqLVYZTM) through `create_section`.
@@ -12,9 +13,9 @@
 //! (the shell opens it), then a push soon when it wrote any.
 //!
 //! Undo, as the web's toasts after `#archive` and `#trash` do it: an Archive (or taking one out)
-//! and a Delete end with an [`Undoable`], the toast the shell shows and the number its Undo sends
-//! back ([`Event::Undo`]). The core keeps the field as it was (`archivedAt`; `deletedAt` cleared
-//! for a Delete), the last [`KEPT`].
+//! a Delete and a Duplicate end with an [`Undoable`], the toast the shell shows and the number its
+//! Undo sends back ([`Event::Undo`]). The core keeps the field as it was (`archivedAt`;
+//! `deletedAt` cleared for a Delete; the copy to trash for a Duplicate), the last [`KEPT`].
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -25,6 +26,7 @@ use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
+use ensydo_kernel::repo::templates::duplicate_list;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -112,6 +114,18 @@ pub enum Event {
         /// The list.
         id: String,
     },
+    /// Duplicate (`duplicateList`): a copy of the list right below it among its area's lists (the
+    /// Inbox's at the end), with its look, sections and open tasks; its `Done` names the copy as
+    /// `made` (the shell opens it) and ends with an [`Undoable`] whose Undo trashes the copy.
+    Duplicate {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        id: String,
+        /// The copy's name, worded by the shell (`list_copy_name` over the list's name, the
+        /// Inbox's or "Untitled").
+        name: String,
+    },
     /// Restore from the trash (`updateList(…, { deletedAt: null })`, the Delete's Undo and the
     /// trash's Restore).
     Restore {
@@ -179,7 +193,7 @@ pub enum Event {
 /// How many Undos are kept.
 const KEPT: usize = 20;
 
-/// What an Archive or Delete ends with ([`Call::Lists`]): the toast, and the number its Undo
+/// What an Archive, Delete or Duplicate ends with ([`Call::Lists`]): the toast, and the number its Undo
 /// sends back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -212,6 +226,30 @@ pub enum Toast {
     },
     /// `toast_section_deleted`.
     SectionDeleted,
+    /// `toast_list_duplicated` {count}, with what stayed in the original
+    /// (`list_duplicated_left`): its done tasks, comments, files, assignees.
+    ListDuplicated {
+        /// The original: its Undo shows it again (`nav.show(l.id)`).
+        of: String,
+        /// Open tasks copied.
+        count: u64,
+        /// What the original has that stayed there, in the web's order.
+        left: Vec<Left>,
+    },
+}
+
+/// What a Duplicate leaves in the original (`duplicateList`'s `left`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Left {
+    /// Done tasks (`list_left_done`).
+    Done,
+    /// Comments (`list_left_comments`).
+    Comments,
+    /// Files (`list_left_files`).
+    Files,
+    /// Assignees (`list_left_assignees`).
+    Assignees,
 }
 
 /// What an Undo writes back to.
@@ -221,6 +259,8 @@ enum Target {
     List(String),
     /// A section (`updateSection`).
     Section(String),
+    /// A list a Duplicate made: its Undo trashes it (`deleteList`).
+    Copy(String),
 }
 
 /// The Undos: each list with the field to write back, the newest last.
@@ -238,6 +278,7 @@ impl Event {
             | Self::Edit { now, .. }
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
+            | Self::Duplicate { now, .. }
             | Self::Restore { now, .. }
             | Self::RenameSection { now, .. }
             | Self::MoveSection { now, .. }
@@ -249,7 +290,22 @@ impl Event {
 }
 
 /// Handles an [`Event`]: starts it on the engine.
-pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+pub fn update(
+    lists: &Lists,
+    screens: &crate::screens::Screens,
+    host: &mut sync::Host,
+    event: Event,
+    fx: &mut Effects<'_>,
+) {
+    let now = event.now();
+    // A copy's place and the day its dates are seen from (`list_content`), as the screens see
+    // them.
+    let copy = match &event {
+        Event::Duplicate { id, .. } => {
+            Some(copy_order(screens.view(), id).map(|o| (o, screens.cx_at(now).today.clone())))
+        }
+        _ => None,
+    };
     let undid = match &event {
         Event::Undo { undo, .. } => Some(*undo),
         _ => None,
@@ -264,7 +320,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
         _ => None,
     };
     let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
-    host.run_task(event.now(), fx, move |engine| async move {
+    host.run_task(now, fx, move |engine| async move {
         let mut made = None;
         let mut added = None;
         let mut wrote = Vec::new();
@@ -285,10 +341,14 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
                 let undone = match &to {
                     Target::List(id) => update_list(&engine, id, was.clone()).await,
                     Target::Section(id) => update_section(&engine, id, was.clone()).await,
+                    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+                    Target::Copy(id) => delete_list(&engine, id, now as f64).await,
                 }
                 .map_err(|e| e.to_string());
                 match (undone.is_ok(), to) {
-                    (true, Target::List(id) | Target::Section(id)) => wrote.push(id),
+                    (true, Target::List(id) | Target::Section(id) | Target::Copy(id)) => {
+                        wrote.push(id);
+                    }
                     (false, to) => again((n, to, was)),
                 }
                 undone.map(|()| None)
@@ -298,7 +358,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
                     list: &mut made,
                     section: &mut added,
                 };
-                run(&engine, event, made, &mut wrote).await
+                run(&engine, event, copy, made, &mut wrote).await
             }
         };
         let (undo, error) = match done {
@@ -353,6 +413,7 @@ struct Made<'a> {
 async fn run(
     engine: &Engine,
     event: Event,
+    copy: Option<Result<(String, String), String>>,
     made: Made<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Target, Obj, Toast)>, String> {
@@ -451,6 +512,37 @@ async fn run(
                     Toast::ListTrashed { name },
                 ));
             }
+        }
+        Event::Duplicate { id, name, .. } => {
+            let (order, today) = copy.unwrap_or_else(|| Err("no place for the copy".into()))?;
+            let mut values = Obj::new();
+            values.insert("name".into(), Value::String(name));
+            values.insert("order".into(), Value::String(order));
+            let (copy, summary) = duplicate_list(engine, &id, &values, &today)
+                .await
+                .map_err(err)?;
+            *made.list = Some(copy.clone());
+            wrote.push(copy.clone());
+            let n = |k: &str| summary.get(k).and_then(Value::as_u64).unwrap_or(0);
+            let left = [
+                ("done", Left::Done),
+                ("comments", Left::Comments),
+                ("files", Left::Files),
+                ("assigned", Left::Assignees),
+            ]
+            .into_iter()
+            .filter(|(k, _)| n(k) > 0)
+            .map(|(_, l)| l)
+            .collect();
+            back = Some((
+                Target::Copy(copy),
+                Obj::new(),
+                Toast::ListDuplicated {
+                    of: id,
+                    count: n("copied"),
+                    left,
+                },
+            ));
         }
         Event::Restore { id, .. } => {
             let mut changes = Obj::new();
@@ -654,6 +746,38 @@ async fn live_sections(
 fn iso(now: i64) -> Result<String, String> {
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     ensydo_kernel::repo::iso_string(now as f64).map_err(|e| e.to_string())
+}
+
+/// A copy of list `id`'s order (`duplicateList`): between it and the next of the view's lists
+/// with its parent (none: at their end); the Inbox's copy goes after the last of them.
+///
+/// # Errors
+/// `No list …` when the view has none.
+fn copy_order(view: &ensydo_kernel::view::ViewData, id: &str) -> Result<String, String> {
+    let fields = |id: &str| view.all_lists.get(id).map(|l| &l.fields);
+    let Some(own) = fields(id) else {
+        return Err(format!("No list {id}"));
+    };
+    let parent = |f: &Obj| f.get("parent").and_then(Value::as_str).map(str::to_owned);
+    let order = |f: &Obj| f.get("order").and_then(Value::as_str).map(str::to_owned);
+    let siblings: Vec<String> = view
+        .lists
+        .iter()
+        .filter_map(|id| fields(id))
+        .filter(|f| !truthy(f.get("inbox")) && parent(f) == parent(own))
+        .filter_map(order)
+        .collect();
+    let (before, after) = if truthy(own.get("inbox")) {
+        (siblings.last().cloned(), None)
+    } else {
+        let at = order(own);
+        // (`x.order > l.order`: none past a list without an order)
+        let next = at
+            .as_ref()
+            .and_then(|a| siblings.iter().find(|o| o.as_str() > a.as_str()).cloned());
+        (at, next)
+    };
+    order_between(before.as_deref(), after.as_deref()).map_err(|e| e.to_string())
 }
 
 /// The order of the last of the user's lists that aren't the Inbox (`view.lists.filter((l) =>

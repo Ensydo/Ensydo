@@ -131,7 +131,7 @@ pub enum Call {
     /// [`crate::features::lists::Event`] (`screens` feature).
     #[cfg(feature = "screens")]
     Lists {
-        /// The list [`crate::features::lists::Event::Create`] made, when it made one.
+        /// The list [`crate::features::lists::Event::Create`] or `Duplicate` made, when it made one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         made: Option<String>,
         /// The section [`crate::features::lists::Event::AddSection`] made, when it made one: the

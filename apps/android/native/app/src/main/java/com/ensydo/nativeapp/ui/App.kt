@@ -117,6 +117,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.screens.bins.BinScreen
 import com.ensydo.nativeapp.screens.bins.BinViewModel
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -1006,6 +1007,20 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             ) {
                 ui.headerMenu = null
                 ui.describe = System.nanoTime()
+            }
+        }
+        // A copy right below it, the Inbox's too (not of an archived list, as on the web).
+        // @feature:lists.duplicate
+        val copied = ui.listShown?.takeIf { !it.archived && state.spaceId == it.id }
+        if (copied != null) {
+            val original = when {
+                copied.inbox -> stringResource(R.string.list_inbox)
+                else -> copied.name.ifEmpty { stringResource(R.string.untitled) }
+            }
+            val copyName = stringResource(R.string.list_copy_name, original)
+            MenuRow(LucidePaths.Copy, stringResource(R.string.duplicate), tag = "list-duplicate") {
+                ui.headerMenu = null
+                vm.duplicateList(copied.id, copyName)
             }
         }
         // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.

@@ -243,6 +243,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         undoing = t
         d.send { event(t.call, "undo").put("now", at).put("undo", t.undo) }
+        // A Duplicate's Undo trashes the copy: the original shows again, as on the web.
+        if (t.show.isNotEmpty()) {
+            open(t.show)
+            nav.go(Route.List(t.show))
+        }
     }
 
     /** The Undo sent and not answered yet: put back on screen if it fails. */
@@ -297,6 +302,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Lazy: SharedPreferences are read and written on Dispatchers.IO only.
     private val prefs by lazy { app.getSharedPreferences("ensydo", 0) }
+    // Each list's look on this device (read and written on Dispatchers.IO): a Duplicate's copy gets the original's.
+    private val listStore by lazy { com.ensydo.nativeapp.screens.list.PrefsListStore(app) }
     private var driver: Driver? = null
     private var http: Http? = null
     private var pushSoon: Job? = null
@@ -890,7 +897,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         nav.go(Route.List(note.made))
                     }
                     is SyncNote.SectionAdded -> screens.sectionAdded(note.id)
-                    is SyncNote.Undoable -> _undo.value = note.toast
+                    is SyncNote.Undoable -> {
+                        _undo.value = note.toast
+                        // The copy opens once it's written, with the original's look on this device, as the web shows it after Duplicate.
+                        note.made?.let { made ->
+                            val of = note.toast.show
+                            if (of.isNotEmpty()) withContext(Dispatchers.IO) { listStore.saveLook(made, listStore.look(of)) }
+                            open(made)
+                            nav.go(Route.List(made))
+                        }
+                    }
                     is SyncNote.Ended -> {
                         if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
                         // (a lists call that made no section: an Add section on the Inbox, say)
@@ -1653,6 +1669,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("lists", "archive").put("now", at).put("id", id).put("archived", archived) }
+    }
+
+    /**
+     * The list's Duplicate: the core puts a copy (its look, sections and open tasks) right below it,
+     * named "<name> (copy)"; the copy opens, and its toast's Undo trashes it.
+     */
+    fun duplicateList(id: String, name: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "duplicate").put("now", at).put("id", id).put("name", name) }
     }
 
     /** The list's Delete: to the trash with its tasks; the Inbox shows, as on the web. */
