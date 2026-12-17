@@ -436,6 +436,29 @@ pub fn join_link(url: &str) -> Option<JoinLink> {
     })
 }
 
+/// The password reset a link the app was opened with holds: where, with which token, for whom.
+#[derive(uniffi::Record)]
+pub struct ResetLink {
+    /// The server's origin.
+    pub server: String,
+    /// The reset's token.
+    pub token: String,
+    /// The account's email address.
+    pub email: String,
+}
+
+/// The password reset in a link the app was opened with
+/// (`ensydo_core::features::account::reset_link`); none for any other link. Pure and quick.
+#[uniffi::export]
+#[must_use]
+pub fn reset_link(url: &str) -> Option<ResetLink> {
+    ensydo_core::features::account::reset_link::reset_link(url).map(|l| ResetLink {
+        server: l.server,
+        token: l.token,
+        email: l.email,
+    })
+}
+
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {

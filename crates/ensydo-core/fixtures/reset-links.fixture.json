@@ -1,0 +1,92 @@
+{
+  "links": [
+    {
+      "url": "https://app.ensydo.com/reset-password#token=abc&email=a%40example.org",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc",
+        "email": "a@example.org"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password#email=a@example.org&token=abc",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc",
+        "email": "a@example.org"
+      }
+    },
+    {
+      "url": "https://self.example:8443/reset-password#token=t%20u&email=b%2Bc%40example.org&x=1",
+      "link": {
+        "server": "https://self.example:8443",
+        "token": "t u",
+        "email": "b+c@example.org"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com:443/reset-password#token=abc&email=a@example.org",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc",
+        "email": "a@example.org"
+      }
+    },
+    {
+      "url": "https://Ensydo.Example.org/reset-password#token=abc&email=a@example.org",
+      "link": {
+        "server": "https://ensydo.example.org",
+        "token": "abc",
+        "email": "a@example.org"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password#token=abc&token=def&email=a@example.org",
+      "link": {
+        "server": "https://app.ensydo.com",
+        "token": "abc",
+        "email": "a@example.org"
+      }
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password#token=abc",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password#email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password#token=&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password?token=abc&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/reset-password/#token=abc&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/reset#token=abc&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "https://app.ensydo.com/join#token=abc",
+      "link": null
+    },
+    {
+      "url": "http://app.ensydo.com/reset-password#token=abc&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "com.ensydo.app://reset-password#token=abc&email=a@example.org",
+      "link": null
+    },
+    {
+      "url": "nonsense",
+      "link": null
+    }
+  ]
+}
