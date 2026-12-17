@@ -12,6 +12,7 @@ import org.junit.Test
 class ListDropTest {
     private val picks = PickRegistry()
     private val moves = mutableListOf<Pair<String, String>>()
+    private val todays = mutableListOf<String>()
     private var opened = 0
     private var closed = 0
     private val drop = ListDrop(picks).apply {
@@ -21,6 +22,9 @@ class ListDropTest {
         onOpen = { opened++ }
         onClose = { closed++ }
         onMove = { t, l -> moves += t to l }
+        onToday = { t -> todays += t }
+        picks.rects["place:today"] = Rect(0f, 50f, 300f, 94f)
+        picks.rects["place:upcoming"] = Rect(0f, 300f, 300f, 344f)
         picks.rects["place:inbox"] = Rect(0f, 100f, 300f, 144f)
         picks.rects["list:work"] = Rect(0f, 150f, 300f, 194f)
         picks.rects["list:home"] = Rect(0f, 200f, 300f, 244f)
@@ -52,6 +56,20 @@ class ListDropTest {
         assertEquals(listOf("t1" to "home"), moves)
         assertEquals(1, closed)
         assertNull(picks.lit)
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun droppedOnTodayItGoesToTodayAndUpcomingTakesNone() {
+        drop.start("t1")
+        drop.open()
+        drop.move(Offset(150f, 320f))
+        assertNull(drop.lit)
+        drop.move(Offset(150f, 70f))
+        assertEquals("place:today", drop.lit)
+        assertTrue(drop.end(dropped = true))
+        assertEquals(listOf("t1"), todays)
+        assertTrue(moves.isEmpty())
     }
 
     // @feature:tasks.move

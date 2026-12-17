@@ -1636,6 +1636,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Task [id] let go on Today in Browse: the core's batch `dropDay` puts it on today keeping its time. */
+    fun dropToday(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "dropDay").put("now", at).put("id", id).put("day", "today") }
+    }
+
     /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
     fun setTitle(id: String, title: String, listId: String? = null) {
         val clean = title.trim()

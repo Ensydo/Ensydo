@@ -168,6 +168,18 @@ pub enum Event {
         /// among the column's cards, pinned ones too.
         place: Place,
     },
+    /// Drop on a day: task `id`, dragged onto Today (or Tomorrow) in Browse, goes to that day
+    /// keeping its time (`dayChanges`, the web's `#quickDropped`). A task that gets a time gets
+    /// the automatic reminder, as a Date's. Toast `drop_day` with its Undo; one on that day
+    /// already stays as it is.
+    DropDay {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The day it was let go on.
+        day: DropDay,
+    },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
         /// The time (ms).
@@ -268,6 +280,16 @@ pub struct Undoable {
     pub undo: u64,
     /// What the toast says.
     pub toast: Toast,
+}
+
+/// The day an [`Event::DropDay`] puts a task on (`"today"`, `"tomorrow"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DropDay {
+    /// Today.
+    Today,
+    /// Tomorrow.
+    Tomorrow,
 }
 
 /// Where a [`Event::Drop`] lets a task go among a part's top-level tasks.
@@ -473,6 +495,7 @@ pub fn update(
         | Event::Date { now, .. }
         | Event::Move { now, .. }
         | Event::Drop { now, .. }
+        | Event::DropDay { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
@@ -1282,6 +1305,25 @@ async fn run(
             }
             write(engine, updates, wrote).await?;
             back
+        }
+        Event::DropDay { id, day, .. } => {
+            let Some(task) = fields(engine, &id).await? else {
+                return Ok(None);
+            };
+            let date = match day {
+                DropDay::Today => at.today.to_owned(),
+                DropDay::Tomorrow => add_days(at.today, 1.0),
+            };
+            let changes = day_changes(&task, Some(&date));
+            if changes.is_empty() {
+                return Ok(None);
+            }
+            let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+            let changes = when::written(&when::as_viewed(&task), changes, &reminder);
+            let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
+            let day = fact_on(&date, None, at.today);
+            write(engine, vec![(id, changes)], wrote).await?;
+            Some((back, Toast::DroppedDay { day }))
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();

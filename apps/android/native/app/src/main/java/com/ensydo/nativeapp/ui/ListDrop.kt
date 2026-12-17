@@ -12,7 +12,8 @@ import androidx.compose.ui.geometry.Rect
  * A task dragged off its list onto another (tasks.move), as the web's sidebar takes it
  * (`drag.svelte.ts`, `#aimList`): held on the bar's Browse a moment, Browse opens and its lists
  * take the drop, lit under the finger (Browse's slide-to-pick rows); let go on one, the task
- * moves there. Its own list and the calendar take none. App owns it (it opens and closes Browse);
+ * moves there; let go on Today, it goes to today keeping its time (the web's `#quickDropped`). Its
+ * own list and the calendar take none. App owns it (it opens and closes Browse);
  * the list page feeds it the finger.
  */
 @Stable
@@ -36,6 +37,9 @@ class ListDrop(private val picks: PickRegistry) {
     var onOpen: () -> Unit = {}
     var onClose: () -> Unit = {}
     var onMove: (task: String, list: String) -> Unit = { _, _ -> }
+
+    /** Let go on Today: the core puts it on today. */
+    var onToday: (task: String) -> Unit = {}
 
     private var task: String? = null
     private var from: String? = null
@@ -90,13 +94,14 @@ class ListDrop(private val picks: PickRegistry) {
             onClose()
         }
         if (!dropped || t == null || to == null || !wasBrowsing) return false
-        onMove(t, to)
+        if (to == TODAY) onToday(t) else onMove(t, to)
         return true
     }
 
-    /** The list a Browse row's key names, null when it takes no drop (its own list, a tool). */
+    /** The list a Browse row's key names ([TODAY] for Today), null when it takes no drop (its own list, a tool). */
     private fun targetOf(key: String): String? {
         val id = when {
+            key == TODAY -> return TODAY
             key == "place:inbox" -> inbox()
             key.startsWith("list:") -> key.removePrefix("list:")
             else -> null
@@ -107,6 +112,9 @@ class ListDrop(private val picks: PickRegistry) {
     companion object {
         /** How long the finger rests on Browse's button before Browse opens (the bar's hold). */
         const val DWELL_MS = 420L
+
+        /** Browse's Today row, which takes a drop as a date. */
+        private const val TODAY = "place:today"
     }
 }
 

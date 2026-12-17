@@ -12,7 +12,9 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::batch::{Event as BatchEvent, ItemKind, Place, Toast, Undoable};
+use ensydo_core::features::batch::{
+    DropDay, Event as BatchEvent, ItemKind, Place, Toast, Undoable,
+};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -2226,6 +2228,57 @@ fn drop_sorted_by_date_takes_the_date_above_it_never_a_past_one() {
 }
 
 // @feature:tasks.move
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_on_today_puts_it_on_today_keeping_its_time_with_undo() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": "09:30" } }),
+            ),
+            item(
+                "b",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-24", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let on = |id: &str, day: DropDay| BatchEvent::DropDay {
+        now: NOON,
+        id: id.into(),
+        day,
+    };
+    // Today is 2026-12-16: a goes there at its own time, the toast names the day.
+    let u = undoable(&w.batch(on("a", DropDay::Today)));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-16", "time": "09:30" })
+    );
+    assert!(matches!(u.toast, Toast::DroppedDay { day: Some(_) }));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-20", "time": "09:30" })
+    );
+    // One with only a deadline: that's its date.
+    undoable(&w.batch(on("b", DropDay::Today)));
+    assert_eq!(
+        field(&w, "b", "deadline"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+    // On that day already: nothing to undo. Tomorrow is the 17th.
+    assert!(undoable_none(&w.batch(on("b", DropDay::Today))));
+    undoable(&w.batch(on("b", DropDay::Tomorrow)));
+    assert_eq!(
+        field(&w, "b", "deadline"),
+        json!({ "date": "2026-12-17", "time": null })
+    );
+}
+
 #[test]
 fn drop_sorted_by_priority_takes_the_neighbours_priority_and_a_note_nothing() {
     let mut w = world(
