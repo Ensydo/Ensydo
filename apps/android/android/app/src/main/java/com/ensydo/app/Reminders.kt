@@ -2,7 +2,6 @@ package com.ensydo.app
 
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -11,9 +10,8 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.util.Log
+import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
-import java.text.ParseException
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -40,15 +38,14 @@ object Reminders {
      * old settings when its ID is used again, so a new pattern needs a new ID. `reminders` had
      * the phone's default vibration; reminders give one long buzz (task xcU1W92F).
      */
-    const val CHANNEL = "reminders_long"
+    const val CHANNEL = Alarms.CHANNEL
     /**
      * Routines have their own channel (yS5JGtyB), so they can be muted or get their
      * own sound apart from tasks. It starts as the reminders channel is set then.
      */
-    const val ROUTINES_CHANNEL = "routines"
-    private val OLD_CHANNELS = listOf("reminders")
+    const val ROUTINES_CHANNEL = Alarms.ROUTINES_CHANNEL
     /** One long buzz (on/off timings in ms, starting with the delay). */
-    val VIBRATION = longArrayOf(0, 700)
+    val VIBRATION = Alarms.VIBRATION
     const val EXTRA_ITEM = "com.ensydo.app.ITEM"
     const val EXTRA_AT = "com.ensydo.app.AT"
     /** The routines of a joint notice (showRoutines) */
@@ -68,21 +65,20 @@ object Reminders {
     /** The notification's snooze buttons (Android shows three actions: Done and these two). */
     const val SNOOZE_SHORT = "short"
     const val SNOOZE_MORNING = "morning"
-    private const val LOOK_BACK_MS = 12 * 60 * 60 * 1000L
+    private const val LOOK_BACK_MS = Alarms.LOOK_BACK_MS
     private const val FIRED_LOG_SIZE = 50
-    private const val SHOWN_KEEP_MS = 35L * 24 * 60 * 60 * 1000
     private const val DONE_KEEP_MS = 60L * 24 * 60 * 60 * 1000
 
     /** One upcoming reminder. */
     class Entry(
-        val id: String,
-        val at: Long,
+        override val id: String,
+        override val at: Long,
         val title: String = "",
         val body: String = "",
         val habit: Boolean = false,
         val test: Boolean = false,
         /** Its wall-clock time ("YYYY-MM-DDTHH:mm") if it's floating, else null */
-        val local: String? = null,
+        override val local: String? = null,
         /** Which occurrence: a task's start date ("" without one), a habit's day (snapshot.ts) */
         val occ: String = "",
         /** A habit's check-ins still to go that day */
@@ -104,22 +100,13 @@ object Reminders {
         val target: Int = 0,
         /** The daily overdue nudge (snapshot.ts; also `test`, for older APKs): a tap opens Today */
         val nudge: Boolean = false,
-    ) {
-        /** Shown once: a floating one by its wall-clock time, so a zone change doesn't repeat it. */
-        fun key(): String = "$id@${local ?: at.toString()}"
-    }
+    ) : Alarms.Due
 
     private fun instant(r: JSONObject): Long {
         val local = r.optString("local", "")
-        if (r.optBoolean("floating", false) && local.isNotEmpty()) {
-            try {
-                // The phone's zone now, which may not be the one the web code computed `at` in.
-                return SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).parse(local)!!.time
-            } catch (_: ParseException) {
-                // fall back to the instant
-            }
-        }
-        return r.optLong("at", 0)
+        // The phone's zone now, which may not be the one the web code computed `at` in.
+        val t = if (r.optBoolean("floating", false)) Alarms.instant(local) else 0
+        return if (t != 0L) t else r.optLong("at", 0)
     }
 
     private fun color(s: String?): Int =
@@ -303,66 +290,22 @@ object Reminders {
         putLocal(c, keep)
     }
 
-    // Shown reminders
-
-    private fun shown(c: Context): MutableSet<String> = HashSet(Store.prefs(c).getStringSet("shown", emptySet()).orEmpty())
-
-    private fun saveShown(c: Context, shown: Set<String>) {
-        // Kept as long as the snapshot looks ahead, not just a day: after the clock was set
-        // forward and back again, what was shown must not show again.
-        val cutoff = System.currentTimeMillis() - SHOWN_KEEP_MS
-        val cutoffLocal = wallClock(cutoff)
-        val keep = shown.filterTo(HashSet()) { k ->
-            val time = k.substring(k.lastIndexOf('@') + 1)
-            if ("T" in time) time > cutoffLocal else (time.toLongOrNull() ?: 0) > cutoff
-        }
-        Store.prefs(c).edit().putStringSet("shown", keep).apply()
-    }
-
-    /** "YYYY-MM-DDTHH:mm" in the phone's zone now; compares correctly as a string. */
-    private fun wallClock(t: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).format(Date(t))
-
     /**
-     * Shows what's due, then arms the alarm for the next one. Runs on every alarm, snapshot,
-     * restart and clock change; cheap.
+     * Shows what's due, then arms the alarm for the next one (the scheduler: shared Alarms). Runs
+     * on every alarm, snapshot, restart and clock change; cheap.
      */
     @Synchronized
     fun arm(c: Context) {
         val prefs = Store.prefs(c)
-        val now = System.currentTimeMillis()
-        // Not after now: the clock was put back (by hand, or a network time correction), and
-        // what comes due from now on must still fire.
-        val since = minOf(now, maxOf(prefs.getLong("since", now), now - LOOK_BACK_MS))
-        // Floating reminders go by the wall clock: after travelling east, the ones whose time has
-        // now passed here fire; after travelling west, none fires twice (key()).
-        val nowLocal = wallClock(now)
-        var sinceLocal = prefs.getString("sinceLocal", null) ?: wallClock(since)
-        val floor = wallClock(now - LOOK_BACK_MS)
-        if (sinceLocal < floor) sinceLocal = floor
-        if (sinceLocal > nowLocal) sinceLocal = nowLocal
-        val shown = shown(c)
-        var next = Long.MAX_VALUE
-        val due = ArrayList<Entry>()
-        for (e in entries(c)) {
-            if (e.key() in shown) continue
-            if (e.at <= now) {
-                // A minute of slack: an entry the web code wrote just before its time.
-                val recent = if (e.local != null) e.local >= sinceLocal else e.at > since - 60_000
-                if (recent) due.add(e)
-            } else if (e.at < next) {
-                next = e.at
-            }
-        }
+        val plan = Alarms.plan(prefs, entries(c), System.currentTimeMillis())
         // Routines due in the same minute come as one notice (more than one), the rest one by one.
-        val (together, alone) = joinRoutines(due)
-        for (group in together) showRoutines(c, group, now)
-        for (e in alone) show(c, e, now)
-        for (e in due) shown.add(e.key())
-        saveShown(c, shown)
+        val (together, alone) = joinRoutines(plan.due)
+        for (group in together) showRoutines(c, group, plan.now)
+        for (e in alone) show(c, e, plan.now)
+        Alarms.commit(prefs, plan)
         // A summary left alone (its last notice tapped or swiped away) goes, and its count follows.
-        if (due.isEmpty()) NoticeGroup.update(c)
-        prefs.edit().putLong("since", now).putString("sinceLocal", nowLocal).apply()
-        setAlarm(c, if (next == Long.MAX_VALUE) 0 else next)
+        if (plan.due.isEmpty()) NoticeGroup.update(c)
+        Alarms.set(c, prefs, plan.next, alarmIntent(c))
     }
 
     private fun alarmIntent(c: Context): PendingIntent {
@@ -370,23 +313,7 @@ object Reminders {
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun setAlarm(c: Context, at: Long) {
-        val am = c.getSystemService(AlarmManager::class.java)
-        val pi = alarmIntent(c)
-        Store.prefs(c).edit().putLong("nextAlarm", at).apply()
-        if (at == 0L) {
-            am.cancel(pi)
-            return
-        }
-        if (canExact(c)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } else {
-            // Without exact alarms (the user turned them off): Android picks a moment near it.
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        }
-    }
-
-    fun canExact(c: Context): Boolean = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+    fun canExact(c: Context): Boolean = Alarms.canExact(c)
 
     fun cancelAll(c: Context) {
         c.getSystemService(AlarmManager::class.java).cancel(alarmIntent(c))
@@ -400,35 +327,12 @@ object Reminders {
     fun channels(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val l = Lang.of(c)
+        Alarms.channels(
+            c,
+            Alarms.Names(l.getString(R.string.channel_reminders), l.getString(R.string.channel_reminders_desc)),
+            Alarms.Names(l.getString(R.string.channel_routines), l.getString(R.string.channel_routines_desc)),
+        )
         val nm = c.getSystemService(NotificationManager::class.java)
-        val ch = NotificationChannel(CHANNEL, l.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH)
-        ch.description = l.getString(R.string.channel_reminders_desc)
-        ch.enableVibration(true)
-        ch.vibrationPattern = VIBRATION
-        // The old channel's importance and sound carry over, so a muted or blocked reminders
-        // channel stays that way. Only applies while the new channel doesn't exist yet.
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            OLD_CHANNELS.firstNotNullOfOrNull { nm.getNotificationChannel(it) }?.let { old ->
-                ch.importance = old.importance
-                ch.setSound(old.sound, old.audioAttributes)
-            }
-        }
-        nm.createNotificationChannel(ch)
-        // Routines: as the reminders channel is set when it first comes (muted stays muted).
-        val routines = NotificationChannel(ROUTINES_CHANNEL, l.getString(R.string.channel_routines), NotificationManager.IMPORTANCE_HIGH)
-        routines.description = l.getString(R.string.channel_routines_desc)
-        routines.enableVibration(true)
-        routines.vibrationPattern = VIBRATION
-        if (nm.getNotificationChannel(ROUTINES_CHANNEL) == null) {
-            nm.getNotificationChannel(CHANNEL)?.let { tasks ->
-                routines.importance = tasks.importance
-                routines.setSound(tasks.sound, tasks.audioAttributes)
-                routines.enableVibration(tasks.shouldVibrate())
-                tasks.vibrationPattern?.let { routines.vibrationPattern = it }
-            }
-        }
-        nm.createNotificationChannel(routines)
-        for (id in OLD_CHANNELS) nm.deleteNotificationChannel(id)
         // The vibration lab's channels (lab_buzz_*) are removed.
         for (old in nm.notificationChannels) if (old.id.startsWith("lab_buzz_")) nm.deleteNotificationChannel(old.id)
         nm.deleteNotificationChannelGroup("lab_buzz")
@@ -458,12 +362,7 @@ object Reminders {
         }
 
     /** The wall clock "YYYY-MM-DDTHH:mm" in the phone's zone now, or 0 */
-    private fun wallClockAt(local: String): Long =
-        try {
-            if (local.isEmpty()) 0 else SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).parse(local)!!.time
-        } catch (_: ParseException) {
-            0
-        }
+    private fun wallClockAt(local: String): Long = Alarms.instant(local)
 
     /** The accent that reads on the shade the phone shows now (light or dark) */
     private fun accent(c: Context, light: Int, dark: Int): Int {
@@ -565,12 +464,7 @@ object Reminders {
      * Of what's due now, the routines due in the same minute, where there's more than one: they
      * come as one notice ("3 routines to do", their names as lines); the rest come one by one.
      */
-    fun joinRoutines(due: List<Entry>): Pair<List<List<Entry>>, List<Entry>> {
-        val byMinute = due.filter { it.habit && !it.test }.groupBy { it.at / 60_000L }.values
-        val together = byMinute.filter { it.size > 1 }
-        val joined = together.flatten().toSet()
-        return together to due.filter { it !in joined }
-    }
+    fun joinRoutines(due: List<Entry>): Pair<List<List<Entry>>, List<Entry>> = Alarms.joinRoutines(due) { it.habit && !it.test }
 
     /**
      * Routines due together: one notice on the routines channel, their names as lines. No Done
@@ -742,9 +636,5 @@ object Reminders {
     }
 
     /** The next reminder to fire, or null. */
-    fun next(c: Context): Entry? {
-        val now = System.currentTimeMillis()
-        val shown = shown(c)
-        return entries(c).filter { it.at > now && it.key() !in shown }.minByOrNull { it.at }
-    }
+    fun next(c: Context): Entry? = Alarms.next(Store.prefs(c), entries(c), System.currentTimeMillis())
 }

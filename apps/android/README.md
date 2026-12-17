@@ -32,7 +32,7 @@ What the app adds to the web app (`apps/web/src/lib/native/`):
 
 ## Shared Kotlin (`android/shared`)
 
-A library module (`:shared`) that both the Capacitor app (`:app`) and the native app (`apps/android/native`, coming) build from. Platform code (Keystore, reminders, widget, billing, push, passkeys) moves into it as the native app needs it; the Capacitor plugin glue (the `@PluginMethod`s) stays in `app/`. `Vault` (the AndroidKeyStore wrapper) is the first. Its JVM tests run with Robolectric like the app's: `./gradlew :shared:testDebugUnitTest`.
+A library module (`:shared`) that both the Capacitor app (`:app`) and the native app (`apps/android/native`, coming) build from. Platform code (Keystore, reminders, widget, billing, push, passkeys) moves into it as the native app needs it; the Capacitor plugin glue (the `@PluginMethod`s) stays in `app/`. `Vault` (the AndroidKeyStore wrapper) is the first; `Alarms` (the reminder scheduler: what's due, the one exact alarm for the next, each shown once across clock and zone changes, the channels) the second, which the Capacitor app's `Reminders` arms through and the native app will too (9XB7nBy1). Their JVM tests run with Robolectric like the app's: `./gradlew :shared:testDebugUnitTest`.
 
 ## Build flavors
 
