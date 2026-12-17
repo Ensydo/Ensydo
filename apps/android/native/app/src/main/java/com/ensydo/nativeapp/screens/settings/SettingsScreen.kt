@@ -112,6 +112,7 @@ fun SettingsScreen(
     onDeleteLocal: () -> Unit = {},
     dev: DevStore? = null,
     account: (@Composable () -> Unit)? = null,
+    tags: TagSettingsActions = noTagActions,
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -168,6 +169,7 @@ fun SettingsScreen(
         onResetTips = synced::resetTips,
         onDeleteLocal = onDeleteLocal,
         account = account,
+        tags = tags,
         dev = developer ?: DevState(),
         onDev = { dev?.update(it) },
         onDeveloper = { dev?.toggleShown() },
@@ -183,7 +185,7 @@ fun SettingsScreen(
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
  * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
  * the app's (About), [onLink] follows one of About's links, and [onDeleteLocal] deletes everything
- * on this device (Your data).
+ * on this device (Your data); [tags] renames, removes and colours a tag (Tags).
  */
 @Composable
 fun SettingsContent(
@@ -204,6 +206,8 @@ fun SettingsContent(
     onLink: (SettingsLink) -> Unit = {},
     onResetTips: () -> Unit = {},
     onDeleteLocal: () -> Unit = {},
+    /** Settings › Tags' rename, remove and colour (the core's batch events). */
+    tags: TagSettingsActions = noTagActions,
     /** Settings › Developer: this device's switches, a switch flipped, and it shown or hidden (About's version). */
     dev: DevState = DevState(),
     onDev: ((DevState) -> DevState) -> Unit = {},
@@ -214,7 +218,7 @@ fun SettingsContent(
     Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, dev, onDev, onDeveloper)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, dev, onDev, onDeveloper)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }

@@ -23,6 +23,7 @@ class SettingsPageArgs(
     val onResetTips: () -> Unit,
     val onDeleteLocal: () -> Unit,
     val account: (@Composable () -> Unit)?,
+    val tags: TagSettingsActions,
     val dev: DevState = DevState(),
     val onDev: ((DevState) -> DevState) -> Unit = {},
     val onDeveloper: () -> Unit = {},
@@ -44,4 +45,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "help" to helpPage,
     "notifications" to notificationsPage,
     "privacy" to privacyPage,
+    "tags" to tagsPage,
 )

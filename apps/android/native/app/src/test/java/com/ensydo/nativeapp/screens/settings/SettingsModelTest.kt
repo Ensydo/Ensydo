@@ -87,4 +87,15 @@ class SettingsModelTest {
             m.notify,
         )
     }
+
+    /** The core's `tags` on the settings screen; none sent: none. */
+    // @feature:tags.settings
+    @Test
+    fun readsTheTags() {
+        assertEquals(
+            listOf(TagSetting("home", 2, "green", true)),
+            parseTagSettings(JSONObject("""{"tags":[{"tag":"home","open":2.0,"color":"green","picked":true}]}""")),
+        )
+        assertEquals(emptyList<TagSetting>(), parseTagSettings(JSONObject("{}")))
+    }
 }
