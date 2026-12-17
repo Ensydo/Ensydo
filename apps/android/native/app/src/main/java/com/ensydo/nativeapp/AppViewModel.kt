@@ -214,6 +214,14 @@ class RecoveryKey(val value: String) {
 }
 
 /**
+ * A list's Export, its file made by the core, to save where the user picks ([kind] `json` or
+ * `csv`, [name] the core's, with its extension); [asked] once the picker was opened for it, so a
+ * rotation doesn't open it again. The file's text stays in the view model.
+ */
+@Immutable
+data class ExportAsk(val name: String, val kind: String, val asked: Boolean = false)
+
+/**
  * The app's state over the Rust core (ensydo-core through ensydo-core-uniffi). It turns taps into
  * the core's events and the driver's notifications into [UiState]; it holds no task logic of its own.
  *
@@ -266,6 +274,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
         _undo.compareAndSet(t, null)
+    }
+
+    /** The export waiting for its place, while the picker is up (the core's `exported`). */
+    private val _export = MutableStateFlow<ExportAsk?>(null)
+    val exportAsk: StateFlow<ExportAsk?> = _export.asStateFlow()
+
+    // The file an Export made, until it's saved (gone after the process died: see [saveExport]).
+    private var exportText: String? = null
+
+    /**
+     * The list's Export as JSON or CSV ([kind] `json` or `csv`, the web's `exportAs`): the core
+     * writes the file (every task, its name with today's date), the system's picker asks where it
+     * goes ([exportAsk]), and [saveExport] writes it there. Writes no records.
+     */
+    fun exportList(id: String, kind: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "export").put("now", at).put("id", id).put("kind", kind) }
+    }
+
+    /** The picker for [ask] opened: a rotation doesn't open it again. */
+    fun exportAsked(ask: ExportAsk) {
+        _export.compareAndSet(ask, ask.copy(asked = true))
+    }
+
+    /**
+     * Where the export goes ([uri]; null: cancelled, nothing happens): its text, as it is, in
+     * UTF-8, off the main thread. The picker already made the file: one the text never reached
+     * (the process died while the picker was up, or the write failed) is deleted, and the note says so.
+     */
+    fun saveExport(uri: android.net.Uri?) {
+        val text = exportText
+        exportText = null
+        _export.value = null
+        if (uri == null) return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                saveExportFile(
+                    text,
+                    open = { resolver.openOutputStream(uri, "wt") },
+                    delete = { android.provider.DocumentsContract.deleteDocument(resolver, uri) },
+                )
+            }
+            if (!saved) exportFailed()
+        }
+    }
+
+    /** The web's `export_failed` warning: a note, no Undo. */
+    private fun exportFailed() {
+        _undo.value = UndoToast(undo = 0, kind = "exportFailed", count = 0, call = "lists", note = true)
     }
 
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
@@ -1075,6 +1134,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         nav.go(Route.List(note.made))
                     }
                     is SyncNote.SectionAdded -> screens.sectionAdded(note.id)
+                    // An Export's file: the picker asks where it goes (ui/App.kt `ExportSaver`).
+                    is SyncNote.Exported -> {
+                        exportText = note.text
+                        _export.value = ExportAsk(note.name, note.kind)
+                    }
+                    // An Export that failed: no file, the web's warning.
+                    SyncNote.ExportFailed -> exportFailed()
                     is SyncNote.Undoable -> {
                         _undo.value = note.toast
                         // The copy opens once it's written, with the original's look on this device, as the web shows it after Duplicate.
@@ -2152,4 +2218,26 @@ internal class ScreensLanguage {
         language = now
         return true
     }
+}
+
+/**
+ * Writes an export's [text] to the file the picker made ([open]), on Dispatchers.IO; whether it
+ * did. No text (the process died while the picker was up) or a write that failed: the file,
+ * empty or partial, is deleted ([delete], its own failure ignored).
+ */
+internal fun saveExportFile(text: String?, open: () -> java.io.OutputStream?, delete: () -> Unit): Boolean {
+    val saved = text != null && try {
+        open()?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+    } catch (e: Exception) {
+        Log.w("Ensydo", "export: ${e::class.simpleName}")
+        false
+    }
+    if (!saved) {
+        try {
+            delete()
+        } catch (e: Exception) {
+            Log.w("Ensydo", "export: not deleted, ${e::class.simpleName}")
+        }
+    }
+    return saved
 }

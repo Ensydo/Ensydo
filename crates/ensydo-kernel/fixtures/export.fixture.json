@@ -1,0 +1,594 @@
+{
+  "now": 1797550200000,
+  "inboxName": "Eingang",
+  "records": [
+    {
+      "id": "inbox",
+      "spaceId": "inbox",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": true,
+          "order": "a",
+          "deletedAt": null,
+          "name": ""
+        }
+      }
+    },
+    {
+      "id": "L1",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": false,
+          "order": "a1",
+          "deletedAt": null,
+          "name": "Work, \"main\" ✓",
+          "color": "red",
+          "icon": "lucide:house",
+          "description": "The **work** list"
+        }
+      }
+    },
+    {
+      "id": "E",
+      "spaceId": "E",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": false,
+          "order": "a2",
+          "deletedAt": null,
+          "name": "  Ünïcödé / Liste: *neu*?  ",
+          "layout": "board"
+        }
+      }
+    },
+    {
+      "id": "A",
+      "spaceId": "A",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": false,
+          "order": "a3",
+          "deletedAt": null,
+          "name": "Home",
+          "kind": "area"
+        }
+      }
+    },
+    {
+      "id": "L2",
+      "spaceId": "L2",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": false,
+          "order": "a4",
+          "deletedAt": null,
+          "name": "In <area> | \"quoted\" 🎉",
+          "parent": "A",
+          "archivedAt": "2026-12-01T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "L3",
+      "spaceId": "L3",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "list",
+        "fields": {
+          "inbox": false,
+          "order": "a5",
+          "deletedAt": null,
+          "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \t  tail that goes past eighty characters"
+        }
+      }
+    },
+    {
+      "id": "S1",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "section",
+        "fields": {
+          "name": "Phase 1",
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "S2",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "section",
+        "fields": {
+          "name": "",
+          "order": "a1",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "T1",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Write, report",
+          "body": "Line 1\nLine \"2\"\r\nend",
+          "completedAt": null,
+          "order": "a0",
+          "deletedAt": null,
+          "section": "S1",
+          "deadline": {
+            "date": "2026-10-25",
+            "time": null
+          },
+          "repeat": {
+            "freq": "weekly",
+            "interval": 2,
+            "days": [1, 3]
+          },
+          "reminders": [-30, 0, 1.5],
+          "deadlineReminders": [-1440],
+          "priority": 3,
+          "duration": 45,
+          "tags": ["a", "b c"],
+          "pinnedAt": "2026-12-02T00:00:00.000Z",
+          "assignee": "u2",
+          "checklist": {
+            "c1": {
+              "t": "00000000100aa",
+              "fields": {
+                "text": "one, two",
+                "done": "2026-10-02T00:00:00Z",
+                "order": "a0"
+              }
+            },
+            "c2": {
+              "t": "00000000100aa",
+              "fields": {
+                "text": "say \"hi\"",
+                "order": "a1"
+              }
+            },
+            "c3": {
+              "t": "00000000100aa",
+              "fields": {
+                "text": "gone",
+                "order": "a2",
+                "deletedAt": "2026-10-02T00:00:00Z"
+              }
+            }
+          },
+          "attachments": {
+            "a1": {
+              "t": "00000000100aa",
+              "fields": {
+                "name": "x, y.pdf",
+                "type": "application/pdf",
+                "size": 12345,
+                "key": "SECRETKEY",
+                "addedAt": "2026-10-03T00:00:00Z"
+              }
+            },
+            "a2": {
+              "t": "00000000100aa",
+              "fields": {
+                "name": "photo.png",
+                "size": 7,
+                "key": "K2",
+                "addedAt": "2026-10-04T00:00:00Z"
+              }
+            }
+          },
+          "start": {
+            "date": "2026-10-20",
+            "time": "09:30"
+          }
+        }
+      }
+    },
+    {
+      "id": "T2",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Sub",
+          "body": "",
+          "completedAt": null,
+          "order": "a1",
+          "deletedAt": null,
+          "parent": "T1",
+          "section": "S2"
+        }
+      }
+    },
+    {
+      "id": "T3",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Done",
+          "body": "",
+          "completedAt": "2026-10-05T00:00:00Z",
+          "order": "a2",
+          "deletedAt": null,
+          "repeat": {
+            "freq": "monthly",
+            "interval": 1,
+            "day": 31,
+            "last": true,
+            "from": "done"
+          },
+          "priority": 1
+        }
+      }
+    },
+    {
+      "id": "T4",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Gone",
+          "body": "",
+          "completedAt": null,
+          "order": "a3",
+          "deletedAt": "2026-10-06T00:00:00Z",
+          "priority": 2
+        }
+      }
+    },
+    {
+      "id": "T5",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Won't",
+          "body": "",
+          "completedAt": "2026-10-07T00:00:00Z",
+          "order": "a2",
+          "deletedAt": null,
+          "cancelled": true,
+          "repeat": {
+            "freq": "daily",
+            "interval": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "T6",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "note",
+          "title": "A note",
+          "body": "# Heading\n\n- [x] done",
+          "completedAt": null,
+          "order": "a4",
+          "deletedAt": null,
+          "tags": ["Food"]
+        }
+      }
+    },
+    {
+      "id": "T7",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Yearly",
+          "body": "",
+          "completedAt": null,
+          "order": "a5",
+          "deletedAt": null,
+          "repeat": {
+            "freq": "yearly",
+            "interval": 1,
+            "from": "done",
+            "end": {
+              "count": 3
+            }
+          },
+          "start": {
+            "date": "2026-12-24"
+          }
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "comment",
+        "fields": {
+          "item": "T1",
+          "author": "u1",
+          "body": "First, \"quoted\"",
+          "createdAt": "2026-10-08T00:00:00Z",
+          "attachments": {
+            "f1": {
+              "t": "00000000100aa",
+              "fields": {
+                "name": "notes.txt",
+                "size": 3,
+                "key": "K3",
+                "addedAt": "2026-10-08T00:00:00Z"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "spaceId": "L1",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "comment",
+        "fields": {
+          "item": "T1",
+          "author": "u2",
+          "body": "Second",
+          "createdAt": "2026-10-09T00:00:00Z",
+          "editedAt": "2026-10-10T00:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "T8",
+      "spaceId": "L2",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Milk",
+          "body": "",
+          "completedAt": null,
+          "order": "b",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "T9",
+      "spaceId": "L2",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Eggs\tand\u0001 more",
+          "body": "",
+          "completedAt": null,
+          "order": "a",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "T10",
+      "spaceId": "inbox",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Call ☎ Ana",
+          "body": "",
+          "completedAt": null,
+          "order": "a0",
+          "deletedAt": null
+        }
+      }
+    },
+    {
+      "id": "T11",
+      "spaceId": "L3",
+      "payload": {
+        "schema": 4,
+        "t": "00000000100aa",
+        "type": "item",
+        "fields": {
+          "kind": "task",
+          "title": "Only trashed",
+          "body": "",
+          "completedAt": null,
+          "order": "a0",
+          "deletedAt": "2026-12-01T00:00:00Z"
+        }
+      }
+    }
+  ],
+  "lists": [
+    {
+      "id": "inbox",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"inbox\",\n      \"name\": \"Eingang\",\n      \"kind\": \"list\",\n      \"inbox\": true,\n      \"color\": null,\n      \"icon\": null,\n      \"notes\": \"\",\n      \"layout\": \"list\",\n      \"parent\": null,\n      \"archivedAt\": null,\n      \"trashedAt\": null,\n      \"sections\": [],\n      \"tasks\": [\n        {\n          \"id\": \"T10\",\n          \"kind\": \"task\",\n          \"title\": \"Call ☎ Ana\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        }\n      ]\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\nT10,,Eingang,,task,Call ☎ Ana,,open,,,,,,,,none,,,0,\r\n",
+      "name": "Eingang-2026-12-17"
+    },
+    {
+      "id": "L1",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"L1\",\n      \"name\": \"Work, \\\"main\\\" ✓\",\n      \"kind\": \"list\",\n      \"inbox\": false,\n      \"color\": \"red\",\n      \"icon\": \"lucide:house\",\n      \"notes\": \"The **work** list\",\n      \"layout\": \"list\",\n      \"parent\": null,\n      \"archivedAt\": null,\n      \"trashedAt\": null,\n      \"sections\": [\n        {\n          \"id\": \"S1\",\n          \"name\": \"Phase 1\"\n        },\n        {\n          \"id\": \"S2\",\n          \"name\": \"\"\n        }\n      ],\n      \"tasks\": [\n        {\n          \"id\": \"T1\",\n          \"kind\": \"task\",\n          \"title\": \"Write, report\",\n          \"notes\": \"Line 1\\nLine \\\"2\\\"\\r\\nend\",\n          \"parent\": null,\n          \"section\": \"S1\",\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": {\n            \"date\": \"2026-10-20\",\n            \"time\": \"09:30\"\n          },\n          \"deadline\": {\n            \"date\": \"2026-10-25\",\n            \"time\": null\n          },\n          \"reminders\": [\n            -30,\n            0,\n            1.5\n          ],\n          \"deadlineReminders\": [\n            -1440\n          ],\n          \"repeat\": {\n            \"freq\": \"weekly\",\n            \"interval\": 2,\n            \"days\": [\n              1,\n              3\n            ]\n          },\n          \"someday\": false,\n          \"duration\": 45,\n          \"priority\": 3,\n          \"tags\": [\n            \"a\",\n            \"b c\"\n          ],\n          \"pinnedAt\": \"2026-12-02T00:00:00.000Z\",\n          \"assignee\": \"u2\",\n          \"checklist\": [\n            {\n              \"id\": \"c2\",\n              \"text\": \"say \\\"hi\\\"\",\n              \"done\": null\n            },\n            {\n              \"id\": \"c1\",\n              \"text\": \"one, two\",\n              \"done\": \"2026-10-02T00:00:00Z\"\n            }\n          ],\n          \"comments\": [\n            {\n              \"id\": \"C1\",\n              \"author\": \"u1\",\n              \"body\": \"First, \\\"quoted\\\"\",\n              \"createdAt\": \"2026-10-08T00:00:00Z\",\n              \"editedAt\": null,\n              \"attachments\": [\n                {\n                  \"name\": \"notes.txt\",\n                  \"type\": \"text/plain\",\n                  \"size\": 3,\n                  \"addedAt\": \"2026-10-08T00:00:00Z\"\n                }\n              ]\n            },\n            {\n              \"id\": \"C2\",\n              \"author\": \"u2\",\n              \"body\": \"Second\",\n              \"createdAt\": \"2026-10-09T00:00:00Z\",\n              \"editedAt\": \"2026-10-10T00:00:00Z\",\n              \"attachments\": []\n            }\n          ],\n          \"attachments\": [\n            {\n              \"name\": \"x, y.pdf\",\n              \"type\": \"application/pdf\",\n              \"size\": 12345,\n              \"addedAt\": \"2026-10-03T00:00:00Z\"\n            },\n            {\n              \"name\": \"photo.png\",\n              \"type\": \"image/png\",\n              \"size\": 7,\n              \"addedAt\": \"2026-10-04T00:00:00Z\"\n            }\n          ]\n        },\n        {\n          \"id\": \"T2\",\n          \"kind\": \"task\",\n          \"title\": \"Sub\",\n          \"notes\": \"\",\n          \"parent\": \"T1\",\n          \"section\": \"S2\",\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T3\",\n          \"kind\": \"task\",\n          \"title\": \"Done\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": true,\n          \"wontDo\": false,\n          \"completedAt\": \"2026-10-05T00:00:00Z\",\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": {\n            \"freq\": \"monthly\",\n            \"interval\": 1,\n            \"day\": 31,\n            \"last\": true,\n            \"from\": \"done\"\n          },\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 1,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T5\",\n          \"kind\": \"task\",\n          \"title\": \"Won't\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": true,\n          \"wontDo\": true,\n          \"completedAt\": \"2026-10-07T00:00:00Z\",\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": {\n            \"freq\": \"daily\",\n            \"interval\": 3\n          },\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T4\",\n          \"kind\": \"task\",\n          \"title\": \"Gone\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": true,\n          \"trashedAt\": \"2026-10-06T00:00:00Z\",\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 2,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T6\",\n          \"kind\": \"note\",\n          \"title\": \"A note\",\n          \"notes\": \"# Heading\\n\\n- [x] done\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [\n            \"Food\"\n          ],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T7\",\n          \"kind\": \"task\",\n          \"title\": \"Yearly\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": {\n            \"date\": \"2026-12-24\"\n          },\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": {\n            \"freq\": \"yearly\",\n            \"interval\": 1,\n            \"from\": \"done\",\n            \"end\": {\n              \"count\": 3\n            }\n          },\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        }\n      ]\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\nT1,,\"Work, \"\"main\"\" ✓\",Phase 1,task,\"Write, report\",\"Line 1\nLine \"\"2\"\"\r\nend\",open,,2026-10-20,09:30,2026-10-25,,\"every 2 weeks on 1,3\",-30 0 1.5,high,\"a, b c\",\"[ ] say \"\"hi\"\"\n[x] one, two\",2,\"x, y.pdf, photo.png\"\r\nT2,T1,\"Work, \"\"main\"\" ✓\",,task,Sub,,open,,,,,,,,none,,,0,\r\nT3,,\"Work, \"\"main\"\" ✓\",,task,Done,,completed,2026-10-05T00:00:00Z,,,,,every month on the last day after completion,,low,,,0,\r\nT5,,\"Work, \"\"main\"\" ✓\",,task,Won't,,wontdo,2026-10-07T00:00:00Z,,,,,every 3 days,,none,,,0,\r\nT4,,\"Work, \"\"main\"\" ✓\",,task,Gone,,trashed,,,,,,,,medium,,,0,\r\nT6,,\"Work, \"\"main\"\" ✓\",,note,A note,\"# Heading\n\n- [x] done\",open,,,,,,,,none,Food,,0,\r\nT7,,\"Work, \"\"main\"\" ✓\",,task,Yearly,,open,,2026-12-24,,,,every year after completion,,none,,,0,\r\n",
+      "name": "Work, main ✓-2026-12-17"
+    },
+    {
+      "id": "E",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"E\",\n      \"name\": \"  Ünïcödé / Liste: *neu*?  \",\n      \"kind\": \"list\",\n      \"inbox\": false,\n      \"color\": null,\n      \"icon\": null,\n      \"notes\": \"\",\n      \"layout\": \"board\",\n      \"parent\": null,\n      \"archivedAt\": null,\n      \"trashedAt\": null,\n      \"sections\": [],\n      \"tasks\": []\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\n",
+      "name": "Ünïcödé Liste neu-2026-12-17"
+    },
+    {
+      "id": "A",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"A\",\n      \"name\": \"Home\",\n      \"kind\": \"area\",\n      \"inbox\": false,\n      \"color\": null,\n      \"icon\": null,\n      \"notes\": \"\",\n      \"layout\": \"list\",\n      \"parent\": null,\n      \"archivedAt\": null,\n      \"trashedAt\": null,\n      \"sections\": [],\n      \"tasks\": []\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\n",
+      "name": "Home-2026-12-17"
+    },
+    {
+      "id": "L3",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"L3\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \\t  tail that goes past eighty characters\",\n      \"kind\": \"list\",\n      \"inbox\": false,\n      \"color\": null,\n      \"icon\": null,\n      \"notes\": \"\",\n      \"layout\": \"list\",\n      \"parent\": null,\n      \"archivedAt\": null,\n      \"trashedAt\": null,\n      \"sections\": [],\n      \"tasks\": [\n        {\n          \"id\": \"T11\",\n          \"kind\": \"task\",\n          \"title\": \"Only trashed\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": true,\n          \"trashedAt\": \"2026-12-01T00:00:00Z\",\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        }\n      ]\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\nT11,,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \t  tail that goes past eighty characters,,task,Only trashed,,trashed,,,,,,,,none,,,0,\r\n",
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx tail that-2026-12-17"
+    },
+    {
+      "id": "L2",
+      "json": "{\n  \"format\": \"ensydo-export\",\n  \"version\": 1,\n  \"exportedAt\": \"2026-12-17T23:30:00.000Z\",\n  \"scope\": \"list\",\n  \"lists\": [\n    {\n      \"id\": \"L2\",\n      \"name\": \"In <area> | \\\"quoted\\\" 🎉\",\n      \"kind\": \"list\",\n      \"inbox\": false,\n      \"color\": null,\n      \"icon\": null,\n      \"notes\": \"\",\n      \"layout\": \"list\",\n      \"parent\": \"A\",\n      \"archivedAt\": \"2026-12-01T00:00:00.000Z\",\n      \"trashedAt\": null,\n      \"sections\": [],\n      \"tasks\": [\n        {\n          \"id\": \"T9\",\n          \"kind\": \"task\",\n          \"title\": \"Eggs\\tand\\u0001 more\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        },\n        {\n          \"id\": \"T8\",\n          \"kind\": \"task\",\n          \"title\": \"Milk\",\n          \"notes\": \"\",\n          \"parent\": null,\n          \"section\": null,\n          \"completed\": false,\n          \"wontDo\": false,\n          \"completedAt\": null,\n          \"trashed\": false,\n          \"trashedAt\": null,\n          \"start\": null,\n          \"deadline\": null,\n          \"reminders\": [],\n          \"deadlineReminders\": [],\n          \"repeat\": null,\n          \"someday\": false,\n          \"duration\": null,\n          \"priority\": 0,\n          \"tags\": [],\n          \"pinnedAt\": null,\n          \"assignee\": null,\n          \"checklist\": [],\n          \"comments\": [],\n          \"attachments\": []\n        }\n      ]\n    }\n  ]\n}\n",
+      "csv": "ID,Parent ID,List,Section,Type,Title,Notes,Status,Completed at,Start date,Start time,Deadline date,Deadline time,Repeat,Reminders,Priority,Tags,Checklist,Comments,Attachments\r\nT9,,\"In <area> | \"\"quoted\"\" 🎉\",,task,Eggs\tand\u0001 more,,open,,,,,,,,none,,,0,\r\nT8,,\"In <area> | \"\"quoted\"\" 🎉\",,task,Milk,,open,,,,,,,,none,,,0,\r\n",
+      "name": "In area quoted 🎉-2026-12-17"
+    }
+  ],
+  "names": [
+    {
+      "name": "",
+      "safe": "list"
+    },
+    {
+      "name": "   ",
+      "safe": "list"
+    },
+    {
+      "name": "a/b:c*?",
+      "safe": "a b c"
+    },
+    {
+      "name": "Report <2026> | \"final\"",
+      "safe": "Report 2026 final"
+    },
+    {
+      "name": "tab\there\nnew\u0000line\u001f",
+      "safe": "tab here new line"
+    },
+    {
+      "name": "  wide　space﻿",
+      "safe": "wide space"
+    },
+    {
+      "name": "Grüße & Ünïcödé — ok",
+      "safe": "Grüße & Ünïcödé — ok"
+    },
+    {
+      "name": "🎉 party 🎉",
+      "safe": "🎉 party 🎉"
+    },
+    {
+      "name": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "safe": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    },
+    {
+      "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé end",
+      "safe": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé "
+    },
+    {
+      "name": "\\\\server\\share",
+      "safe": "server share"
+    }
+  ],
+  "repeats": [
+    {
+      "repeat": null,
+      "text": ""
+    },
+    {
+      "repeat": {
+        "freq": "daily",
+        "interval": 1
+      },
+      "text": "every day"
+    },
+    {
+      "repeat": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 3],
+        "from": "done"
+      },
+      "text": "every 2 weeks on 1,3 after completion"
+    },
+    {
+      "repeat": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": []
+      },
+      "text": "every week"
+    },
+    {
+      "repeat": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "text": "every month on the last day"
+    },
+    {
+      "repeat": {
+        "freq": "monthly",
+        "interval": 4,
+        "last": false
+      },
+      "text": "every 4 months"
+    },
+    {
+      "repeat": {
+        "freq": "yearly",
+        "interval": 10,
+        "from": "due"
+      },
+      "text": "every 10 years"
+    }
+  ]
+}

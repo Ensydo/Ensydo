@@ -142,6 +142,14 @@ pub enum Call {
         /// shows it where areas show rather than opening it as a list.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         made_area: bool,
+        /// The file [`crate::features::lists::Event::Export`] made, for the shell to save; none
+        /// when it failed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exported: Option<crate::features::lists::Exported>,
+        /// What [`crate::features::lists::Event::Export`] was asked for, on its every end (also
+        /// when it failed: the shell says so); none for any other lists event.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        export: Option<crate::features::lists::ExportKind>,
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.

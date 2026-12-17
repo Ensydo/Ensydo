@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted` and `exportFailed`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -47,6 +47,8 @@ data class UndoToast(
     val left: List<String> = emptyList(),
     /** The list its Undo shows again (a Duplicate's original, the core's `of`); empty: none. */
     val show: String = "",
+    /** A note without an Undo, up for [com.ensydo.nativeapp.ui.NOTE_MS] (the web's `feedback.warn`): the shell's `exportFailed`. */
+    val note: Boolean = false,
 ) {
 
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */

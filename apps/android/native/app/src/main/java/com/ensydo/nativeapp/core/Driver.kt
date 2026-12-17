@@ -58,6 +58,18 @@ sealed interface SyncNote {
     @Immutable
     data class Undoable(val toast: UndoToast, val made: String? = null) : SyncNote
 
+    /**
+     * A list's Export ended with its file (the core's `exported`): [kind] `json` or `csv`, [name]
+     * with its extension, and [text], the whole file to write as it is (UTF-8).
+     */
+    @Immutable
+    data class Exported(val kind: String, val name: String, val text: String) : SyncNote {
+        override fun toString() = "Exported($kind, $name)"
+    }
+
+    /** A list's Export failed (the core's `export` on a Done with an error): no file. */
+    data object ExportFailed : SyncNote
+
     /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]). */
     @Immutable
     data class Ended(val call: String, val undid: Long? = null) : SyncNote
@@ -745,6 +757,45 @@ class Driver(
         /** `Answer::Failed`, for developers (no content: [message] names a kind, never a value). */
         fun failed(message: String): String = JSONObject().put("answer", "failed").put("message", message).toString()
     }
+}
+
+/** A sync notification (`{"effect":"sync",…}`) as the app reads it, parsed on the core's thread. */
+internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
+    "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
+    "received" -> SyncNote.Received
+    "done" -> {
+        val call = op.optJSONObject("call")?.optString("call").orEmpty()
+        val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
+        // An Undo's end: the number it was sent with (the core's `undid`).
+        val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
+        val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
+        when {
+            // A routine's write that failed: its screen says so (the web's `change_not_saved`).
+            error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
+            // An Export's every end names it: one that failed says so.
+            error != null && call == "lists" && op.getJSONObject("call").optString("export").isNotEmpty() -> SyncNote.ExportFailed
+            error != null -> SyncNote.Failed(call, error, undid)
+            call == "write" || call == "add" -> SyncNote.WriteDone
+            call == "sync" -> SyncNote.Synced
+            routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
+            // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both;
+            // an Export's carries its file.
+            call == "lists" -> op.getJSONObject("call").let { c ->
+                c.optJSONObject("exported")?.let { SyncNote.Exported(it.getString("kind"), it.getString("name"), it.getString("text")) }
+                    ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
+                    ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
+                    ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
+                    ?: SyncNote.Ended(call, undid)
+            }
+            call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
+                ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
+            call.isNotEmpty() -> SyncNote.Ended(call)
+            else -> SyncNote.Other
+        }
+    }
+    "pushSoon" -> SyncNote.PushSoon
+    "warn" -> SyncNote.Warn(op.optString("message"))
+    else -> SyncNote.Other
 }
 
 /** A flow's end (`result` of `{"op":"done"}`, the core's `Outcome`) as an [AccountNote]; on the core's thread. */

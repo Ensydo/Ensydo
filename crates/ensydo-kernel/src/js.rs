@@ -175,6 +175,46 @@ pub fn stringify(value: &Value) -> String {
     out
 }
 
+/// `JSON.stringify(value, null, indent)`, byte for byte: each item and key on a line of its own,
+/// `indent` deeper per level, `": "` after a key; empty arrays and objects stay `[]` and `{}`.
+#[must_use]
+pub fn stringify_indented(value: &Value, indent: &str) -> String {
+    let mut out = String::new();
+    write_indented(value, indent, "", &mut out);
+    out
+}
+
+fn write_indented(value: &Value, indent: &str, at: &str, out: &mut String) {
+    let inner = format!("{at}{indent}");
+    match value {
+        Value::Array(items) if !items.is_empty() => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                out.push_str(if i > 0 { ",\n" } else { "\n" });
+                out.push_str(&inner);
+                write_indented(item, indent, &inner, out);
+            }
+            out.push('\n');
+            out.push_str(at);
+            out.push(']');
+        }
+        Value::Object(map) if !map.is_empty() => {
+            out.push('{');
+            for (i, (k, v)) in map.iter().enumerate() {
+                out.push_str(if i > 0 { ",\n" } else { "\n" });
+                out.push_str(&inner);
+                quote(k, out);
+                out.push_str(": ");
+                write_indented(v, indent, &inner, out);
+            }
+            out.push('\n');
+            out.push_str(at);
+            out.push('}');
+        }
+        other => write(other, out),
+    }
+}
+
 /// Whether JS treats a key as an array index (ECMA-262 `CanonicalNumericIndexString` below
 /// 2^32 - 1), which puts it before every other key of an object.
 fn array_index(key: &str) -> Option<u32> {
