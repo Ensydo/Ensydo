@@ -295,4 +295,19 @@ class NoteLinksComposeTest : NotesComposeTest() {
         assertEquals(0, count("link-menu"))
         assertEquals(emptyList<String>(), opened)
     }
+
+    /** A title's links are pieces (RichTitle.svelte): Backspace takes one whole, typing beside it moves it. */
+    // @feature:tasks.title
+    @Test
+    fun aTitlesLinkGoesWholeAndMovesWithWhatIsTyped() {
+        val title = "See [docs](https://x.org/) now"
+        val docs = NoteLink(4, 26, "https://x.org/", "https://x.org/", null, false, text = "docs")
+        // Backspace after it (its last character) takes all of it.
+        assertEquals("See  now" to emptyList<NoteLink>(), editTitle(title, title.removeRange(25, 26), listOf(docs)))
+        // A selection over part of it and the text before takes it and that text.
+        assertEquals("Sx now" to emptyList<NoteLink>(), editTitle(title, "Sx" + title.substring(10), listOf(docs)))
+        // Typed before it, it moves; typed after it, it stays.
+        assertEquals(listOf(docs.copy(from = 5, to = 27)), editTitle(title, "See !" + title.substring(4), listOf(docs)).second)
+        assertEquals(title.substring(0, 26) + "!" + title.substring(26) to listOf(docs), editTitle(title, title.substring(0, 26) + "!" + title.substring(26), listOf(docs)))
+    }
 }

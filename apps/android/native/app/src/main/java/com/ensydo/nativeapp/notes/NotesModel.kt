@@ -46,6 +46,8 @@ data class NoteLink(
     val task: String?,
     val bare: Boolean,
     val picture: String? = null,
+    /** A title's link: the words it shows (a task title's links are pieces, `RichTitle.svelte`). */
+    val text: String? = null,
 )
 
 /** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
@@ -169,6 +171,16 @@ data class NotesModel(
                 markdown = o.getString("markdown"),
                 seq = seq,
             )
+        }
+
+        /** A task title's links (the core's `titleLinks`), as pieces of the card's title field. Off the main thread. */
+        fun parseTitleLinks(json: String): List<NoteLink> {
+            val a = JSONArray(json)
+            return List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                val url = o.getString("url")
+                NoteLink(o.getInt("from"), o.getInt("to"), url, url, o.optString("task").ifEmpty { null }, o.optBoolean("bare"), text = o.getString("text"))
+            }
         }
 
         /** A caret from the core's JSON. */

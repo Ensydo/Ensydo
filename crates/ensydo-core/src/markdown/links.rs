@@ -267,6 +267,65 @@ pub fn title_links(title: &str) -> Vec<TitleLink> {
     out
 }
 
+/// The codes of the tasks a title's links point to, whatever server they name (as
+/// [`task_codes`] for a note). In order of appearance, each once.
+#[must_use]
+pub fn title_task_codes(title: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    if !title.contains("/t/") {
+        return found;
+    }
+    for link in title_links(title) {
+        if let Some(code) = split(&link.url).and_then(|(_, path)| task_in(path))
+            && !found.iter().any(|c| c == code)
+        {
+            found.push(code.to_owned());
+        }
+    }
+    found
+}
+
+/// The byte offset of `units` UTF-16 units into `s` (its end past them).
+fn byte_at(s: &str, units: usize) -> usize {
+    let mut n = 0;
+    for (i, c) in s.char_indices() {
+        if n >= units {
+            return i;
+        }
+        n += c.len_utf16();
+    }
+    s.len()
+}
+
+/// The title with the link written from `from` to `to` (UTF-16 units) changed to `text` linking
+/// to `href` (Markdown, or bare when the text is the address), or to plain text without `href`
+/// (`links.ts` `replaceTitleLink`).
+#[must_use]
+pub fn replace_title_link(
+    title: &str,
+    from: usize,
+    to: usize,
+    text: &str,
+    href: Option<&str>,
+) -> String {
+    // A Markdown link's text ends at the first ] and can't break the line.
+    let label: String = text
+        .chars()
+        .map(|c| if c == ']' || c == '\n' { ' ' } else { c })
+        .collect();
+    let label = label.trim();
+    let link = match href {
+        None => label.to_owned(),
+        Some(href) if label.is_empty() => href.to_owned(),
+        Some(href) if safe_href(label).as_deref() == Some(href) => label.to_owned(),
+        Some(href) => format!("[{label}]({href})"),
+    };
+    let (a, b) = (byte_at(title, from), byte_at(title, to.max(from)));
+    let before = title.get(..a).unwrap_or_default();
+    let after = title.get(b..).unwrap_or_default();
+    format!("{before}{link}{after}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -430,5 +489,43 @@ mod tests {
         assert!(!bare(href, "m8mii9g2"));
         // Not a task link: never bare.
         assert!(!bare("https://example.com/", "https://example.com/"));
+    }
+
+    #[test]
+    fn a_titles_link_is_rewritten_as_the_web_does() {
+        let t = "Read [the doc](https://x.org/a) now";
+        assert_eq!(
+            replace_title_link(t, 5, 31, "the] spec", Some("https://y.org")),
+            "Read [the  spec](https://y.org) now"
+        );
+        // Text that is its address is written bare; no address leaves the text.
+        assert_eq!(
+            replace_title_link(t, 5, 31, "https://y.org/", Some("https://y.org/")),
+            "Read https://y.org/ now"
+        );
+        assert_eq!(
+            replace_title_link(t, 5, 31, "the doc", None),
+            "Read the doc now"
+        );
+        assert_eq!(
+            replace_title_link(t, 5, 31, " ", Some("https://y.org/")),
+            "Read https://y.org/ now"
+        );
+        // Offsets are UTF-16 units.
+        assert_eq!(
+            replace_title_link("😀 https://x.org", 3, 16, "x", None),
+            "😀 x"
+        );
+    }
+
+    #[test]
+    fn a_titles_task_codes() {
+        assert_eq!(
+            title_task_codes(
+                "See https://a.org/t/AbCd1234 and [b](https://b.org/t/Xy9Xy9Xy) https://a.org/t/AbCd1234"
+            ),
+            vec!["AbCd1234".to_owned(), "Xy9Xy9Xy".to_owned()]
+        );
+        assert!(title_task_codes("no links").is_empty());
     }
 }

@@ -118,6 +118,50 @@ pub fn markdown_edit(
     .map_err(|e| failed(&e))
 }
 
+/// A task title's links as the card's title field draws them: `[{"from","to","text","url",
+/// "task"?,"bare"}]`, UTF-16 offsets, with `task` the code of a link to one of `server`'s tasks
+/// and `bare` whether its chip shows the task's title (as a screen's `titleLinks`).
+#[uniffi::export]
+#[must_use]
+pub fn title_links(title: &str, server: &str) -> String {
+    let origins = Origins::of(server);
+    let links: Vec<serde_json::Value> = markdown::title_links(title)
+        .into_iter()
+        .map(|l| {
+            let (_, task, bare) = markdown::classify(&l.url, &l.text, &origins);
+            let mut v = serde_json::Map::new();
+            v.insert("from".into(), l.from.into());
+            v.insert("to".into(), l.to.into());
+            v.insert("text".into(), l.text.into());
+            v.insert("url".into(), l.url.into());
+            v.insert("bare".into(), bare.into());
+            if let Some(code) = task {
+                v.insert("task".into(), code.into());
+            }
+            serde_json::Value::Object(v)
+        })
+        .collect();
+    serde_json::Value::from(links).to_string()
+}
+
+/// The title with its link from `from` to `to` (UTF-16 units) changed to `text` linking to
+/// `href`, or to plain text without one (`links.ts` `replaceTitleLink`).
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "uniffi passes the shell's values owned"
+)]
+pub fn title_replace_link(
+    title: &str,
+    from: u32,
+    to: u32,
+    text: &str,
+    href: Option<String>,
+) -> String {
+    markdown::replace_title_link(title, from as usize, to as usize, text, href.as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,6 +290,23 @@ mod tests {
         assert_eq!(
             markdown_serialize(&open["doc"].to_string()).unwrap(),
             format!("{md}\n\n")
+        );
+    }
+
+    #[test]
+    fn a_titles_links_and_their_tasks() {
+        let out: serde_json::Value = serde_json::from_str(&title_links(
+            "Ask https://app.ensydo.com/t/AbCd1234 and [doc](https://x.org)",
+            "https://app.ensydo.com",
+        ))
+        .unwrap();
+        assert_eq!(out[0]["task"], "AbCd1234");
+        assert_eq!(out[0]["bare"], true);
+        assert_eq!(out[1]["text"], "doc");
+        assert!(out[1].get("task").is_none());
+        assert_eq!(
+            title_replace_link("a [b](https://x.org) c", 2, 20, "b", None),
+            "a b c"
         );
     }
 }

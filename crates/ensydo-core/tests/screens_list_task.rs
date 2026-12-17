@@ -632,6 +632,24 @@ fn card_lists_the_tasks_its_notes_link_to_that_the_device_has() {
     );
 }
 
+#[cfg(feature = "markdown")]
+#[test]
+fn card_lists_the_tasks_its_title_links_to_too() {
+    use ensydo_kernel::links::link_code;
+    let id = "2f6c1b52-8a41-4d36-9a27-5e9d3c1b7a40";
+    let code = link_code(id);
+    let v = card_view(
+        &json!({ "title": format!("Ask about https://app.ensydo.com/t/{code}"), "body": "" }),
+        vec![item(id, "l", &json!({ "title": "Trip" }))],
+    );
+    let linked = card(&v).linked;
+    assert_eq!(linked.len(), 1);
+    assert_eq!(
+        (linked[0].code.as_str(), linked[0].title.as_str()),
+        (code.as_str(), "Trip")
+    );
+}
+
 /// Each part as (key, its rows' ids, its open count).
 fn parts(s: &ListScreen) -> Vec<(String, Vec<String>, u32)> {
     s.parts

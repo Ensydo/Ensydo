@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
@@ -183,5 +184,38 @@ class TaskCardNotesTest : NotesComposeTest() {
         await { rule.mainClock.advanceTimeBy(100); opened.isNotEmpty() }
         assertEquals(listOf("!Write the report"), renamed)
         assertEquals(listOf("task-1"), opened)
+    }
+
+    /** A link in the title is a piece: a tap on it shows its menu (not the caret), whose Open opens it (RichTitle.svelte). */
+    // @feature:tasks.title
+    @Test
+    fun aTapOnALinkInTheTitleShowsItsMenuAndOpensIt() {
+        val linked = TaskRow("t2", "[docs](https://x.org/) now", done = false, listId = "list")
+        val titleCore = object : NotesCore by core {
+            override fun titleLinks(title: String) =
+                if (title.startsWith("[docs]")) """[{"from":0,"to":22,"text":"docs","url":"https://x.org/","bare":false}]""" else "[]"
+        }
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(linked, CardOrigin.None),
+                    listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {},
+                    onRename = { _, _ -> },
+                    body = "", notesCore = titleCore,
+                    links = NoteLinkContext(openUrl = { opened += it }),
+                    onDone = {}, onCheckOff = {}, onUncheck = {},
+                )
+            }
+        }
+        await { count("card-title") > 0 }
+        // Drawn as its words once the core has found it (the field's shown text; its input is the title).
+        await { rule.mainClock.advanceTimeBy(50); text("card-title") == "docs now" }
+        rule.onNodeWithTag("card-title").performTouchInput { click(Offset(6f, centerY)) }
+        await { count("link-menu-open") > 0 }
+        rule.onNodeWithTag("link-menu-open").performClick()
+        await { rule.mainClock.advanceTimeBy(100); opened.isNotEmpty() }
+        assertEquals(listOf("https://x.org/"), opened)
+        assertEquals("[docs](https://x.org/) now", rule.onNodeWithTag("card-title").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.InputText)?.text)
     }
 }

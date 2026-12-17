@@ -36,7 +36,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,17 +73,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.notes.ChipTransformation
+import com.ensydo.nativeapp.notes.LinkTap
+import com.ensydo.nativeapp.notes.NoteLink
 import com.ensydo.nativeapp.notes.NoteLinkContext
+import com.ensydo.nativeapp.notes.NoteLinkMenu
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.NotesModel
 import com.ensydo.nativeapp.notes.UniffiNotesCore
-import androidx.compose.ui.res.stringResource
+import com.ensydo.nativeapp.notes.editTitle
+import com.ensydo.nativeapp.notes.linkAt
+import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenModel
@@ -96,9 +106,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where a card comes from: a row's box, the + (a new task), or nowhere (a search result). */
 sealed interface CardOrigin {
@@ -766,21 +778,18 @@ private fun CardContent(
                             transformOrigin = TransformOrigin(0f, 0f)
                         }
                     }
-                // A new task's title, or an existing one's to edit (kept when the card closes).
-                BasicTextField(
-                    value = title,
-                    onValueChange = { onTitle(it.replace("\n", " ")) },
-                    textStyle = Type.cardTitle.copy(color = if (done) c.mutedForeground else c.foreground),
-                    cursorBrush = SolidColor(c.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onSave() }),
-                    modifier = titleMod.focusRequester(focus).testTag(if (isNew) "new-task-input" else "card-title"),
-                    decorationBox = { inner ->
-                        Box {
-                            if (title.isEmpty()) Txt("New task", Type.cardTitle, c.mutedForeground)
-                            inner()
-                        }
-                    },
+                // A new task's title, or an existing one's to edit (kept when the card closes), its
+                // links pieces in it (TitleField).
+                TitleField(
+                    title = title,
+                    onTitle = onTitle,
+                    notesCore = notesCore,
+                    links = links,
+                    done = done,
+                    isNew = isNew,
+                    focus = focus,
+                    onSave = onSave,
+                    modifier = titleMod,
                 )
             }
             // The notes, under the title: not on a new task's card (it has no record yet).
@@ -894,4 +903,88 @@ private fun Modifier.growBottom(extra: androidx.compose.ui.unit.Density.() -> Fl
     val add = extra().roundToInt().coerceAtLeast(0)
     val p = measurable.measure(cons.offset(vertical = -add))
     layout(p.width, p.height + add) { p.place(0, 0) }
+}
+
+/**
+ * The card's title, edited with its links as pieces, as the web's `RichTitle.svelte` (FasfJFiE): a
+ * link shows its words (a link to a task its chip) wherever the caret is, Backspace takes it whole,
+ * and a tap on it shows its menu (open, copy, edit, remove: [NoteLinkMenu], as in the notes). The
+ * core finds the links ([NotesCore.titleLinks]) and rewrites one ([NotesCore.replaceTitleLink]),
+ * off the main thread; until it answers, the links move with what's typed ([editTitle]).
+ */
+// @feature:tasks.title
+@Composable
+private fun TitleField(
+    title: String,
+    onTitle: (String) -> Unit,
+    notesCore: NotesCore,
+    links: NoteLinkContext,
+    done: Boolean,
+    isNew: Boolean,
+    focus: FocusRequester,
+    onSave: () -> Unit,
+    modifier: Modifier,
+) {
+    val c = LocalColors.current
+    val scope = rememberCoroutineScope()
+    var pieces by remember { mutableStateOf(emptyList<NoteLink>()) }
+    LaunchedEffect(title, notesCore) {
+        // A title with none of `[`, `:` or `.` has no link (the core's `title_links` says so first
+        // too): most titles, as they're typed, never reach the core.
+        pieces = if (title.none { it == '[' || it == ':' || it == '.' }) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) { NotesModel.parseTitleLinks(notesCore.titleLinks(title)) }
+        }
+    }
+    val chips = remember(pieces, links, c) { ChipTransformation(pieces, links, c, null) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val finder = rememberUpdatedState { p: Offset -> linkAt(layout, p, pieces, chips::originalChar) }
+    var tapped by remember { mutableStateOf<LinkTap?>(null) }
+    fun rewrite(link: NoteLink, text: String, href: String?) {
+        val at = title
+        scope.launch {
+            val next = withContext(Dispatchers.Default) { notesCore.replaceTitleLink(at, link.from, link.to, text, href) }
+            onTitle(next)
+        }
+    }
+    Box(modifier) {
+        BasicTextField(
+            value = title,
+            onValueChange = { typed ->
+                val (next, moved) = editTitle(title, typed.replace("\n", " "), pieces)
+                pieces = moved
+                onTitle(next)
+            },
+            textStyle = Type.cardTitle.copy(color = if (done) c.mutedForeground else c.foreground),
+            cursorBrush = SolidColor(c.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onSave() }),
+            visualTransformation = if (pieces.isEmpty()) VisualTransformation.None else chips,
+            onTextLayout = { layout = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkTaps(finder) { link, at ->
+                    val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
+                    tapped = LinkTap(link, link.text.orEmpty(), IntOffset(at.x.roundToInt(), bottom.roundToInt()))
+                }
+                .focusRequester(focus)
+                .testTag(if (isNew) "new-task-input" else "card-title"),
+            decorationBox = { inner ->
+                Box {
+                    if (title.isEmpty()) Txt("New task", Type.cardTitle, c.mutedForeground)
+                    inner()
+                }
+            },
+        )
+        tapped?.let { tap ->
+            NoteLinkMenu(
+                tap,
+                onOpen = { links.open(tap.link) },
+                onSave = { text, href -> rewrite(tap.link, text, href) },
+                onRemove = { rewrite(tap.link, tap.text, null) },
+                onDismiss = { tapped = null },
+            )
+        }
+    }
 }
