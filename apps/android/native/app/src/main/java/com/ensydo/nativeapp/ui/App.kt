@@ -854,7 +854,7 @@ private fun Destination(
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
         Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
-        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) })
+        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) }, onOpen = onOpenTask)
         Route.Upcoming -> UpcomingScreen(
             vm = viewModel { UpcomingViewModel(vm.screens) },
             ui = ui,

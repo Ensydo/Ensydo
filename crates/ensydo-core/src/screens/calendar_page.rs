@@ -46,6 +46,8 @@ pub struct MonthItem {
     pub kind: ItemKind,
     /// The task's id (not an event's).
     pub task_id: Option<String>,
+    /// The task's list (not an event's): where its card opens.
+    pub list_id: Option<String>,
     /// The title, '' if none (the shell shows "Untitled").
     pub title: String,
     /// A task's list colour or an event's calendar colour (a stored colour, `null`: neutral).
@@ -77,6 +79,8 @@ pub struct MonthBar {
     pub cut_end: bool,
     /// The task's id (not an event's).
     pub task_id: Option<String>,
+    /// The task's list (not an event's).
+    pub list_id: Option<String>,
     /// The title, '' if none.
     pub title: String,
     /// The list's or the calendar's colour; `null`: neutral.
@@ -305,6 +309,7 @@ pub(super) struct Span {
     pub(super) from: String,
     pub(super) to: String,
     pub(super) task_id: Option<String>,
+    pub(super) list_id: Option<String>,
     pub(super) title: String,
     pub(super) color: Option<String>,
     pub(super) free: bool,
@@ -362,6 +367,7 @@ pub(super) fn span_bars(spans: &[Span], days: &[String]) -> Vec<MonthBar> {
                 cut_start,
                 cut_end,
                 task_id: s.task_id.clone(),
+                list_id: s.list_id.clone(),
                 title: s.title.clone(),
                 color: s.color.clone(),
                 free: s.free,
@@ -469,6 +475,7 @@ pub(super) fn collect(
             .filter(|c| !c.is_empty())
             .map(str::to_owned)
     };
+    let list_of = |t: &Obj| text(t, "listId").map(str::to_owned);
     let id_of = |t: &Obj| text(t, "id").unwrap_or_default().to_owned();
     let title_of = |t: &Obj| text(t, "title").unwrap_or_default().to_owned();
     let priority_of = |t: &Obj| t.get("priority").and_then(Value::as_i64).unwrap_or(0);
@@ -505,6 +512,7 @@ pub(super) fn collect(
                 from,
                 to,
                 task_id: Some(id_of(t)),
+                list_id: list_of(t),
                 title: title_of(t),
                 color: color_of(t),
                 free: false,
@@ -530,6 +538,7 @@ pub(super) fn collect(
             from,
             to,
             task_id: None,
+            list_id: None,
             title: o.title.clone(),
             color: Some(e.color.clone()).filter(|c| !c.is_empty()),
             free: o.free,
@@ -543,6 +552,7 @@ pub(super) fn collect(
         key,
         kind,
         task_id: Some(id_of(t)),
+        list_id: list_of(t),
         title: title_of(t),
         color: color_of(t),
         free: false,
@@ -626,6 +636,7 @@ pub(super) fn collect(
                     key,
                     kind: ItemKind::Event,
                     task_id: None,
+                    list_id: None,
                     title: o.title.clone(),
                     color: Some(e.color.clone()).filter(|c| !c.is_empty()),
                     free: o.free,
@@ -784,6 +795,7 @@ mod tests {
                 from: s["from"].as_str().unwrap_or_default().to_owned(),
                 to: s["to"].as_str().unwrap_or_default().to_owned(),
                 task_id: None,
+                list_id: None,
                 title: String::new(),
                 color: None,
                 free: false,

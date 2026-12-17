@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Txt
@@ -226,7 +229,7 @@ private fun AllDay(model: CalendarDaysModel) {
             for (day in model.days) {
                 val shown = if (day.untimed.size > ALL_DAY_LINES) ALL_DAY_LINES - 1 else day.untimed.size
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP))
+                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP).opens(item.task()))
                     val more = day.untimed.size - shown
                     if (more > 0) Txt("+$more", Type.chip, c.mutedForeground, Modifier.padding(horizontal = 2.dp))
                 }
@@ -238,10 +241,27 @@ private fun AllDay(model: CalendarDaysModel) {
                 Modifier
                     .offset(x = col * bar.start + 1.dp, y = LINE * bar.line)
                     .width(col * (bar.end - bar.start + 1) - 2.dp)
-                    .height(CHIP),
+                    .height(CHIP)
+                    .opens(bar.task()),
             )
         }
     }
+}
+
+/** Opens a task's card: the calendar's host gives it (App's `openTask`). */
+internal val LocalOpenTask = staticCompositionLocalOf<(TaskRow) -> Unit> { {} }
+
+/** A task's chip, bar or block as the row its card opens on (an event's has none). */
+internal fun MonthItem.task(): TaskRow? = taskId?.let { TaskRow(it, title, done, listId) }
+
+internal fun MonthBar.task(): TaskRow? = taskId?.let { TaskRow(it, title, false, listId) }
+
+/** A tap on [task]'s chip or bar opens its card; an event's does nothing yet. */
+// @feature:calendar.views
+@Composable
+internal fun Modifier.opens(task: TaskRow?): Modifier {
+    val open = LocalOpenTask.current
+    return if (task == null) this else clickable { open(task) }
 }
 
 /** What a task's block does when held and dragged: the finger's travel in px when let go. */
@@ -258,6 +278,8 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
     val haptic = LocalHapticFeedback.current
     // A new Held each time the grid is drawn; the gestures keep running across them.
     val now by rememberUpdatedState(held)
+    val open by rememberUpdatedState(LocalOpenTask.current)
+    val task by rememberUpdatedState(b.item.task())
     val minutes = if (b.point) 0 else (b.end - b.start)
     val height = if (b.point) CHIP else maxOf(CHIP, HOUR * (minutes / 60f))
     // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
@@ -287,8 +309,9 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
         Box(
             Modifier
                 .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
-                // A tap on a block isn't a tap on the empty hour behind it (no new task there).
-                .pointerInput(Unit) { detectTapGestures { } }
+                // A tap on a block opens its task (an event's: nothing yet), and isn't a tap on
+                // the empty hour behind it (no new task there).
+                .pointerInput(Unit) { detectTapGestures { task?.let { open(it) } } }
                 .width(w - 2.dp)
                 .layout { m, k ->
                     val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(CHIP.roundToPx())
@@ -410,7 +433,7 @@ private fun AgendaRow(time: String?, item: MonthItem) {
         else -> c.foreground
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag("calendar-schedule-row"),
+        Modifier.fillMaxWidth().heightIn(min = 32.dp).opens(item.task()).testTag("calendar-schedule-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(time.orEmpty(), Type.meta, c.mutedForeground, Modifier.width(72.dp))

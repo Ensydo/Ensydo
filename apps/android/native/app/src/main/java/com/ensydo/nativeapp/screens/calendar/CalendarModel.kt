@@ -14,6 +14,8 @@ data class MonthItem(
     val key: String,
     val kind: ItemKind,
     val taskId: String?,
+    /** The task's list, where its card opens; null for an event. */
+    val listId: String? = null,
     /** '' when it has none: the shell shows "Untitled". */
     val title: String,
     /** A list's or calendar's stored colour; null: neutral. */
@@ -39,6 +41,8 @@ data class MonthBar(
     val free: Boolean,
     /** The task's id; null for an event. */
     val taskId: String?,
+    /** The task's list; null for an event. */
+    val listId: String? = null,
 )
 
 @Immutable
@@ -108,6 +112,7 @@ data class CalendarModel(
             key = i.getString("key"),
             kind = kindOf(i.getString("kind")),
             taskId = i.text("taskId"),
+            listId = i.text("listId"),
             title = i.getString("title"),
             color = i.text("color"),
             free = i.getBoolean("free"),
@@ -127,6 +132,7 @@ data class CalendarModel(
             color = b.text("color"),
             free = b.getBoolean("free"),
             taskId = b.text("taskId"),
+            listId = b.text("listId"),
         )
 
         /** A kind this app doesn't know (a newer core's) fails the parse, as a missing field does. */

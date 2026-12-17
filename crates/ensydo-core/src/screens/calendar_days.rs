@@ -206,6 +206,7 @@ fn span_item(s: &Span) -> MonthItem {
             ItemKind::Event
         },
         task_id: s.task_id.clone(),
+        list_id: s.list_id.clone(),
         title: s.title.clone(),
         color: s.color.clone(),
         free: s.free,
@@ -277,6 +278,7 @@ mod tests {
                 key: key.into(),
                 kind: ItemKind::Task,
                 task_id: None,
+                list_id: None,
                 title: String::new(),
                 color: None,
                 free: false,

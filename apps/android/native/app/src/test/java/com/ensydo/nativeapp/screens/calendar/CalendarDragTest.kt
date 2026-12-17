@@ -47,6 +47,7 @@ class CalendarDragTest {
     private val moves = mutableListOf<Triple<String, String, Int?>>()
     private val resizes = mutableListOf<Pair<String, Int>>()
     private val adds = mutableListOf<CalendarSpot>()
+    private val opens = mutableListOf<com.ensydo.nativeapp.TaskRow>()
 
     private fun show() = compose.setContent {
         EnsydoTheme {
@@ -60,6 +61,7 @@ class CalendarDragTest {
                 onMove = { id, date, minute -> moves += Triple(id, date, minute) },
                 onResize = { id, end -> resizes += id to end },
                 onAdd = { adds += it },
+                onOpen = { opens += it },
             )
         }
     }
@@ -150,5 +152,27 @@ class CalendarDragTest {
         release().performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(emptyList<Any>(), adds)
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun aTapOnATasksBlockOpensItsCardInItsList() {
+        show()
+        release().performTouchInput { click(center) }
+        compose.waitForIdle()
+        val task = days.days[day].blocks.first { it.item.title == "Release" }.item
+        assertEquals(listOf(com.ensydo.nativeapp.TaskRow(task.taskId!!, "Release", false, task.listId)), opens)
+        assertEquals("work", task.listId)
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun aTapOnAnEventsBlockOpensNoCard() {
+        show()
+        val event = days.days.flatMap { it.blocks }.first { it.item.kind == ItemKind.Event }.item
+        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(event.title))).onFirst()
+            .performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), opens + adds)
     }
 }

@@ -297,6 +297,9 @@ fn a_day_lists_deadlines_tasks_by_priority_done_repeats_then_timed() {
     assert_eq!(d.items[1].color.as_deref(), Some("blue"));
     assert_eq!(d.items[4].color, None);
     assert_eq!(d.items[7].color.as_deref(), Some("green"));
+    // A task's list, where its card opens; an event has none.
+    assert_eq!(d.items[1].list_id.as_deref(), Some("l"));
+    assert_eq!(d.items[7].list_id, None);
     assert!(d.items[3].done && !d.items[1].done);
     // A deadline today is due, as is a missed one.
     assert!(d.items[0].due);
@@ -343,6 +346,7 @@ fn whole_days_are_bars_across_the_week() {
         vec![("span:trek", 0, 2, 0, false), ("home/long", 6, 6, 0, true)]
     );
     assert_eq!(w.bars[0].task_id.as_deref(), Some("trek"));
+    assert!(w.bars[0].list_id.is_some() && trip.list_id.is_none());
     // A span's task isn't a chip too; the retreat isn't one of the day's timed events.
     assert!(on(&m, "2026-12-21").items.is_empty());
     assert!(on(&m, "2026-12-27").items.is_empty());
