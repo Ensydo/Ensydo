@@ -551,6 +551,12 @@ add's parser for nothing).
   column shows unless the view's `done` is `hidden`, and with the chip on anyway); the shell
   keeps the column width, the cards' look, the habits column and the completed tasks not read
   yet. Smart views' and areas' boards aren't here yet.
+- An area's page (`{"screen":"area","id":…}`, `screens/area.rs`) is the web's
+  `SublistSections`: a part per list of the area in the sidebar's order (as `sidebarAreas`
+  files them, with the stored roles; archived lists and the Inbox left out), each with its
+  icon, colour, count of open top-level tasks and those tasks in the list's order (pinned ones
+  keep their place), their open subtasks under them. No view options, nothing completed; an
+  archived area's page has no lists, and it's `Missing` for anything but an area.
 - Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
   says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
   value, else its fallback) with `held`, the ones the record has, whatever their value (the
