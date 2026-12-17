@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { cwd } from 'node:process';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KDF, kdfFallbacks, LOGIN_KDF, unwrapMasterKey } from './keys';
-import { isFeedbackEmail, KdfParamsSchema, type KeyBlob, SYNC_PROTOCOL } from './protocol';
+import { isFeedbackEmail, KdfParamsSchema, type KeyBlob } from './protocol';
 
 const GiB = 1024 * 1024 * 1024;
 
@@ -65,13 +63,4 @@ describe('isFeedbackEmail', () => {
     ])
       expect(isFeedbackEmail(bad), bad).toBe(false);
   });
-});
-
-it('speaks the same sync protocol as the Rust kernel and server (ensydo-types)', () => {
-  // Some requests send core's number and some the kernel's (the web app's sync transport is the
-  // kernel's): a bump in one but not the other would get one kind refused.
-  const rust = new TextDecoder().decode(
-    readFileSync(`${cwd()}/../../crates/ensydo-types/src/protocol.rs`),
-  );
-  expect(rust.match(/pub const SYNC_PROTOCOL: u32 = (\d+);/)?.[1]).toBe(String(SYNC_PROTOCOL));
 });

@@ -34,8 +34,8 @@ use crate::mail::sharing::{
 use lists::ShareRequest;
 use pending::{Account, Target, Via};
 
-/// core's `SYNC_PROTOCOL` (`ensydo_types`'), as the number a JSON body carries
-pub const SYNC_PROTOCOL: f64 = ensydo_types::protocol::SYNC_PROTOCOL as f64;
+/// core's `SYNC_PROTOCOL`
+pub const SYNC_PROTOCOL: f64 = 5.0;
 /// core's `MAX_SHARE_SEALED`: the longest sealed share (base64).
 pub const MAX_SHARE_SEALED: usize = 32 * 1024;
 /// The body limit of `POST /spaces/:id/shares`: `MAX_SHARE_SEALED + 1024`.

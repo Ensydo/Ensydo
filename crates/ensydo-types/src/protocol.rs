@@ -11,7 +11,7 @@ use crate::js::{Record, True};
 
 /// `SYNC_PROTOCOL`: sent with every sync request; the server answers 426 to one it no longer
 /// speaks.
-pub const SYNC_PROTOCOL: u32 = 6;
+pub const SYNC_PROTOCOL: u32 = 5;
 /// `IDENTITY_EPOCH`: the generation of identity keys this build makes.
 pub const IDENTITY_EPOCH: u32 = 2;
 /// `MAX_CIPHERTEXT_BYTES`: upper bound for one encrypted record.

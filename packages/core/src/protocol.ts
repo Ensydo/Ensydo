@@ -17,11 +17,9 @@ export const UuidSchema = v.pipe(v.string(), v.uuid(), v.toLowerCase());
  * tokens are made with Ensydo's labels (keys.ts), and builds that would still write todo's
  * (isOldKeyedId) or upload their tokens can't sync or upload reminders; 5: keys go to other users
  * and devices in share box v2 and device link v2 (post-quantum, oy3ABmLw), and builds that would
- * still seal v1 boxes can't sync or register; 6: every client runs the Rust kernel (wiHwodtg), and
- * builds on the TS kernel are told to update, so what the two kernels do differently, such as a
- * text merge's hunks, doesn't meet on one record for long).
+ * still seal v1 boxes can't sync or register).
  */
-export const SYNC_PROTOCOL = 6;
+export const SYNC_PROTOCOL = 5;
 
 /**
  * Which generation of identity keys (keys.ts `deriveIdentity`) this build makes, and the newest a
