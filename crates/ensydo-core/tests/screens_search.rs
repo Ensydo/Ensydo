@@ -3,11 +3,16 @@
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
 use ensydo_core::screens::Cx;
-use ensydo_core::screens::search::{FilterKind, FilterOption, HitSource, SearchResults, build};
+use ensydo_core::screens::search::{
+    Ago, AgoUnit, FilterKind, FilterOption, HitSource, SearchResults, ago, build,
+};
 use ensydo_core::screens::zone::Tz;
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+
+/// The screen's time.
+const NOW: f64 = 1_765_796_400_000.0;
 
 fn rec(id: &str, space: &str, kind: &str, fields: &Value) -> Record {
     Record {
@@ -54,7 +59,7 @@ fn search(records: Vec<Record>, query: &str) -> SearchResults {
         },
     );
     let cx = Cx {
-        now: 1_765_796_400_000.0,
+        now: NOW,
         today: "2026-12-15".into(),
         tz: Tz::named("Europe/Berlin"),
         me: Some("u1".into()),
@@ -161,13 +166,18 @@ fn a_comment_is_the_context_before_the_description() {
         &json!({ "body": "see the invoice" }),
     ));
     r.push(comment("c1", "inbox", "a", "the invoice is paid"));
+    // It says who wrote it (their profile's name) and how long ago.
+    r.extend(bob());
     let found = search(r, "invoice");
     let ctx = found.tasks[0].context.clone().unwrap();
     assert_eq!(
         ctx.source,
         HitSource::Comment {
             author: "u2".into(),
-            at: "2026-12-01T10:00:00.000Z".into()
+            at: "2026-12-01T10:00:00.000Z".into(),
+            name: "Bob Builder".into(),
+            you: false,
+            ago: ago("2026-12-01T10:00:00.000Z", NOW),
         }
     );
     // The body's match is one more.
@@ -438,4 +448,23 @@ fn a_filter_being_typed_offers_what_can_follow() {
     );
     let done = search(r, "x ");
     assert_eq!((done.typing, done.options.len()), (None, 0));
+}
+
+// @feature:search.search
+#[test]
+fn how_long_ago_is_the_largest_whole_unit() {
+    // 2026-12-15 10:00 UTC
+    let at = |s: &str| ago(s, 1_797_328_800_000.0);
+    let of = |count, unit| Some(Ago { count, unit });
+    assert_eq!(
+        at("2026-12-15T09:59:30.000Z"),
+        None,
+        "under a minute: just now"
+    );
+    assert_eq!(at("2026-12-15T09:58:00.000Z"), of(2, AgoUnit::Minute));
+    assert_eq!(at("2026-12-15T07:30:00.000Z"), of(2, AgoUnit::Hour));
+    assert_eq!(at("2026-12-01T10:00:00.000Z"), of(14, AgoUnit::Day));
+    // Later than now (another device's clock), or not a time: just now.
+    assert_eq!(at("2026-12-16T10:00:00.000Z"), None);
+    assert_eq!(at("soon"), None);
 }

@@ -16,11 +16,18 @@ sealed interface Source {
 
     data class Checklist(val done: Boolean) : Source
 
-    data class Comment(val author: String, val at: String) : Source
+    /** By [author] ([name] their profile's, empty: none; [you] the user), [ago] (null: just now). */
+    data class Comment(val author: String, val at: String, val name: String = "", val you: Boolean = false, val ago: Ago? = null) : Source
 
     data class File(val name: String) : Source
 
     data object Tag : Source
+}
+
+/** How long ago, in its largest whole unit (the core's `Ago`). */
+@Immutable
+data class Ago(val count: Int, val unit: Unit) {
+    enum class Unit { Day, Hour, Minute }
 }
 
 /** The line under a found task: a bit of text around the first word, the words marked. */
@@ -118,7 +125,21 @@ data class SearchModel(
         private fun source(s: JSONObject): Source = when (val kind = s.getString("kind")) {
             "body" -> Source.Body
             "checklist" -> Source.Checklist(s.getBoolean("done"))
-            "comment" -> Source.Comment(s.getString("author"), s.getString("at"))
+            "comment" -> Source.Comment(
+                author = s.getString("author"),
+                at = s.getString("at"),
+                name = s.optString("name"),
+                you = s.optBoolean("you"),
+                ago = s.optJSONObject("ago")?.let { a ->
+                    val unit = when (val u = a.getString("unit")) {
+                        "day" -> Ago.Unit.Day
+                        "hour" -> Ago.Unit.Hour
+                        "minute" -> Ago.Unit.Minute
+                        else -> throw org.json.JSONException("an ago's unit: $u")
+                    }
+                    Ago(a.getInt("count"), unit)
+                },
+            )
             "file" -> Source.File(s.getString("name"))
             "tag" -> Source.Tag
             else -> throw org.json.JSONException("a hit's source: $kind")

@@ -19,4 +19,6 @@
     <string name="search_done">Erledigt</string>
     <string name="search_remove_filter">%1$s entfernen</string>
     <string name="comment_you">Du</string>
+    <string name="comment_someone">Jemand</string>
+    <string name="time_just_now">gerade eben</string>
 </resources>

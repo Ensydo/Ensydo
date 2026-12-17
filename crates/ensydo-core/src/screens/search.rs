@@ -69,6 +69,12 @@ pub enum HitSource {
         author: String,
         /// When (ISO).
         at: String,
+        /// The author's profile name (empty when the user has none of theirs).
+        name: String,
+        /// The author is the user.
+        you: bool,
+        /// How long ago it was written (`timeAgo`); none: just now.
+        ago: Option<Ago>,
     },
     /// An attached file's name, or the text read from it.
     File {
@@ -77,6 +83,55 @@ pub enum HitSource {
     },
     /// A tag (the text is `#tag`).
     Tag,
+}
+
+/// How long ago, in the largest whole unit (`timeAgo`: days, hours, minutes), for the shell to
+/// word in the user's language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ago {
+    /// How many (at least 1).
+    pub count: u32,
+    /// Of what.
+    pub unit: AgoUnit,
+}
+
+/// [`Ago`]'s unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgoUnit {
+    /// Days.
+    Day,
+    /// Hours.
+    Hour,
+    /// Minutes.
+    Minute,
+}
+
+/// `timeAgo(iso, now)`: the largest whole unit since `iso`; none under a minute (or unreadable).
+#[must_use]
+pub fn ago(iso: &str, now: f64) -> Option<Ago> {
+    let at = ensydo_kernel::repo::parse_date(iso);
+    if at.is_nan() {
+        return None;
+    }
+    let secs = ((now - at) / 1000.0).max(0.0);
+    [
+        (86_400.0, AgoUnit::Day),
+        (3_600.0, AgoUnit::Hour),
+        (60.0, AgoUnit::Minute),
+    ]
+    .into_iter()
+    .find_map(|(size, unit)| {
+        let n = (secs / size).floor();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a whole, positive count, capped"
+        )]
+        let count = n.min(f64::from(u32::MAX)) as u32;
+        (n >= 1.0).then_some(Ago { count, unit })
+    })
 }
 
 /// The line of context under a found task: a bit of text around the first word, with the words
@@ -683,6 +738,27 @@ fn whole(n: f64) -> u32 {
 
 /// `taskHit`: what a found task shows: its title with the words marked, a line of context when a
 /// word isn't in the title (a comment first), and how many more matches it has.
+/// A comment's context says who wrote it and how long ago (`personName`, `timeAgo`).
+fn with_author(mut hit: TaskHit, view: &ViewData, cx: &Cx) -> TaskHit {
+    if let Some(Context {
+        source:
+            HitSource::Comment {
+                author,
+                at,
+                name,
+                you,
+                ago: when,
+            },
+        ..
+    }) = hit.context.as_mut()
+    {
+        profile_name(view, author).clone_into(name);
+        *you = cx.me.as_deref() == Some(author.as_str());
+        *when = ago(at, cx.now);
+    }
+    hit
+}
+
 fn task_hit(row: TaskRow, t: &Obj, words: &[Word]) -> TaskHit {
     let title = text(t, "title").unwrap_or_default();
     let marked = spans(ranges(title, words));
@@ -721,6 +797,9 @@ fn task_hit(row: TaskRow, t: &Obj, words: &[Word]) -> TaskHit {
             HitSource::Comment {
                 author: text(c, "author").unwrap_or_default().to_owned(),
                 at: text(c, "createdAt").unwrap_or_default().to_owned(),
+                name: String::new(),
+                you: false,
+                ago: None,
             },
             plain_markdown(text(c, "body").unwrap_or("")),
         ));
@@ -885,7 +964,7 @@ pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str)
         .filter_map(|&i| all.get(i).copied())
         .filter(|t| passes(t, &filters))
         .take(MOST_TASKS)
-        .map(|t| task_hit(row(t), t, &found_words))
+        .map(|t| with_author(task_hit(row(t), t, &found_words), view, cx))
         .collect();
 
     // With filters on, only tasks are found (the filters are about tasks).
