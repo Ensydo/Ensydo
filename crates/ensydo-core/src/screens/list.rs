@@ -131,6 +131,10 @@ pub enum PartHead {
         id: String,
         /// Its name.
         name: String,
+        /// It's the list's first section: its ⋯ has no Move up.
+        first: bool,
+        /// It's the list's last: no Move down.
+        last: bool,
     },
     /// A group of a grouping other than by section.
     Group {
@@ -520,10 +524,13 @@ fn parts_of(
         if !loose.is_empty() {
             out.push(part("none".into(), None, loose));
         }
-        for (s, rows) in sections.iter().zip(by_section) {
+        let n = sections.len();
+        for (i, (s, rows)) in sections.iter().zip(by_section).enumerate() {
             let head = PartHead::Section {
                 id: s.id.clone(),
                 name: s.name.clone(),
+                first: i == 0,
+                last: i + 1 == n,
             };
             out.push(part(format!("sec:{}", s.id), Some(head), rows));
         }

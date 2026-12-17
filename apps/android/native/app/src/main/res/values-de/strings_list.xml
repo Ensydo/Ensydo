@@ -34,4 +34,11 @@
         <item quantity="one">in %d Tag</item>
         <item quantity="other">in %d Tagen</item>
     </plurals>
+    <!-- A section heading's ⋯ (the web's SectionHeader menu) -->
+    <string name="section_menu">Abschnittsmenü</string>
+    <string name="section_name">Name des Abschnitts</string>
+    <string name="rename_section">Umbenennen</string>
+    <string name="section_move_up">Nach oben</string>
+    <string name="section_move_down">Nach unten</string>
+    <string name="delete_section">Abschnitt löschen</string>
 </resources>

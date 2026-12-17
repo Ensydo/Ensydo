@@ -1,7 +1,9 @@
 //! Making and changing lists (YAFjltcK): the web's `workspace/list-actions.svelte.ts`
 //! `ListActions.newList` (a plain list or a board, at the end, no template or area), `saveList`
 //! for one that exists (its name, icon and colour), `#archive` (a list, not an area) and
-//! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`.
+//! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; and a section's
+//! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
+//! `delete_section` (wACw0oRv).
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Lists`] with the
 //! records it wrote (the screens read those again) and, for [`Event::Create`], the new list's id
@@ -15,10 +17,12 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use ensydo_kernel::js::truthy;
+use ensydo_kernel::js::{cmp_text, truthy};
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
-use ensydo_kernel::repo::lists::{create_list, delete_list, update_list};
+use ensydo_kernel::repo::lists::{
+    create_list, delete_list, delete_section, update_list, update_section,
+};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -109,6 +113,33 @@ pub enum Event {
         /// The action's number.
         undo: u64,
     },
+    /// A section's Rename (`updateSection(…, { name })` from its heading's ⋯), trimmed; an
+    /// empty one, or the name it has, changes nothing.
+    RenameSection {
+        /// The time (ms).
+        now: i64,
+        /// The section.
+        id: String,
+        /// Its new name.
+        name: String,
+    },
+    /// A section's Move up (`up`) or down (`moveSection`): it goes between the next two
+    /// sections that way among its list's; the first can't go up, the last down.
+    MoveSection {
+        /// The time (ms).
+        now: i64,
+        /// The section.
+        id: String,
+        /// Up (left on a board), else down.
+        up: bool,
+    },
+    /// A section's Delete (`removeSection`): to the trash; its tasks stay in the list.
+    DeleteSection {
+        /// The time (ms).
+        now: i64,
+        /// The section.
+        id: String,
+    },
 }
 
 /// How many Undos are kept.
@@ -145,12 +176,23 @@ pub enum Toast {
         /// The list's name; empty: the shell's "Untitled".
         name: String,
     },
+    /// `toast_section_deleted`.
+    SectionDeleted,
+}
+
+/// What an Undo writes back to.
+#[derive(Debug, Clone)]
+enum Target {
+    /// A list (`updateList`).
+    List(String),
+    /// A section (`updateSection`).
+    Section(String),
 }
 
 /// The Undos: each list with the field to write back, the newest last.
 #[derive(Debug, Default)]
 pub struct Lists {
-    undos: Rc<RefCell<Vec<(u64, String, Obj)>>>,
+    undos: Rc<RefCell<Vec<(u64, Target, Obj)>>>,
     /// The last Undo's number.
     last: Rc<Cell<u64>>,
 }
@@ -163,6 +205,9 @@ impl Event {
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
             | Self::Restore { now, .. }
+            | Self::RenameSection { now, .. }
+            | Self::MoveSection { now, .. }
+            | Self::DeleteSection { now, .. }
             | Self::Undo { now, .. } => *now,
         }
     }
@@ -184,7 +229,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
         let mut made = None;
         let mut wrote = Vec::new();
         // An Undo that fails goes back on the stack under its number: a second tap tries again.
-        let again = |entry: (u64, String, Obj)| {
+        let again = |entry: (u64, Target, Obj)| {
             let mut undos = undos.borrow_mut();
             let at = undos.partition_point(|(n, ..)| *n < entry.0);
             undos.insert(at, entry);
@@ -196,14 +241,15 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
             }
             (None, _) => Err("the engine isn't open".to_owned()),
             (Some(_), Some(None)) => Ok(None),
-            (Some(engine), Some(Some((n, id, was)))) => {
-                let undone = update_list(&engine, &id, was.clone())
-                    .await
-                    .map_err(|e| e.to_string());
-                if undone.is_ok() {
-                    wrote.push(id);
-                } else {
-                    again((n, id, was));
+            (Some(engine), Some(Some((n, to, was)))) => {
+                let undone = match &to {
+                    Target::List(id) => update_list(&engine, id, was.clone()).await,
+                    Target::Section(id) => update_section(&engine, id, was.clone()).await,
+                }
+                .map_err(|e| e.to_string());
+                match (undone.is_ok(), to) {
+                    (true, Target::List(id) | Target::Section(id)) => wrote.push(id),
+                    (false, to) => again((n, to, was)),
                 }
                 undone.map(|()| None)
             }
@@ -255,7 +301,7 @@ async fn run(
     event: Event,
     made: &mut Option<String>,
     wrote: &mut Vec<String>,
-) -> Result<Option<(String, Obj, Toast)>, String> {
+) -> Result<Option<(Target, Obj, Toast)>, String> {
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     let mut back = None;
     match event {
@@ -320,7 +366,11 @@ async fn run(
                     f.get("archivedAt").cloned().unwrap_or(Value::Null),
                 );
                 let name = name_of(&f);
-                back = Some((id, was, Toast::ListArchived { name, archived }));
+                back = Some((
+                    Target::List(id),
+                    was,
+                    Toast::ListArchived { name, archived },
+                ));
             }
         }
         Event::Trash { now, id } => {
@@ -331,7 +381,7 @@ async fn run(
             if let Some(f) = before {
                 let name = name_of(&f);
                 back = Some((
-                    id,
+                    Target::List(id),
                     one("deletedAt", Value::Null),
                     Toast::ListTrashed { name },
                 ));
@@ -342,6 +392,36 @@ async fn run(
             changes.insert("deletedAt".into(), Value::Null);
             update_list(engine, &id, changes).await.map_err(err)?;
             wrote.push(id);
+        }
+        Event::RenameSection { id, name, .. } => {
+            // (an emptied name keeps the old one, as the heading's field does)
+            let name = name.trim();
+            if name.is_empty() || section_name(engine, &id).await?.as_deref() == Some(name) {
+                return Ok(None);
+            }
+            let mut changes = Obj::new();
+            changes.insert("name".into(), Value::String(name.to_owned()));
+            update_section(engine, &id, changes).await.map_err(err)?;
+            wrote.push(id);
+        }
+        Event::MoveSection { id, up, .. } => {
+            let Some(order) = moved_order(engine, &id, up).await? else {
+                return Ok(None);
+            };
+            let mut changes = Obj::new();
+            changes.insert("order".into(), Value::String(order));
+            update_section(engine, &id, changes).await.map_err(err)?;
+            wrote.push(id);
+        }
+        Event::DeleteSection { now, id } => {
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            delete_section(engine, &id, now as f64).await.map_err(err)?;
+            wrote.push(id.clone());
+            back = Some((
+                Target::Section(id),
+                one("deletedAt", Value::Null),
+                Toast::SectionDeleted,
+            ));
         }
         // Handled by `update`.
         Event::Undo { .. } => {}
@@ -373,6 +453,68 @@ async fn list_fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
             .filter(|p| p.get("type").and_then(Value::as_str) == Some("list"))
             .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
     }))
+}
+
+/// Section `id`'s stored name; `None` when it has none or isn't there (the write says why).
+async fn section_name(engine: &Engine, id: &str) -> Result<Option<String>, String> {
+    let r = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    Ok(r.and_then(|r| {
+        let f = r.payload.as_ref()?.get("fields")?.as_object()?;
+        f.get("name")?.as_str().map(str::to_owned)
+    }))
+}
+
+/// Section `id`'s order one place `up` or down among its list's live sections (`moveSection`:
+/// between the two past its neighbour that way); `None` when it's first (up) or last (down).
+///
+/// # Errors
+/// `No section …` when there's none; storage's.
+async fn moved_order(engine: &Engine, id: &str, up: bool) -> Result<Option<String>, String> {
+    let storage = |e: ensydo_kernel::sync::storage::StorageError| e.to_string();
+    let fields = |r: &ensydo_kernel::sync::storage::LocalRecord| {
+        let p = r.payload.as_ref()?;
+        (p.get("type")?.as_str()? == "section").then_some(())?;
+        p.get("fields")?.as_object().cloned()
+    };
+    let list = engine
+        .storage
+        .get(id)
+        .await
+        .map_err(storage)?
+        .filter(|r| fields(r).is_some())
+        .map(|r| r.space_id)
+        .ok_or_else(|| format!("No section {id}"))?;
+    let records = engine.storage.by_space(&list).await.map_err(storage)?;
+    // (as the view sorts them, `by_order`: by order, a missing one last, then id)
+    let mut all: Vec<(Option<String>, String)> = records
+        .iter()
+        .filter_map(|r| {
+            let f = fields(r)?;
+            (!truthy(f.get("deletedAt"))).then_some(())?;
+            let order = f.get("order").and_then(Value::as_str).map(str::to_owned);
+            Some((order, r.id.clone()))
+        })
+        .collect();
+    all.sort_by(|a, b| cmp_text(a.0.as_deref(), b.0.as_deref()).then_with(|| a.1.cmp(&b.1)));
+    let Some(i) = all.iter().position(|(_, s)| s == id) else {
+        return Ok(None);
+    };
+    // (`before?.order ?? null`)
+    let at = |j: Option<usize>| j.and_then(|j| all.get(j)).and_then(|(o, _)| o.as_deref());
+    let (before, after) = if up {
+        if i == 0 {
+            return Ok(None);
+        }
+        (at(i.checked_sub(2)), at(Some(i - 1)))
+    } else {
+        if i + 1 == all.len() {
+            return Ok(None);
+        }
+        (at(Some(i + 1)), at(Some(i + 2)))
+    };
+    order_between(before, after)
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 /// `new Date(now).toISOString()`.

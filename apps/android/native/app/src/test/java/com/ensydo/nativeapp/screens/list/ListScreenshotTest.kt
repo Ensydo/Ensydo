@@ -1,5 +1,12 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.EnsydoTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +52,7 @@ class ListScreenshotTest {
                         "route-list",
                         rememberLazyListState(),
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
+                        sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
                     )
                 }
             }
@@ -88,4 +96,20 @@ class ListScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun viewOptions() = capture("list-view-options-light", sheet = true)
+
+    /** A section's ⋯ sheet (wACw0oRv), as the routine menu's: the page's scrim, the sheet at the bottom. */
+    // @feature:sections.manage
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun sectionMenu() = captureRoboImage("screenshots/list-section-menu-light.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                    SectionMenu("Later", first = false, last = false) {}
+                }
+            }
+        }
+    }
 }

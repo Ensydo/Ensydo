@@ -153,6 +153,20 @@ class ListViewModel(
         setLook(look.copy(view = view))
     }
 
+    /** A section heading's ⋯ Rename: the core's `lists` `renameSection` (it trims). */
+    fun renameSection(id: String, name: String) = lists("renameSection") { put("id", id).put("name", name) }
+
+    /** Its Move up or down: the core puts it between its neighbours that way. */
+    fun moveSection(id: String, up: Boolean) = lists("moveSection") { put("id", id).put("up", up) }
+
+    /** Its Delete: to the trash; its tasks stay in the list. */
+    fun deleteSection(id: String) = lists("deleteSection") { put("id", id) }
+
+    private fun lists(event: String, fields: JSONObject.() -> JSONObject) {
+        val at = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "lists").put("event", event).put("now", at).fields() }
+    }
+
     fun toggleFold(key: String) {
         val next = _folded.value.let { if (key in it) it - key else it + key }
         _folded.value = next

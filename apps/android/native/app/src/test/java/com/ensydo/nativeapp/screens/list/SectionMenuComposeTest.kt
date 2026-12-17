@@ -1,0 +1,98 @@
+package com.ensydo.nativeapp.screens.list
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.lucide.List
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** A section heading's ⋯ (wACw0oRv): what each choice sends; the core does the rest. */
+class SectionMenuComposeTest : NotesComposeTest() {
+    private val sent = mutableListOf<String>()
+    private val actions = SectionActions(
+        rename = { id, name -> sent += "rename $id $name" },
+        move = { id, up -> sent += "move $id ${if (up) "up" else "down"}" },
+        delete = { id -> sent += "delete $id" },
+    )
+
+    private fun page() = rule.setContent {
+        EnsydoTheme {
+            ListContent(
+                ScreenState.Ready(sampleList),
+                emptySet(),
+                remember { Chrome() },
+                PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
+                "route-list",
+                rememberLazyListState(),
+                {}, { _, _ -> }, {}, {}, {}, {}, {},
+                sections = actions,
+            )
+        }
+    }
+
+    /** Opens section [id]'s ⋯ (the page has s1, s2 and s3), scrolled to. */
+    private fun open(id: String) {
+        rule.onNodeWithTag("tasks").performScrollToNode(hasTestTag("section-menu-$id"))
+        // (a stuck heading's copy is drawn over its row: either opens the same menu)
+        rule.onAllNodesWithTag("section-menu-$id")[0].performClick()
+        rule.waitForIdle()
+    }
+
+    // @feature:sections.manage
+    @Test
+    fun the_menu_moves_and_deletes_a_section() {
+        page()
+        open("s2")
+        rule.onNodeWithTag("section-move-up").performClick()
+        rule.waitForIdle()
+        open("s2")
+        rule.onNodeWithTag("section-move-down").performClick()
+        rule.waitForIdle()
+        open("s2")
+        rule.onNodeWithTag("section-delete").performClick()
+        assertEquals(listOf("move s2 up", "move s2 down", "delete s2"), sent)
+    }
+
+    // @feature:sections.manage
+    @Test
+    fun the_first_section_cant_go_up_nor_the_last_down() {
+        page()
+        open("s1")
+        rule.onNodeWithTag("section-menu-sheet").assertExists()
+        rule.onNodeWithTag("section-move-up").assertDoesNotExist()
+        rule.onNodeWithTag("section-move-down").assertExists()
+        rule.onNodeWithTag("section-delete").performClick()
+        rule.waitForIdle()
+        open("s3")
+        rule.onNodeWithTag("section-move-up").assertExists()
+        rule.onNodeWithTag("section-move-down").assertDoesNotExist()
+    }
+
+    // @feature:sections.manage
+    @Test
+    fun rename_edits_the_name_in_the_heading() {
+        page()
+        open("s1")
+        rule.onNodeWithTag("section-rename").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-name-field").performTextReplacement("Next week")
+        rule.onNodeWithTag("section-name-field").performImeAction()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-name-field").assertDoesNotExist()
+        assertEquals(listOf("rename s1 Next week"), sent)
+    }
+}
