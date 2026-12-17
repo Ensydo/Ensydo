@@ -58,15 +58,16 @@ fun BinScreen(
     ui: Chrome,
     onOpenList: (String) -> Unit,
     onRestore: (String) -> Unit,
+    onRestoreTask: (String) -> Unit,
 ) {
     val state by vm.state.collectAsState()
-    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore)
+    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore, onRestoreTask)
 }
 
 /**
- * The Archive's or the Trash's page for a state (ArchiveView.svelte, TrashView.svelte's lists):
+ * The Archive's or the Trash's page for a state (ArchiveView.svelte, TrashView.svelte):
  * stateless, so previews and the screenshot test draw it from a fixed model. An archived list
- * opens on a tap; each row restores its list with its button.
+ * opens on a tap; each row restores its list or task with its button.
  */
 @Composable
 fun BinContent(
@@ -76,6 +77,7 @@ fun BinContent(
     listState: LazyListState,
     onOpenList: (String) -> Unit,
     onRestore: (String) -> Unit,
+    onRestoreTask: (String) -> Unit,
 ) {
     val c = LocalColors.current
     val trash = route == Route.Trash
@@ -86,7 +88,7 @@ fun BinContent(
     }
     Page(head, ui, listState, Modifier.testTag(route.tag)) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
-        if (model.lists.isEmpty()) {
+        if (model.lists.isEmpty() && model.tasks.isEmpty()) {
             item(key = "empty") {
                 if (trash) {
                     EmptyState(head.title, stringResource(R.string.trash_empty))
@@ -98,6 +100,38 @@ fun BinContent(
         items(model.lists, key = { it.id }, contentType = { "list" }) { l ->
             BinRow(l, trash, onOpen = if (trash) null else ({ onOpenList(l.id) }), onRestore = { onRestore(l.id) })
         }
+        items(model.tasks, key = { "task-${it.id}" }, contentType = { "task" }) { t ->
+            BinTaskRow(t, onRestore = { onRestoreTask(t.id) })
+        }
+    }
+}
+
+/** What's left of something in the trash: "Deleted for good in 30 days". */
+@Composable
+private fun leftLine(days: Int): String = if (days <= 1) {
+    stringResource(R.string.trash_purge_day)
+} else {
+    pluralStringResource(R.plurals.trash_purge_days, days, days)
+}
+
+/** One trashed task: its title, its list and what's left of it, and its restore button. */
+@Composable
+private fun BinTaskRow(task: BinTask, onRestore: () -> Unit) {
+    val c = LocalColors.current
+    val where = stringResource(R.string.trash_in_list, task.list ?: stringResource(R.string.trash_a_list)) + " · " + leftLine(task.daysLeft)
+    val label = stringResource(R.string.restore_task)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("bin-task-${task.id}")
+            .padding(start = 44.dp, end = 4.dp).heightIn(min = 56.dp), // under the lists' names, past their 20dp mark
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Txt(task.title.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground, maxLines = 12)
+            Txt(where, Type.body, c.mutedForeground, maxLines = 2)
+        }
+        IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${task.id}").semantics { contentDescription = label }) {
+            Ico(LucidePaths.Undo2, c.mutedForeground)
+        }
     }
 }
 
@@ -108,15 +142,7 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
     val tasks = pluralStringResource(R.plurals.task_count, list.tasks, list.tasks)
     val line = when {
         !trash -> if (list.tasks > 0) tasks else null
-        else -> {
-            val days = list.daysLeft ?: 0
-            val left = if (days <= 1) {
-                stringResource(R.string.trash_purge_day)
-            } else {
-                pluralStringResource(R.plurals.trash_purge_days, days, days)
-            }
-            stringResource(R.string.trash_list_with, tasks) + " · " + left
-        }
+        else -> stringResource(R.string.trash_list_with, tasks) + " · " + leftLine(list.daysLeft ?: 0)
     }
     val label = stringResource(if (trash) R.string.restore_list else R.string.unarchive_list)
     val body: @Composable () -> Unit = {
@@ -158,6 +184,10 @@ internal val sampleTrash = BinModel(
         BinList("l3", "Old projects", null, "blue", 12, 30),
         BinList("l4", "", null, null, 1, 1),
     ),
+    listOf(
+        BinTask("t1", "Call the plumber about the kitchen sink", "Home", 29),
+        BinTask("t2", "", null, 1),
+    ),
 )
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
@@ -165,6 +195,6 @@ internal val sampleTrash = BinModel(
 @Composable
 private fun TrashPreview() {
     EnsydoTheme {
-        BinContent(Route.Trash, ScreenState.Ready(sampleTrash), remember { Chrome() }, rememberLazyListState(), {}, {})
+        BinContent(Route.Trash, ScreenState.Ready(sampleTrash), remember { Chrome() }, rememberLazyListState(), {}, {}, {})
     }
 }

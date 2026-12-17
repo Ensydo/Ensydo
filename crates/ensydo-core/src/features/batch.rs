@@ -96,6 +96,14 @@ pub enum Event {
         /// The tasks.
         ids: Vec<String>,
     },
+    /// Restore: takes the trashed ones out of the trash (the Trash's restore, the web's
+    /// `updateItem(id, { deletedAt: null })`): each alone, as the web's. Others stay as they are.
+    Restore {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+    },
     /// Date: sets their start (`None` clears it). A date without a time keeps each task's own
     /// time; a snooze ends, an evening on another day ends, and a task that gets a time gets the
     /// automatic reminder (`ondue`'s `withDefaultReminder` and `eveningCleared`).
@@ -458,6 +466,7 @@ pub fn update(
         | Event::Reopen { now, .. }
         | Event::WontDo { now, .. }
         | Event::Trash { now, .. }
+        | Event::Restore { now, .. }
         | Event::Date { now, .. }
         | Event::Move { now, .. }
         | Event::Drop { now, .. }
@@ -646,6 +655,17 @@ async fn set_tag_colors(
             .map_err(|e| e.to_string())?,
     );
     Ok(())
+}
+
+/// Whether `id` is an item in the trash.
+async fn trashed(engine: &Engine, id: &str) -> Result<bool, String> {
+    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    Ok(record.and_then(|r| r.payload).is_some_and(|p| {
+        p.get("type").and_then(Value::as_str) == Some("item")
+            && p.get("fields")
+                .and_then(|f| f.get("deletedAt"))
+                .is_some_and(|d| truthy(Some(d)))
+    }))
 }
 
 /// A string field (`None` when missing or null).
@@ -1011,6 +1031,17 @@ async fn run(
                 }
             }
             (!gone.is_empty()).then_some((Back::Trash(gone), Toast::Trashed { count }))
+        }
+        Event::Restore { ids, .. } => {
+            let mut changes = Vec::new();
+            for id in ids {
+                if trashed(engine, &id).await? {
+                    changes.push((id, one("deletedAt", Value::Null)));
+                }
+            }
+            write(engine, changes, wrote).await?;
+            // A restore offers no Undo, as on the web.
+            None
         }
         Event::Date { ids, start, .. } => {
             let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;

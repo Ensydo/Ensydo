@@ -6,6 +6,9 @@
     <string name="empty_archive">Keine archivierten Listen. Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen.</string>
     <string name="trash_empty">Der Papierkorb ist leer.</string>
     <string name="restore_list">Liste wiederherstellen</string>
+    <string name="restore_task">Aufgabe wiederherstellen</string>
+    <string name="trash_in_list">In %1$s</string>
+    <string name="trash_a_list">einer Liste</string>
     <string name="trash_list_with">Liste mit %1$s</string>
     <string name="trash_purge_day">Wird innerhalb eines Tages endgültig gelöscht</string>
     <plurals name="trash_purge_days">

@@ -551,6 +551,66 @@ fn delete_trashes_each_with_its_subtasks() {
     assert!(w.fields("c").get("deletedAt").is_none_or(Value::is_null));
 }
 
+// @feature:tasks.delete
+#[test]
+fn the_trash_shows_trashed_tasks_and_restore_takes_each_out() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({ "title": "" })),
+        ],
+        &json!("unset"),
+    );
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Trash,
+    }));
+    w.settle();
+    let shown = |w: &World| match w.core.screen(&ScreenKey::Trash) {
+        Some(Screen::Trash(b)) => b
+            .tasks
+            .iter()
+            .map(|t| (t.id.clone(), t.title.clone(), t.list.clone(), t.days_left))
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert!(shown(&w).is_empty());
+    done_well(&w.batch(BatchEvent::Trash {
+        now: NOON - 60_000,
+        ids: vec!["a".into()],
+    }));
+    done_well(&w.batch(BatchEvent::Trash {
+        now: NOON,
+        ids: vec!["b".into()],
+    }));
+    let l1 = Some("l1".to_owned());
+    let mut got = shown(&w);
+    // Newest deletion first.
+    assert_eq!(got[0].0, "b");
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            ("a".to_owned(), "a".to_owned(), l1.clone(), 30),
+            ("a1".to_owned(), "a1".to_owned(), l1.clone(), 30),
+            ("b".to_owned(), String::new(), l1.clone(), 30),
+        ]
+    );
+    // Each alone, as the web's restore; one not in the trash stays as it is.
+    let notes = w.batch(BatchEvent::Restore {
+        now: NOON,
+        ids: vec!["a".into(), "nope".into()],
+    });
+    assert_eq!(wrote(&notes), ["a"]);
+    assert!(w.fields("a").get("deletedAt").is_none_or(Value::is_null));
+    let left: Vec<String> = shown(&w).into_iter().map(|t| t.0).collect();
+    assert!(
+        !left.contains(&"a".to_owned()) && left.len() == 2,
+        "{left:?}"
+    );
+}
+
 #[test]
 fn date_sets_the_start_keeping_each_ones_time_and_a_new_time_gets_the_automatic_reminder() {
     let mut w = world(

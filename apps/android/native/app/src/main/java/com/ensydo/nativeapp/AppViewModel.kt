@@ -1149,6 +1149,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { restoreEvent(from, id, at) }
     }
 
+    /** Takes a task out of the Trash: the core's batch `restore`. */
+    fun restoreTask(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "restore").put("now", at).put("ids", JSONArray().put(id)) }
+    }
+
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
     fun togglePin(id: String) {
         if (unlockedAs == null) return
