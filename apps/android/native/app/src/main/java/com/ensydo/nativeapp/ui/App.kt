@@ -609,6 +609,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
+                    onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
+                    onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },

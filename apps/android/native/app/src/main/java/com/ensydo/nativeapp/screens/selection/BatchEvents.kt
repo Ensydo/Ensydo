@@ -20,6 +20,14 @@ object BatchEvents {
     fun tag(screens: ScreenSource, ids: List<String>, tag: String, add: Boolean) =
         send(screens, "tag", ids) { it.put("tag", tag).put("add", add) }
 
+    /** Priority: 0 (none) to 3 (high). */
+    fun priority(screens: ScreenSource, ids: List<String>, priority: Int) =
+        send(screens, "priority", ids) { it.put("priority", priority) }
+
+    /** Turn into: open tasks into notes ([note]) or notes into tasks (the native app shows no notebooks). */
+    fun convert(screens: ScreenSource, ids: List<String>, note: Boolean) =
+        send(screens, "kind", ids) { it.put("kind", if (note) "note" else "task") }
+
     /** Assign: to member [assignee], or unassigns them (null). */
     fun assign(screens: ScreenSource, ids: List<String>, assignee: String?) =
         send(screens, "assign", ids) { it.put("assignee", assignee ?: JSONObject.NULL) }

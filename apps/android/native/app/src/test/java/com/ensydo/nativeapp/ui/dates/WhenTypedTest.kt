@@ -36,6 +36,8 @@ class WhenTypedTest : NotesComposeTest() {
       "fromDone":false,"end":"never","until":null,"untilDay":null,"ownDays":[5],"left":null,"paused":false,"nextLine":"dates"},
       "deadline":{"date":"2026-12-25","time":null,"days":8,"word":"date"},"left":null}"""
 
+    private val somedayJson = """{"someday":true,"start":null,"evening":false,"repeat":null,"deadline":null,"left":null}"""
+
     private val sent = mutableListOf<WhenEdit>()
     private var closed = false
 
@@ -54,6 +56,8 @@ class WhenTypedTest : NotesComposeTest() {
                         when {
                             text.endsWith("slow") -> awaitCancellation()
                             text.startsWith("every fri") -> reading
+                            // The core reads "some" as Someday (when_text.rs).
+                            text == "some" -> WhenReading.parse(somedayJson)
                             else -> null
                         }
                     },
@@ -95,6 +99,17 @@ class WhenTypedTest : NotesComposeTest() {
         rule.onNodeWithTag("when-typed").assertTextContains("Tomorrow", substring = true)
         rule.onNodeWithTag("when-type").performImeAction()
         assertEquals(listOf<WhenEdit>(WhenEdit.Typed("every fri 3pm {next fri}")), sent)
+        assertTrue(closed)
+    }
+
+    // @feature:tasks.someday
+    @Test
+    fun typedSomeParksItInSomeday() {
+        show()
+        rule.onNodeWithTag("when-type").performTextInput("some")
+        rule.onNodeWithTag("when-typed").assertTextContains("Someday", substring = true)
+        rule.onNodeWithTag("when-type").performImeAction()
+        assertEquals(listOf<WhenEdit>(WhenEdit.Typed("some")), sent)
         assertTrue(closed)
     }
 

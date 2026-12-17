@@ -146,6 +146,7 @@ class SelectionViewModelTest {
     }
 
     // @feature:tasks.batch-actions
+    // @feature:tasks.clear-dates
     @Test
     fun pinPriorityAndTurnIntoSendTheirEventsAndKeepTheSelection() {
         val screens = Fake()
@@ -174,6 +175,12 @@ class SelectionViewModelTest {
         assertEquals("when", date.getString("event"))
         assertEquals("start", date.getString("edit"))
         assertEquals("2026-12-24", date.getString("date"))
+        // Clear takes every date off all of them at once.
+        vm.editWhen(WhenEdit.Clear)
+        val clear = wait { screens.sent.getOrNull(5) }
+        assertEquals("when", clear.getString("event"))
+        assertEquals("clear", clear.getString("edit"))
+        assertEquals(listOf("a", "b"), clear.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
         // Still selected, as on the web: another action can follow.
         assertEquals(listOf("a", "b"), vm.state.value?.ids)
         assertTrue(vm.active)

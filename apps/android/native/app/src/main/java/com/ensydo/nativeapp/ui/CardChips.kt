@@ -59,6 +59,8 @@ fun CardChips(
     onTags: (() -> Unit)? = null,
     /** The assignee chip: the member picker (null where the list doesn't let the user assign). */
     onAssignee: (() -> Unit)? = null,
+    /** The priority chip: the priority picker. */
+    onPriority: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val words = currentRowWords()
@@ -86,7 +88,7 @@ fun CardChips(
             }
         }
         c.priority(facts.priority)?.let { flag ->
-            Chip(c.fillQuiet, "detail-priority") {
+            Chip(c.fillQuiet, "detail-priority", onPriority) {
                 Ico(LucidePaths.Flag, flag, icon, fillAlpha = 1f)
                 Txt(stringResource(priorityLabel(facts.priority)), Type.body, c.foreground)
             }
