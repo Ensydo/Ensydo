@@ -28,6 +28,18 @@ sealed interface Source {
 @Immutable
 data class Ago(val count: Int, val unit: Unit) {
     enum class Unit { Day, Hour, Minute }
+
+    companion object {
+        fun parse(a: JSONObject): Ago {
+            val unit = when (val u = a.getString("unit")) {
+                "day" -> Unit.Day
+                "hour" -> Unit.Hour
+                "minute" -> Unit.Minute
+                else -> throw org.json.JSONException("an ago's unit: $u")
+            }
+            return Ago(a.getInt("count"), unit)
+        }
+    }
 }
 
 /** The line under a found task: a bit of text around the first word, the words marked. */
@@ -130,15 +142,7 @@ data class SearchModel(
                 at = s.getString("at"),
                 name = s.optString("name"),
                 you = s.optBoolean("you"),
-                ago = s.optJSONObject("ago")?.let { a ->
-                    val unit = when (val u = a.getString("unit")) {
-                        "day" -> Ago.Unit.Day
-                        "hour" -> Ago.Unit.Hour
-                        "minute" -> Ago.Unit.Minute
-                        else -> throw org.json.JSONException("an ago's unit: $u")
-                    }
-                    Ago(a.getInt("count"), unit)
-                },
+                ago = s.optJSONObject("ago")?.let(Ago::parse),
             )
             "file" -> Source.File(s.getString("name"))
             "tag" -> Source.Tag

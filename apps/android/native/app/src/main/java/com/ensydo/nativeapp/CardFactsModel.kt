@@ -120,13 +120,15 @@ data class CardAssignee(
     val picture: ImageBitmap? = null,
 ) {
     companion object {
-        fun parse(j: JSONObject): CardAssignee {
-            val a = j.getJSONObject("avatar")
+        fun parse(j: JSONObject): CardAssignee = of(j.getString("id"), j.optString("name"), j.optBoolean("you"), j.getJSONObject("avatar"))
+
+        /** Someone with the core's `Avatar` [a]: its picture decoded here, off the main thread. */
+        fun of(id: String, name: String, you: Boolean, a: JSONObject): CardAssignee {
             val picture = a.text("picture")?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }?.let {
                 runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
                     ?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
             }
-            return CardAssignee(j.getString("id"), j.optString("name"), j.optBoolean("you"), a.optString("color"), a.optString("letters"), picture)
+            return CardAssignee(id, name, you, a.optString("color"), a.optString("letters"), picture)
         }
     }
 }

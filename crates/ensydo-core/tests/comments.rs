@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::comments::Event as CommentsEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::search::AgoUnit;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -452,6 +453,20 @@ fn a_deleted_comment_comes_back_on_undo() {
     assert!(w.fields("c1")["deletedAt"].is_null());
     assert_eq!(ids(&w), vec!["c1", "c2"]);
     assert!(wrote(&w.comments(restore)).is_empty());
+}
+
+// @feature:comments.add
+#[test]
+fn a_comment_says_how_long_ago_it_was_written() {
+    let w = world(&[
+        comment("c1", "u2", "2026-12-16T09:30:00.000Z"),
+        comment("c2", "u2", "2026-12-16T10:59:30.000Z"),
+    ]);
+    let c = &card(&w).comments;
+    let ago = c[0].ago.expect("an hour and a half ago");
+    assert_eq!((ago.count, ago.unit), (1, AgoUnit::Hour));
+    // Under a minute: just now.
+    assert_eq!(c[1].ago, None);
 }
 
 // @feature:comments.unread

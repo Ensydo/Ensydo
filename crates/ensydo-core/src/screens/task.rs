@@ -68,6 +68,8 @@ pub struct Comment {
     pub created_at: Option<String>,
     /// When it was last edited (ISO time).
     pub edited_at: Option<String>,
+    /// How long ago it was written, as the web's `timeAgo(createdAt)` says it (none: just now).
+    pub ago: Option<super::search::Ago>,
     /// How many files it has.
     pub attachments: u32,
     /// The code in a link to it: the task's link with `#c-<code>` after it (`comment-links.svelte.ts`
@@ -1138,6 +1140,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
                     id,
                     author,
                     body: text(c, "body").unwrap_or_default(),
+                    ago: text(c, "createdAt").and_then(|at| super::search::ago(&at, cx.now)),
                     created_at: text(c, "createdAt"),
                     edited_at: text(c, "editedAt"),
                     attachments: u32::try_from(objects(c, "attachments").count())

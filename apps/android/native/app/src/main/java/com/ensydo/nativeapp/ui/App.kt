@@ -72,6 +72,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
 import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -624,6 +625,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 errors = errors,
                                 opening = openingIds,
                             )
+                        }
+                    },
+                    comments = req.task?.let { task ->
+                        { modifier ->
+                            val drafts by vm.commentDrafts.collectAsState()
+                            val actions = remember(task.id) {
+                                CommentActions(
+                                    onDraft = { vm.keepCommentDraft(task.id, it) },
+                                    onSend = { vm.addComment(task.id, it) },
+                                    onEdit = vm::editComment,
+                                    onDelete = vm::deleteComment,
+                                    onRead = { vm.markCommentsRead(task.id, it) },
+                                )
+                            }
+                            CardCommentsSection(task.id, card?.comments ?: CardComments(), drafts[task.id].orEmpty(), actions, notesCore, modifier)
                         }
                     },
                     // Its own card, in this one's place.

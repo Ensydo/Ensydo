@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `droppedDay` or `droppedPriority`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `droppedDay`, `droppedPriority` or the shell's `commentDeleted`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -37,6 +37,8 @@ data class UndoToast(
     val level: Int = 0,
     /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
     val call: String = "batch",
+    /** A deleted comment's id: its Undo restores it (`comments.restore`), the shell's own toast. */
+    val restore: String = "",
 ) {
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */
     fun answeredBy(call: String, undid: Long?): Boolean = call == this.call && undid == undo

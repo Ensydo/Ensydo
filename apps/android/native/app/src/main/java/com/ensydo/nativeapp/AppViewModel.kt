@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,8 +166,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // No core to send it to: the toast stays, as an Undo that failed does.
         val d = driver ?: return
         _undo.compareAndSet(t, null)
-        undoing = t
         val at = now()
+        // A deleted comment's Undo restores it (comments.rs: the shell's toast).
+        if (t.restore.isNotEmpty()) {
+            d.send { event("comments", "restore").put("now", at).put("id", t.restore) }
+            return
+        }
+        undoing = t
         d.send { event(t.call, "undo").put("now", at).put("undo", t.undo) }
     }
 
@@ -1068,6 +1074,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is ChecklistTap.Tick -> event("checklist", "tick").put("now", at).put("id", id).put("line", tap.line).put("done", tap.done)
             }
         }
+    }
+
+    /** The comments not sent yet, per task id: the shell's, as the web keeps them per device (`comment-drafts.ts`). */
+    private val _commentDrafts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val commentDrafts: StateFlow<Map<String, String>> = _commentDrafts.asStateFlow()
+
+    /** Keeps task [taskId]'s unsent comment; empty drops it. */
+    fun keepCommentDraft(taskId: String, body: String) {
+        _commentDrafts.update { if (body.isBlank()) it - taskId else it + (taskId to body) }
+    }
+
+    /** Sends a comment on task [taskId] (the core's `comments.add`; it trims it) and drops its draft. */
+    // @feature:comments.add
+    fun addComment(taskId: String, body: String) {
+        if (unlockedAs == null || body.isBlank()) return
+        val at = now()
+        keepCommentDraft(taskId, "")
+        driver?.send { event("comments", "add").put("now", at).put("taskId", taskId).put("body", body) }
+    }
+
+    /** Saves the user's own comment [id] as [body] (`comments.edit`). */
+    // @feature:comments.reply-edit-delete
+    fun editComment(id: String, body: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("comments", "edit").put("now", at).put("id", id).put("body", body) }
+    }
+
+    /** Deletes the user's own comment [id] (`comments.delete`), with the web's toast; its Undo restores it. */
+    // @feature:comments.reply-edit-delete
+    fun deleteComment(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("comments", "delete").put("now", at).put("id", id) }
+        _undo.value = UndoToast(undo = 0, kind = "commentDeleted", count = 1, call = "comments", restore = id)
+    }
+
+    /** Task [taskId]'s comments were shown: read up to [upTo] (the card's `readUpTo`), `comments.markRead`. */
+    // @feature:comments.unread
+    fun markCommentsRead(taskId: String, upTo: String?) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("comments", "markRead").put("now", at).put("taskId", taskId).apply { upTo?.let { put("at", it) } } }
     }
 
     /**

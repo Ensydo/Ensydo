@@ -393,6 +393,8 @@ fun TaskCardOverlay(
     attachButton: (@Composable () -> Unit)? = null,
     /** Its files, under the subtasks (CardAttachments.kt). */
     attachments: (@Composable (Modifier) -> Unit)? = null,
+    /** Its comments, under the subtasks (an existing task's only): [CardCommentsSection], drawn with the modifier given. */
+    comments: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -690,6 +692,7 @@ fun TaskCardOverlay(
                             }
                         }
                     },
+                    comments = if (isNew) null else comments,
                 )
             },
         ) { ms, cons ->
@@ -812,6 +815,7 @@ private fun CardContent(
     onChecklist: (ChecklistTap) -> Unit,
     attachButton: (@Composable () -> Unit)?,
     attachments: (@Composable (Modifier) -> Unit)?,
+    comments: (@Composable (Modifier) -> Unit)?,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -924,6 +928,8 @@ private fun CardContent(
             CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
             // Its files, 16 under the subtasks (the web's TaskAttachments after them).
             attachments?.invoke(bodyAlpha.padding(top = 16.dp))
+            // Its comments, 24 under the rest (the web's mt-6).
+            comments?.invoke(bodyAlpha.padding(start = 2.dp, top = 24.dp))
             // (The web's chips sit 11.5 under the note.)
             Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
         }

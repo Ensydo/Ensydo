@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.TaskRow
@@ -71,6 +72,8 @@ data class CardModel(
     val checklist: CardChecklist = CardChecklist(),
     /** Its files, oldest first. */
     val attachments: List<CardAttachment> = emptyList(),
+    /** Its comments, and up to when they're read once shown. */
+    val comments: CardComments = CardComments(),
 ) {
     companion object {
         /** The core's task card. */
@@ -90,6 +93,7 @@ data class CardModel(
             json.optJSONObject("subtaskProgress")?.let { Progress(it.optInt("done"), it.optInt("total")) },
             CardChecklist.parse(json),
             CardAttachment.parseAll(json),
+            CardComments.parse(json),
         )
     }
 }
