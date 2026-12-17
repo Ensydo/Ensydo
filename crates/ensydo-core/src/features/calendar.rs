@@ -1,0 +1,259 @@
+//! A task moved or resized on the calendar's hours (1GSQVFon): the web's
+//! `calendar-page/place.svelte.ts` `grab`. The shell says where the finger let go, in minutes
+//! from midnight; the snapping to [`SNAP`] and the change are worked out here, then written as
+//! `actions.svelte.ts` `change` writes it (`itemChanges`, `withDefaultReminder`).
+//!
+//! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with
+//! the task's id when it wrote it, then a push soon.
+
+use std::rc::Rc;
+
+use ensydo_kernel::js::truthy;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::repo::items::{item_changes, update_item};
+use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
+use ensydo_kernel::sync::storage::StorageAdapter as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::boundary::{Effect, SyncOp};
+use crate::feature::Effects;
+use crate::features::sync::{self, Call, Engine};
+use crate::features::when::as_viewed;
+use crate::screens::calendar_page::SNAP;
+
+/// Minutes in a day.
+const DAY_MIN: i64 = 24 * 60;
+
+/// What the shell asks of this feature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// Task `id` dropped on day `date`: at `minute` from midnight (where its top landed, before
+    /// snapping) on the hours, or all day without one.
+    Move {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// `YYYY-MM-DD`.
+        date: String,
+        /// Minutes from midnight, unsnapped; none: on the day's all-day row.
+        #[serde(default)]
+        minute: Option<i64>,
+    },
+    /// Task `id`'s bottom edge dragged to `end` minutes from midnight of its start's day, before
+    /// snapping.
+    Resize {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// Minutes from midnight, unsnapped.
+        end: i64,
+    },
+}
+
+/// Minutes from a finger's place, snapped and kept in the day (`minuteAt`).
+#[must_use]
+pub fn snapped(minute: i64) -> i64 {
+    // `Math.round(minute / SNAP)`: an odd SNAP never lands on a half.
+    let snapped = (minute + SNAP / 2).div_euclid(SNAP) * SNAP;
+    snapped.clamp(0, DAY_MIN - SNAP)
+}
+
+/// `HH:MM` for minutes from midnight (`hhmm`).
+fn hhmm(min: i64) -> String {
+    format!("{:02}:{:02}", min / 60, min % 60)
+}
+
+/// Minutes from midnight for `HH:MM` (`minutesOf`).
+fn minutes_of(time: &str) -> Option<i64> {
+    let (h, m) = time.split_once(':')?;
+    Some(h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?)
+}
+
+/// The changes `event` makes to `task` (as the view has it), as `grab`'s drop passes them to
+/// `change`; `None` when it changes nothing.
+#[must_use]
+pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
+    let c = match event {
+        Event::Move { date, minute, .. } => json!({
+            "start": { "date": date, "time": minute.map(|m| hhmm(snapped(m))) },
+            "someday": false,
+        }),
+        Event::Resize { end, .. } => {
+            let start = task
+                .get("start")
+                .and_then(|s| s.get("time"))
+                .and_then(Value::as_str)
+                .and_then(minutes_of)?;
+            let duration = (snapped(*end) - start).max(SNAP);
+            // (A point, stretched to any length, gets that duration.)
+            if task.get("duration").and_then(Value::as_i64) == Some(duration) {
+                return None;
+            }
+            json!({ "duration": duration })
+        }
+    };
+    match c {
+        Value::Object(o) => Some(o),
+        _ => None,
+    }
+}
+
+/// Handles an [`Event`]: starts the write on the engine.
+pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+    let (Event::Move { now, ref id, .. } | Event::Resize { now, ref id, .. }) = event;
+    let id = id.clone();
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => run(&engine, &id, &event).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (wrote, error) = match done {
+            Ok(true) => (vec![id], None),
+            Ok(false) => (Vec::new(), None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !wrote.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids: wrote,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+/// The engine task: true when it wrote the task.
+async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, String> {
+    let engine = engine.as_ref();
+    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    let Some(stored) = record
+        .and_then(|r| r.payload)
+        .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
+        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+        .filter(|f| !truthy(f.get("deletedAt")))
+    else {
+        return Ok(false);
+    };
+    let task = as_viewed(&stored);
+    let Some(changes) = changes(&task, event) else {
+        return Ok(false);
+    };
+    let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+    let written =
+        with_default_reminder(Some(&task), &item_changes(&task, &changes), Some(&reminder));
+    update_item(engine, id, written)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(v: Value) -> Obj {
+        match v {
+            Value::Object(o) => o,
+            _ => Obj::new(),
+        }
+    }
+
+    fn moved(minute: Option<i64>) -> Event {
+        Event::Move {
+            now: 0,
+            id: "t".into(),
+            date: "2026-12-18".into(),
+            minute,
+        }
+    }
+
+    #[test]
+    fn a_move_snaps_to_the_quarter_hour_and_stays_in_the_day() {
+        let t = task(json!({ "someday": true }));
+        let c = changes(&t, &moved(Some(9 * 60 + 8))).unwrap();
+        assert_eq!(c["start"], json!({ "date": "2026-12-18", "time": "09:15" }));
+        assert_eq!(c["someday"], json!(false));
+        let late = changes(&t, &moved(Some(DAY_MIN + 40))).unwrap();
+        assert_eq!(late["start"]["time"], json!("23:45"));
+        let early = changes(&t, &moved(Some(-30))).unwrap();
+        assert_eq!(early["start"]["time"], json!("00:00"));
+    }
+
+    /// `calendar-layout.test.ts` "snaps positions to 15 minutes within the day" (`minuteAt` at
+    /// 48 px an hour), its pixels as minutes: 48·9 + 10 px is 552.5 minutes.
+    #[test]
+    fn snapped_is_the_webs_minute_at() {
+        assert_eq!(snapped(0), 0);
+        assert_eq!(snapped(552), 9 * 60 + 15);
+        assert_eq!(snapped(553), 9 * 60 + 15);
+        assert_eq!(snapped(-25), 0);
+        assert_eq!(snapped(30 * 60), DAY_MIN - SNAP);
+    }
+
+    #[test]
+    fn a_move_to_the_all_day_row_takes_the_time_away() {
+        let t = task(json!({ "start": { "date": "2026-12-17", "time": "10:00" } }));
+        let c = changes(&t, &moved(None)).unwrap();
+        assert_eq!(c["start"], json!({ "date": "2026-12-18", "time": null }));
+    }
+
+    #[test]
+    fn a_resize_snaps_its_end_and_lasts_at_least_a_quarter_hour() {
+        let t = task(json!({ "start": { "date": "2026-12-17", "time": "10:00" }, "duration": 30 }));
+        let resize = |end| Event::Resize {
+            now: 0,
+            id: "t".into(),
+            end,
+        };
+        assert_eq!(
+            changes(&t, &resize(11 * 60 + 20)).unwrap()["duration"],
+            json!(75)
+        );
+        assert_eq!(changes(&t, &resize(9 * 60)).unwrap()["duration"], json!(15));
+        assert_eq!(changes(&t, &resize(10 * 60 + 28)), None, "same length");
+        let untimed = task(json!({ "start": { "date": "2026-12-17", "time": null } }));
+        assert_eq!(changes(&untimed, &resize(600)), None);
+    }
+
+    #[test]
+    fn the_native_apps_events_read() {
+        let read = |v: Value| serde_json::from_value::<crate::core::Event>(v).unwrap();
+        let m = read(
+            json!({ "feature": "calendar", "event": "move", "now": 1, "id": "t", "date": "2026-12-18", "minute": null }),
+        );
+        assert_eq!(
+            m,
+            crate::core::Event::Calendar(Event::Move {
+                now: 1,
+                id: "t".into(),
+                date: "2026-12-18".into(),
+                minute: None
+            })
+        );
+        let r = read(
+            json!({ "feature": "calendar", "event": "resize", "now": 1, "id": "t", "end": 615 }),
+        );
+        assert_eq!(
+            r,
+            crate::core::Event::Calendar(Event::Resize {
+                now: 1,
+                id: "t".into(),
+                end: 615
+            })
+        );
+    }
+}

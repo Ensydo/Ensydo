@@ -1,6 +1,22 @@
 package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -47,7 +64,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** An hour of the time grid (the web's phone `HOUR`, 3 rem). */
-private val HOUR = 48.dp
+internal val HOUR = 48.dp
 /** The hour labels' gutter. */
 private val GUTTER = 46.dp
 /** Room at the grid's right edge. */
@@ -90,7 +107,14 @@ private fun weekdayName(weekday: Int): String =
  */
 // @feature:calendar.views
 @Composable
-internal fun DaysGrid(model: CalendarDaysModel, bottom: Dp, now: () -> LocalTime, modifier: Modifier = Modifier) {
+internal fun DaysGrid(
+    model: CalendarDaysModel,
+    bottom: Dp,
+    now: () -> LocalTime,
+    modifier: Modifier = Modifier,
+    onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
+    onResize: (String, Int) -> Unit = { _, _ -> },
+) {
     val c = LocalColors.current
     val line = c.border.copy(alpha = c.border.alpha * 0.8f)
     val n = model.days.size.coerceAtLeast(1)
@@ -131,8 +155,27 @@ internal fun DaysGrid(model: CalendarDaysModel, bottom: Dp, now: () -> LocalTime
                             }
                         },
                     ) {
+                        val colPx = with(density) { col.toPx() }
+                        val hourPx = with(density) { HOUR.toPx() }
                         model.days.forEachIndexed { i, day ->
-                            for (b in day.blocks) Block(b, Modifier.offset(x = col * i).width(col))
+                            for (b in day.blocks) {
+                                val id = b.item.taskId?.takeIf { b.item.kind == ItemKind.Task }
+                                // A finger's travel read as a day and minutes; the core snaps them.
+                                val held = id?.let {
+                                    Held(
+                                        drop = { dx, dy ->
+                                            val to = (i + (dx / colPx).roundToInt()).coerceIn(0, model.days.size - 1)
+                                            onMove(it, model.days[to].date, b.start + (dy / hourPx * 60).roundToInt())
+                                        },
+                                        // From the edge as drawn: a short block or a point is CHIP tall.
+                                        stretch = { dy ->
+                                            val drawn = maxOf(if (b.point) 0f else (b.end - b.start).toFloat(), CHIP / HOUR * 60)
+                                            onResize(it, (b.start + drawn + dy / hourPx * 60).roundToInt())
+                                        },
+                                    )
+                                }
+                                key(b.item.key) { Block(b, Modifier.offset(x = col * i).width(col), held) }
+                            }
                         }
                     }
                 }
@@ -186,29 +229,110 @@ private fun AllDay(model: CalendarDaysModel) {
     }
 }
 
-/** A timed block at its place in its day's column. */
+/** What a task's block does when held and dragged: the finger's travel in px when let go. */
+private class Held(val drop: (Float, Float) -> Unit, val stretch: (Float) -> Unit)
+
+/**
+ * A timed block at its place in its day's column. A task's block [held] and dragged follows the
+ * finger and is moved where it's let go; held by its bottom edge, it's stretched or shortened.
+ * The travel is read in the layout phase, so a drag recomposes only when it starts and ends.
+ */
 @Composable
-private fun Block(b: DayBlock, modifier: Modifier) {
+private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
     val c = LocalColors.current
+    val haptic = LocalHapticFeedback.current
+    // A new Held each time the grid is drawn; the gestures keep running across them.
+    val now by rememberUpdatedState(held)
     val minutes = if (b.point) 0 else (b.end - b.start)
     val height = if (b.point) CHIP else maxOf(CHIP, HOUR * (minutes / 60f))
-    BoxWithConstraints(modifier) {
+    // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
+    var travel by remember { mutableStateOf(Offset.Zero) }
+    var stretch by remember { mutableFloatStateOf(0f) }
+    var lifted by remember { mutableStateOf(false) }
+    var drops by remember { mutableIntStateOf(0) }
+    // In the same frame as the new place, so the block isn't drawn moved twice.
+    remember(b) {
+        if (!lifted) {
+            travel = Offset.Zero
+            stretch = 0f
+        }
+        b
+    }
+    LaunchedEffect(drops) {
+        if (drops == 0) return@LaunchedEffect
+        delay(DROP_SETTLES_MS)
+        if (!lifted) {
+            travel = Offset.Zero
+            stretch = 0f
+        }
+    }
+    // Over the other blocks while held (they're its siblings across the run's days).
+    BoxWithConstraints(modifier.zIndex(if (lifted) 1f else 0f)) {
         val w = maxWidth / b.columns.coerceAtLeast(1)
-        Pill(
-            b.item.title.ifEmpty { stringResource(R.string.untitled) },
-            lookOf(c, b.item),
-            b.item.done,
-            RoundedCornerShape(3.dp),
+        Box(
             Modifier
                 .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
                 .width(w - 2.dp)
-                .height(height)
+                .layout { m, k ->
+                    val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(CHIP.roundToPx())
+                    val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+                    layout(p.width, h) { p.place(0, 0) }
+                }
+                .then(
+                    if (held == null) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            // One gesture for the block (a strip of its own would be stretched to a
+                            // whole touch target): held near its bottom edge, it resizes.
+                            var resizing = false
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { at ->
+                                    resizing = at.y >= size.height - minOf(EDGE_GRIP.toPx(), size.height / 3f)
+                                    travel = Offset.Zero
+                                    stretch = 0f
+                                    lifted = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDragEnd = {
+                                    if (resizing) now?.stretch(stretch) else now?.drop(travel.x, travel.y)
+                                    lifted = false
+                                    drops++
+                                },
+                                onDragCancel = {
+                                    travel = Offset.Zero
+                                    stretch = 0f
+                                    lifted = false
+                                },
+                            ) { change, by ->
+                                change.consume()
+                                if (resizing) stretch += by.y else travel += by
+                            }
+                        }
+                    },
+                )
+                // After the gesture's own, so the finger's travel isn't read from where it moved to.
+                .offset { IntOffset(travel.x.roundToInt(), travel.y.roundToInt()) }
                 .testTag("calendar-block"),
-            align = if (b.point) Alignment.CenterStart else Alignment.TopStart,
-            inner = PaddingValues(horizontal = 4.dp, vertical = if (b.point) 0.dp else 2.dp),
-        )
+        ) {
+            Pill(
+                b.item.title.ifEmpty { stringResource(R.string.untitled) },
+                lookOf(c, b.item),
+                b.item.done,
+                RoundedCornerShape(3.dp),
+                Modifier.fillMaxSize(),
+                align = if (b.point) Alignment.CenterStart else Alignment.TopStart,
+                inner = PaddingValues(horizontal = 4.dp, vertical = if (b.point) 0.dp else 2.dp),
+            )
+        }
     }
 }
+
+/** How far up from a task's block's bottom edge a hold resizes it (at most a third of it). */
+private val EDGE_GRIP = 10.dp
+
+/** How long a dropped block stays where it was let go when no new model moves it. */
+private const val DROP_SETTLES_MS = 700L
 
 @Composable
 private fun Item(item: MonthItem, modifier: Modifier) {

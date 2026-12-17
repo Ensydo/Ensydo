@@ -1,0 +1,120 @@
+package com.ensydo.nativeapp.screens.calendar
+
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A task's block on Day and 3 days, held and dragged: moved to another hour and day, or resized. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CalendarDragTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private val days = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
+    private val moves = mutableListOf<Triple<String, String, Int?>>()
+    private val resizes = mutableListOf<Pair<String, Int>>()
+
+    private fun show() = compose.setContent {
+        EnsydoTheme {
+            CalendarContent(
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                monthOf = { ScreenState.Loading },
+                range = CalendarRange.ThreeDays,
+                now = { java.time.LocalTime.of(8, 0) },
+                // Only the middle page (today's run): the pages either side would draw the same blocks.
+                daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(days) else ScreenState.Loading },
+                onMove = { id, date, minute -> moves += Triple(id, date, minute) },
+                onResize = { id, end -> resizes += id to end },
+            )
+        }
+    }
+
+    /** The fixture's one task block, "Release" at 9:00 to 9:30. */
+    private fun release() = compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst()
+
+    private val day = days.days.indexOfFirst { d -> d.blocks.any { it.item.title == "Release" } }
+    private val hour get() = with(compose.density) { HOUR.toPx() }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun aHeldBlockIsMovedAnHourOnAndADayOver() {
+        show()
+        val over = if (day + 1 < days.days.size) 1 else -1
+        release().performTouchInput {
+            down(Offset(width / 2f, height / 4f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, hour / 2))
+            moveBy(Offset(over * width * 1.05f, hour / 2))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(1, moves.size)
+        val (id, date, minute) = moves.single()
+        assertEquals("rel", id)
+        assertEquals(days.days[day + over].date, date)
+        // Unsnapped: the core snaps it to 10:00.
+        assertEquals(10 * 60.0, minute!!.toDouble(), 2.0)
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun aHeldBottomEdgeResizesTheBlock() {
+        show()
+        release().performTouchInput {
+            down(Offset(width / 2f, height - 2f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, hour / 2))
+            moveBy(Offset(0f, hour / 2))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), moves)
+        val (id, end) = resizes.single()
+        assertEquals("rel", id)
+        assertEquals(10 * 60.0 + 30, end.toDouble(), 2.0)
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun aTapOrAScrollMovesNothing() {
+        show()
+        release().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, hour))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), moves)
+        assertEquals(emptyList<Any>(), resizes)
+    }
+}

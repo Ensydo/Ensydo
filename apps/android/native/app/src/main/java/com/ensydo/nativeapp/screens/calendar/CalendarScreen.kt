@@ -107,6 +107,8 @@ fun CalendarScreen(vm: CalendarViewModel) {
         onRange = { range = it; anchor = null },
         onAnchor = { anchor = it },
         daysOf = { from -> heldDays(vm, from, range.count) },
+        onMove = vm::move,
+        onResize = vm::resize,
     )
 }
 
@@ -155,6 +157,10 @@ fun CalendarContent(
     daysOf: @Composable (String?) -> ScreenState<CalendarDaysModel> = { ScreenState.Loading },
     /** The time of day now (where Day and 3 days open on today); fixed in tests. */
     now: () -> java.time.LocalTime = { java.time.LocalTime.now() },
+    /** A task's block dropped: its id, day and top in minutes (unsnapped; the core snaps). */
+    onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
+    /** A task's bottom edge dropped: its id and the edge in minutes (unsnapped). */
+    onResize: (String, Int) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -236,7 +242,7 @@ fun CalendarContent(
                         if (range == CalendarRange.Schedule) {
                             Schedule(state.model, nav + BAR_ROOM)
                         } else {
-                            DaysGrid(state.model, nav + BAR_ROOM, now)
+                            DaysGrid(state.model, nav + BAR_ROOM, now, onMove = onMove, onResize = onResize)
                         }
                     }
                 }

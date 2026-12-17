@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch, checklist, lists, reminder, routine, when};
+use crate::features::{add, batch, calendar, checklist, lists, reminder, routine, when};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -44,6 +44,10 @@ pub enum Event {
     /// today is theirs).
     #[cfg(feature = "screens")]
     When(when::Event),
+    /// [`calendar`]: a task moved or resized on the calendar's hours (`screens` feature: like
+    /// [`when`]).
+    #[cfg(feature = "screens")]
+    Calendar(calendar::Event),
     /// [`checklist`]: a task's checklist from its card (`screens` feature: only its shells do).
     #[cfg(feature = "screens")]
     Checklist(checklist::Event),
@@ -208,6 +212,8 @@ impl Core {
             }
             #[cfg(feature = "screens")]
             Event::When(e) => when::update(&self.screens, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Calendar(e) => calendar::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Checklist(e) => checklist::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
