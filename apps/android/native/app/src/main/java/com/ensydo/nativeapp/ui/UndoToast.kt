@@ -28,13 +28,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** What [t] says, as the web's toasts word it (`actions.svelte.ts`, `batch.svelte.ts`). */
 @Composable
-fun undoText(t: UndoToast): String {
+fun undoText(t: UndoToast): String? {
     val one = t.count == 1
     return when (t.kind) {
         "done" -> when {
             !t.movedOn && one -> stringResource(R.string.toast_done)
             !t.movedOn -> pluralStringResource(R.plurals.toast_batch_done, t.count, t.count)
             else -> stringResource(R.string.toast_done_next, t.next?.let { currentRowWords().due(it) } ?: stringResource(R.string.toast_soon))
+        }
+        "wontDo" -> when {
+            !t.movedOn && one -> stringResource(R.string.toast_wontdo)
+            !t.movedOn -> pluralStringResource(R.plurals.toast_batch_wontdo, t.count, t.count)
+            else -> stringResource(R.string.toast_wontdo_next, t.next?.let { currentRowWords().due(it) } ?: stringResource(R.string.toast_soon))
         }
         "trashed" -> if (one) stringResource(R.string.toast_task_trashed) else pluralStringResource(R.plurals.toast_batch_trashed, t.count, t.count)
         "moved" -> {
@@ -57,7 +62,9 @@ fun undoText(t: UndoToast): String {
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
         "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
-        else -> stringResource(R.string.batch_date)
+        "dated" -> stringResource(R.string.batch_date)
+        // A toast this version doesn't know (a newer core's): none, rather than wrong words.
+        else -> null
     }
 }
 
@@ -76,7 +83,8 @@ fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit
     val gone by rememberUpdatedState(onGone)
     LaunchedEffect(toast) {
         val t = toast ?: return@LaunchedEffect
-        val result = withTimeoutOrNull(UNDO_MS) { host.showSnackbar(text.orEmpty(), action, duration = SnackbarDuration.Indefinite) }
+        if (text == null) return@LaunchedEffect gone(t)
+        val result = withTimeoutOrNull(UNDO_MS) { host.showSnackbar(text, action, duration = SnackbarDuration.Indefinite) }
         if (result == SnackbarResult.ActionPerformed) undo(t) else gone(t)
     }
     SnackbarHost(

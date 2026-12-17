@@ -27,4 +27,10 @@
         <item quantity="one">In eine Aufgabe umgewandelt</item>
         <item quantity="other">%d Einträge in Aufgaben umgewandelt</item>
     </plurals>
+    <string name="toast_wontdo">Nicht gemacht</string>
+    <string name="toast_wontdo_next">Nicht gemacht. Als Nächstes: %1$s</string>
+    <plurals name="toast_batch_wontdo">
+        <item quantity="one">%d Aufgabe nicht gemacht</item>
+        <item quantity="other">%d Aufgaben nicht gemacht</item>
+    </plurals>
 </resources>

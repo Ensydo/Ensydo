@@ -27,4 +27,10 @@
         <item quantity="one">Turned into a task</item>
         <item quantity="other">%d items turned into tasks</item>
     </plurals>
+    <string name="toast_wontdo">Won’t do</string>
+    <string name="toast_wontdo_next">Won’t do. Next: %1$s</string>
+    <plurals name="toast_batch_wontdo">
+        <item quantity="one">%d task closed as won’t do</item>
+        <item quantity="other">%d tasks closed as won’t do</item>
+    </plurals>
 </resources>
