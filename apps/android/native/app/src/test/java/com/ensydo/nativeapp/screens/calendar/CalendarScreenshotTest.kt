@@ -1,6 +1,9 @@
 package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -62,4 +65,26 @@ class CalendarScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun scheduleDark() = capture("calendar-schedule-dark", CalendarRange.Schedule)
+
+    private val lunch = CalendarEventModel.parse(json("calendar-event.json"))
+
+    /** The event sheet's content on the sheet's colour (a sheet is a window of its own). */
+    private fun captureEvent(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = com.ensydo.nativeapp.ui.LocalColors.current
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.background(c.popover).padding(horizontal = 20.dp, vertical = 16.dp),
+            ) { EventDetails(lunch) }
+        }
+    }
+
+    // @feature:calendar.events
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun eventLight() = captureEvent("calendar-event-light")
+
+    // @feature:calendar.events
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun eventDark() = captureEvent("calendar-event-dark")
 }

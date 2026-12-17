@@ -8,4 +8,15 @@
     <string name="calendar_jump">Zu einem Datum</string>
     <string name="calendar_go_today">Zu heute</string>
     <string name="calendar_nothing">Nichts geplant.</string>
+    <string name="calendar_event_all_day">Ganztägig</string>
+    <string name="calendar_event_until">bis %1$s</string>
+    <string name="calendar_event_read_only">Nur lesen</string>
+    <string name="calendar_event_tentative">Vorläufig</string>
+    <string name="calendar_event_you">Du: %1$s</string>
+    <string name="calendar_event_answer_yes">ja</string>
+    <string name="calendar_event_answer_no">nein</string>
+    <string name="calendar_event_answer_maybe">vielleicht</string>
+    <string name="calendar_event_answer_pending">keine Antwort</string>
+    <string name="calendar_event_join">Videoanruf beitreten</string>
+    <string name="calendar_event_open_link">Link öffnen</string>
 </resources>

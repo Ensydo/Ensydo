@@ -114,7 +114,19 @@ fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}, on
         onResize = vm::resize,
         onAdd = onAdd,
         onOpen = onOpen,
+        eventOf = { key -> heldEvent(vm, key) },
     )
+}
+
+/** Event [key]'s details while its sheet is open. */
+@Composable
+private fun heldEvent(vm: CalendarViewModel, key: String): ScreenState<CalendarEventModel> {
+    var state by remember(key) { mutableStateOf<StateFlow<ScreenState<CalendarEventModel>>?>(null) }
+    DisposableEffect(key) {
+        state = vm.holdEvent(key)
+        onDispose { vm.releaseEvent(key) }
+    }
+    return state?.collectAsState()?.value ?: ScreenState.Loading
 }
 
 /** [month]'s model while the page that asks for it is drawn. */
@@ -170,7 +182,45 @@ fun CalendarContent(
     onAdd: (CalendarSpot) -> Unit = {},
     /** A task's block, bar or row tapped: its card. */
     onOpen: (TaskRow) -> Unit = {},
-) = CompositionLocalProvider(LocalOpenTask provides onOpen) {
+    /** An event's details by its key, while its sheet is open. */
+    eventOf: @Composable (String) -> ScreenState<CalendarEventModel> = { ScreenState.Loading },
+) {
+    // The event whose details are open (kept across a rotation).
+    var event by rememberSaveable { mutableStateOf<String?>(null) }
+    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }) {
+        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd)
+    }
+    EventSheet(event, eventOf) { event = null }
+}
+
+/** Event [key]'s details in a sheet; it closes when the event is gone. */
+// @feature:calendar.events
+@Composable
+private fun EventSheet(key: String?, eventOf: @Composable (String) -> ScreenState<CalendarEventModel>, onDismiss: () -> Unit) {
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    EnsydoSheet(visible = key != null, onDismiss = onDismiss) {
+        val state = key?.let { eventOf(it) }
+        if (state is ScreenState.Missing) LaunchedEffect(key) { onDismiss() }
+        if (state is ScreenState.Ready) EventDetails(state.model, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Spacer(Modifier.height(nav + 12.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarPages(
+    pager: PagerState,
+    monthOf: @Composable (String?) -> ScreenState<CalendarModel>,
+    range: CalendarRange,
+    anchor: String?,
+    onRange: (CalendarRange) -> Unit,
+    onAnchor: (String?) -> Unit,
+    daysOf: @Composable (String?) -> ScreenState<CalendarDaysModel>,
+    now: () -> java.time.LocalTime,
+    onMove: (String, String, Int?) -> Unit,
+    onResize: (String, Int) -> Unit,
+    onAdd: (CalendarSpot) -> Unit,
+) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
