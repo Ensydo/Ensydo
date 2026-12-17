@@ -127,4 +127,7 @@
     <string name="local_delete_title">Alles auf diesem Gerät löschen?</string>
     <string name="local_delete_text">Deine Aufgaben, Listen und Einstellungen verschwinden von diesem Gerät, und du wirst hier abgemeldet. Was auf dem Server ist, bleibt dort.</string>
     <string name="local_delete_action">Alles löschen</string>
+    <string name="settings_bottom_bar">Untere Leiste</string>
+    <string name="settings_bottom_bar_desc">Was die vier Plätze der Leiste öffnen. Übersicht bleibt.</string>
+    <string name="settings_bar_slot">Platz %1$d</string>
 </resources>

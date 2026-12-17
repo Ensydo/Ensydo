@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.LanguageChoice
 
@@ -23,6 +24,8 @@ class SettingsPageArgs(
     val onDeleteLocal: () -> Unit,
     val account: (@Composable () -> Unit)?,
     val tags: TagSettingsActions,
+    val bar: BarModel?,
+    val onBarPick: (Int, String) -> Unit,
 )
 
 /** A Settings page's rows, added to the page's list. */
