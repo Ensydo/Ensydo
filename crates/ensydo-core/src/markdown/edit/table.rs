@@ -5,6 +5,7 @@
 
 use super::super::Node;
 use super::Ed;
+use super::html::MAX_CELLS;
 use super::tree::paragraph;
 
 /// A table cell node.
@@ -87,16 +88,38 @@ impl Ed {
         ) else {
             return false;
         };
-        // `ensureRectangular`: short rows are filled with empty body cells.
-        let mut cells: Vec<Vec<Node>> = pasted.content.iter().map(|r| r.content.clone()).collect();
-        let width = cells.iter().map(Vec::len).max().unwrap_or(0);
+        let width = pasted
+            .content
+            .iter()
+            .map(|r| r.content.len())
+            .max()
+            .unwrap_or(0);
         if width == 0 {
             return false;
         }
+        // Not more than `MAX_CELLS` built: the pasted rectangle, and the cells the table grows by.
+        let (right, bottom) = (left + width, top + pasted.content.len());
+        let Some(table) = self.node(&table_path) else {
+            return false;
+        };
+        let rows = table.content.len();
+        let old = table.content.iter().map(|r| r.content.len()).sum::<usize>();
+        let old_width = table
+            .content
+            .iter()
+            .map(|r| r.content.len())
+            .max()
+            .unwrap_or(0);
+        let grown = bottom.max(rows).saturating_mul(right.max(old_width));
+        let rect = pasted.content.len().saturating_mul(width);
+        if rect > MAX_CELLS || grown.saturating_sub(old) > MAX_CELLS {
+            return false;
+        }
+        // `ensureRectangular`: short rows are filled with empty body cells.
+        let mut cells: Vec<Vec<Node>> = pasted.content.iter().map(|r| r.content.clone()).collect();
         for row in &mut cells {
             row.resize_with(width, empty_cell);
         }
-        let (right, bottom) = (left + width, top + cells.len());
         let Some(table) = self.node_mut(&table_path) else {
             return false;
         };
@@ -241,6 +264,26 @@ mod tests {
     const TABLE: &str = "| a | b |\n| --- | --- |\n| 1 | 22 |";
 
     #[test]
+    fn a_paste_into_a_cell_that_would_grow_its_table_past_the_cap_is_its_text() {
+        let tall = format!("| a |\n| --- |\n{}", "| 1 |\n".repeat(super::MAX_CELLS / 2));
+        let wide = format!(
+            "<table><tr>{}</tr></table>",
+            "<td>x</td>".repeat(super::MAX_CELLS / 2)
+        );
+        let doc = parse(&tall);
+        let paste = Edit::Paste {
+            text: "x".into(),
+            html: Some(wide),
+        };
+        let (doc, _) = apply(&doc, &at(&[0, 0, 0, 0], 1), &paste).unwrap();
+        assert_eq!(
+            doc.content.first().map(|t| t.content.len()),
+            Some(super::MAX_CELLS / 2 + 1)
+        );
+        assert!(serialize(&doc).starts_with("| ax  |\n"));
+    }
+
+    #[test]
     fn tab_selects_the_text_of_the_next_cell() {
         let doc = parse(TABLE);
         let (doc, caret) = apply(&doc, &at(&[0, 0, 0, 0], 1), &Edit::Tab).unwrap();
@@ -338,6 +381,7 @@ mod tests {
             &doc,
             &at(&[0, 1, 1, 0], 1),
             &Edit::Paste {
+                html: None,
                 text: "| x | y |\n| --- | --- |\n| 3 | 4 |".into(),
             },
         )

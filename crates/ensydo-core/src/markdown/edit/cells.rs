@@ -6,7 +6,7 @@
 //! and typing too, into the head cell; Enter and Tab act from a cell of it; a paste fills each
 //! (`handlePaste`);
 //! the marks' shortcuts toggle a mark over their text (Tiptap's `toggleMark` over the ranges); a
-//! copy gives their text (Tiptap's `ClipboardTextSerializer`).
+//! copy gives their text (Tiptap's `ClipboardTextSerializer`) and an HTML table beside it (html.rs).
 //!
 //! The caret stays at the start of the head cell's first textblock; [`super::Caret::cells`] is the
 //! other end. Markdown's tables have no spans, so a range is the rectangle of the two cells.
@@ -46,7 +46,7 @@ struct Cell {
 }
 
 /// A range's table path and its cells' rows and columns, row by row.
-type Range = (Vec<usize>, Vec<(usize, usize)>);
+pub(super) type Range = (Vec<usize>, Vec<(usize, usize)>);
 
 /// Whether a node is inline (a text, a `hardBreak`, an `image`).
 fn is_inline(node: &Node) -> bool {
@@ -269,7 +269,7 @@ impl Ed {
     }
 
     /// The range's cells, row by row: the table's path and each cell's row and column.
-    fn range(&self) -> Option<Range> {
+    pub(super) fn range(&self) -> Option<Range> {
         let anchor = self.cells_in?;
         let head = self.caret_cell()?;
         let rows = anchor[0].min(head.row)..=anchor[0].max(head.row);
@@ -425,10 +425,11 @@ impl Ed {
         }
     }
 
-    /// A paste on a range (`prosemirror-tables`' `handlePaste`): a table's cells (`pastedCells`),
-    /// else the text fitted to one cell, repeated or cut to the range's size (`clipCells`) and put
-    /// over its cells (`insertCells`); the range stays, from its top left to its bottom right.
-    pub(super) fn paste_over_cells(&mut self, text: &str) {
+    /// A paste on a range (`prosemirror-tables`' `handlePaste`): a table's cells (`pastedCells`:
+    /// the HTML's table, else a Markdown table), else the text fitted to one cell, repeated or cut
+    /// to the range's size (`clipCells`) and put over its cells (`insertCells`); the range stays,
+    /// from its top left to its bottom right.
+    pub(super) fn paste_over_cells(&mut self, text: &str, html_table: Option<Node>) {
         let Some((table, cells)) = self.range() else {
             return;
         };
@@ -436,12 +437,14 @@ impl Ed {
             return;
         };
         let text_lf = text.replace("\r\n", "\n").replace('\r', "\n");
-        let pasted = super::paste::looks_like_markdown(text)
-            .then(|| super::super::parse(&text_lf).content)
-            .and_then(|blocks| match <[Node; 1]>::try_from(blocks) {
-                Ok([t]) if t.kind == "table" => Some(t),
-                _ => None,
-            });
+        let pasted = html_table.or_else(|| {
+            super::paste::looks_like_markdown(text)
+                .then(|| super::super::parse(&text_lf).content)
+                .and_then(|blocks| match <[Node; 1]>::try_from(blocks) {
+                    Ok([t]) if t.kind == "table" => Some(t),
+                    _ => None,
+                })
+        });
         if let Some(pasted) = pasted {
             let rows: Vec<&Vec<Node>> = pasted.content.iter().map(|r| &r.content).collect();
             let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);

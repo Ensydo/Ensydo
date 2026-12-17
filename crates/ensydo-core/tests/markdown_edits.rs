@@ -7,7 +7,8 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::markdown::{
-    Caret, Edit, EditError, Mark, Node, apply, copy_cells, copy_node, parse, serialize,
+    Caret, Edit, EditError, Mark, Node, apply, copy_cells, copy_cells_html, copy_node, parse,
+    serialize,
 };
 use serde::Deserialize;
 
@@ -46,6 +47,9 @@ struct Scenario {
     /// What a copy or a cut step put on the clipboard, when a step in the scenario copies.
     #[serde(default)]
     copied: Vec<Option<String>>,
+    /// The HTML a copy step put beside its text, where the scenario records it.
+    #[serde(default, rename = "copiedHtml")]
+    copied_html: Vec<Option<String>>,
     /// Whether an image is selected as a node after each step, when a step in the scenario selects
     /// one.
     #[serde(default)]
@@ -307,6 +311,63 @@ fn edits_as_tiptap_does() {
     );
 }
 
+/// The document after a paste of `text` and `html` at a caret, as Markdown.
+fn pasted(doc: &Node, caret: &Caret, text: &str, html: &str) -> String {
+    let edit = Edit::Paste {
+        text: text.to_owned(),
+        html: Some(html.to_owned()),
+    };
+    let (doc, caret) = apply(doc, caret, &edit).unwrap();
+    written(&doc, &caret)
+}
+
+#[test]
+fn cells_copied_as_html_paste_as_the_web_copy_does() {
+    // Where the web's copy of a range of cells is recorded, ours of the same range pastes back
+    // to the same document: over the range, in its head cell, and in the paragraph after the table.
+    let mut checked = 0;
+    for s in scenarios() {
+        if s.copied_html.is_empty() {
+            continue;
+        }
+        let mut doc = parse(&s.md);
+        let mut caret = take_caret(&mut doc, &mut vec![]).unwrap();
+        for (i, step) in s.steps.iter().enumerate() {
+            if let Step::Edit(edit) = step {
+                (doc, caret) = apply(&doc, &caret, edit).unwrap();
+                continue;
+            }
+            let Some(Some(web)) = s.copied_html.get(i) else {
+                continue;
+            };
+            let text = copy_cells(&doc, &caret).unwrap();
+            let ours = copy_cells_html(&doc, &caret).unwrap();
+            let in_cell = Caret {
+                cells: None,
+                ..caret.clone()
+            };
+            let mut after = doc.clone();
+            after.content.push(Node::new("paragraph"));
+            let after_caret = Caret {
+                path: vec![after.content.len() - 1],
+                offset: 0,
+                cells: None,
+                ..caret.clone()
+            };
+            for (d, c) in [(&doc, &caret), (&doc, &in_cell), (&after, &after_caret)] {
+                assert_eq!(
+                    pasted(d, c, &text, &ours),
+                    pasted(d, c, &text, web),
+                    "{:?}: {ours}",
+                    s.md
+                );
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 3, "{checked} copies checked");
+}
+
 #[test]
 fn a_caret_outside_a_textblock_is_an_error() {
     let doc = parse("a");
@@ -417,7 +478,7 @@ fn a_long_paste_is_read_in_linear_time() {
         undo: None,
     };
     let text = "**a ".repeat(400_000);
-    assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());
+    assert!(apply(&doc, &caret, &Edit::Paste { text, html: None }).is_ok());
 }
 
 #[test]

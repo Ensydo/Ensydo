@@ -32,6 +32,7 @@
 //! the caret's by kind (the Fitter itself is not ported).
 
 mod cells;
+mod html;
 mod inline;
 mod keys;
 mod link_edit;
@@ -47,6 +48,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Mark, Node};
 pub use cells::{CellRange, Dir, copy_cells, selected_cells};
+pub use html::copy_cells_html;
 pub use nodes::copy_node;
 pub(super) use rules::safe_href;
 
@@ -168,9 +170,16 @@ pub enum Edit {
     /// Flips the checkbox of the task item the caret is in.
     ToggleCheck,
     /// Text pasted (`MarkdownPaste`: Markdown parsed into blocks, other text line by line).
+    /// With `html` that is one table alone (cells copied here or on the web, a spreadsheet's:
+    /// html.rs), the table's cells are pasted instead, as `prosemirror-tables`' `handlePaste` puts
+    /// them: over a range of cells, from a caret in a cell on (the table growing), elsewhere the
+    /// table itself; other HTML is not read (into a code block neither).
     Paste {
         /// The clipboard's plain text.
         text: String,
+        /// The clipboard's HTML beside it, when it has some (the shell decides nothing about it).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        html: Option<String>,
     },
     /// The link menu's Save: `from..to` (the link's range) becomes `text` linked to `href`.
     SetLink {
@@ -351,6 +360,13 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
     }
     let len = inline::len(ed.content());
     ed.offset = ed.offset.min(len);
+    // A paste's HTML, when it is a table (not read into code, as the web's editor reads it as text).
+    let pasted_table = match edit {
+        Edit::Paste {
+            html: Some(html), ..
+        } if !ed.in_code() || ed.cells_in.is_some() => html::read_table(html),
+        _ => None,
+    };
     match edit {
         // On a range of cells (cells.rs)
         Edit::Replace { text, .. } if ed.cells_in.is_some() => ed.type_over_cells(text),
@@ -360,12 +376,14 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Tab | Edit::ShiftTab if ed.cells_in.is_some() => {
             ed.tab_on_cells(matches!(edit, Edit::ShiftTab));
         }
-        Edit::Paste { text } if ed.cells_in.is_some() => ed.paste_over_cells(text),
+        Edit::Paste { text, .. } if ed.cells_in.is_some() => {
+            ed.paste_over_cells(text, pasted_table);
+        }
         // On an image selected as a node (nodes.rs)
         Edit::Backspace | Edit::Cut if ed.node_in.is_some() => ed.delete_node(),
-        Edit::Paste { text } if ed.node_in.is_some() => {
+        Edit::Paste { text, .. } if ed.node_in.is_some() => {
             ed.delete_node();
-            ed.paste(text);
+            ed.paste_html(text, pasted_table);
         }
         Edit::ShiftEnter if ed.node_in.is_some() => {
             ed.delete_node();
@@ -384,7 +402,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Tab => ed.tab(),
         Edit::ShiftTab => ed.shift_tab(),
         Edit::ToggleCheck => ed.toggle_check(),
-        Edit::Paste { text } => ed.paste(text),
+        Edit::Paste { text, .. } => ed.paste_html(text, pasted_table),
         Edit::SetLink {
             from,
             to,
