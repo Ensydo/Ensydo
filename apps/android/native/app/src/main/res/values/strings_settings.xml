@@ -69,4 +69,52 @@
     <!-- Each language in its own name, as the web's (choices.ts languages). -->
     <string name="language_en" translatable="false">English</string>
     <string name="language_de" translatable="false">Deutsch</string>
+    <!-- The sections (sections.ts), search (search.ts), About, Help. -->
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_none">No setting matches “%1$s”.</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_connections">Connections</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_group_account">Account</string>
+    <string name="settings_group_help">Help</string>
+    <string name="settings_profile">Profile</string>
+    <string name="profile_desc">People you share lists with see your picture, name, letters and colour. They\'re end-to-end encrypted: the server can\'t see them.</string>
+    <string name="settings_appearance_desc">How the app looks and feels.</string>
+    <string name="settings_notifications_desc">Reminders on this device. The server learns when a reminder is due, never what it says.</string>
+    <string name="settings_general_desc">Language, time, date and the first day of the week.</string>
+    <string name="settings_ai">Assist &amp; search</string>
+    <string name="ai_meaning">Search by meaning</string>
+    <string name="settings_calendars">Calendars</string>
+    <string name="calendars_desc">Show events from other calendars next to your tasks. Links are saved encrypted, like your tasks.</string>
+    <string name="settings_agents">API keys &amp; agents</string>
+    <string name="settings_agents_desc">Agents (like an AI assistant) work in the lists you add them to, under their own name, without an account of their own. You can assign them tasks. API keys let your own scripts sign in as you.</string>
+    <string name="settings_templates">Templates</string>
+    <string name="settings_templates_desc">A template keeps a list\'s sections and open tasks. Dates shift to the day you use it. Choose one when you create a list, or here.</string>
+    <string name="settings_data">Backup &amp; export</string>
+    <string name="settings_data_desc">Back up your tasks or export them.</string>
+    <string name="settings_import">Import</string>
+    <string name="import_desc">Bring your tasks over from another app. Everything is read and encrypted on this device; lists you already have aren\'t changed unless you choose to add to them.</string>
+    <string name="settings_privacy_security">Privacy &amp; security</string>
+    <string name="settings_privacy_security_desc">How you sign in and unlock, the devices signed in, and what the server can and can’t see.</string>
+    <string name="settings_feedback">Feedback</string>
+    <string name="feedback_page_desc">What you sent us, and what the team answered.</string>
+    <string name="help">Help</string>
+    <string name="settings_about">About</string>
+    <string name="about_tagline">The private task manager.</string>
+    <string name="about_lede">Lists, boards, calendars and routines. For yourself, or shared with others.</string>
+    <string name="about_website">Website</string>
+    <string name="about_guide">Guide</string>
+    <string name="about_source">Source code</string>
+    <string name="about_source_desc">Free software under the GNU AGPL 3.0.</string>
+    <string name="about_rate">Rate on Google Play</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <string name="about_licenses_desc">Every open-source package in Ensydo, with its license.</string>
+    <string name="settings_get_apps">Get the apps</string>
+    <string name="settings_get_apps_desc">Android, desktop and the browser extension, on ensydo.com.</string>
+    <string name="settings_tips">Tips while you work</string>
+    <string name="settings_tips_desc">Now and then a tip on a faster way to do what you just did</string>
+    <string name="settings_tips_reset">Show all tips again</string>
+    <string name="settings_tips_reset_done">Tips will show again</string>
+    <string name="tips_reset_go">Reset</string>
+    <string name="settings_close">Close</string>
 </resources>

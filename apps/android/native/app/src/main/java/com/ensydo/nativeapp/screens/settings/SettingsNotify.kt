@@ -25,17 +25,6 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
-/** A section's heading on the page (Appearance's, Notifications', Language & region's). */
-@Composable
-private fun Heading(text: String, tag: String) {
-    Txt(
-        text,
-        Type.section,
-        LocalColors.current.foreground,
-        Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp).testTag(tag),
-    )
-}
-
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
  * notifications (allowed, the test one) and the synced pickers (the default reminder, the overdue
@@ -50,9 +39,6 @@ internal fun LazyListScope.notifications(
     onDevice: () -> Unit,
     onTest: () -> Unit,
 ) {
-    item(key = "notifications", contentType = "heading") {
-        Heading(stringResource(R.string.settings_notifications), "settings-notifications")
-    }
     item(key = "reminders", contentType = "group") {
         val c = LocalColors.current
         val words = currentRowWords()
@@ -177,9 +163,6 @@ private fun nudgeLabel(d: NudgeChoice, words: RowWords): String {
  */
 internal fun LazyListScope.language(language: LanguageChoice?, onLanguage: (LanguageChoice) -> Unit) {
     if (language == null) return
-    item(key = "general", contentType = "heading") {
-        Heading(stringResource(R.string.settings_general), "settings-general")
-    }
     item(key = "language", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
             // @feature:settings.language
@@ -197,7 +180,7 @@ internal fun LazyListScope.language(language: LanguageChoice?, onLanguage: (Lang
 
 /** Each language in its own name; the system's in the app's. */
 @Composable
-private fun languageLabel(l: LanguageChoice) = stringResource(
+internal fun languageLabel(l: LanguageChoice) = stringResource(
     when (l) {
         LanguageChoice.System -> R.string.language_system_app
         LanguageChoice.English -> R.string.language_en

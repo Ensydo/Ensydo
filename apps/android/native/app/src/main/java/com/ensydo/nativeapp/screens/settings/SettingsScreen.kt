@@ -50,7 +50,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.R
+import androidx.compose.foundation.lazy.LazyListScope
+import com.ensydo.nativeapp.ui.NotYet
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.AnimationsChoice
@@ -89,20 +92,24 @@ import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
- * Settings (the web's settings at phone width): its Appearance (AppearancePage.svelte), the
+ * A section of Settings ([page], its id; the list is [SettingsHome]), the web's at phone width: its Appearance (AppearancePage.svelte), the
  * theme, and this device's layout: density, text size and animations, kept on the device
  * ([AppearanceStore]) and applied at once by the theme; the synced ones, the core's Settings
  * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; its
  * Notifications (NotificationsPage.svelte): this device's ([NotifyDevice]) and the synced
- * preferences; and its Language ([LanguageStore], Android 13 on).
+ * preferences; its Language ([LanguageStore], Android 13 on); Help and About. [onBack] goes back
+ * to the list, [onLink] follows About's links.
  */
 @Composable
 fun SettingsScreen(
+    page: String,
     store: AppearanceStore,
     synced: SettingsViewModel,
     ui: Chrome,
     language: LanguageStore?,
     device: NotifyDevice,
+    onBack: () -> Unit,
+    onLink: (SettingsLink) -> Unit,
     account: (@Composable () -> Unit)? = null,
 ) {
     val look by store.state.collectAsState()
@@ -152,6 +159,11 @@ fun SettingsScreen(
             }
         },
         onTest = device::test,
+        page = page,
+        onBack = onBack,
+        version = BuildConfig.VERSION_NAME,
+        onLink = onLink,
+        onResetTips = synced::resetTips,
         account = account,
     )
 }
@@ -163,6 +175,8 @@ fun SettingsScreen(
  * the core publishes it. [language] is this device's language (`null`: no choice, before Android
  * 13), [device] its notifications:
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
+ * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
+ * the app's (About), and [onLink] follows one of About's links.
  */
 @Composable
 fun SettingsContent(
@@ -177,125 +191,152 @@ fun SettingsContent(
     device: DeviceNotify = DeviceNotify(),
     onDevice: () -> Unit = {},
     onTest: () -> Unit = {},
-    /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
+    page: String = "appearance",
+    onBack: () -> Unit = {},
+    version: String = "",
+    onLink: (SettingsLink) -> Unit = {},
+    onResetTips: () -> Unit = {},
+    /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
-    val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
-    Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
-        if (account != null) item(key = "account", contentType = "section") { Box(Modifier.padding(bottom = 24.dp)) { account() } }
-        item(key = "appearance", contentType = "heading") {
-            Txt(
-                stringResource(R.string.settings_appearance),
-                Type.section,
-                c.foreground,
-                Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp).testTag("settings-appearance"),
-            )
-        }
-        item(key = "theme", contentType = "group") {
-            Group(stringResource(R.string.settings_theme)) {
-                Box(Modifier.padding(12.dp)) {
-                    // @feature:settings.theme
-                    Choice(
-                        ThemeChoice.all,
-                        look.theme,
-                        "settings-theme",
-                        label = { themeLabel(it) },
-                        icon = { themeIcon(it) to c.mutedForeground },
-                    ) { k -> onChange { a -> a.copy(theme = k) } }
+    Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
+        backToSettings(onBack)
+        sectionDesc(page)
+        when (page) {
+            "appearance" -> appearance(look, synced, onChange, onSync)
+            "notifications" -> notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
+            "general" -> language(language, onLanguage)
+            "help" -> help(synced, onSync, onResetTips, onLink)
+            "about" -> about(version, onLink)
+            // Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
+            // the devices signed in, the password.
+            "privacy" -> {
+                // Signed in: the Sign-in group (the web's SignInGroup.svelte, at the page's top).
+                if (account != null) {
+                    item(key = "account", contentType = "section") { Box(Modifier.padding(bottom = 24.dp)) { account() } }
+                } else {
+                    item(key = "not-yet", contentType = "stub") { NotYet() }
                 }
             }
+            // Sections not built in this app yet.
+            else -> item(key = "not-yet", contentType = "stub") { NotYet() }
         }
-        // The page colour in light and in dark, synced. No accent picker: the web hides it
-        // (appearance.ts ACCENT_PICKER) and shows the brand colour for everyone, as the tokens do here.
-        // @feature:settings.accent
-        if (synced != null) {
-            item(key = "background", contentType = "group") {
-                Group(
-                    stringResource(R.string.settings_background),
-                    stringResource(R.string.settings_scope_all),
-                    Modifier.padding(top = 24.dp).testTag("settings-background"),
-                ) {
-                    // @feature:settings.theme
-                    PageRow(stringResource(R.string.settings_background_light), dark = false, synced.lightBackground) {
-                        onSync("lightBackground", it)
-                    }
-                    Rule()
-                    // @feature:settings.theme
-                    PageRow(stringResource(R.string.settings_background_dark), dark = true, synced.darkBackground) {
-                        onSync("darkBackground", it)
-                    }
-                }
+    }
+}
+
+/**
+ * Settings › Appearance (AppearancePage.svelte): the theme, the page colours (synced), this
+ * device's layout, the sidebar and the swipes (synced). The synced groups wait for the core.
+ */
+private fun LazyListScope.appearance(
+    look: Appearance,
+    synced: SettingsModel?,
+    onChange: ((Appearance) -> Appearance) -> Unit,
+    onSync: (String, Any) -> Unit,
+) {
+    item(key = "theme", contentType = "group") {
+        val c = LocalColors.current
+        Group(stringResource(R.string.settings_theme)) {
+            Box(Modifier.padding(12.dp)) {
+                // @feature:settings.theme
+                Choice(
+                    ThemeChoice.all,
+                    look.theme,
+                    "settings-theme",
+                    label = { themeLabel(it) },
+                    icon = { themeIcon(it) to c.mutedForeground },
+                ) { k -> onChange { a -> a.copy(theme = k) } }
             }
         }
-        item(key = "layout", contentType = "group") {
-            Group(stringResource(R.string.settings_section_layout), stringResource(R.string.settings_scope_device), Modifier.padding(top = 24.dp)) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt(stringResource(R.string.settings_density), Type.row, c.foreground)
-                    // @feature:settings.density
-                    Choice(
-                        DensityChoice.entries.map { it.key },
-                        look.density.key,
-                        "settings-density",
-                        label = { densityLabel(it) },
-                    ) { k -> onChange { a -> a.copy(density = DensityChoice.entries.first { it.key == k }) } }
+    }
+    // The page colour in light and in dark, synced. No accent picker: the web hides it
+    // (appearance.ts ACCENT_PICKER) and shows the brand colour for everyone, as the tokens do here.
+    // @feature:settings.accent
+    if (synced != null) {
+        item(key = "background", contentType = "group") {
+            Group(
+                stringResource(R.string.settings_background),
+                stringResource(R.string.settings_scope_all),
+                Modifier.padding(top = 24.dp).testTag("settings-background"),
+            ) {
+                // @feature:settings.theme
+                PageRow(stringResource(R.string.settings_background_light), dark = false, synced.lightBackground) {
+                    onSync("lightBackground", it)
                 }
                 Rule()
-                // @feature:settings.text-size
-                SelectRow(
-                    stringResource(R.string.settings_text_size),
-                    TextSizeChoice.entries.map { it.key },
-                    look.textSize.key,
-                    "settings-text-size",
-                    label = { textSizeLabel(it) },
-                ) { k -> onChange { a -> a.copy(textSize = TextSizeChoice.entries.first { it.key == k }) } }
+                // @feature:settings.theme
+                PageRow(stringResource(R.string.settings_background_dark), dark = true, synced.darkBackground) {
+                    onSync("darkBackground", it)
+                }
+            }
+        }
+    }
+    item(key = "layout", contentType = "group") {
+        val c = LocalColors.current
+        Group(stringResource(R.string.settings_section_layout), stringResource(R.string.settings_scope_device), Modifier.padding(top = 24.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Txt(stringResource(R.string.settings_density), Type.row, c.foreground)
+                // @feature:settings.density
+                Choice(
+                    DensityChoice.entries.map { it.key },
+                    look.density.key,
+                    "settings-density",
+                    label = { densityLabel(it) },
+                ) { k -> onChange { a -> a.copy(density = DensityChoice.entries.first { it.key == k }) } }
+            }
+            Rule()
+            // @feature:settings.text-size
+            SelectRow(
+                stringResource(R.string.settings_text_size),
+                TextSizeChoice.entries.map { it.key },
+                look.textSize.key,
+                "settings-text-size",
+                label = { textSizeLabel(it) },
+            ) { k -> onChange { a -> a.copy(textSize = TextSizeChoice.entries.first { it.key == k }) } }
+            Rule()
+            // @feature:settings.animations
+            SelectRow(
+                stringResource(R.string.settings_animations),
+                AnimationsChoice.entries.map { it.key },
+                look.animations.key,
+                "settings-animations",
+                label = { animationsLabel(it) },
+            ) { k -> onChange { a -> a.copy(animations = AnimationsChoice.entries.first { it.key == k }) } }
+        }
+    }
+    if (synced != null) {
+        item(key = "sidebar", contentType = "group") {
+            Group(stringResource(R.string.settings_section_sidebar), modifier = Modifier.padding(top = 24.dp)) {
+                // @feature:settings.sidebar-counts
+                SwitchRow(stringResource(R.string.settings_counts), synced.showCounts, "settings-show-counts") {
+                    onSync("showCounts", it)
+                }
                 Rule()
-                // @feature:settings.animations
-                SelectRow(
-                    stringResource(R.string.settings_animations),
-                    AnimationsChoice.entries.map { it.key },
-                    look.animations.key,
-                    "settings-animations",
-                    label = { animationsLabel(it) },
-                ) { k -> onChange { a -> a.copy(animations = AnimationsChoice.entries.first { it.key == k }) } }
-            }
-        }
-        if (synced != null) {
-            item(key = "sidebar", contentType = "group") {
-                Group(stringResource(R.string.settings_section_sidebar), modifier = Modifier.padding(top = 24.dp)) {
-                    // @feature:settings.sidebar-counts
-                    SwitchRow(stringResource(R.string.settings_counts), synced.showCounts, "settings-show-counts") {
-                        onSync("showCounts", it)
-                    }
-                    Rule()
-                    // @feature:settings.sidebar-counts
-                    SwitchRow(stringResource(R.string.settings_progress), synced.showProgress, "settings-show-progress") {
-                        onSync("showProgress", it)
-                    }
-                }
-            }
-            // Swipes. Synced, so a computer can set the phone's too.
-            item(key = "gestures", contentType = "group") {
-                Group(
-                    stringResource(R.string.settings_gestures),
-                    modifier = Modifier.padding(top = 24.dp, bottom = 24.dp),
-                    note = stringResource(R.string.settings_swipe_desc),
-                ) {
-                    val keys = synced.swipeOptions
-                    // @feature:settings.swipe-actions
-                    SelectRow(stringResource(R.string.settings_swipe_right), keys, synced.swipeRight, "settings-swipe-right", label = { swipeWords(it) }) {
-                        onSync("swipeRight", it)
-                    }
-                    Rule()
-                    // @feature:settings.swipe-actions
-                    SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
-                        onSync("swipeLeft", it)
-                    }
+                // @feature:settings.sidebar-counts
+                SwitchRow(stringResource(R.string.settings_progress), synced.showProgress, "settings-show-progress") {
+                    onSync("showProgress", it)
                 }
             }
         }
-        notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
-        language(language, onLanguage)
+        // Swipes. Synced, so a computer can set the phone's too.
+        item(key = "gestures", contentType = "group") {
+            Group(
+                stringResource(R.string.settings_gestures),
+                modifier = Modifier.padding(top = 24.dp, bottom = 24.dp),
+                note = stringResource(R.string.settings_swipe_desc),
+            ) {
+                val keys = synced.swipeOptions
+                // @feature:settings.swipe-actions
+                SelectRow(stringResource(R.string.settings_swipe_right), keys, synced.swipeRight, "settings-swipe-right", label = { swipeWords(it) }) {
+                    onSync("swipeRight", it)
+                }
+                Rule()
+                // @feature:settings.swipe-actions
+                SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
+                    onSync("swipeLeft", it)
+                }
+            }
+        }
     }
 }
 
@@ -373,7 +414,7 @@ internal fun <T> SelectRow(
 }
 
 @Composable
-private fun themeLabel(key: String) = stringResource(
+internal fun themeLabel(key: String) = stringResource(
     when (key) {
         ThemeChoice.LIGHT -> R.string.theme_light
         ThemeChoice.DARK -> R.string.theme_dark

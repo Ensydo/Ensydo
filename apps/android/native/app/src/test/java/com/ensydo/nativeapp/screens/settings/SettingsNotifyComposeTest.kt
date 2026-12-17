@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -67,7 +68,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
     private var device = 0
     private var tests = 0
 
-    private fun show(synced: SettingsModel? = notifySample(), notify: DeviceNotify = DeviceNotify(), spoken: LanguageChoice? = null) {
+    private fun show(synced: SettingsModel? = notifySample(), notify: DeviceNotify = DeviceNotify(), spoken: LanguageChoice? = null, page: String = "notifications") {
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
@@ -82,6 +83,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
                     device = notify,
                     onDevice = { device++ },
                     onTest = { tests++ },
+                    page = page,
                 )
             }
         }
@@ -218,7 +220,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
     // @feature:settings.language
     @Test
     fun theLanguageIsChosenHere() {
-        show(spoken = LanguageChoice.System)
+        show(spoken = LanguageChoice.System, page = "general")
         scrollTo("settings-language")
         rule.onNodeWithTag("settings-language-value", useUnmergedTree = true).assertTextEquals("Like the system")
         rule.onNodeWithTag("settings-language").performClick()
@@ -232,8 +234,8 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
     // @feature:settings.language
     @Test
     fun noChoiceNoRow() {
-        show(spoken = null)
-        scrollTo("settings-notify-own-devices")
+        show(spoken = null, page = "general")
+        rule.onNodeWithTag("route-settings-general").assertExists()
         assertEquals(0, count("settings-language"))
     }
 
@@ -241,10 +243,10 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = "de")
     fun inGermanTheRowsAreGerman() {
-        show(spoken = LanguageChoice.Deutsch)
+        show(spoken = LanguageChoice.Deutsch, page = "general")
         scrollTo("settings-language")
         rule.onNodeWithTag("settings-language-value", useUnmergedTree = true).assertTextEquals("Deutsch")
-        rule.onNodeWithTag("settings-general").assertTextEquals("Sprache & Region")
+        assertTrue(rule.onAllNodesWithText("Sprache & Region").fetchSemanticsNodes().isNotEmpty())
     }
 
     // @feature:settings.language

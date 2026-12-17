@@ -879,8 +879,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 }
 
 /** The website and its guide (the web's `site-links.ts`). */
-private const val SITE = "https://ensydo.com/"
-private const val SITE_GUIDE = "${SITE}guide/"
+internal const val SITE = "https://ensydo.com/"
+internal const val SITE_GUIDE = "${SITE}guide/"
 
 /** An address in the system's browser (a link in a task's notes). */
 internal fun openInBrowser(context: android.content.Context, url: String) {
