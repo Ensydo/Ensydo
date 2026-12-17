@@ -54,6 +54,8 @@ data class SettingsModel(
     val sections: List<SettingsSection> = emptyList(),
     /** What search finds besides the sections' names (the core's `search`: search.ts ROWS). */
     val search: List<SearchEntry> = emptyList(),
+    /** Every tag with its colour and open count (Settings › Tags: the core's `tags`). */
+    val tags: List<TagSetting> = emptyList(),
 ) {
     companion object {
         fun parse(json: JSONObject): SettingsModel {
@@ -87,6 +89,7 @@ data class SettingsModel(
                 search = json.getJSONArray("search").let { a ->
                     List(a.length()) { a.getJSONObject(it).let { o -> SearchEntry(o.getString("section"), o.getString("label"), o.getString("words")) } }
                 },
+                tags = parseTagSettings(json),
             )
         }
     }

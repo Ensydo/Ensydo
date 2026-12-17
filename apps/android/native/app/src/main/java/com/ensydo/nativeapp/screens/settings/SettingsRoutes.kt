@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Nav
@@ -55,6 +56,8 @@ fun RouteScope.settingsRoutes() {
             // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).
             // @feature:settings.local-delete
             onDeleteLocal = { vm.logout() },
+            // @feature:tags.settings
+            tags = remember(vm) { TagSettingsActions(vm::renameTag, vm::removeTag, vm::colorTag) },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
