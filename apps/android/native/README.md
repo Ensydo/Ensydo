@@ -108,6 +108,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   (`Notices.test`, on the reminders' channel); the synced default reminder, overdue digest and
   streak reminder, whose choices and picked one are the core's (`notify`, `reminderWords`), and the
   activity and own-devices switches.
+- **Settings › Language** (`ui/Language.kt`; FBi7xRUQ): System, English or Deutsch, Android's
+  per-app language (`LocaleManager`, `res/xml/locales_config.xml`), which the system keeps and
+  applies at once by starting the activity again; `AppViewModel.languageShown` then starts the
+  core's screens again in it. Android 12 and older have no per-app language: no row there, the
+  app follows the system's.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words

@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
         holdFirstFrame()
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent)
+        // Settings › Language starts the activity again in the new language: the screens follow.
+        ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         setContent {
             val vm = viewModel<AppViewModel>()
             // The synced settings, as the core publishes them: the page colours go into this

@@ -1061,6 +1061,7 @@ private fun Destination(
                 AppearanceStore.of(context),
                 synced,
                 ui,
+                LanguageStore.of(context),
                 viewModel { NotifyDevice(app) },
                 // @feature:account.change-password
                 // @feature:account.email-confirm
