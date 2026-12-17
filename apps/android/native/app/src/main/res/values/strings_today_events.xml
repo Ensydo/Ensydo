@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Today's calendar events (the web's schedule_* messages, ScheduleBlock). -->
+    <string name="schedule">Schedule</string>
+    <string name="schedule_all_day">all day</string>
+    <string name="schedule_until">until %1$s</string>
+</resources>

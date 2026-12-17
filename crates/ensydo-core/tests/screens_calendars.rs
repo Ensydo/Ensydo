@@ -10,6 +10,7 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
+use ensydo_core::screens::calendar_event::EventTime;
 use ensydo_core::screens::calendars::{CalendarOp, CalendarsScreen, TodayEvents};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
@@ -260,6 +261,22 @@ fn a_new_calendar_is_fetched_kept_and_shown_on_today() {
     let (breakfast, lunch) = (&e.rows[0], &e.rows[1]);
     // Breakfast ended at 8:30, lunch is at noon
     assert!(breakfast.past && !lunch.past);
+    // "until Wednesday" (tomorrow, here), "08:00–08:30"
+    assert_eq!(
+        trip.time,
+        EventTime::Until {
+            day: "2026-12-16".into(),
+            days: 1,
+            this_year: true
+        }
+    );
+    assert_eq!(
+        breakfast.time,
+        EventTime::Between {
+            start: 8 * 60,
+            end: 8 * 60 + 30
+        }
+    );
     assert_eq!(lunch.start_ms, NOON);
     assert_eq!(e.next_change_at, Some(NOON + HOUR));
     let s = settings(&core);
@@ -542,12 +559,84 @@ fn the_day_turning_over_moves_today_s_events() {
     let e = events(&core);
     assert_eq!(titles(&e.chips), vec!["Trip"]);
     assert!(e.chips[0].began_before && !e.chips[0].ends_after);
+    // Its last day: "all day"
+    assert_eq!(e.chips[0].time, EventTime::AllDay);
     assert_eq!(e.rows, vec![]);
     // A week on: the later event
     core.update(ev(screens::Event::Tick {
         now: NOON + 7 * 24 * HOUR,
     }));
     assert_eq!(titles(&events(&core).rows), vec!["Later"]);
+}
+
+/// Timed events seen from today (`eventTime(e, today)`): across the whole day "all day", from an
+/// earlier day "until 06:00", into tomorrow "21:00–", no length "15:00".
+#[test]
+fn today_s_rows_say_when_from_today() {
+    let file = ics(&[
+        "BEGIN:VEVENT\nUID:n\nSUMMARY:Night shift\nDTSTART:20261214T210000Z\nDTEND:20261215T050000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:l\nSUMMARY:Conference\nDTSTART:20261214T100000Z\nDTEND:20261216T100000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:p\nSUMMARY:Party\nDTSTART:20261215T200000Z\nDTEND:20261216T010000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:m\nSUMMARY:Call\nDTSTART:20261215T140000Z\nDTEND:20261215T140000Z\nEND:VEVENT",
+    ]);
+    let (core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &file, NOON)]);
+    let e = events(&core);
+    assert_eq!(titles(&e.chips), vec!["Conference", "Night shift"]);
+    assert_eq!(titles(&e.rows), vec!["Call", "Party"]);
+    let times: Vec<_> = e
+        .chips
+        .iter()
+        .chain(&e.rows)
+        .map(|r| r.time.clone())
+        .collect();
+    assert_eq!(
+        times,
+        vec![
+            EventTime::AllDay,
+            EventTime::UntilTime { end: 6 * 60 },
+            EventTime::At { start: 15 * 60 },
+            EventTime::From { start: 21 * 60 },
+        ]
+    );
+    assert_eq!(
+        serde_json::to_value(&e.chips[1].time).unwrap(),
+        json!({ "kind": "untilTime", "end": 360 })
+    );
+}
+
+/// What the native app's Today tests draw (apps/android/native/app/src/test/resources/
+/// today-events.json, written anew with `UPDATE_FIXTURES=1`): the core's Today at noon with a
+/// calendar's chips and rows, past, now, free, with a call and into tomorrow.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_today_sample_is_the_cores() {
+    let file = ics(&[
+        "BEGIN:VEVENT\nUID:b\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261214\nDTEND;VALUE=DATE:20261217\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:n\nSUMMARY:Night shift\nDTSTART:20261214T210000Z\nDTEND:20261215T050000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:d\nSUMMARY:Breakfast\nDTSTART:20261215T070000Z\nDTEND:20261215T073000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:a\nSUMMARY:Lunch with Sam\nLOCATION:https://meet.google.com/abc-defg-hij\nDTSTART:20261215T110000Z\nDTEND:20261215T120000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:m\nSUMMARY:Call the bank\nDTSTART:20261215T140000Z\nDTEND:20261215T140000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:f\nSUMMARY:Focus time\nTRANSP:TRANSPARENT\nDTSTART:20261215T150000Z\nDTEND:20261215T160000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:p\nSUMMARY:Party\nDTSTART:20261215T200000Z\nDTEND:20261216T010000Z\nEND:VEVENT",
+    ]);
+    let (core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &file, NOON)]);
+    let screen = core.screen(&ScreenKey::Today).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/today-events.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample today-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
 }
 
 #[test]

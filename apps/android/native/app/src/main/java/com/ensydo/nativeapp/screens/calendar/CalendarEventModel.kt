@@ -3,7 +3,7 @@ package com.ensydo.nativeapp.screens.calendar
 import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 
-/** When an event happens, seen from its first day (crates/ensydo-core/src/screens/calendar_event.rs `EventTime`). */
+/** When an event happens, seen from a day (the details: its first; Today's rows: today) (crates/ensydo-core/src/screens/calendar_event.rs `EventTime`). */
 sealed interface EventTime {
     data object AllDay : EventTime
 
@@ -14,6 +14,9 @@ sealed interface EventTime {
     data class At(val start: Int) : EventTime
 
     data class From(val start: Int) : EventTime
+
+    /** Began on an earlier day, ends at [end] ("until 11:00"): Today's rows only. */
+    data class UntilTime(val end: Int) : EventTime
 }
 
 /** An external calendar's event as its details show it: the core's `calendarEvent` screen. */
@@ -43,12 +46,13 @@ data class CalendarEventModel(
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
 
-        private fun timeOf(t: JSONObject): EventTime = when (val kind = t.getString("kind")) {
+        internal fun timeOf(t: JSONObject): EventTime = when (val kind = t.getString("kind")) {
             "allDay" -> EventTime.AllDay
             "until" -> EventTime.Until(t.getString("day"), t.getLong("days"), t.getBoolean("thisYear"))
             "between" -> EventTime.Between(t.getInt("start"), t.getInt("end"))
             "at" -> EventTime.At(t.getInt("start"))
             "from" -> EventTime.From(t.getInt("start"))
+            "untilTime" -> EventTime.UntilTime(t.getInt("end"))
             // A kind this app doesn't know (a newer core's) fails the parse, as a missing field does.
             else -> throw org.json.JSONException("unknown event time $kind")
         }

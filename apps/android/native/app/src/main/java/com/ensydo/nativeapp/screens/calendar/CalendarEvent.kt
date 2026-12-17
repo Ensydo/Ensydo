@@ -32,6 +32,7 @@ private fun timeText(t: EventTime): String = when (t) {
     is EventTime.Between -> "${clock(t.start)}–${clock(t.end)}"
     is EventTime.At -> clock(t.start)
     is EventTime.From -> "${clock(t.start)}–"
+    is EventTime.UntilTime -> stringResource(R.string.calendar_event_until, clock(t.end))
 }
 
 @Composable

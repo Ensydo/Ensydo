@@ -11,9 +11,11 @@ use serde::{Deserialize, Serialize};
 use super::Cx;
 use super::calendars::{self, Calendars};
 use super::row::days_between;
+use super::zone::Tz;
 
-/// When an event happens, seen from the day it starts (`eventTime(e, startDay)`). Minutes are
-/// from that day's midnight; the shell writes them as its clock does.
+/// When an event happens, seen from a day (`eventTime(e, day)`): the details from the day it
+/// starts, Today's rows from today. Minutes are from midnight; the shell writes them as its clock
+/// does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EventTime {
@@ -48,6 +50,13 @@ pub enum EventTime {
     From {
         /// Its start.
         start: i64,
+    },
+    /// Began on an earlier day, ends at `end` on the day it's seen from ("until 11:00"); only
+    /// Today's rows ([`super::calendars::EventRow`]) say it.
+    #[serde(rename_all = "camelCase")]
+    UntilTime {
+        /// Its end.
+        end: i64,
     },
 }
 
@@ -93,8 +102,8 @@ fn web_link(s: &str) -> Option<&str> {
 }
 
 /// `minutesOf` of an instant's local time.
-fn minutes(cx: &Cx, ms: f64) -> i64 {
-    let time = cx.tz.local_time(ms);
+pub(super) fn minutes(tz: &Tz, ms: f64) -> i64 {
+    let time = tz.local_time(ms);
     let (h, m) = time.split_once(':').unwrap_or((&time, "0"));
     h.parse::<i64>().unwrap_or(0) * 60 + m.parse::<i64>().unwrap_or(0)
 }
@@ -120,13 +129,13 @@ pub(super) fn build(s: &Calendars, view: &ViewData, cx: &Cx, key: &str) -> Optio
         }
         (When::Ms(start), When::Ms(end)) => {
             let day = cx.tz.local_date(*start);
-            let start_at = minutes(cx, *start);
+            let start_at = minutes(&cx.tz, *start);
             let time = if cmp_utf16(&cx.tz.local_date(end - 1.0), &day).is_gt() {
                 EventTime::From { start: start_at }
             } else if end > start {
                 EventTime::Between {
                     start: start_at,
-                    end: minutes(cx, *end),
+                    end: minutes(&cx.tz, *end),
                 }
             } else {
                 EventTime::At { start: start_at }
