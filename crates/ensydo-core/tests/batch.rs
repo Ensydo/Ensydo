@@ -1896,6 +1896,112 @@ fn tag_adds_it_to_those_without_and_removes_it_from_all() {
     assert!(w.fields("c").get("tags").is_none_or(Value::is_null));
 }
 
+/// The settings record's id (`world` makes one unless the reminder is "unset").
+fn settings_id(w: &World) -> String {
+    w.records
+        .values()
+        .find(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "settings"))
+        .map(|r| r.id.clone())
+        .unwrap()
+}
+
+// @feature:tags.settings @feature:tags.nested
+#[test]
+fn rename_tag_renames_it_and_those_inside_it_everywhere_with_its_colours_and_undo() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "tags": ["Work", "home"] })),
+            item("b", "l1", &json!({ "tags": ["work/Meeting"] })),
+            // Completed long ago: renamed too.
+            item(
+                "c",
+                "l1",
+                &json!({ "tags": ["work"], "completedAt": "2020-01-01T00:00:00.000Z" }),
+            ),
+            item("d", "l1", &json!({ "tags": ["workshop"] })),
+            item("e", "l1", &json!({ "tags": ["job"] })),
+        ],
+        &json!(null),
+    );
+    let sid = settings_id(&w);
+    let settings = w.records.get_mut(&sid).unwrap().payload.as_mut().unwrap();
+    settings["fields"]["tagColors"] =
+        json!({ "work": "red", "work/meeting": "blue", "home": "green" });
+    let notes = w.batch(BatchEvent::RenameTag {
+        now: NOON,
+        from: "work".into(),
+        to: " #Job ".into(),
+    });
+    done_well(&notes);
+    let u = undoable(&notes);
+    assert_eq!(
+        u.toast,
+        Toast::TagRenamed {
+            count: 3,
+            name: "Job".into()
+        }
+    );
+    assert_eq!(w.fields("a")["tags"], json!(["Job", "home"]));
+    assert_eq!(w.fields("b")["tags"], json!(["Job/Meeting"]));
+    assert_eq!(w.fields("c")["tags"], json!(["Job"]));
+    assert_eq!(w.fields("d")["tags"], json!(["workshop"]));
+    assert_eq!(w.fields("e")["tags"], json!(["job"]));
+    assert!(wrote(&notes).contains(&sid));
+    let colors = w.fields(&sid)["tagColors"].clone();
+    assert_eq!(colors["home"], json!("green"));
+    assert!(colors.get("work").is_none(), "{colors}");
+    done_well(&undo(&mut w, &u));
+    assert_eq!(w.fields("a")["tags"], json!(["Work", "home"]));
+    assert_eq!(w.fields("b")["tags"], json!(["work/Meeting"]));
+    assert_eq!(w.fields("c")["tags"], json!(["work"]));
+    assert_eq!(
+        w.fields(&sid)["tagColors"],
+        json!({ "work": "red", "work/meeting": "blue", "home": "green" })
+    );
+    // To itself or to nothing: nothing.
+    for to in ["work", " # "] {
+        let notes = w.batch(BatchEvent::RenameTag {
+            now: NOON,
+            from: "work".into(),
+            to: to.into(),
+        });
+        assert!(wrote(&notes).is_empty());
+    }
+}
+
+// @feature:tags.settings
+#[test]
+fn remove_tag_takes_it_off_every_task_in_any_spelling_with_undo() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "tags": ["Work", "home"] })),
+            item("b", "l1", &json!({ "tags": ["work/meeting"] })),
+            item(
+                "c",
+                "l1",
+                &json!({ "tags": ["WORK"], "completedAt": "2020-01-01T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::RemoveTag {
+        now: NOON,
+        tag: "work".into(),
+    });
+    done_well(&notes);
+    let u = undoable(&notes);
+    assert_eq!(u.toast, Toast::TagRemoved { count: 2 });
+    assert_eq!(w.fields("a")["tags"], json!(["home"]));
+    // A tag inside it is a tag of its own.
+    assert_eq!(w.fields("b")["tags"], json!(["work/meeting"]));
+    assert_eq!(w.fields("c")["tags"], json!([]));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(w.fields("a")["tags"], json!(["Work", "home"]));
+    assert_eq!(w.fields("c")["tags"], json!(["WORK"]));
+}
+
 #[test]
 fn an_empty_tag_is_written_nowhere_and_a_typed_one_is_cleaned() {
     let mut w = world(

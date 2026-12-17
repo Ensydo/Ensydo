@@ -575,6 +575,11 @@ add's parser for nothing).
   Tag (`"tag"`, `tag`, `add`) adds a tag to those without it (and room for it) or removes it
   from all in any spelling (`ontag`); Assign (`"assign"`, `assignee`, `null` unassigns) sets the
   assignee, and the kernel's write notes `assignedBy`. A card sends them with one id.
+  Settings → Tags send RenameTag (`"renameTag"`, `from`, `to`: `to` cleaned as a tag; the tags
+  inside it follow and onto one that exists they merge) and RemoveTag (`"removeTag"`, `tag`), on
+  every task in storage (the long completed ones too, the web's `loadCold`); a rename moves the
+  settings record's `tagColors` along. Each ends with a toast (`tagRenamed`, `tagRemoved`) and an
+  Undo that puts the tags and colours back.
 - The tag sheet (`{"screen":"tagPicker","ids":[…],"query":"…","first":[…],"many":true}`,
   `screens/tag_picker.rs`) is the web's `TagSheet` for one task or the selection: every tag once
   with its colour, ticked when all the tasks have it, `count/total` when some do, and what a tap
