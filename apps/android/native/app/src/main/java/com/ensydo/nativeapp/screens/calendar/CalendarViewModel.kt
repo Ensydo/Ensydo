@@ -48,6 +48,18 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
 
     fun releaseDays(from: String?, count: Int) = releaseKey(Route.Calendar.daysKeyOf(from, count))
 
+    /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
+    fun move(id: String, date: String, minute: Int?) = screens.send {
+        JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())
+            .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL)
+    }
+
+    /** Task [id]'s bottom edge let go at [end] minutes from midnight (unsnapped). */
+    fun resize(id: String, end: Int) = screens.send {
+        JSONObject().put("feature", "calendar").put("event", "resize").put("now", System.currentTimeMillis())
+            .put("id", id).put("end", end)
+    }
+
     private fun <T : Any> holdKey(key: String, parse: (JSONObject) -> T, nextDayAt: (T) -> Long?): StateFlow<ScreenState<*>> {
         val h = held.getOrPut(key) { watch(key, parse, nextDayAt) }
         h.users++

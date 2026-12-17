@@ -405,8 +405,9 @@ struct Slot {
     timed: Vec<Timed>,
 }
 
-/// Moves and resizes snap to this many minutes (`SNAP`); an event is drawn at least this long.
-pub(super) const SNAP: i64 = 15;
+/// Moves and resizes snap to this many minutes (`calendar-layout.ts` `SNAP`); an event is drawn
+/// at least this long.
+pub(crate) const SNAP: i64 = 15;
 /// `POINT_ROOM`: the minutes a timed task without a duration keeps free below it in the layout.
 pub(super) const POINT_ROOM: i64 = 30;
 
