@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 class SettingsModelTest {
     /** As the core writes it (screens/settings.rs `SettingsScreen`, camelCase, `prefs` with every preference). */
     // @feature:settings.swipe-actions
+    // @feature:settings.formats
     @Test
     fun readsTheSyncedPreferences() {
         val json = JSONObject(
@@ -19,7 +20,7 @@ class SettingsModelTest {
                 """"detailActions":["due"],"tips":false,"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
                 """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
                 """"reminderWords":{"choices":[],"picked":null},""" +
-                """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"auto","dateFormat":"auto","weekStart":"mon",""" +
+                """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"12","dateFormat":"ymd","weekStart":"mon",""" +
                 """"swipeOptions":["select","delete","none"],""" +
                 """"swipes":{"task":{"right":"delete","left":"none"},"note":{"right":"delete","left":"none"}},"tags":[],""" +
                 """"sections":[{"id":"profile","group":null},{"id":"appearance","group":"app"}],""" +
@@ -36,6 +37,9 @@ class SettingsModelTest {
                 swipeOptions = listOf("select", "delete", "none"),
                 swipes = mapOf("task" to RowSwipe("delete", "none"), "note" to RowSwipe("delete", "none")),
                 tips = false,
+                timeFormat = "12",
+                dateFormat = "ymd",
+                weekStart = "mon",
                 sections = listOf(SettingsSection("profile", null), SettingsSection("appearance", "app")),
                 search = listOf(SearchEntry("appearance", "settings_theme", "dark mode")),
             ),

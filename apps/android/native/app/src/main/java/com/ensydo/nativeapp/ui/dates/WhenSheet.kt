@@ -87,6 +87,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.is24Hour
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -426,7 +427,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
 private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Unit, back: () -> Unit) {
     val c = LocalColors.current
     val context = LocalContext.current
-    val hours24 = android.text.format.DateFormat.is24HourFormat(context)
+    val hours24 = is24Hour()
     val words = currentRowWords()
     fun set(t: String?) {
         if (t != null) rememberTime(context, deadline, t)

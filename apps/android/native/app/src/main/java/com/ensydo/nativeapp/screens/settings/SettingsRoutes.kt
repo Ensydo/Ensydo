@@ -46,6 +46,9 @@ fun RouteScope.settingsRoutes() {
             viewModel { NotifyDevice(app) },
             onBack = { vm.nav.back() },
             onLink = { followLink(context, it, vm.nav) },
+            // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).
+            // @feature:settings.local-delete
+            onDeleteLocal = { vm.logout() },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
@@ -78,7 +81,6 @@ fun RouteScope.settingsRoutes() {
     // @feature:settings.licenses
     on<Route.Licenses> { LicensesScreen(onBack = { vm.nav.back() }) }
 }
-
 
 /** The website's download page, and the code (the web's `site-links.ts`, `forge.ts` `REPO`). */
 private const val SITE_DOWNLOADS = "${SITE}download/"

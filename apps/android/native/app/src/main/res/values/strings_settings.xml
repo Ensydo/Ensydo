@@ -117,4 +117,17 @@
     <string name="settings_tips_reset_done">Tips will show again</string>
     <string name="tips_reset_go">Reset</string>
     <string name="settings_close">Close</string>
+    <string name="settings_time_format">Time format</string>
+    <string name="settings_date_format">Date format</string>
+    <string name="settings_week_start">Week starts on</string>
+    <string name="time_24h">24-hour</string>
+    <string name="time_12h">12-hour</string>
+    <string name="week_sunday">Sunday</string>
+    <string name="settings_formats_note">Automatic follows this device: its language and region, and for the clock its 24-hour setting.</string>
+    <string name="local_delete_group">Delete everything</string>
+    <string name="local_delete_group_desc">Deletes your tasks, lists and settings from this device and signs you out. What has reached the server stays there; if some changes haven\'t yet, you\'re asked again first.</string>
+    <string name="local_delete_row">Everything on this device</string>
+    <string name="local_delete_title">Delete everything on this device?</string>
+    <string name="local_delete_text">Your tasks, lists and settings go from this device, and you\'re signed out here. What\'s on the server stays there.</string>
+    <string name="local_delete_action">Delete everything</string>
 </resources>

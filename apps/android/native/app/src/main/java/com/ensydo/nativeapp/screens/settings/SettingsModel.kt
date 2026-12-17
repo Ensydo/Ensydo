@@ -42,6 +42,12 @@ data class SettingsModel(
     val notifyOwnDevices: Boolean = true,
     /** One-time tips show (Settings › Help). */
     val tips: Boolean = true,
+    /** Times on a 12- or 24-hour clock (Settings › General): `auto` (the phone's), `12`, `24`. */
+    val timeFormat: String = "auto",
+    /** Dates in numbers: `auto` (the language's order), `dmy`, `mdy`, `ymd`. */
+    val dateFormat: String = "auto",
+    /** The week's first day: `auto` (the region's), `mon`, `sun`. The core follows it itself. */
+    val weekStart: String = "auto",
     /** Settings › Notifications' pickers (the core's `notify`, with its `reminderWords`). */
     val notify: NotifyChoices = NotifyChoices(),
     /** Settings' sections in the order of the list (the core's `sections`: sections.ts). */
@@ -71,6 +77,9 @@ data class SettingsModel(
                 notifyAll = p.getBoolean("notifyAll"),
                 notifyOwnDevices = p.getBoolean("notifyOwnDevices"),
                 tips = p.getBoolean("tips"),
+                timeFormat = json.optString("timeFormat", "auto"),
+                dateFormat = json.optString("dateFormat", "auto"),
+                weekStart = json.optString("weekStart", "auto"),
                 notify = NotifyChoices.parse(json.getJSONObject("notify"), json.getJSONObject("reminderWords")),
                 sections = json.getJSONArray("sections").let { a ->
                     List(a.length()) { a.getJSONObject(it).let { o -> SettingsSection(o.getString("id"), if (o.isNull("group")) null else o.getString("group")) } }
@@ -186,5 +195,5 @@ data class SectionWords(val label: String, val desc: String)
 @Immutable
 data class RowSwipe(val right: String, val left: String)
 
-/** The synced settings the core published last, for what follows them (the task rows' swipes, Browse's counts). */
+/** The synced settings the core published last, for what follows them (the task rows' swipes, Browse's counts, the time and date formats). */
 val LocalSynced = staticCompositionLocalOf { SettingsModel() }
