@@ -663,3 +663,94 @@ fn nothing_is_kept_before_every_record_is_read() {
     core.update(ev(screens::Event::Show { key: task_key("a") }));
     assert!(asked(&core.update(ev(screens::Event::Keep))).is_empty());
 }
+
+/// A task in `l1` starting today at 15:00 in Berlin, reminding at its time; `snoozed`: snoozed
+/// until 16:00.
+fn reminding(id: &str, rev: u64, snoozed: bool) -> LocalRecord {
+    let mut fields = json!({ "title": "Call", "order": "a1", "reminders": [0],
+        "start": { "date": "2026-12-15", "time": "15:00" } });
+    if snoozed {
+        fields
+            .as_object_mut()
+            .unwrap()
+            .insert("snoozedUntil".into(), json!("2026-12-15T15:00:00.000Z"));
+    }
+    record(
+        id,
+        "l1",
+        json!({ "type": "item", "schema": 4, "t": "0000000070000dev1", "fields": fields }),
+        rev,
+    )
+}
+
+fn alarms(core: &Core) -> Vec<(String, f64, String)> {
+    let Some(Screen::Alarms(a)) = core.screen(&ScreenKey::Alarms) else {
+        panic!()
+    };
+    a.reminders
+        .iter()
+        .map(|r| (r.id.clone(), r.at, r.source.clone()))
+        .collect()
+}
+
+/// Reads changed record `id` as `now`.
+fn changed(core: &mut Core, id: &str, now: LocalRecord) -> Vec<Request> {
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec![id.into()],
+    }));
+    let [(ask, _)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        ask,
+        Answer::Many {
+            records: vec![Some(now)],
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_alarms_follow_writes_and_the_clock() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    assert!(alarms(&core).is_empty());
+    // A task with a reminder: told, at its wall-clock time in the zone.
+    let out = changed(&mut core, "r", reminding("r", 1, false));
+    assert!(told(&out).contains(&ScreenKey::Alarms));
+    #[expect(clippy::cast_precision_loss, reason = "ms")]
+    let three = (NOON + 3 * HOUR) as f64;
+    assert_eq!(alarms(&core), [("r".into(), three, "start".into())]);
+    let Some(Screen::Alarms(a)) = core.screen(&ScreenKey::Alarms) else {
+        panic!()
+    };
+    assert_eq!(a.next_change_at, Some(three));
+    assert_eq!(a.reminders[0].local.as_deref(), Some("2026-12-15T15:00"));
+    // A write to a task without reminders leaves the alarms alone.
+    let out = changed(&mut core, "a", task("a", "Call Bo", 2));
+    assert!(!told(&out).contains(&ScreenKey::Alarms));
+    // Snoozed: the reminder waits until the snooze, which isn't floating.
+    let out = changed(&mut core, "r", reminding("r", 2, true));
+    assert!(told(&out).contains(&ScreenKey::Alarms));
+    #[expect(clippy::cast_precision_loss, reason = "ms")]
+    let four = (NOON + 4 * HOUR) as f64;
+    assert_eq!(
+        alarms(&core),
+        [
+            ("r".into(), three, "start".into()),
+            ("r".into(), four, "snooze".into())
+        ]
+    );
+    let Some(Screen::Alarms(a)) = core.screen(&ScreenKey::Alarms) else {
+        panic!()
+    };
+    assert_eq!(a.reminders[1].local, None);
+    // The next alarm's time: worked out from then (the one at 15:00 was put off by the snooze).
+    let out = core.update(ev(screens::Event::Tick {
+        now: NOON + 3 * HOUR,
+    }));
+    assert!(told(&out).contains(&ScreenKey::Alarms));
+    assert_eq!(alarms(&core), [("r".into(), four, "snooze".into())]);
+}
