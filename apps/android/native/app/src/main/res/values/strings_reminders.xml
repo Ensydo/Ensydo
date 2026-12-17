@@ -8,7 +8,6 @@
     <string name="reminders_snoozed">Snoozed</string>
     <string name="notif_routine_streak">Last day to keep your streak</string>
     <string name="reminders_habit">Routine</string>
-    <string name="list_inbox">Inbox</string>
     <string name="notif_snooze">Snooze %1$d min</string>
     <plurals name="notif_routines">
         <item quantity="one">%d routine to do</item>

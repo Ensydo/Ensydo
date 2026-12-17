@@ -13,4 +13,5 @@
     <string name="action_undo">Undo</string>
     <string name="action_delete">Delete</string>
     <string name="action_save">Save</string>
+    <string name="list_inbox">Inbox</string>
 </resources>

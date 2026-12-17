@@ -46,6 +46,10 @@ sealed interface SyncNote {
     /** A lists call ended without an error; [made] is the list a Create made. */
     @Immutable
     data class ListsDone(val made: String?) : SyncNote
+    /** A bulk action (`batch`) ended with a toast that offers its Undo. */
+    @Immutable
+    data class Undoable(val toast: UndoToast) : SyncNote
+
     /** Another call (`open`, `reminder`, …) ended without an error. */
     @Immutable
     data class Ended(val call: String) : SyncNote
@@ -288,6 +292,8 @@ class Driver(
                 call == "sync" -> SyncNote.Synced
                 routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
                 call == "lists" -> SyncNote.ListsDone(op.getJSONObject("call").optString("made").ifEmpty { null })
+                call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"))
+                    ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call)
                 call.isNotEmpty() -> SyncNote.Ended(call)
                 else -> SyncNote.Other
             }

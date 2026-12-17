@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The toasts with an Undo after a bulk action or a move; the web's messages of the same name. -->
+<resources>
+    <string name="toast_done">Erledigt</string>
+    <string name="toast_done_next">Erledigt. Als Nächstes: %1$s</string>
+    <string name="toast_soon">bald</string>
+    <string name="toast_task_trashed">Aufgabe in den Papierkorb verschoben</string>
+    <string name="toast_moved_to">Verschoben nach %1$s</string>
+    <string name="toast_another_list">eine andere Liste</string>
+    <plurals name="toast_batch_done">
+        <item quantity="one">%d Aufgabe erledigt</item>
+        <item quantity="other">%d Aufgaben erledigt</item>
+    </plurals>
+    <plurals name="toast_batch_trashed">
+        <item quantity="one">%d Aufgabe in den Papierkorb gelegt</item>
+        <item quantity="other">%d Aufgaben in den Papierkorb gelegt</item>
+    </plurals>
+    <plurals name="toast_batch_moved">
+        <item quantity="one">%1$d Aufgabe nach %2$s verschoben</item>
+        <item quantity="other">%1$d Aufgaben nach %2$s verschoben</item>
+    </plurals>
+    <plurals name="toast_batch_to_notes">
+        <item quantity="one">In eine Notiz umgewandelt</item>
+        <item quantity="other">%d Einträge in Notizen umgewandelt</item>
+    </plurals>
+    <plurals name="toast_batch_to_tasks">
+        <item quantity="one">In eine Aufgabe umgewandelt</item>
+        <item quantity="other">%d Einträge in Aufgaben umgewandelt</item>
+    </plurals>
+</resources>

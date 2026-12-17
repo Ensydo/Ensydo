@@ -11,4 +11,5 @@
     <string name="action_undo">Rückgängig</string>
     <string name="action_delete">Löschen</string>
     <string name="action_save">Speichern</string>
+    <string name="list_inbox">Eingang</string>
 </resources>
