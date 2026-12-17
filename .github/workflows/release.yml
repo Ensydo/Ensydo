@@ -487,7 +487,10 @@ jobs:
   # number (dev/build-number), versionName the version. No caches (a poisoned SDK or ~/.gradle
   # would change what gets signed): the SDK and Gradle's dependencies are fetched fresh, the
   # tools zip pinned by checksum (its SHA-1 as Google's repository2-3.xml lists it:
-  # 5fdcc763663eefb86a5b8879697aa6088b041e70).
+  # 5fdcc763663eefb86a5b8879697aa6088b041e70), every dependency by its SHA-256 in
+  # gradle/verification-metadata.xml (--dependency-verification=strict). Maven Central's through
+  # Google's copy of it first (apps/android/maven-central-mirror.gradle): Maven Central answers
+  # the runners' shared egress 429 (ojAoH0NY).
   android:
     needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
@@ -566,7 +569,7 @@ jobs:
       - name: APK
         run: |
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q assemblePlayRelease)
+          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict assemblePlayRelease)
           apk=apps/android/android/app/build/outputs/apk/play/release/app-play-release-unsigned.apk
           pnpm -C apps/android exec tsx scripts/check-assets.ts "$PWD/$apk" "$PWD/apps/web/build"
           cp "$apk" "release-files/$STEM-play.apk"
@@ -584,14 +587,14 @@ jobs:
           WEAR_CODE: ${{ steps.wear.outputs.code }}
         run: |
           export ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q :wear:assembleRelease)
+          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict :wear:assembleRelease)
           cp apps/android/android/wear/build/outputs/apk/release/wear-release-unsigned.apk "release-files/$STEM-wear.apk"
           gzip -9c apps/android/android/wear/build/outputs/mapping/release/mapping.txt > "release-files/$STEM-wear-mapping.txt.gz"
 
       - name: AAB
         run: |
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q bundlePlayRelease)
+          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict bundlePlayRelease)
           aab=apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab
           pnpm -C apps/android exec tsx scripts/check-features.ts "$PWD/$aab"
           cp "$aab" "release-files/$STEM-play.aab"
@@ -602,7 +605,7 @@ jobs:
           WEAR_CODE: ${{ steps.wear.outputs.code }}
         run: |
           export ENSYDO_VERSION_CODE="$WEAR_CODE" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q :wear:bundleRelease)
+          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict :wear:bundleRelease)
           cp apps/android/android/wear/build/outputs/bundle/release/wear-release.aab "release-files/$STEM-wear.aab"
 
       - name: Upload the unsigned files
@@ -620,7 +623,8 @@ jobs:
   # it: `android-native-sign` signs its files, and `native-publish` puts them on the
   # rolling pre-release `native`, never on the version release (servers offer phones the first
   # .apk of that, which must stay the Capacitor app's: apps/server/src/releases.ts). Arm and x86_64
-  # only: the phones and the emulator.
+  # only: the phones and the emulator. No caches either, and Gradle's dependencies as in `android`:
+  # pinned (gradle/verification-metadata.xml), Maven Central's through Google's copy first.
   android-native:
     needs: [version]
     if: needs.version.outputs.release == 'true'
@@ -679,7 +683,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="${TAG#v}"
-          ./gradlew --no-daemon -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
           out="$GITHUB_WORKSPACE/native-files"
           stem="ensydo-native-${TAG#v}-${SHA::7}"
           mkdir -p "$out"

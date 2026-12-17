@@ -25,13 +25,15 @@ rc=$?
 tasks=(testPlayDebugUnitTest testFossDebugUnitTest :shared:testDebugUnitTest)
 [ -d android/wear ] && tasks+=(:wear:testDebugUnitTest)
 
+# Strict dependency verification, as the release builds (README.md "Dependency verification"): a
+# dependency changed without scripts/verification-metadata.sh fails here, not in the release.
 # --continue: the other flavor (and the watch) still runs when one has a red test. A cold cache
 # downloads a few hundred jars, and Maven Central answers bursts with 429: once more
 # after a pause then.
 log=$(mktemp)
 for try in 1 2; do
   rm -rf android/{app,wear,shared}/build/test-results
-  (cd android && ./gradlew --no-daemon --console=plain --continue "${tasks[@]}") 2>&1 | tee "$log"
+  (cd android && ./gradlew --no-daemon --console=plain --continue --dependency-verification=strict "${tasks[@]}") 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   [ "$rc" != 0 ] && [ "$try" = 1 ] && grep -qE 'Could not (GET|HEAD|download|resolve) ' "$log" || break
   echo "a download failed: Gradle again in 60 s"

@@ -98,6 +98,20 @@ Signing: a folder outside the repo with `release.jks` and `signing.properties`, 
 
 Environment variables: `ENSYDO_DEFAULT_SERVER` (default `https://app.ensydo.com`), `ENSYDO_ANDROID_OUT`, `ENSYDO_SIGNING`, `ENSYDO_ALLOW_UNSIGNED`.
 
+## Dependency verification
+
+Both Gradle builds (`android/` and `native/`) pin every dependency: `gradle/verification-metadata.xml` holds the SHA-256 of each artifact and POM they resolve, plugins and the buildscript classpath included ([Gradle's dependency verification](https://docs.gradle.org/current/userguide/securing_dependencies.html)). The release (`.github/workflows/release.yml`, `android` and `android-native`) and CI (`scripts/unit-tests.sh`, `native-app.yml`) build with `--dependency-verification=strict`: an artifact whose bytes differ from its pin, or one without a pin, fails the build. On your machine it only warns (`org.gradle.dependency.verification=lenient` in `gradle.properties`), so an IDE's source jars or another OS's `aapt2` don't stop a build; the report is in `build/reports/dependency-verification/`.
+
+The release builds what it signs without caches, and fetches Maven Central's artifacts through Google's copy of Maven Central first (`maven-central-mirror.gradle`, an init script; [the copy](https://storage-download.googleapis.com/maven-central/index.html)), and from Maven Central itself only what the copy lacks: Maven Central answers 429 Too Many Requests to the runners' shared egress (ojAoH0NY). The pins make where a file comes from irrelevant to what gets signed.
+
+**After changing a dependency, a plugin, Capacitor or Gradle itself**, write both files anew and commit them with the change:
+
+```sh
+apps/android/scripts/verification-metadata.sh
+```
+
+It runs CI's and the release's tasks with `--write-verification-metadata sha256` (needs `pnpm install`, a JDK 21, `ANDROID_HOME`, and the Rust core for the native app: `crates/dev/core-android.sh apps/android/native/build/rust-core x86_64`). Each file is written from scratch, so the diff shows exactly what changed: a bumped library's old entries go, its new ones come. Check that nothing else moved. Renovate doesn't update Gradle dependencies (`renovate.json`): bumps are by hand, with this step. A pull request that forgets it fails `Android unit` or `Native app`, not the release.
+
 ## Native code and unit tests
 
 The native code is Kotlin (`android/app/src/main/java/com/ensydo/app/`). JVM unit tests live in `android/app/src/test/` and run with [Robolectric](https://robolectric.org) (real Android classes, no emulator): which reminders show and when (`Reminders`: occurrences, `every`, habits, done marks, the clock going back), the watchdog, the queue and snapshot (`Store`), the widget's rows, quick add, shared files, notifications. They're quick to run; the reliability test below is the end-to-end check. Pure logic (e.g. `SharedText`) is kept out of activities so it can be tested without Android.
