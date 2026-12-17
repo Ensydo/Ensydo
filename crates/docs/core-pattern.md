@@ -346,7 +346,8 @@ add's parser for nothing).
   and says while chosen (`screens/list_filter.rs`). A filtered list is laid out again on each change.
   The look's `view` also keeps the title lines (`lines`, 0 for all, 2 unset), the description
   (`notes`) and a board's cards (`cards`). The model's `options` say all of it as it applies
-  (`lines`, `notes`, and `view`, which Use for new lists keeps as the look's `defaultView`),
+  (`lines` with the `lineChoices` offered, `notes`, `dirApplies` when the sort has a direction
+  to choose, and `view`, which Use for new lists keeps as the look's `defaultView`),
   what Reset sets the look's `view` to (`reset`: the device's defaults when the list record has
   a `view` of its own, else absent, the look's `view` cleared), and `changed`, what differs
   from the device's defaults in View options' order (`sort`, `group`, `titleLines`,
