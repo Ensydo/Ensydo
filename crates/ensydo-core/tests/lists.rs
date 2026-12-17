@@ -1,7 +1,7 @@
 //! Making and changing lists (`features::lists`, YAFjltcK) on a core whose engine a [`World`]
-//! answers like a store: New list goes after the others with its looks, Edit sets the name, icon
-//! and colour, Archive and Delete set and clear `archivedAt` and `deletedAt`, and each tells
-//! [`Call::Lists`] what it wrote, which the list's screen shows.
+//! answers like a store: New list goes after the others with its looks, Edit sets the name, icon,
+//! colour and description, Archive and Delete set and clear `archivedAt` and `deletedAt`, and
+//! each tells [`Call::Lists`] what it wrote, which the list's screen shows.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -375,6 +375,7 @@ fn edit_sets_the_name_icon_and_colour_and_the_screen_shows_them() {
         name: Some("Home".into()),
         icon: Some(Some("emoji:🏡".into())),
         color: Some(None),
+        description: None,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
     let f = w.fields("l1");
@@ -399,6 +400,7 @@ fn edit_keeps_what_it_isnt_given() {
         name: None,
         icon: None,
         color: Some(Some("blue".into())),
+        description: None,
     });
     assert_eq!(w.fields("l1")["name"], "l1");
     assert_eq!(w.fields("l1")["color"], "blue");
@@ -411,10 +413,78 @@ fn edit_reads_null_as_clear_and_missing_as_keep() {
         json!({ "event": "edit", "now": 1, "id": "l1", "name": "A", "color": null }),
     )
     .unwrap();
-    let ListsEvent::Edit { icon, color, .. } = e else {
+    let ListsEvent::Edit {
+        icon,
+        color,
+        description,
+        ..
+    } = e
+    else {
         panic!("not an edit")
     };
-    assert_eq!((icon, color), (None, Some(None)));
+    assert_eq!((icon, color, description), (None, Some(None), None));
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "edit", "now": 1, "id": "l1", "description": null }),
+    )
+    .unwrap();
+    let ListsEvent::Edit { description, .. } = e else {
+        panic!("not an edit")
+    };
+    assert_eq!(description, Some(None));
+}
+
+// @feature:lists.edit
+#[test]
+fn edit_sets_the_description_and_the_screen_shows_it() {
+    let mut w = world(&[list("l1", &json!({ "color": "red" }))]);
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    // None yet: the model leaves it out.
+    assert!(w.screen(&key).get("description").is_none());
+
+    let (_, ids, error) = done(&w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "l1".into(),
+        name: None,
+        icon: None,
+        color: None,
+        description: Some(Some("**Weekly** chores".into())),
+    }));
+    assert_eq!((ids, error), (vec!["l1".to_owned()], None));
+    let f = w.fields("l1");
+    assert_eq!(
+        (&f["description"], &f["name"], &f["color"]),
+        (&json!("**Weekly** chores"), &json!("l1"), &json!("red"))
+    );
+    assert_eq!(w.screen(&key)["description"], "**Weekly** chores");
+
+    // Emptied, as the web's field saves it: `""`.
+    w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "l1".into(),
+        name: None,
+        icon: None,
+        color: None,
+        description: Some(Some(String::new())),
+    });
+    assert_eq!(w.fields("l1")["description"], "");
+    assert!(w.screen(&key).get("description").is_none());
+
+    // `null` clears it.
+    w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "l1".into(),
+        name: None,
+        icon: None,
+        color: None,
+        description: Some(None),
+    });
+    assert!(w.fields("l1")["description"].is_null());
+    assert!(w.screen(&key).get("description").is_none());
 }
 
 // @feature:lists.archive
@@ -577,6 +647,7 @@ fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
         name: Some("Home".into()),
         icon: None,
         color: None,
+        description: None,
     });
     assert_eq!(undoable(&notes), None);
     let toast = Toast::ListArchived {

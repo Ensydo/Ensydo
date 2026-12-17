@@ -1,6 +1,7 @@
 //! Making and changing lists (YAFjltcK): the web's `workspace/list-actions.svelte.ts`
 //! `ListActions.newList` (a plain list or a board, at the end, no template or area), `saveList`
-//! for one that exists (its name, icon and colour), `#archive` (a list, not an area) and
+//! for one that exists (its name, icon and colour), `ListDescription.svelte`'s field under the
+//! list's title (`data.updateList(id, { description })`), `#archive` (a list, not an area) and
 //! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; and a section's
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
 //! `delete_section` (wACw0oRv).
@@ -57,7 +58,8 @@ pub enum Event {
         board: bool,
     },
     /// Edit list's Save (`saveList` for a list that exists): what's given of its name, icon and
-    /// colour (the web's dialog saves all three).
+    /// colour (the web's dialog saves all three); and the description field under the list's
+    /// title (`ListDescription.svelte`), which saves its description alone.
     Edit {
         /// The time (ms).
         now: i64,
@@ -80,6 +82,14 @@ pub enum Event {
             skip_serializing_if = "Option::is_none"
         )]
         color: Option<Option<String>>,
+        /// Its description as markdown, `null` for none; missing keeps it. The web's field saves
+        /// what it holds, an emptied one as `""`.
+        #[serde(
+            default,
+            deserialize_with = "given",
+            skip_serializing_if = "Option::is_none"
+        )]
+        description: Option<Option<String>>,
     },
     /// Archive (`archived`) or take it out of the archive (`archiveList` on a list, not an area).
     Archive {
@@ -339,6 +349,7 @@ async fn run(
             name,
             icon,
             color,
+            description,
             ..
         } => {
             let mut changes = Obj::new();
@@ -350,6 +361,9 @@ async fn run(
             }
             if let Some(icon) = icon {
                 changes.insert("icon".into(), or_null(icon));
+            }
+            if let Some(description) = description {
+                changes.insert("description".into(), or_null(description));
             }
             update_list(engine, &id, changes).await.map_err(err)?;
             wrote.push(id);
