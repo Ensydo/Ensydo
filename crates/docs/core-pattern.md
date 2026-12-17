@@ -901,12 +901,15 @@ passkeys, Play; the web's `getAuthMethods`), the emailed code (`signUpCode`, `re
 `sent: false` when the server can't mail and needs none) and who sent an invitation
 (`invitation`, `previewInvitation`: none when the link doesn't work). A forgotten password
 (W3vTuRs0): `forgotPassword` mails the link (`resetMailed`), `checkReset` says what the link
-asks (`resetCheck`: `hasData`, `passkeys`, `twoStep`; given a `recoveryKey` it checks that too,
-`wrong_recovery_key` or `malformed_recovery_key`), and `resetPassword` sets the new password
-and ends signed in like a sign-in: the recovery key opens the master key, which goes back
-wrapped with the new password's login key beside the unchanged recovery slot, or `startOver`
-loses the data for a new, empty account (`signedIn` then holds its new recovery key;
-`revoked` says what else the reset ended). Each is a future on the
+asks (`resetCheck`: `hasData`, `passkeys`, `twoStep` and the `step` to draw next, `key`,
+`password` or `code`; given a `recoveryKey` it checks that too, `wrong_recovery_key` or
+`malformed_recovery_key`), and `resetPassword` sets the new password (at least 8 characters,
+else `password_too_short`, as `signUp`) and ends signed in like a sign-in: the recovery key
+opens the master key, which goes back wrapped with the new password's login key beside the
+unchanged recovery slot, or `startOver` loses the data for a new, empty account (the device's
+store is cleared once the server took it, never before; `signedIn` then holds its new recovery
+key; `revoked` says what else the reset ended). Their failures carry the `step` they go back
+to (`key`, `code`, or `forgot` for a link that no longer works). Each is a future on the
 host's executor, built from the kernel's `account.rs` and `keys.rs`; its server calls are
 `ServerOp::Fetch` requests with JSON bodies (`features/account/api.rs`, the kernel's
 `AccountApi` among them) and its meta reads and writes storage requests. Each ends with one
