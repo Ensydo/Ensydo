@@ -1,7 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -43,5 +47,51 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("logout-cancel").performClick()
         rule.onNodeWithTag("logout-confirm").performClick()
         assertEquals(listOf("cancel", "anyway"), taps)
+    }
+
+    private fun str(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+
+    private fun show(sync: SyncShown) = rule.setContent {
+        EnsydoTheme {
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { AccountSheetBody(previewAccount.copy(sync = sync), actions) }
+        }
+    }
+
+    // @feature:sync.status
+    @Test
+    fun syncedSaysSoAndSyncsOnTap() {
+        show(SyncShown.Synced)
+        rule.onNodeWithTag("sync-icon-synced").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.account_synced_detail))
+        rule.onNodeWithTag("account-sync-now").performClick()
+        assertEquals(listOf("sync"), taps)
+    }
+
+    // @feature:sync.status
+    @Test
+    fun syncNowRestsWhileSyncing() {
+        show(SyncShown.Syncing)
+        rule.onNodeWithTag("sync-icon-syncing").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_syncing))
+        rule.onNodeWithTag("account-sync-now").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<String>(), taps)
+    }
+
+    // @feature:sync.status
+    @Test
+    fun aFailedSyncSaysWhyAndTriesAgain() {
+        show(SyncShown.Error)
+        rule.onNodeWithTag("sync-icon-error").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.account_error_head))
+        rule.onNodeWithTag("account-sync-now").performClick()
+        assertEquals(listOf("sync"), taps)
+    }
+
+    // @feature:sync.status
+    @Test
+    fun offlineSaysSo() {
+        show(SyncShown.Offline)
+        rule.onNodeWithTag("sync-icon-offline").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_offline))
     }
 }
