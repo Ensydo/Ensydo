@@ -9,18 +9,64 @@
           "id": "c0313260-388a-4928-b303-b7e22c7f1065",
           "name": "Home",
           "current": false,
-          "others": true
+          "others": true,
+          "picked": false
         },
         {
           "id": "68ec984a-abd6-4968-a108-270623d36966",
           "name": "Solo",
           "current": false,
-          "others": false
+          "others": false,
+          "picked": false
         }
       ],
       "onlyMe": false,
       "mode": "together",
-      "watching": false
+      "watching": false,
+      "pick": {
+        "list": null,
+        "mode": "together"
+      },
+      "onlyMePicked": true,
+      "modeShown": false,
+      "action": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "h",
+      "name": "Read",
+      "list": null,
+      "lists": [
+        {
+          "id": "c0313260-388a-4928-b303-b7e22c7f1065",
+          "name": "Home",
+          "current": false,
+          "others": true,
+          "picked": true
+        },
+        {
+          "id": "68ec984a-abd6-4968-a108-270623d36966",
+          "name": "Solo",
+          "current": false,
+          "others": false,
+          "picked": false
+        }
+      ],
+      "onlyMe": false,
+      "mode": "together",
+      "watching": false,
+      "pick": {
+        "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+        "mode": "together"
+      },
+      "onlyMePicked": false,
+      "modeShown": true,
+      "action": {
+        "action": "moveTo",
+        "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+        "name": "Home"
+      }
     },
     {
       "id": "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
@@ -31,18 +77,95 @@
           "id": "c0313260-388a-4928-b303-b7e22c7f1065",
           "name": "Home",
           "current": true,
-          "others": true
+          "others": true,
+          "picked": true
         },
         {
           "id": "68ec984a-abd6-4968-a108-270623d36966",
           "name": "Solo",
           "current": false,
-          "others": false
+          "others": false,
+          "picked": false
         }
       ],
       "onlyMe": true,
       "mode": "together",
-      "watching": false
+      "watching": false,
+      "pick": {
+        "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+        "mode": "together"
+      },
+      "onlyMePicked": false,
+      "modeShown": true,
+      "action": {
+        "action": "none"
+      }
+    },
+    {
+      "id": "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
+      "name": "Read",
+      "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "lists": [
+        {
+          "id": "c0313260-388a-4928-b303-b7e22c7f1065",
+          "name": "Home",
+          "current": true,
+          "others": true,
+          "picked": true
+        },
+        {
+          "id": "68ec984a-abd6-4968-a108-270623d36966",
+          "name": "Solo",
+          "current": false,
+          "others": false,
+          "picked": false
+        }
+      ],
+      "onlyMe": true,
+      "mode": "together",
+      "watching": false,
+      "pick": {
+        "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+        "mode": "each"
+      },
+      "onlyMePicked": false,
+      "modeShown": true,
+      "action": {
+        "action": "save"
+      }
+    },
+    {
+      "id": "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb",
+      "name": "Read",
+      "list": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "lists": [
+        {
+          "id": "c0313260-388a-4928-b303-b7e22c7f1065",
+          "name": "Home",
+          "current": true,
+          "others": true,
+          "picked": false
+        },
+        {
+          "id": "68ec984a-abd6-4968-a108-270623d36966",
+          "name": "Solo",
+          "current": false,
+          "others": false,
+          "picked": false
+        }
+      ],
+      "onlyMe": true,
+      "mode": "together",
+      "watching": false,
+      "pick": {
+        "list": null,
+        "mode": "each"
+      },
+      "onlyMePicked": true,
+      "modeShown": false,
+      "action": {
+        "action": "moveToMe"
+      }
     }
   ],
   "events": [

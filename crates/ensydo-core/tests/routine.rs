@@ -22,7 +22,7 @@ use ensydo_core::screens::routine_editor::{
     Per, Setting, Shape, WhoMode,
 };
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
-use ensydo_core::screens::routine_move::{MoveList, RoutineMove};
+use ensydo_core::screens::routine_move::{MoveAction, MoveList, MovePick, RoutineMove};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -992,7 +992,15 @@ impl World {
 
     /// Routine `id`'s Move sheet, once its lists' people are asked.
     fn sheet(&mut self, id: &str) -> RoutineMove {
-        let key = ScreenKey::RoutineMove { id: id.into() };
+        self.picked(id, None)
+    }
+
+    /// Routine `id`'s Move sheet with `pick` picked.
+    fn picked(&mut self, id: &str, pick: Option<MovePick>) -> RoutineMove {
+        let key = ScreenKey::RoutineMove {
+            id: id.into(),
+            pick,
+        };
         self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
         self.settle();
         match self.core.screen(&key) {
@@ -1178,12 +1186,14 @@ fn the_move_sheet_offers_the_users_lists_and_only_me_while_its_shared() {
             name: "Solo".into(),
             current: false,
             others: false,
+            picked: false,
         },
         MoveList {
             id: home.clone(),
             name: "Home".into(),
             current: false,
             others: true,
+            picked: false,
         },
     ];
     assert_eq!(
@@ -1196,6 +1206,13 @@ fn the_move_sheet_offers_the_users_lists_and_only_me_while_its_shared() {
             only_me: false,
             mode: "together".into(),
             watching: false,
+            pick: MovePick {
+                list: None,
+                mode: "together".into(),
+            },
+            only_me_picked: true,
+            mode_shown: false,
+            action: MoveAction::None,
         }
     );
     // In a list others are in: shared, Only me is offered.
@@ -1216,7 +1233,10 @@ fn the_move_sheet_offers_the_users_lists_and_only_me_while_its_shared() {
         json!({ "members": [{ "id": ME, "email": null, "publicKey": "", "role": "owner" }],
                 "invited": [{ "id": "u2", "email": null, "publicKey": "", "role": "editor" }] }),
     );
-    let key = ScreenKey::RoutineMove { id: alone.clone() };
+    let key = ScreenKey::RoutineMove {
+        id: alone.clone(),
+        pick: None,
+    };
     w.event(Event::Screens(ScreensEvent::Hide { key }));
     w.settle();
     assert!(w.sheet(&alone).only_me);
@@ -1341,6 +1361,70 @@ fn the_shell_sends_a_move_as_json() {
     assert!(matches!(e, RoutineEvent::Move { list: None, .. }));
 }
 
+// @feature:habits.move
+#[test]
+fn the_move_sheet_says_what_its_picks_do() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let solo = w.list("Solo");
+    let watched = w.list("Watched");
+    w.pulled(&[
+        (&home, "owner", 2),
+        (&solo, "owner", 1),
+        (&watched, "viewer", 2),
+    ]);
+    let pick = |list: Option<&str>, mode: &str| {
+        Some(MovePick {
+            list: list.map(str::to_owned),
+            mode: mode.into(),
+        })
+    };
+    // Only me, nothing picked: nothing to do, no mode.
+    let s = w.sheet("h");
+    assert_eq!(s.action, MoveAction::None);
+    assert!(s.only_me_picked && !s.mode_shown);
+    // A list picked: into it, by name, with the mode choice; it's the one checked.
+    let s = w.picked("h", pick(Some(&solo), "each"));
+    assert_eq!(
+        s.action,
+        MoveAction::MoveTo {
+            list: solo.clone(),
+            name: "Solo".into()
+        }
+    );
+    assert!(s.mode_shown && !s.only_me_picked);
+    assert_eq!(
+        s.lists.iter().map(|l| l.picked).collect::<Vec<_>>(),
+        s.lists.iter().map(|l| l.id == solo).collect::<Vec<_>>()
+    );
+    // A list it isn't offered, or a mode it doesn't know: nothing.
+    assert_eq!(
+        w.picked("h", pick(Some(&watched), "together")).action,
+        MoveAction::None
+    );
+    assert_eq!(
+        w.picked("h", pick(Some(&solo), "alone")).action,
+        MoveAction::None
+    );
+    // In a shared list: its own mode is nothing, another is Save, Only me moves it out.
+    let there = w.moved("h", Some(&home), "together");
+    assert_eq!(w.sheet(&there).action, MoveAction::None);
+    assert_eq!(
+        w.picked(&there, pick(Some(&home), "each")).action,
+        MoveAction::Save
+    );
+    assert_eq!(
+        w.picked(&there, pick(None, "each")).action,
+        MoveAction::MoveToMe
+    );
+    // In a list nobody else is in, Only me isn't offered.
+    let alone = w.moved(&there, Some(&solo), "together");
+    assert_eq!(
+        w.picked(&alone, pick(None, "together")).action,
+        MoveAction::None
+    );
+}
+
 /// The native app's sample of Move (`src/test/resources/routine-move.json`, written anew with
 /// `UPDATE_FIXTURES=1`): the sheet the shell draws, the events it sends (into a list others are
 /// in, a mode's change there, out to Only me) and how they end as the shell is told.
@@ -1355,6 +1439,13 @@ fn the_native_apps_move_sample_is_the_cores() {
     let solo = w.list("Solo");
     w.pulled(&[(&home, "owner", 2), (&solo, "owner", 1)]);
     let before = w.sheet("h");
+    let pick = |list: Option<&str>, mode: &str| {
+        Some(MovePick {
+            list: list.map(str::to_owned),
+            mode: mode.into(),
+        })
+    };
+    let to_home = w.picked("h", pick(Some(&home), "together"));
     let into = World::move_event("h", Some(&home), "together");
     let (into_call, _) = w.move_to("h", Some(&home), "together");
     let Call::RoutineMoved {
@@ -1365,12 +1456,14 @@ fn the_native_apps_move_sample_is_the_cores() {
     };
     let there = there.clone();
     let shared = w.sheet(&there);
+    let each = w.picked(&there, pick(Some(&home), "each"));
+    let to_me = w.picked(&there, pick(None, "each"));
     let mode = World::move_event(&there, Some(&home), "each");
     let (mode_call, _) = w.move_to(&there, Some(&home), "each");
     let out = World::move_event(&there, None, "each");
     let (out_call, _) = w.move_to(&there, None, "each");
     let json = serde_json::to_string_pretty(&json!({
-        "sheets": [before, shared],
+        "sheets": [before, to_home, shared, each, to_me],
         "events": [into, mode, out],
         "calls": [into_call, mode_call, out_call],
     }))
