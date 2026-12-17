@@ -35,7 +35,7 @@
     <string name="settings_swipe_desc">Was Wischen über eine Aufgabe auf Touchscreens tut.</string>
     <string name="settings_swipe_right">Nach rechts wischen</string>
     <string name="settings_swipe_left">Nach links wischen</string>
-    <!-- Notifications (NotificationsPage.svelte). -->
+    <!-- Notifications (NotificationsPage.svelte) and Language & region (GeneralPage.svelte). -->
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="settings_notifications_here">Benachrichtigungen auf diesem Gerät</string>
     <string name="settings_notifications_test">Test-Benachrichtigung senden</string>
@@ -63,4 +63,7 @@
     <string name="settings_own_devices">Deine anderen Geräte</string>
     <string name="notify_own_devices">Änderungen von meinen anderen Geräten</string>
     <string name="notify_own_devices_desc">Änderst du eine Aufgabe auf einem anderen Gerät, sagt eine Karte hier, was sich geändert hat</string>
+    <string name="settings_general">Sprache &amp; Region</string>
+    <string name="settings_language">Sprache</string>
+    <string name="language_system_app">Wie das System</string>
 </resources>

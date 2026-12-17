@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.ui.AppearanceStore
+import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 
@@ -21,6 +22,7 @@ fun RouteScope.settingsRoutes() {
             AppearanceStore.of(context),
             synced,
             ui,
+            LanguageStore.of(context),
             viewModel { NotifyDevice(app) },
             // @feature:account.change-password
             // @feature:account.email-confirm
