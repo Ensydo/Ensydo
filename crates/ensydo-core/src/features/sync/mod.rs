@@ -169,6 +169,17 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Join`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    RoutineJoined {
+        /// The habit's id.
+        id: String,
+        /// Joined (else left).
+        join: bool,
+        /// The record it wrote: the screens read it again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
     /// [`crate::features::routine::Event::Move`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineMoved {

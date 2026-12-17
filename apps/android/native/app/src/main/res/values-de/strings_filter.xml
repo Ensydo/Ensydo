@@ -13,6 +13,7 @@
     <string name="filter_kind_none">Nichts gezeigt</string>
     <string name="filter_kind_tasks">Aufgaben</string>
     <string name="filter_kind_notes">Notizen</string>
+    <string name="filter_kind_habits">Routinen</string>
     <string name="filter_kind_focus">Nur %1$s zeigen</string>
     <string name="filter_kind_show">%1$s zeigen</string>
     <string name="filter_kind_hide">%1$s ausblenden</string>

@@ -447,7 +447,7 @@ pub struct ListPart {
 }
 
 /// A list's screen, laid out as its View options say.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListScreen {
     /// The list's id.
@@ -501,6 +501,17 @@ pub struct ListScreen {
     /// Its layout on this device: the look's, else the record's. A board's tasks are the
     /// [`super::board`] screen's.
     pub layout: Layout,
+    /// Its routines, above its tasks (`ListHabits.svelte`); none while the filter's Types hides
+    /// them.
+    pub routines: Vec<super::routines::RoutineRow>,
+}
+
+/// How many routines list `id` has.
+fn routines_in(view: &ViewData, id: &str) -> usize {
+    view.habits
+        .iter()
+        .filter(|h| h.get("listId").and_then(Value::as_str) == Some(id))
+        .count()
 }
 
 pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
@@ -561,7 +572,13 @@ pub(super) fn filters_unfiltered(view: &ViewData, me: Option<&str>, id: &str) ->
         .get(id)
         .map(|l| l.open.iter().filter_map(|t| view.tasks.get(t)).collect())
         .unwrap_or_default();
-    filters_of(view, me, &ListFilter::default(), &open)
+    filters_of(
+        view,
+        me,
+        &ListFilter::default(),
+        &open,
+        routines_in(view, id),
+    )
 }
 
 /// [`build`], with the rows from `rows`.
@@ -599,7 +616,19 @@ pub(super) fn build_with(
     } else {
         open.iter().chain(done.iter()).copied().collect()
     };
-    let filters = filters_of(view, cx.me.as_deref(), &filter, &filterable);
+    let filters = filters_of(
+        view,
+        cx.me.as_deref(),
+        &filter,
+        &filterable,
+        routines_in(view, id),
+    );
+    // `ListHabits.svelte`: none while the filter's Types hides routines.
+    let routines = if filter.hidden_kinds.contains("habit") {
+        Vec::new()
+    } else {
+        super::routines::list_routines(view, cx, id)
+    };
     // Progress and the Completed chip's count are the list's, whatever the filter (the web's
     // `listProgress` and `model.listDone`).
     let share = list_progress(&open, &done);
@@ -805,6 +834,7 @@ pub(super) fn build_with(
         parts,
         filters,
         layout,
+        routines,
     })
 }
 

@@ -395,7 +395,7 @@ class Driver(
             val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
             // An Undo's end: the number it was sent with (the core's `undid`).
             val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
-            val routine = call == "checkin" || call == "routineSet" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
+            val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
             when {
                 // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                 error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())

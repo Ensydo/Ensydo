@@ -2034,6 +2034,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 call:
                     Call::Checkin { written, .. }
                     | Call::RoutineSet { written, .. }
+                    | Call::RoutineJoined { written, .. }
                     | Call::RoutineMoved { written, .. }
                     | Call::RoutineShared { written, .. }
                     | Call::RoutineSaved { written, .. },

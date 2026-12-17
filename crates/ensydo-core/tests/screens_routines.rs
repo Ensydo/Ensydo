@@ -113,7 +113,7 @@ fn rows_carry_kind_and_list() {
 }
 
 #[test]
-fn together_names_the_others_with_a_count_today() {
+fn together_names_everyone_with_a_count_today_the_user_too() {
     let fx = fixture();
     let mut h = fx["habits"]
         .as_array()
@@ -137,5 +137,6 @@ fn together_names_the_others_with_a_count_today() {
         ..ViewData::default()
     };
     let rows = today_routines(&view, &cx(today, Some("robin"), 1), &|_| None);
-    assert_eq!(rows[0].checked_by, ["sam"]);
+    // `ListHabitRow.svelte` `by`: the user too.
+    assert_eq!(rows[0].checked_by, ["robin", "sam"]);
 }

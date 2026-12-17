@@ -68,8 +68,13 @@ pub struct RoutineRow {
     pub list_id: Option<String>,
     /// That list's name.
     pub list_name: Option<String>,
-    /// Together, in a list: the others who checked in today (user ids).
+    /// Together, in a list: who checked in today, the user too (user ids).
     pub checked_by: Vec<String>,
+    /// The user takes part (always on Today); an Each-of-us routine they're not in shows Join
+    /// instead of the check and its progress.
+    pub takes_part: bool,
+    /// It shows Join: the user isn't in it and has an account (`ListHabitRow.svelte`).
+    pub join: bool,
 }
 
 /// `routine-view.ts` `listPeople`: a list's people for turns (agents and viewers left out), the
@@ -222,45 +227,7 @@ pub fn today_routines(
         {
             continue;
         }
-        let unit = unit_of(h);
-        let together = list_id.is_some() && text(h, "mode") == Some("together");
-        // `HabitCard.svelte` `together`: the others with a count today.
-        let checked_by = if together {
-            h.get("byPerson")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-                .filter(|(by, days)| {
-                    Some(by.as_str()) != cx.me.as_deref()
-                        && days
-                            .get(today)
-                            .and_then(|d| d.get("count"))
-                            .and_then(Value::as_f64)
-                            .is_some_and(|c| c > 0.0)
-                })
-                .map(|(by, _)| by.clone())
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let row = RoutineRow {
-            id: text(h, "id").unwrap_or_default().to_owned(),
-            name: text(h, "name").unwrap_or_default().to_owned(),
-            icon: text(h, "icon").map(str::to_owned),
-            color: text(h, "color").map(str::to_owned),
-            kind: h
-                .get("routine")
-                .and_then(|r| r.get("kind"))
-                .and_then(Value::as_str)
-                .unwrap_or("build")
-                .to_owned(),
-            done,
-            fraction: day_progress(&t, today).fraction,
-            progress: progress(&t, &unit, today, cx.week_start),
-            list_id: list_id.map(str::to_owned),
-            list_name: list_id.map(|l| list_name(view, l)),
-            checked_by,
-        };
+        let row = row_of(view, cx, h, &t, true);
         if done {
             done_rows.push(row);
         } else {
@@ -269,4 +236,68 @@ pub fn today_routines(
     }
     todo.extend(done_rows);
     todo
+}
+
+/// A routine's row (`ListHabitRow.svelte`): today's check, who checked in today (Together) and
+/// how far it is. `takes_part`: the user is in it (else an Each-of-us one shows Join).
+fn row_of(view: &ViewData, cx: &Cx, h: &Obj, t: &Track, takes_part: bool) -> RoutineRow {
+    let today = cx.today.as_str();
+    let done = done_on(t, today);
+    let list_id = text(h, "listId").filter(|l| !l.is_empty());
+    let unit = unit_of(h);
+    let together = list_id.is_some() && text(h, "mode") == Some("together");
+    // `ListHabitRow.svelte` `by`: everyone with a count today, the user too.
+    let checked_by = if together {
+        h.get("byPerson")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter(|(_, days)| {
+                days.get(today)
+                    .and_then(|d| d.get("count"))
+                    .and_then(Value::as_f64)
+                    .is_some_and(|c| c > 0.0)
+            })
+            .map(|(by, _)| by.clone())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    RoutineRow {
+        id: text(h, "id").unwrap_or_default().to_owned(),
+        name: text(h, "name").unwrap_or_default().to_owned(),
+        icon: text(h, "icon").map(str::to_owned),
+        color: text(h, "color").map(str::to_owned),
+        kind: h
+            .get("routine")
+            .and_then(|r| r.get("kind"))
+            .and_then(Value::as_str)
+            .unwrap_or("build")
+            .to_owned(),
+        done,
+        fraction: day_progress(t, today).fraction,
+        progress: progress(t, &unit, today, cx.week_start),
+        list_id: list_id.map(str::to_owned),
+        list_name: list_id.map(|l| list_name(view, l)),
+        checked_by,
+        takes_part,
+        join: !takes_part && cx.me.is_some(),
+    }
+}
+
+/// A list's routines (`ListHabits.svelte` with a list): every routine in list `list_id`, in the
+/// view's order, whether or not it's due today, without the list's name (it's the page's).
+#[must_use]
+pub fn list_routines(view: &ViewData, cx: &Cx, list_id: &str) -> Vec<RoutineRow> {
+    view.habits
+        .iter()
+        .filter(|h| text(h, "listId") == Some(list_id))
+        .map(|h| {
+            let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
+            RoutineRow {
+                list_name: None,
+                ..row_of(view, cx, h, &t, truthy(h.get("takesPart")))
+            }
+        })
+        .collect()
 }

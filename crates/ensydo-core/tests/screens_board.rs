@@ -244,3 +244,41 @@ fn a_view_with_a_done_this_version_doesnt_know_reads_as_a_completed_column() {
     };
     assert_eq!(look.view.unwrap().done, None);
 }
+
+// @feature:habits.in-list
+#[test]
+fn the_lists_routines_are_the_boards_first_column_unless_the_filter_hides_them() {
+    let mut f = fixture();
+    let id = f["recorded"][0]["id"].as_str().unwrap().to_owned();
+    let space = f["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id.as_str())
+        .unwrap()["spaceId"]
+        .clone();
+    f["records"].as_array_mut().unwrap().push(json!({
+        "id": "r",
+        "spaceId": space,
+        "payload": { "type": "habit", "schema": 4, "t": "00000000100aa", "fields": { "name": "Read" } },
+    }));
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let s = board::build(&v, &cx, &id, &ListLook::default()).unwrap();
+    assert_eq!(
+        s.routines.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["r"]
+    );
+    let mut filter = ensydo_core::screens::list_filter::ListFilter::default();
+    filter.hidden_kinds.insert("habit".into());
+    let look = ListLook {
+        filter: Some(filter),
+        ..ListLook::default()
+    };
+    assert!(
+        board::build(&v, &cx, &id, &look)
+            .unwrap()
+            .routines
+            .is_empty()
+    );
+}

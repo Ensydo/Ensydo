@@ -58,7 +58,7 @@ pub struct BoardColumn {
 }
 
 /// A list's board.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardScreen {
     /// The list's id.
@@ -81,6 +81,10 @@ pub struct BoardScreen {
     /// on. The shell shows it only when it has tasks (or ones not read yet), and on a phone only
     /// while the chip is on.
     pub done_column: bool,
+    /// The list's routines: the board's first column, before the tasks' (`ListHabits.svelte`
+    /// `column`, 3CA8rO8T), shown only when there are any; none while the filter's Types hides
+    /// them.
+    pub routines: Vec<super::routines::RoutineRow>,
 }
 
 /// The board of list `id` as `look` shows it, `None` when there's no such list.
@@ -283,7 +287,17 @@ pub(super) fn build_with(
             })
             .collect()
     };
+    let hides_routines = look
+        .filter
+        .as_ref()
+        .is_some_and(|f| f.hidden_kinds.contains("habit"));
+    let routines = if hides_routines {
+        Vec::new()
+    } else {
+        super::routines::list_routines(view, cx, id)
+    };
     Some(BoardScreen {
+        routines,
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
         options: ListOptions {

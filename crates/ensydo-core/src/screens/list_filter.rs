@@ -235,7 +235,9 @@ pub struct ListFilters {
     pub active: bool,
 }
 
-const KINDS: [&str; 2] = ["task", "note"];
+/// The Types chip's kinds: tasks and notes are rows; routines are the block above them
+/// (`TagFilterBar.svelte` `kinds`).
+const KINDS: [&str; 3] = ["task", "note", "habit"];
 
 fn chip_pick(picks: impl Iterator<Item = bool>) -> Option<ChipPick> {
     let chosen: Vec<usize> = picks
@@ -255,14 +257,15 @@ fn count(n: usize) -> u32 {
 }
 
 /// The chips' options over `filterable` (the list's open tasks before the filter, with its
-/// completed ones while they show: `model.filterable`) and `kinds_of` (the open tasks, for the
-/// Types chip's counts).
+/// completed ones while they show: `model.filterable`; its open ones count for the Types chip)
+/// and `routines` (how many routines the list has, the chip's Routines).
 #[must_use]
 pub fn filters_of(
     view: &ViewData,
     me: Option<&str>,
     filter: &ListFilter,
     filterable: &[&Obj],
+    routines: usize,
 ) -> ListFilters {
     // Types: open ones only, as the web counts `model.filterable`.
     let open: Vec<&&Obj> = filterable
@@ -273,11 +276,13 @@ pub fn filters_of(
         .iter()
         .map(|k| KindOption {
             kind: (*k).to_owned(),
-            count: count(
+            count: count(if *k == "habit" {
+                routines
+            } else {
                 open.iter()
                     .filter(|t| text(t, "kind").as_deref().unwrap_or("task") == *k)
-                    .count(),
-            ),
+                    .count()
+            }),
             hidden: filter.hidden_kinds.contains(*k),
         })
         .filter(|o| o.count > 0 || o.hidden)

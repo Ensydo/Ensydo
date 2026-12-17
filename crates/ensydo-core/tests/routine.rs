@@ -3821,3 +3821,86 @@ fn the_native_apps_share_sample_is_the_cores() {
         "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
     );
 }
+
+impl World {
+    /// List `id`'s routines as its page shows them: (id, takes part, list name).
+    fn list_routines(&mut self, id: &str) -> Vec<(String, bool, Option<String>)> {
+        let key = ScreenKey::List {
+            id: id.into(),
+            look: Default::default(),
+        };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        let Some(Screen::List(l)) = self.core.screen(&key) else {
+            panic!("no list");
+        };
+        l.routines
+            .iter()
+            .map(|r| (r.id.clone(), r.takes_part, r.list_name.clone()))
+            .collect()
+    }
+
+    /// Joins or leaves routine `id`; the call the shell is told.
+    fn join(&mut self, id: &str, join: bool) -> Call {
+        self.notes.clear();
+        self.event(Event::Routine(RoutineEvent::Join {
+            id: id.into(),
+            join,
+            now: NOW,
+        }));
+        self.settle();
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .find_map(|n| match n {
+                SyncOp::Done { call, error } => {
+                    assert_eq!(error, None);
+                    Some(call)
+                }
+                _ => None,
+            })
+            .unwrap()
+    }
+}
+
+// @feature:habits.in-list
+#[test]
+fn a_lists_page_shows_its_routines_and_join_and_leave_change_who_takes_part() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let Call::RoutineMoved {
+        moved: Some(moved), ..
+    } = w.move_to("h", Some(&home), "each").0
+    else {
+        panic!("not moved")
+    };
+    // In the list, without its name (it's the page's).
+    assert_eq!(w.list_routines(&home), [(moved.clone(), true, None)]);
+    let call = w.join(&moved, false);
+    assert_eq!(
+        call,
+        Call::RoutineJoined {
+            id: moved.clone(),
+            join: false,
+            written: vec![moved.clone()],
+        }
+    );
+    assert_eq!(w.list_routines(&home), [(moved.clone(), false, None)]);
+    w.join(&moved, true);
+    assert_eq!(w.list_routines(&home), [(moved, true, None)]);
+}
+
+// @feature:habits.in-list
+#[test]
+fn the_shell_sends_a_join_as_json() {
+    let e: RoutineEvent =
+        serde_json::from_value(json!({"event": "join", "id": "h", "join": true, "now": 1}))
+            .unwrap();
+    assert_eq!(
+        e,
+        RoutineEvent::Join {
+            id: "h".into(),
+            join: true,
+            now: 1
+        }
+    );
+}
