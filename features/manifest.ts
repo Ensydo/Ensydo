@@ -96,7 +96,7 @@ export const FEATURES: Feature[] = [
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done' },
   { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done' },
   { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done' },
-  { id: 'board.columns', title: 'Board layout: sections become columns; add, rename, move and delete columns', web: 'done', android: 'partial:ZqLVYZTM' },
+  { id: 'board.columns', title: 'Board layout: sections become columns; add, rename, move and delete columns', web: 'done', android: 'done' },
   { id: 'board.completed-column', title: 'Show completed tasks as a last column or hide them', web: 'done', android: 'done' },
   { id: 'board.habits-column', title: 'Routines of a list appear as a column on its board', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'board.open-card', title: 'Open a card in a floating card, side panel or inside the column', web: 'done', android: 'done' },

@@ -671,6 +671,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             undoing = null
                         }
                         if (note.call == "sync") syncDone(false)
+                        // (an Add section that failed: nothing to rename)
+                        if (note.call == "lists") screens.sectionAdded(null)
                     }
                     SyncNote.Synced -> syncDone(true)
                     is SyncNote.Checkin -> screens.checkin(note.call)
@@ -679,8 +681,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         open(note.made)
                         nav.go(Route.List(note.made))
                     }
+                    is SyncNote.SectionAdded -> screens.sectionAdded(note.id)
                     is SyncNote.Undoable -> _undo.value = note.toast
-                    is SyncNote.Ended -> if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
+                    is SyncNote.Ended -> {
+                        if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
+                        // (a lists call that made no section: an Add section on the Inbox, say)
+                        if (note.call == "lists") screens.sectionAdded(null)
+                    }
                     SyncNote.Other -> Unit
                 }
             }

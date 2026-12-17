@@ -4,66 +4,73 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import com.ensydo.nativeapp.screens.list.DropSlot
-import com.ensydo.nativeapp.screens.list.SectionDropdown
-import com.ensydo.nativeapp.screens.list.SectionMenuButton
-import com.ensydo.nativeapp.screens.list.SectionMenus
-import com.ensydo.nativeapp.screens.list.SectionNameField
-import com.ensydo.nativeapp.ui.rememberHaptics
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
-import com.ensydo.nativeapp.screens.list.PartRow
-import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.SectionDropdown
+import com.ensydo.nativeapp.screens.list.SectionMenuButton
+import com.ensydo.nativeapp.screens.list.SectionMenus
+import com.ensydo.nativeapp.screens.list.SectionNameField
+import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.rememberHaptics
+import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 
 /** A column's room: what the core's columns hold, and the Completed column after them. */
@@ -74,8 +81,9 @@ private sealed interface Shown {
         override val key get() = column.key
     }
 
-    data class Done(val tasks: List<TaskRow>) : Shown {
-        override val key get() = "done"
+    /** The board's last column: + Add section ([add]) on top, the Completed column ([done]) under it. */
+    data class End(val add: Boolean, val done: List<TaskRow>?) : Shown {
+        override val key get() = "end"
     }
 }
 
@@ -97,13 +105,17 @@ fun BoardColumns(
     modifier: Modifier = Modifier,
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     menus: SectionMenus? = null,
+    /** + Add section, and a column ⋯'s Add section left and right; null when the list can't get one (`canAddSection`). */
+    onAddSection: ((name: String) -> Unit)? = null,
     columnWidth: Int? = null,
 ) {
     // On a phone, the Completed column shows only while the Completed chip is on (the web's).
     val doneOpen = showDone || !isPhone()
-    val shown = remember(board, doneOpen) {
-        board.columns.map { Shown.Tasks(it) } +
-            if (board.doneColumn && doneOpen && board.done.isNotEmpty()) listOf(Shown.Done(board.done)) else emptyList()
+    // + Add section only while the columns are the sections (the web's `!drag.groupMode`).
+    val add = onAddSection != null && board.options.group == "section"
+    val shown = remember(board, doneOpen, add) {
+        val done = board.done.takeIf { board.doneColumn && doneOpen && it.isNotEmpty() }
+        board.columns.map { Shown.Tasks(it) } + if (add || done != null) listOf(Shown.End(add, done)) else emptyList()
     }
     val state = rememberLazyListState()
     val width = columnWidth(columnWidth)
@@ -184,10 +196,13 @@ fun BoardColumns(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             flingBehavior = fling,
         ) {
-            items(shown, key = { it.key }, contentType = { if (it is Shown.Done) "done" else "column" }) { col ->
+            items(shown, key = { it.key }, contentType = { if (it is Shown.End) "end" else "column" }) { col ->
                 when (col) {
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, Modifier.width(width))
-                    is Shown.Done -> DoneColumn(col.tasks, ui, onOpenTask, onCheck, Modifier.width(width))
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width))
+                    is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
+                        if (col.add && onAddSection != null) AddSection(onAddSection)
+                        col.done?.let { DoneColumn(it, ui, onOpenTask, onCheck, Modifier.fillMaxWidth().weight(1f)) }
+                    }
                 }
             }
         }
@@ -267,6 +282,7 @@ private fun TasksColumn(
     onCheck: (TaskRow, Boolean) -> Unit,
     drag: BoardDrag,
     menus: SectionMenus?,
+    adds: Boolean,
     modifier: Modifier,
 ) {
     val c = LocalColors.current
@@ -283,7 +299,7 @@ private fun TasksColumn(
             PartHeadingRow(
                 head, column.count, folded = false, onTap = null,
                 title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
-                end = if (section != null && menus != null) ({ ColumnMenu(section, menus) }) else null,
+                end = if (section != null && menus != null) ({ ColumnMenu(section, menus, adds) }) else null,
                 background = if (cards) c.cardsColumn else c.background,
             )
             LazyColumn(
@@ -309,7 +325,7 @@ private fun TasksColumn(
  */
 // @feature:board.columns
 @Composable
-private fun ColumnMenu(section: PartHead.Section, menus: SectionMenus) {
+private fun ColumnMenu(section: PartHead.Section, menus: SectionMenus, adds: Boolean) {
     val phone = isPhone()
     Box {
         SectionMenuButton(section.id) { menus.open = section.id }
@@ -319,6 +335,7 @@ private fun ColumnMenu(section: PartHead.Section, menus: SectionMenus) {
                 first = section.first,
                 last = section.last,
                 sideways = true,
+                adds = adds,
                 onDismiss = { if (menus.open == section.id) menus.open = null },
             ) { menus.pick(section, it) }
         }
@@ -354,6 +371,19 @@ private fun Card(card: BoardCard, cards: Boolean, lines: Int, ui: Chrome, onOpen
                 modifier = Modifier.padding(start = INDENT * sub.depth),
             )
         }
+    }
+}
+
+/** + Add section, atop the board's last column (`BoardView.svelte`'s `board-end`): a quiet stock text button. */
+// @feature:board.columns
+@Composable
+private fun AddSection(onAdd: (name: String) -> Unit) {
+    val c = LocalColors.current
+    val name = stringResource(R.string.add_section)
+    TextButton({ onAdd(name) }, Modifier.testTag("board-add-section")) {
+        Ico(LucidePaths.Plus, c.subtleForeground, 16.dp)
+        Spacer(Modifier.width(6.dp))
+        Txt(stringResource(R.string.add_section), Type.row, c.subtleForeground)
     }
 }
 

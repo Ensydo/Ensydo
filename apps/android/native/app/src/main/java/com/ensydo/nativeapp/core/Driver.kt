@@ -46,6 +46,9 @@ sealed interface SyncNote {
     /** A lists Create ended without an error; [made] is the list it made. */
     @Immutable
     data class ListsDone(val made: String) : SyncNote
+    /** A lists addSection ended without an error; [id] is the section it made (opened for renaming). */
+    @Immutable
+    data class SectionAdded(val id: String) : SyncNote
     /** A bulk action (`batch`) or a list's Archive or Delete (`lists`) ended with a toast that offers its Undo. */
     @Immutable
     data class Undoable(val toast: UndoToast) : SyncNote
@@ -377,6 +380,7 @@ class Driver(
                 call == "lists" -> op.getJSONObject("call").let { c ->
                     UndoToast.parse(c.optJSONObject("undo"), call)?.let(SyncNote::Undoable)
                         ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
+                        ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
                         ?: SyncNote.Ended(call, undid)
                 }
                 call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)

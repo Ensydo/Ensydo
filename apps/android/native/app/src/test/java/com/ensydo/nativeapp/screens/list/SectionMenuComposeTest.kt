@@ -74,6 +74,8 @@ class SectionMenuComposeTest : NotesComposeTest() {
         open("s1")
         rule.onNodeWithTag("section-menu-sheet").assertExists()
         rule.onNodeWithTag("section-move-up").assertDoesNotExist()
+        // (adding beside is a board column's: a list's sections are added from the header)
+        rule.onNodeWithTag("section-add-left").assertDoesNotExist()
         rule.onNodeWithTag("section-move-down").assertExists()
         rule.onNodeWithTag("section-delete").performClick()
         rule.waitForIdle()

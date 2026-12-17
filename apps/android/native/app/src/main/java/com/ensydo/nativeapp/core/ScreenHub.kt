@@ -31,6 +31,9 @@ interface ScreenSource {
     /** How routine writes ended (the core's `{"call":"checkin",…}`, `{"call":"routineSet",…}`, `{"call":"routineSaved",…}` and `{"call":"routineMoved",…}`): what to ask or toast next. */
     val checkins: Flow<String> get() = emptyFlow()
 
+    /** Sections a lists `addSection` made (the core's `added`): the list page opens one for renaming; null: a lists call ended without one (failed, or wrote nothing). */
+    val sectionsAdded: Flow<String?> get() = emptyFlow()
+
     /**
      * The routine editor for [input] (`{"op":"start",…}` or `{"op":"change",…}`), as the core's
      * JSON; null for a routine that isn't there, or without a core. Never on the main thread.
@@ -98,6 +101,15 @@ class ScreenHub : ScreenSource {
     /** A check-in ended ([SyncNote.Checkin]), on any thread: passed on to the screen that's on. */
     fun checkin(call: String) {
         ended.tryEmit(call)
+    }
+
+    private val added = MutableSharedFlow<String?>(extraBufferCapacity = 16)
+
+    override val sectionsAdded: Flow<String?> = added.asSharedFlow()
+
+    /** A section was added ([SyncNote.SectionAdded]), or a lists call ended without one (null), on any thread: passed on to the list that's on. */
+    fun sectionAdded(id: String?) {
+        added.tryEmit(id)
     }
 
     companion object {

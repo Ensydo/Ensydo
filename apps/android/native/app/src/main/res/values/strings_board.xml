@@ -7,6 +7,10 @@
     <string name="no_section">No section</string>
     <string name="section_move_left">Move left</string>
     <string name="section_move_right">Move right</string>
+    <string name="section_add_left">Add section left</string>
+    <string name="section_add_right">Add section right</string>
+    <!-- A section added beside a column, its name to type over. -->
+    <string name="add_section">Add section</string>
     <string name="board_column_width">Column width</string>
     <!-- View options' Column width with its value: "Column width · 280 px" (the web's label and "280 px"). -->
     <string name="board_column_width_value">%1$s · %2$d px</string>

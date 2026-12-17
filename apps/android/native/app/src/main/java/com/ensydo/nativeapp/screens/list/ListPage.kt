@@ -131,7 +131,7 @@ fun ListPageScreen(
     // The first content is on its way to the screen: the cold-start report waits for it.
     if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
     val folded by vm.folded.collectAsState()
-    val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection) }
+    val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection, vm::addSection, vm.added) }
     val look by vm.look.collectAsState()
     val board by vm.board.collectAsState()
     val columnWidth by vm.columnWidth.collectAsState()
@@ -202,6 +202,8 @@ fun ListContent(
     // A board's columns' width: the slider's while it's dragged, else the core's (the list's own, else the device's).
     val width = columnWidth ?: model?.options?.columnWidth ?: COLUMN_WIDTH
     val menus = remember(sections) { sections?.let(::SectionMenus) }
+    // A section added from a column's ⋯ opens for renaming once the core has made it.
+    LaunchedEffect(menus) { menus?.let { m -> m.actions.added.collect { m.added(it) } } }
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val inset = status + 58.dp
@@ -376,6 +378,7 @@ fun ListContent(
                                 // @feature:board.cards
                                 onDrop = onDrop,
                                 menus = menus,
+                                onAddSection = menus?.takeIf { model.canAddSection }?.let { m -> m::addAtEnd },
                                 columnWidth = width,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
@@ -412,7 +415,7 @@ fun ListContent(
     // A tablet's board drops its column's ⋯ down from the ⋯ itself (BoardView); else the sheet.
     val dropdown = model?.board == true && !isPhone()
     EnsydoSheet(visible = open != null && !dropdown, onDismiss = { menus?.open = null }) {
-        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last, sideways = model?.board == true) { menus.pick(open, it) }
+        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
     }
 }
 
@@ -812,6 +815,7 @@ private fun t(id: String, title: String, done: Boolean = false) = TaskRow(id, ti
 internal val sampleList = ListModel(
     id = "work",
     name = "Work",
+    canAddSection = true,
     options = ListOptions(
         group = "section",
         sort = "manual",

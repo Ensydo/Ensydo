@@ -113,6 +113,19 @@ class ListViewModelTest {
     }
 
     // @feature:sections.manage
+    // A column's Add section left goes to the core's lists feature with the list, the section
+    // beside and the default name (ZqLVYZTM).
+    @Test
+    fun addSectionSendsTheListTheSectionBesideAndTheName() {
+        val screens = Fake()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        vm.addSection("s1", before = true, name = "Add section")
+        val e = wait { screens.sent.firstOrNull { it.optString("event") == "addSection" } }
+        assertEquals("lists", e.getString("feature"))
+        assertEquals(listOf("l", "s1", "Add section"), listOf(e.getString("list"), e.getString("beside"), e.getString("name")))
+        assertTrue(e.getBoolean("before"))
+    }
+
     @Test
     fun foldingIsKeptOnTheDevice() {
         val store = Mem(foldedKeys = setOf("s1"))
