@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::lists::Event as ListsEvent;
+use ensydo_core::features::lists::{Event as ListsEvent, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
@@ -294,7 +294,7 @@ fn world(records: &[LocalRecord]) -> World {
 fn done(notes: &[SyncOp]) -> (Option<String>, Vec<String>, Option<String>) {
     match notes.first() {
         Some(SyncOp::Done {
-            call: Call::Lists { made, ids },
+            call: Call::Lists { made, ids, .. },
             error,
         }) => (made.clone(), ids.clone(), error.clone()),
         other => panic!("no lists Done first: {other:?}"),
@@ -472,4 +472,113 @@ fn a_list_that_isnt_there_fails_and_writes_nothing() {
     assert!(ids.is_empty());
     assert!(error.is_some());
     assert!(!notes.contains(&SyncOp::PushSoon));
+}
+
+// Undo (YAFjltcK): an Archive's and a Delete's toast offer it, as the web's `#archive` and
+// `#trash` do.
+
+/// The toast and Undo the lists call ended with; none for none.
+fn undoable(notes: &[SyncOp]) -> Option<Undoable> {
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Lists { undo, .. },
+            ..
+        }) => undo.clone(),
+        other => panic!("no lists Done first: {other:?}"),
+    }
+}
+
+fn undo(w: &mut World, u: &Undoable) -> Vec<SyncOp> {
+    w.lists(ListsEvent::Undo {
+        now: NOON,
+        undo: u.undo,
+    })
+}
+
+// @feature:lists.archive
+#[test]
+fn undo_of_an_archive_takes_it_out_and_of_taking_out_puts_it_back_as_it_was() {
+    let at = "2026-12-01T00:00:00.000Z";
+    let mut w = world(&[
+        list("l1", &json!({ "name": "Work" })),
+        list("l2", &json!({ "name": "", "archivedAt": at })),
+    ]);
+    let u = undoable(&w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "l1".into(),
+        archived: true,
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListArchived {
+            name: "Work".into(),
+            archived: true
+        }
+    );
+    let (_, ids, error) = done(&undo(&mut w, &u));
+    assert_eq!((ids, error), (vec!["l1".to_owned()], None));
+    assert!(w.fields("l1")["archivedAt"].is_null());
+    // Once only.
+    let (_, ids, _) = done(&undo(&mut w, &u));
+    assert!(ids.is_empty());
+
+    let u = undoable(&w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "l2".into(),
+        archived: false,
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListArchived {
+            name: String::new(),
+            archived: false
+        }
+    );
+    undo(&mut w, &u);
+    assert_eq!(w.fields("l2")["archivedAt"], at);
+}
+
+// @feature:lists.delete
+#[test]
+fn undo_of_a_delete_brings_it_back() {
+    let mut w = world(&[list("l1", &json!({ "name": "Work" }))]);
+    let u = undoable(&w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "l1".into(),
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListTrashed {
+            name: "Work".into()
+        }
+    );
+    undo(&mut w, &u);
+    assert!(w.fields("l1")["deletedAt"].is_null());
+}
+
+#[test]
+fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
+    let mut w = world(&[list("l1", &json!({}))]);
+    let notes = w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "l1".into(),
+        name: Some("Home".into()),
+        icon: None,
+        color: None,
+    });
+    assert_eq!(undoable(&notes), None);
+    let toast = Toast::ListArchived {
+        name: "Work".into(),
+        archived: true,
+    };
+    assert_eq!(
+        serde_json::to_value(Undoable { undo: 3, toast }).unwrap(),
+        json!({ "undo": 3, "toast": { "kind": "listArchived", "name": "Work", "archived": true } })
+    );
+    let undo: ListsEvent =
+        serde_json::from_value(json!({ "event": "undo", "now": 1, "undo": 3 })).unwrap();
+    assert_eq!(undo, ListsEvent::Undo { now: 1, undo: 3 });
 }

@@ -133,6 +133,9 @@ pub enum Call {
         made: Option<String>,
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
+        /// An Archive's or Delete's toast and the number its Undo sends back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undo: Option<crate::features::lists::Undoable>,
     },
     /// [`crate::features::reminder::Event`] (`screens` feature).
     #[cfg(feature = "screens")]
