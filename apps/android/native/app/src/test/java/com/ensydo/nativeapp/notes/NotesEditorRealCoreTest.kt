@@ -6,11 +6,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performMultiModalInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -265,6 +267,42 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertTrue(cellSelected(0, 0))
         rule.onNodeWithTag("notes-row-3").performKeyInput { pressKey(Key.DirectionRight) }
         await { !cellSelected(0, 0) }
+    }
+
+    // An arrow at a cell's edge goes to the next cell (across rows, as prosemirror-tables' `arrow`),
+    // up and down to the cell above or below, and out of the table at its edge.
+    // @feature:tasks.description
+    @Test
+    fun theArrowsMoveBetweenTheCellsOfATable() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n\nq")
+        fun focusedOn(i: Int) = rule.onAllNodes(hasTestTag("notes-row-$i") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.DirectionRight) }
+        await { focusedOn(1) }
+        rule.onNodeWithTag("notes-row-1").performKeyInput { pressKey(Key.DirectionDown) }
+        await { focusedOn(3) }
+        rule.onNodeWithTag("notes-row-3").performKeyInput { pressKey(Key.DirectionLeft) }
+        await { focusedOn(2) }
+        rule.onNodeWithTag("notes-row-2").performKeyInput { pressKey(Key.DirectionDown) }
+        await { focusedOn(4) }
+        // Away from a cell's edge the field moves its own caret.
+        assertTrue(!cellSelected(0, 0))
+    }
+
+    // A click with Shift on a cell selects the cells from the one with the caret, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun aClickWithShiftSelectsTheCellsFromTheCaret() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n| x | y |")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(1))
+        val table = rule.onNodeWithTag("notes-table").fetchSemanticsNode().boundsInRoot
+        val target = rule.onNodeWithTag("notes-cell-2-1").fetchSemanticsNode().boundsInRoot.center - table.topLeft
+        rule.onNodeWithTag("notes-table").performMultiModalInput {
+            key { keyDown(Key.ShiftLeft) }
+            mouse { click(target) }
+            key { keyUp(Key.ShiftLeft) }
+        }
+        await { cellSelected(0, 0) && cellSelected(1, 1) && cellSelected(2, 1) }
     }
 
     // A mouse drag from one cell into another selects the cells between; Ctrl+X puts their text on the

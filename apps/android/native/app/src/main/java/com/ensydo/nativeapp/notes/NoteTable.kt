@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -67,11 +68,13 @@ internal fun NoteTableGrid(
     selected: Boolean = false,
     cells: NoteCellRange? = null,
     onDrag: (List<Int>, List<Int>) -> Unit = { _, _ -> },
+    onShiftClick: ((List<Int>) -> Boolean) = { false },
     cell: @Composable (NoteTableCell) -> Unit,
 ) {
     // Where the columns and rows start, from the last layout: what a drag finds its cell by.
     val grid = remember { GridLines() }
     val drag by rememberUpdatedState(onDrag)
+    val shiftClick by rememberUpdatedState(onShiftClick)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val viewport = constraints.maxWidth
         Box(
@@ -100,6 +103,15 @@ internal fun NoteTableGrid(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val start = grid.cellAt(down.position.x, down.position.y) ?: return@awaitEachGesture
+                        // A click with Shift that makes a range of cells is the core's; the field doesn't see it.
+                        if (currentEvent.keyboardModifiers.isShiftPressed && shiftClick(start)) {
+                            down.consume()
+                            do {
+                                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                                change?.consume()
+                            } while (change?.pressed == true)
+                            return@awaitEachGesture
+                        }
                         val mouse = down.type == PointerType.Mouse || down.type == PointerType.Stylus
                         var started = false
                         // A finger holds still for a long press first; one that moves before it scrolls.

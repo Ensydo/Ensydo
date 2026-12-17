@@ -257,6 +257,15 @@ fun NotesEditorContent(
                                     val from = table.cells.firstOrNull { it.row == anchor[0] && it.col == anchor[1] }?.lines?.firstOrNull()
                                     if (from != null) onEdit(model.rows[from].path, EditOp.DragCells(table.path, anchor, head), model.seq)
                                 },
+                                onShiftClick = { head ->
+                                    // From the cell the caret is in (a range's anchor is the core's); else, as
+                                    // `handleMouseDown` leaves it, a plain click with Shift for the field.
+                                    val from = focused ?: model.caret?.path
+                                    val c = from?.let { model.indexOf(it) }?.let { model.rows.getOrNull(it)?.cell }
+                                    val takes = from != null && (cells != null || c != null && (c.table != table.path || listOf(c.row, c.col) != head))
+                                    if (takes && from != null) onEdit(from, EditOp.ExtendCells(table.path, head), model.seq)
+                                    takes
+                                },
                             ) { cell ->
                                 Column {
                                     cell.lines.forEachIndexed { n, i ->
@@ -363,7 +372,7 @@ internal fun NoteLine(
     onEdit: (EditOp, Int) -> Unit,
     placeholder: String? = null,
     inCells: Boolean = false,
-    cellEdges: Set<CellDir> = emptySet(),
+    cellEdges: Map<CellDir, Boolean> = emptyMap(),
     onCopyCells: (Boolean) -> Unit = {},
     onPasteCells: ((String) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
@@ -490,7 +499,7 @@ private fun NoteField(
     done: Boolean,
     placeholder: String?,
     inCells: Boolean,
-    cellEdges: Set<CellDir>,
+    cellEdges: Map<CellDir, Boolean>,
     onCopyCells: (Boolean) -> Unit,
     onPasteCells: ((String) -> Unit) -> Unit,
     onLeaveCells: () -> Unit,
@@ -618,7 +627,7 @@ private fun NoteField(
                     val at = (value.selection.start - 1).coerceAtLeast(0)
                     if (row.cell != null) {
                         val head = (value.selection.end - 1).coerceIn(0, row.text.length)
-                        when (val k = cellKey(e, inCells, cellEdges, head, row.text.length) {
+                        when (val k = cellKey(e, inCells, cellEdges, head, row.text.length, value.selection.collapsed) {
                             // The layout is of what the field shows: the chips' text, not the row's.
                             val shown = chips.filter(value.annotatedString).offsetMapping.originalToTransformed(head + 1)
                             layout?.let { l -> l.getLineForOffset(shown).let { (it == 0) to (it == l.lineCount - 1) } }
@@ -670,15 +679,17 @@ private val ARROWS = mapOf(
 )
 
 /**
- * A key [e] in a table cell's field, as `prosemirror-tables` and the marks' shortcuts take it: Shift
- * and an arrow on a range of cells ([inCells]: this field is its head), or at one of the cell's
- * [edges] with the caret's [head] at the field's start or end of [length] or on its first or last
- * line ([lines]); on a range, an arrow, Backspace or Delete, Ctrl and B, I, E or Shift-S, and Ctrl
- * and C, X or V. The core decides what they do; null: the field's own key.
+ * A key [e] in a table cell's field, as `prosemirror-tables` and the marks' shortcuts take it: an
+ * arrow on a range of cells ([inCells]: this field is its head), or at one of the cell's [edges]
+ * with the caret's [head] at the field's start or end of [length] or on its first or last line
+ * ([lines]; up and down only with no text selected, [collapsed]), with Shift only where another
+ * cell is there; on a range, Backspace or Delete, Ctrl and
+ * B, I, E or Shift-S, and Ctrl and C, X or V. The core decides what they do; null: the field's own
+ * key.
  */
-private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Set<CellDir>, head: Int, length: Int, lines: () -> Pair<Boolean, Boolean>?): CellKey? {
+private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Map<CellDir, Boolean>, head: Int, length: Int, collapsed: Boolean, lines: () -> Pair<Boolean, Boolean>?): CellKey? {
     val dir = ARROWS[e.key]
-    if (dir != null && e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed) {
+    if (dir != null && !e.isCtrlPressed && !e.isAltPressed) {
         val (first, last) = lines() ?: (true to true)
         val atEdge = dir in edges && when (dir) {
             CellDir.Left -> head == 0
@@ -686,11 +697,16 @@ private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Set<CellDir>, head: In
             CellDir.Up -> first
             CellDir.Down -> last
         }
-        return if (inCells || atEdge) CellKey.Edit(EditOp.SelectCells(dir, head)) else null
+        return when {
+            e.isShiftPressed && (inCells || atEdge && edges[dir] == true) -> CellKey.Edit(EditOp.SelectCells(dir, head))
+            e.isShiftPressed -> null
+            // Up and down on selected text are the field's, as `arrow` leaves them to the browser.
+            inCells || atEdge && (collapsed || dir == CellDir.Left || dir == CellDir.Right) -> CellKey.Edit(EditOp.Arrow(dir, head))
+            else -> null
+        }
     }
     if (!inCells) return null
     return when {
-        dir != null && !e.isCtrlPressed && !e.isAltPressed -> CellKey.Edit(EditOp.Arrow(dir))
         (e.key == Key.Backspace || e.key == Key.Delete) && !e.isCtrlPressed -> CellKey.Edit(EditOp.Backspace)
         !e.isCtrlPressed -> null
         e.key == Key.C && !e.isShiftPressed -> CellKey.Copy
@@ -756,19 +772,20 @@ private fun markStyle(mark: NoteMark, c: com.ensydo.nativeapp.ui.EnsydoColors): 
 internal fun linkStyle(c: com.ensydo.nativeapp.ui.EnsydoColors) = SpanStyle(color = if (c.dark) DarkColors.link else LightColors.link, textDecoration = TextDecoration.Underline)
 
 /**
- * The sides of the row [i] of [rows] that Shift and an arrow can grow a range of cells across, as
- * `prosemirror-tables`' `shiftArrow` takes them (it does nothing in the others, and the field keeps
- * the key): the row is its cell's first or last block that way and another cell is there.
+ * The sides of the row [i] of [rows] where it is its cell's first or last block, as
+ * `prosemirror-tables`' `atEndOfCell` takes them (an arrow there goes to the next cell or out of the
+ * table), each with whether another cell is there (Shift and the arrow grow a range of cells across
+ * it; at the table's edge `shiftArrow` does nothing, and the field keeps the key).
  */
-private fun cellEdges(rows: List<NoteRow>, i: Int): Set<CellDir> {
-    val c = rows[i].cell ?: return emptySet()
+private fun cellEdges(rows: List<NoteRow>, i: Int): Map<CellDir, Boolean> {
+    val c = rows[i].cell ?: return emptyMap()
     fun same(j: Int) = rows.getOrNull(j)?.cell?.let { it.table == c.table && it.row == c.row && it.col == c.col } == true
     val first = !same(i - 1)
     val last = !same(i + 1)
-    return buildSet {
-        if (first && c.col > 0) add(CellDir.Left)
-        if (last && c.col < c.cols - 1) add(CellDir.Right)
-        if (first && c.row > 0) add(CellDir.Up)
-        if (last && c.row < c.rows - 1) add(CellDir.Down)
+    return buildMap {
+        if (first) put(CellDir.Left, c.col > 0)
+        if (last) put(CellDir.Right, c.col < c.cols - 1)
+        if (first) put(CellDir.Up, c.row > 0)
+        if (last) put(CellDir.Down, c.row < c.rows - 1)
     }
 }

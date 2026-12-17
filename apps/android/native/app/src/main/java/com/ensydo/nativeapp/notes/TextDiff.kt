@@ -50,10 +50,13 @@ sealed interface EditOp {
         override val offset get() = 0
     }
 
-    /** An arrow without Shift on a range of cells (the core's `arrow`). */
-    data class Arrow(val dir: CellDir) : Cells {
+    /** A click with Shift on the cell [head] (`[row, column]`) of the table at [table] (the core's `extendCells`). */
+    data class ExtendCells(val table: List<Int>, val head: List<Int>) : Cells {
         override val offset get() = 0
     }
+
+    /** An arrow without Shift on a range of cells, or at a cell's edge with the caret at [offset] (the core's `arrow`). */
+    data class Arrow(val dir: CellDir, override val offset: Int = 0) : Cells
 
     /** A mark's shortcut on a range of cells: `bold`, `italic`, `strike` or `code` (the core's `toggleMark`). */
     data class ToggleMark(val mark: String) : Cells {
