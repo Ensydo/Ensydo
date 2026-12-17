@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -14,6 +15,9 @@ import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.geometry.Offset
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.screens.settings.RowSwipe
+import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -26,10 +30,14 @@ class SwipeScreenshotTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val ui = remember { Chrome() }
-                Box(Modifier.fillMaxSize().background(LocalColors.current.background).testTag("stage")) {
-                    Column {
-                        for (t in listOf(a, b)) {
-                            SwipeRow(t, ui, { _, _ -> }) { TaskRow(t, ui, onOpen = {}, onCheck = { _, _ -> }) }
+                // The core's default swipes (Settings › Gestures untouched).
+                val synced = SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))
+                CompositionLocalProvider(LocalSynced provides synced) {
+                    Box(Modifier.fillMaxSize().background(LocalColors.current.background).testTag("stage")) {
+                        Column {
+                            for (t in listOf(a, b)) {
+                                SwipeRow(t, ui, { _, _ -> }) { TaskRow(t, ui, onOpen = {}, onCheck = { _, _ -> }) }
+                            }
                         }
                     }
                 }

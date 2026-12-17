@@ -86,6 +86,14 @@ export interface Model {
   colorNames: string[];
   light: Record<string, number>;
   dark: Record<string, number>;
+  /**
+   * The page colours (Settings › Appearance, synced; html[data-light-bg] / [data-dark-bg]): per
+   * theme the default's name and, for each other one, the colours it changes.
+   */
+  pages: Record<
+    'light' | 'dark',
+    { default: string; others: Record<string, Record<string, number>> }
+  >;
   /** Strengths (`vivid`, `soft`, `gray`) → hue → tones, per theme */
   hues: number[];
   strengths: string[];
@@ -120,7 +128,7 @@ const NOTES = [
   'tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,',
   'for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>',
   '(the controls also with data-pointer="touch"), light as it is and dark with class="dark". No',
-  'data-islands, data-glass, data-light-bg or data-dark-bg, so no other accent or page colour;',
+  'data-islands or data-glass, so no other accent; data-light-bg and data-dark-bg only for the page colours;',
   'data-density and data-text only for RowDensity and TextScale. Colours are final sRGB with alpha (oklch, color-mix and',
   'var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for',
   'every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).',
@@ -169,6 +177,31 @@ export function render(m: Model): string {
   ] as const) {
     w(`val ${obj} = EnsydoColors(`);
     for (const n of m.colorNames) w(`  ${camel(n)} = ${colorLiteral(vals[n]!)},`);
+    w(')');
+    w();
+  }
+
+  w(section('Page colours (Settings › Appearance: html[data-light-bg], html[data-dark-bg])'));
+  w();
+  for (const [theme, base] of [
+    ['light', 'LightColors'],
+    ['dark', 'DarkColors'],
+  ] as const) {
+    const { default: name, others } = m.pages[theme];
+    const obj = (n: string) =>
+      `${base.slice(0, -'Colors'.length)}${camel(n)[0]!.toUpperCase()}${camel(n).slice(1)}Colors`;
+    for (const [n, colors] of Object.entries(others)) {
+      w(`val ${obj(n)} = ${base}.copy(`);
+      for (const [c, v] of Object.entries(colors)) w(`  ${camel(c)} = ${colorLiteral(v)},`);
+      w(')');
+      w();
+    }
+    w(
+      `/** The ${theme} page colours by name (appearance.ts BACKGROUNDS), the default (${name}) first. */`,
+    );
+    w(`val ${base.slice(0, -'Colors'.length)}Pages: Map<String, EnsydoColors> = mapOf(`);
+    w(`  "${name}" to ${base},`);
+    for (const n of Object.keys(others)) w(`  "${n}" to ${obj(n)},`);
     w(')');
     w();
   }

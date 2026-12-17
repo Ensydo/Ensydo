@@ -87,6 +87,7 @@ import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
+import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
@@ -238,6 +239,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val toggle = remember(selection) { { id: String -> selection.toggle(id) } }
     val hold = remember(selection) { { id: String -> selection.hold(id) } }
     val rowSelection = remember(picked, toggle, hold) { RowSelection(picked?.picked.orEmpty(), toggle, hold) }
+    val rowWrites = remember(vm) { RowWrites(trash = vm::trash, startIn = vm::startIn) }
+    // The synced settings (the activity's one, which the theme and the rows follow too).
+    val synced: SettingsViewModel = viewModel { SettingsViewModel(vm.screens) }
 
     LaunchedEffect(ui.barCard) {
         val k = ui.barCard
@@ -354,10 +358,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // One per list: another list opens at its top.
         val listState = remember(place, state.spaceId) { LazyListState() }
         WithRouteOwner(stack, route) {
-            CompositionLocalProvider(LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop) {
+            CompositionLocalProvider(LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites) {
                 Destination(
                     route = route,
                     vm = vm,
+                    synced = synced,
                     state = state,
                     ui = ui,
                     listState = listState,
@@ -874,6 +879,7 @@ private fun rememberListViewModel(vm: AppViewModel, listId: String): ListViewMod
 private fun Destination(
     route: Route,
     vm: AppViewModel,
+    synced: SettingsViewModel,
     state: UiState,
     ui: Chrome,
     listState: LazyListState,
@@ -970,6 +976,7 @@ private fun Destination(
         )
         Route.Settings -> SettingsScreen(
             AppearanceStore.of(LocalContext.current),
+            synced,
             ui,
             // @feature:account.change-password
             // @feature:account.email-confirm

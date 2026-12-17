@@ -22,6 +22,9 @@ import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.up
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.screens.settings.RowSwipe
+import com.ensydo.nativeapp.screens.settings.SettingsModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,11 +36,19 @@ class SwipeRowComposeTest : NotesComposeTest() {
     private var opened = 0
     private val picked = mutableListOf<String>()
 
-    private fun show(selection: RowSelection = RowSelection()) {
+    private val trashed = mutableListOf<String>()
+    private val started = mutableListOf<Pair<String, Int>>()
+
+    /** The Settings screen's `swipes` as the core publishes them (the defaults: a note can't be completed). */
+    private fun published(task: RowSwipe = RowSwipe("complete", "select"), note: RowSwipe = RowSwipe("none", "select")) =
+        SettingsModel(swipes = mapOf("task" to task, "note" to note))
+
+    private fun show(selection: RowSelection = RowSelection(), synced: SettingsModel = published(), task: TaskRow = this.task) {
         rule.setContent {
             EnsydoTheme {
                 val ui = remember { Chrome() }
-                CompositionLocalProvider(LocalRowSelection provides selection) {
+                val writes = remember { RowWrites(trash = { trashed += it }, startIn = { id, d -> started += id to d }) }
+                CompositionLocalProvider(LocalRowSelection provides selection, LocalSynced provides synced, LocalRowWrites provides writes) {
                     Box(Modifier.fillMaxWidth()) {
                         SwipeRow(task, ui, { t, d -> checked += t.id to d }, Modifier.testTag("swipe")) {
                             TaskRow(task, ui, onOpen = { opened++ }, onCheck = { t, d -> checked += t.id to d })
@@ -46,6 +57,55 @@ class SwipeRowComposeTest : NotesComposeTest() {
                 }
             }
         }
+    }
+
+    // @feature:settings.swipe-actions
+    @Test
+    fun each_direction_does_what_the_synced_settings_set() {
+        show(synced = published(task = RowSwipe("delete", "tomorrow")))
+        swipe(600f)
+        await { trashed.isNotEmpty() }
+        assertEquals(listOf("t1"), trashed)
+        swipe(-900f)
+        await { started.isNotEmpty() }
+        assertEquals(listOf("t1" to 1), started)
+        assertTrue(checked.isEmpty())
+        assertEquals(0, opened)
+    }
+
+    // @feature:settings.swipe-actions
+    @Test
+    fun today_starts_it_today_and_nothing_does_nothing() {
+        show(synced = published(task = RowSwipe("today", "none")))
+        swipe(-900f)
+        rule.waitForIdle()
+        assertTrue(started.isEmpty() && trashed.isEmpty() && checked.isEmpty())
+        swipe(600f)
+        await { started.isNotEmpty() }
+        assertEquals(listOf("t1" to 0), started)
+    }
+
+    // @feature:settings.swipe-actions
+    @Test
+    fun a_note_swipes_as_the_core_worked_out_for_notes() {
+        // The core gives a note `none` where the task's choice doesn't fit it (Mark as done).
+        show(synced = published(task = RowSwipe("complete", "select"), note = RowSwipe("none", "delete")), task = task.copy(kind = "note"))
+        swipe(600f)
+        rule.waitForIdle()
+        assertTrue(checked.isEmpty())
+        swipe(-900f)
+        await { trashed.isNotEmpty() }
+        assertEquals(listOf("t1"), trashed)
+        assertEquals(0, opened)
+    }
+
+    // @feature:settings.swipe-actions
+    @Test
+    fun no_swipes_before_the_core_has_published_them() {
+        show(synced = SettingsModel())
+        swipe(600f)
+        rule.waitForIdle()
+        assertTrue(checked.isEmpty())
     }
 
     private fun swipe(dx: Float, fromX: Float = 300f) = rule.onNodeWithTag("task-t1").performTouchInput {

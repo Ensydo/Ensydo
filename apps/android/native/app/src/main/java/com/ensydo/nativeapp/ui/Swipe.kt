@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.launch
@@ -147,24 +149,59 @@ val LocalRowDrag = compositionLocalOf<RowDrag?> { null }
 /** How much larger a lifted row is drawn (the web's drag preview lifts it the same way). */
 private const val LIFT_SCALE = 1.03f
 
+/** A swipe action's words (lib/swipe.ts SWIPE_ACTIONS' labels), by its key; one this version doesn't know is Nothing. */
+@StringRes
+fun swipeLabel(key: String): Int = when (key) {
+    "select" -> R.string.swipe_select
+    "complete" -> R.string.mark_done
+    "delete" -> R.string.action_delete
+    "today" -> R.string.day_today
+    "tomorrow" -> R.string.day_tomorrow
+    "date" -> R.string.swipe_date
+    "menu" -> R.string.swipe_menu
+    else -> R.string.swipe_none
+}
+
 /**
- * The actions of a task row, the web's defaults (synced-settings `swipeRight`/`swipeLeft`): right
- * marks done (the checkbox's own animation and write), left selects it (or lets it go).
+ * What a row's swipe writes besides ticking and picking (the core's batch events): delete it, or
+ * start it on a day counted from today (the core works out which day). None in previews and tests.
+ */
+@Immutable
+class RowWrites(val trash: ((String) -> Unit)? = null, val startIn: ((String, Int) -> Unit)? = null)
+
+val LocalRowWrites = compositionLocalOf { RowWrites() }
+
+/**
+ * The actions of a task row (TaskRow.svelte `swiped`), each direction as the core worked it out for
+ * the row's kind from Settings › Gestures (the Settings screen's `swipes`): Mark as done ticks it
+ * (the checkbox's own animation and write; done already, it unticks), Select picks it (or lets it
+ * go), Delete trashes it, Today and Tomorrow start it then, keeping its time. Pick date and Menu
+ * have nothing to open on a row here yet (the web's row date editor and row menu): like Nothing,
+ * the row moves with resistance and does nothing.
  */
 @Composable
 fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): SwipeActions {
     val c = LocalColors.current
-    val label = stringResource(R.string.mark_done)
-    val select = stringResource(R.string.swipe_select)
+    val swipe = LocalSynced.current.swipes[task.kind]
     val toggle = LocalRowSelection.current.toggle
-    return remember(task, label, select, c, toggle) {
-        SwipeActions(
-            right = SwipeAction(label, c.success) {
+    val writes = LocalRowWrites.current
+    val right = swipe?.right ?: "none"
+    val left = swipe?.left ?: "none"
+    val rightLabel = stringResource(swipeLabel(right))
+    val leftLabel = stringResource(swipeLabel(left))
+    return remember(task, right, left, rightLabel, leftLabel, c, toggle, writes) {
+        fun action(key: String, label: String): SwipeAction? = when (key) {
+            "complete" -> SwipeAction(label, c.success) {
                 // Done again: unticks, as the web's `ontoggle(!completedAt)`; else the row's own check-off.
                 if (task.done) onCheck(task, false) else ui.checkOff = task.id
-            },
-            left = toggle?.let { pick -> SwipeAction(select, c.primary) { pick(task.id) } },
-        )
+            }
+            "select" -> toggle?.let { pick -> SwipeAction(label, c.primary) { pick(task.id) } }
+            "delete" -> writes.trash?.let { trash -> SwipeAction(label, c.destructive) { trash(task.id) } }
+            "today" -> writes.startIn?.let { start -> SwipeAction(label, c.info) { start(task.id, 0) } }
+            "tomorrow" -> writes.startIn?.let { start -> SwipeAction(label, c.warning) { start(task.id, 1) } }
+            else -> null
+        }
+        SwipeActions(right = action(right, rightLabel), left = action(left, leftLabel))
     }
 }
 

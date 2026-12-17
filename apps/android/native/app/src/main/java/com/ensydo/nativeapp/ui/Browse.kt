@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -281,7 +282,9 @@ private fun BrowseRow(
             mark(if (lit) c.background else null)
             Spacer(Modifier.width(12.dp))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
-            if (count > 0) Txt(count.toString(), Type.body, ink.copy(alpha = 0.6f))
+            // The counts, unless Settings › Sidebar turned them off (the synced showCounts).
+            // @feature:settings.sidebar-counts
+            if (count > 0 && LocalSynced.current.showCounts) Txt(count.toString(), Type.body, ink.copy(alpha = 0.6f), Modifier.testTag("browse-count"))
         }
     }
 }

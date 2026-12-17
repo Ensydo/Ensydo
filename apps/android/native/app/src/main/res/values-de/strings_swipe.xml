@@ -3,4 +3,7 @@
 <resources>
     <string name="mark_done">Als erledigt markieren</string>
     <string name="swipe_select">Auswählen</string>
+    <string name="swipe_date">Datum wählen…</string>
+    <string name="swipe_menu">Menü</string>
+    <string name="swipe_none">Nichts</string>
 </resources>
