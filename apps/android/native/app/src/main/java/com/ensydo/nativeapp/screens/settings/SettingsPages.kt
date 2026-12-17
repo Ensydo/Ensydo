@@ -22,6 +22,7 @@ class SettingsPageArgs(
     val onResetTips: () -> Unit,
     val onDeleteLocal: () -> Unit,
     val account: (@Composable () -> Unit)?,
+    val tags: TagSettingsActions,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -39,4 +40,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "help" to helpPage,
     "notifications" to notificationsPage,
     "privacy" to privacyPage,
+    "tags" to tagsPage,
 )

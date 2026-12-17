@@ -109,6 +109,7 @@ fun SettingsScreen(
     onLink: (SettingsLink) -> Unit,
     onDeleteLocal: () -> Unit = {},
     account: (@Composable () -> Unit)? = null,
+    tags: TagSettingsActions = noTagActions,
 ) {
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
@@ -164,6 +165,7 @@ fun SettingsScreen(
         onResetTips = synced::resetTips,
         onDeleteLocal = onDeleteLocal,
         account = account,
+        tags = tags,
     )
 }
 
@@ -176,7 +178,7 @@ fun SettingsScreen(
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
  * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
  * the app's (About), [onLink] follows one of About's links, and [onDeleteLocal] deletes everything
- * on this device (Your data).
+ * on this device (Your data); [tags] renames, removes and colours a tag (Tags).
  */
 @Composable
 fun SettingsContent(
@@ -197,13 +199,15 @@ fun SettingsContent(
     onLink: (SettingsLink) -> Unit = {},
     onResetTips: () -> Unit = {},
     onDeleteLocal: () -> Unit = {},
+    /** Settings › Tags' rename, remove and colour (the core's batch events). */
+    tags: TagSettingsActions = noTagActions,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }
