@@ -124,6 +124,29 @@ class SelectionViewModelTest {
 
     // @feature:tasks.batch-actions
     @Test
+    fun tagAndAssignSendTheirEventsAndKeepTheSelection() {
+        val screens = Fake()
+        val vm = SelectionViewModel(screens)
+        vm.toggle("a")
+        vm.toggle("b")
+        wait { vm.state.value?.ids?.takeIf { it.size == 2 } }
+        vm.tag("work", add = false)
+        val tag = wait { screens.sent.firstOrNull() }
+        assertEquals("tag", tag.getString("event"))
+        assertEquals("work", tag.getString("tag"))
+        assertFalse(tag.getBoolean("add"))
+        assertEquals(listOf("a", "b"), tag.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString) })
+        vm.assign("u2")
+        val assign = wait { screens.sent.getOrNull(1) }
+        assertEquals("assign", assign.getString("event"))
+        assertEquals("u2", assign.getString("assignee"))
+        vm.assign(null)
+        assertTrue(wait { screens.sent.getOrNull(2) }.isNull("assignee"))
+        assertEquals(listOf("a", "b"), vm.state.value?.ids)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
     fun pinPriorityAndTurnIntoSendTheirEventsAndKeepTheSelection() {
         val screens = Fake()
         val vm = SelectionViewModel(screens)

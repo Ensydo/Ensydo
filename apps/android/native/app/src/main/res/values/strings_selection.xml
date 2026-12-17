@@ -12,4 +12,9 @@
     <string name="batch_to_note">Turn into a note</string>
     <string name="batch_to_task">Turn into a task</string>
     <string name="batch_date">Date</string>
+    <string name="add_tag">Add tag</string>
+    <string name="assign">Assign</string>
+    <string name="unassign">Unassign</string>
+    <string name="assignee_you">%1$s (you)</string>
+    <string name="agents_unnamed">Agent</string>
 </resources>
