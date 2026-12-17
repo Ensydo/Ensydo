@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
@@ -603,19 +604,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
-    fun createList(name: String, board: Boolean) {
+    fun createList(name: String, board: Boolean, color: String?, icon: String?) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
-        driver?.send { event("lists", "create").put("now", at).put("name", clean).put("board", board) }
+        driver?.send {
+            event("lists", "create").put("now", at).put("name", clean).put("board", board)
+                .put("color", color ?: JSONObject.NULL).put("icon", icon ?: JSONObject.NULL)
+        }
     }
 
-    /** Edit list's Save: its name (the core keeps the icon and colour it isn't given). */
-    fun editList(id: String, name: String) {
+    /** Edit list's Save: its name, and its colour and icon when they were changed (null in them: none, the default icon); the core keeps what it isn't given. */
+    fun editList(id: String, name: String, color: Picked?, icon: Picked?) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
-        driver?.send { event("lists", "edit").put("now", at).put("id", id).put("name", clean) }
+        driver?.send {
+            event("lists", "edit").put("now", at).put("id", id).put("name", clean).apply {
+                if (color != null) put("color", color.value ?: JSONObject.NULL)
+                if (icon != null) put("icon", icon.value ?: JSONObject.NULL)
+            }
+        }
     }
 
     /** The list's Archive, or out of the archive again. */

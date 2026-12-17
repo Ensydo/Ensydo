@@ -19,6 +19,8 @@ data class BrowsePlace(
     /** Its icon as the core picked it (`ListIcon`), ready to draw. */
     val icon: ListGlyph? = null,
     val color: String? = null,
+    /** Its icon as stored, for Edit list to start from; null for the default. */
+    val iconStored: String? = null,
 )
 
 /** An area and its lists; [name] null for "Shared with you" ([shared]) and the unnamed personal one. */
@@ -27,7 +29,13 @@ data class BrowseArea(val id: String?, val name: String?, val shared: Boolean, v
 
 /** The core's Browse model, as the app draws it: the Inbox and the areas' lists. */
 @Immutable
-data class BrowseModel(val inbox: BrowsePlace?, val areas: List<BrowseArea>, val headings: Boolean) {
+data class BrowseModel(
+    val inbox: BrowsePlace?,
+    val areas: List<BrowseArea>,
+    val headings: Boolean,
+    /** A new list's colour, as the core picked it (`freshColor`). */
+    val freshColor: String? = null,
+) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
         null -> null
@@ -50,7 +58,7 @@ data class BrowseModel(val inbox: BrowsePlace?, val areas: List<BrowseArea>, val
                     lists = a.getJSONArray("lists").objects().map(::place),
                 )
             }
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"))
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"))
         }
 
         private fun place(p: JSONObject): BrowsePlace {
@@ -62,6 +70,7 @@ data class BrowseModel(val inbox: BrowsePlace?, val areas: List<BrowseArea>, val
                 count?.optInt("today") ?: 0,
                 p.optJSONObject("icon")?.let(::listGlyph),
                 p.text("color"),
+                p.text("iconStored"),
             )
         }
 

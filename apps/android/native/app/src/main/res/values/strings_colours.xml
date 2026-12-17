@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colour">Colour</string>
+    <string name="no_colour">No colour</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_amber">Amber</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_indigo">Indigo</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_lime">Lime</string>
+    <string name="color_emerald">Emerald</string>
+    <string name="color_cyan">Cyan</string>
+    <string name="color_sky">Sky</string>
+    <string name="color_violet">Violet</string>
+    <string name="color_magenta">Magenta</string>
+    <string name="color_rose">Rose</string>
+    <string name="color_sand">Sand</string>
+    <string name="color_sage">Sage</string>
+    <string name="color_slate">Slate</string>
+    <string name="color_mauve">Mauve</string>
+    <string name="color_gray">Gray</string>
+    <string name="icon_and_colour">Icon and colour</string>
+    <string name="picker_done">Done</string>
+</resources>

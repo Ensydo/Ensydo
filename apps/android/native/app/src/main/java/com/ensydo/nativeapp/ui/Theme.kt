@@ -237,6 +237,9 @@ class EnsydoColors(val dark: Boolean) {
     }
 
     companion object {
+        /** The palette's names in the picker's order (`colors.ts` `PALETTE`). */
+        val palette: List<String> get() = PALETTE.keys.toList()
+
         private val PALETTE = mapOf(
             "red" to (25 to Strength.Vivid), "orange" to (50 to Strength.Vivid), "amber" to (75 to Strength.Vivid),
             "yellow" to (100 to Strength.Vivid), "lime" to (125 to Strength.Vivid), "green" to (145 to Strength.Vivid),
