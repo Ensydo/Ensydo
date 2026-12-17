@@ -118,4 +118,69 @@ class ViewPageModelTest {
         assertEquals("tag", key.getJSONObject("view").getString("kind"))
         assertEquals("say \"hi\"/now", key.getJSONObject("view").getString("tag"))
     }
+
+    /** A saved filter's model names it and carries its description, whole or read by windows; a tag's has none. */
+    // @feature:notes.list-description
+    @Test
+    fun readsASavedFiltersIdAndDescription() {
+        val whole = ViewPageModel.parse(
+            JSONObject(
+                """{"screen":"view","view":{"kind":"filter","id":"f1"},"name":"Focus","description":"Only **now**",""" +
+                    """"options":${options("off")},"groups":[{"key":{"kind":"all"},"listName":null,"rows":[${row("a")}]}],"done":[],"offersDone":true}""",
+            ),
+        )
+        assertTrue(whole.filter)
+        assertEquals("f1", whole.id)
+        assertEquals("Focus", whole.name)
+        assertEquals("Only **now**", whole.description)
+        val windowed = ViewPageModel.parse(
+            JSONObject(
+                """{"screen":"view","view":{"kind":"filter","id":"f1"},"name":"Focus","description":"Only **now**","options":${options("off")},""" +
+                    """"offersDone":true,"count":1,"doneCount":0,"from":0,""" +
+                    """"parts":[{"head":{"group":{"key":{"kind":"all"},"listName":null}},"at":0,"rows":1,"open":1}],"items":[{"task":${row("a")}}]}""",
+            ),
+        )
+        assertTrue(windowed.windowed)
+        assertEquals("f1", windowed.id)
+        assertEquals("Only **now**", windowed.description)
+        // Without one (the core leaves it out), and a tag's view.
+        val none = ViewPageModel.parse(
+            JSONObject(
+                """{"screen":"view","view":{"kind":"filter","id":"f1"},"name":"Focus","options":${options("off")},"groups":[],"done":[],"offersDone":true}""",
+            ),
+        )
+        assertEquals("", none.description)
+        val tag = ViewPageModel.parse(
+            JSONObject("""{"screen":"view","view":{"kind":"tag","tag":"work"},"name":null,"options":${options("off")},"groups":[],"done":[],"offersDone":true}"""),
+        )
+        assertFalse(tag.filter)
+        assertNull(tag.id)
+    }
+
+    /** A saved filter's page item: its description sits between the header and the rows. */
+    // @feature:notes.list-description
+    @Test
+    fun aSavedFiltersRowsComeAfterItsDescription() {
+        val json = JSONObject(
+            """{"screen":"view","view":{"kind":"filter","id":"f1"},"name":"Focus","options":${options("section")},"offersDone":true,""" +
+                """"count":11,"doneCount":2,"from":0,""" +
+                """"parts":[{"head":{"group":{"key":{"kind":"all"},"listName":null}},"at":1,"rows":7,"open":7},""" +
+                """{"head":{"done":{"count":2}},"at":9,"rows":2,"open":0}],"items":[]}""",
+        )
+        val model = ViewPageModel.parse(json)
+        // 0 header, 1 the description, 2-8 the rows, 9 gap, 10 Completed's heading, 11-12 its rows.
+        assertEquals(listOf(10), headingIndices(model))
+        assertEquals(1..7, coreRange(model, 0, 8))
+        assertNull(coreRange(model, 0, 1))
+    }
+
+    /** A saved filter's route key is the core's `ViewKind::Filter`. */
+    // @feature:notes.list-description
+    @Test
+    fun aSavedFiltersRouteKeyNamesIt() {
+        val key = JSONObject(Route.Filter("f1").coreKey)
+        assertEquals("view", key.getString("screen"))
+        assertEquals("filter", key.getJSONObject("view").getString("kind"))
+        assertEquals("f1", key.getJSONObject("view").getString("id"))
+    }
 }

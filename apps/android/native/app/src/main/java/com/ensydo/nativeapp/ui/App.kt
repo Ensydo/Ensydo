@@ -95,6 +95,8 @@ import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.view.ViewPageScreen
 import com.ensydo.nativeapp.screens.view.ViewPageViewModel
+import com.ensydo.nativeapp.screens.view.filterEmpty
+import com.ensydo.nativeapp.screens.view.filterHead
 import com.ensydo.nativeapp.screens.view.viewEmpty
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.screens.view.tagEmpty
@@ -555,6 +557,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.barCard = null
                                 ui.headerMenu = null
                                 vm.nav.go(v)
+                            },
+                            openFilter = (stack.first() as? Route.Filter)?.id,
+                            onOpenFilter = { id ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Filter(id))
                             },
                             bin = stack.first() as? Route.Bin,
                             onOpenBin = { bin ->
@@ -1022,6 +1030,29 @@ private fun Destination(
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
+        // A saved filter's page, with its description under its title (GiCPzQ4c).
+        // @feature:notes.list-description
+        is Route.Filter -> {
+            val filterVm = viewModel { ViewPageViewModel(vm.screens, route.coreKey) }
+            // Its name as the core's model has it (`ViewScreen.name`).
+            val name = (filterVm.state.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
+            ViewPageScreen(
+                vm = filterVm,
+                head = filterHead(name),
+                empty = filterEmpty(name),
+                tag = route.tag,
+                ui = ui,
+                onOpenTask = onOpenTask,
+                onCheck = { t, done -> vm.setDone(t.id, done) },
+                onDescribe = { md -> vm.describeFilter(route.id, md) },
+                notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
+                // Deleted elsewhere while open: the Inbox shows, as after an area's.
+                onMissing = {
+                    state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
+                    vm.nav.go(Route.Inbox)
+                },
+            )
+        }
         is Route.Bin -> BinScreen(
             vm = viewModel { BinViewModel(vm.screens, route) },
             route = route,

@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::lists::{Event as ListsEvent, Left, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::list::ListLook;
+use ensydo_core::screens::views::ViewKind;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -553,6 +554,81 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
     });
     assert!(w.fields("l1")["description"].is_null());
     assert!(w.screen(&key).get("description").is_none());
+}
+
+/// A saved filter of `u1`'s, in the personal space under the master key.
+fn filter(id: &str, fields: &Value) -> LocalRecord {
+    let mut f = json!({
+        "name": id, "order": id,
+        "rules": { "tags": [], "lists": [], "priorities": [], "status": "open" },
+    });
+    f.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    LocalRecord {
+        id: id.into(),
+        space_id: "u1".into(),
+        key_id: "master".into(),
+        payload: json!({ "type": "filter", "schema": 4, "t": "00000000100aadev1", "fields": f })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+// @feature:notes.list-description
+#[test]
+fn describe_filter_sets_a_saved_filters_description_and_its_view_shows_it() {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        filter("f1", &json!({ "description": "" })),
+    ]);
+    let key = ScreenKey::View {
+        view: ViewKind::Filter { id: "f1".into() },
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    assert_eq!(w.screen(&key)["name"], "f1");
+    assert!(w.screen(&key).get("description").is_none());
+
+    let e: ListsEvent = serde_json::from_value(json!({
+        "event": "describeFilter", "now": NOON, "id": "f1", "description": "**Focus** first",
+    }))
+    .unwrap();
+    let notes = w.lists(e);
+    let (_, ids, error) = done(&notes);
+    assert_eq!((ids, error), (vec!["f1".to_owned()], None));
+    assert!(notes.contains(&SyncOp::PushSoon));
+    let f = w.fields("f1");
+    assert_eq!(
+        (&f["description"], &f["name"]),
+        (&json!("**Focus** first"), &json!("f1"))
+    );
+    assert!(w.records["f1"].dirty);
+    assert_eq!(w.screen(&key)["description"], "**Focus** first");
+
+    // Emptied, as the web's field saves it: `""`, and the view shows none.
+    w.lists(ListsEvent::DescribeFilter {
+        now: NOON,
+        id: "f1".into(),
+        description: String::new(),
+    });
+    assert_eq!(w.fields("f1")["description"], "");
+    assert!(w.screen(&key).get("description").is_none());
+
+    // One that isn't there fails and writes nothing.
+    let (_, ids, error) = done(&w.lists(ListsEvent::DescribeFilter {
+        now: NOON,
+        id: "nope".into(),
+        description: "x".into(),
+    }));
+    assert!(ids.is_empty());
+    assert!(error.is_some());
 }
 
 // @feature:lists.archive
