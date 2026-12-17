@@ -45,9 +45,9 @@ sealed interface SyncNote {
     /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast), the editor's (`{"call":"routineSaved",…}`), a Move's (`{"call":"routineMoved",…}`) or Share's (`{"call":"routineShared",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
-    /** A lists Create ended without an error; [made] is the list it made. */
+    /** A lists Create ended without an error; [made] is the list it made, an area when [area] (`madeArea`). */
     @Immutable
-    data class ListsDone(val made: String) : SyncNote
+    data class ListsDone(val made: String, val area: Boolean = false) : SyncNote
     /** A lists addSection ended without an error; [id] is the section it made (opened for renaming). */
     @Immutable
     data class SectionAdded(val id: String) : SyncNote
@@ -471,40 +471,6 @@ class Driver(
         }
     }
 
-    private fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
-        "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
-        "received" -> SyncNote.Received
-        "done" -> {
-            val call = op.optJSONObject("call")?.optString("call").orEmpty()
-            val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
-            // An Undo's end: the number it was sent with (the core's `undid`).
-            val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
-            val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
-            when {
-                // A routine's write that failed: its screen says so (the web's `change_not_saved`).
-                error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
-                error != null -> SyncNote.Failed(call, error, undid)
-                call == "write" || call == "add" -> SyncNote.WriteDone
-                call == "sync" -> SyncNote.Synced
-                routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
-                // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
-                call == "lists" -> op.getJSONObject("call").let { c ->
-                    UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
-                        ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
-                        ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
-                        ?: SyncNote.Ended(call, undid)
-                }
-                call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
-                    ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
-                call.isNotEmpty() -> SyncNote.Ended(call)
-                else -> SyncNote.Other
-            }
-        }
-        "pushSoon" -> SyncNote.PushSoon
-        "warn" -> SyncNote.Warn(op.optString("message"))
-        else -> SyncNote.Other
-    }
-
     /** A flow's end, or null for a `warn` (logged: it never holds content or keys). */
     private fun accountNote(op: JSONObject): AccountNote? {
         if (op.optString("op") != "done") {
@@ -730,6 +696,41 @@ class Driver(
     }
 
     companion object {
+        /** A `sync` effect as the app reads it. */
+        internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
+            "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
+            "received" -> SyncNote.Received
+            "done" -> {
+                val call = op.optJSONObject("call")?.optString("call").orEmpty()
+                val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
+                // An Undo's end: the number it was sent with (the core's `undid`).
+                val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
+                val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared"
+                when {
+                    // A routine's write that failed: its screen says so (the web's `change_not_saved`).
+                    error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
+                    error != null -> SyncNote.Failed(call, error, undid)
+                    call == "write" || call == "add" -> SyncNote.WriteDone
+                    call == "sync" -> SyncNote.Synced
+                    routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
+                    // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
+                    call == "lists" -> op.getJSONObject("call").let { c ->
+                        UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
+                            ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea")) }
+                            ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
+                            ?: SyncNote.Ended(call, undid)
+                    }
+                    call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
+                        ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
+                    call.isNotEmpty() -> SyncNote.Ended(call)
+                    else -> SyncNote.Other
+                }
+            }
+            "pushSoon" -> SyncNote.PushSoon
+            "warn" -> SyncNote.Warn(op.optString("message"))
+            else -> SyncNote.Other
+        }
+
         private const val TAG = "EnsydoDriver"
         private const val SLOW_MS = 200L
 

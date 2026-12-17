@@ -68,6 +68,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
 import com.ensydo.nativeapp.CardChecklist
@@ -103,6 +104,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Copy
+import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -134,7 +136,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
 enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, NewList, EditList, Account }
+enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -157,6 +159,9 @@ class Chrome {
 
     /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
     var listShown by mutableStateOf<ListModel?>(null)
+
+    /** The area Edit area's sheet is for (its ⋯ in Browse), as Browse has it. */
+    var areaEditing by mutableStateOf<BrowseArea?>(null)
     /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
     var boardSection: String? = null
     /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
@@ -390,6 +395,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui.cardTaskId = null
             ui.card = CardRequest(null, CardOrigin.None, at = spot)
         }
+        // Browse's area ⋯: what its picks send (the core's lists events, off the main thread).
+        val areaMenus = remember(vm) {
+            AreaMenus(
+                AreaActions(
+                    edit = { a ->
+                        ui.areaEditing = a
+                        ui.sheet = SheetKind.EditArea
+                    },
+                    move = vm::moveArea,
+                    archive = { id, withLists -> vm.archiveList(id, true, withLists) },
+                    trash = vm::trashList,
+                ),
+            )
+        }
         ui.onPick = { k ->
             when {
                 k == "place:inbox" -> openPlace(Place.Inbox)
@@ -557,6 +576,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 vm.nav.go(Route.Reminders)
                             },
+                            areas = areaMenus,
                             onOpenList = { id -> openList(id) },
                             view = stack.first() as? Route.View,
                             onOpenPlace = ::openPlace,
@@ -786,6 +806,33 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        // New area (from Browse) and Edit area (an area's ⋯), the list's sheet in an area's words.
+        // @feature:areas.manage
+        val areaEditing = ui.areaEditing.takeIf { ui.sheet == SheetKind.EditArea }
+        EnsydoSheet(visible = ui.sheet == SheetKind.NewArea || areaEditing != null, onDismiss = { ui.sheet = null }) {
+            val personal = stringResource(R.string.area_default)
+            ListEditBody(
+                name = areaEditing?.let { it.name.orEmpty() },
+                color = areaEditing?.color,
+                icon = areaEditing?.iconStored,
+                area = true,
+            ) { name, _, color, icon ->
+                ui.sheet = null
+                val id = areaEditing?.id
+                if (id != null) vm.editList(id, name, color, icon) else vm.createArea(name, color?.value, icon?.value, personal)
+            }
+        }
+
+        // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
+        // @feature:areas.manage
+        val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
+        LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
+        EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
+            if (areaOpen != null) AreaMenu(areaOpen) { areaMenus.pick(areaOpen, it) }
+        }
+        // @feature:areas.archive-delete
+        areaMenus.ask?.let { ask -> AreaListsDialog(ask, { areaMenus.answer(it) }, { areaMenus.answer(null) }) }
+
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
@@ -1014,6 +1061,20 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
                 ui.headerMenu = null
                 ui.sheet = SheetKind.EditList
+            }
+            // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, the
+            // areas a move needs no question for.
+            // @feature:areas.move-list
+            if (list.moveTargets.isNotEmpty()) {
+                var moving by remember { mutableStateOf(false) }
+                Box {
+                    MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
+                    MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { area ->
+                        moving = false
+                        ui.headerMenu = null
+                        vm.moveToArea(list.id, area)
+                    }
+                }
             }
             MenuRow(
                 LucidePaths.Archive,

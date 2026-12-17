@@ -33,6 +33,8 @@ data class UndoToast(
     val name: String = "",
     /** Archived, or taken out of the archive. */
     val archived: Boolean = false,
+    /** A list's Delete took the lists inside it along (`listTrashed`). */
+    val inside: Boolean = false,
     /** The date a drop took from its neighbour (`droppedDay`); none: no date. */
     val day: DateFact? = null,
     /** The priority a drop took from its neighbour (`droppedPriority`). */
@@ -69,6 +71,7 @@ data class UndoToast(
                 filesLeft = t.optBoolean("filesLeft"),
                 name = t.optString("name"),
                 archived = t.optBoolean("archived"),
+                inside = t.optBoolean("inside"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),
                 level = t.optInt("level"),
                 show = t.optString("of"),

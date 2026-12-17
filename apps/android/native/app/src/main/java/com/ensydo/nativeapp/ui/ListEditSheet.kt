@@ -54,6 +54,8 @@ fun ListEditBody(
     color: String? = null,
     icon: String? = null,
     colors: ColorPicker = CoreColorPicker,
+    /** New area and Edit area (the web's ListEditor for an area): its words, no list-or-board. */
+    area: Boolean = false,
     onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?) -> Unit,
 ) {
     val creating = name == null
@@ -84,8 +86,12 @@ fun ListEditBody(
         }, { glyph = it }) { picking = false }
         return
     }
-    Column(Modifier.testTag(if (creating) "list-new" else "list-edit")) {
-        SheetTitle(stringResource(if (creating) R.string.new_list else R.string.list_edit))
+    Column(Modifier.testTag((if (area) "area-" else "list-") + if (creating) "new" else "edit")) {
+        val title = when {
+            area -> if (creating) R.string.new_area else R.string.area_edit
+            else -> if (creating) R.string.new_list else R.string.list_edit
+        }
+        SheetTitle(stringResource(title))
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
             val look = stringResource(R.string.icon_and_colour)
             PressBox(
@@ -107,7 +113,7 @@ fun ListEditBody(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (creating) {
+        if (creating && !area) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val kinds = listOf(false to R.string.layout_list, true to R.string.layout_board)
                 kinds.forEachIndexed { i, (isBoard, label) ->
@@ -120,7 +126,12 @@ fun ListEditBody(
                 }
             }
         }
-        PrimaryButton(stringResource(if (creating) R.string.list_create else R.string.action_save), "list-save") {
+        val save = when {
+            !creating -> R.string.action_save
+            area -> R.string.area_create
+            else -> R.string.list_create
+        }
+        PrimaryButton(stringResource(save), "list-save") {
             // Only what was changed: a list the sheet couldn't read the looks of keeps them.
             onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon })
         }

@@ -46,6 +46,24 @@ class BrowseModelTest {
         assertNull(b.name(null))
     }
 
+    // @feature:areas.manage
+    @Test
+    fun readsAnAreasLooksItsListsInsideAndWhetherItsTheUsers() {
+        val b = BrowseModel.parse(
+            JSONObject(
+                """{"inbox":null,"headings":true,"areas":[{"id":"h","name":"Home","shared":false,"iconStored":"lucide:house","color":"teal","mine":true,"movable":{"at":1,"last":true},""" +
+                    """"inside":["Garden","Beds"],"lists":[{"id":"g","name":"Garden","count":{"late":0,"today":0}}]},""" +
+                    """{"id":"j","name":"Job","shared":false,"lists":[]}]}""",
+            ),
+        )!!
+        assertEquals(
+            BrowseArea("h", "Home", false, b.areas[0].lists, "lucide:house", "teal", listOf("Garden", "Beds"), mine = true, movable = Movable(1, last = true)),
+            b.areas[0],
+        )
+        assertEquals(false, b.areas[0].movable!!.first)
+        assertEquals(BrowseArea("j", "Job", false, emptyList()), b.areas[1])
+    }
+
     @Test
     fun theCoresLoadingIsNoModel() {
         assertNull(BrowseModel.parse(JSONObject("""{"screen":"loading"}""")))
