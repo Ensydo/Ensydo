@@ -694,6 +694,10 @@ internal fun PartHeadingRow(
     title: (@Composable RowScope.() -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     background: Color = LocalColors.current.background,
+    /** Drawn before the name in place of the heading's own icon (an area's list: its mark). */
+    lead: (@Composable () -> Unit)? = null,
+    /** Whether [open] shows (an area's list with nothing open shows none). */
+    count: Boolean = true,
 ) {
     val c = LocalColors.current
     val look = groupLook(head)
@@ -708,7 +712,10 @@ internal fun PartHeadingRow(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (look.icon != null) {
+        if (lead != null) {
+            lead()
+            Spacer(Modifier.width(6.dp))
+        } else if (look.icon != null) {
             Ico(look.icon, look.iconColor ?: c.foreground, 16.dp, fillAlpha = look.fill)
             Spacer(Modifier.width(6.dp))
         }
@@ -722,7 +729,7 @@ internal fun PartHeadingRow(
             Txt(hint, Type.xs, c.subtleForeground, Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.width(8.dp))
-        Txt(open.toString(), Type.xs, c.subtleForeground)
+        if (count) Txt(open.toString(), Type.xs, c.subtleForeground)
         if (folded) {
             Spacer(Modifier.width(4.dp))
             Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)

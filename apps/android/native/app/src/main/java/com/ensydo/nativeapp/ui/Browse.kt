@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlin.math.roundToInt
@@ -61,6 +62,10 @@ fun BrowseCard(
     /** The Archive or the Trash shows (none of the lists is current then). */
     bin: Route.Bin? = null,
     onOpenBin: (Route.Bin) -> Unit = {},
+    /** The area whose page shows (none of the lists is current then). */
+    openArea: String? = null,
+    /** Opens an area's page (its heading's tap). */
+    onOpenArea: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -127,7 +132,7 @@ fun BrowseCard(
         ) {
             val browse = state.browse
             // The list page shows the open list: the Inbox, or the one picked here.
-            val open = if (place == Place.Inbox && !calendar && bin == null) state.spaceId else null
+            val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null) state.spaceId else null
             val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
             // The calendar, as the web's phone has it among Browse's tools.
             // @feature:calendar.views
@@ -147,7 +152,15 @@ fun BrowseCard(
                 if (area.lists.isEmpty()) continue
                 if (browse?.headings == true) {
                     val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
-                    Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+                    val id = area.id
+                    if (id != null) {
+                        // An area's heading opens its page (its lists' tasks); "Shared with you"
+                        // and the unnamed "Personal" have none.
+                        // @feature:areas.page
+                        AreaHeading(heading, current = id == openArea, tag = "area:$id") { onOpenArea(id) }
+                    } else {
+                        Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+                    }
                 } else {
                     Spacer(Modifier.height(8.dp))
                 }
@@ -215,6 +228,28 @@ private fun BrowseHead(state: UiState, onAccount: () -> Unit) {
 }
 
 /** One Browse row: 44 dp, radius 14; filled when current; inverted while a sliding finger is on it. */
+/**
+ * An area's heading in Browse: small, as the others, over its lists; a tap opens the area's page,
+ * which the chevron says. Filled while that page shows.
+ */
+@Composable
+private fun AreaHeading(name: String, current: Boolean, tag: String, onClick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(36.dp).testTag(tag),
+        shape = RoundedCornerShape(EnsydoTokens.radius.item),
+        fill = if (current) c.sidebarAccent else Color.Transparent,
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(name, Type.label, if (current) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(4.dp))
+            Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
+        }
+    }
+}
+
 @Composable
 private fun BrowseRow(
     ui: Chrome,

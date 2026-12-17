@@ -100,6 +100,19 @@ sealed interface Route {
         override val tag = "route-tag"
     }
 
+    /**
+     * An area's page: its lists' open tasks, a part per list. Opened from Browse, it starts a new
+     * stack; a list opened from it goes on top ([Nav.push]), so back returns to the area.
+     */
+    data class Area(val id: String) : Top {
+        override val coreKey get() = """{"screen":"area","id":"$id"}"""
+        override val tag = TAG
+
+        companion object {
+            const val TAG = "route-area"
+        }
+    }
+
     /** A task's card, full screen (the notes editor's home). */
     data class Card(val taskId: String) : Route {
         override val coreKey get() = """{"screen":"task","id":"$taskId"}"""
@@ -131,6 +144,11 @@ class Nav(start: Route = Route.Inbox) {
                 else -> s + route
             }
         }
+    }
+
+    /** Puts [route] on top, a top-level one too (a list opened from an area's page: back returns to it). */
+    fun push(route: Route) {
+        _stack.update { s -> if (s.last() == route) s else s + route }
     }
 
     /** Pops the top; false when there's nothing under it (the system's back leaves the app then). */

@@ -215,7 +215,7 @@ data class ListModel(
             )
         }
 
-        private fun partRow(r: JSONObject, linked: Map<String, LinkedTask>) = PartRow(
+        internal fun partRow(r: JSONObject, linked: Map<String, LinkedTask>) = PartRow(
             taskOf(r.getJSONObject("task"), linked),
             r.optInt("depth"),
             description = r.optString("description").ifEmpty { null },
