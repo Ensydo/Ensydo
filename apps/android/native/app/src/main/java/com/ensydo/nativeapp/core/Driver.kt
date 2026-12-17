@@ -64,9 +64,16 @@ sealed interface SyncNote {
 sealed interface AccountNote {
     /**
      * Signed in (or up) and unlocked: keep [token] as the session, and [device] for this email's
-     * next sign-in. A sign-up's keys came with [recoveryKey], to show once and never keep.
+     * next sign-in. A sign-up's keys came with [recoveryKey], to show once and never keep. A
+     * password reset says what else it ended ([revoked]).
      */
-    class SignedIn(val userId: String, val token: String, val device: String?, val recoveryKey: String? = null) : AccountNote {
+    class SignedIn(
+        val userId: String,
+        val token: String,
+        val device: String?,
+        val recoveryKey: String? = null,
+        val revoked: Revoked? = null,
+    ) : AccountNote {
         override fun toString() = "SignedIn"
     }
 
@@ -90,6 +97,16 @@ sealed interface AccountNote {
         override fun toString() = "TwoStep"
     }
 
+    /** `forgotPassword`: the server took it (a link went out if the address has an account). */
+    data object ResetMailed : AccountNote
+
+    /**
+     * `checkReset`: the reset link works, and the [step] to draw next (`key`, `password` or
+     * `code`); [twoStep]: the reset needs the authenticator's code too (starting over as well).
+     */
+    @Immutable
+    data class ResetCheck(val step: String, val twoStep: Boolean) : AccountNote
+
     /** The cold start's unlock: whether the master key opened. */
     @Immutable
     data class Unlocked(val unlocked: Boolean) : AccountNote
@@ -99,13 +116,18 @@ sealed interface AccountNote {
 
     /**
      * It failed, with the core's code (`invalid_credentials`, `unreachable`, …); for `unsynced`,
-     * [count] is how many changes haven't reached the server.
+     * [count] is how many changes haven't reached the server; for a password reset, the [step]
+     * it goes back to (`key`, `code`, `forgot`), if any.
      */
     @Immutable
-    data class Failed(val code: String, val count: Int? = null) : AccountNote
+    data class Failed(val code: String, val count: Int? = null, val step: String? = null) : AccountNote
 
     data object Other : AccountNote
 }
+
+/** What a password reset ended besides the sessions (the core's `Revoked`): API keys, agents' sessions, passkeys. */
+@Immutable
+data class Revoked(val apiKeys: Int, val agents: Int, val passkeys: Int)
 
 /** What the driver tells the app. Called on the core's thread, with immutable values: hand them to the UI's. */
 interface DriverListener {
@@ -398,35 +420,7 @@ class Driver(
         }
         val result = op.getJSONObject("result")
         if (trace) Log.d(TAG, "account ${op.optJSONObject("call")?.optString("call")} ${result.optString("outcome")} ${result.optString("code")}")
-        return when (result.optString("outcome")) {
-            "signedIn" -> AccountNote.SignedIn(
-                result.getString("userId"),
-                result.getString("token"),
-                result.optString("device").ifEmpty { null },
-                result.optString("recoveryKey").ifEmpty { null },
-            )
-            "methods" -> AccountNote.Methods(
-                result.optBoolean("signup"),
-                result.optBoolean("inviteOnly"),
-                result.optBoolean("reset"),
-            )
-            "codeSent" -> AccountNote.CodeSent(result.optBoolean("sent"))
-            "invitation" -> result.optJSONObject("invitation").let { i ->
-                if (i == null) {
-                    AccountNote.Invitation(found = false)
-                } else {
-                    AccountNote.Invitation(true, i.optString("from").takeUnless { i.isNull("from") || it.isEmpty() }, i.optString("email"))
-                }
-            }
-            "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
-            "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
-            "signedOut" -> AccountNote.SignedOut
-            "failed" -> AccountNote.Failed(
-                result.optString("code").ifEmpty { "failed" },
-                if (result.has("count")) result.optInt("count") else null,
-            )
-            else -> AccountNote.Other
-        }
+        return accountResult(result)
     }
 
     /** The core's Browse model when it changed (read on the core's thread); null otherwise. */
@@ -619,4 +613,39 @@ class Driver(
         /** `Answer::Failed`, for developers (no content: [message] names a kind, never a value). */
         fun failed(message: String): String = JSONObject().put("answer", "failed").put("message", message).toString()
     }
+}
+
+/** A flow's end (`result` of `{"op":"done"}`) as an [AccountNote]; on the core's thread. */
+internal fun accountResult(result: JSONObject): AccountNote = when (result.optString("outcome")) {
+    "signedIn" -> AccountNote.SignedIn(
+        result.getString("userId"),
+        result.getString("token"),
+        result.optString("device").ifEmpty { null },
+        result.optString("recoveryKey").ifEmpty { null },
+        result.optJSONObject("revoked")?.let { Revoked(it.optInt("apiKeys"), it.optInt("agents"), it.optInt("passkeys")) },
+    )
+    "methods" -> AccountNote.Methods(
+        result.optBoolean("signup"),
+        result.optBoolean("inviteOnly"),
+        result.optBoolean("reset"),
+    )
+    "codeSent" -> AccountNote.CodeSent(result.optBoolean("sent"))
+    "invitation" -> result.optJSONObject("invitation").let { i ->
+        if (i == null) {
+            AccountNote.Invitation(found = false)
+        } else {
+            AccountNote.Invitation(true, i.optString("from").takeUnless { i.isNull("from") || it.isEmpty() }, i.optString("email"))
+        }
+    }
+    "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
+    "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
+    "signedOut" -> AccountNote.SignedOut
+    "resetMailed" -> AccountNote.ResetMailed
+    "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"))
+    "failed" -> AccountNote.Failed(
+        result.optString("code").ifEmpty { "failed" },
+        if (result.has("count")) result.optInt("count") else null,
+        result.optString("step").ifEmpty { null },
+    )
+    else -> AccountNote.Other
 }

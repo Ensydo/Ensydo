@@ -58,20 +58,23 @@ internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Uni
     Spacer(Modifier.height(8.dp))
 }
 
-/** A join link came while an account is signed in (the web's `join_signed_in` note). */
+/**
+ * A join link came while an account is signed in (the web's `join_signed_in` note), or a reset
+ * link ([text] `reset_signed_in`, [tag] `reset-signed-in`).
+ */
 // @feature:account.sign-up-invite-only
 @Composable
-internal fun JoinSignedInDialog(onDone: () -> Unit) {
+internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_signed_in, tag: String = "join-signed-in") {
     val c = LocalColors.current
     AlertDialog(
         onDismissRequest = onDone,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("join-signed-in"),
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag(tag),
         shape = RoundedCornerShape(EnsydoTokens.radius.card),
         containerColor = c.popover,
         textContentColor = c.mutedForeground,
-        text = { Text(stringResource(R.string.join_signed_in)) },
+        text = { Text(stringResource(text)) },
         confirmButton = {
-            TextButton(onClick = onDone, modifier = Modifier.testTag("join-signed-in-done")) {
+            TextButton(onClick = onDone, modifier = Modifier.testTag("$tag-done")) {
                 Text(stringResource(R.string.action_done), color = c.foreground)
             }
         },
