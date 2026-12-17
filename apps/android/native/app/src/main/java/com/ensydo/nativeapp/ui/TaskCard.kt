@@ -97,6 +97,8 @@ import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
+import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.repeatLabel
@@ -342,6 +344,10 @@ fun TaskCardOverlay(
     onDelete: (task: Task) -> Unit = {},
     /** Won't do (its ⋯), for the series when the sheet asked and that was picked. */
     onWontDo: (task: Task, series: Boolean) -> Unit = { _, _ -> },
+    /** Its tags chip: the tag sheet (App.kt's). */
+    onTags: (() -> Unit)? = null,
+    /** Its assignee chip: the member picker; null where the list doesn't let the user assign. */
+    onAssignee: (() -> Unit)? = null,
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
     moreEntries: List<CardMenuEntry> = emptyList(),
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
@@ -478,6 +484,9 @@ fun TaskCardOverlay(
         )
         val pinned = facts.pinned
         add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
+        // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
+        if (facts.assignee == null && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
+        if (facts.tags.isEmpty() && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         addAll(moreEntries)
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
@@ -635,6 +644,8 @@ fun TaskCardOverlay(
                     onSave = { close() },
                     dates = if (isNew) null else dates,
                     onWhen = onWhen,
+                    onTags = if (isNew) null else onTags,
+                    onAssignee = if (isNew) null else onAssignee,
                     placeMenu = placeMenu,
                     onMoved = { send -> close(then = send) },
                     onMore = if (task == null) null else ({ moreOpen = true }),
@@ -767,6 +778,8 @@ private fun CardContent(
     onSave: () -> Unit,
     dates: WhenModel?,
     onWhen: (WhenPage) -> Unit,
+    onTags: (() -> Unit)?,
+    onAssignee: (() -> Unit)?,
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
     onMoved: (send: () -> Unit) -> Unit = {},
     /** ⋯: the task's menu (null on a new task's card). */
@@ -897,6 +910,8 @@ private fun CardContent(
                 facts,
                 bodyAlpha.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
                 onWhen = dates?.let { { onWhen(WhenPage.Main) } },
+                onTags = onTags,
+                onAssignee = onAssignee,
             )
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
