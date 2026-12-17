@@ -17,8 +17,8 @@
 #   `attach` puts the files below onto it; once every one is there, `tag`, then `images`
 #   (ghcr.io, public, for self-hosters), then `publish`, the run's last write: the draft published
 #   as the release and GitHub's latest; after it `extension-publish` (the rolling pre-release
-#   `extension`), `native-publish` (the rolling pre-release `native`) and `play` (Google Play's
-#   internal tracks). So the release appears only complete,
+#   `extension`), `native-publish` (the rolling pre-release `native`), `play` (Google Play's
+#   internal tracks) and `play-native` (the native app's own Play app). So the release appears only complete,
 #   at the very end (`releases/latest/download/…` never points at one without its files), and a
 #   run red before the tag leaves no tag and no image: the next run releases the next unreleased
 #   version, normally the same one (gh-release.ts `version`); one that stopped after the tag is
@@ -26,7 +26,7 @@
 # - The files, built while the gates run: `android` (APK, AAB, the watch app when it changed),
 #   `android-native` (the native Android app's APK, AAB and R8 mapping: signed by
 #   `android-native-sign`, and never on the version release, where servers offer phones the first APK;
-#   it goes to `native-publish`'s pre-release, and its failure holds nothing back),
+#   it goes to `native-publish`'s pre-release and `play-native`, and its failure holds nothing back),
 #   `cli`, `extension`, `desktop` (Flatpak), `windows` (installer). Builds run every dependency's
 #   code (pnpm install, Gradle), so none of them gets a secret or a write permission: the Android
 #   keys only reach `android-sign` and `android-native-sign`, which install and build nothing, the AMO key `extension-sign`,
@@ -773,7 +773,7 @@ jobs:
 
   # Signs what `android-native` built, as `android-sign` does the Capacitor app's (the same keys
   # and script), in a job of its own so nothing on the release's path (`attach`) waits for the
-  # native build or fails with it. Its artifact, `android-native`, only goes to `native-publish`.
+  # native build or fails with it. Its artifact, `android-native`, only goes to `native-publish` and `play-native` (kept 3 days: a later rerun of `play-native` finds nothing).
   android-native-sign:
     needs: [version, android-native, draft]
     if: ${{ !cancelled() && needs.draft.result == 'success' && needs.android-native.result == 'success' }}
@@ -1508,3 +1508,55 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
         run: node packages/release/src/gh-release.ts play-upload "$TAG"
+
+  # The native Android app's bundle onto its own Play app's internal track (play.ts uploadNative),
+  # from `android-native-sign`'s files: once the release is out, like `play`, and only when the
+  # native build and its signing went through. Nothing waits for it, so a native failure still holds
+  # nothing back. Skipped without PLAY_SERVICE_ACCOUNT_B64, and in a dry run.
+  play-native:
+    needs: [version, publish, android-native-sign]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.android-native-sign.result == 'success' && inputs.dry != 'true' }}
+    concurrency:
+      group: play-native
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: read
+    container:
+      image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Play key
+        id: key
+        env:
+          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_B64" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else echo "no PLAY_SERVICE_ACCOUNT_B64 secret: not uploading to Google Play"; fi
+
+      - name: Download the signed native files
+        if: steps.key.outputs.set == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-native
+          path: native-files
+
+      - name: Install
+        if: steps.key.outputs.set == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @ensydo/release
+
+      - name: Upload to Google Play
+        if: steps.key.outputs.set == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
+        run: node packages/release/src/gh-release.ts play-native "$TAG" native-files

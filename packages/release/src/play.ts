@@ -16,25 +16,33 @@
  * it the step says so and does nothing (forks, self-hosters). The API calls are in
  * play-google.ts, loaded only here, so the other release steps stay on Node's built-ins.
  */
-import { createWriteStream, mkdtempSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebStream } from 'node:stream/web';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createGunzip } from 'node:zlib';
 import { backoff, type Release, transient } from './common.ts';
 import { versionCode, WEAR_AAB } from './wear.ts';
 
 /** The Play app */
 export const PACKAGE = 'com.ensydo.app';
 
+/**
+ * The native Android app (apps/android/native): a Play app of its own beside PACKAGE. Its bundle
+ * isn't on the version release (it is on the pre-release `native`): `play-native` uploads it from
+ * the signing job's files (uploadNative).
+ */
+export const NATIVE_PACKAGE = 'com.ensydo.nativeapp';
+
 /** Play's limit on one language's release notes */
 export const NOTES_MAX = 500;
 
 const PHONE_AAB = /^ensydo-\d+\.\d+\.\d+(?:\+\d+)?-[0-9a-f]{7,40}-play\.aab$/;
 
-export type Kind = 'phone' | 'wear';
+export type Kind = 'phone' | 'wear' | 'native';
 
 export interface Bundle {
   kind: Kind;
@@ -50,6 +58,7 @@ export interface Bundle {
 const TRACKS: Record<Kind, string[]> = {
   phone: ['internal', 'qa'],
   wear: ['wear:internal', 'wear:qa'],
+  native: ['internal', 'qa'],
 };
 
 /** The release's bundles, phone first, with their versionCodes from its text */
@@ -133,6 +142,8 @@ export interface Edits {
   /** The app's track names */
   tracks(edit: string): Promise<string[]>;
   setTrack(edit: string, track: string, release: TrackRelease): Promise<void>;
+  /** Uploads the R8 mapping (plain text) of the bundle with versionCode `code` */
+  deobfuscation(edit: string, code: number, file: string): Promise<void>;
   validate(edit: string): Promise<void>;
   commit(edit: string): Promise<void>;
   remove(edit: string): Promise<void>;
@@ -148,7 +159,7 @@ export interface PublishOpts {
 /** One bundle onto its internal track, in an edit of its own (a watch failure keeps the phone's) */
 export async function publish(
   edits: Edits,
-  b: Bundle & { file: string },
+  b: Bundle & { file: string; mapping?: string },
   o: PublishOpts,
 ): Promise<void> {
   const edit = await edits.insert();
@@ -164,6 +175,11 @@ export async function publish(
       if (code !== b.code)
         throw new Error(`${b.name} is versionCode ${code}, the release says ${b.code}`);
       o.log(`${b.name}: uploaded, versionCode ${code}`);
+    }
+    // Again on a rerun: Play keeps one mapping per versionCode, the new one replaces it.
+    if (b.mapping) {
+      await edits.deobfuscation(edit, b.code, b.mapping);
+      o.log(`${b.name}: R8 mapping uploaded`);
     }
     await edits.setTrack(edit, track, {
       name: o.version,
@@ -256,5 +272,82 @@ export async function upload(tag: string, d: UploadDeps): Promise<'skipped' | 'n
     }
   }
   if (failed) throw failed;
+  return 'done';
+}
+
+/** The native app's files in the signing job's directory (gh-release.ts NATIVE_FILE) */
+const NATIVE_AAB = /^ensydo-native-(\d+\.\d+\.\d+(?:\+\d+)?)-[0-9a-f]{7}\.aab$/;
+
+/** Play's answer while the app isn't in the Play Console yet (its first bundle goes up by hand) */
+export const notOnPlay = (err: unknown) => /\bpackage not found\b/i.test(messageOf(err));
+
+export interface NativeDeps {
+  /** The version release, for its notes and its build number */
+  release: (tag: string) => Promise<Release | null>;
+  key: string | undefined;
+  /** The API for the key, on NATIVE_PACKAGE (play-google.ts) */
+  edits: (key: string) => Promise<Edits>;
+  dry: boolean;
+  log: (line: string) => void;
+}
+
+/**
+ * The step (`play-native <tag> <dir>`): the native app's signed bundle in `dir` (release.yml's
+ * `android-native-sign` artifact) onto NATIVE_PACKAGE's internal track, with its R8 mapping, named
+ * after the version like the phone's. Its versionCode is the release's build number, as the native
+ * build was given it (ENSYDO_VERSION_CODE). Until the app exists in the Play Console, Play answers
+ * "package not found": that is a skip, anything else fails.
+ */
+export async function uploadNative(
+  tag: string,
+  dir: string,
+  d: NativeDeps,
+): Promise<'skipped' | 'none' | 'done'> {
+  if (!d.key) {
+    d.log('no PLAY_SERVICE_ACCOUNT_B64 secret: not uploading to Google Play');
+    return 'skipped';
+  }
+  const version = tag.replace(/^v/, '');
+  const files = readdirSync(dir);
+  const aabs = files.filter((f) => NATIVE_AAB.test(f));
+  if (!aabs.length) {
+    d.log(
+      `no ensydo-native-*.aab in ${dir} (built without the upload key): nothing for Google Play`,
+    );
+    return 'none';
+  }
+  const name = aabs[0]!;
+  if (aabs.length > 1 || NATIVE_AAB.exec(name)![1] !== version)
+    throw new Error(`${dir} has ${aabs.join(', ')}, not one bundle of ${version}`);
+  const rel = await d.release(tag);
+  if (!rel) throw new Error(`no release ${tag}`);
+  const m = /^ensydo-build: (\d+)\s*$/m.exec(rel.body);
+  if (!m) throw new Error(`${tag}'s text has no ensydo-build line`);
+  const notes = playNotes(rel.body, version);
+  const mapName = name.replace(/\.aab$/, '-mapping.txt.gz');
+  let mapping: string | undefined;
+  if (files.includes(mapName)) {
+    // Plain text for Play: the job keeps it gzipped.
+    mapping = join(mkdtempSync(join(tmpdir(), 'play-native-')), 'mapping.txt');
+    await pipeline(
+      createReadStream(join(dir, mapName)),
+      createGunzip(),
+      createWriteStream(mapping),
+    );
+  } else d.log(`no ${mapName}: uploading the bundle without its R8 mapping`);
+  const b = { kind: 'native' as const, name, code: Number(m[1]), file: join(dir, name), mapping };
+  try {
+    await publish(await d.edits(d.key), b, { version, notes, dry: d.dry, log: d.log });
+  } catch (err) {
+    if (notOnPlay(err)) {
+      d.log(
+        `${NATIVE_PACKAGE} isn't on Play yet: upload the first AAB in Play Console (${name}, on the pre-release \`native\`)`,
+      );
+      return 'skipped';
+    }
+    // No `cause`: a client's error object can carry its request, tokens included (messageOf).
+    // eslint-disable-next-line preserve-caught-error
+    throw new Error(`Google Play, ${name}: ${messageOf(err)}`);
+  }
   return 'done';
 }

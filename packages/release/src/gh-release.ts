@@ -31,6 +31,8 @@
  *                              pre-release `native` (never on the version release: servers offer
  *                              phones its first APK, apps/server/src/releases.ts)
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
+ *   play-native <tag> <dir>    the native Android app's signed bundle in <dir> onto its own Play
+ *                              app's internal track (play.ts uploadNative)
  *
  * Env: GITHUB_REPOSITORY (owner/repo), TOKEN (the job's token), GITHUB_SHA (the workflow's
  * commit: `version` passes over commits whose release tool differs from it), IMAGE (the server image's name,
@@ -635,6 +637,17 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     case 'play-upload': {
       const c = ctxOf(env);
       await play.upload(a[0]!, playDeps(c.gh, env.PLAY_SERVICE_ACCOUNT_B64, c.log));
+      return 0;
+    }
+    case 'play-native': {
+      const c = ctxOf(env);
+      await play.uploadNative(a[0]!, a[1]!, {
+        release: (t) => c.gh.release(t),
+        key: env.PLAY_SERVICE_ACCOUNT_B64,
+        edits: async (k) => (await import('./play-google.ts')).googleEdits(k, play.NATIVE_PACKAGE),
+        dry: c.gh.dry,
+        log: c.log,
+      });
       return 0;
     }
     default:
