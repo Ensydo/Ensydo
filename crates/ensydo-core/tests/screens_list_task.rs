@@ -357,6 +357,34 @@ fn card_repeat_next_dates_as_the_web_steps_them() {
     assert_eq!(c.repeat.unwrap()["freq"], "weekly");
 }
 
+// @feature:tasks.repeat-wont-do
+#[test]
+fn card_wont_do_is_offered_and_asks_for_an_open_repeating_one() {
+    let repeating = json!({
+        "start": { "date": "2026-12-15", "time": null },
+        "repeat": { "freq": "weekly", "interval": 1 },
+    });
+    let v = card_view(&repeating, vec![]);
+    let c = card(&v);
+    assert!(c.wont_do && c.wont_do_asks);
+    let v = card_view(&json!({}), vec![]);
+    let c = card(&v);
+    assert!(c.wont_do && !c.wont_do_asks);
+    let v = card_view(
+        &json!({ "completedAt": "2026-12-01T10:00:00.000Z", "cancelled": true }),
+        vec![],
+    );
+    assert!(!card(&v).wont_do);
+    let v = card_view(&json!({ "kind": "note" }), vec![]);
+    assert!(!card(&v).wont_do);
+    // Done: offered (it turns won't do), without asking.
+    let mut done = repeating.clone();
+    done["completedAt"] = json!("2026-12-01T10:00:00.000Z");
+    let v = card_view(&done, vec![]);
+    let c = card(&v);
+    assert!(c.wont_do && !c.wont_do_asks);
+}
+
 #[test]
 fn card_repeat_ends_by_count_or_date_and_pauses() {
     let counted = card(&card_view(

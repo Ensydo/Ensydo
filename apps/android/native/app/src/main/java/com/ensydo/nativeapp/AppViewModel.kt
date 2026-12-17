@@ -697,6 +697,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "pin").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
+    /** Closes a task as won't do (its card's ⋯): the core's batch `wontDo`; [series] for a repeating one's whole series. */
+    fun wontDo(id: String, series: Boolean) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "wontDo").put("now", at).put("ids", JSONArray().put(id)).put("series", series) }
+    }
+
     /** Moves a task to the trash with its subtasks (its card's ⋯ → Delete task): the core's batch `trash`. */
     fun trash(id: String) {
         if (unlockedAs == null) return

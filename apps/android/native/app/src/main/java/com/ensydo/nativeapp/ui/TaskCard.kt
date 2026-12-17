@@ -95,8 +95,10 @@ import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.repeatLabel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Pin
@@ -337,6 +339,8 @@ fun TaskCardOverlay(
     onPin: (task: Task, pinned: Boolean) -> Unit = { _, _ -> },
     /** Deletes it (⋯ → Delete task), once the card has closed. */
     onDelete: (task: Task) -> Unit = {},
+    /** Won't do (its ⋯), for the series when the sheet asked and that was picked. */
+    onWontDo: (task: Task, series: Boolean) -> Unit = { _, _ -> },
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
     moreEntries: List<CardMenuEntry> = emptyList(),
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
@@ -455,15 +459,22 @@ fun TaskCardOverlay(
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
+    var wontDoAsking by remember { mutableStateOf(false) }
     val menu = if (task == null || !moreOpen) emptyList() else buildList {
         add(
-            CardMenuEntry("done", stringResource(if (task.done) R.string.tile_undone else R.string.tile_done), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
+            CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
                 if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
             },
         )
         val pinned = facts.pinned
         add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
         addAll(moreEntries)
+        if (facts.wontDo) {
+            val asks = facts.wontDoAsks
+            add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
+                if (asks) wontDoAsking = true else onWontDo(task, false)
+            })
+        }
         add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
 
@@ -512,6 +523,16 @@ fun TaskCardOverlay(
             if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
         },
         onDismiss = { moreOpen = false },
+    )
+    WontDoSheet(
+        visible = wontDoAsking && task != null && geo.phase != CardPhase.Closing,
+        title = task?.title.orEmpty(),
+        repeat = dates?.repeat?.let { repeatLabel(it) }.orEmpty(),
+        onPick = { series ->
+            wontDoAsking = false
+            if (task != null) close { onWontDo(task, series) }
+        },
+        onDismiss = { wontDoAsking = false },
     )
 
     val connection = remember(geo) {

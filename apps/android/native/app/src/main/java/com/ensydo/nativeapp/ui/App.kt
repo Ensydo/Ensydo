@@ -532,6 +532,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.cardTaskId = null
                         ui.card = CardRequest(sub, CardOrigin.None)
                     },
+                    onWontDo = { task, series -> vm.wontDo(task.id, series) },
                 )
                 WhenSheet(
                     model = card?.dates,
