@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card's Won't do (the web's messages: wontdo_*). -->
+<resources>
+    <string name="wontdo_action">Nicht machen</string>
+    <string name="wontdo_reopen">Wieder öffnen</string>
+    <string name="wontdo_repeat_title">„%1$s“ verwerfen?</string>
+    <string name="wontdo_repeat_desc">Wiederholt sich: %1$s. Nur dieses Mal nicht machen (weiter zum nächsten) oder die ganze Serie?</string>
+    <string name="wontdo_repeat_once">Nur diesen</string>
+    <string name="wontdo_repeat_series">Nicht mehr wiederholen</string>
+</resources>

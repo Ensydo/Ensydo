@@ -249,6 +249,11 @@ pub struct TaskCard {
     pub parent_title: Option<String>,
     /// The When chip (`task-detail/menu-model.ts`).
     pub when: When,
+    /// Won't do is on its menu (`TaskMenu.svelte`): a task not given up already.
+    pub wont_do: bool,
+    /// Its Won't do asks first, just this one or the series (`wontDo`'s `wontDoAsking`): an open
+    /// repeating one.
+    pub wont_do_asks: bool,
     /// Its section, `None` when it has none or is pinned (it's in Pinned then).
     pub section: Option<SectionOption>,
     /// Its list's sections, in order (Move to section).
@@ -1000,7 +1005,13 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         .filter_map(|s| view.tasks.get(s))
         .map(row)
         .collect();
+    let wont_do = !note && !truthy(t.get("cancelled"));
     Some(TaskCard {
+        wont_do,
+        wont_do_asks: wont_do
+            && !truthy(t.get("completedAt"))
+            && truthy(t.get("repeat"))
+            && truthy(t.get("start")),
         assignee,
         picker: picker(t, cx),
         when: when(t, &cx.today),

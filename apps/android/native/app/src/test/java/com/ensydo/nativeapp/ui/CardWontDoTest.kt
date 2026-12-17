@@ -1,0 +1,158 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import org.json.JSONObject
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The task card's ⋯ → Won't do: offered when the core says, straight away or asking first for a repeating one. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CardWontDoTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private var task = TaskRow("t1", "Send the invoice", done = false, listId = "inbox")
+    private val calls = mutableListOf<String>()
+
+    private fun show(wontDo: Boolean = true, asks: Boolean = false) {
+        compose.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    var open by remember { mutableStateOf(true) }
+                    if (open) {
+                        TaskCardOverlay(
+                            req = CardRequest(task, CardOrigin.None),
+                            listName = "Inbox",
+                            inInbox = true,
+                            rowRect = { null },
+                            onSave = {},
+                            onRename = { _, _ -> },
+                            facts = CardFacts(wontDo = wontDo, wontDoAsks = asks),
+                            // The card's dates, with its repeat rule for the sheet's words.
+                            dates = WhenModel.parse(JSONObject(com.ensydo.nativeapp.ui.dates.repeatCard)),
+                            onDone = { flash ->
+                                calls += "closed:$flash"
+                                open = false
+                            },
+                            onCheckOff = { calls += "done:$it" },
+                            onUncheck = { calls += "undone:$it" },
+                            onPin = { t, on -> calls += "pin:${t.id}:$on" },
+                            onDelete = { calls += "delete:${it.id}" },
+                            onWontDo = { t, series -> calls += "wontdo:${t.id}:$series" },
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun pick(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+    }
+
+    // @feature:tasks.wont-do
+    @Test
+    fun wontDoClosesTheCardThenClosesTheTask() {
+        show()
+        pick("detail-more")
+        pick("menu-wontdo")
+        assertEquals(listOf("closed:null", "wontdo:t1:false"), calls)
+    }
+
+    @Test
+    fun notOfferedWhenTheCoreSaysNo() {
+        show(wontDo = false)
+        pick("detail-more")
+        compose.onNodeWithTag("menu-wontdo", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    // @feature:tasks.repeat-wont-do
+    @Test
+    fun aRepeatingOneAsksJustThisOneOrTheSeries() {
+        show(asks = true)
+        pick("detail-more")
+        pick("menu-wontdo")
+        // It asks, saying how it repeats; the card stays.
+        compose.onNodeWithTag("wontdo-dialog").assertExists()
+        compose.onNodeWithText("It repeats: ", substring = true).assertExists()
+        compose.onNodeWithText("It repeats: .", substring = true).assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls)
+        pick("wontdo-series")
+        assertEquals(listOf("closed:null", "wontdo:t1:true"), calls)
+    }
+
+    @Test
+    fun justThisOneGivesUpThisOccurrence() {
+        show(asks = true)
+        pick("detail-more")
+        pick("menu-wontdo")
+        pick("wontdo-once")
+        assertEquals(listOf("closed:null", "wontdo:t1:false"), calls)
+    }
+
+    @Test
+    fun cancelAsksNothing() {
+        show(asks = true)
+        pick("detail-more")
+        pick("menu-wontdo")
+        pick("wontdo-cancel")
+        assertEquals(emptyList<String>(), calls)
+        compose.onNodeWithTag("card-title").assertExists()
+    }
+
+    @Test
+    fun aWontDoTaskOffersReopen() {
+        task = task.copy(done = true, cancelled = true)
+        show(wontDo = false)
+        pick("detail-more")
+        compose.onNodeWithTag("menu-done", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Reopen").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("closed:null", "undone:t1"), calls)
+    }
+
+    @Test
+    fun screenshot() {
+        show(asks = true)
+        pick("detail-more")
+        pick("menu-wontdo")
+        captureScreenRoboImage("screenshots/task-card-wontdo-light.png")
+    }
+}

@@ -66,6 +66,10 @@ data class CardFacts(
     val unread: Boolean = false,
     /** Who it's assigned to; null when nobody is. */
     val assignee: CardAssignee? = null,
+    /** Won't do is on its ⋯ menu (the core's `wontDo`). */
+    val wontDo: Boolean = false,
+    /** Its Won't do asks first: just this one or the series (`wontDoAsks`). */
+    val wontDoAsks: Boolean = false,
 ) {
     val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0 && assignee == null
 
@@ -92,6 +96,8 @@ data class CardFacts(
                 comments = row.comments,
                 unread = row.unread > 0,
                 assignee = card.optJSONObject("assignee")?.let(CardAssignee::parse),
+                wontDo = card.optBoolean("wontDo"),
+                wontDoAsks = card.optBoolean("wontDoAsks"),
             )
         }
     }

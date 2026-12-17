@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card's Won't do (the web's messages: wontdo_*). -->
+<resources>
+    <string name="wontdo_action">Won’t do</string>
+    <string name="wontdo_reopen">Reopen</string>
+    <string name="wontdo_repeat_title">Won’t do “%1$s”?</string>
+    <string name="wontdo_repeat_desc">It repeats: %1$s. Skip just this one (it moves on to the next) or stop the whole series?</string>
+    <string name="wontdo_repeat_once">Just this one</string>
+    <string name="wontdo_repeat_series">Stop repeating</string>
+</resources>
