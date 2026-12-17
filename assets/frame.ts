@@ -33,8 +33,8 @@ export type Frame = {
 
 /** The tool's frame: its 36-unit stage drawn at 1024 px, the cube at `FIT` of the stage at zoom 1
  *  (≈ 61% of the side), centred on mark.svg's view box */
-const STAGE = 36;
-const FIT = 0.759;
+export const STAGE = 36;
+export const FIT = 0.759;
 
 /** mark.svg in a 1024 square, byte for byte as the tool exports its tile, foreground and maskable
  *  SVGs (throws if mark.svg isn’t that tool’s markup) */
