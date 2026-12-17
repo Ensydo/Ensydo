@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.core.AccountNote
@@ -256,6 +257,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
     val screens = ScreenHub()
+
+    /** Share's asks about a routine, queued once for every page with routines on it (the pages under the top one live on). */
+    val shareAsks = ShareAsks(screens, viewModelScope)
 
     /** The attachments' transfers under way and how they ended. */
     val files = FilesHub()

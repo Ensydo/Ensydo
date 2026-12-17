@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.screens.TitleLink
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +80,18 @@ class ListScreenshotTest {
         )
         capture("list-title-links-light", model = sampleList.copy(parts = listOf(first.copy(rows = rows, open = 2)) + sampleList.parts.drop(1)))
     }
+
+    // A list's routines, a block of rows above its tasks: the check (done, part done, a slip), the
+    // progress, who checked in today, and Join for an Each-of-us routine the user isn't in.
+    // @feature:habits.in-list
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun routinesLight() = capture("list-routines-light", model = sampleList.copy(routines = sampleListRoutines, today = "2026-12-16"))
+
+    // @feature:habits.in-list
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun routinesDark() = capture("list-routines-dark", model = sampleList.copy(routines = sampleListRoutines, today = "2026-12-16"))
 
     // @feature:sections.manage @feature:views.completed-toggle
     // The filter chips chosen: Types, Assigned to and Tags say what they keep.

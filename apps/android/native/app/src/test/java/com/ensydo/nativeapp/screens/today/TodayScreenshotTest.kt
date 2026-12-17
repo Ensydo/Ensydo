@@ -24,10 +24,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(sampleToday), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
+                TodayContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
             }
         }
     }
@@ -39,4 +39,15 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("today-dark")
+
+    // The routines due today above Today's tasks, each with its list's name.
+    // @feature:habits.today-strip
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun routinesLight() = capture("today-routines-light", sampleTodayWithRoutines)
+
+    // @feature:habits.today-strip
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun routinesDark() = capture("today-routines-dark", sampleTodayWithRoutines)
 }

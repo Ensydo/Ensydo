@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,10 +27,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -45,12 +45,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,9 +62,19 @@ import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.isPhone
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineLayer
+import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
+import com.ensydo.nativeapp.screens.routines.RoutineFaces
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
+import com.ensydo.nativeapp.screens.routines.Taps
+import com.ensydo.nativeapp.screens.routines.routineBlock
+import com.ensydo.nativeapp.screens.routines.routineItems
+import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
@@ -122,6 +131,8 @@ fun ListPageScreen(
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     onDescribe: (String) -> Unit = {},
     notesCore: NotesCore = UniffiNotesCore(""),
+    routines: RoutineLayerViewModel? = null,
+    local: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
     // ⋮ offers the list's description while its page is on screen.
@@ -135,6 +146,10 @@ fun ListPageScreen(
     val look by vm.look.collectAsState()
     val board by vm.board.collectAsState()
     val columnWidth by vm.columnWidth.collectAsState()
+    // A routine's details over the page while one is open (its id).
+    var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    val routineTaps = rememberListRoutineTaps(state, routines, ui) { routineOpen = it }
+    Box(Modifier.fillMaxSize()) {
     ListContent(
         state = state,
         folded = folded,
@@ -163,7 +178,40 @@ fun ListPageScreen(
         columnWidth = columnWidth,
         onColumnWidth = vm::setColumnWidth,
         onColumnWidthDrag = vm::dragColumnWidth,
+        routineTaps = routineTaps,
     )
+    if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local)
+    }
+}
+
+/**
+ * What a list's routine rows do (`ListHabits.svelte`): check in on the list's day, open the
+ * details over the page ([onOpen]), Join, and the heading's + makes one in this list.
+ */
+@Composable
+private fun rememberListRoutineTaps(
+    state: ScreenState<ListModel>,
+    layer: RoutineLayerViewModel?,
+    ui: Chrome,
+    onOpen: (String) -> Unit,
+): RoutineTaps {
+    val model = (state as? ScreenState.Ready)?.model
+    val today = model?.today.orEmpty()
+    val listId = model?.id
+    val open by rememberUpdatedState(onOpen)
+    return remember(layer, today, listId, ui) {
+        if (layer == null) {
+            RoutineTaps()
+        } else {
+            RoutineTaps(
+                check = { r -> if (today.isNotEmpty()) layer.checkin(r.id, today, Taps.ring()) },
+                open = { open(it) },
+                join = { layer.join(it) },
+                add = { ui.openRoutineEditor(RoutineEditing.New(list = listId)) },
+                screens = layer.screens,
+            )
+        }
+    }
 }
 
 /** The list's page for a state: stateless, so previews and the screenshot test draw it from a fixed model. */
@@ -197,8 +245,11 @@ fun ListContent(
     columnWidth: Int? = null,
     onColumnWidth: ((Int) -> Unit)? = null,
     onColumnWidthDrag: (Int) -> Unit = {},
+    routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val model = (state as? ScreenState.Ready)?.model
+    // Who checked in to the list's routines today: its people, watched once.
+    val faces = rememberRoutineFaces(model?.routines.orEmpty(), routineTaps.screens)
     // A board's columns' width: the slider's while it's dragged, else the core's (the list's own, else the device's).
     val width = columnWidth ?: model?.options?.columnWidth ?: COLUMN_WIDTH
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -388,7 +439,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
+                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces)
                     }
                 }
             }
@@ -485,7 +536,26 @@ private fun LazyListScope.list(
     onToggleFold: (String) -> Unit,
     onSetDone: (DoneMode) -> Unit,
     menus: SectionMenus?,
+    routineTaps: RoutineTaps,
+    faces: RoutineFaces,
 ) {
+    // @feature:habits.in-list
+    val routinesKey = routinesFoldKey(model)
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces) {
+        val add = routineTaps.add
+        HeadingRow(
+            stringResource(R.string.list_habits),
+            model.routines.size,
+            routinesKey in folded,
+            { onToggleFold(routinesKey) },
+            Modifier.testTag("habits-heading"),
+            icon = LucidePaths.Repeat,
+            iconColor = LocalColors.current.mutedForeground,
+            end = add?.let { a ->
+                { HeadingIconButton(LucidePaths.Plus, stringResource(R.string.habit_add_to_list, model.name), "list-habits-add", LocalColors.current.mutedForeground, a) }
+            },
+        )
+    }
     if (isEmpty(model)) {
         item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
     }
@@ -559,6 +629,12 @@ private val ROW_HEIGHT = 44.dp
 private val SECTION_GAP = 20.dp
 private val PINNED_GAP = 16.dp
 
+/** The routines' block's fold key (`ListHabits.svelte` `habits:<list>`). */
+internal fun routinesFoldKey(model: ListModel) = "habits:" + model.id
+
+/** The list items the routines' block takes, before the parts. */
+private fun routinesAbove(model: ListModel, folded: Set<String>) = routineItems(model.routines, routinesFoldKey(model) in folded)
+
 /** The fold key of a part: the section's id, `<list>:pinned`; null where a part can't fold. */
 internal fun foldKey(model: ListModel, part: ListPart): String? = when (val h = part.head) {
     PartHead.Pinned -> model.id + ":pinned"
@@ -595,7 +671,7 @@ private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && i
 internal fun coreRange(model: ListModel, folded: Set<String>, first: Int, last: Int): IntRange? {
     var lo = Int.MAX_VALUE
     var hi = -1
-    var i = ITEMS_ABOVE
+    var i = ITEMS_ABOVE + routinesAbove(model, folded)
     if (isEmpty(model)) i++
     for (part in model.parts) {
         if (gapBefore(part)) i++
@@ -616,7 +692,7 @@ internal fun coreRange(model: ListModel, folded: Set<String>, first: Int, last: 
 
 /** Calls [on] with each part and the list index of its heading, as [list] lays the items out. */
 private fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> Unit) {
-    var i = ITEMS_ABOVE
+    var i = ITEMS_ABOVE + routinesAbove(model, folded)
     if (isEmpty(model)) i++
     for (part in model.parts) {
         if (gapBefore(part)) i++
@@ -664,18 +740,30 @@ private fun PartHeading(
 /** A section heading's ⋯ after its hairline: faint, the heading's quietest part (`SectionHeader.svelte`). */
 // @feature:sections.manage
 @Composable
-internal fun SectionMenuButton(id: String, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val label = stringResource(R.string.section_menu)
+internal fun SectionMenuButton(id: String, onClick: () -> Unit) =
+    HeadingIconButton(LucidePaths.Ellipsis, stringResource(R.string.section_menu), "section-menu-$id", onClick = onClick)
+
+/**
+ * A heading's icon button at its end (`SectionHeader.svelte`'s `action`): a section's ⋯, the
+ * routines' block's +. A 36 dp target around a 16 dp icon in [color].
+ */
+@Composable
+internal fun HeadingIconButton(
+    icon: List<String>,
+    label: String,
+    tag: String,
+    color: Color = LocalColors.current.subtleForeground,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
             .size(36.dp)
             .tap(onClick = onClick)
             .semantics { contentDescription = label }
-            .testTag("section-menu-$id"),
+            .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Ico(LucidePaths.Ellipsis, c.subtleForeground, 16.dp)
+        Ico(icon, color, 16.dp)
     }
 }
 
@@ -699,10 +787,40 @@ internal fun PartHeadingRow(
     /** Whether [open] shows (an area's list with nothing open shows none). */
     count: Boolean = true,
 ) {
-    val c = LocalColors.current
     val look = groupLook(head)
-    val name = headingText(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
+    HeadingRow(
+        headingText(head), open, folded, onTap, modifier,
+        icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone, hint = hint,
+        title = title, end = end, background = background, lead = lead, showCount = count,
+    )
+}
+
+/**
+ * A heading's row as [PartHeadingRow] draws it, from its parts: [icon] and [name], a [hint], the
+ * [count], a chevron while [folded], the hairline and [end]. Also the routines' block's heading.
+ */
+@Composable
+internal fun HeadingRow(
+    name: String,
+    count: Int,
+    folded: Boolean,
+    onTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    icon: List<String>? = null,
+    iconColor: Color? = null,
+    iconFill: Float = 0f,
+    tone: Color? = null,
+    hint: String? = null,
+    title: (@Composable RowScope.() -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+    background: Color = LocalColors.current.background,
+    /** Drawn before the name in place of [icon] (an area's list: its mark). */
+    lead: (@Composable () -> Unit)? = null,
+    /** Whether [count] shows. */
+    showCount: Boolean = true,
+) {
+    val c = LocalColors.current
     Row(
         modifier
             .fillMaxWidth()
@@ -715,21 +833,21 @@ internal fun PartHeadingRow(
         if (lead != null) {
             lead()
             Spacer(Modifier.width(6.dp))
-        } else if (look.icon != null) {
-            Ico(look.icon, look.iconColor ?: c.foreground, 16.dp, fillAlpha = look.fill)
+        } else if (icon != null) {
+            Ico(icon, iconColor ?: c.foreground, 16.dp, fillAlpha = iconFill)
             Spacer(Modifier.width(6.dp))
         }
         if (title != null) {
             title()
             return@Row
         }
-        Txt(name, Type.section, look.tone ?: c.foreground, if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier)
+        Txt(name, Type.section, tone ?: c.foreground, if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier)
         if (hint != null) {
             Spacer(Modifier.width(6.dp))
             Txt(hint, Type.xs, c.subtleForeground, Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.width(8.dp))
-        if (count) Txt(open.toString(), Type.xs, c.subtleForeground)
+        if (showCount) Txt(count.toString(), Type.xs, c.subtleForeground)
         if (folded) {
             Spacer(Modifier.width(4.dp))
             Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)

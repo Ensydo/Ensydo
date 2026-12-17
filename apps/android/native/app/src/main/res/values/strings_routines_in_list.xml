@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's routines above its tasks and Today's (ListHabits.svelte, ListHabitRow.svelte): apps/web/messages/en.json. -->
+<resources>
+    <string name="list_habits">Routines</string>
+    <string name="habit_join">Join</string>
+    <string name="habit_check">Mark %1$s done</string>
+    <string name="habit_add_one">One more for %1$s</string>
+    <string name="routine_card_slip_log_for">Log a slip: %1$s</string>
+    <string name="habit_add_to_list">New routine in %1$s</string>
+</resources>

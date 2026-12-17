@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
 import org.json.JSONArray
 import org.json.JSONObject
@@ -115,6 +116,12 @@ data class ListModel(
     val description: String = "",
     /** Laid out as a board (the core's `layout`): its tasks are the board screen's ([com.ensydo.nativeapp.screens.board.BoardModel]). */
     val board: Boolean = false,
+    /** Its routines, above its tasks (the core's `routines`): none while the filter's Types hides them. */
+    val routines: List<ListRoutine> = emptyList(),
+    /** The day it was built for (`YYYY-MM-DD`): the day a routine's check checks in. */
+    val today: String = "",
+    /** When that day ends (ms): the core wants a `tick` then. */
+    val nextDayAt: Long? = null,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -137,6 +144,9 @@ data class ListModel(
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 board = json.optString("layout") == "board",
+                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
+                today = json.optString("today"),
+                nextDayAt = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt"),
             )
         }
 
@@ -190,6 +200,9 @@ data class ListModel(
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 board = json.optString("layout") == "board",
+                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
+                today = json.optString("today"),
+                nextDayAt = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt"),
             )
         }
 

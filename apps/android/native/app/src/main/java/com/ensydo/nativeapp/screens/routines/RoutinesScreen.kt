@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,23 +20,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,16 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoColors
-import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -65,9 +51,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.NOTE_MS
 import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.UNDO_MS
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -75,337 +59,31 @@ import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.format.TextStyle as JTextStyle
 
 /**
  * The Routines page (`HabitsPage.svelte` at phone width, its Table: `HabitTable.svelte`): the
  * groups in the core's order, each routine a row of its name and its last days, as many as fit
  * beside the names (`routines-days.ts` `tableDays`). A tap on a row's name opens its details in a
- * sheet (`HabitLayer.svelte`); a tap on a day checks it in through the core, which may ask first
- * (a sheet over the day: [RoutineDaySheet]) or toast with an Undo once it's written.
+ * sheet (`HabitLayer.svelte`: [RoutineLayer]); a tap on a day checks it in through the core, which
+ * may ask first (a sheet over the day: [RoutineDaySheet]) or toast with an Undo once it's written.
  */
 // @feature:habits.page
 @Composable
-fun RoutinesScreen(vm: RoutinesViewModel, details: (id: String) -> RoutineViewModel, ui: Chrome, local: Boolean = false) {
+fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chrome, local: Boolean = false) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    var ask by remember { mutableStateOf<DayAsk?>(null) }
-    // The page's one toast (a check-in's, a write's or Share's), shown in its one host.
-    var toast by remember { mutableStateOf<RoutineToast?>(null) }
-    val toasts = remember { SnackbarHostState() }
-    ShowRoutineToast(toast, toasts) { toast = null }
-    var menu by remember(open) { mutableStateOf(false) }
-    var moving by remember(open) { mutableStateOf(false) }
-    LaunchedEffect(vm) {
-        vm.checkins.collect { end ->
-            when (end) {
-                is CheckinEnd.Ask -> ask = end.ask
-                is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = RoutineToast.Checkin(end)
-                // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
-                is CheckinEnd.Moved -> {
-                    if (open == end.id) open = end.moved
-                    if (end.toast) toast = RoutineToast.Checkin(end)
-                }
-            }
-        }
-    }
-    // @feature:habits.share @feature:share.routines
-    var sharing by rememberSaveable(open) { mutableStateOf(false) }
-    // What Share asked about (a key that changed, an address with no account), one dialog at a time: the view model's.
-    val asks by vm.asks.collectAsState()
-    LaunchedEffect(vm) {
-        vm.shares.collect { end ->
-            // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
-            if (end.moved != null && end.id != null && open == end.id) open = end.moved
-            end.toast?.let { toast = RoutineToast.Shared(it) }
-        }
-    }
-    // The toast shows over what's on top: a sheet is a window of its own, which would cover it.
-    val toastHere: @Composable BoxScope.(bottom: Dp) -> Unit = { bottom ->
-        RoutineToastHost(
-            toasts,
-            bottom,
-            onUndo = { t ->
-                when (t) {
-                    is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
-                    is CheckinEnd.Set -> vm.set(t.id, t.undo)
-                    is CheckinEnd.Ask, is CheckinEnd.Moved, CheckinEnd.Failed -> {}
-                }
-                toast = null
-            },
-            onChange = { t -> ask = DayAsk(t.id, t.date, DaySheet.Change); toast = null },
-        )
-    }
     Box(Modifier.fillMaxSize()) {
         RoutinesContent(
             state,
             ui,
             rememberLazyListState(),
             onOpen = { open = it },
-            onDay = { id, date -> vm.checkin(id, date, Taps.tableDay()) },
-            onRestore = { vm.set(it, RoutineSet.Archived(false)) },
+            onDay = { id, date -> layer.checkin(id, date, Taps.tableDay()) },
+            onRestore = { layer.set(it, RoutineSet.Archived(false)) },
         )
-        if (open == null) toastHere(88.dp)
+        RoutineLayer(layer, ui, open, { open = it }, local)
     }
-    EnsydoSheet(visible = open != null, onDismiss = { open = null }) {
-        val id = open ?: return@EnsydoSheet
-        val routine = rememberRoutine(id, details)
-        Box {
-            var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
-            RoutineDetails(
-                routine,
-                onTap = { date, tap -> vm.checkin(id, date, tap) },
-                onAdd = { date -> ask = DayAsk(id, date, DaySheet.Add) },
-                month = rememberMonth(id, month, vm),
-                onMonth = { month = it },
-                onMonthDay = { date, tap ->
-                    when (tap) {
-                        MonthTap.Edit -> ask = DayAsk(id, date, DaySheet.Add)
-                        MonthTap.Cycle -> vm.checkin(id, date, Taps.day())
-                    }
-                },
-                onMenu = { menu = true },
-                onShare = { sharing = true },
-            )
-            toastHere(16.dp)
-        }
-        // @feature:habits.archive-delete
-        val m = (routine as? ScreenState.Ready)?.model
-        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) {
-            if (m == null) return@EnsydoSheet
-            RoutineMenu(
-                m.routine.name,
-                m.archived,
-                m.routine.watching,
-                onEdit = {
-                    menu = false
-                    ui.openRoutineEditor(RoutineEditing.Edit(id))
-                },
-                onMove = {
-                    menu = false
-                    moving = true
-                },
-            ) { set ->
-                menu = false
-                // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
-                if (set != RoutineSet.Archived(false)) open = null
-                vm.set(id, set)
-            }
-        }
-        // @feature:habits.move
-        EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
-            // The sheet's picks, sent to the core with its key: it says what they do.
-            var pick by remember(id) { mutableStateOf<MovePick?>(null) }
-            val sheet = rememberMove(id, pick, vm) ?: return@EnsydoSheet
-            RoutineMove(sheet, onPick = { pick = it }) { p ->
-                moving = false
-                pick = null
-                vm.move(id, p.list, p.mode)
-            }
-        }
-        // @feature:habits.share @feature:share.routines
-        EnsydoSheet(
-            visible = sharing,
-            onDismiss = {
-                sharing = false
-                vm.closeShare()
-            },
-        ) {
-            // The sheet's picks, way and In a list's pick: the view model's, so a rotation keeps them.
-            LaunchedEffect(id) { vm.openShare(id) }
-            val draft = vm.draft.collectAsState().value?.takeIf { it.id == id } ?: ShareDraft(id)
-            val picks = draft.picks
-            val shown = rememberShare(id, picks, vm::shareSheet) ?: return@EnsydoSheet
-            val sheet = shown.model
-            // The core's picks for the picks now (an address it found someone for is that person): changes start from them.
-            LaunchedEffect(shown) {
-                if (shown.current && picks.picks != null && picks.picks != sheet.picks) vm.editShare { it.copy(picks = it.picks.copy(picks = sheet.picks)) }
-            }
-            val close = {
-                sharing = false
-                vm.closeShare()
-            }
-            RoutineShareTabs(
-                sheet.name,
-                draft.way ?: sheet.opens,
-                onWay = { w -> vm.editShare { it.copy(way = w) } },
-                people = {
-                    RoutineShare(
-                        sheet,
-                        picks.picks ?: sheet.picks,
-                        shown.current,
-                        onPicks = { p -> vm.editShare { it.copy(picks = it.picks.copy(picks = p)) } },
-                        onMode = { m -> vm.editShare { it.copy(picks = it.picks.copy(mode = m)) } },
-                        onShare = { widen ->
-                            close()
-                            vm.share(id, sheet.picks, sheet.mode, widen, local)
-                        },
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                },
-            ) {
-                rememberMove(id, draft.place, vm)?.let { m ->
-                    RoutineMove(m, onPick = { p -> vm.editShare { it.copy(place = p) } }, title = false) { p ->
-                        close()
-                        vm.move(id, p.list, p.mode)
-                    }
-                }
-            }
-        }
-    }
-    asks.firstOrNull()?.let { a ->
-        ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })
-    }
-    EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
-        val a = ask ?: return@EnsydoSheet
-        RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
-    }
-}
-
-/** The Routines page's toast: a check-in's or a routine write's ([CheckinEnd]), or Share's ([ShareToast]). */
-@androidx.compose.runtime.Immutable
-sealed interface RoutineToast {
-    data class Checkin(val end: CheckinEnd) : RoutineToast
-
-    data class Shared(val toast: ShareToast) : RoutineToast
-}
-
-/** A toast in the host, as itself: [RoutineToastHost] draws it. */
-private class RoutineToastVisuals(val toast: RoutineToast) : SnackbarVisuals {
-    override val message = ""
-    override val actionLabel: String? = null
-    override val withDismissAction = false
-    override val duration = SnackbarDuration.Indefinite
-}
-
-/**
- * Shows [toast] in the page's one [host] for its time (one with an Undo [UNDO_MS], Share's a note's
- * [NOTE_MS]), then [onGone]; a new toast takes the last one's place, none takes it away.
- */
-@Composable
-internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onGone: () -> Unit) {
-    val gone by rememberUpdatedState(onGone)
-    LaunchedEffect(toast) {
-        val t = toast ?: return@LaunchedEffect
-        if (t is RoutineToast.Checkin && t.end is CheckinEnd.Ask) return@LaunchedEffect
-        withTimeoutOrNull(if (t is RoutineToast.Shared) NOTE_MS else UNDO_MS) { host.showSnackbar(RoutineToastVisuals(t)) }
-        gone()
-    }
-}
-
-/**
- * The page's toasts (stock M3 `SnackbarHost`, one for the page, drawn over what's on top), [bottom]
- * above the box's bottom (the bar's or the sheet's): "Done by you" (Undo, Change), "Slip logged"
- * (Undo), the ⋯ menu's ""Read" archived" and ""Read" deleted" (Undo), a Move's ""Read" moved to
- * Home" or ""Read" is only yours again", a write the core refused ("Your last change wasn't
- * saved.", the web's `feedback.warn`), and Share's (who was invited, someone who couldn't be, where it moved).
- */
-// @feature:habits.check-in @feature:habits.slips @feature:habits.archive-delete @feature:habits.move @feature:share.routines
-@Composable
-internal fun BoxScope.RoutineToastHost(
-    host: SnackbarHostState,
-    bottom: Dp,
-    onUndo: (CheckinEnd) -> Unit,
-    onChange: (CheckinEnd.Toast) -> Unit,
-) {
-    SnackbarHost(
-        host,
-        Modifier
-            .align(Alignment.BottomCenter)
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
-    ) { data ->
-        when (val t = (data.visuals as? RoutineToastVisuals)?.toast) {
-            is RoutineToast.Shared -> Snackbar(Modifier.testTag("routine-share-toast")) { Text(shareToastText(t.toast)) }
-            is RoutineToast.Checkin -> {
-                val end = t.end
-                Snackbar(
-                    Modifier.testTag("routine-toast"),
-                    action = {
-                        Row {
-                            if (end is CheckinEnd.Toast && !end.slip) TextButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
-                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved) {
-                                TextButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
-                            }
-                        }
-                    },
-                ) {
-                    Text(toastText(end))
-                }
-            }
-            null -> {}
-        }
-    }
-}
-
-/** What a toast says. */
-@Composable
-private fun toastText(t: CheckinEnd): String = when (t) {
-    is CheckinEnd.Toast -> stringResource(if (t.slip) R.string.routine_card_slip_logged else R.string.routine_card_done_by_you)
-    is CheckinEnd.Set -> {
-        val name = t.name.ifEmpty { stringResource(R.string.untitled) }
-        stringResource(if (t.set is RoutineSet.Deleted) R.string.toast_habit_deleted else R.string.toast_habit_archived, name)
-    }
-    is CheckinEnd.Moved -> {
-        val name = t.name.ifEmpty { stringResource(R.string.untitled) }
-        val list = t.listName
-        if (list == null) stringResource(R.string.toast_habit_moved_me, name)
-        else stringResource(R.string.toast_habit_moved, name, list.ifEmpty { stringResource(R.string.untitled) })
-    }
-    CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
-    is CheckinEnd.Ask -> ""
-}
-
-
-/** A day's sheet: its view model while it's open, cleared with it (so the core stops building the day). */
-@Composable
-private fun rememberDay(a: DayAsk, vm: RoutinesViewModel): ScreenState<RoutineDayModel> {
-    val store = remember(a.id, a.date) { ViewModelStore() }
-    DisposableEffect(store) { onDispose { store.clear() } }
-    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val day = viewModel(owner) { vm.day(a.id, a.date) }
-    val s by day.state.collectAsState()
-    return s
-}
-
-/**
- * The Move sheet for [pick] while it shows: its view model cleared with it (so the core stops
- * building it). While the core works out a new pick's sheet, the last one stays.
- */
-@Composable
-private fun rememberMove(id: String, pick: MovePick?, vm: RoutinesViewModel): RoutineMoveModel? {
-    val store = remember(id, pick) { ViewModelStore() }
-    DisposableEffect(store) { onDispose { store.clear() } }
-    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val m = viewModel(owner) { vm.moveSheet(id, pick) }
-    val s by m.state.collectAsState()
-    val ready = (s as? ScreenState.Ready)?.model
-    var last by remember(id) { mutableStateOf<RoutineMoveModel?>(null) }
-    LaunchedEffect(ready) { if (ready != null) last = ready }
-    return ready ?: last
-}
-
-/** A routine's month while its details show: [month] (null: today's), its view model cleared with it. */
-@Composable
-private fun rememberMonth(id: String, month: String?, vm: RoutinesViewModel): ScreenState<RoutineMonthModel> {
-    val store = remember(id, month) { ViewModelStore() }
-    DisposableEffect(store) { onDispose { store.clear() } }
-    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val m = viewModel(owner) { vm.month(id, month) }
-    val s by m.state.collectAsState()
-    return s
-}
-
-/** A routine's details while its sheet shows: its own view model store, cleared with the sheet (so the core stops building it). */
-@Composable
-private fun rememberRoutine(id: String, make: (id: String) -> RoutineViewModel): ScreenState<RoutineDetailsModel> {
-    val store = remember(id) { ViewModelStore() }
-    DisposableEffect(store) { onDispose { store.clear() } }
-    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-    val vm = viewModel(owner) { make(id) }
-    val s by vm.state.collectAsState()
-    return s
 }
 
 /** The page for a state: stateless, for previews and the screenshot test. */

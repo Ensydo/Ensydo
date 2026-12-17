@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
@@ -18,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -95,6 +97,8 @@ class ListViewModel(
     }
 
     init {
+        // Past midnight, the core works the list out again: its routines check in on the new day.
+        viewModelScope.tickAtDayEnd(screens, _state.map { (it as? ScreenState.Ready)?.model?.nextDayAt })
         viewModelScope.launch(io) {
             _folded.value = store.folded()
             // This device's defaults for lists travel in every list's look (the core measures against them).
@@ -309,9 +313,9 @@ class ListViewModel(
     }
 
     fun toggleFold(key: String) {
-        val next = _folded.value.let { if (key in it) it - key else it + key }
-        _folded.value = next
-        viewModelScope.launch(io) { store.saveFolded(next) }
+        val on = key !in _folded.value
+        _folded.update { if (on) it + key else it - key }
+        viewModelScope.launch(io) { store.setFolded(key, on) }
     }
 }
 

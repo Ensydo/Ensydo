@@ -108,7 +108,7 @@ import com.ensydo.nativeapp.screens.today.TodayViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutinesScreen
-import com.ensydo.nativeapp.screens.routines.RoutineViewModel
+import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
 import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
 import com.ensydo.nativeapp.screens.calendar.CalendarScreen
 import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
@@ -912,18 +912,25 @@ private fun Destination(
                     onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
                     onDescribe = { md -> vm.setListDescription(listId, md) },
                     notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
+                    // @feature:habits.in-list
+                    routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
+                    local = state.session == null,
                 )
             }
         }
         Route.Today -> TodayScreen(
-            vm = viewModel { TodayViewModel(vm.screens) },
+            // The routines' fold is kept with the lists' folded sections.
+            vm = LocalContext.current.let { context -> viewModel { TodayViewModel(vm.screens, PrefsListStore(context)) } },
+            // @feature:habits.today-strip
+            routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
+            local = state.session == null,
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
         // `local`: the profile has no account (no session): the core refuses a Share, and the page
         // says the change wasn't saved.
-        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui, local = state.session == null)
+        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) }, ui, local = state.session == null)
         Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) }, onOpen = onOpenTask)
         Route.Upcoming -> UpcomingScreen(
             vm = viewModel { UpcomingViewModel(vm.screens) },
