@@ -365,13 +365,42 @@ class NotesEditorStateTest {
         assertEquals("[0,1,1,0]", caret.getJSONArray("path").toString())
         assertEquals("[0,0]", caret.getJSONArray("cells").toString())
         assertEquals("""{"op":"toggleMark","mark":"bold"}""", core.calls.last().third)
-        val copied = mutableListOf<String>()
-        s.copyCells(cut = true) { copied += it }
+        val copied = mutableListOf<Pair<String, String?>>()
+        s.copyCells(cut = true) { text, html -> copied += text to html }
         settle()
-        assertEquals(listOf("copied"), copied)
+        // The cells' text, and their HTML table beside it.
+        assertEquals(listOf("copied" to "<table>copied</table>"), copied)
         assertEquals("""{"op":"cut"}""", core.calls.last().third)
         assertEquals("[0,0]", org.json.JSONObject(core.calls.last().second).getJSONArray("cells").toString())
         assertNull(s.model.value?.cells)
+    }
+
+    // HTML longer than the core reads is left out of a paste: its text goes alone.
+    // @feature:tasks.description
+    @Test
+    fun aPastesHtmlOverTheCoresLimitIsLeftOut() {
+        val most = "a".repeat(MAX_PASTE_HTML)
+        assertEquals(most, pastableHtml(most))
+        assertNull(pastableHtml(most + "a"))
+        assertNull(pastableHtml(null))
+    }
+
+    // A paste sends the clipboard's HTML beside its text when it has some (the core decides what it is).
+    // @feature:tasks.description
+    @Test
+    fun aPasteSendsTheClipboardsHtmlBesideItsText() {
+        val core = FakeNotesCore()
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0), EditOp.Paste("a\tb", 0, "<table><tr><td>a</td><td>b</td></tr></table>"))
+        settle()
+        assertEquals(
+            """{"op":"paste","text":"a\tb","html":"<table><tr><td>a<\/td><td>b<\/td><\/tr><\/table>"}""",
+            core.calls.last().third,
+        )
+        s.send(listOf(0), EditOp.Paste("x", 0))
+        settle()
+        assertEquals("""{"op":"paste","text":"x"}""", core.calls.last().third)
     }
 
     // Putting the caret elsewhere drops the range: it isn't drawn, and Backspace is the text's again.
@@ -392,7 +421,7 @@ class NotesEditorStateTest {
         s.send(head, EditOp.Backspace)
         settle()
         assertEquals(false, org.json.JSONObject(core.calls.last().second).has("cells"))
-        s.copyCells(cut = false) {}
+        s.copyCells(cut = false) { _, _ -> }
         settle()
         assertEquals(emptyList<String>(), core.copies)
     }
@@ -416,10 +445,11 @@ class NotesEditorStateTest {
         assertEquals(4, arrow.getInt("offset"))
         assertEquals(3, arrow.getInt("anchor"))
         assertEquals(true, arrow.getBoolean("node"))
-        val copied = mutableListOf<String>()
-        s.copyCells(cut = true) { copied += it }
+        val copied = mutableListOf<Pair<String, String?>>()
+        s.copyCells(cut = true) { text, html -> copied += text to html }
         settle()
-        assertEquals(listOf("copied"), copied)
+        // A picture is copied as its words only.
+        assertEquals(listOf<Pair<String, String?>>("copied" to null), copied)
         assertEquals(true, org.json.JSONObject(core.copies.last()).getBoolean("node"))
         assertEquals("""{"op":"cut"}""", core.calls.last().third)
         val cut = org.json.JSONObject(core.calls.last().second)
@@ -445,7 +475,7 @@ class NotesEditorStateTest {
         s.send(listOf(0), EditOp.Replace(1, 1, "x"))
         settle()
         assertEquals(false, org.json.JSONObject(core.calls.last().second).has("node"))
-        s.copyCells(cut = false) {}
+        s.copyCells(cut = false) { _, _ -> }
         settle()
         assertEquals(emptyList<String>(), core.copies)
     }

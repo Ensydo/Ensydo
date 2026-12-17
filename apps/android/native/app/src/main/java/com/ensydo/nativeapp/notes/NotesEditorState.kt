@@ -158,10 +158,11 @@ class NotesEditorState(
 
     /**
      * A copy (or, [cut], a cut) of the range of table cells the core selected, or of the picture it
-     * selected as a node: [onText] hears the text for the clipboard (on the main thread), then a cut
-     * empties the cells (deletes the picture). Nothing without either.
+     * selected as a node: [onText] hears the text for the clipboard and, for cells, the HTML table
+     * to put beside it (on the main thread), then a cut empties the cells (deletes the picture).
+     * Nothing without either.
      */
-    fun copyCells(cut: Boolean, onText: (String) -> Unit) {
+    fun copyCells(cut: Boolean, onText: (String, String?) -> Unit) {
         executor.execute {
             val m = last ?: return@execute
             val caret = m.caret?.takeIf { it.cells != null || it.nodeAnchor != null } ?: return@execute
@@ -170,9 +171,14 @@ class NotesEditorState(
             } catch (e: Exception) {
                 null
             } ?: return@execute
+            val html = if (caret.cells == null) null else try {
+                core.copyHtml(m.doc, caretJson(caret))
+            } catch (e: Exception) {
+                null
+            }
             // A cut empties the cells only once their text is on its way to the clipboard.
             main {
-                onText(text)
+                onText(text, html)
                 if (cut) send(caret.path, EditOp.Cut)
             }
         }

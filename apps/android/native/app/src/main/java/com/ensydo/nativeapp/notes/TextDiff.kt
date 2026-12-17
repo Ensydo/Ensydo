@@ -15,7 +15,8 @@ sealed interface EditOp {
 
     data class Enter(override val offset: Int) : EditOp
     data class ShiftEnter(override val offset: Int) : EditOp
-    data class Paste(val text: String, override val offset: Int) : EditOp
+    /** A paste of [text], with [html] beside it when the clipboard has some (the core decides whether it is a table's cells). */
+    data class Paste(val text: String, override val offset: Int, val html: String? = null) : EditOp
     data object Backspace : EditOp {
         override val offset get() = 0
     }
@@ -94,7 +95,7 @@ private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this)
         else EditOp.Replace(backBy(rowText, offset, to - from), offset, "")
     is EditOp.Enter -> EditOp.Enter(offset)
     is EditOp.ShiftEnter -> EditOp.ShiftEnter(offset)
-    is EditOp.Paste -> EditOp.Paste(text, offset)
+    is EditOp.Paste -> EditOp.Paste(text, offset, html)
     is EditOp.Tab -> EditOp.Tab(offset)
     is EditOp.ShiftTab -> EditOp.ShiftTab(offset)
     // Backspace is for a row's start only; further in, it deletes the character before the caret.

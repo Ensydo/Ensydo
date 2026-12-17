@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.notes
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.markdownCopy
+import uniffi.ensydo_core_uniffi.markdownCopyHtml
 import uniffi.ensydo_core_uniffi.markdownEdit
 import uniffi.ensydo_core_uniffi.markdownOpen
 import uniffi.ensydo_core_uniffi.titleLinks
@@ -28,6 +29,9 @@ interface NotesCore {
 
     /** The text a copy of the [caret]'s range of table cells (or the picture it selects) puts on the clipboard; null without one. */
     fun copy(doc: String, caret: String): String? = null
+
+    /** The HTML table a copy of the [caret]'s range of table cells puts on the clipboard beside the text; null without a range. */
+    fun copyHtml(doc: String, caret: String): String? = null
 }
 
 /** The real core (equal for one server, so a state made for it is kept); [server] is the address of the server the user is signed in to (the core finds the links to its tasks). */
@@ -38,6 +42,7 @@ data class UniffiNotesCore(private val server: String) : NotesCore {
     override fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String =
         titleReplaceLink(title, from.toUInt(), to.toUInt(), text, href)
     override fun copy(doc: String, caret: String): String? = markdownCopy(doc, caret)
+    override fun copyHtml(doc: String, caret: String): String? = markdownCopyHtml(doc, caret)
 }
 
 /**
@@ -75,7 +80,7 @@ fun EditOp.toJson(): String = JSONObject().apply {
         is EditOp.Replace -> put("op", "replace").put("from", op.from).put("to", op.to).put("text", op.text)
         is EditOp.Enter -> put("op", "enter")
         is EditOp.ShiftEnter -> put("op", "shiftEnter")
-        is EditOp.Paste -> put("op", "paste").put("text", op.text)
+        is EditOp.Paste -> put("op", "paste").put("text", op.text).also { if (op.html != null) put("html", op.html) }
         EditOp.Backspace -> put("op", "backspace")
         is EditOp.Tab -> put("op", "tab")
         is EditOp.ShiftTab -> put("op", "shiftTab")
