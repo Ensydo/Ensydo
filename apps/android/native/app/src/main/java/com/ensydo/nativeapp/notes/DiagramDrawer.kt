@@ -83,6 +83,7 @@ class DiagramDrawer(
     private val inflight = HashMap<String, Deferred<DiagramResult>>()
     private val sizes = HashMap<String, Pair<Float, Float>>()
     private var bytes = 0
+    private val returning = java.util.concurrent.atomic.AtomicInteger()
 
     /** The drawing, when it is done already (else null: [draw]). */
     fun peek(source: String, theme: DiagramTheme): DiagramResult? = synchronized(lock) { cache[key(source, theme)] }
@@ -93,6 +94,15 @@ class DiagramDrawer(
     /** The diagram for this text in this theme, drawn once. */
     suspend fun draw(source: String, theme: DiagramTheme): DiagramResult {
         peek(source, theme)?.let { return it }
+        returning.incrementAndGet()
+        try {
+            return drawn(source, theme)
+        } finally {
+            returning.decrementAndGet()
+        }
+    }
+
+    private suspend fun drawn(source: String, theme: DiagramTheme): DiagramResult {
         val key = key(source, theme)
         val job = synchronized(lock) {
             inflight.getOrPut(key) {
@@ -116,13 +126,18 @@ class DiagramDrawer(
         return job.await()
     }
 
-    /** Tests: waits for the drawings under way (and any they start) to finish; true when there were any. */
+    /**
+     * Tests: waits for the drawings under way (and any they start) to finish; true when there were any, or when a
+     * [draw] hasn't returned to its caller yet. A drawing's job counts as done before its answer is handed to the
+     * caller's thread (a post to the main looper, from the drawer's thread, a moment later): the caller runs that
+     * looper and asks again until this is false.
+     */
     @VisibleForTesting
     internal suspend fun settle(): Boolean {
         var any = false
         while (true) {
             val running = scope.coroutineContext.job.children.toList()
-            if (running.isEmpty()) return any
+            if (running.isEmpty()) return any || returning.get() > 0
             any = true
             running.joinAll()
         }
