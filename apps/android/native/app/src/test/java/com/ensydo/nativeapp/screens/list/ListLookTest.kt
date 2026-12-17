@@ -77,4 +77,39 @@ class ListLookTest {
         assertEquals(DoneMode.Section, ListLook(showDone = true, doneSection = true).doneMode)
         assertEquals(DoneMode.Off, ListLook(showDone = false, doneSection = true).doneMode)
     }
+
+    // @feature:views.options
+    @Test
+    fun titleLinesDescriptionAndCardsRoundTripAndAreLeftOutWhileUnset() {
+        val v = ViewConfig("section", "manual", "asc", lines = 0, notes = true, cards = false)
+        assertEquals(v, ViewConfig.fromJson(JSONObject(v.toJson().toString())))
+        val bare = ViewConfig("section", "manual", "asc").toJson()
+        assertFalse(bare.has("lines"))
+        assertFalse(bare.has("notes"))
+        assertFalse(bare.has("cards"))
+        // Of a shape the core doesn't know: unset, as the core reads it.
+        assertEquals(
+            ViewConfig("section", "manual", "asc"),
+            ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","lines":"two","notes":1,"cards":"maybe"}""")),
+        )
+    }
+
+    // @feature:views.options
+    @Test
+    fun aBoardsCompletedColumnChosenOnTheWebSurvivesAChoiceMadeHere() {
+        val record = ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","done":"hidden"}"""))!!
+        assertEquals("hidden", record.done)
+        assertEquals("hidden", record.copy(sort = "title").toJson().getString("done"))
+        assertFalse(ViewConfig("section", "manual", "asc").toJson().has("done"))
+    }
+
+    // @feature:views.options
+    @Test
+    fun theDevicesDefaultsTravelInTheKeyAsDefaultView() {
+        val defaults = ViewConfig("due", "due", "asc", lines = 3)
+        val look = JSONObject(listKey("l1", ListLook(defaultView = defaults))).getJSONObject("look")
+        assertEquals(defaults, ViewConfig.fromJson(look.getJSONObject("defaultView")))
+        assertFalse(look.has("view"))
+        assertEquals(ListLook(defaultView = defaults), ListLook.fromJson(look))
+    }
 }

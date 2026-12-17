@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -14,15 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -54,7 +50,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -125,9 +120,10 @@ const val NOT_YET = "Not in the native app yet"
 /** The destinations of the nav bar. Only the Inbox has data so far; the others show [NOT_YET]. */
 enum class Place { Inbox, Today, Upcoming, Routines }
 
-enum class HeaderMenu { More }
+/** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
+enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, ViewOptions, NewList, EditList }
+enum class SheetKind { SignIn, NewList, EditList }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -745,72 +741,39 @@ private fun Destination(
     }
 }
 
-/** The ⋮ card: pops from the header's right edge (200 ms, menu curve). */
+/** The ⋮ card: pops from the header's right edge ([HeaderCard]). */
 @Composable
 private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
-    val g = remember { Animatable(0f) }
-    var shown by remember { mutableStateOf<HeaderMenu?>(null) }
-    LaunchedEffect(ui.headerMenu) {
-        val m = ui.headerMenu
-        if (m != null) {
-            shown = m
-            g.animateTo(1f, tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
-        } else if (shown != null) {
-            g.animateTo(0f, tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
-            shown = null
-        }
-    }
-    if (shown == null) return
-    BackHandler(enabled = ui.headerMenu != null) { ui.headerMenu = null }
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().tap(role = null) { ui.headerMenu = null })
-        Column(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = status + 52.dp, end = 12.dp)
-                .width(252.dp)
-                .graphicsLayer {
-                    val s = lerpF(0.9f, 1f, g.value)
-                    scaleX = s
-                    scaleY = s
-                    alpha = g.value
-                    transformOrigin = TransformOrigin(1f, 0f)
-                }
-                .drawShadowBehind(c, 18.dp)
-                .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))
-                .padding(6.dp),
-        ) {
-            // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
-            // @feature:lists.menu
-            val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
-            if (list != null) {
-                MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
-                    ui.headerMenu = null
-                    ui.sheet = SheetKind.EditList
-                }
-                MenuRow(
-                    LucidePaths.Archive,
-                    stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
-                    tag = "list-menu-archive",
-                ) {
-                    ui.headerMenu = null
-                    vm.archiveList(list.id, !list.archived)
-                }
-                MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
-                    ui.headerMenu = null
-                    vm.trashList(list.id)
-                }
+    HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
+        // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
+        // @feature:lists.menu
+        val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
+        if (list != null) {
+            MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
+                ui.headerMenu = null
+                ui.sheet = SheetKind.EditList
             }
             MenuRow(
-                LucidePaths.RefreshCw,
-                "Sync now",
-                tag = "sync-now",
-                sub = if (state.syncStatus == "error") "Couldn't sync" else null,
-                subTag = "sync-status",
-            ) { vm.sync() }
+                LucidePaths.Archive,
+                stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
+                tag = "list-menu-archive",
+            ) {
+                ui.headerMenu = null
+                vm.archiveList(list.id, !list.archived)
+            }
+            MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
+                ui.headerMenu = null
+                vm.trashList(list.id)
+            }
         }
+        MenuRow(
+            LucidePaths.RefreshCw,
+            "Sync now",
+            tag = "sync-now",
+            sub = if (state.syncStatus == "error") "Couldn't sync" else null,
+            subTag = "sync-status",
+        ) { vm.sync() }
     }
 }
 

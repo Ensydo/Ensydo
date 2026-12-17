@@ -1,17 +1,28 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import org.json.JSONException
 import org.json.JSONObject
 
 /**
  * What the device keeps per list: its [ListLook] (the web's `ensydo:list-looks`) and which
- * sections are folded (`lists.collapsed`). Both read and write disk: never call these on the
- * main thread.
+ * sections are folded (`lists.collapsed`), and once for all lists the View options Use for new
+ * lists chose (`ensydo:list-defaults`). All read and write disk: never call these on the main
+ * thread.
  */
 interface ListStore {
     fun look(listId: String): ListLook
     fun saveLook(listId: String, look: ListLook)
+
+    /** This device's View options for lists that chose none; null: the core's (by section). */
+    fun defaultView(): ViewConfig?
+    /** Saves them and tells [defaultViews]. */
+    fun saveDefaultView(view: ViewConfig)
+
+    /** Each new [defaultView] once saved: every open list re-keys with it (Use for new lists on another list). */
+    val defaultViews: SharedFlow<ViewConfig>
     fun folded(): Set<String>
     fun saveFolded(keys: Set<String>)
 }
@@ -36,6 +47,22 @@ class PrefsListStore(context: Context) : ListStore {
         prefs.edit().putString(LOOK + listId, look.toJson(keep = true).toString()).apply()
     }
 
+    override fun defaultView(): ViewConfig? {
+        val s = prefs.getString(DEFAULT_VIEW, null) ?: return null
+        return try {
+            ViewConfig.fromJson(JSONObject(s))
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    override val defaultViews: SharedFlow<ViewConfig> get() = DEFAULT_VIEWS
+
+    override fun saveDefaultView(view: ViewConfig) {
+        prefs.edit().putString(DEFAULT_VIEW, view.toJson().toString()).apply()
+        DEFAULT_VIEWS.tryEmit(view)
+    }
+
     override fun folded(): Set<String> = prefs.getStringSet(FOLDED, null)?.toSet().orEmpty()
 
     override fun saveFolded(keys: Set<String>) {
@@ -45,5 +72,9 @@ class PrefsListStore(context: Context) : ListStore {
     private companion object {
         const val LOOK = "look:"
         const val FOLDED = "folded"
+        const val DEFAULT_VIEW = "default-view"
+
+        /** One for the app: each list page has a store of its own, and every open list hears it (the newest replayed, for a list whose watch starts after its look was read). */
+        val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
     }
 }

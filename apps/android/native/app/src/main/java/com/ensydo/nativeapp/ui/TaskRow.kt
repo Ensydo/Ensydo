@@ -75,7 +75,9 @@ import kotlinx.coroutines.launch
  * details ([RowDetails]) after its last word or on a line of their own. Ticking it plays the wash,
  * the box's pop and the tick and a confirm() buzz at 230 ms; the row stays, ticked (the core's
  * view says where it goes). The details are the core's row's ([rowDetails]). [showList] adds the task's list (pages that mix lists). A subtask's row is in
- * 24 dp per [depth] (SubtaskRows.svelte `ml-6`).
+ * 24 dp per [depth] (SubtaskRows.svelte `ml-6`). [description]: the description's start in one
+ * line under the title (View options' Description, the core's line), muted; the details' notes
+ * mark goes while it shows.
  */
 @Composable
 fun TaskRow(
@@ -87,6 +89,7 @@ fun TaskRow(
     showList: Boolean = false,
     depth: Int = 0,
     lines: Int = 2,
+    description: String? = null,
 ) {
     val c = LocalColors.current
     val haptics = rememberHaptics()
@@ -197,7 +200,7 @@ fun TaskRow(
                     },
                 )
             }
-            RowBody(task, showList, lines, Modifier.weight(1f))
+            RowBody(task, showList, lines, description, Modifier.weight(1f))
             // Once a task is selected, every row has a round box at its end that picks or lets go
             // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
             val selection = LocalRowSelection.current
@@ -250,10 +253,11 @@ private fun PickBox(picked: Boolean, modifier: Modifier = Modifier) {
 
 /** The title and the details, placed as `lib/details-place.ts` places them. */
 @Composable
-private fun RowBody(task: Task, showList: Boolean, lines: Int, modifier: Modifier) {
+private fun RowBody(task: Task, showList: Boolean, lines: Int, description: String?, modifier: Modifier) {
     val c = LocalColors.current
     val words = currentRowWords()
-    val items = remember(task, showList, words, c) { rowDetails(task, showList, words, c) }
+    val described = description != null
+    val items = remember(task, showList, words, c, described) { rowDetails(task, showList, words, c, described) }
     val untitled = task.title.isBlank()
     val untitledWord = stringResource(R.string.untitled)
     // Its links as their text, a link to a task as its chip (the web's TitleText.svelte).
@@ -282,15 +286,24 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, modifier: Modifie
                 onTextLayout = { text[0] = it },
             )
             if (items.isNotEmpty()) RowDetails(items)
+            if (description != null) {
+                Txt(description, Type.meta, c.mutedForeground, Modifier.padding(top = 2.dp).testTag("task-description"))
+            }
         },
     ) { measurables, constraints ->
         val pad = 4.dp.roundToPx()
         val w = constraints.maxWidth
         val t = measurables[0].measure(Constraints(maxWidth = w))
-        val d = measurables.getOrNull(1)?.measure(Constraints(maxWidth = w))
+        val d = if (items.isNotEmpty()) measurables[1].measure(Constraints(maxWidth = w)) else null
+        // The description, right under the title (above the details when they take a line of their own).
+        val n = if (description != null) measurables.last().measure(Constraints(maxWidth = w)) else null
+        val nh = n?.height ?: 0
         val layout = text[0]
         if (d == null || layout == null) {
-            return@Layout layout(w, t.height + 2 * pad) { t.place(0, pad) }
+            return@Layout layout(w, t.height + nh + 2 * pad) {
+                t.place(0, pad)
+                n?.place(0, pad + t.height)
+            }
         }
         // Beside the title's last word, 8 dp after it, when there's room for it and 40 dp to
         // spare and it has at most 3 parts; else on a line of its own, flush left.
@@ -300,14 +313,16 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, modifier: Modifie
         if (beside) {
             val lineTop = layout.getLineTop(last).roundToInt()
             val lineH = (layout.getLineBottom(last) - layout.getLineTop(last)).roundToInt()
-            layout(w, t.height + 2 * pad) {
+            layout(w, t.height + nh + 2 * pad) {
                 t.place(0, pad)
                 d.place(right + 8.dp.roundToPx(), pad + lineTop + (lineH - d.height) / 2)
+                n?.place(0, pad + t.height)
             }
         } else {
-            layout(w, t.height + d.height + 3 * pad) {
+            layout(w, t.height + nh + d.height + 3 * pad) {
                 t.place(0, pad)
-                d.place(0, pad + t.height)
+                n?.place(0, pad + t.height)
+                d.place(0, pad + t.height + nh)
             }
         }
     }
@@ -328,7 +343,7 @@ private sealed interface Detail {
  * What a row's details show, in the web's order (TaskRow.svelte `meta`), from the core's row:
  * which date, its tone and icons are the core's `when`; Kotlin only words and colours them.
  */
-private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors): List<Detail> {
+private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean = false): List<Detail> {
     val out = ArrayList<Detail>(5)
     task.`when`?.let { w ->
         val color = when (w.tone) {
@@ -350,7 +365,8 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     task.progress?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
     if (showList && !task.listName.isNullOrEmpty()) out += Detail.ListName(task.listName)
     task.tags.firstOrNull()?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
-    val marks = Detail.Marks(task.comments > 0, task.unread > 0, task.attachments > 0, task.hasNotes)
+    // (The notes' mark says it has a description: not while it shows.)
+    val marks = Detail.Marks(task.comments > 0, task.unread > 0, task.attachments > 0, task.hasNotes && !described)
     if (marks.comments || marks.unread || marks.attachments || marks.notes) out += marks
     return out
 }

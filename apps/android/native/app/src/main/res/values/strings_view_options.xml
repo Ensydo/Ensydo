@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's View options card: the web's messages of the same name. -->
+<resources>
+    <string name="view_order">Order</string>
+    <string name="view_title_lines">Title lines</string>
+    <string name="view_title_lines_all">All</string>
+    <string name="view_description">Description</string>
+    <string name="view_same_defaults">Same as your defaults</string>
+    <string name="view_changed">Changed: %1$s</string>
+    <string name="view_reset">Reset</string>
+    <string name="view_use_for_new">Use for new lists</string>
+    <string name="board_done">Completed</string>
+    <string name="board_cards">Cards</string>
+</resources>

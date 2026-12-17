@@ -5,25 +5,54 @@ import org.json.JSONObject
 
 /**
  * A list's View options as the core's `ViewConfig` writes them (crates/ensydo-core/src/screens/arrange.rs):
- * the wire names (`section`, `due`, `asc`, ...), kept as the core spells them.
+ * the wire names (`section`, `due`, `asc`, ...), kept as the core spells them. [lines] (a title's
+ * lines, 0 for all), [notes] (the description under the title) and [cards] (a board's) are left
+ * out of the JSON while unset, so the core's fallbacks apply. [done] (a board's Completed column)
+ * is kept as the core wrote it and written back untouched: the phone has no board yet, but a
+ * choice made here mustn't drop one made on the web.
  */
 @Immutable
-data class ViewConfig(val group: String, val sort: String, val dir: String) {
-    fun toJson(): JSONObject = JSONObject().put("group", group).put("sort", sort).put("dir", dir)
+data class ViewConfig(
+    val group: String,
+    val sort: String,
+    val dir: String,
+    val lines: Int? = null,
+    val notes: Boolean? = null,
+    val cards: Boolean? = null,
+    val done: String? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().put("group", group).put("sort", sort).put("dir", dir).also { o ->
+        lines?.let { o.put("lines", it) }
+        notes?.let { o.put("notes", it) }
+        cards?.let { o.put("cards", it) }
+        done?.let { o.put("done", it) }
+    }
 
     companion object {
         private val GROUPS = setOf("none", "section", "due", "priority", "tag", "list", "changed")
         private val SORTS = setOf("manual", "due", "priority", "title", "changed")
         private val DIRS = setOf("asc", "desc")
 
-        /** Null for a missing config or one with a value the core doesn't know (it would never publish the screen). */
+        /**
+         * Null for a missing config or one with a group, sort or direction the core doesn't know
+         * (it would never publish the screen); an optional part of another shape reads as unset,
+         * as the core reads it.
+         */
         fun fromJson(o: JSONObject?): ViewConfig? {
             o ?: return null
             val group = o.optString("group").ifEmpty { return null }
             val sort = o.optString("sort").ifEmpty { return null }
             val dir = o.optString("dir").ifEmpty { return null }
             if (group !in GROUPS || sort !in SORTS || dir !in DIRS) return null
-            return ViewConfig(group, sort, dir)
+            return ViewConfig(
+                group,
+                sort,
+                dir,
+                lines = (o.opt("lines") as? Int)?.takeIf { it in 0..255 },
+                notes = o.opt("notes") as? Boolean,
+                cards = o.opt("cards") as? Boolean,
+                done = o.opt("done") as? String,
+            )
         }
     }
 }
@@ -49,7 +78,9 @@ enum class DoneMode(val wire: String) {
 /**
  * How this device shows one list (the core's `ListLook`, the web's `ensydo:list-looks`): the
  * device keeps it per list and sends it in the list's screen key. Only what the phone can
- * set is here; unset parts fall back as the core says.
+ * set is here; unset parts fall back as the core says. [defaultView] is this device's View
+ * options for lists (Use for new lists, the web's `ensydo:list-defaults`): kept once for every
+ * list ([ListStore.defaultView]), not with each list's look, and put in each list's key.
  */
 @Immutable
 data class ListLook(
@@ -58,6 +89,7 @@ data class ListLook(
     val doneSection: Boolean? = null,
     /** The filter chips' choice: for the session, never kept ([toJson] with `keep`). */
     val filter: ListFilter? = null,
+    val defaultView: ViewConfig? = null,
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -67,7 +99,8 @@ data class ListLook(
             else -> DoneMode.Inline
         }
 
-    val isEmpty: Boolean get() = view == null && showDone == null && doneSection == null && (filter == null || filter.isEmpty)
+    val isEmpty: Boolean get() =
+        view == null && showDone == null && doneSection == null && defaultView == null && (filter == null || filter.isEmpty)
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -82,6 +115,7 @@ data class ListLook(
     /** The look as the core's key takes it; [keep]: as the device keeps it, without the filter. */
     fun toJson(keep: Boolean = false): JSONObject = JSONObject().also { o ->
         view?.let { o.put("view", it.toJson()) }
+        defaultView?.let { o.put("defaultView", it.toJson()) }
         showDone?.let { o.put("showDone", it) }
         doneSection?.let { o.put("doneSection", it) }
         if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
@@ -90,6 +124,7 @@ data class ListLook(
     companion object {
         fun fromJson(o: JSONObject): ListLook = ListLook(
             view = ViewConfig.fromJson(o.optJSONObject("view")),
+            defaultView = ViewConfig.fromJson(o.optJSONObject("defaultView")),
             showDone = if (o.has("showDone")) o.optBoolean("showDone") else null,
             doneSection = if (o.has("doneSection")) o.optBoolean("doneSection") else null,
         )
