@@ -13,6 +13,7 @@ import { autoTagColor } from '../lists';
 import { tagKey } from '../tasks';
 import { DEFAULT_DETAIL_ACTIONS } from '../detail-actions';
 import { reportError } from '../report';
+import { saving } from '../saving';
 import { DEFAULT_PLAN_HOURS, type PlanHours } from '../calendar-page/plan-hours';
 
 /**
@@ -266,7 +267,10 @@ export class SyncedSettings {
     for (const n of names) this.#writing.set(n, (this.#writing.get(n) ?? 0) + 1);
     let stored = false;
     try {
-      await updateSettings(engine, changes);
+      // Counted as a local write (`saving`): the update reload and logout (`storePending`) wait
+      // for it, and so do tests before a reload; one cut off put the record's older choice back
+      // after the reload (DMQRVoyQ).
+      await saving(updateSettings(engine, changes));
       stored = true;
     } finally {
       for (const n of names) {

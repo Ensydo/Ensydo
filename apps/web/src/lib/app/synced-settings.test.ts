@@ -1,6 +1,7 @@
 import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncedSettings } from './synced-settings.svelte';
+import { allSaved } from '../saving';
 
 const reportError = vi.hoisted(() => vi.fn());
 vi.mock('../report', () => ({ reportError }));
@@ -121,6 +122,19 @@ describe('synced preferences', () => {
     expect(s.swipeRight.current).toBe('complete');
     expect(store.get('ensydo:swipe-right')).toBe('"complete"');
     await vi.waitFor(async () => expect((await settingsFields(e))?.swipeRight).toBe('complete'));
+  });
+
+  // DMQRVoyQ: a reload right after a change (the update's, a test's) cut its write off, and the
+  // record's older choice came back; `storePending` and `saved` wait for what `saving` counts.
+  it('count a change as a local write until the record has it', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.habitsHidden.current = ['mine', 'list:home'];
+    await allSaved();
+    expect((await settingsFields(e))?.habitsHidden).toEqual(['mine', 'list:home']);
   });
 
   // TbKy5mLC: a tip counted while the local database refused writes rejected with nobody
