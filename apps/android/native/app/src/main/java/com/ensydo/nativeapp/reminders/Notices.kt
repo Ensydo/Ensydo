@@ -210,6 +210,36 @@ object Notices {
         }
     }
 
+    /**
+     * Settings' test notification (the web's `sendTestNotification`): what a reminder looks like
+     * on this device, on the reminders' channel. False when it couldn't show (not allowed).
+     */
+    // @feature:settings.notifications
+    fun test(c: Context): Boolean {
+        OffMain.check("Notices.test")
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return false
+        channels(c)
+        val n = Notification.Builder(c, Alarms.CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setContentTitle(c.getString(R.string.notif_test_title))
+            .setContentText(c.getString(R.string.notif_test_body))
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(open(c, 0))
+            .build()
+        return try {
+            nm.notify(TAG_TEST, 0, n)
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "the test notification couldn't show: ${e::class.simpleName}")
+            false
+        }
+    }
+
+    /** The test notification's tag. */
+    const val TAG_TEST = "test"
+
     /** The short snooze's length, for its button: the core's (`features/reminder.rs` SHORT_MS). */
     private const val SNOOZE_MINUTES = 15
 }

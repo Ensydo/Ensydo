@@ -35,4 +35,32 @@
     <string name="settings_swipe_desc">What swiping a task does on touch screens.</string>
     <string name="settings_swipe_right">Swipe right</string>
     <string name="settings_swipe_left">Swipe left</string>
+    <!-- Notifications (NotificationsPage.svelte). -->
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_here">Notifications on this device</string>
+    <string name="settings_notifications_test">Send test notification</string>
+    <string name="settings_notifications_test_failed">This device couldn\'t show a notification.</string>
+    <string name="notif_test_title">Test reminder</string>
+    <string name="notif_test_body">This is how a reminder looks on this device.</string>
+    <string name="default_reminder">Default reminder</string>
+    <string name="default_reminder_desc">Added when a task without reminders gets a time</string>
+    <string name="default_reminder_off">None</string>
+    <string name="nudge_setting">Overdue</string>
+    <string name="nudge_setting_desc">One notification with what\'s overdue</string>
+    <string name="nudge_off">Off</string>
+    <string name="nudge_daily">Every day</string>
+    <string name="nudge_weekdays">Weekdays</string>
+    <string name="streak_setting">Streak</string>
+    <string name="streak_setting_desc">A reminder on the last day to keep a routine\'s streak</string>
+    <string name="settings_activity">Activity in shared lists</string>
+    <string name="settings_activity_desc">Shown while the app is open. It\'s worked out on this device, so the server never learns who it concerns.</string>
+    <string name="notify_assigned">A task is assigned to me</string>
+    <string name="notify_comments">Comments on tasks I follow</string>
+    <string name="notify_comments_desc">Tasks assigned to you or by you, made by you, or that you commented on</string>
+    <string name="notify_completed">A task I follow is done</string>
+    <string name="notify_all">All activity</string>
+    <string name="notify_all_desc">Every new task, comment and completion by others</string>
+    <string name="settings_own_devices">Your other devices</string>
+    <string name="notify_own_devices">Changes from my other devices</string>
+    <string name="notify_own_devices_desc">When you change a task on another device, a card here says what changed</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,6 +87,7 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.settings.NotifyDevice
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
@@ -1053,10 +1055,13 @@ private fun Destination(
         Route.Settings -> {
             // One visit to Settings: the Account section asks the core once (accountSettingsShown).
             DisposableEffect(Unit) { onDispose { vm.accountSettingsLeft() } }
+            val context = LocalContext.current
+            val app = context.applicationContext as Application
             SettingsScreen(
-                AppearanceStore.of(LocalContext.current),
+                AppearanceStore.of(context),
                 synced,
                 ui,
+                viewModel { NotifyDevice(app) },
                 // @feature:account.change-password
                 // @feature:account.email-confirm
                 // @feature:account.logout-others

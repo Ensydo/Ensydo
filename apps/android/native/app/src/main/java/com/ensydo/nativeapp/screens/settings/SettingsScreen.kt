@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.screens.settings
 
+import android.Manifest
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -24,6 +30,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,8 +43,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
@@ -74,27 +87,74 @@ import com.ensydo.nativeapp.ui.tokens.LightPages
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
- * Settings (the web's settings at phone width). So far its Appearance (AppearancePage.svelte):
- * the theme, and this device's layout: density, text size and animations, kept on the device
- * ([AppearanceStore]) and applied at once by the theme; and the synced ones, the core's Settings
- * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes.
+ * Settings (the web's settings at phone width): its Appearance (AppearancePage.svelte), the
+ * theme, and this device's layout: density, text size and animations, kept on the device
+ * ([AppearanceStore]) and applied at once by the theme; the synced ones, the core's Settings
+ * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; and its
+ * Notifications (NotificationsPage.svelte): this device's ([NotifyDevice]) and the synced
+ * preferences.
  */
 @Composable
 fun SettingsScreen(
     store: AppearanceStore,
     synced: SettingsViewModel,
     ui: Chrome,
+    device: NotifyDevice,
     account: (@Composable () -> Unit)? = null,
 ) {
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
-    SettingsContent(look ?: Appearance(), (settings as? ScreenState.Ready)?.model, ui, store::update, synced::set, account)
+    val notify by device.state.collectAsState()
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    // Again when the app comes back: from the system's settings, or its prompt.
+    LifecycleResumeEffect(device) {
+        device.refresh()
+        onPauseOrDispose { }
+    }
+    val settingsPage = { runCatching { context.startActivity(device.systemSettings()) } }
+    // Whether Android would explain before the prompt, read off the main thread around it: false
+    // before and after a refusal means it showed no prompt (refused for good), and its settings
+    // page is where they're allowed. A refusal in the prompt itself is the user's answer.
+    val explains = suspend {
+        activity?.let { a -> withContext(Dispatchers.IO) { a.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) } } ?: false
+    }
+    var explainedBefore by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        device.refresh()
+        if (!granted) scope.launch { if (!explainedBefore && !explains()) settingsPage() }
+    }
+    SettingsContent(
+        look ?: Appearance(),
+        (settings as? ScreenState.Ready)?.model,
+        ui,
+        store::update,
+        synced::set,
+        onSyncAll = synced::setAll,
+        device = notify,
+        onDevice = {
+            if (notify.allowed != true && notify.asks) {
+                scope.launch {
+                    explainedBefore = explains()
+                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                settingsPage()
+            }
+        },
+        onTest = device::test,
+        account = account,
+    )
 }
 
 /**
  * The page: [look] is this device's, [synced] the core's synced settings (null until it has
  * published them: their groups wait for it, showing nothing the core hasn't). A synced change goes
- * to the core ([onSync], a field and its value) and shows once the core publishes it.
+ * to the core ([onSync], a field and its value; [onSyncAll], several in one change) and shows once
+ * the core publishes it. [device] is
+ * this device's notifications:
+ * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
  */
 @Composable
 fun SettingsContent(
@@ -103,6 +163,10 @@ fun SettingsContent(
     ui: Chrome,
     onChange: ((Appearance) -> Appearance) -> Unit,
     onSync: (String, Any) -> Unit = { _, _ -> },
+    onSyncAll: (Map<String, Any>) -> Unit = {},
+    device: DeviceNotify = DeviceNotify(),
+    onDevice: () -> Unit = {},
+    onTest: () -> Unit = {},
     /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -220,6 +284,7 @@ fun SettingsContent(
                 }
             }
         }
+        notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
     }
 }
 
@@ -229,13 +294,15 @@ fun SettingsContent(
  * one applies it and closes. `tag` is the row, `tag-dialog` the dialog, `tag-<option>` each choice.
  */
 @Composable
-private fun SelectRow(
+internal fun <T> SelectRow(
     title: String,
-    options: List<String>,
-    on: String,
+    options: List<T>,
+    on: T,
     tag: String,
-    label: @Composable (String) -> String,
-    onPick: (String) -> Unit,
+    label: @Composable (T) -> String,
+    key: (T) -> String = { it.toString() },
+    desc: String? = null,
+    onPick: (T) -> Unit,
 ) {
     val c = LocalColors.current
     var open by rememberSaveable { mutableStateOf(false) }
@@ -249,7 +316,7 @@ private fun SelectRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Titled(title, desc, Modifier.weight(1f))
         Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"))
         Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
     }
@@ -259,7 +326,8 @@ private fun SelectRow(
             modifier = Modifier.testTag("$tag-dialog"),
             title = { Txt(title, Type.sheetTitle, c.foreground) },
             text = {
-                Column(Modifier.selectableGroup()) {
+                // A long list (the overdue digest's) scrolls inside the dialog.
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                     for (o in options) {
                         Row(
                             Modifier
@@ -270,7 +338,7 @@ private fun SelectRow(
                                     open = false
                                     if (o != on) onPick(o)
                                 }
-                                .testTag("$tag-$o"),
+                                .testTag("$tag-${key(o)}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -342,7 +410,7 @@ private fun animationsLabel(key: String): String = if (key == AnimationsChoice.O
  * whole row toggles. `tag` is the row.
  */
 @Composable
-private fun SwitchRow(title: String, on: Boolean, tag: String, onToggle: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, on: Boolean, tag: String, desc: String? = null, onToggle: (Boolean) -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier
@@ -354,8 +422,18 @@ private fun SwitchRow(title: String, on: Boolean, tag: String, onToggle: (Boolea
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Titled(title, desc, Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = null)
+    }
+}
+
+/** A row's name, and what it does under it ([desc], SettingsRow's `desc`). */
+@Composable
+private fun Titled(title: String, desc: String?, modifier: Modifier) {
+    val c = LocalColors.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Txt(title, Type.row, c.foreground)
+        if (desc != null) Txt(desc, Type.meta, c.mutedForeground)
     }
 }
 

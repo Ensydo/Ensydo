@@ -26,11 +26,12 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * A group of settings (SettingsGroup.svelte): its name above (and where it applies, [scope]), its
- * rows in a rounded card split by hairlines, and a [note] below them.
+ * rows in a rounded card split by hairlines, and a [note] below them. No [title]: the section's
+ * heading names it.
  */
 @Composable
 internal fun Group(
-    title: String,
+    title: String?,
     scope: String? = null,
     modifier: Modifier = Modifier,
     note: String? = null,
@@ -39,7 +40,7 @@ internal fun Group(
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusPage)
     Column(modifier.padding(horizontal = 8.dp)) {
-        Row(Modifier.padding(start = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) Row(Modifier.padding(start = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground)
             if (scope != null) {
                 Txt(
