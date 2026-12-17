@@ -139,6 +139,11 @@ pub struct MembersScreen {
     pub people: Vec<PersonRow>,
     /// Invitations by email, in the server's order.
     pub pending: Vec<PendingRow>,
+    /// Who a task of the list can be assigned to (`app.membersOf`): its members, in the
+    /// server's order, without those only invited.
+    pub assignees: Vec<PersonRow>,
+    /// The list is shared (two members or more): Assign is offered for its tasks.
+    pub can_assign: bool,
 }
 
 /// The screen for `list`, from what the server gave (`None` before its first answer).
@@ -199,10 +204,10 @@ pub fn build(
             name,
         }
     };
-    let people = p
-        .members
+    let assignees: Vec<PersonRow> = p.members.iter().map(|m| row(m, false)).collect();
+    let people = assignees
         .iter()
-        .map(|m| row(m, false))
+        .cloned()
         .chain(p.invited.iter().map(|m| row(m, true)))
         .collect();
     let pending = p
@@ -222,6 +227,8 @@ pub fn build(
         can_leave: !owner,
         people,
         pending,
+        can_assign: assignees.len() >= 2,
+        assignees,
     }
 }
 

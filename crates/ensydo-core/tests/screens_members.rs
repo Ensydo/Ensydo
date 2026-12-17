@@ -330,6 +330,26 @@ fn a_list_the_server_does_not_know_has_only_the_user() {
 }
 
 #[test]
+fn the_members_are_whom_its_tasks_go_to() {
+    let mut s = Shell::started();
+    s.members = (200, alice_owns());
+    s.show();
+    let m = s.screen();
+    // Dave is only invited: not one to assign to.
+    let ids: Vec<_> = m.assignees.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["u1", "u2", "u3", "a1"]);
+    assert!(m.can_assign);
+    let mut alone = Shell::started();
+    alone.members = (404, json!({}));
+    alone.show();
+    let m = alone.screen();
+    assert!(
+        m.assignees.is_empty() && !m.can_assign,
+        "a list of one's own"
+    );
+}
+
+#[test]
 fn a_change_to_the_people_asks_again_and_keeps_the_rows_meanwhile() {
     let mut s = Shell::started();
     s.members = (200, alice_owns());

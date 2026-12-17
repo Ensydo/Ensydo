@@ -14,6 +14,9 @@ use crate::quickadd::text::{is_space, trim};
 /// `schema.ts` `MAX_TAG_LENGTH`, in UTF-16 code units
 pub const MAX_TAG_LENGTH: usize = 64;
 
+/// `schema.ts` `MAX_TAGS`: the most tags one task has.
+pub const MAX_TAGS: usize = 20;
+
 /// The host's `a.localeCompare(b)`.
 pub type Collate<'a> = &'a dyn Fn(&str, &str) -> Ordering;
 
@@ -69,12 +72,35 @@ pub fn matches_tag_filter(tags: &[String], chosen: &[String]) -> bool {
 
 /// The first `n` UTF-16 code units of `s` (`slice(0, n)`). A pair cut in half is dropped: JS
 /// keeps its lone first half, which a Rust string can't hold (on purpose, not U+FFFD in its place).
-fn first_units(s: &str, n: usize) -> String {
+#[must_use]
+pub fn first_units(s: &str, n: usize) -> String {
     let mut units: Vec<u16> = s.encode_utf16().take(n).collect();
     if units.last().is_some_and(|u| (0xD800..0xDC00).contains(u)) {
         units.pop();
     }
     String::from_utf16_lossy(&units)
+}
+
+/// `TagSheet.svelte`'s `typed`: what's typed into the tag sheet as a tag, trimmed, without
+/// leading "#", each run of spaces as "-", at most `MAX_TAG_LENGTH` (with JS's `trim` and `\s`,
+/// so every app makes the same tag of it); empty if nothing is left.
+#[must_use]
+pub fn typed_tag(query: &str) -> String {
+    let rest = trim(query).trim_start_matches('#');
+    let mut out = String::new();
+    let mut space = false;
+    for c in rest.chars() {
+        if is_space(c) {
+            space = true;
+            continue;
+        }
+        if space {
+            out.push('-');
+            space = false;
+        }
+        out.push(c);
+    }
+    first_units(&out, MAX_TAG_LENGTH)
 }
 
 /// `cleanTagName`: what's typed as a tag name, made valid (no "#", empty parts or spaces around

@@ -30,6 +30,8 @@ use ensydo_kernel::repo::items::{
 };
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
+use ensydo_kernel::tags::{MAX_TAGS, tag_key};
+use ensydo_kernel::tasks::with_tag;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -173,6 +175,28 @@ pub enum Event {
         now: i64,
         /// The action's number.
         undo: u64,
+    },
+    /// Tag: adds `tag` to those without it (and with room for it, `MAX_TAGS`), or removes it from
+    /// all of them, in any spelling (`ontag`).
+    Tag {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// The tag, as it's written.
+        tag: String,
+        /// Adds it; false: removes it.
+        add: bool,
+    },
+    /// Assign: assigns them to the member `assignee`, or unassigns them (`None`) (`onassign`);
+    /// the write notes who assigned them (`assignedBy`).
+    Assign {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// The member's user id; none: unassigned.
+        assignee: Option<String>,
     },
 }
 
@@ -354,6 +378,8 @@ pub fn update(
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
         | Event::When { now, .. }
+        | Event::Tag { now, .. }
+        | Event::Assign { now, .. }
         | Event::Undo { now, .. } => *now,
     };
     // An Undo takes its inverse off the stack: it runs once.
@@ -871,6 +897,38 @@ async fn run(
             let count = back.len();
             (count > 0).then_some((Back::Fields(back), Toast::Dated { count }))
         }
+        Event::Tag { ids, tag, add, .. } => {
+            // As the sheet makes it of what's typed: never an empty or too long tag.
+            let tag = crate::screens::tag_picker::typed(&tag);
+            if tag.is_empty() {
+                return Ok(None);
+            }
+            let mut changes = Vec::new();
+            for id in ids {
+                if let Some(f) = fields(engine, &id).await?
+                    && let Some(tags) = tagged(&f, &tag, add)
+                {
+                    changes.push((id, one("tags", Value::from(tags))));
+                }
+            }
+            write(engine, changes, wrote).await?;
+            // No toast or Undo, as on the web.
+            None
+        }
+        Event::Assign { ids, assignee, .. } => {
+            let to = assignee.map_or(Value::Null, Value::String);
+            let mut changes = Vec::new();
+            for id in ids {
+                if let Some(f) = fields(engine, &id).await?
+                    && f.get("assignee").unwrap_or(&Value::Null) != &to
+                {
+                    changes.push((id, one("assignee", to.clone())));
+                }
+            }
+            write(engine, changes, wrote).await?;
+            // No toast or Undo, as on the web.
+            None
+        }
         // Handled by `undo`.
         Event::Undo { .. } => None,
     };
@@ -1064,6 +1122,30 @@ async fn move_back(
     Ok(())
 }
 
+/// A task's tags after a Tag (`ontag`), `None` when they stay as they are: added unless it has
+/// it already or has `MAX_TAGS`, or removed in any spelling.
+fn tagged(task: &Obj, tag: &str, add: bool) -> Option<Vec<String>> {
+    let tags: Vec<String> = task
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    if add {
+        if tags.len() >= MAX_TAGS {
+            return None;
+        }
+        return with_tag(&tags, tag);
+    }
+    let key = tag_key(tag);
+    let kept: Vec<String> = tags.iter().filter(|t| tag_key(t) != key).cloned().collect();
+    (kept.len() != tags.len()).then_some(kept)
+}
+
 /// Changes of one field.
 fn one(key: &str, value: Value) -> Obj {
     let mut c = Obj::new();
@@ -1175,6 +1257,59 @@ mod tests {
         let c = date_changes(&task, None, &Value::Null);
         assert_eq!(c.get("start"), Some(&Value::Null));
         assert_eq!(c.get("evening"), Some(&json!(false)));
+    }
+
+    #[test]
+    fn a_tag_is_added_once_and_removed_in_any_spelling() {
+        let task = obj(&json!({ "tags": ["Work", "home"] }));
+        assert_eq!(tagged(&task, "work", true), None);
+        assert_eq!(
+            tagged(&task, "errand", true),
+            Some(vec!["Work".into(), "home".into(), "errand".into()])
+        );
+        assert_eq!(tagged(&task, "WORK", false), Some(vec!["home".into()]));
+        assert_eq!(tagged(&task, "gone", false), None);
+        assert_eq!(
+            tagged(&obj(&json!({})), "new", true),
+            Some(vec!["new".into()])
+        );
+    }
+
+    #[test]
+    fn a_full_task_gets_no_more_tags() {
+        let full: Vec<String> = (0..MAX_TAGS).map(|i| format!("t{i}")).collect();
+        let task = obj(&json!({ "tags": full }));
+        assert_eq!(tagged(&task, "one-more", true), None);
+        assert!(tagged(&task, "t0", false).is_some());
+    }
+
+    #[test]
+    fn tag_and_assign_as_json() {
+        let e: Option<Event> = serde_json::from_value(json!({
+            "event": "tag", "now": 1, "ids": ["a"], "tag": "work", "add": false
+        }))
+        .ok();
+        assert_eq!(
+            e,
+            Some(Event::Tag {
+                now: 1,
+                ids: vec!["a".into()],
+                tag: "work".into(),
+                add: false,
+            })
+        );
+        let e: Option<Event> = serde_json::from_value(json!({
+            "event": "assign", "now": 1, "ids": ["a"], "assignee": null
+        }))
+        .ok();
+        assert_eq!(
+            e,
+            Some(Event::Assign {
+                now: 1,
+                ids: vec!["a".into()],
+                assignee: None,
+            })
+        );
     }
 
     #[test]
