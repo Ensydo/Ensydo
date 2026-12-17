@@ -17,6 +17,9 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
+import com.ensydo.nativeapp.core.FilesHub
+import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
@@ -133,6 +136,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
     val screens = ScreenHub()
 
+    /** The attachments' transfers under way and how they ended. */
+    val files = FilesHub()
+
+    /** A task's attachment writes (attach, cancel, remove, restore). */
+    val attachments by lazy { AttachActions(getApplication<Application>().contentResolver, files, viewModelScope) { e -> driver?.send(e) ?: false } }
+
     /** Where the app is: the back stack. */
     val nav = Nav()
 
@@ -225,7 +234,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ReminderActions.gate.withLock {
                     val store = SqliteStore.open(dbPath(), keys.storageKey(File(dbPath())), DeviceKeys.random32())
                     val h = Http(server, token)
-                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener) to h).also { ReminderActions.live = reminderActions }
+                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h)) to h).also { ReminderActions.live = reminderActions }
                 }
             }
         }
@@ -497,6 +506,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun onScreens(changed: JSONArray) = screens.changed(changed)
+        override fun onFiles(note: FilesNote) = files.note(note)
 
         override fun onBrowse(browse: BrowseModel) {
             viewModelScope.launch {

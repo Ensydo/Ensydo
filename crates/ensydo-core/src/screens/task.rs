@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
 use super::Cx;
+use super::attachment;
 use super::members;
 use super::row::{DateFact, Progress, TaskRow, date_fact, fact_on, task_row};
 
@@ -84,6 +85,14 @@ pub struct Attachment {
     pub media_type: String,
     /// Its size in bytes.
     pub size: Option<u64>,
+    /// What it is (`attachment-kind.ts` `kindOf`).
+    pub kind: attachment::Kind,
+    /// How the card lays it out (`groupOf`).
+    pub group: attachment::Group,
+    /// Its type badge (`typeLabel`).
+    pub label: String,
+    /// Its size as said (`formatSize`); none without a size.
+    pub size_word: Option<attachment::SizeWord>,
 }
 
 /// A reminder before a date: the stored offset and when it fires.
@@ -1090,11 +1099,19 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
             .collect(),
         attachments: objects(t, "attachments")
             .filter_map(|a| {
+                let name = text(a, "name").unwrap_or_default();
+                let media_type = text(a, "type").unwrap_or_default();
+                let size = whole(a.get("size"));
+                let kind = attachment::kind_of(&name, &media_type);
                 Some(Attachment {
                     id: text(a, "id")?,
-                    name: text(a, "name").unwrap_or_default(),
-                    media_type: text(a, "type").unwrap_or_default(),
-                    size: whole(a.get("size")),
+                    kind,
+                    group: attachment::group_of(kind),
+                    label: attachment::type_label(&name, &media_type),
+                    size_word: size.map(attachment::size_word),
+                    name,
+                    media_type,
+                    size,
                 })
             })
             .collect(),

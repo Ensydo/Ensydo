@@ -115,6 +115,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   JSON nor holds up the events meanwhile. Closing the driver waits (at most 5 s) until every
   storage request asked was answered, so a write's second step isn't cut off.
 - **HTTP pool (`ensydo-http`):** the core's server requests; the answer goes back to the core thread.
+- **Files thread (`ensydo-files`) and transfer pool (`ensydo-transfer`):** the core's `transfer` requests (an attachment's stream, `core/Transfers.kt`): reads of the picked file, appends and discards one at a time in the order asked; uploads and downloads on the pool, beside the API's requests. The core seals and opens; neither a file's name nor its bytes is logged.
 - **Compute thread (`ensydo-compute`):** the core's `compute` requests (the login keys' Argon2, 256 MiB each by default), one at a time, passed to the binding's `compute` as they came; the answer goes back to the core thread. Neither is read or logged: they hold the password and the keys.
 - **`Dispatchers.IO`:** keys, sign-in (Argon2), opening the store, SharedPreferences.
 - **Guards:** `OffMain.check(what)` runs before every core, key and sign-in call (debug builds

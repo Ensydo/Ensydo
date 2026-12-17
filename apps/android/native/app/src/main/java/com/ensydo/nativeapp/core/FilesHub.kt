@@ -1,0 +1,61 @@
+package com.ensydo.nativeapp.core
+
+import androidx.compose.runtime.Immutable
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * A file on its way to a task or comment: its placeholder in the card (the web's `uploads.svelte.ts`
+ * `Upload`), until the core says how it ended. [sent] and [total] are the network's bytes of
+ * the sealed file (0 until it goes up).
+ */
+@Immutable
+data class Upload(val transfer: String, val item: String, val name: String, val sent: Long = 0, val total: Long = 0)
+
+/**
+ * The attachments' transfers for the UI: the uploads under way by transfer name, and each flow's
+ * end ([ended]) for the screen that started it. Fed on the core's thread ([note]); the UI reads
+ * the flows. Kept in the app's view model, so an upload goes on when the card closes.
+ */
+class FilesHub {
+    private val running = MutableStateFlow<List<Upload>>(emptyList())
+
+    /** The uploads under way, in the order they started. */
+    val uploads: StateFlow<List<Upload>> = running.asStateFlow()
+
+    private val ends = MutableSharedFlow<FilesNote.Done>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** How each flow ended (attach, open, remove, …). */
+    val ended: SharedFlow<FilesNote.Done> = ends.asSharedFlow()
+
+    private val next = AtomicLong()
+
+    /** A new transfer's name, unique in this run (`Event::Attach`'s `transfer`). */
+    fun transferName(): String = "t${System.currentTimeMillis()}-${next.incrementAndGet()}"
+
+    /** An upload starts: its placeholder shows at once. */
+    fun started(upload: Upload) = running.update { it + upload }
+
+    /** An upload no core took: its placeholder goes. */
+    fun dropped(transfer: String) = running.update { list -> list.filterNot { it.transfer == transfer } }
+
+    fun note(note: FilesNote) {
+        when (note) {
+            is FilesNote.Sent -> running.update { list ->
+                list.map { if (it.transfer == note.transfer) it.copy(sent = note.done, total = note.total) else it }
+            }
+            is FilesNote.Sealed -> Unit
+            is FilesNote.Done -> {
+                if (note.call == "attach") running.update { list -> list.filterNot { it.transfer == note.transfer } }
+                ends.tryEmit(note)
+            }
+        }
+    }
+}

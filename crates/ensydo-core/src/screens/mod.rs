@@ -27,6 +27,7 @@
 
 pub mod alarms;
 pub mod arrange;
+pub mod attachment;
 pub mod board;
 pub mod browse;
 pub mod calendar_page;

@@ -96,6 +96,9 @@ interface DriverListener {
 
     /** The core's screens whose models changed (`{"effect":"screens","changed":[keys]}`): for [ScreenHub.changed]. */
     fun onScreens(changed: JSONArray)
+
+    /** The attachment flows' progress and outcomes. */
+    fun onFiles(note: FilesNote) = Unit
 }
 
 /**
@@ -119,7 +122,15 @@ class Driver(
     private val store: SqliteStore,
     private val http: Http,
     private val listener: DriverListener,
+    /** The attachments' file and network streams; none: every `transfer` request fails. */
+    private val transfers: Transfers? = null,
 ) {
+    /** The transfers' file work (reads in order, appends, discards), one at a time. */
+    private val filing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-files").apply { isDaemon = true } }
+
+    /** Uploads and downloads of attachments, beside the API's requests so a big file doesn't hold them up. */
+    private val moving: ExecutorService = Executors.newFixedThreadPool(2) { Thread(it, "ensydo-transfer").apply { isDaemon = true } }
+
     /** The trace: `adb shell setprop log.tag.EnsydoDriver DEBUG` (the smoke run turns it on). Kinds, paths, statuses and times only. */
     private val trace = Log.isLoggable(TAG, Log.DEBUG)
 
@@ -135,15 +146,17 @@ class Driver(
      * Sends an event. [event] runs on the core's thread (building and encoding JSON isn't the main
      * thread's work), so values that must be those of the tap (the time) are taken by the caller.
      */
-    fun send(event: () -> JSONObject) {
-        if (closing) return
-        try {
+    fun send(event: () -> JSONObject): Boolean {
+        if (closing) return false
+        return try {
             thread.execute {
                 val json = event().toString()
                 step { core.update(json, ByteArray(0)) }
             }
+            true
         } catch (_: RejectedExecutionException) {
             // Closed: the screen is gone.
+            false
         }
     }
 
@@ -208,6 +221,13 @@ class Driver(
         closing = true
         network.shutdownNow()
         computing.shutdownNow()
+        moving.shutdownNow()
+        try {
+            filing.execute { transfers?.close() }
+            filing.shutdown()
+        } catch (_: RejectedExecutionException) {
+            // Closed already.
+        }
         try {
             val until = System.nanoTime() + STORE_CLOSE_MS * 1_000_000
             thread.execute { closeWhenStored(until) }
@@ -290,7 +310,9 @@ class Driver(
                         note.optJSONArray("changed")?.let(listener::onScreens)
                         browse(note)?.let(listener::onBrowse)
                     }
+                    id == null && kind == "files" -> runCatching { FilesNote.parse(JSONObject(effect)) }.getOrNull()?.let(listener::onFiles)
                     id == null -> Log.w(TAG, "unknown notification $kind")
+                    kind == "transfer" -> transfer(id, JSONObject(effect), batch.bytes)
                     kind == "storage" -> carryOut(id, effect, batch.bytes)
                     kind == "server" -> try {
                         fetch(id, JSONObject(effect), batch.bytes)
@@ -468,6 +490,51 @@ class Driver(
             } catch (_: RejectedExecutionException) {
                 // Closed meanwhile: the core is gone, there's nothing left to answer.
             }
+        }
+    }
+
+    /**
+     * Carries out a `transfer` request (an attachment's stream, [Transfers]): uploads and
+     * downloads on their own threads, the file work on the files thread in the order asked; the
+     * answer goes back on the core's thread. Nothing of a file's name or bytes is logged.
+     */
+    private fun transfer(id: UInt, effect: JSONObject, bytes: ByteArray) {
+        val op = effect.optString("op")
+        val pool = if (op == "upload" || op == "download") moving else filing
+        try {
+            pool.execute {
+                val answer = transfers?.let { t ->
+                    try {
+                        t.carryOut(effect, bytes) { transfer, done, total -> sent(FilesNote.Sent(transfer, done, total)) }
+                            .let { (json, body) -> Message(json, body) }
+                    } catch (e: Exception) {
+                        // Rule 1: whatever went wrong, the request is answered.
+                        Message(failed("transfer: ${e::class.simpleName}"), ByteArray(0))
+                    }
+                } ?: Message(failed("no transfers"), ByteArray(0))
+                if (trace) Log.d(TAG, "← transfer $op id=$id")
+                try {
+                    thread.execute { step(Call(id) { core.resolve(id, answer) }) }
+                } catch (_: RejectedExecutionException) {
+                    // Closed meanwhile: nothing left to answer.
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Closing: the files' threads are gone, the core may not be yet (rule 1: answered all the same).
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, failed("closed"), ByteArray(0)) }) }
+            } catch (_: RejectedExecutionException) {
+                // The core is gone too.
+            }
+        }
+    }
+
+    /** An upload's progress, to the listener on the core's thread as its other notes. */
+    private fun sent(note: FilesNote.Sent) {
+        try {
+            thread.execute { if (!closed) listener.onFiles(note) }
+        } catch (_: RejectedExecutionException) {
+            // Closed meanwhile.
         }
     }
 

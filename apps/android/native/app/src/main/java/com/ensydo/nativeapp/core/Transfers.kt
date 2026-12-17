@@ -1,0 +1,177 @@
+package com.ensydo.nativeapp.core
+
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.RandomAccessFile
+import org.json.JSONObject
+
+/** The network side of a transfer: a file streamed up as a request body, or an answer's body streamed into a file. */
+interface TransferNet {
+    /** Sends [file] as the body; [sent] gets the bytes sent so far. Throws IOException when nothing came back, [LocalFileException] when [file] couldn't be read. */
+    fun upload(method: String, path: String, headers: List<Pair<String, String>>, file: File, sent: (Long, Long) -> Unit): HttpResponse
+
+    /**
+     * Requests [path] and streams a 2xx body into [file] (replacing it); otherwise returns the
+     * error body and writes nothing. Throws IOException when there was no answer or it broke off,
+     * [LocalFileException] when [file] couldn't be written.
+     */
+    fun download(path: String, headers: List<Pair<String, String>>, file: File): HttpResponse
+}
+
+/** The file on this device couldn't be read (an upload's) or written (a download's, a full disk): the network isn't to blame. */
+class LocalFileException(cause: IOException) : IOException(cause)
+
+/**
+ * The shell's half of the attachment flows (crates/ensydo-core/src/features/files): the core's
+ * `transfer` requests (`TransferOp`) carried out as it sent them, as streams, never a whole file
+ * in memory. No logic: the core decides what to read, seal, send and keep.
+ *
+ * Names: a picked file is the `source` the app gave the core (a `content:` URI, read through
+ * [open]); every other name is a file in [dir] (`<transfer>.sealed`, `<transfer>.plain`), and
+ * `<id>.kept` the sealed copies in [kept], a cache the app may clear. Blocking: call it on the
+ * driver's files thread, never the main one.
+ */
+class Transfers(
+    private val dir: File,
+    private val kept: File,
+    private val net: TransferNet,
+    /** Opens a picked file (`content:` URI) for reading, or null when it's gone. */
+    private val open: (String) -> InputStream?,
+) {
+    /** The picked files being read, by name: each one's reads come in order, so one stream serves them (several attach at once). */
+    private val reading = HashMap<String, Reading>()
+
+    private class Reading(val name: String, val stream: InputStream, var at: Long)
+
+    /** A `transfer` request's answer (`Answer`), with its bytes. [sent] gets an upload's network progress. */
+    fun carryOut(effect: JSONObject, bytes: ByteArray, sent: (String, Long, Long) -> Unit = { _, _, _ -> }): Pair<String, ByteArray> =
+        when (val op = effect.getString("op")) {
+            "read" -> read(effect.getString("file"), effect.getLong("offset"), effect.getInt("len"))
+            "append" -> {
+                val at = effect.getJSONObject("bytes").getJSONArray("\$bytes")
+                try {
+                    file(effect.getString("file")).let { f -> f.parentFile?.mkdirs(); f.appendBytes(bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))) }
+                    DONE to NONE
+                } catch (e: IOException) {
+                    failed("append: ${e::class.simpleName}") to NONE
+                }
+            }
+            "upload" -> {
+                val name = effect.getString("file")
+                val f = file(name)
+                if (!f.isFile) {
+                    fileFailed("upload: no file") to NONE
+                } else {
+                    try {
+                        val response = net.upload(effect.getString("method"), effect.getString("path"), headers(effect), f) { done, total ->
+                            sent(name.substringBeforeLast('.'), done, total)
+                        }
+                        response(response)
+                    } catch (e: LocalFileException) {
+                        fileFailed("upload: ${e.cause?.let { it::class.simpleName }}") to NONE
+                    } catch (e: IOException) {
+                        failed("offline") to NONE
+                    }
+                }
+            }
+            "download" -> {
+                val f = file(effect.getString("file"))
+                try {
+                    f.parentFile?.mkdirs()
+                    response(net.download(effect.getString("path"), headers(effect), f))
+                } catch (e: LocalFileException) {
+                    fileFailed("download: ${e.cause?.let { it::class.simpleName }}") to NONE
+                } catch (e: IOException) {
+                    failed("offline") to NONE
+                }
+            }
+            "discard" -> {
+                val name = effect.getString("file")
+                close(name)
+                if (!isPicked(name)) file(name).delete()
+                DONE to NONE
+            }
+            "keep" -> {
+                val from = file(effect.getString("file"))
+                val to = file(effect.getString("id") + ".kept")
+                to.parentFile?.mkdirs()
+                // A cache: when it can't be kept, nothing is, and that's fine.
+                if (!from.renameTo(to)) from.delete()
+                DONE to NONE
+            }
+            else -> failed("unknown transfer op $op") to NONE
+        }
+
+    /** Closes the streams of picked files still open. */
+    fun close() {
+        for (r in reading.values) runCatching { r.stream.close() }
+        reading.clear()
+    }
+
+    private fun close(name: String) {
+        reading.remove(name)?.let { runCatching { it.stream.close() } }
+    }
+
+    private fun read(name: String, offset: Long, len: Int): Pair<String, ByteArray> = try {
+        val buf = ByteArray(len)
+        val n = if (isPicked(name)) {
+            val r = reading[name]?.takeIf { it.at == offset } ?: run {
+                close(name)
+                val stream = open(name) ?: throw IOException("gone")
+                skipFully(stream, offset)
+                Reading(name, stream, offset).also { reading[name] = it }
+            }
+            // At the end the stream closes: the core reads no further.
+            r.stream.read(buf).coerceAtLeast(0).also { r.at += it; if (it == 0) close(name) }
+        } else {
+            RandomAccessFile(file(name), "r").use { f -> f.seek(offset); f.read(buf).coerceAtLeast(0) }
+        }
+        """{"answer":"chunk","bytes":{"${'$'}bytes":[0,$n]}}""" to buf.copyOf(n)
+    } catch (e: IOException) {
+        close(name)
+        failed("read: ${e::class.simpleName}") to NONE
+    }
+
+    private fun skipFully(stream: InputStream, n: Long) {
+        var left = n
+        while (left > 0) {
+            val s = stream.skip(left)
+            if (s <= 0) {
+                if (stream.read() < 0) throw IOException("short") else left--
+            } else {
+                left -= s
+            }
+        }
+    }
+
+    /** A name of the core's: a file in [dir] (or [kept]), never a path out of them. */
+    private fun file(name: String): File {
+        require(!isPicked(name) && name.isNotEmpty() && '/' !in name && name != "." && name != "..") { "bad file name" }
+        return File(if (name.endsWith(".kept")) kept else dir, name)
+    }
+
+    private fun isPicked(name: String) = name.startsWith("content:") || name.startsWith("file:")
+
+    private fun headers(effect: JSONObject): List<Pair<String, String>> = effect.optJSONArray("headers")?.let { h ->
+        (0 until h.length()).map { h.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
+    } ?: emptyList()
+
+    private fun response(r: HttpResponse) =
+        """{"answer":"response","status":${r.status},"body":{"${'$'}bytes":[0,${r.body.size}]}}""" to r.body
+
+    companion object {
+        /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, picked files through the content resolver. */
+        fun of(context: android.content.Context, net: TransferNet): Transfers {
+            val app = context.applicationContext
+            return Transfers(File(app.cacheDir, "transfers"), File(app.cacheDir, "kept"), net) { uri ->
+                app.contentResolver.openInputStream(android.net.Uri.parse(uri))
+            }
+        }
+
+        private val NONE = ByteArray(0)
+        private const val DONE = """{"answer":"done"}"""
+        private fun failed(message: String) = JSONObject().put("answer", "failed").put("message", message).toString()
+        private fun fileFailed(message: String) = JSONObject().put("answer", "fileFailed").put("message", message).toString()
+    }
+}
