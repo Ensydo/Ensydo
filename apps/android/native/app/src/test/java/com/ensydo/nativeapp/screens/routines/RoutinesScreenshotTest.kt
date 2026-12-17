@@ -118,7 +118,7 @@ class RoutinesScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-                    RoutineMenu(sampleDetails.routine.name, archived = false, onEdit = {}) {}
+                    RoutineMenu(sampleDetails.routine.name, archived = false, watching = false, onEdit = {}, onMove = {}) {}
                 }
             }
         }
@@ -131,4 +131,28 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun menuDark() = menu("routine-menu-dark")
+
+    /** The Move sheet on the core's sample (a shared routine in Home: Only me offered), as [details]. */
+    private fun move(name: String) = captureRoboImage("screenshots/$name.png") {
+        val sheet = org.json.JSONObject(javaClass.getResource("/routine-move.json")!!.readText()).getJSONArray("sheets").getJSONObject(2)
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                    RoutineMove(RoutineMoveModel.parse(sheet), {}) {}
+                }
+            }
+        }
+    }
+
+    // @feature:habits.move
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun moveLight() = move("routine-move-light")
+
+    // @feature:habits.move
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun moveDark() = move("routine-move-dark")
 }

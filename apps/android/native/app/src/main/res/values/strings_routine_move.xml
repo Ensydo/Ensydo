@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine's Move to a list…: the web's messages of the same name. -->
+<resources>
+    <string name="habit_move">Move to a list…</string>
+    <string name="habit_move_action">Move</string>
+    <string name="habit_move_to_list">Move to %1$s</string>
+    <string name="habit_move_to_me">Move to Only me</string>
+    <string name="toast_habit_moved">\"%1$s\" moved to %2$s</string>
+    <string name="toast_habit_moved_me">\"%1$s\" is only yours again</string>
+</resources>
