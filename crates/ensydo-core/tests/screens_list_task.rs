@@ -353,6 +353,45 @@ fn card_notes_checklist_subtasks_comments_attachments() {
 }
 
 #[test]
+fn card_attachments_carry_added_at_oldest_first_as_view_ts_sorts_them() {
+    // `view.ts` `attachmentsOf`: `cmpText` on `addedAt` (strings by code units, a missing one
+    // after every string), a stable sort (ties keep the entries' order); removed ones left out.
+    let v = card_view(
+        &json!({
+            "attachments": {
+                "f1": { "fields": { "name": "one.png", "addedAt": "2026-03-01T00:00:00.000Z" } },
+                "f2": { "fields": { "name": "none.png" } },
+                "f3": { "fields": { "name": "oldest.png", "addedAt": "2026-01-01T00:00:00.000Z" } },
+                "f4": { "fields": { "name": "tie.png", "addedAt": "2026-03-01T00:00:00.000Z" } },
+                "f5": { "fields": { "name": "none2.png", "addedAt": null } },
+                "f6": { "fields": { "name": "gone.png", "addedAt": "2025-01-01T00:00:00.000Z", "deletedAt": "x" } },
+            },
+        }),
+        vec![],
+    );
+    let c = card(&v);
+    let files: Vec<_> = c
+        .attachments
+        .iter()
+        .map(|a| (a.id.as_str(), a.added_at.as_deref()))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("f3", Some("2026-01-01T00:00:00.000Z")),
+            ("f1", Some("2026-03-01T00:00:00.000Z")),
+            ("f4", Some("2026-03-01T00:00:00.000Z")),
+            ("f2", None),
+            ("f5", None),
+        ]
+    );
+    // The shell reads it as the card's `addedAt`.
+    let json = serde_json::to_value(&c.attachments[0]).unwrap();
+    assert_eq!(json["addedAt"], "2026-01-01T00:00:00.000Z");
+    assert!(serde_json::to_value(&c.attachments[3]).unwrap()["addedAt"].is_null());
+}
+
+#[test]
 fn card_repeat_next_dates_as_the_web_steps_them() {
     let v = card_view(
         &json!({

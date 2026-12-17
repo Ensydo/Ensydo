@@ -106,6 +106,10 @@ pub struct Attachment {
     pub label: String,
     /// Its size as said (`formatSize`); none without a size.
     pub size_word: Option<attachment::SizeWord>,
+    /// When it was attached (ISO, the entry's `addedAt`): the card's order (`view.ts`
+    /// `attachmentsOf`, oldest first), and what an edited picture takes over from the one it
+    /// replaces (`edit-attached.ts`); none for an entry stored without one.
+    pub added_at: Option<String>,
 }
 
 /// A reminder before a date: the stored offset and when it fires.
@@ -1160,6 +1164,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
                     group: attachment::group_of(kind),
                     label: attachment::type_label(&name, &media_type),
                     size_word: size.map(attachment::size_word),
+                    added_at: text(a, "addedAt"),
                     name,
                     media_type,
                     size,
