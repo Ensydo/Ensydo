@@ -1937,3 +1937,138 @@ fn assign_sets_the_assignee_and_who_assigned_and_unassign_clears_it() {
     assert_eq!(w.fields("a")["assignee"], Value::Null);
     assert_eq!(w.fields("b")["assignee"], Value::Null);
 }
+
+/// A Drop on list `l1`'s page, shown first.
+fn drop_in(w: &mut World, id: &str, part: &str, to: u32) -> Vec<SyncOp> {
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ensydo_core::screens::list::ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: id.into(),
+        list_id: "l1".into(),
+        part: part.into(),
+        to,
+    })
+}
+
+fn ordered(id: &str, order: &str, more: &Value) -> LocalRecord {
+    let mut f = json!({ "order": order });
+    f.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    item(id, "l1", &f)
+}
+
+fn order_of(w: &World, id: &str) -> String {
+    w.fields(id)["order"].as_str().unwrap().to_owned()
+}
+
+// @feature:tasks.move
+#[test]
+fn drop_in_manual_order_puts_it_between_its_new_neighbours() {
+    let mut w = world(
+        &[
+            list("l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("b", "a1", &json!({})),
+            ordered("c", "a2", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let notes = drop_in(&mut w, "c", "none", 0);
+    done_well(&notes);
+    assert_eq!(wrote(&notes), ["c"]);
+    assert!(order_of(&w, "c").as_str() < "a0");
+    let notes = drop_in(&mut w, "c", "none", 1);
+    assert_eq!(wrote(&notes), ["c"]);
+    let c = order_of(&w, "c");
+    assert!("a0" < c.as_str() && c.as_str() < "a1", "{c}");
+    // Let go where it was: nothing written.
+    assert!(wrote(&drop_in(&mut w, "c", "none", 1)).is_empty());
+}
+
+// @feature:tasks.move
+#[test]
+fn drop_into_another_section_moves_it_there_with_its_subtasks() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("a1", "a0", &json!({ "parent": "a" })),
+            ordered("x", "a0", &json!({ "section": "s1" })),
+            ordered("y", "a1", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let notes = drop_in(&mut w, "a", "sec:s1", 1);
+    done_well(&notes);
+    assert_eq!(w.fields("a")["section"], json!("s1"));
+    assert_eq!(w.fields("a1")["section"], json!("s1"));
+    let a = order_of(&w, "a");
+    assert!("a0" < a.as_str() && a.as_str() < "a1", "{a}");
+    // And back out, to the end of the tasks without a section.
+    let notes = drop_in(&mut w, "a", "none", 0);
+    done_well(&notes);
+    assert!(w.fields("a")["section"].is_null());
+    assert!(w.fields("a1")["section"].is_null());
+}
+
+// @feature:tasks.move
+#[test]
+fn drop_out_of_pinned_unpins_it_and_pinned_takes_no_drop() {
+    let mut w = world(
+        &[
+            list("l1"),
+            ordered("a", "a0", &json!({})),
+            ordered(
+                "p",
+                "a1",
+                &json!({ "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    assert!(wrote(&drop_in(&mut w, "a", "pinned", 0)).is_empty());
+    let notes = drop_in(&mut w, "p", "none", 0);
+    done_well(&notes);
+    assert!(w.fields("p")["pinnedAt"].is_null());
+    assert!(order_of(&w, "p").as_str() < "a0");
+}
+
+#[test]
+fn drop_without_its_list_shown_writes_nothing() {
+    let mut w = world(
+        &[list("l1"), ordered("a", "a0", &json!({}))],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "a".into(),
+        list_id: "l1".into(),
+        part: "none".into(),
+        to: 0,
+    });
+    assert!(wrote(&notes).is_empty());
+}
+
+#[test]
+fn drop_takes_no_subtask_under_its_parent_nor_a_task_of_another_list() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("a1", "a0", &json!({ "parent": "a" })),
+            item("o", "l2", &json!({ "order": "a0" })),
+        ],
+        &json!("unset"),
+    );
+    assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", 0)).is_empty());
+    assert!(wrote(&drop_in(&mut w, "o", "sec:s1", 0)).is_empty());
+}
