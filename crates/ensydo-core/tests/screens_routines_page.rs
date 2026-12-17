@@ -135,7 +135,7 @@ fn cards_and_details_are_the_webs() {
         let ppl = people(case);
         for want in case["routines"].as_array().unwrap() {
             let id = want["id"].as_str().unwrap();
-            let d = details(&v, &cx, id, &|_| ppl.clone()).unwrap();
+            let d = details(&v, &cx, id, &|_| ppl.clone(), &[], &|_| None).unwrap();
             let mut got = card_facts(&d.card);
             got["period"] = d
                 .period
@@ -272,8 +272,8 @@ fn a_routine_that_isnt_there_has_no_details() {
     let fx = fixture();
     let v = view(&fx);
     let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
-    assert!(details(&v, &cx, "nope", &|_| None).is_none());
-    let old = details(&v, &cx, "old", &|_| None).unwrap();
+    assert!(details(&v, &cx, "nope", &|_| None, &[], &|_| None).is_none());
+    let old = details(&v, &cx, "old", &|_| None, &[], &|_| None).unwrap();
     assert!(old.archived);
     assert_eq!(old.year.len(), 53 * 7);
     // The year runs to the end of this week: the days after today are ahead.
@@ -491,7 +491,7 @@ fn a_card_has_the_tables_days() {
         // The table carries no other history.
         assert!(c.week.is_empty() && c.month.is_empty() && c.year.is_empty());
         // The details name a times routine's period (none stored: a Do routine of its goal's).
-        let d = details(&v, &cx, &c.id, &|_| None).unwrap();
+        let d = details(&v, &cx, &c.id, &|_| None, &[], &|_| None).unwrap();
         let h = v.habits.iter().find(|h| h["id"] == c.id.as_str()).unwrap();
         let often = &h["data"]["routine"]["often"];
         match often["type"].as_str() {
