@@ -225,6 +225,9 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         settle(3)
         assertEquals("milk!", heard.last().trimEnd())
         rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        // Each step heard before the next key: an answer overtaken by a later one is never heard.
+        settle(4)
+        assertEquals("milk", heard.last().trimEnd())
         rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
         settle(5)
         assertEquals("milk!", heard.last().trimEnd())
