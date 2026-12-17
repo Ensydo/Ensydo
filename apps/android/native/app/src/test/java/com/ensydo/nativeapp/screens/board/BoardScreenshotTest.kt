@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BoardScreenshotTest {
-    private fun capture(name: String, board: BoardModel = sampleBoard, card: Boolean = false) =
+    private fun capture(name: String, board: BoardModel = sampleBoard, card: Boolean = false, columnWidth: Int? = null) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme {
                 val ui = remember { Chrome().also { if (card) it.headerMenu = HeaderMenu.View } }
@@ -50,6 +50,8 @@ class BoardScreenshotTest {
                         sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
                         onLayout = {},
                         viewMoreOpen = card,
+                        columnWidth = columnWidth,
+                        onColumnWidth = {},
                     )
                 }
             }
@@ -76,4 +78,10 @@ class BoardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun viewOptions() = capture("board-view-options-light", card = true)
+
+    // A tablet's columns take View options' Column width (here 280 dp), its slider under More.
+    // @feature:board.column-width
+    @Test
+    @Config(qualifiers = "w900dp-h700dp-xhdpi")
+    fun tabletColumnWidth() = capture("board-tablet-column-width-light", card = true, columnWidth = 280)
 }

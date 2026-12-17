@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.isPhone
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -132,6 +134,7 @@ fun ListPageScreen(
     val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection) }
     val look by vm.look.collectAsState()
     val board by vm.board.collectAsState()
+    val columnWidth by vm.columnWidth.collectAsState()
     ListContent(
         state = state,
         folded = folded,
@@ -157,6 +160,8 @@ fun ListPageScreen(
         notesCore = notesCore,
         board = board,
         onLayout = vm::setLayout,
+        columnWidth = columnWidth,
+        onColumnWidth = vm::setColumnWidth,
     )
 }
 
@@ -188,6 +193,8 @@ fun ListContent(
     notesCore: NotesCore = UniffiNotesCore(""),
     board: ScreenState<BoardModel> = ScreenState.Loading,
     onLayout: ((String) -> Unit)? = null,
+    columnWidth: Int? = null,
+    onColumnWidth: ((Int) -> Unit)? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -365,6 +372,7 @@ fun ListContent(
                                 // @feature:board.cards
                                 onDrop = onDrop,
                                 menus = menus,
+                                columnWidth = columnWidth,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
@@ -384,7 +392,12 @@ fun ListContent(
         HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
             // (Closing after the model went: the last options it had.)
             val last = rememberLast(options) ?: return@HeaderCard
-            ViewOptionsCard(last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout)
+            ViewOptionsCard(
+                last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout,
+                // A phone's columns are its width: only a tablet's take a width (the web's slider, there for any width).
+                columnWidth = if (isPhone()) null else columnWidth ?: COLUMN_WIDTH,
+                onColumnWidth = onColumnWidth,
+            )
         }
     }
 

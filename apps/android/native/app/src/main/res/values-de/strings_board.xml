@@ -7,4 +7,5 @@
     <string name="no_section">Kein Abschnitt</string>
     <string name="section_move_left">Nach links</string>
     <string name="section_move_right">Nach rechts</string>
+    <string name="board_column_width">Spaltenbreite</string>
 </resources>

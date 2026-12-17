@@ -46,6 +46,9 @@ class ListViewModelTest {
         override fun saveDefaultView(view: ViewConfig) { defaults = view; defaultViews.tryEmit(view) }
         override fun folded() = foldedKeys
         override fun saveFolded(keys: Set<String>) { foldedKeys = keys }
+        var widths = mutableMapOf<String, Int>()
+        override fun columnWidth(listId: String) = widths[listId]
+        override fun saveColumnWidth(listId: String, width: Int) { widths[listId] = width }
     }
 
     private fun <T> wait(check: () -> T?): T = runBlocking {
@@ -118,6 +121,26 @@ class ListViewModelTest {
         vm.toggleFold("s1")
         wait { if (store.foldedKeys == setOf("s2")) true else null }
         assertEquals(setOf("s2"), vm.folded.value)
+    }
+
+    // The board's column width is the device's, per list, kept within the web's 200–640, and
+    // changing it doesn't re-key the core's screen.
+    // @feature:board.column-width
+    @Test
+    fun aBoardsColumnWidthIsKeptOnTheDeviceWithinItsRange() {
+        val store = Mem().apply { widths["l"] = 400 }
+        val f = Fake()
+        val vm = ListViewModel(f, "l", store, Dispatchers.Default)
+        assertEquals(400, wait { vm.columnWidth.value })
+        wait { f.watched.toList().takeIf { it.isNotEmpty() } }
+        val watched = f.watched.toList()
+        vm.setColumnWidth(900)
+        assertEquals(640, vm.columnWidth.value)
+        wait { if (store.widths["l"] == 640) true else null }
+        vm.setColumnWidth(120)
+        assertEquals(200, vm.columnWidth.value)
+        wait { if (store.widths["l"] == 200) true else null }
+        assertEquals(watched, f.watched.toList())
     }
 
     // @feature:views.options @feature:views.sort-group

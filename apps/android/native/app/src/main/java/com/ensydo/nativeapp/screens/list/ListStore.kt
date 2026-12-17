@@ -25,6 +25,10 @@ interface ListStore {
     val defaultViews: SharedFlow<ViewConfig>
     fun folded(): Set<String>
     fun saveFolded(keys: Set<String>)
+
+    /** The list's board columns' width on this device (dp, View options' Column width); null: the default. */
+    fun columnWidth(listId: String): Int? = null
+    fun saveColumnWidth(listId: String, width: Int) {}
 }
 
 /** [ListStore] in the app's SharedPreferences: one JSON string per list, and the folded keys. */
@@ -69,8 +73,15 @@ class PrefsListStore(context: Context) : ListStore {
         prefs.edit().putStringSet(FOLDED, keys.toSet()).apply()
     }
 
+    override fun columnWidth(listId: String): Int? = prefs.getInt(COLUMN_W + listId, 0).takeIf { it > 0 }
+
+    override fun saveColumnWidth(listId: String, width: Int) {
+        prefs.edit().putInt(COLUMN_W + listId, width).apply()
+    }
+
     private companion object {
         const val LOOK = "look:"
+        const val COLUMN_W = "column-w:"
         const val FOLDED = "folded"
         const val DEFAULT_VIEW = "default-view"
 

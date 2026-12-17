@@ -23,6 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.Slider
+import kotlin.math.roundToInt
+import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +78,8 @@ internal fun ViewOptionsCard(
     moreOpen: Boolean = false,
     board: Boolean = false,
     onLayout: ((String) -> Unit)? = null,
+    columnWidth: Int? = null,
+    onColumnWidth: ((Int) -> Unit)? = null,
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
@@ -143,12 +150,31 @@ internal fun ViewOptionsCard(
                             label = { if (it == "hidden") hidden else column },
                         ) { onView(o.view.copy(done = it)) }
                     }
+                    if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidth)
                 }
             }
         }
         DefaultsLine(o, onReset, onUseForNew)
     }
 }
+
+/** A board's columns, all as wide (the web's View options › Column width slider, xzcBUHPB). */
+// @feature:board.column-width
+@Composable
+private fun ColumnWidth(width: Int, onWidth: (Int) -> Unit) {
+    val label = stringResource(R.string.board_column_width)
+    Field("$label · $width") {
+        Slider(
+            value = width.toFloat(),
+            onValueChange = { onWidth((it / COLUMN_WIDTH_STEP).roundToInt() * COLUMN_WIDTH_STEP) },
+            valueRange = MIN_COLUMN_WIDTH.toFloat()..MAX_COLUMN_WIDTH.toFloat(),
+            modifier = Modifier.fillMaxWidth().testTag("view-column-width").semantics { contentDescription = label },
+        )
+    }
+}
+
+/** The slider's step, as the web's. */
+private const val COLUMN_WIDTH_STEP = 8
 
 /** A small label over its control (the web's `text-xs font-medium` in the muted colour). */
 @Composable

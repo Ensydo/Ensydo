@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.BoardModel
+import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,9 +65,26 @@ class ListViewModel(
     /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
     private val asked = AtomicReference<Asked?>(null)
 
+    /**
+     * The board's columns' width on this device (dp), the web's look `columnWidth`: kept apart
+     * from the look, which re-keys the core's screen, while it only changes the columns' layout.
+     */
+    private val _columnWidth = MutableStateFlow<Int?>(null)
+    val columnWidth: StateFlow<Int?> = _columnWidth.asStateFlow()
+
+    /** View options' Column width: [width] in dp, as the web clamps and rounds it. */
+    // @feature:board.column-width
+    fun setColumnWidth(width: Int) {
+        val w = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+        if (_columnWidth.value == w) return
+        _columnWidth.value = w
+        viewModelScope.launch(io) { store.saveColumnWidth(listId, w) }
+    }
+
     init {
         viewModelScope.launch(io) {
             _folded.value = store.folded()
+            _columnWidth.value = store.columnWidth(listId)?.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
             // This device's defaults for lists travel in every list's look (the core measures against them).
             _look.value = store.look(listId).copy(defaultView = store.defaultView())
         }

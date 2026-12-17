@@ -7,4 +7,5 @@
     <string name="no_section">No section</string>
     <string name="section_move_left">Move left</string>
     <string name="section_move_right">Move right</string>
+    <string name="board_column_width">Column width</string>
 </resources>
