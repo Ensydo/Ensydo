@@ -61,6 +61,34 @@ internal val repeatCard = """{
       "fromDone":false,"end":"count","until":null,"untilDay":null,"ownDays":[1,3],"left":3,"paused":false,"nextLine":"dates"}}
 }"""
 
+/** A task at 10:00 tomorrow with two reminders, and an all-day deadline with one (the core's card). */
+internal val reminderCard = """{
+  "row":{"id":"t4","title":"Call the bank","done":false,"start":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},
+    "deadline":{"date":"2026-12-24","time":null,"days":7,"word":"date"},"someday":false,"repeats":false,"reminds":true},
+  "body":"","when":{"day":"tomorrow","tone":null},
+  "reminders":[
+    {"minutes":-15,"at":1797584400000,"fires":{"date":"2026-12-18","time":"09:45","days":1,"word":"tomorrow"},"word":{"kind":"before","amount":15,"unit":"minute","time":null}},
+    {"minutes":0,"at":1797585300000,"fires":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},"word":{"kind":"onTime","amount":0,"unit":"minute","time":null}}],
+  "deadlineReminders":[
+    {"minutes":-900,"at":1798095600000,"fires":{"date":"2026-12-23","time":"09:00","days":6,"word":"weekday"},"word":{"kind":"daysBefore","amount":1,"unit":"day","time":"09:00"}}],
+  "reminderChoices":{"chips":[0,-5,-15,-30,-60,-120,-1440],"tonight":false,"full":false,
+    "due":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},"on":[true,false,true,false,false,false,false],
+    "words":[{"kind":"onTime","amount":0,"unit":"minute","time":null},{"kind":"before","amount":5,"unit":"minute","time":null},
+      {"kind":"before","amount":15,"unit":"minute","time":null},{"kind":"before","amount":30,"unit":"minute","time":null},
+      {"kind":"before","amount":1,"unit":"hour","time":null},{"kind":"before","amount":2,"unit":"hour","time":null},
+      {"kind":"before","amount":1,"unit":"day","time":null}]},
+  "deadlineReminderChoices":{"chips":[540,-900,-2340,-9540],"tonight":false,"full":false,
+    "due":{"date":"2026-12-24","time":null,"days":7,"word":"date"},"on":[false,true,false,false],
+    "words":[{"kind":"sameDay","amount":0,"unit":"day","time":"09:00"},{"kind":"daysBefore","amount":1,"unit":"day","time":"09:00"},
+      {"kind":"daysBefore","amount":2,"unit":"day","time":"09:00"},{"kind":"daysBefore","amount":1,"unit":"week","time":"09:00"}]},
+  "picker":{"start":{"date":"2026-12-18","time":"10:00"},"draft":false,
+    "quick":[{"kind":"today","date":"2026-12-17","on":false,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2026-12-18","on":true,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
+    "deadlineQuick":[{"kind":"today","date":"2026-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2026-12-18","on":false,"note":"weekday"},
+      {"kind":"friday","date":"2026-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":"dayMonth"}],
+    "countdown":null,"week":[1,2,3,4,5,6,0],"repeat":null}
+}"""
+
 /** The When picker: what it reads of the core's card, what each tap sends, and its pages. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -128,6 +156,65 @@ class WhenTest {
         assertEquals("""{"edit":"repeat","change":{"edit":"daily","workdays":true}}""", json(WhenEdit.Repeat(RepeatChange.Daily(true))))
         assertEquals("""{"edit":"repeat","change":{"edit":"day","day":0}}""", json(WhenEdit.Repeat(RepeatChange.Day(0))))
         assertEquals("""{"edit":"repeat","change":{"edit":"last","on":true}}""", json(WhenEdit.Repeat(RepeatChange.Last(true))))
+        assertEquals("""{"edit":"reminder","which":"deadline","minutes":-60,"on":true}""", json(WhenEdit.Reminder(true, -60, true)))
+        assertEquals("""{"edit":"clearReminders","which":"start"}""", json(WhenEdit.ClearReminders(false)))
+    }
+
+    @Test
+    fun readsTheReminders() {
+        val m = WhenModel.parse(JSONObject(reminderCard))
+        assertEquals(listOf(-15L, 0L), m.reminders.set.map { it.minutes })
+        assertEquals(DateFact("2026-12-18", "09:45", 1, "tomorrow"), m.reminders.set[0].fires)
+        assertEquals(ReminderWord("before", 15, "minute", null), m.reminders.set[0].word)
+        assertEquals(7, m.reminders.chips.size)
+        assertEquals(ReminderChip(-60, ReminderWord("before", 1, "hour", null), false), m.reminders.chips[4])
+        assertEquals(listOf(true, false, true), m.reminders.chips.take(3).map { it.on })
+        assertEquals(ReminderWord("daysBefore", 1, "week", "09:00"), m.deadlineReminders.chips[3].word)
+        assertEquals(DateFact("2026-12-24", null, 7, "date"), m.deadlineReminders.due)
+        // A card without them has none.
+        assertEquals(Reminders(), WhenModel.parse(JSONObject(sampleCard)).reminders)
+    }
+
+    // @feature:reminders.set
+    @Test
+    fun theRemindersPageSetsAndTakesAway() {
+        show(reminderCard)
+        compose.onNodeWithTag("tile-reminder").performClick()
+        compose.onNodeWithTag("reminders-start").assertIsDisplayed()
+        assertEquals(2, compose.onAllNodesWithTagCount("reminder-set"))
+        // A chip that's off sets it; one that's on takes it away; the × too.
+        compose.onNodeWithTag("reminder-chip--60").performClick()
+        compose.onNodeWithTag("reminder-chip-0").performClick()
+        compose.onAllNodes(androidx.compose.ui.test.hasTestTag("reminder-remove"))[0].performClick()
+        assertEquals(
+            listOf(WhenEdit.Reminder(false, -60, true), WhenEdit.Reminder(false, 0, false), WhenEdit.Reminder(false, -15, false)),
+            sent,
+        )
+        // Back on Wann, the tile's × takes them all away.
+        compose.onNodeWithTag("page-done").performClick()
+        compose.onNodeWithTag("reminder-clear").performClick()
+        assertEquals(WhenEdit.ClearReminders(false), sent.last())
+    }
+
+    // @feature:reminders.set
+    @Test
+    fun theDeadlineHasItsOwnReminders() {
+        show(reminderCard, WhenPage.Deadline)
+        compose.onNodeWithTag("tile-deadline-reminder").performClick()
+        compose.onNodeWithTag("reminders-deadline").assertIsDisplayed()
+        compose.onNodeWithTag("reminder-chip-540").performClick()
+        assertEquals(WhenEdit.Reminder(true, 540, true), sent.last())
+        // Done goes back to the deadline's page.
+        compose.onNodeWithTag("page-done").performClick()
+        compose.onNodeWithTag("deadline-words").assertIsDisplayed()
+    }
+
+    // @feature:reminders.set
+    @Test
+    fun withoutAStartTheReminderTileIsOff() {
+        show(sampleCard.replace(""""picker":{"start":{"date":"2026-12-17","time":null}""", """"picker":{"start":null"""))
+        compose.onNodeWithTag("tile-reminder").performClick()
+        compose.onNodeWithTag("pick-today").assertIsDisplayed()
     }
 
     @Test

@@ -529,6 +529,47 @@ fn card_reminders_sorted_with_when_they_fire() {
     // 2026-12-24 09:00 Berlin = 08:00Z; the day before 00:00 Berlin = 2026-12-22T23:00Z.
     assert_eq!(c.deadline_reminders[1].at, Some(1_798_099_200_000));
     assert_eq!(c.deadline_reminders[0].at, Some(1_797_980_400_000));
+    // Each says when it fires on the wall clock, and how long before.
+    let fires = c.deadline_reminders[0].fires.as_ref().unwrap();
+    assert_eq!(
+        (fires.date.as_str(), fires.time.as_deref()),
+        ("2026-12-23", Some("00:00"))
+    );
+    let word = &c.deadline_reminders[0].word;
+    assert_eq!(
+        (word.kind, word.amount),
+        (task::ReminderKind::DaysBefore, 1)
+    );
+    let fires = c.reminders[2].fires.as_ref().unwrap();
+    assert_eq!(fires.time.as_deref(), Some("11:00"));
+    // The chips are said too, in their order.
+    assert_eq!(
+        c.reminder_choices.words.len(),
+        c.reminder_choices.chips.len()
+    );
+    assert_eq!(c.reminder_choices.words[0].kind, task::ReminderKind::OnTime);
+    // 0 is set, -5 isn't; the deadline's 9:00 on the day is.
+    assert_eq!(&c.reminder_choices.on[..2], [true, false]);
+    assert!(c.deadline_reminder_choices.on[0]);
+    // Each says which date they're before.
+    let due = c.reminder_choices.due.as_ref().unwrap();
+    assert_eq!(
+        (due.date.as_str(), due.time.as_deref()),
+        ("2026-12-20", Some("10:00"))
+    );
+    assert_eq!(
+        c.deadline_reminder_choices.due.as_ref().unwrap().date,
+        "2026-12-24"
+    );
+}
+
+#[test]
+fn the_automatic_reminder_stored_as_a_float_is_pressed() {
+    let c = card(&card_view(
+        &json!({ "start": { "date": "2026-12-20", "time": "10:00" }, "reminders": [0.0] }),
+        vec![],
+    ));
+    assert!(c.reminder_choices.on[0]);
 }
 
 #[test]

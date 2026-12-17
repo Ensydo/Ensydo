@@ -6,6 +6,7 @@ use ensydo_kernel::reminders::reminder_at;
 use ensydo_kernel::repeat::{Rule, anchored, next_due, next_occurrence};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
+use ensydo_kernel::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
@@ -66,6 +67,109 @@ pub struct Reminder {
     pub minutes: Number,
     /// When it fires (ms); `None` without that date or when it can't be worked out.
     pub at: Option<i64>,
+    /// The day and time it fires, as a date is said (`dates.ts` `reminderWhen`).
+    pub fires: Option<DateFact>,
+    /// How long before the date it is (`dates.ts` `reminderLabel`).
+    pub word: ReminderWord,
+}
+
+/// How a reminder is said (`dates.ts` `reminderLabel`, `reminderChipLabel`, tonight's hours): the
+/// shell has the words and the locale's formats, the core picks which.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderWord {
+    /// What it says.
+    pub kind: ReminderKind,
+    /// How many [`Self::unit`]s before or after (0 for `onTime`, `sameDay` and `at`).
+    pub amount: i64,
+    /// The unit of [`Self::amount`]: the largest that divides it.
+    pub unit: AmountUnit,
+    /// `HH:MM`: the time on the day (`sameDay`, `daysBefore`, `daysAfter`) or the hour (`at`).
+    pub time: Option<String>,
+}
+
+/// What a [`ReminderWord`] says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReminderKind {
+    /// At the date's time ("At due time"; its chip: "On time").
+    OnTime,
+    /// An amount before the date's time ("30 minutes before").
+    Before,
+    /// An amount after it.
+    After,
+    /// On the day, at a time ("On the day, 9:00").
+    SameDay,
+    /// Days before, at a time ("1 day before, 9:00").
+    DaysBefore,
+    /// Days after, at a time.
+    DaysAfter,
+    /// Tonight's chips: just the hour ("18:00").
+    At,
+}
+
+/// The unit of a [`ReminderWord`]'s amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AmountUnit {
+    /// Minutes.
+    Minute,
+    /// Hours.
+    Hour,
+    /// Days.
+    Day,
+    /// Weeks.
+    Week,
+}
+
+/// How the reminder `offset` minutes from a date is said: from its time when `timed`, else from
+/// midnight of its day (`dates.ts` `reminderLabel`, and `reminderChipLabel` for the chips).
+#[must_use]
+pub fn reminder_word(offset: i64, timed: bool) -> ReminderWord {
+    let hhmm = |m: i64| format!("{:02}:{:02}", m / HOUR, m % HOUR);
+    let sized = |minutes: i64| {
+        [
+            (7 * DAY, AmountUnit::Week),
+            (DAY, AmountUnit::Day),
+            (HOUR, AmountUnit::Hour),
+        ]
+        .into_iter()
+        .find(|(size, _)| minutes != 0 && minutes % size == 0)
+        .map_or((minutes, AmountUnit::Minute), |(size, unit)| {
+            (minutes / size, unit)
+        })
+    };
+    if timed {
+        let kind = match offset.signum() {
+            0 => ReminderKind::OnTime,
+            -1 => ReminderKind::Before,
+            _ => ReminderKind::After,
+        };
+        let (amount, unit) = sized(offset.abs());
+        return ReminderWord {
+            kind,
+            amount,
+            unit,
+            time: None,
+        };
+    }
+    let days = offset.div_euclid(DAY);
+    let kind = match days.signum() {
+        0 => ReminderKind::SameDay,
+        -1 => ReminderKind::DaysBefore,
+        _ => ReminderKind::DaysAfter,
+    };
+    let (amount, unit) = if days == 0 {
+        (0, AmountUnit::Day)
+    } else {
+        sized(days.abs() * DAY)
+    };
+    ReminderWord {
+        kind,
+        amount,
+        unit,
+        time: Some(hhmm(offset.rem_euclid(DAY))),
+    }
 }
 
 /// A task the notes link to (`task-links.svelte.ts` `taskChip`), what a chip shows.
@@ -355,6 +459,21 @@ pub struct ReminderChoices {
     pub tonight: bool,
     /// As many as there may be (`MAX_REMINDERS`): no more to add.
     pub full: bool,
+    /// How each chip is said, in the order of [`Self::chips`] (`reminderChipLabel`).
+    pub words: Vec<ReminderWord>,
+    /// Whether each chip is set (pressed: a tap takes it away), in the order of [`Self::chips`].
+    pub on: Vec<bool>,
+    /// The date they're before (the start's: the picker's, today's draft without one).
+    pub due: Option<DateFact>,
+}
+
+/// Whether the stored offset `v` is `minutes` (stored as an integer or as a float, as the
+/// automatic reminder is).
+#[must_use]
+pub fn is_offset(v: &Value, minutes: i64) -> bool {
+    #[expect(clippy::cast_precision_loss, reason = "minutes, far below 2^53")]
+    let m = minutes as f64;
+    v.as_f64() == Some(m)
 }
 
 /// `schema.ts` `MAX_REMINDERS`.
@@ -397,9 +516,43 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
     } else {
         ALL_DAY_REMINDERS.to_vec()
     };
+    let words = chips
+        .iter()
+        .map(|&m| {
+            if tonight {
+                ReminderWord {
+                    kind: ReminderKind::At,
+                    amount: 0,
+                    unit: AmountUnit::Minute,
+                    time: Some(format!("{:02}:{:02}", m / HOUR, m % HOUR)),
+                }
+            } else {
+                reminder_word(m, timed)
+            }
+        })
+        .collect();
+    let set = t.get(key).and_then(Value::as_array);
+    let on = chips
+        .iter()
+        .map(|&m| set.is_some_and(|s| s.iter().any(|v| is_offset(v, m))))
+        .collect();
+    let due = if key == "reminders" {
+        crate::features::when::picker_start(t, &cx.today).and_then(|s| {
+            let time = s
+                .get("time")
+                .and_then(Value::as_str)
+                .filter(|x| !x.is_empty());
+            fact_on(s.get("date")?.as_str()?, time.map(str::to_owned), &cx.today)
+        })
+    } else {
+        date_fact(t, "deadline", &cx.today)
+    };
     ReminderChoices {
         chips,
         tonight,
+        words,
+        on,
+        due,
         full: t
             .get(key)
             .and_then(Value::as_array)
@@ -554,6 +707,9 @@ fn next_dates(rule: &Rule, start: &str, today: &str, count: i64) -> Vec<String> 
 /// moment it fires (`reminders.ts` `reminderAt`).
 fn reminders(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Vec<Reminder> {
     let due = due.filter(|d| d.is_object());
+    let timed = due
+        .and_then(|d| d.get("time"))
+        .is_some_and(|v| truthy(Some(v)));
     let mut set: Vec<(f64, Number)> = t
         .get(key)
         .and_then(Value::as_array)
@@ -572,7 +728,19 @@ fn reminders(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Vec<Reminder> 
                 .filter(|ms| ms.is_finite());
             #[expect(clippy::cast_possible_truncation, reason = "a finite time in ms")]
             let at = at.map(|ms| ms as i64);
-            Reminder { minutes: n, at }
+            #[expect(clippy::cast_possible_truncation, reason = "a whole number of minutes")]
+            let word = reminder_word(minutes.round() as i64, timed);
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let fires = at.and_then(|ms| {
+                let ms = ms as f64;
+                fact_on(&cx.tz.local_date(ms), Some(cx.tz.local_time(ms)), &cx.today)
+            });
+            Reminder {
+                minutes: n,
+                at,
+                fires,
+                word,
+            }
         })
         .collect()
 }

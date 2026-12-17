@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder">Erinnerung</string>
+    <string name="reminders">Erinnerungen</string>
+    <string name="reminders_for">Für %1$s</string>
+    <string name="reminders_for_deadline">Frist %1$s</string>
+    <string name="reminders_all_day">%1$s (ganztägig)</string>
+    <string name="reminders_none_yet">Noch keine Erinnerung.</string>
+    <string name="reminders_add_before">Wie lange vorher</string>
+    <string name="reminders_add_days">Wie viele Tage vorher, um %1$s</string>
+    <string name="action_add">Hinzufügen</string>
+    <string name="reminder_remove">Erinnerung entfernen</string>
+    <string name="reminder_at_due">Wenn sie fällig ist</string>
+    <string name="reminder_before">%1$s vorher</string>
+    <string name="reminder_after">%1$s danach</string>
+    <string name="reminder_on_day">Am selben Tag, %1$s</string>
+    <string name="reminder_before_at">%1$s vorher, %2$s</string>
+    <string name="reminder_after_at">%1$s danach, %2$s</string>
+    <string name="reminder_chip_on_time">Pünktlich</string>
+    <string name="reminder_chip_same_day">Am Tag</string>
+    <string name="duration_min">%1$d Min.</string>
+    <string name="duration_h">%1$d Std.</string>
+    <plurals name="duration_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="unit_minute">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
+    <plurals name="unit_hour">
+        <item quantity="one">%1$d Stunde</item>
+        <item quantity="other">%1$d Stunden</item>
+    </plurals>
+</resources>

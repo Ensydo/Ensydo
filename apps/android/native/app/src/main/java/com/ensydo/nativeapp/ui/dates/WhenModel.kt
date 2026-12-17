@@ -46,6 +46,9 @@ data class WhenModel(
     val repeat: RepeatFacts? = null,
     /** The next dates the rule falls on (`YYYY-MM-DD`), for its `dates` line. */
     val next: List<String> = emptyList(),
+    /** The reminders before the start and the deadline, earliest first, and those to add. */
+    val reminders: Reminders = Reminders(),
+    val deadlineReminders: Reminders = Reminders(),
 ) {
     /** Anything set that Clear takes away. */
     val any: Boolean get() = start != null || deadline != null || someday || repeats
@@ -72,8 +75,31 @@ data class WhenModel(
                 week = ints(picker.optJSONArray("week")).ifEmpty { listOf(1, 2, 3, 4, 5, 6, 0) },
                 repeat = picker.optJSONObject("repeat")?.let(::repeatFacts),
                 next = card.optJSONArray("next")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
+                reminders = reminders(card.optJSONArray("reminders"), card.optJSONObject("reminderChoices")),
+                deadlineReminders = reminders(card.optJSONArray("deadlineReminders"), card.optJSONObject("deadlineReminderChoices")),
             )
         }
+
+        private fun reminders(set: JSONArray?, choices: JSONObject?): Reminders {
+            val chips = choices?.optJSONArray("chips")
+            val words = choices?.optJSONArray("words")
+            val on = choices?.optJSONArray("on")
+            return Reminders(
+                set = if (set == null) emptyList() else List(set.length()) { i ->
+                    set.getJSONObject(i).let { r ->
+                        SetReminder(Math.round(r.getDouble("minutes")), r.optJSONObject("fires")?.let(::fact), word(r.getJSONObject("word")))
+                    }
+                },
+                chips = if (chips == null || words == null) emptyList() else List(minOf(chips.length(), words.length())) { i ->
+                    ReminderChip(chips.getLong(i), word(words.getJSONObject(i)), on?.optBoolean(i) ?: false)
+                },
+                tonight = choices?.optBoolean("tonight") ?: false,
+                full = choices?.optBoolean("full") ?: false,
+                due = choices?.optJSONObject("due")?.let(::fact),
+            )
+        }
+
+        private fun word(w: JSONObject) = ReminderWord(w.getString("kind"), w.optInt("amount"), w.optString("unit", "minute"), w.text("time"))
 
         private fun fact(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
 
@@ -104,6 +130,36 @@ data class WhenModel(
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
     }
 }
+
+/**
+ * How a reminder is said (the core's `ReminderWord`, `reminderLabel`/`reminderChipLabel`): [kind] is
+ * `onTime`, `before`, `after` (from a time), `sameDay`, `daysBefore`, `daysAfter` (all day, at
+ * [time]) or `at` (tonight's hours); [amount] [unit]s (`minute`, `hour`, `day`, `week`).
+ */
+@Immutable
+data class ReminderWord(val kind: String, val amount: Int, val unit: String, val time: String?)
+
+/** A reminder that's set: its offset ([minutes]), when it fires, and how it's said. */
+@Immutable
+data class SetReminder(val minutes: Long, val fires: DateFact?, val word: ReminderWord)
+
+/** A common reminder to add with a tap; [on] it's set, and a tap takes it away. */
+@Immutable
+data class ReminderChip(val minutes: Long, val word: ReminderWord, val on: Boolean)
+
+/**
+ * The reminders before one date (the core's card `reminders` and `reminderChoices`): what's set,
+ * the chips, [tonight] (a This Evening task's hours), [full] (no more may be added) and [due],
+ * the date they're before.
+ */
+@Immutable
+data class Reminders(
+    val set: List<SetReminder> = emptyList(),
+    val chips: List<ReminderChip> = emptyList(),
+    val tonight: Boolean = false,
+    val full: Boolean = false,
+    val due: DateFact? = null,
+)
 
 /**
  * A repeat rule as the repeat page shows it (the core's `RepeatFacts`, `repeat-summary.ts`): facts
@@ -228,6 +284,18 @@ sealed interface WhenEdit {
     /** A change on the repeat page. */
     data class Repeat(val change: RepeatChange) : WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "repeat").put("change", JSONObject().also(change::into)) }
+    }
+
+    /** A reminder before the start or the deadline set ([on]) or taken away. */
+    data class Reminder(val deadline: Boolean, val minutes: Long, val on: Boolean) : WhenEdit {
+        override fun into(o: JSONObject) {
+            o.put("edit", "reminder").put("which", if (deadline) "deadline" else "start").put("minutes", minutes).put("on", on)
+        }
+    }
+
+    /** Every reminder before the start or the deadline taken away (the tile's ×). */
+    data class ClearReminders(val deadline: Boolean) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "clearReminders").put("which", if (deadline) "deadline" else "start") }
     }
 
     /** Every date taken away (Clear). */
