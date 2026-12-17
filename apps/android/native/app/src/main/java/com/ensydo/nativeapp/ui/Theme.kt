@@ -113,6 +113,9 @@ class EnsydoColors(val dark: Boolean) {
     val foreground = t.foreground
     val popover = t.popover
     val taskCard = t.card
+    /** A board's cards and columns with View options › Cards (`--cards-card`, `--cards-column`). */
+    val cardsCard = t.cardsCard
+    val cardsColumn = t.cardsColumn
     val accent = t.accent
     val muted = t.muted
     // The picked segment of a segmented control (`.segment-on`).

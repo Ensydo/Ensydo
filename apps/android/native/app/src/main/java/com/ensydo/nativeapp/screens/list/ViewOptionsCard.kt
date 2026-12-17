@@ -71,11 +71,26 @@ internal fun ViewOptionsCard(
     onReset: (ViewConfig?) -> Unit,
     onUseForNew: (ViewConfig) -> Unit,
     moreOpen: Boolean = false,
+    board: Boolean = false,
+    onLayout: ((String) -> Unit)? = null,
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
     Column(Modifier.fillMaxWidth().testTag("view-card-options")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (onLayout != null) {
+                // @feature:board.columns
+                Field(stringResource(R.string.layout_switch)) {
+                    val list = stringResource(R.string.layout_list)
+                    val boardWord = stringResource(R.string.layout_board)
+                    Choice(
+                        options = listOf("list", "board"),
+                        on = if (board) "board" else "list",
+                        tag = "view-layout",
+                        label = { if (it == "board") boardWord else list },
+                    ) { onLayout(it) }
+                }
+            }
             Field(stringResource(R.string.view_sort)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // @feature:views.sort-group
@@ -115,6 +130,20 @@ internal fun ViewOptionsCard(
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
                 DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
+                if (board) {
+                    // @feature:board.completed-column
+                    Field(stringResource(R.string.board_done)) {
+                        val column = stringResource(R.string.board_done_column)
+                        val hidden = stringResource(R.string.board_done_hidden)
+                        Choice(
+                            options = listOf("column", "hidden"),
+                            // Unset is the core's default, a last column (arrange.rs `DoneColumn`).
+                            on = o.view.done ?: "column",
+                            tag = "view-board-done",
+                            label = { if (it == "hidden") hidden else column },
+                        ) { onView(o.view.copy(done = it)) }
+                    }
+                }
             }
         }
         DefaultsLine(o, onReset, onUseForNew)

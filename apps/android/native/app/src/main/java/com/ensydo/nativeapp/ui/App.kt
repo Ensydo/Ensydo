@@ -146,6 +146,8 @@ class Chrome {
 
     /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
     var listShown by mutableStateOf<ListModel?>(null)
+    /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
+    var boardSection: String? = null
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
     var listDragging by mutableStateOf(false)
@@ -311,7 +313,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         fun newTask() {
             ui.barCard = null
             ui.cardTaskId = null
-            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter))
+            // @feature:board.add-card
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection)
         }
 
         ui.openRoutineEditor = vm.routineEditor::open
@@ -524,7 +527,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     listName = state.browse?.name(cardList) ?: "Inbox",
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
-                    onSave = { title -> vm.addTask(title) },
+                    onSave = { title -> vm.addTask(title, req.section) },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     notesCore = notesCore,

@@ -1,0 +1,77 @@
+package com.ensydo.nativeapp.screens.board
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListContent
+import com.ensydo.nativeapp.screens.list.sampleList
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.HeaderMenu
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.lucide.Kanban
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * A list laid out as a board at the phone's 412 dp, light and dark, against the recorded images in
+ * app/screenshots: the columns (No section, a section with a card and its subtasks, an empty one)
+ * as white cards on grey, and View options with Layout and Completed.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BoardScreenshotTest {
+    private fun capture(name: String, board: BoardModel = sampleBoard, card: Boolean = false) =
+        captureRoboImage("screenshots/$name.png") {
+            EnsydoTheme {
+                val ui = remember { Chrome().also { if (card) it.headerMenu = HeaderMenu.View } }
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    ListContent(
+                        ScreenState.Ready(sampleList.copy(board = true, options = sampleList.options.copy(doneMode = board.options.doneMode))),
+                        emptySet(),
+                        ui,
+                        PageHead("Work", LucidePaths.Kanban, LocalColors.current.foreground),
+                        "route-list",
+                        rememberLazyListState(),
+                        {}, { _, _ -> }, {}, {}, {}, {}, {},
+                        board = ScreenState.Ready(board),
+                        onLayout = {},
+                        viewMoreOpen = card,
+                    )
+                }
+            }
+        }
+
+    // @feature:board.columns @feature:board.cards
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun light() = capture("board-light")
+
+    // @feature:board.columns @feature:board.cards
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun dark() = capture("board-dark")
+
+    // As rows, without cards.
+    // @feature:board.columns
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun rows() = capture("board-rows-light", sampleBoard.copy(options = sampleBoard.options.copy(view = sampleBoard.options.view.copy(cards = false))))
+
+    // View options on a board: Layout, and the Completed column's choice under More.
+    // @feature:board.columns @feature:board.completed-column
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun viewOptions() = capture("board-view-options-light", card = true)
+}

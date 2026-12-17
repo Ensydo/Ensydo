@@ -56,6 +56,40 @@ class ListViewModelTest {
         }
     }
 
+    /** A list that says it's a board when its look picks Board, and that board's screen. */
+    private class Boards : Fake() {
+        override fun read(key: String): String? {
+            val o = JSONObject(key)
+            val board = o.optJSONObject("look")?.optString("layout") == "board"
+            if (o.getString("screen") == "board") {
+                return """{"screen":"board","id":"l","name":"Work","options":{"group":"section","sort":"manual","dir":"asc"},"sections":[],""" +
+                    """"columns":[{"key":{"kind":"noSection"},"rows":[],"count":0}],"done":[],"doneColumn":true}"""
+            }
+            return super.read(key)!!.replace("\"parts\":[]", "\"parts\":[],\"layout\":\"${if (board) "board" else "list"}\"")
+        }
+    }
+
+    // @feature:board.columns
+    @Test
+    fun aBoardsScreenIsShownOnlyWhileTheListIsABoard() {
+        val screens = Boards()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        assertTrue(screens.watched.none { JSONObject(it).getString("screen") == "board" })
+
+        vm.setLayout("board")
+        val board = ListLook(layout = "board")
+        val ready = runBlocking { withTimeout(5_000) { vm.board.first { it is ScreenState.Ready } } }
+        assertEquals(listOf("none"), (ready as ScreenState.Ready).model.columns.map { it.key })
+        assertTrue(screens.watched.contains(boardKey("l", board)))
+
+        // Back to a list: the board's screen is hidden, and no other look's board is shown for it.
+        vm.setLayout("list")
+        wait { if (screens.closed.contains(boardKey("l", board))) true else null }
+        wait { if (vm.board.value == ScreenState.Loading) true else null }
+        assertTrue(screens.watched.none { it == boardKey("l", ListLook(layout = "list")) })
+    }
+
     @Test
     fun theStoredLookIsInTheKeyAndANewLookReKeys() {
         val screens = Fake()

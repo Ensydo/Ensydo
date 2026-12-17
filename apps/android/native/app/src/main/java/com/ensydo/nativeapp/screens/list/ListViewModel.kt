@@ -5,12 +5,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.BoardModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,6 +52,11 @@ class ListViewModel(
     private val _state = MutableStateFlow<ScreenState<ListModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<ListModel>> = _state.asStateFlow()
 
+    private val _board = MutableStateFlow<ScreenState<BoardModel>>(ScreenState.Loading)
+
+    /** The list's board (the core's board screen), read only while the list is laid out as one ([ListModel.board]). */
+    val board: StateFlow<ScreenState<BoardModel>> = _board.asStateFlow()
+
     /** The key shown now and the window asked of it (the core's items, from to before to). */
     private class Asked(val key: String, val from: Int, val to: Int)
 
@@ -79,7 +87,12 @@ class ListViewModel(
                 send(first)
                 val watch = screens.watch(key) { changes.update { it + 1 } }
                 try {
-                    changes.collectLatest { published = read(look, published) || published }
+                    // Whether this key's own model says it's a board (null until it has one).
+                    val isBoard = MutableStateFlow<Boolean?>(null)
+                    coroutineScope {
+                        launch { boardOf(look, isBoard) }
+                        changes.collectLatest { published = read(look, published, isBoard) || published }
+                    }
                 } finally {
                     watch.close()
                 }
@@ -87,16 +100,60 @@ class ListViewModel(
         }
     }
 
+    /**
+     * While [look]'s own list model says it's a board ([isBoard]), shows the core's board screen
+     * for [look] and reads it into [board]; the last board stays until a new look's arrives, as
+     * the list's model does.
+     */
+    private suspend fun boardOf(look: ListLook, isBoard: StateFlow<Boolean?>) {
+        isBoard.filterNotNull().distinctUntilChanged().collectLatest { board ->
+            // Not a board: none is read, and none from before shows when it's one again.
+            if (!board) {
+                _board.value = ScreenState.Loading
+                return@collectLatest
+            }
+            val key = boardKey(listId, look)
+            val changes = MutableStateFlow(0L)
+            val watch = screens.watch(key) { changes.update { it + 1 } }
+            try {
+                changes.collectLatest { readBoard(key) }
+            } finally {
+                watch.close()
+            }
+        }
+    }
+
+    private fun readBoard(key: String) {
+        val json = screens.read(key)?.let(::JSONObject)
+        _board.value = try {
+            when (json?.optString("screen")) {
+                null, "loading" -> _board.value
+                "missing" -> ScreenState.Missing
+                else -> ScreenState.Ready(BoardModel.parse(json))
+            }
+        } catch (e: JSONException) {
+            Log.w("EnsydoScreen", "a board's model didn't parse: ${e::class.simpleName}")
+            ScreenState.Failed
+        }
+    }
+
+    /** View options' List or Board, for this list on this device. */
+    fun setLayout(layout: String) {
+        val look = _look.value ?: return
+        setLook(look.copy(layout = layout))
+    }
+
     /** Reads the model of [look]'s key into [state]; true when it had one. */
-    private fun read(look: ListLook, published: Boolean): Boolean {
+    private fun read(look: ListLook, published: Boolean, isBoard: MutableStateFlow<Boolean?>? = null): Boolean {
         val json = screens.read(listKey(listId, look))?.let(::JSONObject)
         val kind = json?.optString("screen")
         _state.value = try {
             when (kind) {
                 null -> if (published) ScreenState.Loading else _state.value
                 "loading" -> _state.value
-                "missing" -> ScreenState.Missing
+                "missing" -> ScreenState.Missing.also { isBoard?.value = false }
                 else -> ScreenState.Ready(ListModel.parse(requireNotNull(json))).also {
+                    isBoard?.value = it.model.board
                     // A whole model: the core didn't have the window (it opened anew, or the ask
                     // went before it was there): ask again.
                     val a = asked.get()

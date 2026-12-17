@@ -842,7 +842,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
      * asks for a push. Added from the open list; the Inbox when none is open.
      */
-    fun addTask(title: String) {
+    fun addTask(title: String, section: String? = null) {
         if (title.isBlank() || unlockedAs == null) return
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
         // starting today), Upcoming (the Inbox, from tomorrow), else the Inbox.
@@ -852,7 +852,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
             val from = when {
-                space != null -> JSONObject().put("from", "list").put("id", space)
+                space != null -> JSONObject().put("from", "list").put("id", space).apply {
+                    // A board's column: at its end (the core's `Place`; "" is no section).
+                    if (section != null) put("place", JSONObject().put("section", section.ifEmpty { JSONObject.NULL }))
+                }
                 route == Route.Today -> JSONObject().put("from", "today")
                 route == Route.Upcoming -> JSONObject().put("from", "upcoming")
                 else -> JSONObject().put("from", "other")

@@ -90,6 +90,8 @@ data class ListLook(
     /** The filter chips' choice: for the session, never kept ([toJson] with `keep`). */
     val filter: ListFilter? = null,
     val defaultView: ViewConfig? = null,
+    /** View options' List or Board (the core's `layout`, `list` or `board`); unset: the list's own. */
+    val layout: String? = null,
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -100,7 +102,7 @@ data class ListLook(
         }
 
     val isEmpty: Boolean get() =
-        view == null && showDone == null && doneSection == null && defaultView == null && (filter == null || filter.isEmpty)
+        view == null && showDone == null && doneSection == null && defaultView == null && layout == null && (filter == null || filter.isEmpty)
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -118,6 +120,7 @@ data class ListLook(
         defaultView?.let { o.put("defaultView", it.toJson()) }
         showDone?.let { o.put("showDone", it) }
         doneSection?.let { o.put("doneSection", it) }
+        layout?.let { o.put("layout", it) }
         if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
     }
 
@@ -127,13 +130,19 @@ data class ListLook(
             defaultView = ViewConfig.fromJson(o.optJSONObject("defaultView")),
             showDone = if (o.has("showDone")) o.optBoolean("showDone") else null,
             doneSection = if (o.has("doneSection")) o.optBoolean("doneSection") else null,
+            layout = o.optString("layout").takeIf { it == "list" || it == "board" },
         )
     }
 }
 
 /** The core's screen key for list [id] shown as [look] (omitted when empty: screens/mod.rs `ScreenKey::List`). */
-fun listKey(id: String, look: ListLook): String {
-    val o = JSONObject().put("screen", "list").put("id", id)
+fun listKey(id: String, look: ListLook): String = key("list", id, look)
+
+/** The core's screen key for list [id]'s board shown as [look] (`ScreenKey::Board`). */
+fun boardKey(id: String, look: ListLook): String = key("board", id, look)
+
+private fun key(screen: String, id: String, look: ListLook): String {
+    val o = JSONObject().put("screen", screen).put("id", id)
     if (!look.isEmpty) o.put("look", look.toJson())
     return o.toString()
 }
