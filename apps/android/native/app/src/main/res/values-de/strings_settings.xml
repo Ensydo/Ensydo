@@ -114,4 +114,17 @@
     <string name="settings_tips_reset_done">Tipps kommen wieder</string>
     <string name="tips_reset_go">Zurücksetzen</string>
     <string name="settings_close">Schließen</string>
+    <string name="settings_time_format">Zeitformat</string>
+    <string name="settings_date_format">Datumsformat</string>
+    <string name="settings_week_start">Woche beginnt am</string>
+    <string name="time_24h">24 Stunden</string>
+    <string name="time_12h">12 Stunden</string>
+    <string name="week_sunday">Sonntag</string>
+    <string name="settings_formats_note">Automatisch richtet sich nach diesem Gerät: nach Sprache und Region, und beim Zeitformat nach seiner 24-Stunden-Einstellung.</string>
+    <string name="local_delete_group">Alles löschen</string>
+    <string name="local_delete_group_desc">Löscht deine Aufgaben, Listen und Einstellungen von diesem Gerät und meldet dich ab. Was schon auf dem Server ist, bleibt dort; sind noch Änderungen nicht dort, wirst du vorher noch einmal gefragt.</string>
+    <string name="local_delete_row">Alles auf diesem Gerät</string>
+    <string name="local_delete_title">Alles auf diesem Gerät löschen?</string>
+    <string name="local_delete_text">Deine Aufgaben, Listen und Einstellungen verschwinden von diesem Gerät, und du wirst hier abgemeldet. Was auf dem Server ist, bleibt dort.</string>
+    <string name="local_delete_action">Alles löschen</string>
 </resources>
