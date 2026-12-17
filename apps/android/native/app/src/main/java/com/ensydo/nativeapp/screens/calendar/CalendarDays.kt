@@ -95,7 +95,7 @@ private fun hourLabel(hour: Int): String {
 
 /** "9:00" or "09:00" as the locale writes times, for minutes from midnight. */
 @Composable
-private fun clock(minutes: Int): String {
+internal fun clock(minutes: Int): String {
     val locale = locale()
     val f = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
     return LocalTime.of((minutes / 60) % 24, minutes % 60).format(f)
@@ -229,7 +229,7 @@ private fun AllDay(model: CalendarDaysModel) {
             for (day in model.days) {
                 val shown = if (day.untimed.size > ALL_DAY_LINES) ALL_DAY_LINES - 1 else day.untimed.size
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP).opens(item.task()))
+                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP).opens(item.task(), item.event()))
                     val more = day.untimed.size - shown
                     if (more > 0) Txt("+$more", Type.chip, c.mutedForeground, Modifier.padding(horizontal = 2.dp))
                 }
@@ -242,7 +242,7 @@ private fun AllDay(model: CalendarDaysModel) {
                     .offset(x = col * bar.start + 1.dp, y = LINE * bar.line)
                     .width(col * (bar.end - bar.start + 1) - 2.dp)
                     .height(CHIP)
-                    .opens(bar.task()),
+                    .opens(bar.task(), bar.event()),
             )
         }
     }
@@ -256,12 +256,26 @@ internal fun MonthItem.task(): TaskRow? = taskId?.let { TaskRow(it, title, done,
 
 internal fun MonthBar.task(): TaskRow? = taskId?.let { TaskRow(it, title, false, listId) }
 
-/** A tap on [task]'s chip or bar opens its card; an event's does nothing yet. */
+/** Opens an event's details by its key: the calendar page gives it. */
+internal val LocalOpenEvent = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** The event's key, to open its details (a task's, a deadline's or a repeat's: none). */
+internal fun MonthItem.event(): String? = key.takeIf { kind == ItemKind.Event }
+
+internal fun MonthBar.event(): String? = key.takeIf { taskId == null }
+
+/** A tap on a chip, bar or row opens its task's card or its event's details. */
 // @feature:calendar.views
+// @feature:calendar.events
 @Composable
-internal fun Modifier.opens(task: TaskRow?): Modifier {
+internal fun Modifier.opens(task: TaskRow?, event: String?): Modifier {
     val open = LocalOpenTask.current
-    return if (task == null) this else clickable { open(task) }
+    val details = LocalOpenEvent.current
+    return when {
+        task != null -> clickable { open(task) }
+        event != null -> clickable { details(event) }
+        else -> this
+    }
 }
 
 /** What a task's block does when held and dragged: the finger's travel in px when let go. */
@@ -279,7 +293,9 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
     // A new Held each time the grid is drawn; the gestures keep running across them.
     val now by rememberUpdatedState(held)
     val open by rememberUpdatedState(LocalOpenTask.current)
+    val details by rememberUpdatedState(LocalOpenEvent.current)
     val task by rememberUpdatedState(b.item.task())
+    val event by rememberUpdatedState(b.item.event())
     val minutes = if (b.point) 0 else (b.end - b.start)
     val height = if (b.point) CHIP else maxOf(CHIP, HOUR * (minutes / 60f))
     // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
@@ -309,9 +325,11 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?) {
         Box(
             Modifier
                 .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
-                // A tap on a block opens its task (an event's: nothing yet), and isn't a tap on
-                // the empty hour behind it (no new task there).
-                .pointerInput(Unit) { detectTapGestures { task?.let { open(it) } } }
+                // A tap on a block opens its task or its event, and isn't a tap on the empty
+                // hour behind it (no new task there).
+                .pointerInput(Unit) {
+                    detectTapGestures { task?.let { open(it) } ?: event?.let { details(it) } }
+                }
                 .width(w - 2.dp)
                 .layout { m, k ->
                     val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(CHIP.roundToPx())
@@ -433,7 +451,7 @@ private fun AgendaRow(time: String?, item: MonthItem) {
         else -> c.foreground
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 32.dp).opens(item.task()).testTag("calendar-schedule-row"),
+        Modifier.fillMaxWidth().heightIn(min = 32.dp).opens(item.task(), item.event()).testTag("calendar-schedule-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(time.orEmpty(), Type.meta, c.mutedForeground, Modifier.width(72.dp))

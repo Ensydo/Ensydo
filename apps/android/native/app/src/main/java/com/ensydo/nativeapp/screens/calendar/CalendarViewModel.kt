@@ -48,6 +48,13 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
 
     fun releaseDays(from: String?, count: Int) = releaseKey(Route.Calendar.daysKeyOf(from, count))
 
+    /** Event [key]'s details, as [hold]: [releaseEvent] it after. */
+    @Suppress("UNCHECKED_CAST")
+    fun holdEvent(key: String): StateFlow<ScreenState<CalendarEventModel>> =
+        holdKey(Route.Calendar.eventKeyOf(key), CalendarEventModel::parse, { null }) as StateFlow<ScreenState<CalendarEventModel>>
+
+    fun releaseEvent(key: String) = releaseKey(Route.Calendar.eventKeyOf(key))
+
     /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
     fun move(id: String, date: String, minute: Int?) = screens.send {
         JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())

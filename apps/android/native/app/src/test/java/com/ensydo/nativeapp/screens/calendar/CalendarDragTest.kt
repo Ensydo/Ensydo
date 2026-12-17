@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -48,6 +49,7 @@ class CalendarDragTest {
     private val resizes = mutableListOf<Pair<String, Int>>()
     private val adds = mutableListOf<CalendarSpot>()
     private val opens = mutableListOf<com.ensydo.nativeapp.TaskRow>()
+    private val lunch = CalendarEventModel.parse(JSONObject(javaClass.getResource("/calendar-event.json")!!.readText()))
 
     private fun show() = compose.setContent {
         EnsydoTheme {
@@ -62,6 +64,7 @@ class CalendarDragTest {
                 onResize = { id, end -> resizes += id to end },
                 onAdd = { adds += it },
                 onOpen = { opens += it },
+                eventOf = { key -> if (key == lunch.key) ScreenState.Ready(lunch) else ScreenState.Missing },
             )
         }
     }
@@ -165,14 +168,16 @@ class CalendarDragTest {
         assertEquals("work", task.listId)
     }
 
-    // @feature:calendar.views
+    // @feature:calendar.events
     @Test
-    fun aTapOnAnEventsBlockOpensNoCard() {
+    fun aTapOnAnEventsBlockOpensItsDetailsNotACard() {
         show()
-        val event = days.days.flatMap { it.blocks }.first { it.item.kind == ItemKind.Event }.item
-        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(event.title))).onFirst()
+        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(lunch.title))).onFirst()
             .performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(emptyList<Any>(), opens + adds)
+        compose.onNodeWithTag("event-details", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("event-facts", useUnmergedTree = true).assertTextEquals("Team · Read-only · Tentative")
+        compose.onNodeWithTag("event-link", useUnmergedTree = true).assertExists()
     }
 }

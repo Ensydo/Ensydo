@@ -51,6 +51,10 @@ sealed interface Route {
             """{"screen":"calendar","month":"$month"}"""
         }
 
+        /** The core's key for an external calendar's event (its key on the calendar page). */
+        fun eventKeyOf(key: String): String =
+            org.json.JSONObject().put("screen", "calendarEvent").put("key", key).toString()
+
         /** The core's key for [count] days from [from] (`YYYY-MM-DD`), or from today without one. */
         fun daysKeyOf(from: String?, count: Int) = if (from == null) {
             """{"screen":"calendarDays","count":$count}"""

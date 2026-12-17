@@ -33,4 +33,15 @@ class CalendarDaysModelTest {
         assertEquals(14, s.days.size)
         assertEquals("2026-12-22", s.next)
     }
+
+    // @feature:calendar.events
+    @Test
+    fun anEventsDetailsParseFromTheCoresSample() {
+        val e = CalendarEventModel.parse(JSONObject(javaClass.getResource("/calendar-event.json")!!.readText()))
+        assertEquals("home/lunch", e.key)
+        assertEquals(EventTime.Between(12 * 60, 13 * 60), e.time)
+        assertEquals("Team" to "violet", e.calendar to e.color)
+        assertTrue(e.tentative && e.joinUrl == null && e.answer == null)
+        assertEquals("https://example.com/lunch", e.url)
+    }
 }

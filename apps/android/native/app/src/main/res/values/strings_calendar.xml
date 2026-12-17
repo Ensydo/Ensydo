@@ -9,4 +9,15 @@
     <string name="calendar_jump">Go to a date</string>
     <string name="calendar_go_today">Go to today</string>
     <string name="calendar_nothing">Nothing planned.</string>
+    <string name="calendar_event_all_day">All day</string>
+    <string name="calendar_event_until">until %1$s</string>
+    <string name="calendar_event_read_only">Read-only</string>
+    <string name="calendar_event_tentative">Tentative</string>
+    <string name="calendar_event_you">You: %1$s</string>
+    <string name="calendar_event_answer_yes">yes</string>
+    <string name="calendar_event_answer_no">no</string>
+    <string name="calendar_event_answer_maybe">maybe</string>
+    <string name="calendar_event_answer_pending">no answer</string>
+    <string name="calendar_event_join">Join video call</string>
+    <string name="calendar_event_open_link">Open link</string>
 </resources>
