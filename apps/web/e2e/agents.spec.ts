@@ -5,6 +5,7 @@ import { join } from 'node:path';
 // The agent's side is the real CLI, in-process (like apps/server/test/cli.test.ts).
 import { run } from '../../cli/src/cli';
 import {
+  emailOf,
   NOT_WARM,
   test,
   account,
@@ -46,9 +47,8 @@ test('an agent: added in Settings, paired with its code, added to a list like a 
 }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await setUp(page, `e2e-agents-${Date.now()}`, async (s) =>
-    s.open(await s.list('Work', { tasks: ['From the owner'] })),
-  );
+  const name = `e2e-agents-${Date.now()}`;
+  await setUp(page, name, async (s) => s.open(await s.list('Work', { tasks: ['From the owner'] })));
   await syncNow(page);
 
   // No agents yet: the share dialog doesn't speak of them (YodAdst8).
@@ -79,7 +79,7 @@ test('an agent: added in Settings, paired with its code, added to a list like a 
   try {
     const paired = await box.ensydo('login', baseURL!, '--agent', command.split(' ').at(-1)!);
     expect(paired.err).toBe('');
-    expect(paired.out).toMatch(/^Paired as Claude, an agent of e2e-agents-\d+@example.test/);
+    expect(paired.out).toMatch(`Paired as Claude, an agent of ${emailOf(name)}`);
     expect(paired.out).toMatch(/No lists yet/);
     await expect(page.getByText('Claude is connected.')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('agent-code')).toHaveCount(0);
@@ -265,7 +265,7 @@ test('an agent on two machines signs out on one; an API key logs in as you until
 
     const login = await script.ensydo('login', baseURL!, '--key', command.split(' ').at(-1)!);
     expect(login.err).toBe('');
-    expect(login.out).toMatch(`Logged in as ${name}@example.test with an API key`);
+    expect(login.out).toMatch(`Logged in as ${emailOf(name)} with an API key`);
     expect((await script.ensydo('ls', 'Private')).out).toContain('Only mine');
 
     // Revoking signs the script out. (Another section and back loads the keys again.)

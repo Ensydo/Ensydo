@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { afterSetup, login, test } from './helpers';
+import { emailOf, afterSetup, login, test } from './helpers';
 
 /**
  * "Save as PDF" on the recovery key (cUJpCkXq): the file is made in the browser, so it's a real
@@ -40,7 +40,7 @@ test('the recovery key saves as a PDF made on the device', async ({ browser }) =
   expect(text).toContain(groups.slice(0, 4).join('-'));
   expect(text).toContain(groups.slice(4).join('-'));
   expect(text).toContain('Ensydo recovery key');
-  expect(text).toContain(`Account: ${user}@example.test`);
+  expect(text).toContain(`Account: ${emailOf(user)}`);
   expect(text).toMatch(/Created: \d{4}-\d{2}-\d{2}/);
   expect(text).toContain('Keep it somewhere safe');
 

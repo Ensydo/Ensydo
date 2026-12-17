@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 import {
+  emailOf,
   account,
   addTask,
   afterSetup,
@@ -79,7 +80,7 @@ test('invite someone without an account: they sign up from the email and the inv
 
   // The email: who wants to share, a sign-up link, nothing about the list.
   const mail = await mailTo(to, 'wants to share a list with you');
-  expect(mail).toContain(`${annName}@example.test`);
+  expect(mail).toContain(emailOf(annName));
   expect(mail).not.toContain('Trip');
   const link = new URL(/https?:\/\/\S+\/join#\S+/.exec(mail)![0]);
 
@@ -103,10 +104,9 @@ test('invite someone without an account: they sign up from the email and the inv
   await expect(async () => {
     await syncNow(ann);
     await syncNow(bob);
-    await expect(bob.getByTestId('invitation')).toContainText(
-      `${annName}@example.test shared “Trip”`,
-      { timeout: 1000 },
-    );
+    await expect(bob.getByTestId('invitation')).toContainText(`${emailOf(annName)} shared “Trip”`, {
+      timeout: 1000,
+    });
   }).toPass({ timeout: 30_000 });
   await bob.getByTestId('invitation').getByRole('button', { name: 'Accept' }).click();
   await bob.getByTestId('list').filter({ hasText: 'Trip' }).click();
@@ -180,12 +180,12 @@ test('invite-only servers without discovery: ask the admin, who invites; they ac
   const ctxBoss = await browser.newContext({ baseURL: INVITE_ONLY, ...ownAddress() });
   const boss = await ctxBoss.newPage();
   await setUpPassword(boss, INVITE_ONLY, bossName, undefined, { signUpAt: open });
-  cli('set-role', `${bossName}@example.test`, 'admin');
+  cli('set-role', emailOf(bossName), 'admin');
   await boss.reload();
   await openAdmin(boss);
   await settingsTab(boss, 'Invitations');
   const request = boss.getByTestId('join-request').filter({ hasText: to });
-  await expect(request).toContainText(`Asked by ${annName}@example.test`);
+  await expect(request).toContainText(`Asked by ${emailOf(annName)}`);
   await request.getByRole('button', { name: 'Invite' }).click();
   await expect(boss.getByTestId('server-invite-link')).toContainText(`Invitation sent to ${to}`);
   const mail = await mailTo(to, 'invited you to Ensydo');
@@ -225,7 +225,7 @@ test('invite-only servers without discovery: ask the admin, who invites; they ac
 });
 
 /**
- * Accepts the share request from `name` (`name@example.test`) in its sheet (servers without user
+ * Accepts the share request from `name` (its `emailOf`) in its sheet (servers without user
  * discovery): by their name, with their email and security code.
  */
 async function acceptRequest(page: Page, name: string) {
@@ -236,7 +236,7 @@ async function acceptRequest(page: Page, name: string) {
     `${name} wants to share a list with you`,
     { timeout: 30_000 },
   );
-  await expect(sheet).toContainText(`${name}@example.test`);
+  await expect(sheet).toContainText(emailOf(name));
   await expect(page.getByTestId('share-request-code')).toBeVisible();
   await page.getByTestId('share-request-accept').click();
 }
@@ -267,7 +267,7 @@ test('without discovery an account looks like nobody until it accepts; then it i
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const annName = `e2e-req-ann-${stamp}`;
   const bobName = `e2e-req-bob-${stamp}`;
-  const bobEmail = `${bobName}@example.test`;
+  const bobEmail = emailOf(bobName);
   const ctxA = await browser.newContext({ baseURL: INVITE_ONLY, ...ownAddress() });
   const ann = await ctxA.newPage();
   await setUpPassword(ann, INVITE_ONLY, annName, undefined, { signUpAt: open });
@@ -318,7 +318,7 @@ test('an unconfirmed email: the banner opens Settings, where a mailed code confi
 }) => {
   const page = await (await browser.newContext(ownAddress())).newPage();
   const user = `e2e-confirm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const email = `${user}@example.test`;
+  const email = emailOf(user);
   // An account from before sign-up codes.
   await setUpPassword(page, test.info().project.use.baseURL!, user, undefined, {
     unconfirmed: true,
@@ -368,7 +368,7 @@ test('an unconfirmed email invites nobody: the share dialog asks to confirm firs
 }) => {
   const page = await (await browser.newContext(ownAddress())).newPage();
   const user = `e2e-confirm-share-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const email = `${user}@example.test`;
+  const email = emailOf(user);
   // An account from before sign-up codes: new ones start confirmed.
   await setUpPassword(page, test.info().project.use.baseURL!, user, undefined, {
     unconfirmed: true,

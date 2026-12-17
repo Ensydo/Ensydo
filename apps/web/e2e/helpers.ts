@@ -35,6 +35,7 @@ import { readFileSync } from 'node:fs';
 import { lookupEmail, parseDataKey } from '../../server/src/data-key';
 import { KEPT_RULES } from '../src/lib/motion/runtime/self-check';
 import { recordCoverage, writeCoverage } from './coverage';
+import { claimName, runClaims } from './names';
 import { seeding, type Seeder } from './seed';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -419,8 +420,28 @@ const anAddress = () => `198.${18 + randomInt(2)}.${randomInt(256)}.${1 + random
 export const PASSPHRASE = 'correct horse battery staple';
 /** The login password of every account `setUp`, `anotherDevice` and `login` make */
 export const PASSWORD = 'e2e-password-123';
-/** The email of the account `setUp` makes for `user` */
-export const emailOf = (user: string) => `${user}@example.test`;
+/**
+ * The email of the account `setUp` makes for `user`: `user@example.test`, unless another worker of
+ * this run has taken that name already (ruLJ3qIS). Then the name gets a suffix of this worker's
+ * own, the same in every call here. Copies of a test under `--repeat-each` start side by side and
+ * made the same `${Date.now()}` name in the same millisecond. Their sign-ups asked for two codes
+ * to one address, the second request's code replaced the first's, and one setUp failed with
+ * `400 wrong_code` (else the two tests shared an account).
+ */
+export const emailOf = (user: string) => `${ownName(user)}@example.test`;
+
+const owned = new Map<string, string>();
+let claims: string | undefined;
+
+/** `user`, unless another worker of this run claimed it first: then a variant (names.ts). */
+function ownName(user: string): string {
+  let name = owned.get(user);
+  if (name === undefined) {
+    name = claimName((claims ??= runClaims()), user);
+    owned.set(user, name);
+  }
+  return name;
+}
 
 /** A new visitor's start screen: on to the login (the app works without an account too). */
 export const haveAccount = (page: Page) => page.getByTestId('start-login').click();
@@ -1483,7 +1504,7 @@ export async function setUpPassword(
     unconfirmed?: boolean;
   } = {},
 ) {
-  const data = { email: `${user}@example.test`, password: 'e2e-password-123' };
+  const data = { email: emailOf(user), password: 'e2e-password-123' };
   const res = await apiSignUp(page.request, signUpAt ?? base, data);
   if (!res.ok()) throw new Error(`signup: ${res.status()} ${await res.text()}`);
   if (unconfirmed)

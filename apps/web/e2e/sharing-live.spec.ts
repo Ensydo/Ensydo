@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { test, setUp, syncNow, tasks, newList, addTask, syncStatus } from './helpers';
+import { emailOf, test, setUp, syncNow, tasks, newList, addTask, syncStatus } from './helpers';
 
 // The owner has the shared list open while the invitee accepts and writes the first task: it
 // shows up live, without a reload or a manual sync. In the walkthrough (770coNuj)
@@ -57,9 +57,9 @@ test("the invitee's first change after accepting reaches the owner live (770coNu
   await syncNow(ann);
   await ann.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
-  await ann.getByLabel('Email of the person to share with').fill(`${bobName}@example.test`);
+  await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await ann.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(ann.getByTestId('invited')).toContainText(`${bobName}@example.test`);
+  await expect(ann.getByTestId('invited')).toContainText(emailOf(bobName));
   await ann.keyboard.press('Escape');
   await expect(syncStatus(ann)).toHaveAttribute('data-state', 'synced');
 

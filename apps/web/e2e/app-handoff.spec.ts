@@ -7,7 +7,17 @@ import {
   openFromDevice,
   type DeviceLinkState,
 } from '@ensydo/core';
-import { addTask, ownAddress, reload, saved, setUp, tasks, test, E2E_DATA_KEY } from './helpers';
+import {
+  emailOf,
+  addTask,
+  ownAddress,
+  reload,
+  saved,
+  setUp,
+  tasks,
+  test,
+  E2E_DATA_KEY,
+} from './helpers';
 
 /**
  * Invited friends on Android: the join page sends the invitation to the app (lib/join-link.ts),
@@ -184,7 +194,7 @@ test("the app signs in with the browser's session, unlocked", async ({ page, pla
     `/app-signin#${new URLSearchParams({ c: challenge, s: state, k: key.publicKey })}`,
   );
   const ask = page.getByTestId('handoff-ask');
-  await expect(ask).toContainText(`${name}@example.test`);
+  await expect(ask).toContainText(emailOf(name));
   // The request is out of the address bar.
   expect(new URL(page.url()).hash).toBe('');
   const answer = page.waitForResponse('**/api/auth/app-handoff');
@@ -203,7 +213,7 @@ test("the app signs in with the browser's session, unlocked", async ({ page, pla
   const { token } = (await traded.json()) as { token: string };
   const auth = { headers: { authorization: `Bearer ${token}` } };
   const me = (await (await api.get('/api/me', auth)).json()) as { email: string };
-  expect(me.email).toBe(`${name}@example.test`);
+  expect(me.email).toBe(emailOf(name));
   // The browser may still be sealing it when the redirect starts: the app asks again then.
   let got = { sealed: null } as DeviceLinkState;
   await expect

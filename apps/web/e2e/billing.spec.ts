@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import {
+  emailOf,
   account,
   addTask,
   afterSetup,
@@ -74,7 +75,7 @@ test.describe('with billing', () => {
   }) => {
     // An address that had its trial: no trial offered, the plan.
     const user = `e2e-pay-${Date.now()}`;
-    trialUsed(`${user}@example.test`);
+    trialUsed(emailOf(user));
     await setUpPassword(page, BILLING, user);
     await expect(page.getByText("Your lists aren't syncing")).toBeVisible();
     await expect(page.getByTestId('trial-offer')).toHaveCount(0);
@@ -114,7 +115,7 @@ test.describe('with billing', () => {
     context,
   }) => {
     const user = `e2e-play-paid-${Date.now()}`;
-    trialUsed(`${user}@example.test`);
+    trialUsed(emailOf(user));
     await setUpPassword(page, BILLING, user);
     await page.getByRole('button', { name: 'Choose a plan' }).first().click();
     const [checkout] = await Promise.all([
@@ -128,7 +129,7 @@ test.describe('with billing', () => {
       `update subscriptions set provider = 'google_play' where account_id =
        (select a.id from billing_accounts a join users u on u.id = a.person_id
         where u.email_hmac = decode($1, 'hex'))`,
-      emailHmacHex(`${user}@example.test`),
+      emailHmacHex(emailOf(user)),
     );
     // The reload opens Settings › Plan again (its address).
     await page.reload();
@@ -526,11 +527,11 @@ test.describe('with billing', () => {
     const ctxA = await browser.newContext({ baseURL: BILLING, ...ownAddress() });
     const a = await ctxA.newPage();
     await setUpPassword(a, BILLING, boss);
-    cli('set-role', `${boss}@example.test`, 'admin');
+    cli('set-role', emailOf(boss), 'admin');
     await a.reload();
 
     const lena = `e2e-lena-${Date.now()}`;
-    trialUsed(`${lena}@example.test`);
+    trialUsed(emailOf(lena));
     const ctxB = await browser.newContext({ baseURL: BILLING, ...ownAddress() });
     const b = await ctxB.newPage();
     await setUpPassword(b, BILLING, lena);

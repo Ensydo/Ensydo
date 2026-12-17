@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import {
+  emailOf,
   afterSetup,
   mailedCode,
   mailTo,
@@ -37,7 +38,7 @@ test('an invitee picks their own address: proven with a code, the invitation is 
   const ctxA = await browser.newContext();
   const a = await ctxA.newPage();
   await setUp(a, name);
-  cli('set-role', `${name}@example.test`, 'admin');
+  cli('set-role', emailOf(name), 'admin');
   await a.reload();
   await openAdmin(a);
   await settingsTab(a, 'Invitations');
@@ -128,7 +129,7 @@ test('an admin invites someone, who joins with the link; blocking signs them out
   const ctxA = await browser.newContext();
   const a = await ctxA.newPage();
   await setUp(a, name);
-  cli('set-role', `${name}@example.test`, 'admin');
+  cli('set-role', emailOf(name), 'admin');
   await a.reload();
 
   // Admin › Invitations: invite by email, the link is shown once.

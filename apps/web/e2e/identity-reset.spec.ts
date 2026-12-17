@@ -13,7 +13,16 @@ import {
   type SyncEngine,
   type UserInfo,
 } from '@ensydo/core';
-import { addTask, memberAction, setUp, syncNow, tasks, test, workerMasterKey } from './helpers';
+import {
+  addTask,
+  emailOf,
+  memberAction,
+  setUp,
+  syncNow,
+  tasks,
+  test,
+  workerMasterKey,
+} from './helpers';
 import { nodeClient, nodeDevice } from './seed';
 
 /**
@@ -111,7 +120,7 @@ test('after the identity reset a shared list keeps working, and its next key rea
   for (const i of [1, 2]) {
     const user: UserInfo = {
       id: ids[i]!,
-      email: `${names[i]}@example.test`,
+      email: emailOf(names[i]!),
       publicKey: old.publicKey,
       // The post-quantum key (oy3ABmLw) came after the reset; the test's users share one master key.
       kemPublicKey: (await engines[i]!.kemIdentity()).kemPublicKey,
@@ -148,7 +157,7 @@ test('after the identity reset a shared list keeps working, and its next key rea
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
   await expect(ann.getByTestId('member')).toHaveCount(3);
   await expect(ann.getByLabel('Their key changed since you last shared with them.')).toHaveCount(0);
-  await memberAction(ann, names[2]!, `Remove ${names[2]}@example.test`);
+  await memberAction(ann, names[2]!, `Remove ${emailOf(names[2]!)}`);
   await ann.getByTestId('remove-member-confirm').click();
   await expect(ann.getByTestId('member')).toHaveCount(2);
   await ann.keyboard.press('Escape');

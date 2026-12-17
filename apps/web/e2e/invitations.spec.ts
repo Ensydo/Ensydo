@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import {
+  emailOf,
   test,
   account,
   clippedEdges,
@@ -97,7 +98,7 @@ test('an invitation: a banner arrives live, asks a nameless person for a name, A
 
   // Bob is in his Today view when Ann shares: the banner comes without a reload or a tap.
   await bob.getByTestId('view').filter({ hasText: 'Today' }).click();
-  await shareList(ann, 'Weekend trip', `${bobName}@example.test`, false);
+  await shareList(ann, 'Weekend trip', emailOf(bobName), false);
   const banner = bob.getByTestId('invitation-banner');
   await expect(banner.getByTestId('invitation-banner-text')).toHaveText(
     `${annName} shared “Weekend trip” with you`,
@@ -141,8 +142,8 @@ test('several invitations on a phone: one line, a sheet with all, both in Browse
   const { ctx: ctxA, page: ann } = await device(browser, annName);
   const { ctx: ctxB, page: bob } = await device(browser, bobName, true);
 
-  await shareList(ann, 'Garden', `${bobName}@example.test`);
-  await shareList(ann, 'Books', `${bobName}@example.test`);
+  await shareList(ann, 'Garden', emailOf(bobName));
+  await shareList(ann, 'Books', emailOf(bobName));
   await syncNow(bob);
   const banner = bob.getByTestId('invitation-banner');
   await expect(banner.getByTestId('invitation-banner-text')).toHaveText(
