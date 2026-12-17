@@ -6,6 +6,14 @@
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Lists`] with the
 //! records it wrote (the screens read those again) and, for [`Event::Create`], the new list's id
 //! (the shell opens it), then a push soon when it wrote any.
+//!
+//! Undo, as the web's toasts after `#archive` and `#trash` do it: an Archive (or taking one out)
+//! and a Delete end with an [`Undoable`], the toast the shell shows and the number its Undo sends
+//! back ([`Event::Undo`]). The core keeps the field as it was (`archivedAt`; `deletedAt` cleared
+//! for a Delete), the last [`KEPT`].
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
@@ -93,6 +101,58 @@ pub enum Event {
         /// The list.
         id: String,
     },
+    /// Undo: puts back what the Archive or Delete numbered `undo` ([`Undoable::undo`]) changed.
+    /// One undone already, or dropped (more than [`KEPT`] since), does nothing.
+    Undo {
+        /// The time (ms).
+        now: i64,
+        /// The action's number.
+        undo: u64,
+    },
+}
+
+/// How many Undos are kept.
+const KEPT: usize = 20;
+
+/// What an Archive or Delete ends with ([`Call::Lists`]): the toast, and the number its Undo
+/// sends back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Undoable {
+    /// Sent back as [`Event::Undo`].
+    pub undo: u64,
+    /// What the toast says.
+    pub toast: Toast,
+}
+
+/// What a toast says; the shell has the words (the web's messages named on each).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Toast {
+    /// `toast_list_archived`, taken out: `toast_list_unarchived`.
+    ListArchived {
+        /// The list's name; empty: the shell's "Untitled".
+        name: String,
+        /// To the archive, or out of it.
+        archived: bool,
+    },
+    /// `toast_list_trashed`.
+    ListTrashed {
+        /// The list's name; empty: the shell's "Untitled".
+        name: String,
+    },
+}
+
+/// The Undos: each list with the field to write back, the newest last.
+#[derive(Debug, Default)]
+pub struct Lists {
+    undos: Rc<RefCell<Vec<(u64, String, Obj)>>>,
+    /// The last Undo's number.
+    last: Rc<Cell<u64>>,
 }
 
 impl Event {
@@ -102,24 +162,74 @@ impl Event {
             | Self::Edit { now, .. }
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
-            | Self::Restore { now, .. } => *now,
+            | Self::Restore { now, .. }
+            | Self::Undo { now, .. } => *now,
         }
     }
 }
 
 /// Handles an [`Event`]: starts it on the engine.
-pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+    // An Undo takes its entry off the stack: it runs once.
+    let back = match &event {
+        Event::Undo { undo, .. } => {
+            let mut undos = lists.undos.borrow_mut();
+            let at = undos.iter().position(|(n, ..)| n == undo);
+            Some(at.map(|i| undos.remove(i)))
+        }
+        _ => None,
+    };
+    let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
     host.run_task(event.now(), fx, move |engine| async move {
         let mut made = None;
         let mut wrote = Vec::new();
-        let done = match engine {
-            Some(engine) => run(&engine, event, &mut made, &mut wrote).await,
-            None => Err("the engine isn't open".to_owned()),
+        // An Undo that fails goes back on the stack under its number: a second tap tries again.
+        let again = |entry: (u64, String, Obj)| {
+            let mut undos = undos.borrow_mut();
+            let at = undos.partition_point(|(n, ..)| *n < entry.0);
+            undos.insert(at, entry);
+        };
+        let done = match (engine, back) {
+            (None, Some(Some(entry))) => {
+                again(entry);
+                Err("the engine isn't open".to_owned())
+            }
+            (None, _) => Err("the engine isn't open".to_owned()),
+            (Some(_), Some(None)) => Ok(None),
+            (Some(engine), Some(Some((n, id, was)))) => {
+                let undone = update_list(&engine, &id, was.clone())
+                    .await
+                    .map_err(|e| e.to_string());
+                if undone.is_ok() {
+                    wrote.push(id);
+                } else {
+                    again((n, id, was));
+                }
+                undone.map(|()| None)
+            }
+            (Some(engine), None) => run(&engine, event, &mut made, &mut wrote).await,
+        };
+        let (undo, error) = match done {
+            Ok(Some((id, was, toast))) => {
+                let n = last.get() + 1;
+                last.set(n);
+                let mut undos = undos.borrow_mut();
+                undos.push((n, id, was));
+                let over = undos.len().saturating_sub(KEPT);
+                undos.drain(..over);
+                (Some(Undoable { undo: n, toast }), None)
+            }
+            Ok(None) => (None, None),
+            Err(e) => (None, Some(e)),
         };
         let pushes = !wrote.is_empty();
         let mut out = vec![Effect::Sync(SyncOp::Done {
-            call: Call::Lists { made, ids: wrote },
-            error: done.err(),
+            call: Call::Lists {
+                made,
+                ids: wrote,
+                undo,
+            },
+            error,
         })];
         if pushes {
             out.push(Effect::Sync(SyncOp::PushSoon));
@@ -138,14 +248,16 @@ fn or_null(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
-/// The engine task; `made` gets a new list's id, `wrote` the ids of the records written.
+/// The engine task; `made` gets a new list's id, `wrote` the ids of the records written. An
+/// Archive or a Delete ends with its list, the field to write back and its toast.
 async fn run(
     engine: &Engine,
     event: Event,
     made: &mut Option<String>,
     wrote: &mut Vec<String>,
-) -> Result<(), String> {
+) -> Result<Option<(String, Obj, Toast)>, String> {
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let mut back = None;
     match event {
         Event::Create {
             name,
@@ -192,6 +304,7 @@ async fn run(
             wrote.push(id);
         }
         Event::Archive { now, id, archived } => {
+            let before = list_fields(engine, &id).await?;
             let mut changes = Obj::new();
             let at = if archived {
                 Value::String(iso(now)?)
@@ -200,12 +313,29 @@ async fn run(
             };
             changes.insert("archivedAt".into(), at);
             update_list(engine, &id, changes).await.map_err(err)?;
-            wrote.push(id);
+            wrote.push(id.clone());
+            if let Some(f) = before {
+                let was = one(
+                    "archivedAt",
+                    f.get("archivedAt").cloned().unwrap_or(Value::Null),
+                );
+                let name = name_of(&f);
+                back = Some((id, was, Toast::ListArchived { name, archived }));
+            }
         }
         Event::Trash { now, id } => {
+            let before = list_fields(engine, &id).await?;
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
             delete_list(engine, &id, now as f64).await.map_err(err)?;
-            wrote.push(id);
+            wrote.push(id.clone());
+            if let Some(f) = before {
+                let name = name_of(&f);
+                back = Some((
+                    id,
+                    one("deletedAt", Value::Null),
+                    Toast::ListTrashed { name },
+                ));
+            }
         }
         Event::Restore { id, .. } => {
             let mut changes = Obj::new();
@@ -213,8 +343,36 @@ async fn run(
             update_list(engine, &id, changes).await.map_err(err)?;
             wrote.push(id);
         }
+        // Handled by `update`.
+        Event::Undo { .. } => {}
     }
-    Ok(())
+    Ok(back)
+}
+
+/// Changes of one field.
+fn one(key: &str, value: Value) -> Obj {
+    let mut c = Obj::new();
+    c.insert(key.into(), value);
+    c
+}
+
+/// A list's name as the toast says it.
+fn name_of(fields: &Obj) -> String {
+    fields
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// A list's fields as stored, none for one that isn't there (or isn't a list).
+async fn list_fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
+    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    Ok(record.and_then(|r| {
+        r.payload
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("list"))
+            .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+    }))
 }
 
 /// `new Date(now).toISOString()`.

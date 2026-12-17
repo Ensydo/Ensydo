@@ -117,6 +117,9 @@ pub struct Core {
     /// The tasks a bulk Done is completing ([`batch`]).
     #[cfg(feature = "screens")]
     batches: batch::Batches,
+    /// The lists' Undos ([`lists`]).
+    #[cfg(feature = "screens")]
+    lists: lists::Lists,
     #[cfg(feature = "screens")]
     checkins: routine::Checkins,
     /// The running file transfers ([`files`]), for cancelling them.
@@ -147,6 +150,8 @@ impl Core {
             #[cfg(feature = "screens")]
             batches: batch::Batches::default(),
             #[cfg(feature = "screens")]
+            lists: lists::Lists::default(),
+            #[cfg(feature = "screens")]
             checkins: routine::Checkins::default(),
             files: files::State::default(),
         }
@@ -175,7 +180,7 @@ impl Core {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Lists(e) => lists::update(&mut self.sync, e, &mut fx),
+            Event::Lists(e) => lists::update(&self.lists, &mut self.sync, e, &mut fx),
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),
