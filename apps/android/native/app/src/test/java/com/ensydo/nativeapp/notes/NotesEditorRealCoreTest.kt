@@ -287,6 +287,27 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertEquals("1\n\n2", clip?.getItemAt(0)?.text?.toString())
     }
 
+    // Typing over a range of cells empties them and types into the head cell; Ctrl+V fills every
+    // cell with the clipboard's text, as the web's editor does.
+    // @feature:tasks.description
+    @Test
+    fun typingOrAPasteOverARangeOfCellsReplacesThem() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n| x | y |")
+        rule.onNodeWithTag("notes-row-2").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-2").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(1, 0) && cellSelected(1, 1) }
+        rule.onNodeWithTag("notes-row-3").performTextInput("Q")
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Q"), listOf("x", "y")) }
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("test", "Z"))
+        rule.onNodeWithTag("notes-row-4").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-4").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(2, 0) && cellSelected(2, 1) }
+        rule.onNodeWithTag("notes-row-5").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "Q"), listOf("Z", "Z")) }
+    }
+
     /** A Markdown table's cells, row by row (a delimiter row's as `---`). */
     private fun cells(markdown: String): List<List<String>> =
         markdown.lines().filter { it.isNotBlank() }.map { row ->
