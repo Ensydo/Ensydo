@@ -34,14 +34,24 @@ abstract class NotesComposeTest {
 
     protected fun count(tag: String) = rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().size
 
-    // The core answers on its own thread and the answer is posted to the main looper, which a Robolectric test runs by hand.
-    protected fun await(until: () -> Boolean) {
-        val end = System.nanoTime() + 10_000_000_000L
-        while (!until()) {
-            check(System.nanoTime() < end) { "timed out" }
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            rule.waitForIdle()
-            Thread.sleep(5)
-        }
+    protected fun await(until: () -> Boolean) = rule.await(until)
+}
+
+/**
+ * Runs the main looper and lets Compose catch up until [until] holds. The core answers on its own thread and the
+ * answer is posted to the main looper, which a Robolectric test runs by hand: [ComposeContentTestRule.waitForIdle]
+ * alone doesn't wait for it.
+ */
+fun ComposeContentTestRule.await(until: () -> Boolean) {
+    val end = System.nanoTime() + 10_000_000_000L
+    while (!until()) {
+        check(System.nanoTime() < end) { "timed out" }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        waitForIdle()
+        Thread.sleep(5)
     }
 }
+
+/** Waits until [editors] notes editors show their first row: each draws nothing until the core has opened its note. */
+fun ComposeContentTestRule.awaitNotes(editors: Int = 1) =
+    await { onAllNodes(hasTestTag("notes-row-0")).fetchSemanticsNodes().size >= editors }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -84,7 +85,7 @@ class CardNotePlaceholderTest {
     @Test
     fun emptyNotesSayAddANote() {
         compose.setContent { Card("", empty) }
-        compose.waitForIdle()
+        compose.awaitNotes()
         compose.onNodeWithTag("note-placeholder").assertExists()
     }
 
@@ -92,7 +93,7 @@ class CardNotePlaceholderTest {
     @Test
     fun typingHidesItAtOnce() {
         compose.setContent { Card("", empty) }
-        compose.waitForIdle()
+        compose.awaitNotes()
         compose.onNodeWithTag("notes-row-0").performTextInput("C")
         compose.onNodeWithTag("note-placeholder").assertDoesNotExist()
     }
@@ -100,21 +101,21 @@ class CardNotePlaceholderTest {
     @Test
     fun aNoteSaysWriteYourNote() {
         compose.setContent { Card("", empty, task.copy(kind = "note")) }
-        compose.waitForIdle()
+        compose.awaitNotes()
         compose.onNodeWithTag("note-placeholder", useUnmergedTree = true).assertTextEquals("Write your note…")
     }
 
     @Test
     fun writtenNotesDont() {
         compose.setContent { Card("Call first", written) }
-        compose.waitForIdle()
+        compose.awaitNotes()
         compose.onNodeWithTag("note-placeholder").assertDoesNotExist()
     }
 
     @Test
     fun screenshot() {
         compose.setContent { Card("", empty) }
-        compose.waitForIdle()
+        compose.awaitNotes()
         captureScreenRoboImage("screenshots/task-card-empty-note-light.png")
     }
 }
