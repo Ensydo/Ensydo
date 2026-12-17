@@ -400,6 +400,13 @@ fn places_carry_their_icon_as_list_icon_says_and_colour_as_stored() {
             ),
         ]
     );
+    // Edit list starts from the icons as stored
+    let stored: Vec<_> = b.areas[0]
+        .lists
+        .iter()
+        .map(|l| l.icon_stored.as_deref())
+        .collect();
+    assert_eq!(stored, [None, Some("lucide:house"), Some("emoji:🏕")]);
     // Stored forms from before, and junk.
     assert_eq!(ListIcon::of(Some("house"), false), lucide("house"));
     assert_eq!(ListIcon::of(Some("lucide:Bad Name"), false), lucide("list"));
@@ -408,4 +415,42 @@ fn places_carry_their_icon_as_list_icon_says_and_colour_as_stored() {
         serde_json::to_value(lucide("house")).unwrap(),
         json!({ "kind": "lucide", "name": "house" })
     );
+}
+
+fn colored(id: &str, order: &str, color: &str) -> Record {
+    let fields =
+        json!({ "name": id, "inbox": false, "order": order, "color": color, "deletedAt": null });
+    rec(id, id, &payload("list", &fields))
+}
+
+#[test]
+fn a_new_list_gets_the_first_colour_the_lists_have_fewest_of() {
+    assert_eq!(browse_of(base()).fresh_color, "red");
+    let mut r = base();
+    r.push(colored("a", "b1", "red"));
+    r.push(colored("b", "b2", "orange"));
+    assert_eq!(browse_of(r).fresh_color, "amber");
+}
+
+#[test]
+fn a_soft_colour_and_a_custom_hue_count_for_their_hue() {
+    // sand shares amber's hue, hue:27 snaps to red's 25, hue:52:soft to orange's 50
+    let used = [
+        "sand",
+        "hue:27",
+        "hue:52:soft",
+        "gray",
+        "nonsense",
+        "hue:1234",
+        // Not a hue (the web's pattern takes digits only), else yellow would count.
+        "hue:+100",
+    ];
+    assert_eq!(browse::fresh_color(used), "yellow");
+    let all: Vec<&str> = [
+        "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky",
+        "blue", "indigo", "violet", "purple", "magenta", "pink", "rose", "mauve", "red",
+    ]
+    .into();
+    // Every hue once, red twice: the first of those used once
+    assert_eq!(browse::fresh_color(all), "orange");
 }
