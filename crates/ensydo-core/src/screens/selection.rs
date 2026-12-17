@@ -25,6 +25,10 @@ pub struct Selection {
     pub open: u32,
     /// Whether every one is pinned: Pin unpins them then (`BatchBar`'s `pinned`).
     pub pinned: bool,
+    /// Whether some are open tasks: Turn into a note shows then (`BatchBar`'s `kinds.note`).
+    pub to_note: bool,
+    /// Whether some are notes: Turn into a task shows then (`kinds.task`).
+    pub to_task: bool,
 }
 
 /// The selection of tasks `ids` as `view` has them.
@@ -49,7 +53,16 @@ pub fn build(view: &ViewData, ids: &[String]) -> Selection {
         list_id,
         open: u32::try_from(open).unwrap_or(u32::MAX),
         pinned: !tasks.is_empty() && tasks.iter().all(|(_, t)| truthy(t.get("pinnedAt"))),
+        to_note: tasks
+            .iter()
+            .any(|(_, t)| kind(t) == Some("task") && !truthy(t.get("completedAt"))),
+        to_task: tasks.iter().any(|(_, t)| kind(t) == Some("note")),
     }
+}
+
+/// A task's kind, `task` or `note`.
+fn kind(t: &Obj) -> Option<&str> {
+    t.get("kind").and_then(Value::as_str)
 }
 
 /// Whether task `t` (as it was or is now) is one of `ids`: only those change the selection.

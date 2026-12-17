@@ -108,6 +108,39 @@ pub enum Event {
         /// The priority.
         priority: u8,
     },
+    /// Turn into: open tasks into notes, or notes into tasks (`onkind`); done ones and notes in a
+    /// notebook (they stay notes, 1Gbh2nbZ) stay as they are.
+    Kind {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// What they turn into.
+        kind: ItemKind,
+        /// The lists the shell shows as notebooks (`notebooks.ts`, a look kept on the device).
+        #[serde(default)]
+        notebooks: Vec<String>,
+    },
+}
+
+/// A task or a note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemKind {
+    /// A task, with a checkbox.
+    Task,
+    /// A note.
+    Note,
+}
+
+impl ItemKind {
+    /// Its name in an item's `kind`.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Task => "task",
+            Self::Note => "note",
+        }
+    }
 }
 
 /// The tasks a Done is completing now: another Done skips them (a double tap would move a
@@ -144,7 +177,8 @@ pub fn update(
         | Event::Date { now, .. }
         | Event::Move { now, .. }
         | Event::Pin { now, .. }
-        | Event::Priority { now, .. } => *now,
+        | Event::Priority { now, .. }
+        | Event::Kind { now, .. } => *now,
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
@@ -387,6 +421,26 @@ async fn run(
             for id in ids {
                 if fields(engine, &id).await?.is_some() {
                     changes.push((id, one("priority", Value::from(priority.min(3)))));
+                }
+            }
+            write(engine, changes, wrote).await?;
+        }
+        Event::Kind {
+            ids,
+            kind,
+            notebooks,
+            ..
+        } => {
+            // `convertible`: open ones of the other kind; a note in a notebook stays one.
+            let mut changes = Vec::new();
+            for id in ids {
+                if let Some((list, f)) = stored(engine, &id).await?
+                    // (A kind this version doesn't know stays as it is.)
+                    && matches!(text(&f, "kind").unwrap_or("task"), k @ ("task" | "note") if k != kind.name())
+                    && !truthy(f.get("completedAt"))
+                    && !(kind == ItemKind::Task && notebooks.contains(&list))
+                {
+                    changes.push((id, one("kind", Value::from(kind.name()))));
                 }
             }
             write(engine, changes, wrote).await?;

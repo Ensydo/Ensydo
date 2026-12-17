@@ -107,6 +107,12 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
     /** Priority: 0 (none) to 3 (high); they stay selected, as on the web. */
     fun priority(priority: Int) = batch("priority", keep = true) { it.put("priority", priority) }
 
+    /**
+     * Turn into: open tasks into notes ([note]) or notes into tasks; they stay selected, as on the
+     * web. No notebooks: the native app doesn't show any.
+     */
+    fun convert(note: Boolean) = batch("kind", keep = true) { it.put("kind", if (note) "note" else "task") }
+
     /** Sends one batch event for the selected tasks (the core's, still there) and ends the selection unless [keep]. */
     private fun batch(event: String, keep: Boolean = false, more: (JSONObject) -> JSONObject) {
         val ids = _state.value?.ids ?: return

@@ -9,4 +9,6 @@
     <string name="batch_pin">Anheften</string>
     <string name="batch_unpin">Lösen</string>
     <string name="batch_priority">Priorität</string>
+    <string name="batch_to_note">In Notiz umwandeln</string>
+    <string name="batch_to_task">In Aufgabe umwandeln</string>
 </resources>
