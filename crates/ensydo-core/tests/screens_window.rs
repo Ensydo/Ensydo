@@ -138,6 +138,7 @@ fn items(v: &Value) -> Vec<String> {
                 "row" => it["task"]["id"].clone(),
                 "task" => it["id"].clone(),
                 "head" => it.get("name").unwrap_or(&it["kind"]).clone(),
+                "sublist" => it["name"].clone(),
                 "group" if it["listName"].is_null() => it["key"]["kind"].clone(),
                 "day" => it
                     .get("date")
@@ -412,5 +413,117 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
     assert_eq!(
         items(&json_of(&core, &key)),
         ["task u081", "task u082", "day later", "task u083"]
+    );
+}
+
+/// Area `home` with lists `chores` (3 open tasks, one with a subtask) and `garden` (2), and a
+/// completed task in `chores`.
+fn area_records() -> Vec<LocalRecord> {
+    let mut out = vec![
+        record(
+            "home",
+            "home",
+            "list",
+            &json!({ "name": "Home", "kind": "area", "order": "a" }),
+        ),
+        record(
+            "chores",
+            "chores",
+            "list",
+            &json!({ "name": "Chores", "order": "a", "parent": "home", "color": "blue" }),
+        ),
+        record(
+            "garden",
+            "garden",
+            "list",
+            &json!({ "name": "Garden", "order": "b", "parent": "home" }),
+        ),
+    ];
+    let mut task = |id: &str, list: &str, order: &str, extra: Value| {
+        let mut fields = json!({ "kind": "task", "title": id, "order": order });
+        for (k, v) in extra.as_object().unwrap() {
+            fields[k] = v.clone();
+        }
+        out.push(record(id, list, "item", &fields));
+    };
+    task("c1", "chores", "a", json!({}));
+    task("c2", "chores", "b", json!({}));
+    task("cs", "chores", "c", json!({ "parent": "c2" }));
+    task("c3", "chores", "d", json!({}));
+    task(
+        "cd",
+        "chores",
+        "e",
+        json!({ "completedAt": "2026-12-10T10:00:00.000Z" }),
+    );
+    task("g1", "garden", "a", json!({}));
+    task("g2", "garden", "b", json!({}));
+    out
+}
+
+#[test]
+fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
+    let key = ScreenKey::Area { id: "home".into() };
+    let mut core = shown_of(std::slice::from_ref(&key), None, area_records());
+    // Until the shell asks for a window, the whole model.
+    let whole = json_of(&core, &key);
+    assert!(whole.get("items").is_none());
+    assert_eq!(whole["lists"].as_array().unwrap().len(), 2);
+
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 0,
+        to: 7,
+    }));
+    let v = json_of(&core, &key);
+    assert_eq!(v["screen"], "area");
+    assert_eq!(v["name"], "Home");
+    assert!(v.get("lists").is_none());
+    // Two headings and 6 rows (a subtask among them); nothing completed.
+    assert_eq!(
+        (v["count"].as_u64(), v["doneCount"].as_u64()),
+        (Some(8), Some(0))
+    );
+    assert_eq!(
+        items(&v),
+        [
+            "sublist Chores",
+            "row c1",
+            "row c2",
+            "row cs",
+            "row c3",
+            "sublist Garden",
+            "row g1"
+        ]
+    );
+    let parts: Vec<_> = v["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let n = |k: &str| p[k].as_u64().unwrap();
+            (p["key"].clone(), n("at"), n("rows"), n("open"))
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        [(json!("chores"), 1, 4, 3), (json!("garden"), 6, 2, 2)]
+    );
+    assert_eq!(
+        v["parts"][0]["head"]["sublist"],
+        json!({ "id": "chores", "name": "Chores", "icon": v["parts"][0]["head"]["sublist"]["icon"],
+                "color": "blue", "open": 3 })
+    );
+    assert!(screens::window::is_long(core.screen(&key).unwrap()));
+
+    // Further down: the second list's heading and rows.
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 5,
+        to: 10,
+    }));
+    assert_eq!(
+        items(&json_of(&core, &key)),
+        ["sublist Garden", "row g1", "row g2"]
     );
 }

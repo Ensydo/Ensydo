@@ -1,4 +1,4 @@
-//! A long screen as the shell reads it (iwSTm6K1): a list's or a view's head (everything but its
+//! A long screen as the shell reads it (iwSTm6K1): a list's, a view's or an area's head (everything but its
 //! rows) with `count`, its items in order (headings and rows, as one flat list), and only the
 //! items of the window the shell draws ([`super::Event::Window`]). Writing, copying and reading
 //! a change to a list of thousands then costs the window, whatever the list's size.
@@ -12,8 +12,10 @@
 //! - Upcoming: its pinned tasks under a pinned group's heading, then each group's heading
 //!   (`{"day":{"kind","date","days"}}`) and rows (`{"task":…}`). Its completed tasks aren't
 //!   items (the web shows them only with the Completed chip): `doneCount` counts them.
+//! - an area's page: each of its lists' heading (`{"sublist":{"id","name","icon","color","open"}}`)
+//!   and rows (`{"row":{…ListRow}}`).
 //!
-//! The head's `parts` say, for each part (a list's with its `key`), its heading, where its rows
+//! The head's `parts` say, for each part (a list's with its `key`, an area's with its list's id), its heading, where its rows
 //! are among the items, how many and how many are open: the shell lays the whole screen out (folds, counts, the sticky heading) from them,
 //! and draws a row it hasn't read yet as a placeholder until its window comes.
 
@@ -21,7 +23,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::Screen;
+use super::area::{AreaPart, AreaScreen};
 use super::arrange::GroupKey;
+use super::browse::ListIcon;
 use super::list::{DoneMode, ListRow, ListScreen, PartHead};
 use super::row::{Row, TaskRow};
 use super::upcoming::{GroupKind, Upcoming};
@@ -51,6 +55,19 @@ pub enum Item<'a> {
         date: Option<&'a str>,
         /// A day's distance from today (1 is tomorrow).
         days: Option<i64>,
+    },
+    /// An area's list's heading, on the area's page ([`AreaPart`] without its rows).
+    Sublist {
+        /// The list's id (the heading opens it).
+        id: &'a str,
+        /// Its name as shown in the area.
+        name: &'a str,
+        /// Its icon.
+        icon: &'a ListIcon,
+        /// Its colour as stored, `None` for none.
+        color: Option<&'a str>,
+        /// Its open top-level tasks.
+        open: u32,
     },
     /// The Completed section's heading.
     Done {
@@ -116,7 +133,7 @@ impl<'a> Seg<'a> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Part<'a> {
-    /// A list's part's key ([`super::list::ListPart::key`]).
+    /// A list's part's key ([`super::list::ListPart::key`]); an area's part's list's id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<&'a str>,
     /// Its heading (also the item before `at`).
@@ -135,6 +152,24 @@ fn list_segments(l: &ListScreen) -> Vec<Seg<'_>> {
         .map(|p| Seg {
             key: Some(p.key.as_str()),
             head: p.head.as_ref().map(Item::Head),
+            rows: Rows::List(&p.rows),
+            open: p.open as usize,
+        })
+        .collect()
+}
+
+fn area_segments(a: &AreaScreen) -> Vec<Seg<'_>> {
+    a.lists
+        .iter()
+        .map(|p: &AreaPart| Seg {
+            key: Some(p.id.as_str()),
+            head: Some(Item::Sublist {
+                id: &p.id,
+                name: &p.name,
+                icon: &p.icon,
+                color: p.color.as_deref(),
+                open: p.open,
+            }),
             rows: Rows::List(&p.rows),
             open: p.open as usize,
         })
@@ -184,6 +219,7 @@ fn segments(screen: &Screen) -> Option<Vec<Seg<'_>>> {
         Screen::List(l) => Some(list_segments(l)),
         Screen::View(v) => Some(view_segments(v)),
         Screen::Upcoming(u) => Some(upcoming_segments(u)),
+        Screen::Area(a) => Some(area_segments(a)),
         _ => None,
     }
 }
@@ -215,7 +251,7 @@ pub fn parts(screen: &Screen) -> Option<Vec<Part<'_>>> {
 pub const fn is_long(screen: &Screen) -> bool {
     matches!(
         screen,
-        Screen::List(_) | Screen::View(_) | Screen::Upcoming(_)
+        Screen::List(_) | Screen::View(_) | Screen::Upcoming(_) | Screen::Area(_)
     )
 }
 
@@ -298,6 +334,13 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             groups: Vec::new(),
             done: Vec::new(),
         })),
+        Screen::Area(a) => Screen::Area(Box::new(AreaScreen {
+            lists: Vec::new(),
+            id: a.id.clone(),
+            name: a.name.clone(),
+            icon: a.icon.clone(),
+            color: a.color.clone(),
+        })),
         _ => return None,
     };
     let (count, items) = items(screen, from, to)?;
@@ -311,7 +354,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
     Some((|| {
         let mut head = serde_json::to_value(head)?;
         if let Value::Object(o) = &mut head {
-            for all in ["rows", "groups", "done", "parts", "pinned"] {
+            for all in ["rows", "groups", "done", "parts", "pinned", "lists"] {
                 o.remove(all);
             }
             o.insert("count".into(), count.into());

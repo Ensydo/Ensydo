@@ -1129,11 +1129,9 @@ impl Screens {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
             }
             ScreenKey::Area { id } => {
-                // Its lists now, and those on the page as last built (a list just moved out).
-                let mut lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();
-                if let Some(Screen::Area(a)) = self.shown.get(key) {
-                    lists.extend(a.lists.iter().map(|p| p.id.clone()));
-                }
+                // Its lists (a list moved into or out of it is a list change: every screen is
+                // worked out again; a task moved out is touched as it was too).
+                let lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();
                 any(&|t| {
                     t.get("listId")
                         .and_then(serde_json::Value::as_str)
