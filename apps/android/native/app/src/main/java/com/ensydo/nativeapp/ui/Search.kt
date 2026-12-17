@@ -4,8 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,15 +21,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,29 +44,81 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.search.Hit
+import com.ensydo.nativeapp.screens.search.ListHit
+import com.ensydo.nativeapp.screens.search.Mark
+import com.ensydo.nativeapp.screens.search.SearchModel
+import com.ensydo.nativeapp.screens.search.SearchViewModel
+import com.ensydo.nativeapp.screens.search.Source
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.NotebookText
+import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.X
-import kotlinx.coroutines.delay
+import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 
+/** Where a picked result goes (the app's: a task's card, a list's page). */
+class SearchPick(val onOpenTask: (TaskRow) -> Unit, val onOpenList: (String) -> Unit)
+
 /**
- * The Search card the pill grows into: a field (tapping it lifts the real one with the keyboard).
- * Recent tasks and lists need the core's search, which the native app doesn't have yet.
+ * The Search card the pill grows into: a field (tapping it lifts the real one with the keyboard),
+ * and with nothing typed the recently changed tasks and the tags (the core's search for "").
  */
+// @feature:search.recent
 @Composable
 fun SearchCard(
-    ui: Chrome,
+    search: SearchViewModel,
+    pick: SearchPick,
     onLift: () -> Unit,
 ) {
+    DisposableEffect(search) {
+        search.type("")
+        search.hold()
+        onDispose { search.release() }
+    }
+    val state by search.state.collectAsState()
+    SearchCardContent(
+        model = (state as? ScreenState.Ready)?.model?.takeIf { it.recent },
+        pick = pick,
+        onLift = onLift,
+        // A tag filters the search to it, as typed: `#tag `.
+        onTag = { tag ->
+            search.type("#$tag ")
+            onLift()
+        },
+    )
+}
+
+/** [SearchCard] drawn from its model (null: not read yet). */
+@Composable
+fun SearchCardContent(
+    model: SearchModel?,
+    pick: SearchPick,
+    onLift: () -> Unit,
+    onTag: (String) -> Unit,
+) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).testTag("search-card")) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -71,26 +131,64 @@ fun SearchCard(
         ) {
             Ico(LucidePaths.Search, c.mutedForeground, 18.dp)
             Spacer(Modifier.width(10.dp))
-            Txt("Search tasks", Type.input, c.mutedForeground)
+            Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
         }
-        Txt(NOT_YET, Type.body, c.mutedForeground, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 8.dp))
+        if (model != null) {
+            if (model.tasks.isNotEmpty()) {
+                GroupHeading(stringResource(R.string.search_recent))
+                for (hit in model.tasks) HitRow(hit, onOpen = { pick.onOpenTask(hit.task) })
+            }
+            if (model.tags.isNotEmpty()) {
+                GroupHeading(stringResource(R.string.tags))
+                TagChips(model.tags, onTag)
+            }
+        }
     }
 }
 
 /**
- * The lifted search: the field floats just above the keyboard (the bar is gone), results (when the
- * native app has them) stack above it in a card. Back, a tap outside or picking a result closes it.
+ * The lifted search: the field floats just above the keyboard (the bar is gone), the results
+ * stack above it in a card and follow what's typed. Back, a tap outside or picking a result
+ * closes it.
  */
+// @feature:search.search
 @Composable
 fun FloatSearch(
+    search: SearchViewModel,
+    pick: SearchPick,
     onClose: () -> Unit,
+) {
+    DisposableEffect(search) {
+        search.hold()
+        onDispose { search.release() }
+    }
+    val state by search.state.collectAsState()
+    val model = (state as? ScreenState.Ready)?.model
+    FloatSearchContent(
+        initial = search.query,
+        model = model,
+        pick = pick,
+        onType = search::type,
+        onClose = onClose,
+    )
+}
+
+/** [FloatSearch] drawn from its model: the results of the newest text the core has read. */
+@Composable
+fun FloatSearchContent(
+    initial: String,
+    model: SearchModel?,
+    pick: SearchPick,
+    onType: (String) -> Unit,
+    onClose: () -> Unit,
+    animate: Boolean = true,
 ) {
     val c = LocalColors.current
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
-    val lift = remember { Animatable(0f) }
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val lift = remember { Animatable(if (animate) 0f else 1f) }
     var closing by remember { mutableStateOf(false) }
 
     fun close(then: () -> Unit = {}) {
@@ -104,7 +202,13 @@ fun FloatSearch(
         }
     }
 
+    fun type(text: String) {
+        field = TextFieldValue(text, TextRange(text.length))
+        onType(text)
+    }
+
     LaunchedEffect(Unit) {
+        if (!animate) return@LaunchedEffect
         focus.requestFocus()
         lift.animateTo(1f, tween(EnsydoTokens.duration.enter, easing = Ease.Sheet))
     }
@@ -131,16 +235,23 @@ fun FloatSearch(
                     translationY = (1f - lift.value) * 80.dp.toPx()
                 },
         ) {
-            if (query.isNotBlank()) {
+            // Results once something is typed (with nothing, the bar's card shows the recent ones).
+            if (field.text.isNotBlank() && model != null && !model.recent) {
                 Box(
                     Modifier
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                         .drawShadowBehind(c, 22.dp)
                         .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.popover))
-                        .padding(6.dp),
+                        .padding(6.dp)
+                        .testTag("search-results"),
                 ) {
-                    // Search results need the core's search view, which isn't in the native app yet.
-                    Txt(NOT_YET, Type.body, c.mutedForeground, Modifier.padding(12.dp).testTag("search-not-yet"))
+                    SearchResultList(
+                        model = model,
+                        onOpenTask = { t -> close { pick.onOpenTask(t) } },
+                        onOpenList = { id -> close { pick.onOpenList(id) } },
+                        onTag = { tag -> type("#$tag ") },
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -155,9 +266,14 @@ fun FloatSearch(
             ) {
                 Ico(LucidePaths.Search, c.mutedForeground, 20.dp)
                 Spacer(Modifier.width(10.dp))
+                val placeholder = stringResource(R.string.search_placeholder)
                 BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = field,
+                    onValueChange = {
+                        val changed = it.text != field.text
+                        field = it
+                        if (changed) onType(it.text)
+                    },
                     singleLine = true,
                     textStyle = Type.input.copy(color = c.foreground),
                     cursorBrush = SolidColor(c.primary),
@@ -166,7 +282,7 @@ fun FloatSearch(
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-input"),
                     decorationBox = { inner ->
                         Box {
-                            if (query.isEmpty()) Txt("Search tasks", Type.input, c.mutedForeground)
+                            if (field.text.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground)
                             inner()
                         }
                     },
@@ -176,5 +292,182 @@ fun FloatSearch(
                 }
             }
         }
+    }
+}
+
+/** What a typed search found, in the web's order: tags, lists, tasks; or that nothing was. */
+@Composable
+fun SearchResultList(
+    model: SearchModel,
+    onOpenTask: (TaskRow) -> Unit,
+    onOpenList: (String) -> Unit,
+    onTag: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    if (model.none) {
+        Txt(
+            stringResource(R.string.search_none),
+            Type.body,
+            c.mutedForeground,
+            Modifier.fillMaxWidth().padding(vertical = 28.dp).testTag("search-none"),
+            align = TextAlign.Center,
+        )
+        return
+    }
+    val tagsLabel = stringResource(R.string.tags)
+    val listsLabel = stringResource(R.string.nav_lists)
+    val tasksLabel = stringResource(R.string.tool_tasks)
+    LazyColumn(Modifier.fillMaxWidth()) {
+        if (model.tags.isNotEmpty()) {
+            heading("tags", tagsLabel)
+            item(key = "tag-chips") { TagChips(model.tags, onTag) }
+        }
+        if (model.lists.isNotEmpty()) {
+            heading("lists", listsLabel)
+            items(model.lists, key = { "list:" + it.id }) { l -> ListHitRow(l, onOpen = { onOpenList(l.id) }) }
+        }
+        if (model.tasks.isNotEmpty()) {
+            heading("tasks", tasksLabel)
+            items(model.tasks, key = { "task:" + it.task.id }, contentType = { "task" }) { hit ->
+                HitRow(hit, onOpen = { onOpenTask(hit.task) })
+            }
+        }
+    }
+}
+
+private fun LazyListScope.heading(key: String, label: String) {
+    item(key = "head:$key", contentType = "head") { GroupHeading(label) }
+}
+
+@Composable
+private fun GroupHeading(label: String) {
+    Txt(label, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
+}
+
+/** A found task: its title with the words marked, and where else they are. */
+// @feature:search.search
+@Composable
+private fun HitRow(hit: Hit, onOpen: () -> Unit) {
+    val c = LocalColors.current
+    val untitled = stringResource(R.string.untitled)
+    PressBox(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-task"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val title = hit.task.title.ifEmpty { untitled }
+            Marked(
+                text = title,
+                marks = if (hit.task.title.isEmpty()) emptyList() else hit.marks,
+                style = Type.row,
+                color = if (hit.task.done) c.mutedForeground else c.foreground,
+            )
+            hit.context?.let { ContextLine(it, hit.more) }
+        }
+    }
+}
+
+@Composable
+private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, more: Int) {
+    val c = LocalColors.current
+    Row(Modifier.testTag("search-context"), verticalAlignment = Alignment.CenterVertically) {
+        val (icon, label) = when (val s = context.source) {
+            Source.Body -> LucidePaths.NotebookText to stringResource(R.string.search_in_description)
+            is Source.Checklist -> LucidePaths.ListChecks to stringResource(R.string.search_in_checklist)
+            Source.Tag -> LucidePaths.Tag to stringResource(R.string.search_in_tag)
+            is Source.File -> LucidePaths.Paperclip to s.name
+            // The commenter's name and avatar need the members, which the native app doesn't read yet.
+            is Source.Comment -> null to null
+        }
+        if (icon != null) {
+            Ico(icon, c.mutedForeground, 12.dp)
+            Spacer(Modifier.width(4.dp))
+        }
+        if (label != null) {
+            Txt(label, Type.xs, c.mutedForeground, Modifier.widthIn(max = 128.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        val box = (context.source as? Source.Checklist)?.let { if (it.done) "☑ " else "☐ " }.orEmpty()
+        Marked(
+            text = box + context.text,
+            marks = context.marks.map { Mark(it.start + box.length, it.end + box.length) },
+            style = Type.xs,
+            color = c.mutedForeground,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (more > 0) {
+            Spacer(Modifier.width(6.dp))
+            Txt("+$more", Type.xs, c.mutedForeground, Modifier.testTag("search-more-matches"))
+        }
+    }
+}
+
+/** A found list; the section whose name matched, when it was a section's. */
+@Composable
+private fun ListHitRow(hit: ListHit, onOpen: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-list"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(LucidePaths.List, c.mutedForeground, 16.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Txt(hit.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground)
+                hit.section?.let { Txt(stringResource(R.string.search_list_section, it), Type.xs, c.mutedForeground) }
+            }
+        }
+    }
+}
+
+/** Tags as chips; a tap filters the search to the tag. */
+// @feature:search.filters
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagChips(tags: List<String>, onTag: (String) -> Unit) {
+    val c = LocalColors.current
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("search-tags"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (tag in tags) {
+            PressBox(
+                onClick = { onTag(tag) },
+                modifier = Modifier.height(32.dp).testTag("search-tag"),
+                shape = RoundedCornerShape(Radii.radiusPill),
+                fill = c.muted,
+            ) {
+                Txt(tag, Type.meta, c.foreground, Modifier.padding(horizontal = 12.dp))
+            }
+        }
+    }
+}
+
+/** [text] with [marks] on the found words (`bg-highlight`). */
+@Composable
+private fun Marked(
+    text: String,
+    marks: List<Mark>,
+    style: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalColors.current
+    val annotated = remember(text, marks, c) { marked(text, marks, SpanStyle(background = c.highlight, color = c.foreground)) }
+    BasicText(annotated, modifier, style.copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false)
+}
+
+internal fun marked(text: String, marks: List<Mark>, style: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(text)
+    for (m in marks) {
+        val start = m.start.coerceIn(0, text.length)
+        val end = m.end.coerceIn(start, text.length)
+        if (end > start) addStyle(style, start, end)
     }
 }

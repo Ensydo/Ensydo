@@ -1,0 +1,65 @@
+package com.ensydo.nativeapp.screens.search
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The core's search model (crates/ensydo-core `screens/search.rs`) read into Kotlin values. */
+@RunWith(RobolectricTestRunner::class)
+class SearchModelTest {
+    private fun row(id: String, title: String, done: Boolean = false) =
+        """{"id":"$id","listId":"inbox","listName":"Inbox","kind":"task","title":"$title","done":$done,"cancelled":false,"hasNotes":false,"priority":0,"pinned":false,"start":null,"deadline":null,"missed":false,"overdue":false,"evening":false,"someday":false,"repeats":false,"reminds":false,"progress":null}"""
+
+    // @feature:search.search
+    @Test
+    fun readsWhatATypedSearchFound() {
+        val json = """{"screen":"search","query":"milk",
+            "tasks":[
+              {"row":${row("a", "Buy milk")},"title":[{"start":4,"end":8}],"context":null,"more":0},
+              {"row":${row("b", "Shop", true)},"title":[],"context":{"source":{"kind":"checklist","done":true},"text":"oat milk","ranges":[{"start":4,"end":8}]},"more":2},
+              {"row":${row("c", "Call")},"title":[],"context":{"source":{"kind":"comment","author":"u2","at":"2026-12-01T10:00:00.000Z"},"text":"milk?","ranges":[{"start":0,"end":4}]},"more":0},
+              {"row":${row("d", "Scan")},"title":[],"context":{"source":{"kind":"file","name":"milk.pdf"},"text":"milk.pdf","ranges":[{"start":0,"end":4}]},"more":0}
+            ],
+            "hiddenTasks":0,
+            "lists":[{"id":"l1","name":"Groceries","section":"Milk"}],
+            "tags":["milk"],"hiddenTags":0,"recent":false}"""
+        val m = SearchModel.parse(JSONObject(json))
+        assertEquals("milk", m.query)
+        assertFalse(m.recent)
+        assertFalse(m.none)
+        assertEquals(listOf("a", "b", "c", "d"), m.tasks.map { it.task.id })
+        assertEquals(listOf(Mark(4, 8)), m.tasks[0].marks)
+        assertEquals(null, m.tasks[0].context)
+        assertTrue(m.tasks[1].task.done)
+        assertEquals(Context(Source.Checklist(true), "oat milk", listOf(Mark(4, 8))), m.tasks[1].context)
+        assertEquals(2, m.tasks[1].more)
+        assertEquals(Source.Comment("u2", "2026-12-01T10:00:00.000Z"), m.tasks[2].context?.source)
+        assertEquals(Source.File("milk.pdf"), m.tasks[3].context?.source)
+        assertEquals(listOf(ListHit("l1", "Groceries", "Milk")), m.lists)
+        assertEquals(listOf("milk"), m.tags)
+    }
+
+    // @feature:search.recent
+    @Test
+    fun readsTheRecentTasksWithNothingTyped() {
+        val json = """{"screen":"search","query":"","tasks":[{"row":${row("a", "Buy milk")},"title":[],"context":null,"more":0}],
+            "hiddenTasks":14,"lists":[],"tags":["home","work"],"hiddenTags":3,"recent":true}"""
+        val m = SearchModel.parse(JSONObject(json))
+        assertTrue(m.recent)
+        assertFalse(m.none)
+        assertEquals(14, m.hiddenTasks)
+        assertEquals(listOf("home", "work"), m.tags)
+    }
+
+    @Test
+    fun foundNothingIsNone() {
+        val m = SearchModel.parse(JSONObject("""{"screen":"search","query":"zz","tasks":[],"hiddenTasks":0,"lists":[{"id":"l","name":"L","section":null}],"tags":[],"hiddenTags":0,"recent":false}"""))
+        assertEquals(null, m.lists[0].section)
+        assertFalse(m.none)
+        assertTrue(m.copy(lists = emptyList()).none)
+    }
+}

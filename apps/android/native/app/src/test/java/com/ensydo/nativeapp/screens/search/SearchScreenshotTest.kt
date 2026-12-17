@@ -1,0 +1,95 @@
+package com.ensydo.nativeapp.screens.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.FloatSearchContent
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SearchCardContent
+import com.ensydo.nativeapp.ui.SearchPick
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Search at the phone's 412 dp, light and dark: the bar's card with nothing typed, and the lifted
+ * field with what a search found (against the recorded images in app/screenshots).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SearchScreenshotTest {
+    private val pick = SearchPick({}, {})
+
+    private fun task(id: String, title: String, done: Boolean = false) = TaskRow(id, title, done, "inbox")
+
+    private val recent = SearchModel(
+        query = "",
+        tasks = listOf(
+            Hit(task("a", "Water the plants"), emptyList(), null, 0),
+            Hit(task("b", "Call the dentist"), emptyList(), null, 0),
+            Hit(task("c", "Send the invoice", done = true), emptyList(), null, 0),
+        ),
+        hiddenTasks = 4,
+        lists = emptyList(),
+        tags = listOf("garden", "home", "errands", "work"),
+        hiddenTags = 0,
+        recent = true,
+    )
+
+    private val found = SearchModel(
+        query = "water",
+        tasks = listOf(
+            Hit(task("a", "Water the plants"), listOf(Mark(0, 5)), null, 0),
+            Hit(task("b", "Garden"), emptyList(), Context(Source.Body, "Bring water and the hose", listOf(Mark(6, 11))), 2),
+            Hit(task("c", "Pack for the trip"), emptyList(), Context(Source.Checklist(true), "water bottle", listOf(Mark(0, 5))), 0),
+            Hit(task("d", "Bills", done = true), emptyList(), Context(Source.File("water-bill.pdf"), "water-bill.pdf", listOf(Mark(0, 5))), 0),
+        ),
+        hiddenTasks = 0,
+        lists = listOf(ListHit("l1", "Garden", "Watering")),
+        tags = listOf("water"),
+        hiddenTags = 0,
+        recent = false,
+    )
+
+    private fun card(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.popover).padding(horizontal = 12.dp)) {
+                SearchCardContent(recent, pick, onLift = {}, onTag = {})
+            }
+        }
+    }
+
+    private fun results(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                FloatSearchContent("water", found, pick, onType = {}, onClose = {}, animate = false)
+            }
+        }
+    }
+
+    // @feature:search.recent
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun recentLight() = card("search-recent-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun recentDark() = card("search-recent-dark")
+
+    // @feature:search.search
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun resultsLight() = results("search-results-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun resultsDark() = results("search-results-dark")
+}

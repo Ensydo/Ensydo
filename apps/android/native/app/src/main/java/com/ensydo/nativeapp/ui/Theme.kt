@@ -126,6 +126,8 @@ class EnsydoColors(val dark: Boolean) {
     val state = t.state
     val stateForeground = t.stateForeground
     val selection = t.selection
+    /** A found word's mark (`bg-highlight`, search). */
+    val highlight = t.highlight
     val primary = t.primary
     val primaryText = t.primaryText
     // A link to a task, as a chip (the web's `.task-link`, layout.css): the accent 11 % over the page, the muted foreground 12 % when done or unknown.

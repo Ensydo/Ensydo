@@ -666,6 +666,7 @@ pub fn search_fields(t: &Obj) -> [String; 4] {
 }
 
 /// `SearchText`: a task's search fields folded, joined, with where the first three end.
+#[derive(Debug)]
 pub struct SearchText {
     folded: Folded,
     ends: [usize; 3],
@@ -770,11 +771,22 @@ fn score(s: &SearchText, words: &[Word]) -> u32 {
 pub fn search_tasks(tasks: &[&Obj], query: &str) -> (Vec<usize>, Vec<Word>) {
     let texts: Vec<SearchText> = tasks.iter().map(|t| search_text(t)).collect();
     let refs: Vec<&SearchText> = texts.iter().collect();
-    let (found, words) = match_texts(&refs, query);
+    search_tasks_in(tasks, &refs, query)
+}
+
+/// [`search_tasks`] with each task's [`search_text`] given (`texts[i]` is `tasks[i]`'s), as a
+/// shell that keeps them per task passes them.
+#[must_use]
+pub fn search_tasks_in(
+    tasks: &[&Obj],
+    refs: &[&SearchText],
+    query: &str,
+) -> (Vec<usize>, Vec<Word>) {
+    let (found, words) = match_texts(refs, query);
     let field = |i: usize, k: &str| tasks.get(i).and_then(|t| t.get(k)).cloned();
     let ranked = rank(
         &found,
-        &refs,
+        refs,
         &words,
         &|i| truthy(field(i, "completedAt").as_ref()),
         &|i| {

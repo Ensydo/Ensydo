@@ -388,7 +388,9 @@ add's parser for nothing).
   keystroke and needs nothing from storage.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
   nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
-  UTF-16 ranges, as Kotlin and JS strings count.
+  UTF-16 ranges, as Kotlin and JS strings count. Each letter typed is a new key (a new screen):
+  each task's folded text is kept beside its row (`row::Rows::text`, forgotten with it), so a
+  letter only matches; it still walks every task (tags, matching, ranking).
 - Nothing the app reads at frame rate waits for the core. The native binding runs the core on a
   thread of its own and queues calls there without holding a lock while one runs; after each step
   it publishes the shown models (as JSON) and quick add's source (the view, shared) as immutable

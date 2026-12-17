@@ -2,7 +2,8 @@
 //! (`screens/upcoming_patch.rs`), is the model laid out again: random changes to tasks (titles, completing, orders, starts, Someday, priorities,
 //! deadlines, tags, pinning, subtasks, moving between lists, the trash, notes), one to three at
 //! a time, each compared with a core that reads every record at once, for Anytime, Someday and
-//! saved filters by several View options, and Upcoming. A screen is told it changed exactly when its model
+//! saved filters by several View options, and Upcoming (and Search, whose tasks' texts are kept
+//! between computes). A screen is told it changed exactly when its model
 //! did.
 #![cfg(feature = "screens")]
 #![expect(
@@ -130,6 +131,11 @@ fn keys() -> Vec<ScreenKey> {
             done(by(Grouping::None, Sorting::Manual, Dir::Asc), true),
         ),
         ScreenKey::Upcoming,
+        // Search keeps each task's folded text between computes: a changed task's goes.
+        ScreenKey::Search { query: "t3".into() },
+        ScreenKey::Search {
+            query: "1 is:open".into(),
+        },
     ]
 }
 
