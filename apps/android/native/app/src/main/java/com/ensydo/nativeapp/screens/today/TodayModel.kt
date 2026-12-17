@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.screens.today
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.titleLinks
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,9 +32,10 @@ data class TodayModel(
 
     companion object {
         fun parse(json: JSONObject): TodayModel {
+            val linked = linkedTasks(json)
             val groups = buildList {
                 fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?) {
-                    val parsed = rows(rows)
+                    val parsed = rows(rows, linked)
                     if (parsed.isNotEmpty()) add(TodayGroup(key, section, name, parsed))
                 }
                 add("pinned", TodaySection.Pinned, null, json.optJSONArray("pinned"))
@@ -50,9 +54,9 @@ data class TodayModel(
         }
 
         /** The core's `TaskRow`s, as the app's rows. */
-        private fun rows(rows: JSONArray?): List<TaskRow> {
+        private fun rows(rows: JSONArray?, linked: Map<String, LinkedTask>): List<TaskRow> {
             if (rows == null) return emptyList()
-            return (0 until rows.length()).map { i -> TaskRow.parse(rows.getJSONObject(i)) }
+            return (0 until rows.length()).map { i -> TaskRow.parse(rows.getJSONObject(i), linked) }
         }
     }
 }

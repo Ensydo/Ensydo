@@ -47,6 +47,8 @@ pub mod search;
 pub mod selection;
 pub mod settings;
 pub mod task;
+#[cfg(feature = "markdown")]
+mod title_links;
 pub mod today;
 pub mod upcoming;
 mod upcoming_patch;
@@ -113,6 +115,9 @@ pub enum Event {
         /// calendar's events (an event they declined).
         #[serde(default)]
         email: Option<String>,
+        /// The server's address, `None` before sign-in: links in titles to its tasks are chips.
+        #[serde(default)]
+        server: Option<String>,
     },
     /// The time now: on resume, before showing the Reminders tool or a task card after a while,
     /// and at the earliest time a shown screen names ([`today::Today::next_day_at`], Today's
@@ -543,6 +548,15 @@ pub struct Screens {
     tallies: BTreeMap<ScreenKey, list_patch::Tally>,
     /// The windows the shell draws of long screens ([`Event::Window`]).
     windows: BTreeMap<ScreenKey, (u32, u32)>,
+    /// The server's address (`Event::Start`): which links in titles are to its tasks.
+    server: Option<String>,
+    /// The tasks each screen's titles link to, as the shell last read them
+    /// ([`Screens::shell_json`]): a change to one tells that screen again.
+    #[cfg(feature = "markdown")]
+    linked: std::cell::RefCell<BTreeMap<ScreenKey, title_links::Linked>>,
+    /// Finds tasks by their links' codes, read when first asked and kept up to date task by task.
+    #[cfg(feature = "markdown")]
+    link_index: std::cell::RefCell<ensydo_kernel::links::LinkIndex>,
     /// Counts the starts, so a read for an earlier one is dropped.
     generation: u32,
     /// Every record was read for the current start.
@@ -731,10 +745,29 @@ impl Screens {
     /// When it can't be written (it always can: plain values).
     pub fn shell_json(&self, key: &ScreenKey) -> Option<serde_json::Result<String>> {
         let model = self.shown.get(key)?;
-        self.windows
+        let json = self
+            .windows
             .get(key)
             .and_then(|&at| window::json(model, at))
-            .or_else(|| Some(serde_json::to_string(model)))
+            .or_else(|| Some(serde_json::to_string(model)))?;
+        #[cfg(feature = "markdown")]
+        let json = json.and_then(|json| {
+            title_links::with_linked_tasks(
+                json,
+                self.server.as_deref(),
+                self.builder.view(),
+                &mut self.link_index.borrow_mut(),
+            )
+            .map(|(json, linked)| {
+                let mut all = self.linked.borrow_mut();
+                match linked {
+                    Some(l) => all.insert(key.clone(), l),
+                    None => all.remove(key),
+                };
+                json
+            })
+        });
+        Some(json)
     }
 
     /// The context, once started.
@@ -1004,6 +1037,15 @@ impl Screens {
                 }
             }
         }
+        #[cfg(feature = "markdown")]
+        for (key, linked) in self.linked.borrow().iter() {
+            if self.shown.contains_key(key)
+                && !changed.contains(key)
+                && touched.is_none_or(|t| linked.touched_by(&t.tasks))
+            {
+                changed.push(key.clone());
+            }
+        }
         if !changed.is_empty() {
             fx.tell(Effect::Screens { changed });
         }
@@ -1143,6 +1185,12 @@ impl Screens {
             me: cx.me.as_deref().or(guess.as_deref()),
             watched: &watched,
         });
+        #[cfg(feature = "markdown")]
+        title_links::follow(
+            self.link_index.get_mut(),
+            before.as_ref().filter(|_| !delta.full),
+            self.builder.view(),
+        );
         let touched = before.and_then(|b| touched(&delta, b, self.builder.view()));
         // The rows of what changed are made again; all of them when more than tasks changed.
         match &touched {
@@ -1332,8 +1380,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             language,
             week_starts_on,
             email,
+            server,
         } => {
             let tz = Tz::named(&zone);
+            s.server = server;
             s.zone = zone;
             s.shell_week_start = i64::from(week_starts_on.unwrap_or(1).min(1));
             s.kept.clear();

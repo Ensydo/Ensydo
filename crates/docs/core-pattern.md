@@ -373,10 +373,16 @@ add's parser for nothing).
   picks from each list is kept and only the touched tasks picked again (`views::patch_picks`).
   Upcoming's the same, its groups by day and its order by date (`screens/upcoming_patch.rs`,
   `today::DateSort`, the layout's own comparison).
-  Either way rows are kept per task and day (`screens/row.rs`). **Tested** by
+  Either way rows are kept per task and day (`screens/row.rs`). A row's title carries its links
+  as `titleLinks` (UTF-16 `from`/`to`, the text, the URL, and for a link to a task its `task`
+  code and whether it is `bare`), found as the web's `titleParts` finds them
+  (`markdown::title_links`); a read whose rows link to tasks carries `linkedTasks` (each linked
+  task's title and state), and each shown screen keeps the set of tasks its read links to, so a
+  change to a linked task tells that screen alone (`screens/title_links.rs`). **Tested** by
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
   (random changes, compared with a fresh layout, Upcoming's too);
-  `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks
+  `tests/screens_title_links.rs`; `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks,
+  with and without links in titles
   ([decision](../../docs/decisions/2026-12-16-a-long-native-screen-is-read-by-windows.md)).
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
   `nextDayAt`), a calendar changed, one of Today's events ended (`events.nextChangeAt`), a row of

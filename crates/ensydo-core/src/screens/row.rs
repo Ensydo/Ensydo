@@ -183,6 +183,12 @@ pub struct TaskRow {
     /// The first tag's colour as stored (`autoTagColor` of it until tags' own colours reach the
     /// core), `None` without tags.
     pub tag_color: Option<String>,
+    /// The links in its title (`titleParts`), without the ones it has none: the shell draws them
+    /// as their text, a link to one of the server's tasks as a chip (the screen's `linkedTasks`,
+    /// [`super::Screens::shell_json`]).
+    #[cfg(feature = "markdown")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub title_links: Vec<crate::markdown::TitleLink>,
 }
 
 /// Days from `today` to `date` (both `YYYY-MM-DD`); `None` when either isn't a date.
@@ -359,6 +365,8 @@ pub fn task_row_on(
         list_name: list_name(view, &list_id),
         kind: text(t, "kind").unwrap_or_else(|| "task".into()),
         title: text(t, "title").unwrap_or_default(),
+        #[cfg(feature = "markdown")]
+        title_links: crate::markdown::title_links(&text(t, "title").unwrap_or_default()),
         done,
         cancelled: truthy(t.get("cancelled")),
         has_notes: t

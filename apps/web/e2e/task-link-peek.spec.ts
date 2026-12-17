@@ -30,7 +30,7 @@ async function taskWithLink(a: Page, title: string) {
 
 // Q0MjQaym: the mouse resting on a link to a task shows that task's floating card beside it,
 // without opening it; it goes once the mouse has left both, or with Escape.
-// @feature:tasks.task-links
+// @feature:tasks.task-peek
 test('desktop: the mouse resting on a link to a task shows its card beside it', async ({
   browser,
 }) => {
@@ -109,7 +109,7 @@ test('desktop: the mouse resting on a link to a task shows its card beside it', 
   await ctx.close();
 });
 
-// @feature:tasks.task-links
+// @feature:tasks.task-peek
 test('desktop: a peek from an open card goes with Escape, the card staying', async ({
   browser,
 }) => {

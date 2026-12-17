@@ -76,7 +76,19 @@ fn task_in(t: usize, title: &str, rev: u64, huge: bool) -> LocalRecord {
     )
 }
 
-fn account(tasks: usize, huge: bool) -> Vec<LocalRecord> {
+/// Task `t`'s title; with `links`, a task of list 0 links to task 1001 + t, of list 1 (a chip:
+/// `task1001`… are link codes, 8 characters).
+fn title(t: usize, links: bool) -> String {
+    if links && t.is_multiple_of(LISTS) {
+        format!("Task {t} after https://app.ensydo.com/t/task{}", 1001 + t)
+    } else {
+        format!("Task {t}")
+    }
+}
+
+/// The account: `LISTS` lists, a saved filter and `tasks` tasks; `links`: list 0's titles link to
+/// tasks ([`title`]).
+fn account_with(tasks: usize, huge: bool, links: bool) -> Vec<LocalRecord> {
     let mut records: Vec<LocalRecord> = (0..LISTS)
         .map(|l| {
             let id = format!("list{l}");
@@ -97,7 +109,7 @@ fn account(tasks: usize, huge: bool) -> Vec<LocalRecord> {
                              "rules": { "tags": [], "lists": ["list0"], "priorities": [], "status": "open" } } }),
         1,
     ));
-    records.extend((0..tasks).map(|t| task_in(t, &format!("Task {t}"), 1, huge)));
+    records.extend((0..tasks).map(|t| task_in(t, &title(t, links), 1, huge)));
     records
 }
 
@@ -115,7 +127,8 @@ fn started(core: &mut Core, start: Event) -> Vec<Request> {
     core.resolve(id, Answer::Meta { value: None }).unwrap()
 }
 
-fn start() -> Event {
+/// The start, signed in to `server`.
+fn start_on(server: Option<&str>) -> Event {
     Event::Screens(screens::Event::Start {
         now: NOON,
         zone: "Europe/Berlin".into(),
@@ -126,6 +139,7 @@ fn start() -> Event {
             day_first: true,
         },
         week_starts_on: None,
+        server: server.map(str::to_owned),
         email: None,
     })
 }
@@ -171,13 +185,19 @@ fn shown() -> Vec<ScreenKey> {
 }
 
 /// A core loaded with `tasks` tasks, showing `keys`.
-fn loaded(tasks: usize, keys: Vec<ScreenKey>, huge: bool) -> (Core, Vec<LocalRecord>) {
+fn loaded_with(
+    tasks: usize,
+    keys: Vec<ScreenKey>,
+    huge: bool,
+    links: bool,
+) -> (Core, Vec<LocalRecord>) {
     let mut core = Core::new();
-    let (id, _) = asked(&started(&mut core, start()));
+    let server = links.then_some("https://app.ensydo.com");
+    let (id, _) = asked(&started(&mut core, start_on(server)));
     for key in keys {
         core.update(Event::Screens(screens::Event::Show { key }));
     }
-    let records = account(tasks, huge);
+    let records = account_with(tasks, huge, links);
     core.resolve(
         id,
         Answer::Records {
@@ -216,8 +236,30 @@ fn times(tasks: usize, keys: Vec<ScreenKey>) -> Times {
 
 /// [`times`]; `huge`: every task in list 0.
 fn times_in(tasks: usize, keys: Vec<ScreenKey>, huge: bool, changed: usize) -> Times {
+    times_with(tasks, keys, huge, changed, false)
+}
+
+/// [`times_in`]; `links`: list 0's titles link to tasks (each shown screen read once first, so
+/// it keeps what its chips name), and the task changed is one they link to.
+fn times_with(
+    tasks: usize,
+    keys: Vec<ScreenKey>,
+    huge: bool,
+    changed: usize,
+    links: bool,
+) -> Times {
     let task_id = format!("task{changed}");
-    let (mut core, mut records) = loaded(tasks, keys, huge);
+    let read = if links { keys.clone() } else { Vec::new() };
+    let (mut core, mut records) = loaded_with(tasks, keys, huge, links);
+    for key in &read {
+        let json = core.screens().shell_json(key).unwrap().unwrap();
+        if *key == list0() {
+            assert!(
+                json.contains(r#""linkedTasks":[{"code":"task1001""#),
+                "{json}"
+            );
+        }
+    }
     let mut rev = 1;
     let mut told = Vec::new();
     let change = fastest(|i| {
@@ -260,7 +302,8 @@ fn times_in(tasks: usize, keys: Vec<ScreenKey>, huge: bool, changed: usize) -> T
         if let Some(r) = records.get_mut(LISTS + 81) {
             *r = task_in(80, &format!("Synced {i}"), rev, huge);
         }
-        let (id, op) = asked(&started(&mut core, start()));
+        let server = links.then_some("https://app.ensydo.com");
+        let (id, op) = asked(&started(&mut core, start_on(server)));
         assert_eq!(op, StorageOp::All);
         let answer = Answer::Records {
             records: records.clone(),
@@ -289,6 +332,45 @@ fn a_change_costs_the_screens_the_same_at_2k_and_20k_tasks() {
     assert!(
         change20 <= 2.0 * change2 + 300.0,
         "a change: {change2:.0} µs at 2,000 tasks, {change20:.0} µs at 20,000"
+    );
+}
+
+/// List 0 shown as in [`shown`].
+fn list0() -> ScreenKey {
+    ScreenKey::List {
+        id: "list0".into(),
+        look: screens::list::ListLook::default(),
+    }
+}
+
+/// Links in titles (AhwwSInz): with list 0's titles linking to tasks, a change to a task they
+/// link to costs what a change costs without links, at 2,000 tasks as at 20,000; writing the
+/// screens it tells again (those whose chips name it: their JSON read again for `linkedTasks`)
+/// costs the same at both sizes.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "a scale check: run in release")]
+#[cfg(feature = "markdown")]
+fn title_links_cost_the_same_at_2k_and_20k_tasks() {
+    // Task 1041 is in list 1; task 40, in list 0, links to it.
+    let small = times_with(2_000, shown(), false, 1041, true);
+    let large = times_with(20_000, shown(), false, 1041, true);
+    let plain = times_with(20_000, shown(), false, 1041, false);
+    println!(
+        "with links: change {:.0} → {:.0} µs (without {:.0}), the JSON of what it tells {:.0} → {:.0} µs",
+        small.change, large.change, plain.change, small.publish, large.publish
+    );
+    assert!(
+        large.change <= 2.0 * small.change + 300.0 && large.change <= 2.0 * plain.change + 300.0,
+        "a change: {:.0} µs at 2,000 tasks, {:.0} µs at 20,000, {:.0} without links",
+        small.change,
+        large.change,
+        plain.change
+    );
+    assert!(
+        large.publish <= 2.0 * small.publish + 300.0,
+        "its JSON: {:.0} µs at 2,000 tasks, {:.0} µs at 20,000",
+        small.publish,
+        large.publish
     );
 }
 

@@ -92,6 +92,7 @@ impl World {
             inbox_name: "Inbox".into(),
             language: Language::default(),
             week_starts_on: None,
+            server: None,
         }));
         w.settle();
         w.notes.clear();
