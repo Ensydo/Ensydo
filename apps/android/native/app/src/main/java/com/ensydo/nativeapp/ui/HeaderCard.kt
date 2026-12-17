@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,14 +46,15 @@ fun HeaderCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalColors.current
+    val motion = LocalMotion.current
     val g = remember { Animatable(if (open) 1f else 0f) }
     var shown by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
         if (open) {
             shown = true
-            g.animateTo(1f, tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
+            g.animateTo(1f, motion.tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
         } else if (shown) {
-            g.animateTo(0f, tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
+            g.animateTo(0f, motion.tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
             shown = false
         }
     }

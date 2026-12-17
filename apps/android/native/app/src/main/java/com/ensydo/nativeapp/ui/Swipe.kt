@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -190,6 +189,7 @@ fun SwipeRow(
     actions: SwipeActions = rowSwipeActions(task, ui, onCheck),
     content: @Composable () -> Unit,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val haptics = rememberHaptics()
     val buzz = LocalHapticFeedback.current
@@ -331,7 +331,7 @@ fun SwipeRow(
                             settle.snapTo(from)
                             active = false
                             armed = false
-                            settle.animateTo(0f, tween(EnsydoTokens.duration.move, easing = Ease.Out))
+                            settle.animateTo(0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out))
                         }
                     }
                 }

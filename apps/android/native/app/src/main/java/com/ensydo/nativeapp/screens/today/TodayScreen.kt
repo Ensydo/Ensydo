@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,6 +19,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -84,7 +84,7 @@ private fun LazyListScope.today(
                 task = t,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
             ) {
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
             }

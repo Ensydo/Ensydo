@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.upcoming
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,6 +37,7 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.stuckHeading
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -153,7 +153,7 @@ private fun LazyListScope.upcoming(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
             ) {
                 TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck)
             }

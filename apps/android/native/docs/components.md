@@ -16,6 +16,8 @@ Use the stock component and style it, don't rebuild it:
 - `FilterChip`
 - the + FAB
 - the `DatePicker` grid inside our date sheet
+- `SingleChoiceSegmentedButtonRow` (`ui/Choice.kt`) for a choice of a few, and `AlertDialog` with
+  `RadioButton`s for a longer one (Settings' text size)
 
 They're styled in one place, `ui/Material.kt`: `EnsydoMaterial` (inside `EnsydoTheme`) gives
 `MaterialTheme` the web's colours (`ColorScheme`), type (`Typography`), corners (`Shapes`) and
@@ -34,6 +36,7 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - the search card
 - quick add
 - section headers
+- the settings' groups and rows (`screens/settings/`, SettingsGroup and SettingsRow.svelte)
 - the bottom pill (`ui/NavPill.kt`): its surface morphs into the Browse and Search cards and the
   +'s hold menu grows from it, with the web's gliding highlight, which no stock bar or floating
   toolbar does (`NavigationBar` also fixes its 80 dp height and item layout); its items,

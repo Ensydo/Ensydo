@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +81,7 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
@@ -193,6 +193,7 @@ val LocalMoveKey = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
 
 @Composable
 private fun Screens(vm: AppViewModel, state: UiState) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -407,10 +408,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
             val barAlpha by animateFloatAsState(
                 barTarget,
-                if (ui.searchLifted) snap() else tween(if (ui.card != null) EnsydoTokens.duration.sink else EnsydoTokens.duration.quick, easing = LinearEasing),
+                if (ui.searchLifted) snap() else motion.tween(if (ui.card != null) EnsydoTokens.duration.sink else EnsydoTokens.duration.quick, easing = LinearEasing),
                 label = "barAlpha",
             )
-            val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
+            val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
             val current = when (ui.barCard) {
                 BarCard.Browse -> 4
                 BarCard.Search -> 2
@@ -644,12 +645,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         EnsydoSheet(visible = ui.sheet == SheetKind.Account && session != null && ready, onDismiss = { ui.sheet = null }) {
             if (session != null) {
                 val context = LocalContext.current
-                val view = remember(session, state.syncStatus, state.syncError, state.theme) {
-                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, state.theme)
+                // The theme is this device's, as Settings › Appearance keeps it: one store for both.
+                val appearance = remember(context) { AppearanceStore.of(context) }
+                val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
+                val view = remember(session, state.syncStatus, state.syncError, theme) {
+                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(
-                        onTheme = vm::setTheme,
+                        onTheme = { t -> appearance.update { it.copy(theme = t) } },
                         onSync = vm::sync,
                         onSettings = {
                             ui.sheet = null
@@ -812,7 +816,7 @@ private fun Destination(
             onOpenTask = onOpenTask,
             onCheck = { t, done -> vm.setDone(t.id, done) },
         )
-        Route.Settings -> StubScreen(route, ui)
+        Route.Settings -> SettingsScreen(AppearanceStore.of(LocalContext.current), ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }

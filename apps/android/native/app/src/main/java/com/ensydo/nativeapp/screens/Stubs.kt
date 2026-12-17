@@ -34,7 +34,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
-import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 
@@ -48,7 +47,6 @@ fun StubScreen(route: Route, ui: Chrome) {
     val c = LocalColors.current
     val head = when (route) {
         Route.Routines -> PageHead("Routines", LucidePaths.Repeat, c.foreground)
-        Route.Settings -> PageHead("Settings", LucidePaths.Settings, c.foreground)
         else -> PageHead("", LucidePaths.List, c.foreground)
     }
     Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag)) {

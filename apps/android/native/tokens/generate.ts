@@ -52,6 +52,9 @@ const { chromium } = web('@playwright/test') as typeof import('@playwright/test'
 
 // -- What to read ------------------------------------------------------------------------------
 
+/** Settings › Appearance's per-device choices (lib/appearance.ts `Density`, `TextSize`). */
+const DENSITIES = ['compact', 'normal', 'roomy'];
+const TEXT_SIZES = ['xsmall', 'small', 'normal', 'large', 'xlarge'];
 /** The shadows of layout.css "Shadows" that mean something in Kotlin (not the drop-shadow filter). */
 const SHADOWS = ['raised', 'float', 'float-up'];
 
@@ -87,6 +90,7 @@ function inPage(arg: {
   fields: readonly string[];
   tintClasses: Record<string, string>;
   shadows: string[];
+  textSizes: string[];
 }) {
   const html = document.documentElement;
   const holder = document.createElement('div');
@@ -225,9 +229,17 @@ function inPage(arg: {
   }
   veil.rows = getComputedStyle(html).getPropertyValue('--recede-rows').trim();
   html.classList.remove('dark');
+  // Settings › Appearance, per device: the root font size per text size ('normal' is no attribute).
+  const rootText: Record<string, string> = {};
+  for (const t of arg.textSizes) {
+    if (t !== 'normal') html.dataset.text = t;
+    rootText[t] = getComputedStyle(html).fontSize;
+    delete html.dataset.text;
+  }
   return {
     shadows,
     veil,
+    rootText,
     colors: { declared, light, dark },
     tints: { light: tl, dark: td },
     styles,
@@ -372,9 +384,11 @@ async function build(): Promise<Model> {
       fields: TINT_FIELDS,
       tintClasses,
       shadows: SHADOWS,
+      textSizes: TEXT_SIZES,
     })) as unknown as {
       shadows: Record<'light' | 'dark', Record<string, string>>;
       veil: Record<string, string>;
+      rootText: Record<string, string>;
       colors: {
         declared: string[];
         light: Record<string, number | null>;
@@ -384,6 +398,25 @@ async function build(): Promise<Model> {
       styles: Record<string, string>;
       gamutP3: boolean;
     };
+    // A task row's padding per density, at a phone's width (wider, the desktop's rows) and the
+    // 16px root. 'normal' is no attribute.
+    await page.setViewportSize({ width: 412, height: 900 });
+    const rowPadding = await page.evaluate((densities: string[]) => {
+      const html = document.documentElement;
+      const probe = document.createElement('div');
+      probe.style.paddingTop = 'var(--task-row-pt)';
+      probe.style.paddingBottom = 'var(--task-row-pb)';
+      document.body.append(probe);
+      const out: Record<string, [string, string]> = {};
+      for (const d of densities) {
+        if (d !== 'normal') html.dataset.density = d;
+        const cs = getComputedStyle(probe);
+        out[d] = [cs.paddingTop, cs.paddingBottom];
+        delete html.dataset.density;
+      }
+      probe.remove();
+      return out;
+    }, DENSITIES);
     if (got.gamutP3)
       throw new Error(
         'this Chromium reports color-gamut: p3, where tints.css uses its wider chroma: run it where the display is sRGB (headless)',
@@ -454,6 +487,12 @@ async function build(): Promise<Model> {
       if (!(n > 0)) throw new Error(`the veil's --veil-darken / --recede-rows is ${v}`);
       return v!.endsWith('%') ? n / 100 : n;
     };
+    for (const d of DENSITIES.filter((d) => d !== 'normal'))
+      if (!layout.includes(`html[data-density='${d}']`))
+        throw new Error(`layout.css no longer has html[data-density='${d}']`);
+    for (const t of TEXT_SIZES.filter((t) => t !== 'normal'))
+      if (!layout.includes(`html[data-text='${t}']`))
+        throw new Error(`layout.css no longer has html[data-text='${t}']`);
     const motion = await import(
       pathToFileURL(join(root, 'apps/web/src/lib/motion/tokens.ts')).href
     );
@@ -479,6 +518,10 @@ async function build(): Promise<Model> {
           bezier(v),
         ]),
       ),
+      rowPadding: Object.fromEntries(
+        DENSITIES.map((d) => [d, rowPadding[d]!.map(px) as [number, number]]),
+      ),
+      textScale: Object.fromEntries(TEXT_SIZES.map((t) => [t, px(got.rootText[t]!) / 16])),
       colorNames,
       light: Object.fromEntries(colorNames.map((n) => [n, got.colors.light[n]!])),
       dark: Object.fromEntries(colorNames.map((n) => [n, got.colors.dark[n]!])),

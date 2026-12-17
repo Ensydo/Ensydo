@@ -11,11 +11,6 @@
     <string name="account_offline_detail">Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald du wieder online bist.</string>
     <string name="account_error_detail">Deine Änderungen sind auf diesem Gerät sicher. Versuch es noch einmal.</string>
     <string name="sync_now">Jetzt synchronisieren</string>
-    <string name="settings_theme">Design</string>
-    <string name="theme_light">Hell</string>
-    <string name="theme_dark">Dunkel</string>
-    <string name="theme_system">System</string>
-    <string name="settings_title">Einstellungen</string>
     <string name="menu_help_short">Hilfe</string>
     <string name="menu_help">Hilfe &amp; Tipps</string>
     <string name="app_menu_site">Website</string>

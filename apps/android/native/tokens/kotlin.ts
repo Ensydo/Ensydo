@@ -105,6 +105,10 @@ export interface Model {
   durations: Record<string, number>;
   /** `ease-out` → its four numbers */
   easings: Record<string, [number, number, number, number]>;
+  /** html[data-density]: `compact` → a task row's padding [above, below] in px (at the 16px root) */
+  rowPadding: Record<string, [number, number]>;
+  /** html[data-text]: `xsmall` → the root font size over the default 16px */
+  textScale: Record<string, number>;
 }
 
 export const COMMAND = 'pnpm tokens:android';
@@ -116,12 +120,12 @@ const NOTES = [
   'tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,',
   'for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>',
   '(the controls also with data-pointer="touch"), light as it is and dark with class="dark". No',
-  'data-islands, data-glass, data-density, data-text, data-light-bg or data-dark-bg, so no other',
-  'accent, page colour, density or text size. Colours are final sRGB with alpha (oklch, color-mix and',
+  'data-islands, data-glass, data-light-bg or data-dark-bg, so no other accent or page colour;',
+  'data-density and data-text only for RowDensity and TextScale. Colours are final sRGB with alpha (oklch, color-mix and',
   'var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for',
   'every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).',
   'Left out because they mean nothing in Kotlin: z-index layers, the drop-shadow filters, recipes (@utility), the',
-  'attribute-scoped tokens (islands, glass, text size, density), the font family, and the lengths that',
+  'attribute-scoped tokens (islands, glass) apart from RowDensity and TextScale, the font family, and the lengths that',
   'are not part of the type scale, corners, controls and spacing.',
 ];
 
@@ -228,6 +232,24 @@ export function render(m: Model): string {
     w('}');
     w();
   }
+
+  w(section('Settings › Appearance (html[data-density], html[data-text])'));
+  w();
+  w("/** A task row's padding above and below (--task-row-pt, --task-row-pb) per density. */");
+  w('object RowDensity {');
+  for (const [n, [top, bottom]] of sorted(m.rowPadding)) {
+    w(`  val ${camel(n)}Top = ${num(top)}.dp`);
+    w(`  val ${camel(n)}Bottom = ${num(bottom)}.dp`);
+  }
+  w('}');
+  w();
+  w(
+    '/** The root font size per text size, over the default 16px: everything in rem scales by it. */',
+  );
+  w('object TextScale {');
+  for (const [n, v] of sorted(m.textScale)) w(`  const val ${camel(n)} = ${num(v)}f`);
+  w('}');
+  w();
 
   w(section('Corners (dp)'));
   w();

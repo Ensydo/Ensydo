@@ -17,4 +17,10 @@
     <string name="action_continue">Continue</string>
     <string name="action_copy">Copy</string>
     <string name="action_copied">Copied</string>
+    <!-- Settings › Appearance and the account sheet's theme switch. -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
 </resources>

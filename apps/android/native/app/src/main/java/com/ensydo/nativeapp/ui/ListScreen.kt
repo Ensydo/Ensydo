@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -140,6 +139,7 @@ fun Page(
     overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
+    val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -158,8 +158,8 @@ fun Page(
                 if (!pill && y > on) pill = true else if (pill && y < off) pill = false
             }
     }
-    val pillT by animateFloatAsState(if (pill) 1f else 0f, tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
-    val pillFade by animateFloatAsState(if (pill) 1f else 0f, tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseInOut), label = "pillFade")
+    val pillT by animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
+    val pillFade by animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseInOut), label = "pillFade")
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
