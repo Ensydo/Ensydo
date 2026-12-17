@@ -57,7 +57,9 @@ test("the Habits sidebar's rows show and hide the page's habits", async ({ page:
   await expect(habit('Water the plants')).toHaveCount(0);
   await expect(row('Only me')).toHaveAttribute('aria-checked', 'false');
 
-  // Kept after a reload (a synced setting).
+  // Kept after a reload (a synced setting), once it's stored: a reload cuts off a write still
+  // under way (DMQRVoyQ).
+  await saved(a);
   await a.reload();
   await expect(habit('Inbox zero')).toBeVisible();
   await expect(habit('Read')).toHaveCount(0);
