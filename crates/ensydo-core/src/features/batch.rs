@@ -259,6 +259,16 @@ pub enum Event {
         /// The tag.
         tag: String,
     },
+    /// Pick a tag's colour (Settings → Tags, `setTagColor`): a palette name, or `None` to go back
+    /// to the automatic one. Applies at once; no Undo, as on the web.
+    ColorTag {
+        /// The time (ms).
+        now: i64,
+        /// The tag.
+        tag: String,
+        /// The colour's name; none: automatic.
+        color: Option<String>,
+    },
     /// Assign: assigns them to the member `assignee`, or unassigns them (`None`) (`onassign`);
     /// the write notes who assigned them (`assignedBy`).
     Assign {
@@ -503,6 +513,7 @@ pub fn update(
         | Event::Tag { now, .. }
         | Event::RenameTag { now, .. }
         | Event::RemoveTag { now, .. }
+        | Event::ColorTag { now, .. }
         | Event::Assign { now, .. }
         | Event::Undo { now, .. } => *now,
     };
@@ -1442,6 +1453,19 @@ async fn run(
                 Back::Tags(back, colors),
                 Toast::TagRenamed { count, name: to },
             ))
+        }
+        Event::ColorTag { tag, color, .. } => {
+            let key = tag_key(&tag);
+            let mut colors = tag_colors(engine).await?;
+            let before = colors.clone();
+            colors.remove(&key);
+            if let Some(color) = color.filter(|c| !c.is_empty()) {
+                colors.insert(key, Value::String(color));
+            }
+            if colors != before {
+                set_tag_colors(engine, Value::Object(colors), wrote).await?;
+            }
+            None
         }
         Event::RemoveTag { tag, .. } => {
             let key = tag_key(&tag);

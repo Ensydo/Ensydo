@@ -2068,6 +2068,35 @@ fn rename_tag_renames_it_and_those_inside_it_everywhere_with_its_colours_and_und
 
 // @feature:tags.settings
 #[test]
+fn color_tag_picks_a_tags_colour_by_its_key_and_none_goes_back_to_automatic() {
+    let mut w = world(
+        &[list("l1"), item("a", "l1", &json!({ "tags": ["Work"] }))],
+        &json!(null),
+    );
+    let sid = settings_id(&w);
+    let settings = w.records.get_mut(&sid).unwrap().payload.as_mut().unwrap();
+    settings["fields"]["tagColors"] = json!({ "home": "green" });
+    let color = |tag: &str, color: Option<&str>| BatchEvent::ColorTag {
+        now: NOON,
+        tag: tag.into(),
+        color: color.map(Into::into),
+    };
+    let notes = w.batch(color("Work", Some("red")));
+    done_well(&notes);
+    assert!(wrote(&notes).contains(&sid));
+    assert_eq!(
+        w.fields(&sid)["tagColors"],
+        json!({ "home": "green", "work": "red" })
+    );
+    // The same again writes nothing.
+    assert!(wrote(&w.batch(color("work", Some("red")))).is_empty());
+    let notes = w.batch(color("WORK", None));
+    assert!(wrote(&notes).contains(&sid));
+    assert_eq!(w.fields(&sid)["tagColors"], json!({ "home": "green" }));
+}
+
+// @feature:tags.settings
+#[test]
 fn remove_tag_takes_it_off_every_task_in_any_spelling_with_undo() {
     let mut w = world(
         &[
