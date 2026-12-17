@@ -6,6 +6,8 @@
 //!
 //! Like the kernel it builds on, inert for users until the switch.
 
+#[cfg(feature = "screens")]
+pub mod ago;
 pub mod boundary;
 mod compute;
 mod core;

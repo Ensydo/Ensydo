@@ -1261,6 +1261,7 @@ impl Phone {
             AccountEvent::Sessions { .. } => AccountCall::Sessions,
             AccountEvent::RevokeSession { id, .. } => AccountCall::RevokeSession { id: id.clone() },
             AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
+            AccountEvent::Instance { .. } => AccountCall::Instance,
             AccountEvent::DeleteAccount { .. } => AccountCall::DeleteAccount,
             AccountEvent::ForgotPassword { .. } => AccountCall::ForgotPassword,
             AccountEvent::CheckReset { .. } => AccountCall::CheckReset,
