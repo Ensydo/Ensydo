@@ -3,8 +3,9 @@
 //! `packages/core` `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
 //!
 //! Not here: habits, calendar events, commands, the "related by meaning" tasks (the 10 the web adds
-//! under the found ones), the older tasks not read yet, and the tags' locale collation (tags sort
-//! by UTF-16 code units; the shell words and sorts labels in the user's language).
+//! under the found ones) and the tags' locale collation (tags sort by UTF-16 code units; the shell
+//! words and sorts labels in the user's language). The web's "Search older done tasks too" isn't
+//! needed: the screens read every record at start, so tasks done long ago are searched already.
 //!
 //! Filters are chips in the web's field. Here they are words in the query: `#tag` (a tag in use,
 //! its subtags with it), `in:list` (a list's name or id), `@person` (`@me`, a user id or a
