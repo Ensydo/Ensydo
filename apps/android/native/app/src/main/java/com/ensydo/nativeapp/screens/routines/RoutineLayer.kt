@@ -127,6 +127,7 @@ fun BoxScope.RoutineLayer(
                 },
                 onMenu = { menu = true },
                 onShare = { sharing = true },
+                onJoin = { vm.join(id, it) },
             )
             toastHere(16.dp)
         }

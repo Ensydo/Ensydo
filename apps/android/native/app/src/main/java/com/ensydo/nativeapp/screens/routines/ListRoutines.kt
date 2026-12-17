@@ -242,7 +242,7 @@ private val FACE: Dp = 16.dp
 
 /** Join (`ListHabitRow.svelte`'s outline button): the user joins the routine. */
 @Composable
-private fun JoinPill(onClick: () -> Unit) {
+internal fun JoinPill(tag: String = "list-habit-join", onClick: () -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(EnsydoTokens.radius.control)
     PressBox(
@@ -250,7 +250,7 @@ private fun JoinPill(onClick: () -> Unit) {
         Modifier
             .heightIn(min = 32.dp)
             .border(1.dp, c.border, shape)
-            .testTag("list-habit-join"),
+            .testTag(tag),
         shape = shape,
         fill = c.background,
     ) {

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,6 +94,29 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = page("routines-dark")
+
+    /** The details' people (Together, then Each of us), from the core's sample, on the sheet's colour. */
+    private fun people(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Column(Modifier.fillMaxSize().background(c.popover).padding(16.dp), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+                for (key in listOf("together", "each")) {
+                    val d = peopleSample(key)
+                    RoutinePeopleBlock(d.people!!, c.routineInk(d.routine.color)) {}
+                }
+            }
+        }
+    }
+
+    // @feature:habits.details
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun peopleLight() = people("routine-people-light")
+
+    // @feature:habits.details
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun peopleDark() = people("routine-people-dark")
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

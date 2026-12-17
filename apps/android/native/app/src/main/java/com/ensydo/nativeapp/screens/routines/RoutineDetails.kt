@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,6 +73,7 @@ fun RoutineDetails(
     onMonthDay: (date: String, tap: MonthTap) -> Unit = { _, _ -> },
     onMenu: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onJoin: (Boolean) -> Unit = {},
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -93,8 +95,15 @@ fun RoutineDetails(
         // Today: the last of the card's days, the core's.
         val today = r.recent.lastOrNull()?.date
         Head(model, ink, c, onMenu.takeUnless { r.watching }, onShare.takeUnless { r.watching })
-        Lead(model, ink, c, today, onTap, onAdd)
-        if (today != null) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
+        // @feature:habits.details
+        when {
+            r.watching -> WatchNote(model.owner, c)
+            !r.takesPart -> NotJoined(c, onJoin)
+        }
+        // Not in: no streak, ring or Add (`HabitDetail.svelte`).
+        if (r.takesPart || r.watching) Lead(model, ink, c, today, onTap, onAdd)
+        if (today != null && r.takesPart) Actions(model, c, { onTap(today, it) }, { onAdd(today) })
+        model.people?.let { RoutinePeopleBlock(it, ink, onJoin) }
         YearGrid(model.year, today, r.kind, ink, c)
         Stats(model, c)
         RoutineMonth(month, r.name.ifEmpty { stringResource(R.string.untitled) }, ink, onMonth, onMonthDay)
@@ -126,10 +135,16 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
         }
         if (onShare != null) {
             // @feature:habits.share @feature:share.routines
-            // Share, where it's seen (`HabitDetail.svelte`): a person with a +.
-            val label = stringResource(R.string.habit_share_button)
-            IconButton(onShare, Modifier.size(ControlsTouch.controlSm).semantics { contentDescription = label }.testTag("routine-share-open")) {
-                Ico(LucidePaths.UserPlus, c.mutedForeground, ControlsTouch.controlIcon)
+            // Share, where it's seen (`HabitDetail.svelte`): a person with a + while it's only the
+            // user's, else the faces of the people it's shared with.
+            val shared = model.sharedWith
+            val label = if (shared.isEmpty()) stringResource(R.string.habit_share_button) else sharedLabel(shared)
+            val tag = Modifier.semantics { contentDescription = label }.testTag("routine-share-open")
+            if (shared.isEmpty()) {
+                IconButton(onShare, tag.size(ControlsTouch.controlSm)) { Ico(LucidePaths.UserPlus, c.mutedForeground, ControlsTouch.controlIcon) }
+            } else {
+                // `sm`, ghost, `px-1.5`: as wide as the faces.
+                TextButton(onShare, tag.height(ControlsTouch.controlSm), contentPadding = PaddingValues(horizontal = 6.dp)) { SharedFaces(shared, c) }
             }
         }
         if (onMenu != null) {
