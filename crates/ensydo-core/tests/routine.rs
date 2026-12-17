@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::lists::Event as ListsEvent;
 use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::routine::{Ask, Event as RoutineEvent, Outcome, Set, Tap, ToastKind};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
@@ -21,6 +22,7 @@ use ensydo_core::screens::routine_editor::{
     Per, Setting, Shape, WhoMode,
 };
 use ensydo_core::screens::routine_month::{Hint, MonthTap, Of};
+use ensydo_core::screens::routine_move::{MoveList, RoutineMove};
 use ensydo_core::screens::routine_taps::Change;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -43,8 +45,10 @@ struct World {
     meta: BTreeMap<String, String>,
     open: Vec<Request>,
     notes: Vec<SyncOp>,
-    /// What the server answers for a list's members (`GET /spaces/<list>/members`).
+    /// What the server answers for a list's people (`GET …/spaces/<list>/members`); others 503.
     members: BTreeMap<String, Value>,
+    /// Records whose writes fail.
+    failing: Vec<String>,
 }
 
 /// A record of `kind` in `space`.
@@ -113,6 +117,7 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             members: BTreeMap::new(),
+            failing: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
@@ -155,22 +160,7 @@ impl World {
             let r = self.open.remove(0);
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
-                Effect::Server(ServerOp::Fetch { path, .. }) => {
-                    let list = path
-                        .strip_suffix("/members")
-                        .and_then(|p| p.rsplit('/').next())
-                        .unwrap_or_default();
-                    match self.members.get(list) {
-                        Some(body) => Answer::Response {
-                            status: 200,
-                            body: serde_json::to_vec(body).unwrap(),
-                        },
-                        None => Answer::Response {
-                            status: 503,
-                            body: b"{}".to_vec(),
-                        },
-                    }
-                }
+                Effect::Server(op) => self.serve(op),
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
@@ -191,9 +181,35 @@ impl World {
             StorageOp::ListRecords => {
                 records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
             }
-            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    p.get("fields")
+                        .and_then(|f| f.get("parent"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
+            StorageOp::RemoveUnchanged { revs } => {
+                for r in revs {
+                    self.records.remove(&r.id);
+                }
+                Answer::Ids { ids: vec![] }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
             StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
             StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows }
+                if rows.iter().any(|r| self.failing.contains(&r.record.id)) =>
+            {
+                Answer::Failed {
+                    message: "the disk is full".into(),
+                }
+            }
             StorageOp::PutIfUnchanged { rows } => {
                 for row in rows {
                     self.records
@@ -213,6 +229,25 @@ impl World {
                 Answer::Put { conflicts: vec![] }
             }
             other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    fn serve(&self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch { path, .. } = op else {
+            panic!("not a fetch: {op:?}")
+        };
+        let list = path
+            .strip_suffix("/members")
+            .and_then(|p| p.rsplit('/').next());
+        match list.and_then(|l| self.members.get(l)) {
+            Some(body) => Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(body).unwrap(),
+            },
+            None => Answer::Response {
+                status: 503,
+                body: b"{}".to_vec(),
+            },
         }
     }
 
@@ -848,6 +883,502 @@ fn the_native_apps_menu_sample_is_the_cores() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../apps/android/native/app/src/test/resources/routine-set.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+// Moving a routine ---------------------------------------------------------------------------
+
+impl World {
+    /// Makes list `name` as New list does; its id.
+    fn list(&mut self, name: &str) -> String {
+        self.notes.clear();
+        self.event(Event::Lists(ListsEvent::Create {
+            now: NOW,
+            name: name.into(),
+            icon: None,
+            color: None,
+            board: false,
+        }));
+        self.settle();
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .find_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::Lists { made: Some(id), .. },
+                    error: None,
+                } => Some(id),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    /// Marks list `id` as made for a routine (as Share makes one); the screens start over.
+    fn mark_for_routine(&mut self, id: &str) {
+        let r = self.records.get_mut(id).unwrap();
+        r.rev += 1;
+        let p = r.payload.as_mut().unwrap();
+        p.get_mut("fields").unwrap()["forRoutine"] = json!(true);
+        self.restart();
+    }
+
+    /// The spaces the last pull stored (`id`, the user's role, how many are in it); the screens
+    /// start over.
+    fn pulled(&mut self, spaces: &[(&str, &str, u32)]) {
+        let spaces: Vec<Value> = spaces
+            .iter()
+            .map(|(id, role, n)| json!({ "id": id, "kind": "list", "role": role, "members": n }))
+            .collect();
+        self.meta
+            .insert("spaces".into(), serde_json::to_string(&spaces).unwrap());
+        self.restart();
+    }
+
+    /// The screens start over (and read every record again).
+    fn restart(&mut self) {
+        self.event(Event::Screens(ScreensEvent::Start {
+            now: NOW,
+            zone: "UTC".into(),
+            me: Some(ME.into()),
+            email: None,
+            inbox_name: "Inbox".into(),
+            language: Language::default(),
+            week_starts_on: None,
+            server: None,
+        }));
+        self.settle();
+    }
+
+    /// The event Move sends.
+    fn move_event(id: &str, list: Option<&str>, mode: &str) -> Event {
+        Event::Routine(RoutineEvent::Move {
+            id: id.into(),
+            list: list.map(str::to_owned),
+            mode: mode.into(),
+            now: NOW,
+        })
+    }
+
+    /// Moves routine `id` as the Move sheet does; the call the shell is told and its error.
+    fn move_to(&mut self, id: &str, list: Option<&str>, mode: &str) -> (Call, Option<String>) {
+        self.notes.clear();
+        self.event(Self::move_event(id, list, mode));
+        self.settle();
+        let mut done = std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call, error)),
+                _ => None,
+            });
+        let d = done.next().unwrap();
+        assert_eq!(done.next(), None);
+        d
+    }
+
+    /// Moves routine `id`; its new id.
+    fn moved(&mut self, id: &str, list: Option<&str>, mode: &str) -> String {
+        match self.move_to(id, list, mode) {
+            (Call::RoutineMoved { moved: Some(m), .. }, None) => m,
+            other => panic!("not moved: {other:?}"),
+        }
+    }
+
+    /// Routine `id`'s Move sheet, once its lists' people are asked.
+    fn sheet(&mut self, id: &str) -> RoutineMove {
+        let key = ScreenKey::RoutineMove { id: id.into() };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        match self.core.screen(&key) {
+            Some(Screen::RoutineMove(m)) => (**m).clone(),
+            other => panic!("no Move sheet: {other:?}"),
+        }
+    }
+
+    /// The habitLogs of habit `id` and the spaces they're in.
+    fn logs_of(&self, id: &str) -> Vec<String> {
+        self.records
+            .values()
+            .filter(|r| {
+                r.payload
+                    .as_ref()
+                    .is_some_and(|p| p["type"] == "habitLog" && p["fields"]["habit"] == json!(id))
+            })
+            .map(|r| r.space_id.clone())
+            .collect()
+    }
+}
+
+// @feature:habits.move
+#[test]
+fn a_routine_moves_into_a_list_as_a_new_routine_there_with_its_days_and_mode() {
+    let mut w = World::new(&[("h", plain())]);
+    assert_eq!(w.tap("h", TODAY, Tap::Ring), [written()]);
+    let home = w.list("Home");
+    let (call, error) = w.move_to("h", Some(&home), "each");
+    assert_eq!(error, None);
+    let Call::RoutineMoved {
+        id,
+        moved: Some(moved),
+        name,
+        list,
+        list_name,
+        toast,
+        written,
+    } = call
+    else {
+        panic!("not moved: {call:?}")
+    };
+    assert_eq!(
+        (id.as_str(), name.as_str(), list, list_name, toast),
+        (
+            "h",
+            "Read",
+            Some(home.clone()),
+            Some("Home".to_owned()),
+            true
+        )
+    );
+    assert_ne!(moved, "h");
+    assert!(written.contains(&"h".to_owned()) && written.contains(&moved));
+    // The old one is gone, the new one is in the list's space, Each of us, with the day.
+    assert!(!w.records.contains_key("h"));
+    assert_eq!(w.records[&moved].space_id, home);
+    assert_eq!(w.fields(&moved)["mode"], json!("each"));
+    assert!(w.logs_of("h").is_empty());
+    assert_eq!(w.logs_of(&moved), [home.as_str()]);
+    // The screens follow: the page shows the new one, the old one's details are gone.
+    assert_eq!(w.page(), (vec![moved.clone()], vec![]));
+    assert_eq!(w.archived("h"), None);
+    let sheet = w.sheet(&moved);
+    assert_eq!(
+        (sheet.list.as_deref(), sheet.mode.as_str()),
+        (Some(home.as_str()), "each")
+    );
+}
+
+// @feature:habits.move
+#[test]
+fn only_me_takes_a_routine_out_of_its_list() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let there = w.moved("h", Some(&home), "together");
+    let (call, error) = w.move_to(&there, None, "together");
+    assert_eq!(error, None);
+    let Call::RoutineMoved {
+        moved: Some(mine),
+        list: None,
+        list_name: None,
+        toast: true,
+        ..
+    } = call
+    else {
+        panic!("not moved out: {call:?}")
+    };
+    assert_eq!(w.records[&mine].space_id, ME);
+    assert!(!w.records.contains_key(&there));
+    assert_eq!(w.sheet(&mine).list, None);
+    // The list stays: it's one of the user's.
+    assert_eq!(w.fields(&home)["deletedAt"], Value::Null);
+}
+
+// @feature:habits.move
+#[test]
+fn a_change_of_mode_in_the_same_list_keeps_the_routine_and_shows_no_toast() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let there = w.moved("h", Some(&home), "together");
+    let (call, error) = w.move_to(&there, Some(&home), "each");
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineMoved { moved: Some(m), toast: false, written, .. }
+            if *m == there && written.contains(&there)),
+        "{call:?}"
+    );
+    assert_eq!(w.fields(&there)["mode"], json!("each"));
+    assert_eq!(w.sheet(&there).mode, "each");
+}
+
+// @feature:habits.move
+#[test]
+fn the_list_made_for_a_routine_goes_to_the_trash_once_its_left_empty() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    let made = w.list("Read");
+    let there = w.moved("h", Some(&made), "together");
+    let pages_there = w.moved("p", Some(&made), "together");
+    w.mark_for_routine(&made);
+    // Another routine is still in it: it stays.
+    let mine = w.moved(&there, None, "together");
+    assert_eq!(w.fields(&made)["deletedAt"], Value::Null);
+    assert_eq!(w.records[&mine].space_id, ME);
+    // The last one leaves: to the trash with the move.
+    let (call, error) = w.move_to(&pages_there, None, "together");
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineMoved { written, .. } if written.contains(&made)),
+        "{call:?}"
+    );
+    assert_eq!(
+        w.fields(&made)["deletedAt"],
+        json!("2026-10-29T12:00:00.000Z")
+    );
+}
+
+// @feature:habits.move
+#[test]
+fn a_move_of_a_routine_that_isnt_there_or_into_a_list_not_offered_writes_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let made = w.list("Made");
+    w.mark_for_routine(&made);
+    let before = w.records.clone();
+    for (id, list, mode, why) in [
+        ("nope", Some(home.as_str()), "together", "no such routine"),
+        ("h", Some("elsewhere"), "together", "no such list"),
+        ("h", Some(made.as_str()), "together", "no such list"),
+        ("h", Some(home.as_str()), "both", "no such mode"),
+    ] {
+        let (call, error) = w.move_to(id, list, mode);
+        assert_eq!(error.as_deref(), Some(why));
+        assert!(
+            matches!(&call, Call::RoutineMoved { moved: None, written, .. } if written.is_empty()),
+            "{call:?}"
+        );
+    }
+    assert_eq!(w.records, before);
+}
+
+// @feature:habits.move
+#[test]
+fn the_move_sheet_offers_the_users_lists_and_only_me_while_its_shared() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let solo = w.list("Solo");
+    let made = w.list("Made");
+    let watched = w.list("Watched");
+    w.mark_for_routine(&made);
+    // As the last pull left them; the server isn't asked for their people (offline).
+    w.pulled(&[
+        (&home, "editor", 2),
+        (&solo, "owner", 1),
+        (&watched, "viewer", 3),
+    ]);
+    // Only me: not in a list, so no Only me; every list but the one made for a routine and the
+    // watched one, in the sidebar's order (one the user doesn't own: Shared with you, last).
+    let sheet = w.sheet("h");
+    let lists = vec![
+        MoveList {
+            id: solo.clone(),
+            name: "Solo".into(),
+            current: false,
+            others: false,
+        },
+        MoveList {
+            id: home.clone(),
+            name: "Home".into(),
+            current: false,
+            others: true,
+        },
+    ];
+    assert_eq!(
+        sheet,
+        RoutineMove {
+            id: "h".into(),
+            name: "Read".into(),
+            list: None,
+            lists,
+            only_me: false,
+            mode: "together".into(),
+            watching: false,
+        }
+    );
+    // In a list others are in: shared, Only me is offered.
+    let shared = w.moved("h", Some(&home), "together");
+    let sheet = w.sheet(&shared);
+    assert!(sheet.only_me);
+    assert_eq!(sheet.list.as_deref(), Some(home.as_str()));
+    assert_eq!(
+        sheet.lists.iter().map(|l| l.current).collect::<Vec<_>>(),
+        [false, true]
+    );
+    // In a list nobody else is in: just moving lists, no Only me…
+    let alone = w.moved(&shared, Some(&solo), "together");
+    assert!(!w.sheet(&alone).only_me);
+    // …until the server says someone's invited to it.
+    w.members.insert(
+        solo.clone(),
+        json!({ "members": [{ "id": ME, "email": null, "publicKey": "", "role": "owner" }],
+                "invited": [{ "id": "u2", "email": null, "publicKey": "", "role": "editor" }] }),
+    );
+    let key = ScreenKey::RoutineMove { id: alone.clone() };
+    w.event(Event::Screens(ScreensEvent::Hide { key }));
+    w.settle();
+    assert!(w.sheet(&alone).only_me);
+}
+
+// @feature:habits.move
+#[test]
+fn a_list_the_user_only_watches_is_never_moved_into_with_its_people_unknown() {
+    let mut w = World::new(&[("h", plain())]);
+    let watched = w.list("Watched");
+    w.pulled(&[(&watched, "viewer", 2)]);
+    assert!(w.sheet("h").lists.is_empty());
+    let before = w.records.clone();
+    let (call, error) = w.move_to("h", Some(&watched), "together");
+    assert_eq!(error.as_deref(), Some("no such list"));
+    assert!(matches!(call, Call::RoutineMoved { moved: None, .. }));
+    assert_eq!(w.records, before);
+}
+
+// @feature:habits.move
+#[test]
+fn someone_elses_list_made_for_a_routine_stays_when_its_left_empty() {
+    let mut w = World::new(&[("h", plain())]);
+    let made = w.list("Read");
+    let there = w.moved("h", Some(&made), "together");
+    w.mark_for_routine(&made);
+    // Someone else made it and shared it; their people aren't known (offline).
+    w.pulled(&[(&made, "editor", 2)]);
+    let sheet = w.sheet(&there);
+    assert!(sheet.only_me);
+    let (call, error) = w.move_to(&there, None, "together");
+    assert_eq!(error, None);
+    assert!(
+        matches!(&call, Call::RoutineMoved { moved: Some(_), written, .. } if !written.contains(&made)),
+        "{call:?}"
+    );
+    assert_eq!(w.fields(&made)["deletedAt"], Value::Null);
+}
+
+// @feature:habits.move
+#[test]
+fn a_move_stands_when_the_list_it_left_cant_go_to_the_trash() {
+    let mut w = World::new(&[("h", plain())]);
+    let made = w.list("Read");
+    let there = w.moved("h", Some(&made), "together");
+    w.mark_for_routine(&made);
+    w.failing.push(made.clone());
+    let (call, error) = w.move_to(&there, None, "together");
+    assert_eq!(error, None);
+    let Call::RoutineMoved {
+        moved: Some(mine),
+        written,
+        toast: true,
+        ..
+    } = call
+    else {
+        panic!("not moved: {call:?}")
+    };
+    assert!(written.contains(&mine) && !written.contains(&made));
+    assert_eq!(w.records[&mine].space_id, ME);
+    assert_eq!(w.fields(&made)["deletedAt"], Value::Null);
+}
+
+// @feature:habits.move
+#[test]
+fn a_move_queued_behind_another_is_checked_again_when_its_turn_comes() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    let made = w.list("Read");
+    let h = w.moved("h", Some(&made), "together");
+    let p = w.moved("p", Some(&made), "together");
+    w.mark_for_routine(&made);
+    // Both leave before either is written: the second empties the list.
+    w.notes.clear();
+    w.event(World::move_event(&h, None, "together"));
+    w.event(World::move_event(&p, None, "together"));
+    w.settle();
+    assert_eq!(
+        w.fields(&made)["deletedAt"],
+        json!("2026-10-29T12:00:00.000Z")
+    );
+    // A routine already moved by the one before it isn't there any more.
+    let mut w = World::new(&[("h", plain())]);
+    let home2 = w.list("Home");
+    let solo = w.list("Solo");
+    w.notes.clear();
+    w.event(World::move_event("h", Some(&home2), "together"));
+    w.event(World::move_event("h", Some(&solo), "together"));
+    w.settle();
+    let errors: Vec<Option<String>> = std::mem::take(&mut w.notes)
+        .into_iter()
+        .filter_map(|n| match n {
+            SyncOp::Done {
+                call: Call::RoutineMoved { .. },
+                error,
+            } => Some(error),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(errors, [None, Some("no such routine".to_owned())]);
+}
+
+#[test]
+fn the_shell_sends_a_move_as_json() {
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "move", "id": "h", "list": "l1", "mode": "each", "now": NOW,
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        RoutineEvent::Move {
+            id: "h".into(),
+            list: Some("l1".into()),
+            mode: "each".into(),
+            now: NOW,
+        }
+    );
+    // Only me: no list.
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "move", "id": "h", "list": null, "mode": "together", "now": NOW,
+    }))
+    .unwrap();
+    assert!(matches!(e, RoutineEvent::Move { list: None, .. }));
+}
+
+/// The native app's sample of Move (`src/test/resources/routine-move.json`, written anew with
+/// `UPDATE_FIXTURES=1`): the sheet the shell draws, the events it sends (into a list others are
+/// in, a mode's change there, out to Only me) and how they end as the shell is told.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_move_sample_is_the_cores() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let solo = w.list("Solo");
+    w.pulled(&[(&home, "owner", 2), (&solo, "owner", 1)]);
+    let before = w.sheet("h");
+    let into = World::move_event("h", Some(&home), "together");
+    let (into_call, _) = w.move_to("h", Some(&home), "together");
+    let Call::RoutineMoved {
+        moved: Some(there), ..
+    } = &into_call
+    else {
+        panic!("not moved")
+    };
+    let there = there.clone();
+    let shared = w.sheet(&there);
+    let mode = World::move_event(&there, Some(&home), "each");
+    let (mode_call, _) = w.move_to(&there, Some(&home), "each");
+    let out = World::move_event(&there, None, "each");
+    let (out_call, _) = w.move_to(&there, None, "each");
+    let json = serde_json::to_string_pretty(&json!({
+        "sheets": [before, shared],
+        "events": [into, mode, out],
+        "calls": [into_call, mode_call, out_call],
+    }))
+    .unwrap()
+        + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-move.json"
     );
     if std::env::var_os("UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &json).unwrap();

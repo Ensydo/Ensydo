@@ -165,6 +165,26 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
     },
+    /// [`crate::features::routine::Event::Move`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    RoutineMoved {
+        /// The habit's id before the move.
+        id: String,
+        /// Its id now (a move makes a new habit; a mode's change keeps it); none when it failed.
+        moved: Option<String>,
+        /// The habit's name, for the toast.
+        name: String,
+        /// The list it went to; none: Only me.
+        list: Option<String>,
+        /// That list's name, for the toast ("" when untitled; none for Only me).
+        list_name: Option<String>,
+        /// It moved: the toast "moved to {list}" (or, out of a list, "only yours again"). A
+        /// change of only the mode shows none.
+        toast: bool,
+        /// The records it wrote or removed: the screens read them again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        written: Vec<String>,
+    },
     /// [`crate::features::routine::Event::Save`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSaved {
