@@ -1802,6 +1802,641 @@
           "local": "2027-01-18T21:00"
         }
       ],
+      "nudges": [
+        {
+          "at": 1797321600000,
+          "date": "2026-12-15",
+          "local": "2026-12-15T09:00",
+          "tasks": 3,
+          "titles": ["Walk the dog", "late", "snoozed"],
+          "routines": [
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1797408000000,
+          "date": "2026-12-16",
+          "local": "2026-12-16T09:00",
+          "tasks": 7,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797494400000,
+          "date": "2026-12-17",
+          "local": "2026-12-17T09:00",
+          "tasks": 8,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797580800000,
+          "date": "2026-12-18",
+          "local": "2026-12-18T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797667200000,
+          "date": "2026-12-19",
+          "local": "2026-12-19T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 4
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797753600000,
+          "date": "2026-12-20",
+          "local": "2026-12-20T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 5
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 4
+            }
+          ]
+        },
+        {
+          "at": 1797840000000,
+          "date": "2026-12-21",
+          "local": "2026-12-21T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 6
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 5
+            }
+          ]
+        },
+        {
+          "at": 1797926400000,
+          "date": "2026-12-22",
+          "local": "2026-12-22T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 7
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 6
+            }
+          ]
+        },
+        {
+          "at": 1798012800000,
+          "date": "2026-12-23",
+          "local": "2026-12-23T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 8
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 7
+            }
+          ]
+        },
+        {
+          "at": 1798099200000,
+          "date": "2026-12-24",
+          "local": "2026-12-24T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 9
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 8
+            }
+          ]
+        },
+        {
+          "at": 1798185600000,
+          "date": "2026-12-25",
+          "local": "2026-12-25T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 10
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 9
+            }
+          ]
+        },
+        {
+          "at": 1798272000000,
+          "date": "2026-12-26",
+          "local": "2026-12-26T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 11
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 10
+            }
+          ]
+        },
+        {
+          "at": 1798358400000,
+          "date": "2026-12-27",
+          "local": "2026-12-27T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 12
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 11
+            }
+          ]
+        },
+        {
+          "at": 1798444800000,
+          "date": "2026-12-28",
+          "local": "2026-12-28T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 13
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 12
+            }
+          ]
+        },
+        {
+          "at": 1798531200000,
+          "date": "2026-12-29",
+          "local": "2026-12-29T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 14
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 13
+            }
+          ]
+        },
+        {
+          "at": 1798617600000,
+          "date": "2026-12-30",
+          "local": "2026-12-30T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 15
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1798704000000,
+          "date": "2026-12-31",
+          "local": "2026-12-31T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 16
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 15
+            }
+          ]
+        },
+        {
+          "at": 1798790400000,
+          "date": "2027-01-01",
+          "local": "2027-01-01T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 17
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 16
+            }
+          ]
+        },
+        {
+          "at": 1798876800000,
+          "date": "2027-01-02",
+          "local": "2027-01-02T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 18
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 17
+            }
+          ]
+        },
+        {
+          "at": 1798963200000,
+          "date": "2027-01-03",
+          "local": "2027-01-03T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 19
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 18
+            }
+          ]
+        },
+        {
+          "at": 1799049600000,
+          "date": "2027-01-04",
+          "local": "2027-01-04T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 20
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 19
+            }
+          ]
+        },
+        {
+          "at": 1799136000000,
+          "date": "2027-01-05",
+          "local": "2027-01-05T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 21
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 20
+            }
+          ]
+        },
+        {
+          "at": 1799222400000,
+          "date": "2027-01-06",
+          "local": "2027-01-06T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 22
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 21
+            }
+          ]
+        },
+        {
+          "at": 1799308800000,
+          "date": "2027-01-07",
+          "local": "2027-01-07T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 23
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 22
+            }
+          ]
+        },
+        {
+          "at": 1799395200000,
+          "date": "2027-01-08",
+          "local": "2027-01-08T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 24
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 23
+            }
+          ]
+        },
+        {
+          "at": 1799481600000,
+          "date": "2027-01-09",
+          "local": "2027-01-09T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 25
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 24
+            }
+          ]
+        },
+        {
+          "at": 1799568000000,
+          "date": "2027-01-10",
+          "local": "2027-01-10T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 26
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 25
+            }
+          ]
+        },
+        {
+          "at": 1799654400000,
+          "date": "2027-01-11",
+          "local": "2027-01-11T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 27
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 26
+            }
+          ]
+        },
+        {
+          "at": 1799740800000,
+          "date": "2027-01-12",
+          "local": "2027-01-12T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 28
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 27
+            }
+          ]
+        },
+        {
+          "at": 1799827200000,
+          "date": "2027-01-13",
+          "local": "2027-01-13T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 29
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 28
+            }
+          ]
+        },
+        {
+          "at": 1799913600000,
+          "date": "2027-01-14",
+          "local": "2027-01-14T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 30
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 29
+            }
+          ]
+        },
+        {
+          "at": 1800000000000,
+          "date": "2027-01-15",
+          "local": "2027-01-15T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 31
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 30
+            }
+          ]
+        },
+        {
+          "at": 1800086400000,
+          "date": "2027-01-16",
+          "local": "2027-01-16T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 32
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 31
+            }
+          ]
+        },
+        {
+          "at": 1800172800000,
+          "date": "2027-01-17",
+          "local": "2027-01-17T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 33
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 32
+            }
+          ]
+        },
+        {
+          "at": 1800259200000,
+          "date": "2027-01-18",
+          "local": "2027-01-18T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 34
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 33
+            }
+          ]
+        }
+      ],
       "missed": [
         {
           "last": {
@@ -4284,6 +4919,641 @@
           "source": "start",
           "occ": "2027-01-19",
           "local": "2027-01-19T07:30"
+        }
+      ],
+      "nudges": [
+        {
+          "at": 1797321600000,
+          "date": "2026-12-15",
+          "local": "2026-12-15T09:00",
+          "tasks": 3,
+          "titles": ["Walk the dog", "late", "snoozed"],
+          "routines": [
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1797408000000,
+          "date": "2026-12-16",
+          "local": "2026-12-16T09:00",
+          "tasks": 7,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797494400000,
+          "date": "2026-12-17",
+          "local": "2026-12-17T09:00",
+          "tasks": 8,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797580800000,
+          "date": "2026-12-18",
+          "local": "2026-12-18T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797667200000,
+          "date": "2026-12-19",
+          "local": "2026-12-19T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 4
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797753600000,
+          "date": "2026-12-20",
+          "local": "2026-12-20T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 5
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 4
+            }
+          ]
+        },
+        {
+          "at": 1797840000000,
+          "date": "2026-12-21",
+          "local": "2026-12-21T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 6
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 5
+            }
+          ]
+        },
+        {
+          "at": 1797926400000,
+          "date": "2026-12-22",
+          "local": "2026-12-22T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 7
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 6
+            }
+          ]
+        },
+        {
+          "at": 1798012800000,
+          "date": "2026-12-23",
+          "local": "2026-12-23T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 8
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 7
+            }
+          ]
+        },
+        {
+          "at": 1798099200000,
+          "date": "2026-12-24",
+          "local": "2026-12-24T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 9
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 8
+            }
+          ]
+        },
+        {
+          "at": 1798185600000,
+          "date": "2026-12-25",
+          "local": "2026-12-25T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 10
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 9
+            }
+          ]
+        },
+        {
+          "at": 1798272000000,
+          "date": "2026-12-26",
+          "local": "2026-12-26T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 11
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 10
+            }
+          ]
+        },
+        {
+          "at": 1798358400000,
+          "date": "2026-12-27",
+          "local": "2026-12-27T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 12
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 11
+            }
+          ]
+        },
+        {
+          "at": 1798444800000,
+          "date": "2026-12-28",
+          "local": "2026-12-28T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 13
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 12
+            }
+          ]
+        },
+        {
+          "at": 1798531200000,
+          "date": "2026-12-29",
+          "local": "2026-12-29T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 14
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 13
+            }
+          ]
+        },
+        {
+          "at": 1798617600000,
+          "date": "2026-12-30",
+          "local": "2026-12-30T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 15
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1798704000000,
+          "date": "2026-12-31",
+          "local": "2026-12-31T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 16
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 15
+            }
+          ]
+        },
+        {
+          "at": 1798790400000,
+          "date": "2027-01-01",
+          "local": "2027-01-01T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 17
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 16
+            }
+          ]
+        },
+        {
+          "at": 1798876800000,
+          "date": "2027-01-02",
+          "local": "2027-01-02T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 18
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 17
+            }
+          ]
+        },
+        {
+          "at": 1798963200000,
+          "date": "2027-01-03",
+          "local": "2027-01-03T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 19
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 18
+            }
+          ]
+        },
+        {
+          "at": 1799049600000,
+          "date": "2027-01-04",
+          "local": "2027-01-04T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 20
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 19
+            }
+          ]
+        },
+        {
+          "at": 1799136000000,
+          "date": "2027-01-05",
+          "local": "2027-01-05T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 21
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 20
+            }
+          ]
+        },
+        {
+          "at": 1799222400000,
+          "date": "2027-01-06",
+          "local": "2027-01-06T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 22
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 21
+            }
+          ]
+        },
+        {
+          "at": 1799308800000,
+          "date": "2027-01-07",
+          "local": "2027-01-07T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 23
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 22
+            }
+          ]
+        },
+        {
+          "at": 1799395200000,
+          "date": "2027-01-08",
+          "local": "2027-01-08T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 24
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 23
+            }
+          ]
+        },
+        {
+          "at": 1799481600000,
+          "date": "2027-01-09",
+          "local": "2027-01-09T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 25
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 24
+            }
+          ]
+        },
+        {
+          "at": 1799568000000,
+          "date": "2027-01-10",
+          "local": "2027-01-10T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 26
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 25
+            }
+          ]
+        },
+        {
+          "at": 1799654400000,
+          "date": "2027-01-11",
+          "local": "2027-01-11T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 27
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 26
+            }
+          ]
+        },
+        {
+          "at": 1799740800000,
+          "date": "2027-01-12",
+          "local": "2027-01-12T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 28
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 27
+            }
+          ]
+        },
+        {
+          "at": 1799827200000,
+          "date": "2027-01-13",
+          "local": "2027-01-13T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 29
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 28
+            }
+          ]
+        },
+        {
+          "at": 1799913600000,
+          "date": "2027-01-14",
+          "local": "2027-01-14T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 30
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 29
+            }
+          ]
+        },
+        {
+          "at": 1800000000000,
+          "date": "2027-01-15",
+          "local": "2027-01-15T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 31
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 30
+            }
+          ]
+        },
+        {
+          "at": 1800086400000,
+          "date": "2027-01-16",
+          "local": "2027-01-16T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 32
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 31
+            }
+          ]
+        },
+        {
+          "at": 1800172800000,
+          "date": "2027-01-17",
+          "local": "2027-01-17T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 33
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 32
+            }
+          ]
+        },
+        {
+          "at": 1800259200000,
+          "date": "2027-01-18",
+          "local": "2027-01-18T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 34
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 33
+            }
+          ]
         }
       ],
       "missed": [
@@ -6778,6 +8048,660 @@
           "local": "2027-01-19T07:30"
         }
       ],
+      "nudges": [
+        {
+          "at": 1797321600000,
+          "date": "2026-12-15",
+          "local": "2026-12-15T09:00",
+          "tasks": 3,
+          "titles": ["Walk the dog", "late", "snoozed"],
+          "routines": [
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1797408000000,
+          "date": "2026-12-16",
+          "local": "2026-12-16T09:00",
+          "tasks": 7,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797494400000,
+          "date": "2026-12-17",
+          "local": "2026-12-17T09:00",
+          "tasks": 8,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": []
+        },
+        {
+          "at": 1797580800000,
+          "date": "2026-12-18",
+          "local": "2026-12-18T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797667200000,
+          "date": "2026-12-19",
+          "local": "2026-12-19T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 4
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797753600000,
+          "date": "2026-12-20",
+          "local": "2026-12-20T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 5
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 4
+            }
+          ]
+        },
+        {
+          "at": 1797840000000,
+          "date": "2026-12-21",
+          "local": "2026-12-21T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 6
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 5
+            }
+          ]
+        },
+        {
+          "at": 1797926400000,
+          "date": "2026-12-22",
+          "local": "2026-12-22T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 7
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 6
+            }
+          ]
+        },
+        {
+          "at": 1798012800000,
+          "date": "2026-12-23",
+          "local": "2026-12-23T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 8
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 7
+            }
+          ]
+        },
+        {
+          "at": 1798099200000,
+          "date": "2026-12-24",
+          "local": "2026-12-24T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 9
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 8
+            }
+          ]
+        },
+        {
+          "at": 1798185600000,
+          "date": "2026-12-25",
+          "local": "2026-12-25T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 10
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 9
+            }
+          ]
+        },
+        {
+          "at": 1798272000000,
+          "date": "2026-12-26",
+          "local": "2026-12-26T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 11
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 10
+            }
+          ]
+        },
+        {
+          "at": 1798358400000,
+          "date": "2026-12-27",
+          "local": "2026-12-27T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 12
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 11
+            }
+          ]
+        },
+        {
+          "at": 1798444800000,
+          "date": "2026-12-28",
+          "local": "2026-12-28T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 13
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 12
+            }
+          ]
+        },
+        {
+          "at": 1798531200000,
+          "date": "2026-12-29",
+          "local": "2026-12-29T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 14
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 13
+            }
+          ]
+        },
+        {
+          "at": 1798617600000,
+          "date": "2026-12-30",
+          "local": "2026-12-30T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 15
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1798704000000,
+          "date": "2026-12-31",
+          "local": "2026-12-31T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 16
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 15
+            }
+          ]
+        },
+        {
+          "at": 1798790400000,
+          "date": "2027-01-01",
+          "local": "2027-01-01T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 17
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 16
+            }
+          ]
+        },
+        {
+          "at": 1798876800000,
+          "date": "2027-01-02",
+          "local": "2027-01-02T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 18
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 17
+            }
+          ]
+        },
+        {
+          "at": 1798963200000,
+          "date": "2027-01-03",
+          "local": "2027-01-03T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 19
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 18
+            }
+          ]
+        },
+        {
+          "at": 1799049600000,
+          "date": "2027-01-04",
+          "local": "2027-01-04T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 20
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 19
+            }
+          ]
+        },
+        {
+          "at": 1799136000000,
+          "date": "2027-01-05",
+          "local": "2027-01-05T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 21
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 20
+            }
+          ]
+        },
+        {
+          "at": 1799222400000,
+          "date": "2027-01-06",
+          "local": "2027-01-06T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 22
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 21
+            }
+          ]
+        },
+        {
+          "at": 1799308800000,
+          "date": "2027-01-07",
+          "local": "2027-01-07T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 23
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 22
+            }
+          ]
+        },
+        {
+          "at": 1799395200000,
+          "date": "2027-01-08",
+          "local": "2027-01-08T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 24
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 23
+            }
+          ]
+        },
+        {
+          "at": 1799481600000,
+          "date": "2027-01-09",
+          "local": "2027-01-09T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 25
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 24
+            }
+          ]
+        },
+        {
+          "at": 1799568000000,
+          "date": "2027-01-10",
+          "local": "2027-01-10T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 26
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 25
+            }
+          ]
+        },
+        {
+          "at": 1799654400000,
+          "date": "2027-01-11",
+          "local": "2027-01-11T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 27
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 26
+            }
+          ]
+        },
+        {
+          "at": 1799740800000,
+          "date": "2027-01-12",
+          "local": "2027-01-12T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 28
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 27
+            }
+          ]
+        },
+        {
+          "at": 1799827200000,
+          "date": "2027-01-13",
+          "local": "2027-01-13T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 29
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 28
+            }
+          ]
+        },
+        {
+          "at": 1799913600000,
+          "date": "2027-01-14",
+          "local": "2027-01-14T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 30
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 29
+            }
+          ]
+        },
+        {
+          "at": 1800000000000,
+          "date": "2027-01-15",
+          "local": "2027-01-15T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 31
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 30
+            }
+          ]
+        },
+        {
+          "at": 1800086400000,
+          "date": "2027-01-16",
+          "local": "2027-01-16T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 32
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 31
+            }
+          ]
+        },
+        {
+          "at": 1800172800000,
+          "date": "2027-01-17",
+          "local": "2027-01-17T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 33
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 32
+            }
+          ]
+        },
+        {
+          "at": 1800259200000,
+          "date": "2027-01-18",
+          "local": "2027-01-18T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 34
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 33
+            }
+          ]
+        },
+        {
+          "at": 1800345600000,
+          "date": "2027-01-19",
+          "local": "2027-01-19T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 35
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 34
+            }
+          ]
+        }
+      ],
       "missed": [
         {
           "last": {
@@ -9099,6 +11023,687 @@
           "source": "start",
           "occ": "2027-01-22",
           "local": "2027-01-22T07:30"
+        }
+      ],
+      "nudges": [
+        {
+          "at": 1797580800000,
+          "date": "2026-12-18",
+          "local": "2026-12-18T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797667200000,
+          "date": "2026-12-19",
+          "local": "2026-12-19T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 4
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 3
+            }
+          ]
+        },
+        {
+          "at": 1797753600000,
+          "date": "2026-12-20",
+          "local": "2026-12-20T09:00",
+          "tasks": 9,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 5
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 4
+            }
+          ]
+        },
+        {
+          "at": 1797840000000,
+          "date": "2026-12-21",
+          "local": "2026-12-21T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 6
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 5
+            }
+          ]
+        },
+        {
+          "at": 1797926400000,
+          "date": "2026-12-22",
+          "local": "2026-12-22T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 7
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 6
+            }
+          ]
+        },
+        {
+          "at": 1798012800000,
+          "date": "2026-12-23",
+          "local": "2026-12-23T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 8
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 7
+            }
+          ]
+        },
+        {
+          "at": 1798099200000,
+          "date": "2026-12-24",
+          "local": "2026-12-24T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 9
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 8
+            }
+          ]
+        },
+        {
+          "at": 1798185600000,
+          "date": "2026-12-25",
+          "local": "2026-12-25T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 10
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 9
+            }
+          ]
+        },
+        {
+          "at": 1798272000000,
+          "date": "2026-12-26",
+          "local": "2026-12-26T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 11
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 10
+            }
+          ]
+        },
+        {
+          "at": 1798358400000,
+          "date": "2026-12-27",
+          "local": "2026-12-27T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 12
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 11
+            }
+          ]
+        },
+        {
+          "at": 1798444800000,
+          "date": "2026-12-28",
+          "local": "2026-12-28T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 13
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 12
+            }
+          ]
+        },
+        {
+          "at": 1798531200000,
+          "date": "2026-12-29",
+          "local": "2026-12-29T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 14
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 13
+            }
+          ]
+        },
+        {
+          "at": 1798617600000,
+          "date": "2026-12-30",
+          "local": "2026-12-30T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 15
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 14
+            }
+          ]
+        },
+        {
+          "at": 1798704000000,
+          "date": "2026-12-31",
+          "local": "2026-12-31T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 16
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 15
+            }
+          ]
+        },
+        {
+          "at": 1798790400000,
+          "date": "2027-01-01",
+          "local": "2027-01-01T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 17
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 16
+            }
+          ]
+        },
+        {
+          "at": 1798876800000,
+          "date": "2027-01-02",
+          "local": "2027-01-02T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 18
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 17
+            }
+          ]
+        },
+        {
+          "at": 1798963200000,
+          "date": "2027-01-03",
+          "local": "2027-01-03T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 19
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 18
+            }
+          ]
+        },
+        {
+          "at": 1799049600000,
+          "date": "2027-01-04",
+          "local": "2027-01-04T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 20
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 19
+            }
+          ]
+        },
+        {
+          "at": 1799136000000,
+          "date": "2027-01-05",
+          "local": "2027-01-05T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 21
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 20
+            }
+          ]
+        },
+        {
+          "at": 1799222400000,
+          "date": "2027-01-06",
+          "local": "2027-01-06T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 22
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 21
+            }
+          ]
+        },
+        {
+          "at": 1799308800000,
+          "date": "2027-01-07",
+          "local": "2027-01-07T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 23
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 22
+            }
+          ]
+        },
+        {
+          "at": 1799395200000,
+          "date": "2027-01-08",
+          "local": "2027-01-08T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 24
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 23
+            }
+          ]
+        },
+        {
+          "at": 1799481600000,
+          "date": "2027-01-09",
+          "local": "2027-01-09T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 25
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 24
+            }
+          ]
+        },
+        {
+          "at": 1799568000000,
+          "date": "2027-01-10",
+          "local": "2027-01-10T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 26
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 25
+            }
+          ]
+        },
+        {
+          "at": 1799654400000,
+          "date": "2027-01-11",
+          "local": "2027-01-11T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 27
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 26
+            }
+          ]
+        },
+        {
+          "at": 1799740800000,
+          "date": "2027-01-12",
+          "local": "2027-01-12T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 28
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 27
+            }
+          ]
+        },
+        {
+          "at": 1799827200000,
+          "date": "2027-01-13",
+          "local": "2027-01-13T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 29
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 28
+            }
+          ]
+        },
+        {
+          "at": 1799913600000,
+          "date": "2027-01-14",
+          "local": "2027-01-14T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 30
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 29
+            }
+          ]
+        },
+        {
+          "at": 1800000000000,
+          "date": "2027-01-15",
+          "local": "2027-01-15T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 31
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 30
+            }
+          ]
+        },
+        {
+          "at": 1800086400000,
+          "date": "2027-01-16",
+          "local": "2027-01-16T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 32
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 31
+            }
+          ]
+        },
+        {
+          "at": 1800172800000,
+          "date": "2027-01-17",
+          "local": "2027-01-17T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 33
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 32
+            }
+          ]
+        },
+        {
+          "at": 1800259200000,
+          "date": "2027-01-18",
+          "local": "2027-01-18T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 34
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 33
+            }
+          ]
+        },
+        {
+          "at": 1800345600000,
+          "date": "2027-01-19",
+          "local": "2027-01-19T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 35
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 34
+            }
+          ]
+        },
+        {
+          "at": 1800432000000,
+          "date": "2027-01-20",
+          "local": "2027-01-20T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 36
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 35
+            }
+          ]
+        },
+        {
+          "at": 1800518400000,
+          "date": "2027-01-21",
+          "local": "2027-01-21T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 37
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 36
+            }
+          ]
+        },
+        {
+          "at": 1800604800000,
+          "date": "2027-01-22",
+          "local": "2027-01-22T09:00",
+          "tasks": 10,
+          "titles": ["Walk the dog", "late", "snoozed", "timed"],
+          "routines": [
+            {
+              "name": "Walk",
+              "why": "missed",
+              "days": 38
+            },
+            {
+              "name": "",
+              "why": "missed",
+              "days": 37
+            }
+          ]
         }
       ],
       "missed": [

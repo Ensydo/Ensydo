@@ -281,6 +281,9 @@ pub fn candidates(records: &[HabitRecord<'_>], watched: &BTreeSet<String>) -> Ca
             since: since.to_owned(),
         });
     }
+    // In the order `overdueFrom` gives them (oldest first, then higher priority), once: a
+    // stable sort, so a morning's (those since an earlier day) is this list's head, in its order.
+    tasks.sort_by(by_age_then_priority);
     let me = me_of(records);
     let routines: Vec<Habit> = Habit::all(records, me.as_deref())
         .into_iter()
@@ -371,21 +374,35 @@ fn behind(
 /// # Errors
 /// When a date isn't one.
 pub fn overdue_from(c: &mut Candidates, date: &str, week_start: i64) -> Result<Overdue> {
-    let mut tasks: Vec<OverdueTask> = c
+    overdue_head(c, date, week_start, usize::MAX).map(|(_, o)| o)
+}
+
+/// The oldest first, then higher priority (one that isn't a number as 0, so the order is total).
+fn by_age_then_priority(a: &OverdueTask, b: &OverdueTask) -> std::cmp::Ordering {
+    let priority = |p: &Value| {
+        let n = to_number(Some(p));
+        if n.is_nan() { 0.0 } else { n }
+    };
+    cmp_utf16(&a.since, &b.since)
+        .then_with(|| cmp_num(priority(&b.priority), priority(&a.priority)))
+}
+
+/// [`overdue_from`] with at most the first `most` tasks, and how many there are in all: what a
+/// nudge's text needs, without copying every overdue task for each morning.
+///
+/// # Errors
+/// When a date isn't one.
+pub fn overdue_head(
+    c: &mut Candidates,
+    date: &str,
+    week_start: i64,
+    most: usize,
+) -> Result<(usize, Overdue)> {
+    // The candidates are in order, oldest first: those since an earlier day are the head.
+    let count = c
         .tasks
-        .iter()
-        .filter(|t| cmp_utf16(&t.since, date).is_lt())
-        .cloned()
-        .collect();
-    tasks.sort_by(|a, b| {
-        // Higher priority first; one that isn't a number as 0, so the order is total.
-        let priority = |p: &Value| {
-            let n = to_number(Some(p));
-            if n.is_nan() { 0.0 } else { n }
-        };
-        cmp_utf16(&a.since, &b.since)
-            .then_with(|| cmp_num(priority(&b.priority), priority(&a.priority)))
-    });
+        .partition_point(|t| cmp_utf16(&t.since, date).is_lt());
+    let tasks: Vec<OverdueTask> = c.tasks.iter().take(count.min(most)).cloned().collect();
     let mut routines = Vec::new();
     for (h, states) in c.routines.iter().zip(c.states.iter_mut()) {
         if let Some((why, days)) = behind(h, date, week_start, states)? {
@@ -399,7 +416,7 @@ pub fn overdue_from(c: &mut Candidates, date: &str, week_start: i64) -> Result<O
         }
     }
     routines.sort_by_key(|r| std::cmp::Reverse(r.days));
-    Ok(Overdue { tasks, routines })
+    Ok((count, Overdue { tasks, routines }))
 }
 
 /// `overdueOn`: what's overdue on the morning of `date`.
@@ -465,8 +482,8 @@ pub fn mornings_from(
             continue;
         }
         if !found {
-            let o = overdue_from(c, &date, week_start)?;
-            found = !o.tasks.is_empty() || !o.routines.is_empty();
+            let (count, o) = overdue_head(c, &date, week_start, 0)?;
+            found = count > 0 || !o.routines.is_empty();
         }
         if found {
             out.push(NudgeTime { at, date });

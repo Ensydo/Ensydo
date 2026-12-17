@@ -20,4 +20,23 @@
     <string name="lock_reminder">Reminder</string>
     <string name="lock_routine">Routine reminder</string>
     <string name="notif_snooze_morning">Tomorrow morning</string>
+    <plurals name="nudge_tasks">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
+    <plurals name="nudge_routines">
+        <item quantity="one">%1$d routine behind</item>
+        <item quantity="other">%1$d routines behind</item>
+    </plurals>
+    <plurals name="nudge_routine_due">
+        <item quantity="one">%1$s: due %2$d day ago</item>
+        <item quantity="other">%1$s: due %2$d days ago</item>
+    </plurals>
+    <plurals name="nudge_routine_missed">
+        <item quantity="one">%1$s: missed %2$d time in a row</item>
+        <item quantity="other">%1$s: missed %2$d times in a row</item>
+    </plurals>
+    <string name="nudge_join">%1$s, %2$s</string>
+    <string name="nudge_more">+%1$d more</string>
+    <string name="lock_nudge">Overdue tasks</string>
 </resources>

@@ -9,8 +9,16 @@
 //! (the task still open, the routine not done today), so a reminder the phone missed (switched
 //! off, no alarm) shows once it can. Fixtures: `fixtures/reminders.fixture.json` (`alarms`),
 //! written by `apps/web/src/lib/rust-reminders-fixtures.test.ts`.
+//!
+//! The daily overdue nudge (`nudge.ts`, the web's `native/snapshot.ts`) rides along: each
+//! morning's nudge over the same days, with what's overdue then as the records are now, which
+//! the shell words (`nudge-text.ts`) and shows. The nudge needs every task, so it's worked out
+//! only when the alarms are, and those again only when a dated task changes ([`concerns`]).
+
+use std::collections::BTreeSet;
 
 use ensydo_kernel::habits::HabitRecord;
+use ensydo_kernel::nudge::{candidates, mornings_from, nudge_setting, overdue_head};
 use ensydo_kernel::reminders::{REMINDER_HORIZON_DAYS, Source, TimelineEntry, reminder_timeline};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
@@ -19,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
+use super::arrange::plain_title;
 use super::reminders::{Subject, subject};
 
 /// How far back reminders still show: the Capacitor app's `LOOK_BACK_MS` (`Reminders.kt`).
@@ -45,20 +54,64 @@ pub struct Alarm {
     pub subject: Option<Subject>,
 }
 
+/// Task titles a nudge names; the rest are counted (`nudge-text.ts` `NUDGE_TITLES`).
+pub const NUDGE_TITLES: usize = 4;
+
+/// One morning's overdue nudge: when, and what's overdue then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Nudge {
+    /// When it fires (ms).
+    pub at: i64,
+    /// Its day (`YYYY-MM-DD`): the alarm's occurrence.
+    pub date: String,
+    /// Its wall-clock time (`YYYY-MM-DDTHH:mm`): the nudge's time is floating.
+    pub local: String,
+    /// How many tasks are overdue.
+    pub tasks: usize,
+    /// The first [`NUDGE_TITLES`] of them, oldest first, as plain text (empty: untitled).
+    pub titles: Vec<String>,
+    /// The routines behind, the longest first.
+    pub routines: Vec<NudgeRoutine>,
+}
+
+/// A routine behind in a nudge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NudgeRoutine {
+    /// Its name (empty: untitled).
+    pub name: String,
+    /// `due` (a chore past due) or `missed` (a Do routine's due days missed).
+    pub why: String,
+    /// Days past due, or due days missed in a row.
+    pub days: i64,
+}
+
 /// The reminders this device fires, earliest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Alarms {
     /// From 12 h ago (those that fired and still wait) to [`REMINDER_HORIZON_DAYS`] ahead.
     pub reminders: Vec<Alarm>,
-    /// The first one still to come: a tick then works the list out again from that moment.
+    /// The overdue nudges from 12 h back (those that fired and still wait) on, earliest first; none when the nudge is off or nothing will be
+    /// overdue.
+    #[serde(default)]
+    pub nudges: Vec<Nudge>,
+    /// The first one still to come (a reminder or a nudge): a tick then works the list out
+    /// again from that moment.
     pub next_change_at: Option<f64>,
 }
 
 /// The alarms at `cx.now`, from the records that have a part in reminders (any others are
-/// passed over).
+/// passed over), and the nudges from `all` the records, but for lists in `watched`.
 #[must_use]
-pub fn build(records: &[HabitRecord<'_>], view: &ViewData, cx: &Cx) -> Alarms {
+pub fn build(
+    records: &[HabitRecord<'_>],
+    all: &[HabitRecord<'_>],
+    watched: &BTreeSet<String>,
+    view: &ViewData,
+    cx: &Cx,
+) -> Alarms {
     let now = cx.now;
     #[expect(clippy::cast_precision_loss, reason = "a few days")]
     let ahead = REMINDER_HORIZON_DAYS as f64 * DAY_MS;
@@ -81,16 +134,80 @@ pub fn build(records: &[HabitRecord<'_>], view: &ViewData, cx: &Cx) -> Alarms {
         subject: subject(view, e),
     };
     let reminders: Vec<Alarm> = timeline.iter().map(alarm).collect();
-    let next_change_at = reminders.iter().map(|a| a.at).find(|&at| at > now);
+    let nudges = nudges_of(all, watched, cx);
+    #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+    let next_change_at = reminders
+        .iter()
+        .map(|a| a.at)
+        .find(|&at| at > now)
+        .into_iter()
+        .chain(nudges.iter().map(|n| n.at as f64).find(|&at| at > now))
+        .min_by(f64::total_cmp);
     Alarms {
         reminders,
+        nudges,
         next_change_at,
     }
 }
 
+/// The nudges over the alarms' days (`snapshot.ts`: `HORIZON_DAYS + 1` from 12 h back), each with
+/// what's overdue then: how many tasks, the first [`NUDGE_TITLES`] of them, the routines behind.
+fn nudges_of(all: &[HabitRecord<'_>], watched: &BTreeSet<String>, cx: &Cx) -> Vec<Nudge> {
+    #[expect(clippy::cast_precision_loss, reason = "a few days")]
+    let days = (REMINDER_HORIZON_DAYS + 1) as f64;
+    let text = |v: &Value| v.as_str().map(plain_title).unwrap_or_default();
+    // From 12 h back, as the reminders: one the phone missed (switched off, the alarm late)
+    // still shows once it can. The candidates are worked out once for every morning.
+    let mut c = candidates(all, watched);
+    let setting = nudge_setting(all);
+    let week = cx.week_start;
+    let mornings = mornings_from(&mut c, cx.now - LOOK_BACK_MS, week, days, &setting, &cx.tz)
+        .unwrap_or_default();
+    mornings
+        .into_iter()
+        .filter_map(|t| {
+            let (count, o) = overdue_head(&mut c, &t.date, week, NUDGE_TITLES).ok()?;
+            Some((t, count, o))
+        })
+        .filter(|(_, count, o)| *count > 0 || !o.routines.is_empty())
+        .map(|(t, count, o)| {
+            #[expect(clippy::cast_possible_truncation, reason = "a finite time in ms")]
+            let at = t.at as i64;
+            Nudge {
+                at,
+                local: format!("{}T{}", cx.tz.local_date(t.at), cx.tz.local_time(t.at)),
+                date: t.date,
+                tasks: count,
+                titles: o.tasks.iter().map(|t| text(&t.title)).collect(),
+                routines: o
+                    .routines
+                    .iter()
+                    .map(|r| NudgeRoutine {
+                        name: text(&r.name),
+                        why: r.why.to_owned(),
+                        days: r.days,
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// The lists this user only watches (`nudge.ts` `watchedLists`): no nudge for them (6p0xZrPZ).
+#[must_use]
+pub fn watched_lists(spaces: &[ensydo_types::protocol::SpaceInfo]) -> BTreeSet<String> {
+    use ensydo_types::protocol::{SpaceKind, SpaceRole};
+    spaces
+        .iter()
+        .filter(|s| s.kind == SpaceKind::List && s.role == SpaceRole::Viewer)
+        .map(|s| s.id.clone())
+        .collect()
+}
+
 /// Whether a change to task `t` (the view's, as it was or is now) can move the alarms: it has
-/// reminders. The alarms are shown for as long as the core runs, so a write to any other task
-/// keeps them as they are instead of working the timeline out again.
+/// reminders, or a start or a deadline (it can be overdue, for the nudge). The alarms are shown
+/// for as long as the core runs, so a write to any other task keeps them as they are instead of
+/// working the timeline out again.
 #[must_use]
 pub fn concerns(t: &Obj) -> bool {
     let some = |k: &str| {
@@ -98,5 +215,6 @@ pub fn concerns(t: &Obj) -> bool {
             .and_then(Value::as_array)
             .is_some_and(|a| !a.is_empty())
     };
-    some("reminders") || some("deadlineReminders")
+    let dated = |k: &str| t.get(k).is_some_and(|v| !v.is_null());
+    some("reminders") || some("deadlineReminders") || dated("start") || dated("deadline")
 }

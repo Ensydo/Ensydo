@@ -1119,7 +1119,19 @@ impl Screens {
                     })
                     .collect();
                 if *key == ScreenKey::Alarms {
-                    Screen::Alarms(Box::new(alarms::build(&records, v, cx)))
+                    // The nudge reads every record (what's overdue, the settings, the lists).
+                    let all: Vec<HabitRecord<'_>> = self
+                        .builder
+                        .ids()
+                        .filter_map(|id| self.builder.get(id))
+                        .map(|r| HabitRecord {
+                            id: &r.id,
+                            space_id: &r.space_id,
+                            payload: r.payload.as_ref(),
+                        })
+                        .collect();
+                    let watched = alarms::watched_lists(&self.spaces);
+                    Screen::Alarms(Box::new(alarms::build(&records, &all, &watched, v, cx)))
                 } else {
                     Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
                 }

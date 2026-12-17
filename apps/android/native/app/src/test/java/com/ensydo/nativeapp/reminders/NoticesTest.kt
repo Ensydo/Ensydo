@@ -60,9 +60,10 @@ class NoticesTest {
                 JSONObject().put("title", title).put("habit", habit).put("listName", if (habit) JSONObject.NULL else (list ?: JSONObject.NULL)).put("inbox", inbox),
             )
 
-    /** The core's alarms screen changed to [alarms]: kept, then armed. */
-    private fun alarms(vararg alarms: JSONObject) = offMain {
-        val screen = JSONObject().put("screen", "alarms").put("reminders", JSONArray(alarms.toList())).put("nextChangeAt", JSONObject.NULL)
+    /** The core's alarms screen changed to [alarms] (and [nudges]): kept, then armed. */
+    private fun alarms(vararg alarms: JSONObject, nudges: List<JSONObject> = emptyList()) = offMain {
+        val screen = JSONObject().put("screen", "alarms").put("reminders", JSONArray(alarms.toList()))
+            .put("nudges", JSONArray(nudges)).put("nextChangeAt", JSONObject.NULL)
         assertTrue(AlarmBook.save(c, screen.toString()))
         Notices.arm(c)
     }
@@ -126,6 +127,48 @@ class NoticesTest {
         // None left: no alarm.
         alarms()
         assertNull(am.peekNextScheduledAlarm())
+    }
+
+    /** A morning's overdue nudge, as the core's alarms screen has it. */
+    private fun nudge(at: Long, tasks: Int, titles: List<String>, routines: List<JSONObject> = emptyList()) =
+        JSONObject().put("at", at).put("date", Alarms.wallClock(at).take(10)).put("local", Alarms.wallClock(at))
+            .put("tasks", tasks).put("titles", JSONArray(titles)).put("routines", JSONArray(routines))
+
+    // @feature:reminders.overdue-digest
+    @Test
+    fun theOverdueNudgeSaysWhatsOverdueWithoutButtons() {
+        alarms(
+            nudges = listOf(
+                nudge(
+                    now - minute / 2,
+                    6,
+                    listOf("Pay rent", "", "Call Bo", "Vet"),
+                    listOf(JSONObject().put("name", "Water plants").put("why", "due").put("days", 3)),
+                ),
+            ),
+        )
+        val n = shown().single()
+        assertEquals("6 overdue, 1 routine behind", n.extras.getString(Notification.EXTRA_TITLE))
+        val lines = n.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
+        assertEquals(listOf("Pay rent · Untitled task · Call Bo · Vet · +2 more", "Water plants: due 3 days ago"), lines)
+        assertEquals(emptyList<String>(), actions(n))
+        assertEquals("Overdue tasks", n.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    // @feature:reminders.overdue-digest
+    @Test
+    fun theNextNudgeArmsTheAlarm() {
+        val tomorrow = now + 20 * hour
+        alarms(nudges = listOf(nudge(tomorrow, 1, listOf("Pay rent"))))
+        assertEquals(0, shown().size)
+        assertEquals(tomorrow, am.peekNextScheduledAlarm()!!.triggerAtMs)
+    }
+
+    @Test
+    fun aMissedRoutineInTheNudgeIsSaidSo() {
+        val o = Overdue(0, emptyList(), listOf(Behind("", "missed", 1)))
+        assertEquals("1 routine behind" to listOf("Untitled task: missed 1 time in a row"), Notices.nudgeText(c.resources, o))
+        assertNull(Notices.nudgeText(c.resources, Overdue(0, emptyList(), emptyList())))
     }
 
     @Test
