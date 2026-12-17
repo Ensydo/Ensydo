@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Account: confirming the email and changing the password (W3vTuRs0). The web's messages of the same name. -->
+<resources>
+    <string name="sign_in_title">Anmeldung</string>
+    <string name="email_status">E-Mail</string>
+    <string name="email_not_confirmed">Noch nicht bestätigt: Andere können Listen mit dir teilen, sobald sie es ist.</string>
+    <string name="email_confirm_action">Bestätigen</string>
+    <string name="email_confirmed">Bestätigt</string>
+    <string name="email_confirm_hint">Wir schicken einen 6-stelligen Code an %1$s.</string>
+    <string name="email_code_send">Code schicken</string>
+    <string name="email_code_sent">Wir haben einen 6-stelligen Code an %1$s geschickt. Er gilt 15 Minuten.</string>
+    <string name="email_confirm_no_mail">Dieser Server kann keine E-Mails senden, also gibt es keinen Code zum Bestätigen.</string>
+    <string name="email_verified">Deine E-Mail-Adresse ist bestätigt. Andere können jetzt Listen mit dir teilen.</string>
+    <string name="settings_account">Passwort</string>
+    <string name="settings_password_desc">Meldet dich an und entsperrt deine Daten.</string>
+    <string name="settings_password_changed">Passwort geändert. Deine anderen Geräte wurden abgemeldet.</string>
+    <string name="action_change">Ändern</string>
+    <string name="settings_change_password">Passwort ändern</string>
+    <string name="settings_password_current">Aktuelles Passwort</string>
+    <string name="settings_password_new">Neues Passwort</string>
+    <string name="login_password_repeat">Passwort wiederholen</string>
+    <string name="login_password_mismatch">Die Passwörter stimmen nicht überein.</string>
+    <string name="settings_password_wrong">Das aktuelle Passwort ist falsch.</string>
+    <string name="settings_offline">Das hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal.</string>
+</resources>

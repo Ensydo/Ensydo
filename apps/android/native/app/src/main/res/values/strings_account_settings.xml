@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Account: confirming the email and changing the password (W3vTuRs0). The web's messages of the same name. -->
+<resources>
+    <string name="sign_in_title">Sign-in</string>
+    <string name="email_status">Email</string>
+    <string name="email_not_confirmed">Not confirmed yet: people can share lists with you once it is.</string>
+    <string name="email_confirm_action">Confirm</string>
+    <string name="email_confirmed">Confirmed</string>
+    <string name="email_confirm_hint">We send a 6-digit code to %1$s.</string>
+    <string name="email_code_send">Send code</string>
+    <string name="email_code_sent">We sent a 6-digit code to %1$s. It works for 15 minutes.</string>
+    <string name="email_confirm_no_mail">This server can\'t send email, so there\'s no code to confirm with.</string>
+    <string name="email_verified">Your email is confirmed. People can share lists with you now.</string>
+    <string name="settings_account">Password</string>
+    <string name="settings_password_desc">Logs you in and unlocks your data.</string>
+    <string name="settings_password_changed">Password changed. Your other devices were logged out.</string>
+    <string name="action_change">Change</string>
+    <string name="settings_change_password">Change password</string>
+    <string name="settings_password_current">Current password</string>
+    <string name="settings_password_new">New password</string>
+    <string name="login_password_repeat">Repeat password</string>
+    <string name="login_password_mismatch">The passwords don\'t match.</string>
+    <string name="settings_password_wrong">The current password is wrong.</string>
+    <string name="settings_offline">That didn\'t work. Check your connection and try again.</string>
+</resources>

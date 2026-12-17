@@ -29,7 +29,7 @@ class SettingsScreenshotTest {
     private fun capture(name: String, look: Appearance = Appearance()) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme(look) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                SettingsContent(look, remember { Chrome() }) {}
+                SettingsContent(look, remember { Chrome() }, onChange = {})
             }
         }
     }

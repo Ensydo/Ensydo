@@ -35,6 +35,7 @@ import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
+import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -118,6 +119,8 @@ data class UiState(
     val resetSignedIn: Boolean = false,
     /** What a password reset ended besides the sessions, to say once signed in. */
     val revoked: Revoked? = null,
+    /** Settings › Account: the email's confirmation and the password change. */
+    val accountSettings: AccountSettingsState = AccountSettingsState(),
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
@@ -517,6 +520,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Setting the new password with the reset link. */
         data class ResetPassword(val server: String, val email: String) : Flow
+        /** Settings › Account: whether the address is confirmed. */
+        data object EmailStatus : Flow
+
+        /** Settings › Account: mailing the code that confirms the address. */
+        data object EmailCode : Flow
+
+        /** Settings › Account: confirming the address with the code. */
+        data object ConfirmEmail : Flow
+
+        /** Settings › Account: changing the password. */
+        data object ChangePassword : Flow
     }
 
     private var flow: Flow? = null
@@ -535,12 +549,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Flow.Forgot -> forgotSent(f, note)
             is Flow.CheckReset -> resetChecked(f, note)
             is Flow.ResetPassword -> resetDone(f, note)
+            Flow.EmailStatus -> emailStatus(note)
+            Flow.EmailCode -> emailCodeSent(note)
+            Flow.ConfirmEmail -> emailConfirmed(note)
+            Flow.ChangePassword -> passwordChanged(note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
         if (logoutWaiting && flow == null) {
             logoutWaiting = false
             logout()
+        }
+        if (flow == null) queuedFlow?.let {
+            queuedFlow = null
+            it()
         }
     }
 
@@ -664,6 +686,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Signed out: the core goes, and with it the session, the reminders and the screen's state (the web's `forget`). */
     private fun forgetHere() {
+        queuedFlow = null
         closeDriver()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
@@ -698,6 +721,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = now()
         d.send { event("account", "signOut").put("now", at).put("force", force) }
     }
+
+    /**
+     * Starts one of Settings › Account's flows on the signed-in core: only while signed in and
+     * no other account flow runs (an unlock, a log-out); otherwise the tap does nothing.
+     */
+    private fun accountFlow(f: Flow, busy: (AccountSettingsState) -> AccountSettingsState, event: (Long) -> JSONObject) {
+        val d = driver
+        if (d == null || state.phase != Phase.Ready || state.loggingOut) return
+        state = state.copy(accountSettings = busy(state.accountSettings))
+        // Another account flow is running (the cold start's unlock, the email's status): this one
+        // goes when it ended, busy until then (the last tap wins).
+        if (flow != null) {
+            queuedFlow = { accountFlow(f, { it }, event) }
+            return
+        }
+        flow = f
+        val at = now()
+        d.send { event(at) }
+    }
+
+    private fun account(change: (AccountSettingsState) -> AccountSettingsState) {
+        state = state.copy(accountSettings = change(state.accountSettings))
+    }
+
+    private fun failure(note: AccountNote) = (note as? AccountNote.Failed)?.code ?: "failed"
+
+    /** Settings › Account is shown: asks whether the address is confirmed (`emailStatus`). */
+    // @feature:account.email-confirm
+    fun accountSettingsShown() {
+        // Confirmed stays confirmed: no need to ask each time the section scrolls into view.
+        if (state.accountSettings.emailVerified == true) return
+        accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
+    }
+
+    /** An account settings flow asked for while another ran: it starts when that one ended. */
+    private var queuedFlow: (() -> Unit)? = null
+
+    private fun emailStatus(note: AccountNote) {
+        if (note is AccountNote.EmailStatus) account { it.copy(emailVerified = note.verified) }
+        else Log.w(TAG, "email status: ${failure(note)}")
+    }
+
+    /** Mails the code that confirms the account's address (`emailCode`, purpose `confirm`). */
+    // @feature:account.email-confirm
+    fun sendEmailCode() {
+        if (state.accountSettings.emailBusy) return
+        accountFlow(Flow.EmailCode, { it.copy(emailBusy = true, emailError = null) }) { at ->
+            event("account", "emailCode").put("now", at).put("purpose", "confirm").put("locale", locale())
+        }
+    }
+
+    private fun emailCodeSent(note: AccountNote) = account {
+        when {
+            note is AccountNote.CodeSent && note.sent -> it.copy(emailBusy = false, codeSent = true)
+            // This server can't mail: there's no code to confirm with.
+            note is AccountNote.CodeSent -> it.copy(emailBusy = false, emailError = "no_mail")
+            failure(note) == "already_verified" -> it.copy(emailBusy = false, emailVerified = true, emailConfirmed = true, codeSent = false)
+            else -> it.copy(emailBusy = false, emailError = failure(note))
+        }
+    }
+
+    /** Confirms the account's address with the mailed [code] (`confirmEmail`). */
+    // @feature:account.email-confirm
+    fun confirmEmail(code: String) {
+        val c = code.filterNot(Char::isWhitespace)
+        if (c.isEmpty() || state.accountSettings.emailBusy) return
+        accountFlow(Flow.ConfirmEmail, { it.copy(emailBusy = true, emailError = null) }) { at ->
+            event("account", "confirmEmail").put("now", at).put("code", c)
+        }
+    }
+
+    private fun emailConfirmed(note: AccountNote) = account {
+        if (note is AccountNote.EmailConfirmed) {
+            it.copy(emailBusy = false, emailVerified = true, emailConfirmed = true, codeSent = false)
+        } else {
+            it.copy(emailBusy = false, emailError = failure(note))
+        }
+    }
+
+    /**
+     * Changes the password (`changePassword`): the core re-wraps the master key with the new one;
+     * the server logs out the other devices. The passwords go to the core and nowhere else.
+     */
+    // @feature:account.change-password
+    fun changePassword(current: String, next: String) {
+        val email = state.session?.email ?: return
+        if (state.accountSettings.passwordBusy) return
+        accountFlow(Flow.ChangePassword, { it.copy(passwordBusy = true, passwordError = null, passwordChanged = false) }) { at ->
+            event("account", "changePassword").put("now", at).put("email", email).put("current", current).put("next", next)
+        }
+    }
+
+    private fun passwordChanged(note: AccountNote) = account {
+        if (note is AccountNote.PasswordChanged) {
+            it.copy(passwordBusy = false, passwordChanged = true)
+        } else {
+            Log.w(TAG, "password change failed: ${failure(note)}")
+            it.copy(passwordBusy = false, passwordError = failure(note))
+        }
+    }
+
+    /** A form of Settings › Account opened: the last answer's message goes. */
+    fun accountFormOpened() = account { it.copy(emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false) }
 
     /** A log-out tapped while another account flow ran: it follows that flow's end. */
     private var logoutWaiting = false
