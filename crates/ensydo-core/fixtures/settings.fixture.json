@@ -247,6 +247,78 @@
           "left": "select"
         }
       },
+      "notify": {
+        "reminders": [null, 0, -5, -15, -30, -60, -120, -1440],
+        "reminder": 0,
+        "nudges": [
+          {
+            "days": "off",
+            "time": null
+          },
+          {
+            "days": "daily",
+            "time": "07:00"
+          },
+          {
+            "days": "daily",
+            "time": "08:00"
+          },
+          {
+            "days": "daily",
+            "time": "09:00"
+          },
+          {
+            "days": "daily",
+            "time": "10:00"
+          },
+          {
+            "days": "daily",
+            "time": "12:00"
+          },
+          {
+            "days": "daily",
+            "time": "18:00"
+          },
+          {
+            "days": "daily",
+            "time": "20:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "07:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "08:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "09:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "10:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "12:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "18:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "20:00"
+          }
+        ],
+        "nudge": {
+          "days": "daily",
+          "time": "09:00"
+        },
+        "streaks": [null, "12:00", "15:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"],
+        "streak": "18:00"
+      },
       "tags": [
         {
           "tag": "2do",
@@ -438,6 +510,78 @@
           "right": "none",
           "left": "select"
         }
+      },
+      "notify": {
+        "reminders": [null, 0, -5, -15, -30, -60, -120, -1440],
+        "reminder": 0,
+        "nudges": [
+          {
+            "days": "off",
+            "time": null
+          },
+          {
+            "days": "daily",
+            "time": "07:00"
+          },
+          {
+            "days": "daily",
+            "time": "08:00"
+          },
+          {
+            "days": "daily",
+            "time": "09:00"
+          },
+          {
+            "days": "daily",
+            "time": "10:00"
+          },
+          {
+            "days": "daily",
+            "time": "12:00"
+          },
+          {
+            "days": "daily",
+            "time": "18:00"
+          },
+          {
+            "days": "daily",
+            "time": "20:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "07:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "08:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "09:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "10:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "12:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "18:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "20:00"
+          }
+        ],
+        "nudge": {
+          "days": "daily",
+          "time": "09:00"
+        },
+        "streaks": [null, "12:00", "15:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"],
+        "streak": "18:00"
       },
       "tags": [
         {
@@ -746,6 +890,78 @@
           "left": "delete"
         }
       },
+      "notify": {
+        "reminders": [null, 0, -5, -15, -30, -60, -120, -1440],
+        "reminder": null,
+        "nudges": [
+          {
+            "days": "off",
+            "time": null
+          },
+          {
+            "days": "daily",
+            "time": "07:00"
+          },
+          {
+            "days": "daily",
+            "time": "08:00"
+          },
+          {
+            "days": "daily",
+            "time": "09:00"
+          },
+          {
+            "days": "daily",
+            "time": "10:00"
+          },
+          {
+            "days": "daily",
+            "time": "12:00"
+          },
+          {
+            "days": "daily",
+            "time": "18:00"
+          },
+          {
+            "days": "daily",
+            "time": "20:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "07:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "08:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "09:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "10:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "12:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "18:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "20:00"
+          }
+        ],
+        "nudge": {
+          "days": "weekdays",
+          "time": "08:30"
+        },
+        "streaks": [null, "12:00", "15:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"],
+        "streak": null
+      },
       "tags": [
         {
           "tag": "2do",
@@ -944,6 +1160,78 @@
           "right": "none",
           "left": "select"
         }
+      },
+      "notify": {
+        "reminders": [null, 0, -5, -15, -30, -60, -120, -1440],
+        "reminder": -30,
+        "nudges": [
+          {
+            "days": "off",
+            "time": null
+          },
+          {
+            "days": "daily",
+            "time": "07:00"
+          },
+          {
+            "days": "daily",
+            "time": "08:00"
+          },
+          {
+            "days": "daily",
+            "time": "09:00"
+          },
+          {
+            "days": "daily",
+            "time": "10:00"
+          },
+          {
+            "days": "daily",
+            "time": "12:00"
+          },
+          {
+            "days": "daily",
+            "time": "18:00"
+          },
+          {
+            "days": "daily",
+            "time": "20:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "07:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "08:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "09:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "10:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "12:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "18:00"
+          },
+          {
+            "days": "weekdays",
+            "time": "20:00"
+          }
+        ],
+        "nudge": {
+          "days": "daily",
+          "time": "09:00"
+        },
+        "streaks": [null, "12:00", "15:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"],
+        "streak": "18:00"
       },
       "tags": [
         {
