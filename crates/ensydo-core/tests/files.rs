@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::files::{
-    Call, Event as FilesEvent, FileName, FileSource, FilesOp, MovedTask, Outcome, failure_of,
+    Call, Event as FilesEvent, FileName, FileSource, FileText, FilesOp, MovedTask, Outcome,
+    failure_of,
 };
 use ensydo_core::features::sync::host::Expects;
 use ensydo_core::features::sync::{Call as SyncCall, Event as SyncEvent};
@@ -1776,4 +1777,335 @@ fn the_files_of_records_that_waited_are_looked_for_and_taken_off_the_list() {
     assert_eq!(w.server.len(), 1);
     let left: Vec<Value> = serde_json::from_str(&w.meta["filesToCheck"]).unwrap();
     assert!(left.is_empty(), "{left:?}");
+}
+
+impl World {
+    /// Records `text` as attachment `id`'s, with `textV` 1; the one `Done`.
+    fn set_text(&mut self, id: &str, text: &str) -> (Call, Outcome) {
+        self.set_text_on(TASK, id, text, 1, false)
+    }
+
+    /// Records `text` as attachment `id`'s of `item`; the one `Done`.
+    fn set_text_on(
+        &mut self,
+        item: &str,
+        id: &str,
+        text: &str,
+        text_v: u32,
+        mark: bool,
+    ) -> (Call, Outcome) {
+        self.files.clear();
+        self.files_event(FilesEvent::SetText {
+            now: self.now,
+            item: item.into(),
+            id: id.into(),
+            text: FileText(text.into()),
+            text_v,
+            mark,
+        });
+        assert_eq!(self.files.len(), 1, "one Done: {:?}", self.files);
+        self.files.remove(0)
+    }
+
+    /// Sets an entry's field in the store, as a sync from another device would.
+    fn put_entry(&mut self, id: &str, field: &str, value: Value) {
+        let p = self
+            .records
+            .get_mut(TASK)
+            .unwrap()
+            .payload
+            .as_mut()
+            .unwrap();
+        p["fields"]["attachments"][id]["fields"][field] = value;
+    }
+}
+
+fn text_set(outcome: &Outcome) -> &str {
+    match outcome {
+        Outcome::TextSet { text } => &text.0,
+        other => panic!("no text set: {other:?}"),
+    }
+}
+
+#[test]
+fn set_text_json_shapes_and_debug() {
+    let event: Event = serde_json::from_value(json!({
+        "feature": "files", "event": "setText", "now": 5, "item": "t", "id": "a",
+        "text": "Rechnung", "textV": 2
+    }))
+    .unwrap();
+    assert_eq!(
+        event,
+        Event::Files(FilesEvent::SetText {
+            now: 5,
+            item: "t".into(),
+            id: "a".into(),
+            text: FileText("Rechnung".into()),
+            text_v: 2,
+            mark: false,
+        })
+    );
+    assert!(!format!("{event:?}").contains("Rechnung"), "{event:?}");
+    let done = FilesOp::Done {
+        call: Call::SetText {
+            item: "t".into(),
+            id: "a".into(),
+        },
+        result: Outcome::TextSet {
+            text: FileText("Rechnung".into()),
+        },
+    };
+    let value = serde_json::to_value(&done).unwrap();
+    assert_eq!(
+        value,
+        json!({"op":"done","call":{"call":"setText","item":"t","id":"a"},
+               "result":{"outcome":"textSet","text":"Rechnung"}})
+    );
+    assert_eq!(serde_json::from_value::<FilesOp>(value).unwrap(), done);
+    assert!(!format!("{done:?}").contains("Rechnung"), "{done:?}");
+    assert_eq!(
+        serde_json::to_value(Outcome::TextUnchanged).unwrap(),
+        json!({"outcome":"textUnchanged"})
+    );
+    let mark: Event = serde_json::from_value(json!({"feature":"files","event":"setText","now":1,
+        "item":"t","id":"a","text":"","textV":2,"mark":true}))
+    .unwrap();
+    assert!(matches!(
+        mark,
+        Event::Files(FilesEvent::SetText { mark: true, .. })
+    ));
+}
+
+#[test]
+fn set_text_stores_the_text_tidied_and_waiting_to_sync() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    let raw = "  Größe\r\n\r\n\r\n\r\nder   Rechnung\t \n 😀 Ende  \n\n";
+    let (call, outcome) = w.set_text(&id, raw);
+    assert_eq!(
+        call,
+        Call::SetText {
+            item: TASK.into(),
+            id: id.clone()
+        }
+    );
+    // `tidyText`: CRLF to LF, runs of blanks to one space, at most one empty line, trimmed.
+    let kept = "Größe\n\nder Rechnung\n😀 Ende";
+    assert_eq!(text_set(&outcome), kept);
+    assert_eq!(w.entry(&id)["text"], kept);
+    assert_eq!(w.entry(&id)["textV"].as_f64(), Some(1.0));
+    // Written as any edit is: waiting for the next push.
+    assert!(w.records[TASK].dirty);
+
+    // OCR (2) found nothing: `''`, recorded as tried.
+    let (_, outcome) = w.set_text_on(TASK, &id, " \n ", 2, false);
+    assert_eq!(text_set(&outcome), "");
+    assert_eq!(w.entry(&id)["text"], "");
+    assert_eq!(w.entry(&id)["textV"].as_f64(), Some(2.0));
+}
+
+#[test]
+fn set_text_leaves_a_removed_attachment_as_it_is() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    w.put_entry(&id, "deletedAt", json!("2026-12-01T10:00:00.000Z"));
+    let before = w.records[TASK].clone();
+    for mark in [false, true] {
+        let (_, outcome) = w.set_text_on(TASK, &id, "Quittung", 1, mark);
+        assert_eq!(outcome, Outcome::TextUnchanged);
+        assert_eq!(w.records[TASK], before);
+    }
+}
+
+#[test]
+fn ocr_text_from_another_device_is_not_overwritten_by_own_text() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    w.put_entry(&id, "text", json!("read by OCR"));
+    w.put_entry(&id, "textV", json!(2));
+    let before = w.records[TASK].clone();
+    for (text, mark) in [("own", false), ("own", true), ("", false)] {
+        let (_, outcome) = w.set_text_on(TASK, &id, text, 1, mark);
+        assert_eq!(outcome, Outcome::TextUnchanged, "{text:?} {mark}");
+        assert_eq!(w.records[TASK], before);
+    }
+}
+
+#[test]
+fn a_mark_is_skipped_when_the_same_textv_is_there_already() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    let (_, outcome) = w.set_text_on(TASK, &id, "layer", 2, true);
+    assert_eq!(text_set(&outcome), "layer");
+    // Another mark at 2 (a second device, a repeat): `>=` leaves it.
+    let before = w.records[TASK].clone();
+    let (_, outcome) = w.set_text_on(TASK, &id, "other", 2, true);
+    assert_eq!(outcome, Outcome::TextUnchanged);
+    assert_eq!(w.records[TASK], before);
+    // The text after OCR at the same textV goes in on top of the mark.
+    let (_, outcome) = w.set_text_on(TASK, &id, "layer and OCR", 2, false);
+    assert_eq!(text_set(&outcome), "layer and OCR");
+}
+
+#[test]
+fn ocr_that_read_nothing_keeps_the_text_the_mark_kept() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    w.set_text_on(TASK, &id, "text layer", 2, true);
+    let before = w.records[TASK].clone();
+    let (_, outcome) = w.set_text_on(TASK, &id, "", 2, false);
+    assert_eq!(outcome, Outcome::TextUnchanged);
+    assert_eq!(w.records[TASK], before);
+    assert_eq!(w.entry(&id)["text"], "text layer");
+}
+
+#[test]
+fn a_mark_without_text_keeps_the_stored_text() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    // Own text (1) read before; now OCR (2) starts, its mark has found nothing yet.
+    w.set_text(&id, "own text");
+    let (_, outcome) = w.set_text_on(TASK, &id, "", 2, true);
+    assert_eq!(text_set(&outcome), "own text");
+    assert_eq!(w.entry(&id)["text"], "own text");
+    assert_eq!(w.entry(&id)["textV"].as_f64(), Some(2.0));
+}
+
+#[test]
+fn set_text_works_on_a_comments_attachment() {
+    const COMMENT: &str = "00000000-0000-4000-8000-0000000000c1";
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    // The attachment as it is on a comment (`Attach` takes a comment's id as a task's).
+    let mut comment = w.records[TASK].clone();
+    comment.id = COMMENT.into();
+    let p = comment.payload.as_mut().unwrap();
+    p["type"] = json!("comment");
+    p["fields"]["item"] = json!(TASK);
+    p["fields"]["body"] = json!("see the file");
+    w.records.insert(COMMENT.into(), comment);
+    let (call, outcome) = w.set_text_on(COMMENT, &id, "Quittung", 1, false);
+    assert_eq!(
+        call,
+        Call::SetText {
+            item: COMMENT.into(),
+            id: id.clone()
+        }
+    );
+    assert_eq!(text_set(&outcome), "Quittung");
+    let p = w.records[COMMENT].payload.as_ref().unwrap();
+    assert_eq!(
+        p["fields"]["attachments"][&id]["fields"]["text"],
+        "Quittung"
+    );
+    assert!(w.records[COMMENT].dirty);
+}
+
+#[test]
+fn a_records_files_share_128_kib_of_text() {
+    let mut w = World::with_task();
+    let ids: Vec<String> = (0..6).map(|_| stored(&mut w, b"abc")).collect();
+    let long = "a".repeat(30 * 1024);
+    let kept: Vec<usize> = ids
+        .iter()
+        .map(|id| text_set(&w.set_text(id, &long).1).len())
+        .collect();
+    // Five files of 24 KiB, the sixth what's left of 128 KiB.
+    assert_eq!(kept, [24_576, 24_576, 24_576, 24_576, 24_576, 8_192]);
+    // A removed file's text doesn't count: the sixth gets its full 24 KiB once one goes.
+    w.put_entry(&ids[0], "deletedAt", json!("2026-12-01T10:00:00.000Z"));
+    w.put_entry(&ids[5], "textV", json!(0));
+    assert_eq!(text_set(&w.set_text(&ids[5], &long).1).len(), 24_576);
+}
+
+#[test]
+fn set_text_caps_a_file_at_24_kib_between_characters() {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    // 3-byte characters with one ASCII byte first: 24 KiB falls inside one.
+    let long = format!("a{}", "€".repeat(10_000));
+    let (_, outcome) = w.set_text(&id, &long);
+    let kept = text_set(&outcome).to_owned();
+    assert_eq!(kept.len(), 1 + 3 * ((24 * 1024 - 1) / 3));
+    assert!(long.starts_with(&kept));
+    assert_eq!(w.entry(&id)["text"], kept.as_str());
+}
+
+#[test]
+fn set_text_on_a_missing_attachment_or_item_fails_writing_nothing() {
+    let mut w = World::with_task();
+    stored(&mut w, b"abc");
+    let before = w.records[TASK].clone();
+    let (_, outcome) = w.set_text("no-such-file", "x");
+    assert_eq!(failed(&outcome).code, "not_found");
+    assert_eq!(w.records[TASK], before);
+    w.files.clear();
+    w.files_event(FilesEvent::SetText {
+        now: w.now,
+        item: "no-such-task".into(),
+        id: "a".into(),
+        text: FileText("x".into()),
+        text_v: 1,
+        mark: false,
+    });
+    assert_eq!(failed(&w.files[0].1).code, "not_found");
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn search_finds_a_word_of_the_text_afterwards() {
+    use ensydo_core::screens::Cx;
+    use ensydo_core::screens::search::{HitSource, build};
+    use ensydo_core::screens::zone::Tz;
+    use ensydo_kernel::view::{Record, ViewOptions, project};
+
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"abc");
+    let search = |w: &World| {
+        let list = Record {
+            id: USER.into(),
+            space_id: USER.into(),
+            payload: Some(obj(json!({
+                "type": "list", "schema": 4, "t": "00000000100aa",
+                "fields": { "name": "Inbox", "inbox": true, "order": "a0", "deletedAt": null },
+            }))),
+        };
+        let records: Vec<_> = std::iter::once(list)
+            .chain(w.records.values().map(|r| Record {
+                id: r.id.clone(),
+                space_id: r.space_id.clone(),
+                payload: r.payload.clone(),
+            }))
+            .collect();
+        let watched = indexmap::IndexMap::new();
+        let view = project(
+            records,
+            &ViewOptions {
+                inbox_name: "Inbox",
+                me: Some(USER),
+                watched: &watched,
+            },
+        );
+        let cx = Cx {
+            now: 1_765_796_400_000.0,
+            today: "2026-12-15".into(),
+            tz: Tz::named("Europe/Berlin"),
+            me: Some(USER.into()),
+            inbox_name: "Inbox".into(),
+            language: ensydo_core::screens::Language::default(),
+            week_start: 1,
+            email: None,
+        };
+        build(&view, &cx, "quittung")
+    };
+    assert!(search(&w).tasks.is_empty());
+    w.set_text(&id, "Die Quittung vom Mai");
+    let found = search(&w);
+    assert_eq!(found.tasks.len(), 1, "{found:?}");
+    let context = found.tasks[0].context.as_ref().unwrap();
+    assert!(
+        matches!(context.source, HitSource::File { .. }),
+        "{context:?}"
+    );
+    assert!(context.text.contains("Quittung"), "{context:?}");
 }
