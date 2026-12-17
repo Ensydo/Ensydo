@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use super::snapshot;
 use crate::hlc::parse_hlc;
-use crate::js::{cmp_utf16, num_value, truthy};
+use crate::js::{cmp_num, cmp_utf16, num_value, truthy};
 use crate::merge::{Obj, time_of};
 use crate::repo::parse_date;
 use crate::sync::storage::LocalRecord;
@@ -73,15 +73,14 @@ fn item_of(e: &HistoryEvent) -> &str {
 
 /// `newestFirst`: newest first; events at the same moment by key, so the order is stable.
 fn newest_first(a: &HistoryEvent, b: &HistoryEvent) -> Ordering {
-    let d = at_of(b) - at_of(a);
-    if d > 0.0 {
-        return Ordering::Greater;
-    }
-    if d < 0.0 {
-        return Ordering::Less;
-    }
-    // `a.key < b.key ? 1 : -1`; keys are unique, so equal ones only meet themselves.
-    cmp_utf16(key_of(b), key_of(a))
+    // An event without a time is the oldest, so the order stays total (`b.at - a.at` is NaN).
+    let at = |e| {
+        let at = at_of(e);
+        if at.is_nan() { f64::NEG_INFINITY } else { at }
+    };
+    cmp_num(at(b), at(a))
+        // `a.key < b.key ? 1 : -1`; keys are unique, so equal ones only meet themselves.
+        .then_with(|| cmp_utf16(key_of(b), key_of(a)))
 }
 
 /// The wall-clock part of an HLC timestamp (epoch ms); 0 for one that isn't.

@@ -70,9 +70,20 @@ pub(super) fn record(rng: &mut Rng) -> Record {
             f.insert(k.into(), v);
         }
     };
-    // (Required on every kind that sorts by it: `schema.ts`. Without one, `byOrder` isn't a
-    // total order and a sort's result depends on where each task started.)
-    f.insert("order".into(), json!(rng.pick(ORDERS)));
+    // (Required on every kind that sorts by it, `schema.ts`, but an old or broken client may
+    // leave it out or write another type: the order stays total (MrTKMV6A).)
+    match rng.below(10) {
+        0 => {}
+        1 => {
+            f.insert("order".into(), Value::Null);
+        }
+        2 => {
+            f.insert("order".into(), json!(rng.below(3)));
+        }
+        _ => {
+            f.insert("order".into(), json!(rng.pick(ORDERS)));
+        }
+    }
     let gone = json!(rng.pick(TIMES));
     if rng.one_in(4) {
         f.insert("deletedAt".into(), gone);

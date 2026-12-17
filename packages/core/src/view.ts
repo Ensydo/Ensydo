@@ -4,6 +4,7 @@ import { resolveHabit, type HabitData, type HabitDays, type HabitParts } from '.
 import type { Routine } from './routines';
 import { LinkIndex } from './links';
 import { joinRepeat } from './repeat';
+import { cmpText } from './order';
 import { concernsReminders } from './reminders';
 import type {
   AttachmentEntry,
@@ -350,7 +351,7 @@ export interface ViewOptions {
   watched?: () => ReadonlyMap<string, string | null>;
 }
 
-const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const cmp = cmpText;
 const byOrder = (a: { order: string; id: string }, b: { order: string; id: string }) =>
   cmp(a.order, b.order) || cmp(a.id, b.id);
 /** Newest first by `key`, then by order */

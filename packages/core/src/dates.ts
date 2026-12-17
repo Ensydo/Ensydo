@@ -1,5 +1,6 @@
 import type { Due } from './schema';
 import { currentDate } from './host';
+import { cmpText } from './order';
 
 /** Local calendar dates as "YYYY-MM-DD", which compare correctly as strings. */
 export function localDate(d = currentDate()): string {
@@ -24,8 +25,10 @@ export function isOverdue(due: Due, now = currentDate()): boolean {
 /** Orders by due date, then time (all-day first), then the given fallback. */
 export function compareDue(a: Due | null, b: Due | null): number {
   if (!a || !b) return a ? -1 : b ? 1 : 0;
-  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  const ta = a.time ?? '';
-  const tb = b.time ?? '';
+  // A date that isn't a string goes after those that are, so the order stays total.
+  const byDate = a.date !== b.date && cmpText(a.date, b.date);
+  if (byDate) return byDate;
+  const ta = typeof a.time === 'string' ? a.time : '';
+  const tb = typeof b.time === 'string' ? b.time : '';
   return ta < tb ? -1 : ta > tb ? 1 : 0;
 }

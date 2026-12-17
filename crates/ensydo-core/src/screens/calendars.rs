@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
 use ensydo_kernel::dates::add_days;
-use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::quickadd::Zone as JsZone;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -760,10 +760,7 @@ fn day_events<'a>(
         }
     }
     out.sort_by(|(_, a), (_, b)| {
-        ms_of(&a.start, tz)
-            .partial_cmp(&ms_of(&b.start, tz))
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| collate(&a.title, &b.title))
+        cmp_num(ms_of(&a.start, tz), ms_of(&b.start, tz)).then_with(|| collate(&a.title, &b.title))
     });
     out
 }
@@ -827,9 +824,7 @@ pub(super) fn between<'a>(
         }
     }
     out.sort_by(|a, b| {
-        ms_of(&a.occ.start, tz)
-            .partial_cmp(&ms_of(&b.occ.start, tz))
-            .unwrap_or(Ordering::Equal)
+        cmp_num(ms_of(&a.occ.start, tz), ms_of(&b.occ.start, tz))
             .then_with(|| collate(&a.occ.title, &b.occ.title))
     });
     out
