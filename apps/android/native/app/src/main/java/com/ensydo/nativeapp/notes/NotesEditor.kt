@@ -99,6 +99,8 @@ fun NotesEditor(
     core: NotesCore = UniffiNotesCore(""),
     links: NoteLinkContext = NoteLinkContext.None,
     placeholder: String? = null,
+    /** Its first line takes the focus once it's drawn (opened to be written in). */
+    autofocus: Boolean = false,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
@@ -111,6 +113,7 @@ fun NotesEditor(
         NotesEditorContent(
             it, { it.seq == state.latest }, state::send, modifier, links,
             onHistory = { redo -> if (redo) state.redo() else state.undo() },
+            autofocus = autofocus,
             placeholder = placeholder,
             onCopyCells = { cut ->
                 state.copyCells(cut) { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ensydo", text))) } }
@@ -145,6 +148,7 @@ fun NotesEditorContent(
     onCopyCells: (Boolean) -> Unit = {},
     onPasteCells: ((String) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
+    autofocus: Boolean = false,
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -167,6 +171,16 @@ fun NotesEditorContent(
     val selectedTable = model.caret?.takeIf { focused == it.path }?.selectedTable
     // A range of cells the core selected: drawn until an edit or the user puts the caret elsewhere.
     val cells = model.cells
+    // Opened to be written in: the first line takes the focus once its field is there.
+    val firstPath = model.rows.firstOrNull()?.path
+    LaunchedEffect(autofocus) {
+        if (!autofocus || firstPath == null) return@LaunchedEffect
+        repeat(5) {
+            if (focused != null) return@LaunchedEffect
+            requesters[firstPath]?.requestFocus()
+            withFrameNanos { }
+        }
+    }
     @Composable
     fun line(i: Int, prev: NoteRow?, gap: Dp) {
         val row = model.rows[i]

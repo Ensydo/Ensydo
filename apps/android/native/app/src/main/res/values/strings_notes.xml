@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notes: a list's description (the web's ListNotes messages of the same name). -->
+<resources>
+    <string name="list_notes_add">Add description</string>
+    <string name="list_notes_edit">Edit description</string>
+</resources>

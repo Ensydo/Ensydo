@@ -41,10 +41,14 @@ import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +63,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -73,6 +80,8 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SwipeRow
+import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -82,17 +91,16 @@ import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.SwipeRow
-import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** A section heading's height; the sticky heading is placed by it. */
 internal val HEAD_HEIGHT = 40.dp
 
 /** The items above a list's first heading: the page's header and the filter bar. */
-private const val ITEMS_ABOVE = 2
+private const val ITEMS_ABOVE = 3
 
 /** A list's page from its view model: the screen's state in, taps out. */
 @Composable
@@ -106,8 +114,14 @@ fun ListPageScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     onPainted: () -> Unit = {},
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
+    onDescribe: (String) -> Unit = {},
+    notesCore: NotesCore = UniffiNotesCore(""),
 ) {
     val state by vm.state.collectAsState()
+    // ⋮ offers the list's description while its page is on screen.
+    val described = (state as? ScreenState.Ready)?.model?.description?.isNotBlank()
+    LaunchedEffect(described) { ui.listDescribed = described }
+    DisposableEffect(Unit) { onDispose { ui.listDescribed = null } }
     // The first content is on its way to the screen: the cold-start report waits for it.
     if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
     val folded by vm.folded.collectAsState()
@@ -134,6 +148,8 @@ fun ListPageScreen(
         onDrop = onDrop,
         filter = look?.filter ?: ListFilter(),
         onFilter = vm::setFilter,
+        onDescribe = onDescribe,
+        notesCore = notesCore,
     )
 }
 
@@ -161,6 +177,8 @@ fun ListContent(
     filter: ListFilter = ListFilter(),
     onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
     viewMoreOpen: Boolean = false,
+    onDescribe: (String) -> Unit = {},
+    notesCore: NotesCore = UniffiNotesCore(""),
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -303,6 +321,10 @@ fun ListContent(
                 },
             ) {
                 if (model != null) {
+                    // Always an item (an empty one without a description), so the rows' indices stay put.
+                    item(key = "description", contentType = "description") {
+                        ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore)
+                    }
                     item(key = "filters", contentType = "filters") {
                         FilterBar(model, onCycleDone, onReset, onFilter, filter)
                     }
@@ -339,6 +361,50 @@ private fun <T : Any> rememberLast(value: T?): T? {
     @Suppress("UNCHECKED_CAST")
     return last[0] as T?
 }
+
+/**
+ * A list's description (ListDescription, GiCPzQ4c), under its title: shown when it has one, as on
+ * the web's phone, or once ⋮'s Add description opened it ([describe] changed: it takes the focus).
+ * Written as the card writes a task's notes: once typing pauses and when the page goes, and the
+ * core's echo of a write doesn't reopen it over what was typed since.
+ */
+@Composable
+private fun ListNotes(id: String, description: String, describe: Long, onDescribe: (String) -> Unit, core: NotesCore) {
+    // The nonce when the page came: only a later pick opens it.
+    val first = remember(id) { describe }
+    val opened = describe != first
+    val save by rememberUpdatedState(onDescribe)
+    var pending by remember(id) { mutableStateOf<String?>(null) }
+    val saved = remember(id) { HashSet<String>() }
+    val shown = remember(id) { arrayOf(description) }
+    if (description !in saved) shown[0] = description
+    fun flush() {
+        val md = pending ?: return
+        pending = null
+        saved.add(md)
+        save(md)
+    }
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            delay(NOTES_SAVE_DELAY_MS)
+            flush()
+        }
+    }
+    DisposableEffect(id) { onDispose { flush() } }
+    if (shown[0].isBlank() && !opened && saved.isEmpty()) return
+    key(id, describe) {
+        NotesEditor(
+            markdown = shown[0],
+            onChange = { pending = it },
+            core = core,
+            autofocus = opened,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("list-notes"),
+        )
+    }
+}
+
+/** The web's editor waits 300 ms (as the card's notes do). */
+private const val NOTES_SAVE_DELAY_MS = 300L
 
 private fun LazyListScope.list(
     model: ListModel,

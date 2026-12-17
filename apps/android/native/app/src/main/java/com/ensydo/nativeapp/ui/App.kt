@@ -107,6 +107,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Trash2
@@ -146,6 +147,12 @@ class Chrome {
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
     var listDragging by mutableStateOf(false)
+
+    /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
+    var listDescribed by mutableStateOf<Boolean?>(null)
+
+    /** ⋮'s Add/Edit description was picked: the list's page opens its description and focuses it (a nonce). */
+    var describe by mutableStateOf(0L)
 
     /** Each row's bounds in the root, written as rows are placed. */
     val rowBounds = HashMap<String, Rect>()
@@ -719,6 +726,8 @@ private fun Destination(
                     onCheck = { t, done -> vm.setDone(t.id, done) },
                     onPainted = vm::pagePainted,
                     onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
+                    onDescribe = { md -> vm.setListDescription(listId, md) },
+                    notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
                 )
             }
         }
@@ -746,6 +755,16 @@ private fun Destination(
 private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
     HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
+        ui.listDescribed?.let { described ->
+            MenuRow(
+                LucidePaths.NotebookText,
+                stringResource(if (described) R.string.list_notes_edit else R.string.list_notes_add),
+                tag = "list-notes",
+            ) {
+                ui.headerMenu = null
+                ui.describe = System.nanoTime()
+            }
+        }
         // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
         // @feature:lists.menu
         val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
