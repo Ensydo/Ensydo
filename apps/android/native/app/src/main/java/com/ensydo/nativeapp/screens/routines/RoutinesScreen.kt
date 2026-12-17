@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
@@ -73,6 +74,13 @@ import java.time.format.TextStyle as JTextStyle
 fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chrome, local: Boolean = false) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // A reminder's row opened this routine (the web's `openReminder`: `habits.show`).
+    LaunchedEffect(ui.openRoutine) {
+        ui.openRoutine?.let {
+            open = it
+            ui.openRoutine = null
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         RoutinesContent(
             state,

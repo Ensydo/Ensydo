@@ -66,6 +66,12 @@ sealed interface Route {
         }
     }
 
+    /** The Reminders tool (opened from Browse, as the web's tools have it): missed and coming up. */
+    data object Reminders : Top {
+        override val coreKey = """{"screen":"reminders"}"""
+        override val tag = "route-reminders"
+    }
+
     /** The archived lists (opened from Browse, as the web's Archive tool). */
     data object Archive : Bin {
         override val coreKey = """{"screen":"archive"}"""

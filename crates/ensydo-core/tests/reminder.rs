@@ -492,10 +492,10 @@ fn the_screens_follow_what_it_wrote() {
                            "reminders": [0] });
     let mut w = world(&[list("l1"), item("a", "l1", &reminded)]);
     w.event(Event::Screens(ScreensEvent::Show {
-        key: ScreenKey::Reminders,
+        key: ScreenKey::Reminders { kinds: Vec::new() },
     }));
     w.settle();
-    let alarms = |w: &World| match w.core.screen(&ScreenKey::Reminders) {
+    let alarms = |w: &World| match w.core.screen(&ScreenKey::Reminders { kinds: Vec::new() }) {
         Some(Screen::Reminders(r)) => r.coming.iter().map(|r| r.id.clone()).collect::<Vec<_>>(),
         other => panic!("not Reminders: {other:?}"),
     };

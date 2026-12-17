@@ -12,11 +12,28 @@ import {
   REMINDER_HORIZON_DAYS,
   reminderTimeline,
   type LocalRecord,
+  type TimelineEntry,
 } from '@ensydo/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ALL_DAY_REMINDERS, eveningReminders, TIMED_REMINDERS } from './dates';
 import { plainTitle } from './links';
+import { reminderNote } from './reminder-rows';
 import { COMING_DAYS, MISSED_DAYS } from './workspace/reminders.svelte';
+
+// A row's line as facts (the core has the facts, the shells the words): each message says which
+// it is and with what, a day which date and a time itself, so `reminderNote` below is the web's own.
+vi.mock('./i18n', async (load) => ({
+  ...(await load<typeof import('./i18n')>()),
+  m: new Proxy(
+    {},
+    { get: (_, said) => (args?: Record<string, unknown>) => JSON.stringify({ said, ...args }) },
+  ),
+}));
+vi.mock('./dates', async (load) => ({
+  ...(await load<typeof import('./dates')>()),
+  dayLabel: (date: string) => JSON.stringify({ date }),
+  timeLabel: (time: string) => time,
+}));
 
 /**
  * Vectors for the Rust core's Reminders tool, the native app's alarms and the task card's details
@@ -35,6 +52,55 @@ const update = !!env.UPDATE_RUST_FIXTURES;
 const ZONE = 'Europe/Berlin';
 const ME = 'u1';
 const DAY = 86_400_000;
+
+/** A word of `when`/`onDay`/`dayWord` (as mocked above): its day, from the reminder's `own` day */
+function dayOf(word: string, own: string): string {
+  const w = JSON.parse(word) as { said?: string; date?: string };
+  if (w.date) return w.date;
+  const shift = { notif_day_today: 0, notif_day_tomorrow: 1, notif_day_yesterday: -1 }[w.said!];
+  if (shift === undefined) throw new Error(word);
+  return addDays(own, shift);
+}
+/** `when`'s and `onDay`'s "19:30", "tomorrow 19:30", "tomorrow": whether a day is said, which, the time */
+function whenOf(text: string, own: string) {
+  const [first, time] = text.split(' ');
+  if (/^\d\d:\d\d$/.test(first!)) return { dated: false, date: own, time: first };
+  return { dated: true, date: dayOf(first!, own), time: time ?? null };
+}
+/** The facts of a row's line, `reminderNote`'s messages as the core's `Note` (`said`) names them */
+function noteFacts(line: string, e: TimelineEntry, inView: boolean) {
+  const own = localDate(e.at);
+  if (!inView) return { said: 'source', source: e.source };
+  if (!line) return { said: 'nothing' };
+  const { said, ...a } = JSON.parse(line) as Record<string, string>;
+  switch (said) {
+    case 'notif_overdue':
+      return { said: 'overdue', ...whenOf(a.when!, own) };
+    case 'notif_deadline':
+      return { said: 'deadline', ...whenOf(a.when!, own) };
+    case 'reminders_snoozed':
+      return { said: 'snoozed' };
+    case 'notif_snoozed_at':
+      return { said: 'snoozedAt', dated: false, date: own, time: a.time };
+    case 'notif_snoozed_was':
+      return { said: 'snoozedWas', ...whenOf(a.when!, own) };
+    case 'notif_due':
+      return { said: 'due', dated: true, date: dayOf(a.when!, own), time: null };
+    case 'notif_at':
+      return { said: 'at', dated: false, date: own, time: a.time };
+    case 'notif_at_day':
+      return { said: 'atDay', dated: true, date: dayOf(a.day!, own), time: a.time };
+    case 'reminders_habit':
+      return { said: 'routine' };
+    case 'reminders_streak':
+      return { said: 'routineStreak' };
+    case 'reminders_routine_open':
+      return { said: 'routineOpen' };
+    case 'reminders_routine_goal':
+      return { said: 'routineGoal', count: a.count, target: a.target };
+  }
+  throw new Error(line);
+}
 /** How far back the native app's alarms still show what fired (the Capacitor app's `LOOK_BACK_MS`) */
 const LOOK_BACK = 12 * 3_600_000;
 /** A Date's local wall-clock time, `YYYY-MM-DDTHH:mm` (`Reminders.kt`'s `wallClock`) */
@@ -155,6 +221,31 @@ const RECORDS = [
     start: due(5, '12:00'),
     reminders: Array.from({ length: MAX_REMINDERS }, (_, i) => -i * 5),
   }),
+  // The rest of a row's lines: "Thursday at 09:00", "Overdue since …", "Snoozed, was at …",
+  // "Snoozed", "Routine · 1 of 3 today"
+  task('ahead', 'b1', { start: due(2, '09:00'), reminders: [-24 * 60] }),
+  task('overdue', 'b2', {
+    start: due(-1),
+    deadline: due(-1, '09:00'),
+    deadlineReminders: [60],
+  }),
+  task('snoozed today', 'b3', {
+    start: due(0, '09:00'),
+    snoozedUntil: '2026-12-15T10:30:00.000Z',
+  }),
+  task('snoozed bare', 'b4', { snoozedUntil: '2026-12-15T12:00:00.000Z' }),
+  record('water', ME, {
+    type: 'habit',
+    fields: { name: 'Water', goal: { per: 'day', count: 3 }, order: 'a2', startDate: '2026-12-01' },
+  }),
+  record('water-prefs', ME, {
+    type: 'habitPrefs',
+    fields: { habit: 'water', reminders: ['10:00'] },
+  }),
+  record('water-log', ME, {
+    type: 'habitLog',
+    fields: { habit: 'water', user: ME, year: 2026, days: { [TODAY]: checkin } },
+  }),
   task('trashed list', 'a0', { start: due(0, '11:00'), reminders: [0] }, 'gone'),
   record('inboxed', ME, {
     type: 'item',
@@ -185,8 +276,11 @@ let was: string | undefined;
 beforeAll(() => {
   was = env.TZ;
   env.TZ = ZONE;
+  // `reminderNote` reads today from the clock: each case's moment
+  vi.useFakeTimers({ toFake: ['Date'] });
 });
 afterAll(() => {
+  vi.useRealTimers();
   if (was === undefined) delete env.TZ;
   else env.TZ = was;
 });
@@ -198,6 +292,7 @@ describe('reminders.fixture.json', () => {
     const view = project(RECORDS.map(local));
     const cases = MOMENTS.map((moment) => {
       const now = new Date(moment).getTime();
+      vi.setSystemTime(now);
       const today = localDate(new Date(now));
       const timeline = reminderTimeline(
         view.reminderRecords,
@@ -235,13 +330,25 @@ describe('reminders.fixture.json', () => {
           inbox: !!list?.inbox,
         };
       };
-      const row = (e: (typeof timeline)[number]) => ({
-        id: e.id,
-        at: +e.at,
-        source: e.source,
-        occ: e.occ,
-        subject: subject(e.id, e.type === 'habit'),
-      });
+      // `RemindersPage.svelte`'s `kindOf`
+      const kindOf = (e: TimelineEntry) =>
+        e.type === 'habit' ? 'habit' : view.tasks.get(e.id)?.repeat ? 'repeat' : 'task';
+      const row = (e: (typeof timeline)[number]) => {
+        const task = e.type === 'item' ? view.tasks.get(e.id) : undefined;
+        return {
+          id: e.id,
+          at: +e.at,
+          source: e.source,
+          occ: e.occ,
+          subject: subject(e.id, e.type === 'habit'),
+          kind: kindOf(e),
+          date: localDate(e.at),
+          note: noteFacts(reminderNote(view, e), e, e.type === 'habit' || !!task),
+          // `ReminderRow.svelte`: the box (`task || habitBox`) and Snooze (`task`)
+          checkable: !!task || (e.type === 'habit' && (e.occ || today) === today),
+          snoozable: !!task,
+        };
+      };
       // `Reminders.missed`, `seen`, `unseen`, `coming`
       const byId = new Map<string, { last: (typeof timeline)[number]; occs: string[] }>();
       for (const e of timeline) {
@@ -259,7 +366,35 @@ describe('reminders.fixture.json', () => {
           last: row(m.last),
           occs: m.occs,
           seen: (view.remindersSeen.get(m.last.id) ?? -1) >= +m.last.at,
+          // `ReminderRow.svelte`: its time today, else its weekday
+          today: localDate(m.last.at) === today,
         }));
+      const coming = timeline.filter((e) => +e.at > now && +e.at <= now + COMING_DAYS * DAY);
+      // `RemindersPage.svelte`'s filter, `kinds` and `days`, with none chosen and with routines
+      const page = (chosen: string[]) => {
+        const shows = (k: string) => !chosen.length || chosen.includes(k);
+        const ids = new Map(['task', 'repeat', 'habit'].map((k) => [k, new Set<string>()]));
+        for (const e of [...missed.map((r) => r.last), ...coming.map(row)])
+          ids.get(e.kind)!.add(e.id);
+        const kinds = [...ids]
+          .map(([kind, set]) => ({ kind, count: set.size, on: chosen.includes(kind) }))
+          .filter((k) => k.count || k.on);
+        const days: { date: string; today: boolean; reminders: string[] }[] = [];
+        for (const e of coming) {
+          if (!shows(kindOf(e))) continue;
+          const date = localDate(e.at);
+          if (days.at(-1)?.date !== date) days.push({ date, today: date === today, reminders: [] });
+          days.at(-1)!.reminders.push(`${e.id} ${+e.at}`);
+        }
+        if (days.length && days[0]!.date !== today)
+          days.unshift({ date: today, today: true, reminders: [] });
+        return {
+          chosen,
+          kinds: kinds.length > 1 || chosen.length ? kinds : [],
+          missed: missed.filter((r) => shows(r.last.kind)).map((r) => r.last.id),
+          days,
+        };
+      };
       const hour = new Date(now).getHours();
       // The task details' facts
       const tasks = [...view.tasks.values()].map((t) => {
@@ -347,6 +482,7 @@ describe('reminders.fixture.json', () => {
         missed,
         unseen: missed.filter((m) => !m.seen).length,
         coming: timeline.filter((e) => +e.at > now).map(row),
+        pages: [page([]), page(['habit'])],
         tasks,
       };
     });

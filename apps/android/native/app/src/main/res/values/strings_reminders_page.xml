@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Reminders tool (a1jkqT0O): the web's messages of the same name. -->
+<resources>
+    <string name="tool_reminders">Reminders</string>
+    <string name="reminders_missed">Missed</string>
+    <string name="reminders_now">Now</string>
+    <string name="reminders_all_seen">All seen</string>
+    <string name="reminders_all_seen_long">Mark all as seen</string>
+    <string name="reminders_mark_seen">Seen</string>
+    <string name="reminders_open">Open</string>
+    <string name="reminders_actions">Reminder actions</string>
+    <string name="reminders_empty">Nothing to remind you of this week. Reminders of tasks and routines show up here.</string>
+    <string name="reminders_empty_filtered">No reminders of this kind this week.</string>
+    <string name="reminders_filter">Filter reminders</string>
+    <string name="reminders_kind_tasks">Tasks</string>
+    <string name="reminders_kind_repeating">Repeating</string>
+    <string name="reminders_missed_days">Missed %1$s</string>
+    <string name="reminders_start">Date</string>
+    <string name="reminders_streak">Routine · last day of the streak</string>
+    <string name="reminders_routine_goal">Routine · %1$s of %2$s today</string>
+    <string name="reminders_routine_open">Routine · still open</string>
+    <string name="history_new">New</string>
+    <string name="notif_overdue">Overdue since %1$s</string>
+    <string name="notif_deadline">Deadline %1$s</string>
+    <string name="notif_snoozed_at">Snoozed, was at %1$s</string>
+    <string name="notif_snoozed_was">Snoozed, was %1$s</string>
+    <string name="notif_due">Due %1$s</string>
+    <string name="notif_at">At %1$s</string>
+    <string name="notif_at_day">%1$s at %2$s</string>
+    <string name="notif_day_today">today</string>
+    <string name="notif_day_tomorrow">tomorrow</string>
+    <string name="notif_day_yesterday">yesterday</string>
+</resources>

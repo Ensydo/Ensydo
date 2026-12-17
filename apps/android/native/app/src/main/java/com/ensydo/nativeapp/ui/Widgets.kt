@@ -126,15 +126,23 @@ fun PressBox(
 /**
  * The task checkbox (TaskCheckbox.svelte): a rounded square with 32 % corners and a 1.5 dp inset
  * ring in foreground/30 (or the priority's colour); checked, a muted fill with the tick in the page
- * colour. [tick] draws the tick along its path (0..1); [filled] shows the checked look.
+ * colour. [tick] draws the tick along its path (0..1); [filled] shows the checked look; [round] a
+ * routine's round one (`rounded-full`).
  */
 @Composable
-fun TaskBox(filled: Boolean, priority: Int, modifier: Modifier = Modifier, size: Dp = 19.dp, tick: Float = if (filled) 1f else 0f) {
+fun TaskBox(
+    filled: Boolean,
+    priority: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 19.dp,
+    tick: Float = if (filled) 1f else 0f,
+    round: Boolean = false,
+) {
     val c = LocalColors.current
     val ring = c.priority(priority) ?: c.foreground.copy(alpha = 0.30f)
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension
-        val r = s * 0.32f
+        val r = if (round) s / 2f else s * 0.32f
         if (filled) {
             drawRoundRect(color = c.mutedForeground.copy(alpha = 0.55f), cornerRadius = CornerRadius(r))
             if (tick > 0f) {
