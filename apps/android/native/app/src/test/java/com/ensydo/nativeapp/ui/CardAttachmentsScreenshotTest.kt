@@ -59,12 +59,12 @@ class CardAttachmentsScreenshotTest {
     @Test
     fun parsesTheCoresAttachments() {
         val card = JSONObject(
-            """{"attachments":[{"id":"a1","name":"Report.pdf","type":"application/pdf","size":2048,"kind":"pdf","group":"page","label":"PDF","sizeWord":{"unit":"kb","n":"2"}},""" +
-                """{"id":"a2","name":"x","type":"","size":null,"kind":"other","group":"row","label":"FILE","sizeWord":null}]}""",
+            """{"attachments":[{"id":"a1","name":"Report.pdf","type":"application/pdf","size":2048,"kind":"pdf","group":"page","label":"PDF","sizeWord":{"unit":"kb","n":"2"},"addedAt":"2026-01-02T03:04:05.006Z"},""" +
+                """{"id":"a2","name":"x","type":"","size":null,"kind":"other","group":"row","label":"FILE","sizeWord":null,"addedAt":null}]}""",
         )
         assertEquals(
             listOf(
-                CardAttachment("a1", "Report.pdf", "pdf", "page", "PDF", "kb", "2"),
+                CardAttachment("a1", "Report.pdf", "pdf", "page", "PDF", "kb", "2", addedAt = "2026-01-02T03:04:05.006Z"),
                 CardAttachment("a2", "x", "other", "row", "FILE", null, null),
             ),
             CardAttachment.parseAll(card),

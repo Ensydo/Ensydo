@@ -712,6 +712,63 @@ fn a_small_file_is_sealed_uploaded_recorded_and_the_temporary_discarded() {
 }
 
 #[test]
+fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
+    // An edited picture takes the replaced one's `addedAt` (`edit-attached.ts`), so it keeps its place.
+    const AT: &str = "2026-01-02T03:04:05.006Z";
+    let mut w = World::with_task();
+    w.disk.insert(SRC.into(), b"pixels".to_vec());
+    w.files_event(FilesEvent::Attach {
+        now: w.now,
+        item: TASK.into(),
+        transfer: T1.into(),
+        source: FileSource(SRC.into()),
+        size: 6,
+        name: FileName("edited.png".into()),
+        kind: "image/png".into(),
+        added_at: Some(AT.into()),
+    });
+    w.upload(200, b"");
+    let id = attached(&w);
+    assert_eq!(w.entry(&id)["addedAt"], AT);
+    #[cfg(feature = "screens")]
+    {
+        use ensydo_kernel::view::{Record, ViewOptions, project};
+        let records: Vec<_> = w
+            .records
+            .values()
+            .map(|r| Record {
+                id: r.id.clone(),
+                space_id: r.space_id.clone(),
+                payload: r.payload.clone(),
+            })
+            .collect();
+        let watched = indexmap::IndexMap::new();
+        let view = project(
+            records,
+            &ViewOptions {
+                inbox_name: "Inbox",
+                me: Some(USER),
+                watched: &watched,
+            },
+        );
+        let cx = ensydo_core::screens::Cx {
+            now: 1_781_000_000_000.0,
+            today: "2026-12-15".into(),
+            tz: ensydo_core::screens::zone::Tz::named("Europe/Berlin"),
+            me: Some(USER.into()),
+            inbox_name: "Inbox".into(),
+            language: ensydo_core::screens::Language::default(),
+            week_start: 1,
+            email: None,
+        };
+        let card = ensydo_core::screens::task::build(&view, &cx, TASK).unwrap();
+        assert_eq!(card.attachments.len(), 1);
+        assert_eq!(card.attachments[0].id, id);
+        assert_eq!(card.attachments[0].added_at.as_deref(), Some(AT));
+    }
+}
+
+#[test]
 fn files_of_every_awkward_size_seal_to_what_the_web_opens() {
     let sizes = [
         0,
