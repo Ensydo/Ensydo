@@ -24,7 +24,7 @@ class WhenScreenshotTest {
             val c = LocalColors.current
             val model = WhenModel.parse(JSONObject(card))
             Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {
-                WhenContent(model, page, {}, {}, Modifier.background(c.popover))
+                WhenContent(model, page, {}, {}, Modifier.background(c.popover), other = { _, _, _ -> null })
             }
         }
     }

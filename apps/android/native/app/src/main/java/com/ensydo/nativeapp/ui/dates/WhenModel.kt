@@ -99,7 +99,7 @@ data class WhenModel(
             )
         }
 
-        private fun word(w: JSONObject) = ReminderWord(w.getString("kind"), w.optInt("amount"), w.optString("unit", "minute"), w.text("time"))
+        internal fun word(w: JSONObject) = ReminderWord(w.getString("kind"), w.optInt("amount"), w.optString("unit", "minute"), w.text("time"))
 
         internal fun fact(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
 
@@ -192,6 +192,52 @@ data class Reminders(
     val full: Boolean = false,
     val due: DateFact? = null,
 )
+
+/**
+ * Where the "Other…" reminder's wheel stands (the core's `reminder_other::Wheel`): an all-day
+ * date's [day]s before it at [hour]:[minute]; a timed date's [amount] of [unit] (minutes) before it.
+ */
+@Immutable
+data class OtherWheel(val day: Int = 0, val hour: Int = 9, val minute: Int = 0, val amount: Int = 15, val unit: Int = 1) {
+    fun json(): JSONObject = JSONObject().put("day", day).put("hour", hour).put("minute", minute).put("amount", amount).put("unit", unit)
+}
+
+/**
+ * The "Other…" wheel as the core works it out (`reminder_other`): [timed] (amount and unit) or not
+ * (day, hour, minute), the columns' values ([days], [units], the amount up to [most]), the offset
+ * it stands for ([minutes]), how that's said, when it fires and whether it may be added.
+ */
+@Immutable
+data class OtherReminder(
+    val timed: Boolean,
+    val days: List<Int>,
+    val units: List<Int>,
+    val most: Int,
+    val amount: Int,
+    val minutes: Long,
+    val word: ReminderWord,
+    val fires: DateFact?,
+    val canAdd: Boolean,
+) {
+    companion object {
+        /** The core's answer. Call it off the main thread. */
+        fun parse(json: String): OtherReminder {
+            val r = JSONObject(json)
+            fun ints(k: String) = r.optJSONArray(k)?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty()
+            return OtherReminder(
+                timed = r.optBoolean("timed"),
+                days = ints("days"),
+                units = ints("units"),
+                most = r.optInt("most", 60),
+                amount = r.optInt("amount", 1),
+                minutes = r.getLong("minutes"),
+                word = WhenModel.word(r.getJSONObject("word")),
+                fires = r.optJSONObject("fires")?.let(WhenModel::fact),
+                canAdd = r.optBoolean("canAdd"),
+            )
+        }
+    }
+}
 
 /**
  * A repeat rule as the repeat page shows it (the core's `RepeatFacts`, `repeat-summary.ts`): facts

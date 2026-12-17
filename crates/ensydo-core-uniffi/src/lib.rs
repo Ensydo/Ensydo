@@ -366,6 +366,30 @@ impl Core {
         serde_json::to_string(&reading).map_err(|e| encode(&e))
     }
 
+    /// The When picker's "Other…" reminder as JSON, for its input as JSON (`{"date":…,"time":…,
+    /// "wheel":{…},"set":[…],"now":…}`; `ensydo_core::screens::reminder_other`): the wheel's
+    /// columns, the offset it stands for, when that fires and whether it may be added. A wheel's
+    /// rate, like [`Self::when_text`]: worked out on the caller's thread from the published
+    /// context.
+    ///
+    /// # Errors
+    /// When the input isn't one, or the core is poisoned.
+    pub fn reminder_other(&self, input: &str) -> Result<String, CoreError> {
+        let input: ensydo_core::screens::reminder_other::OtherInput =
+            serde_json::from_str(input).map_err(|e| decode(&e))?;
+        let source = self
+            .published
+            .read()
+            .map_err(|_| CoreError::Poisoned)?
+            .quick
+            .clone();
+        let other = match source {
+            Some(source) => source.reminder_other(&input),
+            None => self.call(move |core| core.reminder_other(&input))?,
+        };
+        serde_json::to_string(&other).map_err(|e| encode(&e))
+    }
+
     /// The routine editor as JSON, for its input as JSON (`{"op":"start","id":…,"now":…}` or
     /// `{"op":"change","draft":…,"change":…}`; `ensydo_core::screens::routine_editor`); `None` for
     /// a routine that isn't there or that the user only watches. A tap's rate: no storage, no

@@ -231,6 +231,23 @@ class Driver(
     }
 
     /**
+     * The When picker's "Other…" reminder (`Core.reminderOther`), JSON; null when it can't be
+     * worked out. Never on the main thread.
+     */
+    fun reminderOther(input: String): String? {
+        OffMain.check("core.reminderOther")
+        if (closed) return null
+        return try {
+            core.reminderOther(input)
+        } catch (e: CoreException) {
+            Log.w(TAG, "the other reminder couldn't be worked out: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
      * What a date typed into the When picker reads as (`Core.whenText`), JSON (`null` while it
      * isn't all date); null when it can't be read. Never on the main thread.
      */

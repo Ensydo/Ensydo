@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -25,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
@@ -36,10 +41,10 @@ import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** A wheel's row (the web's TimeWheel at phone size). */
-private val ROW = 44.dp
+internal val ROW = 44.dp
 
 /** Rows above and below the middle one. */
-private const val AROUND = 2
+internal const val AROUND = 2
 
 /** How many times a looping wheel's rows are drawn; it's put back in the middle copy at rest. */
 private const val COPIES = 41
@@ -48,10 +53,18 @@ private const val COPIES = 41
  * Hours and minutes on wheels, like a phone's alarm clock (the web's `TimeWheel.svelte`): snapped,
  * the middle row is the time. Minutes in 5-minute steps; a 12-hour clock adds an AM/PM wheel.
  * Hours and minutes loop. [onChange] gets the time (`HH:MM`) each time a wheel comes to rest on
- * another row.
+ * another row; [onMoving] whether any of its wheels is turning. [band]: draw the middle row's band
+ * (off when the caller draws one behind more wheels).
  */
 @Composable
-fun TimeWheel(value: String, hours24: Boolean, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun TimeWheel(
+    value: String,
+    hours24: Boolean,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    band: Boolean = true,
+    onMoving: (Boolean) -> Unit = {},
+) {
     val c = LocalColors.current
     val h = value.take(2).toIntOrNull() ?: 9
     val m = value.drop(3).take(2).toIntOrNull() ?: 0
@@ -69,27 +82,55 @@ fun TimeWheel(value: String, hours24: Boolean, onChange: (String) -> Unit, modif
         val h24 = if (hours24) hr else hr + 12 * ap
         onChange("%02d:%02d".format(Locale.ROOT, h24, mi * 5))
     }
+    val moving = remember { mutableStateMapOf<String, Boolean>() }
+    val tell by rememberUpdatedState(onMoving)
+    fun turning(tag: String) = { on: Boolean ->
+        val was = moving.values.any { it }
+        if (on) moving[tag] = true else moving.remove(tag)
+        val now = moving.values.any { it }
+        if (now != was) tell(now)
+    }
     Box(modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)), contentAlignment = Alignment.Center) {
-        // The middle row's band.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(ROW)
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control)),
-        )
+        if (band) WheelBand()
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Wheel(hours, hour, loop = true, tag = "time-hour") { emit(hr = it) }
+            Wheel(hours, hour, loop = true, tag = "time-hour", onMoving = turning("time-hour")) { emit(hr = it) }
             Txt(":", Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 6.dp))
-            Wheel(minutes, minute, loop = true, tag = "time-minute") { emit(mi = it) }
+            Wheel(minutes, minute, loop = true, tag = "time-minute", onMoving = turning("time-minute")) { emit(mi = it) }
             if (!hours24) {
-                Wheel(ampm, pm, loop = false, tag = "time-ampm", Modifier.padding(start = 12.dp)) { emit(ap = it) }
+                Wheel(ampm, pm, loop = false, tag = "time-ampm", Modifier.padding(start = 12.dp), onMoving = turning("time-ampm")) { emit(ap = it) }
             }
         }
     }
 }
 
+/** The middle row's band behind a row of wheels: [ROW] high, the width of what it's in. */
 @Composable
-private fun Wheel(labels: List<String>, index: Int, loop: Boolean, tag: String, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+internal fun WheelBand() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ROW)
+            .background(LocalColors.current.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control)),
+    )
+}
+
+/**
+ * One snapped column of [labels] (the web's `PickWheel` column): the middle row is picked, [onPick]
+ * gets its index when it comes to rest on another. [loop]: it goes round. [label]: what a screen
+ * reader calls it. [onMoving]: whether it's turning (false again once it has picked).
+ */
+@Composable
+internal fun Wheel(
+    labels: List<String>,
+    index: Int,
+    loop: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    width: Dp = 64.dp,
+    label: String? = null,
+    onMoving: (Boolean) -> Unit = {},
+    onPick: (Int) -> Unit,
+) {
     val c = LocalColors.current
     val haptics = rememberHaptics()
     val n = labels.size
@@ -100,6 +141,7 @@ private fun Wheel(labels: List<String>, index: Int, loop: Boolean, tag: String, 
     val middle by remember { derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0 } }
     val current by rememberUpdatedState(index)
     val pick by rememberUpdatedState(onPick)
+    val tell by rememberUpdatedState(onMoving)
 
     // A tick as each row passes the middle.
     LaunchedEffect(state) {
@@ -108,12 +150,17 @@ private fun Wheel(labels: List<String>, index: Int, loop: Boolean, tag: String, 
     // At rest: the row in the middle is picked, and a looping wheel goes back to its middle copy.
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.distinctUntilChanged().collect { moving ->
-            if (moving) return@collect
+            if (moving) {
+                tell(true)
+                return@collect
+            }
             val i = middle % n
             if (loop && middle != base + i) state.scrollToItem(base + i)
             if (i != current) pick(i)
+            tell(false)
         }
     }
+    DisposableEffect(Unit) { onDispose { tell(false) } }
     // Follows the value (picked elsewhere) while nobody turns it.
     LaunchedEffect(index) {
         if (!state.isScrollInProgress && middle % n != index) state.scrollToItem(base + index)
@@ -122,7 +169,11 @@ private fun Wheel(labels: List<String>, index: Int, loop: Boolean, tag: String, 
         state = state,
         flingBehavior = rememberSnapFlingBehavior(state),
         contentPadding = PaddingValues(vertical = ROW * AROUND),
-        modifier = modifier.width(64.dp).height(ROW * (2 * AROUND + 1)).testTag(tag),
+        modifier = modifier
+            .width(width)
+            .height(ROW * (2 * AROUND + 1))
+            .testTag(tag)
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(total) { k ->

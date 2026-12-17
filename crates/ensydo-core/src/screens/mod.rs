@@ -44,6 +44,7 @@ mod list_patch;
 pub mod members;
 pub mod notes;
 pub mod quick_add;
+pub mod reminder_other;
 pub mod reminders;
 pub mod routine_day;
 pub mod routine_editor;
@@ -655,6 +656,18 @@ impl QuickSource {
             None => when_text::reading(&fallback_cx(input.now), input),
         }
     }
+
+    /// The When picker's "Other…" reminder, as [`Screens::reminder_other`] would give it.
+    #[must_use]
+    pub fn reminder_other(
+        &self,
+        input: &reminder_other::OtherInput,
+    ) -> reminder_other::OtherReminder {
+        match &self.cx {
+            Some(cx) => reminder_other::other(cx, input),
+            None => reminder_other::other(&fallback_cx(input.now), input),
+        }
+    }
 }
 
 /// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
@@ -938,6 +951,15 @@ impl Screens {
     #[must_use]
     pub fn when_text(&self, input: &when_text::WhenTextInput) -> Option<when_text::WhenReading> {
         when_text::reading(&self.cx_at(input.now), input)
+    }
+
+    /// The When picker's "Other…" reminder (`reminder_other`), in the started context.
+    #[must_use]
+    pub fn reminder_other(
+        &self,
+        input: &reminder_other::OtherInput,
+    ) -> reminder_other::OtherReminder {
+        reminder_other::other(&self.cx_at(input.now), input)
     }
 
     /// The routine editor for `input` (`routine_editor`), in the started context; none for a
