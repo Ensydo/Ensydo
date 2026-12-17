@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/de.json (same names). -->
+<resources>
+    <string name="apps_signed_in">Angemeldet</string>
+    <string name="devices_this_badge">Dieses Gerät</string>
+    <string name="devices_times">Zuletzt aktiv %1$s · angemeldet %2$s</string>
+    <string name="devices_load_failed">Deine Geräte konnten nicht geladen werden. Bist du offline?</string>
+    <string name="devices_logout_failed">Das Gerät konnte nicht abgemeldet werden. Bist du offline?</string>
+    <string name="devices_logout_others">Alle anderen Geräte abmelden</string>
+    <string name="device_unknown">Unbekanntes Gerät</string>
+    <string name="device_browser">Browser</string>
+    <string name="device_app">Android-App</string>
+    <string name="device_cli">Kommandozeile</string>
+    <string name="device_extension">Erweiterung für %1$s</string>
+    <string name="device_on">%1$s auf %2$s</string>
+    <string name="loading">Wird geladen…</string>
+    <plurals name="devices_logout_others_confirm">
+        <item quantity="one">Das andere Gerät abmelden? Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen.</item>
+        <item quantity="other">Die %d anderen Geräte abmelden? Jedes braucht dein Passwort oder einen Passkey, um wieder hineinzukommen.</item>
+    </plurals>
+</resources>

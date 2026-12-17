@@ -115,6 +115,7 @@ class ResetComposeTest : NotesComposeTest() {
     }
 
     // @feature:account.forgot-password
+    // @feature:account.start-over
     @Test
     @Config(qualifiers = "w412dp-h915dp")
     fun startingOverNeedsTheBoxTicked() {

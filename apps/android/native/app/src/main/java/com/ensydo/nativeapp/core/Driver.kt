@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.core
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.ui.account.Devices
+import com.ensydo.nativeapp.ui.account.InstanceInfo
 import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
@@ -129,6 +131,18 @@ sealed interface AccountNote {
 
     /** `confirmEmail`: the address is confirmed. */
     data object EmailConfirmed : AccountNote
+
+    /** `sessions`: the signed-in devices, as Settings › Account lists them (the core's `devices`). */
+    @Immutable
+    data class Sessions(val devices: Devices) : AccountNote
+
+    /** `revokeSession`, `revokeOtherSessions`: [ended] sessions ended. */
+    @Immutable
+    data class SessionsEnded(val ended: Long) : AccountNote
+
+    /** `instance`: what the server says about itself, for the privacy note. */
+    @Immutable
+    data class Instance(val info: InstanceInfo) : AccountNote
 
     /**
      * It failed, with the core's code (`invalid_credentials`, `unreachable`, …); for `unsynced`,
@@ -654,7 +668,7 @@ class Driver(
     }
 }
 
-/** A flow's end (`result` of `{"op":"done"}`) as an [AccountNote]; on the core's thread. */
+/** A flow's end (`result` of `{"op":"done"}`, the core's `Outcome`) as an [AccountNote]; on the core's thread. */
 internal fun accountResult(result: JSONObject): AccountNote = when (result.optString("outcome")) {
     "signedIn" -> AccountNote.SignedIn(
         result.getString("userId"),
@@ -684,6 +698,9 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "passwordChanged" -> AccountNote.PasswordChanged
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
+    "sessions" -> AccountNote.Sessions(Devices.parse(result.getJSONObject("devices")))
+    "revoked" -> AccountNote.SessionsEnded(result.optLong("ended"))
+    "instance" -> AccountNote.Instance(InstanceInfo.parse(result.getJSONObject("info")))
     "failed" -> AccountNote.Failed(
         result.optString("code").ifEmpty { "failed" },
         if (result.has("count")) result.optInt("count") else null,

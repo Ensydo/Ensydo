@@ -72,16 +72,27 @@ data class AccountSettingsState(
     val passwordError: String? = null,
     /** Just changed: said in the password's row. */
     val passwordChanged: Boolean = false,
+    /** The signed-in devices (`sessions`); null until the core listed them. */
+    val devices: Devices? = null,
+    /** Logging a device out (one, or all the others). */
+    val devicesBusy: Boolean = false,
+    /** Why the list or the last log-out failed. */
+    val devicesError: DevicesError? = null,
+    /** What the server says about itself (`instance`), for the privacy note; null until asked, or when it couldn't say. */
+    val instance: InstanceInfo? = null,
 )
 
 /**
  * The Account section of Settings, one item of its list: a heading and the Sign-in group, with a
  * row for the email (confirmed or not, and Confirm) and one for the password (Change). Confirm and
- * Change open their form in a sheet of the section's own. Shown, it asks the core whether the
- * address is confirmed ([onShown]).
+ * Change open their form in a sheet of the section's own. Below them the signed-in devices
+ * ([DevicesGroup]) and the privacy note's row ([PrivacyGroup]). Shown, it asks the core whether the
+ * address is confirmed and for the devices ([onShown]).
  */
 // @feature:account.change-password
 // @feature:account.email-confirm
+// @feature:account.logout-others
+// @feature:account.privacy-note
 @Composable
 fun AccountSettingsSection(
     state: AccountSettingsState,
@@ -92,6 +103,12 @@ fun AccountSettingsSection(
     onConfirmEmail: (code: String) -> Unit,
     onChangePassword: (current: String, next: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** A device's Log out (this device's logs this device out). */
+    onLogOutDevice: (DeviceRow) -> Unit = {},
+    /** "Log out all other devices", confirmed. */
+    onLogOutOthers: () -> Unit = {},
+    /** The privacy note opened: the server is asked about itself. */
+    onPrivacyOpened: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val shown by rememberUpdatedState(onShown)
@@ -152,6 +169,10 @@ fun AccountSettingsSection(
                 if (state.passwordChanged) Done(stringResource(R.string.settings_password_changed), "settings-password-done")
             }
         }
+        // @feature:account.logout-others
+        DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
+        // @feature:account.privacy-note
+        PrivacyGroup(state.instance, onPrivacyOpened, Modifier.padding(top = 24.dp))
     }
 
     EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
@@ -338,18 +359,23 @@ private fun SettingRow(
             Txt(desc, Type.meta, c.mutedForeground, maxLines = 2)
             details()
         }
-        if (action != null) {
-            val shape = RoundedCornerShape(Radii.radiusControl)
-            PressBox(
-                onClick = action.second,
-                modifier = Modifier
-                    .heightIn(min = ControlsTouch.controlSm)
-                    .border(1.dp, c.outline, shape)
-                    .testTag("$tag-action"),
-                shape = shape,
-            ) {
-                Txt(action.first, Type.rowMedium, c.foreground, Modifier.padding(horizontal = 12.dp))
-            }
-        }
+        if (action != null) OutlineAction(action.first, "$tag-action", onClick = action.second)
+    }
+}
+
+/** A row's action: a small outlined button (the web's `variant="outline" size="sm"`). */
+@Composable
+internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val shape = RoundedCornerShape(Radii.radiusControl)
+    PressBox(
+        onClick = { if (enabled) onClick() },
+        modifier = modifier
+            .heightIn(min = ControlsTouch.controlSm)
+            .border(1.dp, c.outline, shape)
+            .testTag(tag),
+        shape = shape,
+    ) {
+        Txt(text, Type.rowMedium, if (enabled) c.foreground else c.mutedForeground, Modifier.padding(horizontal = 12.dp))
     }
 }
