@@ -92,6 +92,21 @@ ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.pa
    the screenshots compared with the committed ones, as CI does), then look at the screenshots against the web's screen at
    412 dp, light and dark.
 
+## Check locally before you push
+
+CI's native gate (`native-app.yml`) takes ~12 minutes a round; the same checks, apart from the
+emulator, take minutes on a 4-core Linux machine, and seconds once warm. So run them first and push
+when they're green, and let CI add the emulator smoke, which needs KVM:
+
+1. the core: `crates/dev/core-android.sh apps/android/native/build/rust-core x86_64` (~2 min cold);
+2. `./gradlew :app:verifyRoborazziRelease` in `apps/android/native` (~2 min cold, seconds warm):
+   the unit and model tests and the screenshots compared;
+3. a Rust change: `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets` in `crates/`.
+
+Gradle gets 429 from Maven Central now and then on shared networks. A Gradle init script (in
+`~/.gradle/init.d/`) that sets every repository at `https://repo.maven.apache.org/` to Google's
+mirror of it, `https://maven-central.storage-download.googleapis.com/maven2/`, avoids that.
+
 ## Commands
 
 Mermaid (the notes' diagrams) is copied into the assets from the web's `node_modules`: `pnpm install --frozen-lockfile --filter @ensydo/web` once (the release job downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs=<file>`). From `apps/android/native`, with the core built (`crates/dev/core-android.sh build/rust-core x86_64`
