@@ -138,6 +138,16 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
     /** The ⋯ menu's Archive, Restore and Delete, and their toasts' Undo. */
     fun set(id: String, set: RoutineSet) = screens.setRoutine(id, set)
 
+    /** A category heading's write (Add category, its ⋯ menu, its name field) and a delete's Undo: the core works out the order. */
+    // @feature:habits.categories
+    fun category(act: CategoryAct) = screens.categoryAct(act)
+
+    /** The Routines page's category headings: which ⋯ is open and which name is being typed, kept across rotation. */
+    val categories = CategoryMenus(::category)
+
+    /** The categories this page added (the core's new ids), parsed off the main thread: the page opens their names to type. */
+    val categoriesAdded: Flow<String> = screens.checkins.mapNotNull { (CheckinEnd.parse(it) as? CheckinEnd.CategoryAdded)?.id }.flowOn(Dispatchers.Default)
+
     /** The ⋯ menu's Move to a list…: its sheet while it's open, and the move ([list] null: Only me). */
     fun moveSheet(id: String, pick: MovePick?) = RoutineMoveViewModel(screens, id, pick)
 

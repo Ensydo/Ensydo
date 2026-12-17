@@ -217,4 +217,10 @@
     <string name="time_exact">Exact</string>
     <string name="time_set">Set %1$s</string>
     <string name="time_ampm">AM or PM</string>
+    <!-- A routine category's heading on the Routines page (the web's SectionHeader there) and Add category -->
+    <string name="habit_add_category">Add category</string>
+    <string name="habit_category_name">Category name</string>
+    <string name="habit_category_menu">Category menu</string>
+    <string name="habit_delete_category">Delete category</string>
+    <string name="toast_habit_category_deleted">Category deleted; its routines stay</string>
 </resources>

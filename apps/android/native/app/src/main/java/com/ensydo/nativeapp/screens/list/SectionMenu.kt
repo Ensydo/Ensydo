@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -177,35 +179,35 @@ fun SectionDropdown(expanded: Boolean, first: Boolean, last: Boolean, sideways: 
 @Composable
 private fun SectionMenuItems(first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit) {
     val c = LocalColors.current
-    Item(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
+    MenuItemRow(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
     if (!first) {
         // A board's column moves left and right (the web's `section_move_left`).
         if (sideways) {
-            Item(LucidePaths.ArrowLeft, stringResource(R.string.section_move_left), c.foreground, "section-move-left") { onPick(SectionPick.Move(up = true)) }
+            MenuItemRow(LucidePaths.ArrowLeft, stringResource(R.string.section_move_left), c.foreground, "section-move-left") { onPick(SectionPick.Move(up = true)) }
         } else {
-            Item(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
+            MenuItemRow(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
         }
     }
     if (!last) {
         if (sideways) {
-            Item(LucidePaths.ArrowRight, stringResource(R.string.section_move_right), c.foreground, "section-move-right") { onPick(SectionPick.Move(up = false)) }
+            MenuItemRow(LucidePaths.ArrowRight, stringResource(R.string.section_move_right), c.foreground, "section-move-right") { onPick(SectionPick.Move(up = false)) }
         } else {
-            Item(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
+            MenuItemRow(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
         }
     }
     // (a list that can get a section: the core's `canAddSection`)
     if (sideways && adds) {
         // (named as the web's `addSection` names it, then typed over in its heading)
         val name = stringResource(R.string.add_section)
-        Item(LucidePaths.Plus, stringResource(R.string.section_add_left), c.foreground, "section-add-left") { onPick(SectionPick.Add(before = true, name)) }
-        Item(LucidePaths.Plus, stringResource(R.string.section_add_right), c.foreground, "section-add-right") { onPick(SectionPick.Add(before = false, name)) }
+        MenuItemRow(LucidePaths.Plus, stringResource(R.string.section_add_left), c.foreground, "section-add-left") { onPick(SectionPick.Add(before = true, name)) }
+        MenuItemRow(LucidePaths.Plus, stringResource(R.string.section_add_right), c.foreground, "section-add-right") { onPick(SectionPick.Add(before = false, name)) }
     }
-    Item(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
+    MenuItemRow(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
 }
 
-/** A row of the menu: stock M3, our icon. */
+/** A row of a heading's menu: stock M3, our icon (a section's, a routine category's). */
 @Composable
-private fun Item(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
+internal fun MenuItemRow(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Txt(label, Type.row, ink) },
         onClick = onClick,
@@ -221,11 +223,28 @@ private fun Item(icon: List<String>, label: String, ink: Color, tag: String, onC
  */
 // @feature:sections.manage
 @Composable
-fun RowScope.SectionNameField(menus: SectionMenus, onDone: (String?) -> Unit) {
+fun RowScope.SectionNameField(menus: SectionMenus, onDone: (String?) -> Unit) =
+    HeadingNameField(menus.draft, { menus.draft = it }, stringResource(R.string.section_name), "section-name-field", Type.section, onDone)
+
+/**
+ * A heading's name while it's typed (`SectionHeader.svelte`'s field: a list's section, a routine
+ * category): [value] as given, focused once it shows; Done or leaving the field ends it ([onDone]
+ * with the text), Back drops it (null). Labelled [label] for screen readers.
+ */
+@Composable
+fun RowScope.HeadingNameField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    label: String,
+    tag: String,
+    style: TextStyle,
+    onDone: (String?) -> Unit,
+) {
     val c = LocalColors.current
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) }
+    val text by rememberUpdatedState(value.text)
     fun end(text: String?) {
         if (ended) return
         ended = true
@@ -237,23 +256,22 @@ fun RowScope.SectionNameField(menus: SectionMenus, onDone: (String?) -> Unit) {
         withFrameNanos { }
         focus.requestFocus()
     }
-    val label = stringResource(R.string.section_name)
     BasicTextField(
-        value = menus.draft,
-        onValueChange = { menus.draft = it },
+        value = value,
+        onValueChange = onValueChange,
         singleLine = true,
-        textStyle = Type.section.copy(color = c.foreground),
+        textStyle = style.copy(color = c.foreground),
         cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { end(menus.draft.text) }),
+        keyboardActions = KeyboardActions(onDone = { end(text) }),
         modifier = Modifier
             .weight(1f)
             .focusRequester(focus)
             .onFocusChanged {
-                if (focused && !it.isFocused) end(menus.draft.text)
+                if (focused && !it.isFocused) end(text)
                 focused = it.isFocused
             }
             .semantics { contentDescription = label }
-            .testTag("section-name-field"),
+            .testTag(tag),
     )
 }

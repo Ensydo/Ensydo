@@ -35,7 +35,8 @@ class RoutinesScreenshotTest {
     private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}) {}
+                // With the category headings' ⋯ and Add category, as the app has them.
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
