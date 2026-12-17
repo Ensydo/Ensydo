@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.core
 
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -14,8 +15,92 @@ class HttpResponse(val status: Int, val body: ByteArray) {
  * Capacitor app sends them (apps/android/README.md). The core decides what to send (its
  * `ServerOp.Fetch`); this only carries it out. Blocking: call it off the main thread.
  */
-class Http(server: String, @Volatile var token: String? = null) {
+class Http(server: String, @Volatile var token: String? = null) : TransferNet {
     private val base = server.trimEnd('/') + "/api"
+
+    override fun upload(method: String, path: String, headers: List<Pair<String, String>>, file: File, sent: (Long, Long) -> Unit): HttpResponse {
+        val conn = URL(base + path).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = false
+            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            for ((name, value) in headers) conn.setRequestProperty(name, value)
+            val total = file.length()
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(total)
+            val source = try {
+                file.inputStream()
+            } catch (e: IOException) {
+                throw LocalFileException(e)
+            }
+            conn.outputStream.use { out ->
+                source.use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var shown = -1L
+                    while (true) {
+                        val n = try {
+                            input.read(buf)
+                        } catch (e: IOException) {
+                            throw LocalFileException(e)
+                        }
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        // At most every 2%, not per buffer.
+                        if (done == total || done - shown >= total / 50) {
+                            shown = done
+                            sent(done, total)
+                        }
+                    }
+                }
+            }
+            val status = conn.responseCode
+            val stream = if (status >= 400) conn.errorStream else conn.inputStream
+            return HttpResponse(status, stream?.use { it.readBytes() } ?: ByteArray(0))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override fun download(path: String, headers: List<Pair<String, String>>, file: File): HttpResponse {
+        val conn = URL(base + path).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = false
+            token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            for ((name, value) in headers) conn.setRequestProperty(name, value)
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                return HttpResponse(status, conn.errorStream?.use { it.readBytes() } ?: ByteArray(0))
+            }
+            val out = try {
+                file.outputStream()
+            } catch (e: IOException) {
+                throw LocalFileException(e)
+            }
+            out.use { o ->
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        try {
+                            o.write(buf, 0, n)
+                        } catch (e: IOException) {
+                            throw LocalFileException(e)
+                        }
+                    }
+                }
+            }
+            return HttpResponse(status, ByteArray(0))
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     /** Throws IOException when nothing came back (offline, a timeout). */
     fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null): HttpResponse {
