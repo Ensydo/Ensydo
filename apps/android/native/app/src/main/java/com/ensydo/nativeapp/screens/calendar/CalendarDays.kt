@@ -65,7 +65,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import com.ensydo.nativeapp.ui.is24Hour
+import com.ensydo.nativeapp.ui.timeLabel
 import java.util.Locale
 
 /** An hour of the time grid (the web's phone `HOUR`, 3 rem). */
@@ -83,23 +84,20 @@ private const val ALL_DAY_LINES = 3
 @Composable
 private fun locale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
 
-/** An hour as the locale labels one on its own ("9 AM", "09"). */
+/** An hour as the locale labels one on its own ("9 AM", "09"), on the clock Settings › General picked ([is24Hour]). */
 @Composable
-private fun hourLabel(hour: Int): String {
+internal fun hourLabel(hour: Int): String {
     val locale = locale()
-    val f = remember(locale) {
-        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
+    val h24 = is24Hour()
+    val f = remember(locale, h24) {
+        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, if (h24) "H" else "h"), locale)
     }
     return LocalTime.of(hour, 0).format(f)
 }
 
-/** "9:00" or "09:00" as the locale writes times, for minutes from midnight. */
+/** "9:00 AM" or "09:00" as the locale writes times on the picked clock ([timeLabel]), for minutes from midnight. */
 @Composable
-internal fun clock(minutes: Int): String {
-    val locale = locale()
-    val f = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
-    return LocalTime.of((minutes / 60) % 24, minutes % 60).format(f)
-}
+internal fun clock(minutes: Int): String = timeLabel(String.format(Locale.ROOT, "%02d:%02d", (minutes / 60) % 24, minutes % 60))
 
 @Composable
 private fun weekdayName(weekday: Int): String =

@@ -157,27 +157,6 @@ private fun nudgeLabel(d: NudgeChoice, words: RowWords): String {
     return "$days, ${words.time(time)}"
 }
 
-/**
- * Settings › Language & region (GeneralPage.svelte): the app's language on this device. Not
- * shown without a choice ([language] `null`: before Android 13, the app speaks the system's).
- */
-internal fun LazyListScope.language(language: LanguageChoice?, onLanguage: (LanguageChoice) -> Unit) {
-    if (language == null) return
-    item(key = "language", contentType = "group") {
-        Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
-            // @feature:settings.language
-            SelectRow(
-                stringResource(R.string.settings_language),
-                LanguageChoice.entries,
-                language,
-                "settings-language",
-                label = { languageLabel(it) },
-                key = { it.key },
-            ) { onLanguage(it) }
-        }
-    }
-}
-
 /** Each language in its own name; the system's in the app's. */
 @Composable
 internal fun languageLabel(l: LanguageChoice) = stringResource(

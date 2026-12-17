@@ -63,10 +63,11 @@ import kotlinx.coroutines.flow.filter
 /*
  * Picking a time (`TimePanel.svelte` on a phone, our own: docs/components.md): the common times in
  * one tap, wheels for the rest (5-minute steps, every minute with Exact), then Set. A time is
- * "HH:MM", as the core stores it; shown in the phone's 12- or 24-hour clock.
+ * "HH:MM", as the core stores it; shown in the 12- or 24-hour clock Settings › General picked
+ * ([is24Hour]: the phone's, unless set).
  */
 
-/** "HH:MM" as the phone shows a time ("7:30 AM", "07:30"). */
+/** "HH:MM" in the locale's words on the picked clock ("7:30 AM", "07:30"). */
 @Composable
 fun timeLabel(time: String): String {
     val locale = LocalConfiguration.current.locales[0]
@@ -79,11 +80,6 @@ fun timeLabel(time: String): String {
     return runCatching { LocalTime.parse(time).format(format) }.getOrDefault(time)
 }
 
-@Composable
-private fun is24Hour(): Boolean {
-    val context = LocalContext.current
-    return remember(context) { DateFormat.is24HourFormat(context) }
-}
 
 private val SUGGESTED = listOf("09:00", "12:00", "15:00", "18:00", "20:00")
 

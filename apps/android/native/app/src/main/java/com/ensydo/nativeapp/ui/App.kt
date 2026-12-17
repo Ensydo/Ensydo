@@ -1109,6 +1109,9 @@ private fun Destination(
                 viewModel { NotifyDevice(app) },
                 onBack = { vm.nav.back() },
                 onLink = { followLink(context, it, vm.nav) },
+                // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).
+                // @feature:settings.local-delete
+                onDeleteLocal = { vm.logout() },
                 // @feature:account.change-password
                 // @feature:account.email-confirm
                 // @feature:account.logout-others
