@@ -73,7 +73,8 @@ use ensydo_kernel::account::{
 use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
     confirm_key_versions, ensure_owners, invite_to_list, leave_list, make_owner, nested_lists_of,
-    reencrypt_lists, rekey_lists, remove_from_list, resend_invites, set_role, take_new_keys,
+    note_invited, reencrypt_lists, rekey_lists, remove_from_list, resend_invites, set_role,
+    take_new_keys,
 };
 use ensydo_kernel::sharing::{KeyStatus, SharingError, check_key, list_contacts, trust_contact};
 use ensydo_kernel::sync::gate::Lock;
@@ -142,8 +143,9 @@ pub enum Event {
         #[serde(default)]
         trusted_fingerprint: Option<String>,
     },
-    /// Invites an address that has no account here (`api.invitePending`): the server emails them
-    /// a sign-up link.
+    /// Invites an address that has no account here (`api.invitePending`): notes it first (the
+    /// web's `noteInvited`, so the list's keys reach them once their account is ready), then the
+    /// server emails them a sign-up link.
     InviteByEmail {
         /// The time.
         now: i64,
@@ -903,11 +905,11 @@ async fn run(
             ..
         } => invite(s, &list, &email, role, trusted_fingerprint.as_deref()).await,
         Event::InviteByEmail {
+            now,
             list,
             email,
             locale,
-            ..
-        } => invite_by_email(s, &list, &email, locale).await,
+        } => invite_by_email(s, &list, &email, now, locale).await,
         Event::WithdrawInvite { list, pending, .. } => {
             let path = format!("/spaces/{}/pending/{}", enc(&list), enc(&pending));
             let (status, json) = s.api.fetch(Method::Delete, &path, None).await?;
@@ -1205,12 +1207,27 @@ async fn invite_user(
     Ok(Outcome::Invited { user_id: user.id })
 }
 
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
 async fn invite_by_email(
     s: &CoreSharer,
     list: &str,
     email: &str,
+    now: i64,
     locale: Option<String>,
 ) -> Result<Outcome, Failure> {
+    // Noted first (the web's `noteInvited`): only an address noted here gets the list's keys once
+    // its account is ready (cyy6scp7).
+    note_invited(&s.engine, list, email, now as f64)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    // The list (and the note) must be on the server first (the web's `syncNow`).
+    s.engine
+        .sync()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
     let mut body = serde_json::Map::new();
     body.insert("email".into(), json!(email));
     if let Some(locale) = locale {
