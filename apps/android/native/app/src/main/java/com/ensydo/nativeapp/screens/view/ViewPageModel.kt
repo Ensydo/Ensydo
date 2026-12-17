@@ -1,0 +1,135 @@
+package com.ensydo.nativeapp.screens.view
+
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.ListPart
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.WindowRows
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * A view of tasks from every list as the core publishes it (crates/ensydo-core/src/screens/views.rs
+ * `ViewScreen`): a tag's view now, Anytime, Someday and saved filters later. Its groups in the
+ * core's order, each a [ListPart] with the list's heading (none for grouping none, the core's
+ * `all`; a list's group named by its list), then the Completed section when the Completed chip
+ * puts them there. Nothing is cut, sorted or grouped here.
+ */
+@Immutable
+data class ViewPageModel(
+    /** The core's `ViewKind`'s `kind`: `tag`, `anytime`, `someday`, `filter`. */
+    val kind: String,
+    /** A saved filter's name; null for the others. */
+    val name: String?,
+    val options: ListOptions,
+    val parts: List<ListPart>,
+    /** Its completed tasks (what the Completed chip counts). */
+    val doneCount: Int,
+    /** Whether the Completed chip is offered. */
+    val offersDone: Boolean,
+    /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
+    val count: Int = -1,
+) {
+    val windowed: Boolean get() = count >= 0
+
+    /** No open task to show (a Completed section alone doesn't count). */
+    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
+
+    companion object {
+        fun parse(json: JSONObject): ViewPageModel {
+            val kind = json.getJSONObject("view").getString("kind")
+            val name = if (json.isNull("name")) null else json.optString("name").ifEmpty { null }
+            val options = ListModel.optionsOf(json.getJSONObject("options"))
+            val offersDone = json.optBoolean("offersDone")
+            // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
+            val linked = linkedTasks(json)
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked)
+            val parts = buildList {
+                val groups = json.optJSONArray("groups") ?: JSONArray()
+                for (i in 0 until groups.length()) {
+                    val g = groups.getJSONObject(i)
+                    val key = g.getJSONObject("key")
+                    val rows = rows(g.optJSONArray("rows"), linked)
+                    add(ListPart(keyOf(key), head(key, g), rows, rows.count { !it.task.done }))
+                }
+                // The Completed section, as the core's windows have it: only while the chip puts it there.
+                if (options.doneMode == DoneMode.Section) {
+                    val done = rows(json.optJSONArray("done"), linked)
+                    add(ListPart(DONE, PartHead.Completed, done, done.size))
+                }
+            }
+            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone)
+        }
+
+        /**
+         * A view read by windows (`screens/window.rs`): the parts as the core summed them up, each
+         * with the window's rows read and placeholders for the others. Costs the window and the
+         * parts, however many tasks the view has.
+         */
+        private fun windowed(
+            json: JSONObject,
+            kind: String,
+            name: String?,
+            options: ListOptions,
+            offersDone: Boolean,
+            linked: Map<String, LinkedTask>,
+        ): ViewPageModel {
+            val from = json.getInt("from")
+            val items = json.getJSONArray("items")
+            val ps = json.getJSONArray("parts")
+            val parts = (0 until ps.length()).map { i ->
+                val p = ps.getJSONObject(i)
+                val at = p.getInt("at")
+                val size = p.getInt("rows")
+                val lo = maxOf(at, from)
+                val hi = minOf(at + size, from + items.length())
+                val read = (lo until hi).map { PartRow(TaskRow.parse(items.getJSONObject(it - from).getJSONObject("task"), linked), 0) }
+                val h = p.optJSONObject("head")
+                val group = h?.optJSONObject("group")
+                val done = h?.optJSONObject("done")
+                val rows = WindowRows(size, (lo - at).coerceAtLeast(0), read)
+                when {
+                    group != null -> {
+                        val key = group.getJSONObject("key")
+                        ListPart(keyOf(key), head(key, group), rows, p.getInt("open"), at)
+                    }
+                    // The Completed heading counts what it holds, as a list's does.
+                    done != null -> ListPart(DONE, PartHead.Completed, rows, done.optInt("count"), at)
+                    else -> ListPart("rows:$i", null, rows, p.getInt("open"), at)
+                }
+            }
+            return ViewPageModel(kind, name, options, parts, json.optInt("doneCount"), offersDone, json.getInt("count"))
+        }
+
+        private const val DONE = "done"
+
+        /** A group's heading from the core's `GroupKey` (none for `all`); a list's names its list. */
+        private fun head(key: JSONObject, group: JSONObject): PartHead? {
+            val h = ListModel.groupHead(key)
+            val listName = if (group.isNull("listName")) null else group.optString("listName")
+            return if (h is PartHead.Group && h.kind == "list") h.copy(listName = listName.orEmpty()) else h
+        }
+
+        /** A group's stable key: its kind, and what tells it from the others of its kind. */
+        private fun keyOf(key: JSONObject): String {
+            val kind = key.getString("kind")
+            val which = when (kind) {
+                "day" -> key.optString("date")
+                "priority" -> key.optInt("priority").toString()
+                "tag" -> key.optString("tag")
+                "list" -> key.optString("id")
+                else -> return kind
+            }
+            return "$kind:$which"
+        }
+
+        private fun rows(a: JSONArray?, linked: Map<String, LinkedTask>): List<PartRow> =
+            if (a == null) emptyList() else (0 until a.length()).map { PartRow(TaskRow.parse(a.getJSONObject(it), linked), 0) }
+    }
+}

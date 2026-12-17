@@ -1,0 +1,261 @@
+package com.ensydo.nativeapp.screens.view
+
+import android.content.res.Configuration
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.ListPart
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartHeadingRow
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.stuckHeading
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.Ease
+import com.ensydo.nativeapp.ui.EmptyState
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SwipeRow
+import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
+import com.ensydo.nativeapp.ui.lucide.Tag
+
+/** What a view's page says with no open task in it: the empty state's heading and line. */
+@Immutable
+data class ViewEmpty(val heading: String, val text: String)
+
+/** A tag's page head: the tag's name (without its #, as the web's heading) by the tag icon. */
+@Composable
+fun tagHead(tag: String): PageHead = PageHead(tag, LucidePaths.Tag, LocalColors.current.mutedForeground)
+
+/** A tag's empty state (the web's SmartEmpty for a tag). */
+@Composable
+fun tagEmpty(tag: String): ViewEmpty = ViewEmpty(tag, stringResource(R.string.empty_tag))
+
+/** A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. */
+// @feature:tags.view
+@Composable
+fun ViewPageScreen(
+    vm: ViewPageViewModel,
+    head: PageHead,
+    empty: ViewEmpty,
+    tag: String,
+    ui: Chrome,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+) {
+    val state by vm.state.collectAsState()
+    ViewPageContent(state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window)
+}
+
+/**
+ * A view's page for a state: stateless, so previews and the screenshot test draw it from a fixed
+ * model. Each group is the list's heading over its rows (none for grouping none), then the
+ * Completed section; the heading on top sticks under the header pill, as a list's. The rows of a
+ * window not read yet are placeholders of a row's height.
+ */
+@Composable
+fun ViewPageContent(
+    state: ScreenState<ViewPageModel>,
+    head: PageHead,
+    empty: ViewEmpty,
+    tag: String,
+    ui: Chrome,
+    listState: LazyListState,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+    onWindow: (Int, Int) -> Unit = { _, _ -> },
+) {
+    val model = (state as? ScreenState.Ready)?.model
+    val density = LocalDensity.current
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val insetPx = with(density) { (status + 58.dp).roundToPx() }
+    val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
+
+    val headings = remember(model) { model?.let(::headingIndices).orEmpty() }
+    fun stuckNow() = listState.layoutInfo.visibleItemsInfo.let { visible ->
+        val first = visible.firstOrNull() ?: return@let null
+        stuckHeading(headings, first.index, { i -> visible.firstOrNull { it.index == i }?.offset }, insetPx, heightPx)
+    }
+    // Only which heading sticks is read here; where it sits is read in the layer.
+    val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
+    val stuckPart = stuckIndex?.let { i -> model?.let { partAt(it, i) } }
+
+    // Which of the core's items the rows on screen are, for the view model to read around them.
+    val shown by rememberUpdatedState(model)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val m = shown?.takeIf { it.windowed }
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index)
+        }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
+    }
+
+    Page(
+        head,
+        ui,
+        listState,
+        Modifier.testTag(tag),
+        overlay = {
+            val part = stuckPart
+            val h = part?.head
+            if (h != null) {
+                Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
+                    PartHeadingRow(h, part.open, folded = false, onTap = null)
+                }
+            }
+        },
+    ) {
+        // Nothing until the core's first model: no spinner for the few ms it takes.
+        if (model != null) view(model, empty, ui, stuckPart?.key, onOpenTask, onCheck)
+    }
+}
+
+private fun LazyListScope.view(
+    model: ViewPageModel,
+    empty: ViewEmpty,
+    ui: Chrome,
+    stuckKey: String?,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+) {
+    if (model.empty) item(key = "empty") { EmptyState(empty.heading, empty.text) }
+    for (part in model.parts) {
+        val h = part.head
+        if (h != null) {
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+            item(key = "head:" + part.key, contentType = "head") {
+                Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
+                    PartHeadingRow(h, part.open, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                }
+            }
+        }
+        items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
+            if (row.placeholder) {
+                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
+                return@items
+            }
+            SwipeRow(
+                task = row.task,
+                ui = ui,
+                onCheck = onCheck,
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+            ) {
+                TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck)
+            }
+        }
+    }
+}
+
+/** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
+private val ROW_HEIGHT = 44.dp
+
+/** The room above a heading (the web's mt-5). */
+private val SECTION_GAP = 20.dp
+
+/** The items above the first part: the page's header, and the empty state when there is one. */
+private fun itemsAbove(model: ViewPageModel) = 1 + if (model.empty) 1 else 0
+
+/** Calls [on] with each part and the list index of its heading (or first row), as [view] lays the items out. */
+private inline fun walk(model: ViewPageModel, on: (ListPart, Int) -> Unit) {
+    var i = itemsAbove(model)
+    for (part in model.parts) {
+        if (part.head != null) i++ // the gap
+        on(part, i)
+        if (part.head != null) i++
+        i += part.rows.size
+    }
+}
+
+/** The list item index of each heading, in order. */
+internal fun headingIndices(model: ViewPageModel): List<Int> {
+    val out = ArrayList<Int>()
+    walk(model) { part, i -> if (part.head != null) out.add(i) }
+    return out
+}
+
+private fun partAt(model: ViewPageModel, index: Int): ListPart? {
+    var found: ListPart? = null
+    walk(model) { part, i -> if (part.head != null && i == index) found = part }
+    return found
+}
+
+/**
+ * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as
+ * [view] lays them out; null when none is a row.
+ */
+internal fun coreRange(model: ViewPageModel, first: Int, last: Int): IntRange? {
+    var lo = Int.MAX_VALUE
+    var hi = -1
+    walk(model) { part, i ->
+        val rowsAt = if (part.head != null) i + 1 else i
+        val a = maxOf(first, rowsAt)
+        val b = minOf(last, rowsAt + part.rows.size - 1)
+        if (a <= b && part.at >= 0) {
+            lo = minOf(lo, part.at + a - rowsAt)
+            hi = maxOf(hi, part.at + b - rowsAt)
+        }
+    }
+    return if (hi < 0) null else lo..hi
+}
+
+private fun rows(vararg titles: String, done: Boolean = false) =
+    titles.mapIndexed { i, t -> PartRow(TaskRow(t.lowercase().take(6) + i, t, done, "work"), 0) }
+
+/**
+ * Tag `work`'s view for previews and the screenshot test: ungrouped by due date (the core's
+ * default), with a nested tag's task (`work/meeting`) among them, and the Completed section.
+ */
+internal val sampleTagView = ViewPageModel(
+    kind = "tag",
+    name = null,
+    options = ListOptions(group = "none", sort = "due", dir = "asc", doneMode = DoneMode.Section, groupings = emptyList(), sortings = emptyList()),
+    parts = listOf(
+        ListPart("all", null, rows("Send the invoice", "Prepare the standup", "Review the release notes"), 3),
+        ListPart("done", PartHead.Completed, rows("Book the meeting room", done = true), 1),
+    ),
+    doneCount = 1,
+    offersDone = true,
+)
+
+@Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
+@Preview(name = "Dark", widthDp = 412, heightDp = 915, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TagViewPreview() {
+    EnsydoTheme {
+        ViewPageContent(ScreenState.Ready(sampleTagView), tagHead("work"), tagEmpty("work"), "route-tag", remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
+    }
+}

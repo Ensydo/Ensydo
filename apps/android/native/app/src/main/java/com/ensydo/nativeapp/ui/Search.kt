@@ -92,8 +92,8 @@ import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 
-/** Where a picked result goes (the app's: a task's card, a list's page). */
-class SearchPick(val onOpenTask: (TaskRow) -> Unit, val onOpenList: (String) -> Unit)
+/** Where a picked result goes (the app's: a task's card, a list's page, a tag's view). */
+class SearchPick(val onOpenTask: (TaskRow) -> Unit, val onOpenList: (String) -> Unit, val onOpenTag: (String) -> Unit = {})
 
 /**
  * The Search card the pill grows into: a field (tapping it lifts the real one with the keyboard),
@@ -123,11 +123,8 @@ fun SearchCard(
             search.restore(s)
             onLift()
         },
-        // A tag filters the search to it: a chip.
-        onTag = { tag ->
-            search.pick(tagFilter(tag))
-            onLift()
-        },
+        // A tag opens its view, as the web's search does (typing # filters by a tag instead).
+        onTag = pick.onOpenTag,
     )
 }
 
@@ -303,7 +300,11 @@ fun FloatSearchContent(
                             onRemember()
                             close { pick.onOpenList(id) }
                         },
-                        onTag = { tag -> picked(tagFilter(tag)) },
+                        // A tag: its view, as the web's search opens it (typing # filters by a tag instead).
+                        onTag = { tag ->
+                            onRemember()
+                            close { pick.onOpenTag(tag) }
+                        },
                         onPick = ::picked,
                     )
                 }
@@ -537,9 +538,6 @@ private fun RecentSearches(searches: List<RecentSearch>, onSearch: (RecentSearch
 private fun searchLabel(s: RecentSearch): String =
     (s.chips.map { it.kind.prefix + filterName(it) } + s.words).filter { it.isNotBlank() }.joinToString(" ")
 
-/** A tag as a filter (what tapping a tag makes). */
-internal fun tagFilter(tag: String) = FilterOption(FilterKind.Tag, "#$tag", tag)
-
 /** What a filter is called: the tag, list or person, or the status, in the user's language. */
 @Composable
 private fun filterName(o: FilterOption): String = when {
@@ -649,8 +647,8 @@ private fun ListHitRow(hit: ListHit, onOpen: () -> Unit) {
     }
 }
 
-/** Tags as chips; a tap filters the search to the tag. */
-// @feature:search.filters
+/** Tags as chips; a tap opens the tag's view. */
+// @feature:tags.view
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagChips(tags: List<String>, onTag: (String) -> Unit) {
