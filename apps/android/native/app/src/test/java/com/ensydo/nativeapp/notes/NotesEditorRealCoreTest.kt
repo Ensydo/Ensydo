@@ -183,4 +183,26 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         val cells = heard.last().lines().filter { it.isNotBlank() }.map { row -> row.trim('|').split('|').map { it.trim() } }
         assertEquals(listOf(listOf("a", "b"), listOf("---", "---"), listOf("x", "2"), listOf("3", "")), cells)
     }
+
+    // A picture is its words in a link's look, not loaded, and a tap opens its address, as in the web's editor.
+    // @feature:tasks.description
+    @Test
+    fun aPictureShowsItsWordsAndATapOpensIt() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme {
+                NotesEditor("![the map](https://example.com/map.png) here", { heard += it }, links = NoteLinkContext(emptyMap(), openUrl = { opened += it }))
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click(Offset(24f, centerY)) }
+        rule.waitForIdle()
+        assertEquals(listOf("https://example.com/map.png"), opened)
+        // Typing after it keeps it as it was written.
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(7))
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        settle(1)
+        assertEquals("![the map](https://example.com/map.png) here!", heard.last().trimEnd())
+    }
 }

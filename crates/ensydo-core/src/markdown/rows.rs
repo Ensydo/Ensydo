@@ -129,6 +129,27 @@ pub struct Row {
     pub spans: Vec<Span>,
     /// Its links: where they open, and the tasks they point to (chips).
     pub links: Vec<LinkRun>,
+    /// Its pictures (`![what it shows](address)`, each one U+FFFC in [`Row::text`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
+}
+
+/// A picture in a row, as the web's editor shows it (`PictureLink` in `markdown-schema.ts`): not
+/// loaded (whoever wrote the address would learn who read it, and when), but its [`text`] as a
+/// link to it.
+///
+/// [`text`]: Picture::text
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture {
+    /// Where it is in the row's text, UTF-16 units (one unit long).
+    pub at: usize,
+    /// The address as stored.
+    pub src: String,
+    /// What is shown in its place: what it shows (`alt`), else its address (`renderText`).
+    pub text: String,
+    /// Where a tap opens it (`safeHref`); `None` for an address the app doesn't open.
+    pub url: Option<String>,
 }
 
 /// Where a walk is: the nesting around the node it visits.
@@ -287,7 +308,7 @@ fn visit(
 
 /// A textblock as a row.
 fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row {
-    let (text, spans, links) = inline(block, around.origins);
+    let (text, spans, links, pictures) = inline(block, around.origins);
     let code = block.kind == "codeBlock";
     let kind = match (block.kind.as_str(), around.cell.is_some(), around.header) {
         ("heading", ..) => RowKind::Heading,
@@ -317,6 +338,7 @@ fn row(block: &Node, path: &[usize], around: Around<'_>, marker: Marker) -> Row 
         text,
         spans: if code { Vec::new() } else { spans },
         links: if code { Vec::new() } else { links },
+        pictures,
     }
 }
 
@@ -325,11 +347,12 @@ fn is_diagram_language(language: Option<&str>) -> bool {
     language.is_some_and(|l| l.eq_ignore_ascii_case("mermaid"))
 }
 
-/// A textblock's text, the spans of its marked text and its links.
-fn inline(block: &Node, origins: &Origins) -> (String, Vec<Span>, Vec<LinkRun>) {
+/// A textblock's text, the spans of its marked text, its links and its pictures.
+fn inline(block: &Node, origins: &Origins) -> (String, Vec<Span>, Vec<LinkRun>, Vec<Picture>) {
     let mut text = String::new();
     let mut spans = Vec::new();
     let mut links = Vec::new();
+    let mut pictures = Vec::new();
     // The link being read: its address, where it starts and its text so far.
     let mut run: Option<(String, usize, String)> = None;
     let mut at = 0usize;
@@ -340,6 +363,20 @@ fn inline(block: &Node, origins: &Origins) -> (String, Vec<Span>, Vec<LinkRun>) 
             _ => "\u{fffc}",
         };
         let len = piece.encode_utf16().count();
+        if node.kind == "image" {
+            let attr = |k| {
+                node.attr(k)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+            };
+            let (src, alt) = (attr("src"), attr("alt"));
+            pictures.push(Picture {
+                at,
+                src: src.to_owned(),
+                text: if alt.is_empty() { src } else { alt }.to_owned(),
+                url: super::edit::safe_href(src),
+            });
+        }
         let marks: Vec<SpanMark> = node
             .marks
             .iter()
@@ -377,7 +414,7 @@ fn inline(block: &Node, origins: &Origins) -> (String, Vec<Span>, Vec<LinkRun>) 
         at += len;
     }
     finish(run, at, origins, &mut links);
-    (text, spans, links)
+    (text, spans, links, pictures)
 }
 
 /// A link mark's address (empty when it has none).
@@ -484,6 +521,32 @@ mod tests {
         );
         assert_eq!(row.spans[2].marks, vec![SpanMark::Italic]);
         assert_eq!(row.text.encode_utf16().count(), row.spans[2].to);
+    }
+
+    #[test]
+    fn pictures_are_their_text_where_they_are_and_where_they_open() {
+        let r = of(
+            "A ![the plan](https://example.com/p.png) and ![](https://example.com/q.png) \
+                    ![x](javascript:alert(1))",
+        );
+        let units: Vec<u16> = r[0].text.encode_utf16().collect();
+        let p = &r[0].pictures;
+        assert_eq!(p.len(), 3);
+        assert_eq!(p[0].at, 2);
+        assert_eq!(units[p[0].at], 0xfffc);
+        assert_eq!(p[0].text, "the plan");
+        assert_eq!(p[0].url.as_deref(), Some("https://example.com/p.png"));
+        // Without words, its address shows.
+        assert_eq!(p[1].text, "https://example.com/q.png");
+        assert_eq!(units[p[1].at], 0xfffc);
+        // An address the app doesn't open is shown all the same, and opens nothing.
+        assert_eq!(
+            (p[2].src.as_str(), p[2].url.as_deref()),
+            ("javascript:alert(1)", None)
+        );
+        // A line that's only a picture is a paragraph with it; text without one has none.
+        assert_eq!(of("![a](https://example.com/a.png)")[0].pictures.len(), 1);
+        assert!(of("plain").iter().all(|r| r.pictures.is_empty()));
     }
 
     #[test]

@@ -33,10 +33,20 @@ data class NoteSpan(val from: Int, val to: Int, val marks: List<NoteMark>)
 /**
  * A link of a row as the core classifies it: [url] is where it opens (null: not an address the
  * app opens), [task] the code of the task it points to (a chip), [bare] that its text is just its
- * address or the code, so the chip shows the task's title instead.
+ * address or the code, so the chip shows the task's title instead. A [picture] (the core's
+ * `pictures`: one U+FFFC in the text) is shown as that text in a link's look, and opens its
+ * address when tapped, as the web's editor's `PictureLink`.
  */
 @Immutable
-data class NoteLink(val from: Int, val to: Int, val href: String, val url: String?, val task: String?, val bare: Boolean)
+data class NoteLink(
+    val from: Int,
+    val to: Int,
+    val href: String,
+    val url: String?,
+    val task: String?,
+    val bare: Boolean,
+    val picture: String? = null,
+)
 
 /** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
 @Immutable
@@ -195,7 +205,8 @@ data class NotesModel(
                 diagram = o.optBoolean("diagram"),
                 text = o.getString("text"),
                 spans = List(spans.length()) { parseSpan(spans.getJSONObject(it)) },
-                links = o.optJSONArray("links")?.let { a -> List(a.length()) { parseLink(a.getJSONObject(it)) } } ?: emptyList(),
+                links = (o.optJSONArray("links")?.let { a -> List(a.length()) { parseLink(a.getJSONObject(it)) } } ?: emptyList()) +
+                    (o.optJSONArray("pictures")?.let { a -> List(a.length()) { parsePicture(a.getJSONObject(it)) } } ?: emptyList()),
             )
         }
 
@@ -215,6 +226,10 @@ data class NotesModel(
             "number" -> NoteMarker.Number(o.getLong("n"))
             "check" -> NoteMarker.Check(o.getBoolean("checked"))
             else -> NoteMarker.None
+        }
+
+        private fun parsePicture(o: JSONObject) = o.getInt("at").let { at ->
+            NoteLink(at, at + 1, o.optString("src"), if (o.isNull("url")) null else o.getString("url"), null, false, o.getString("text"))
         }
 
         private fun parseLink(o: JSONObject) = NoteLink(

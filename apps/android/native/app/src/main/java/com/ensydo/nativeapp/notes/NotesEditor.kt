@@ -495,6 +495,8 @@ private fun NoteField(
                     },
                 )
                 .linkTaps(finder) { link, at ->
+                    // A picture opens at once, as a tap on one does in the web's editor (it has no link mark to edit).
+                    if (link.picture != null) return@linkTaps links.open(link)
                     val inRow = link.copy(from = link.from - 1, to = link.to - 1)
                     val text = row.text.substring(inRow.from.coerceIn(0, row.text.length), inRow.to.coerceIn(0, row.text.length))
                     val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
@@ -573,5 +575,8 @@ private fun markStyle(mark: NoteMark, c: com.ensydo.nativeapp.ui.EnsydoColors): 
     NoteMark.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
     NoteMark.Strike -> SpanStyle(textDecoration = TextDecoration.LineThrough)
     NoteMark.Code -> SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.85.em, background = c.muted)
-    is NoteMark.Link -> SpanStyle(color = if (c.dark) DarkColors.link else LightColors.link, textDecoration = TextDecoration.Underline)
+    is NoteMark.Link -> linkStyle(c)
 }
+
+/** A link's look (`.markdown-editor a`). */
+internal fun linkStyle(c: com.ensydo.nativeapp.ui.EnsydoColors) = SpanStyle(color = if (c.dark) DarkColors.link else LightColors.link, textDecoration = TextDecoration.Underline)

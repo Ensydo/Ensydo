@@ -117,7 +117,8 @@ internal class ChipTransformation(
     selection: TextRange?,
 ) : VisualTransformation {
     private val candidates = links.filter { l ->
-        l.bare && l.task != null && (selection == null || !(selection.min <= l.to && selection.max >= l.from))
+        l.picture != null ||
+            l.bare && l.task != null && (selection == null || !(selection.min <= l.to && selection.max >= l.from))
     }.sortedBy { it.from }
 
     private var chips: List<Chip> = emptyList()
@@ -127,8 +128,9 @@ internal class ChipTransformation(
         val made = candidates.mapNotNull { l ->
             if (l.from < at || l.to > text.length || l.to <= l.from) return@mapNotNull null
             at = l.to
-            val label = chipLabel(l, ctx)
-            Chip(l.from, l.to, buildAnnotatedString { append(label); addStyle(chipStyle(ctx.tasks[l.task], c), 0, label.length) })
+            val label = l.picture ?: chipLabel(l, ctx)
+            val style = if (l.picture != null) linkStyle(c) else chipStyle(ctx.tasks[l.task], c)
+            Chip(l.from, l.to, buildAnnotatedString { append(label); addStyle(style, 0, label.length) })
         }
         chips = made
         val out = buildAnnotatedString {
