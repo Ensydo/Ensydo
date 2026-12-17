@@ -2,11 +2,13 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,8 +19,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,25 +36,31 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.calendar.EventSheet
+import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
+import com.ensydo.nativeapp.screens.calendar.heldEvent
+import com.ensydo.nativeapp.screens.calendar.minuteClock
 import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
+import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.stuckHeading
-import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SwipeRow
-import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 
 /** Upcoming from its view model: the screen's state in, taps out. */
 // @feature:views.upcoming
@@ -61,14 +72,19 @@ fun UpcomingScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
 ) {
     val state by vm.state.collectAsState()
-    UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window)
+    var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onOpenEvent = { openEvent = it })
+    EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, onDismiss = { openEvent = null })
 }
 
 /**
  * Upcoming's page for a state: stateless, so previews and the screenshot test draw it from a fixed
  * model. Each group is the list's heading (overdue in red, a day with its date and how far off it
  * is, later, no date) over its rows; the heading on top sticks under the header pill, as a
- * list's. The rows of a window not read yet are placeholders of a row's height.
+ * list's. The rows of a window not read yet are placeholders of a row's height. Above them, the
+ * calendars' events of the week under Schedule (the web's `ScheduleBlock` with seven days), by
+ * day; the "now" line among today's moves with the clock (read in today's item only; [now] fixes
+ * it, for the screenshots), a tap on one opens it ([onOpenEvent]).
  */
 @Composable
 fun UpcomingContent(
@@ -78,6 +94,8 @@ fun UpcomingContent(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    now: Long? = null,
+    onOpenEvent: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
@@ -122,9 +140,50 @@ fun UpcomingContent(
         },
     ) {
         // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) upcoming(model, ui, stuckPart?.key, onOpenTask, onCheck)
+        if (model != null) {
+            schedule(model.events, now, onOpenEvent)
+            upcoming(model, ui, stuckPart?.key, onOpenTask, onCheck)
+        }
     }
 }
+
+/**
+ * The week's events (the web's `ScheduleBlock` with seven days): a Schedule heading with how many,
+ * then each day with events under its own heading, as one item each.
+ */
+// @feature:calendars.events-in-today
+private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit) {
+    if (events.count == 0) return
+    item(key = "head:schedule", contentType = "head") {
+        Column {
+            Spacer(Modifier.height(SECTION_GAP))
+            HeadingRow(
+                stringResource(R.string.schedule),
+                events.count,
+                folded = false,
+                onTap = null,
+                modifier = Modifier.testTag("section-schedule"),
+                icon = LucidePaths.CalendarDays,
+                iconColor = LocalColors.current.mutedForeground,
+            )
+        }
+    }
+    events.days.forEachIndexed { i, d ->
+        item(key = "schedule:" + d.date, contentType = "schedule-day") {
+            Box(Modifier.padding(top = if (i > 0) DAY_GAP else 0.dp)) {
+                // Only today's day reads the clock: a minute's tick redraws it alone.
+                val clock = if (d.days == 0L) now ?: minuteClock() else null
+                ScheduleDayView(d.date, d.days, d.events.chips, d.events.rows, clock, onOpen)
+            }
+        }
+    }
+}
+
+/** The items [schedule] adds: its heading and a day each, or none. */
+private fun scheduleItems(events: UpcomingEvents) = if (events.count == 0) 0 else 1 + events.days.size
+
+/** The room between the Schedule's days (the web's gap-2). */
+private val DAY_GAP = 8.dp
 
 private fun LazyListScope.upcoming(
     model: UpcomingModel,
@@ -167,8 +226,8 @@ private val ROW_HEIGHT = 44.dp
 /** The room above a heading (the web's mt-5). */
 private val SECTION_GAP = 20.dp
 
-/** The items above the first part: the page's header, and the empty state when there is one. */
-private fun itemsAbove(model: UpcomingModel) = 1 + if (model.empty) 1 else 0
+/** The items above the first part: the page's header, the Schedule's, and the empty state when there is one. */
+private fun itemsAbove(model: UpcomingModel) = 1 + scheduleItems(model.events) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out. */
 private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit) {

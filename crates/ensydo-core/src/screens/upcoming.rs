@@ -1,6 +1,8 @@
 //! Upcoming (`apps/web` `model.svelte.ts`, `packages/core/src/tasks.ts` `upcomingTasks` and
 //! `doneTasks`, `arrange.ts` `arrangeUnpinned` and `dueBucket` with the default config
-//! `{ group: 'due', sort: 'due' }`). The web projects no repeats and shows no events here.
+//! `{ group: 'due', sort: 'due' }`). The web projects no repeats here. Above the tasks, the
+//! external calendars' events of the week (`ScheduleBlock` with `days={7}`), by day:
+//! [`super::calendars::UpcomingEvents`], set by the screens from what's parsed.
 
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::js::{cmp_utf16, truthy};
@@ -55,6 +57,9 @@ pub struct Upcoming {
     pub groups: Vec<DayGroup>,
     /// Completed tasks that were in Upcoming (`doneTasks(view, inUpcoming)`), newest first.
     pub done: Vec<Row>,
+    /// The external calendars' events of the week, above the tasks (those with `inToday`).
+    #[serde(default)]
+    pub events: super::calendars::UpcomingEvents,
 }
 
 /// `dueBucket`: the group key (its `order` is the position: overdue, days by date, later, none)
@@ -199,5 +204,6 @@ pub(super) fn build_from(
         pinned: pinned.into_iter().map(|t| row(t, None)).collect(),
         groups: groups.into_iter().map(|(_, g)| g).collect(),
         done: finished.into_iter().map(|t| row(t, None)).collect(),
+        events: super::calendars::UpcomingEvents::default(),
     }
 }

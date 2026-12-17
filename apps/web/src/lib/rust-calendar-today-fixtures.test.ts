@@ -23,7 +23,8 @@ type Workspace = import('./workspace/workspace.svelte.js').Workspace;
  * The Rust core's calendar fixtures (crates/ensydo-core, `screens/calendars.rs`): when a calendar
  * is due again (`refreshAfter`, `retryAfter`), which links are fetched (`calendarLink`), and the
  * events Today shows (`Calendars.between` with `inToday`, split by `coversDay` as ScheduleBlock
- * does) with the facts the native app words (`eventTime`'s comparisons and its time, past), in two zones.
+ * does) with the facts the native app words (`eventTime`'s comparisons and its time, past), in two
+ * zones, and Upcoming's week of them by day (`ScheduleBlock` with `days={7}`).
  * tests/calendar_fixtures.rs checks the core against it. After changing either:
  * `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar-today` in `apps/web`, then `pnpm format`.
  */
@@ -178,20 +179,32 @@ function timeOf(all: boolean, start: number, end: number, last: string | null, d
     : { kind: 'at', start: minutesOf(start) };
 }
 
-/** What Today shows on `day` at `now`, in the process's zone */
-function today(day: string, now: number) {
+/**
+ * What the Schedule shows on `today` at `now` over `days` days, in the process's zone: each day
+ * as ScheduleBlock's `byDay` (`between` that day with `inToday`, split by `coversDay`), the days
+ * without events left out.
+ */
+function schedule(today: string, now: number, days: number) {
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDays(today, i);
+    return { date, days: i, ...events(today, date, now) };
+  }).filter((d) => d.chips.length || d.rows.length);
+}
+
+/** The events of `day`, seen from that day, with the calendars read on `today` */
+function events(today: string, day: string, now: number) {
   const calendars = CALENDARS.map(calendar);
   const cals = new Calendars({
     data: { view: { calendars } },
-    nav: { today: day },
+    nav: { today },
   } as unknown as Workspace);
-  const from = new Date(`${addDays(day, -30)}T00:00`).getTime();
-  const to = new Date(`${addDays(day, 400)}T00:00`).getTime();
+  const from = new Date(`${addDays(today, -30)}T00:00`).getTime();
+  const to = new Date(`${addDays(today, 400)}T00:00`).getTime();
   cals.occurrences = new Map(
     CALENDARS.map((c) => [c.id, parseCalendar(c.body, { from, to }).occurrences]),
   );
-  const events = cals.between(day, addDays(day, 1), (c) => c.inToday);
-  const row = (e: (typeof events)[number]) => {
+  const found = cals.between(day, addDays(day, 1), (c) => c.inToday);
+  const row = (e: (typeof found)[number]) => {
     const all = e.allDay;
     const start = all ? new Date(`${e.start as string}T00:00`).getTime() : (e.start as number);
     const end = all ? new Date(`${e.end as string}T00:00`).getTime() : (e.end as number);
@@ -216,8 +229,8 @@ function today(day: string, now: number) {
     };
   };
   return {
-    chips: events.filter((e) => coversDay(e, day)).map(row),
-    rows: events.filter((e) => !coversDay(e, day)).map(row),
+    chips: found.filter((e) => coversDay(e, day)).map(row),
+    rows: found.filter((e) => !coversDay(e, day)).map(row),
   };
 }
 
@@ -235,14 +248,19 @@ const LINKS = [
 ];
 
 describe('the Rust core against calendars.svelte.ts', () => {
-  it('calendars.fixture.json holds when calendars are due, their links and Today', () => {
+  it('calendars.fixture.json holds when calendars are due, their links, Today and Upcoming', () => {
     const was = env.TZ;
     const cases = [];
     try {
       for (const c of CASES) {
         env.TZ = c.zone;
         const now = new Date(`${c.day}T${c.time}`).getTime();
-        cases.push({ ...c, now, events: today(c.day, now) });
+        cases.push({
+          ...c,
+          now,
+          events: events(c.day, c.day, now),
+          upcoming: schedule(c.day, now, 7),
+        });
       }
     } finally {
       if (was === undefined) delete env.TZ;

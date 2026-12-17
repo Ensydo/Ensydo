@@ -1,7 +1,8 @@
 //! External calendars in the screens (`screens/calendars.rs`): the kept files are read once the
 //! records name a calendar and shown at once; due calendars are fetched through the shell; what
 //! comes back is kept (or only touched when unchanged); failures wait their time, offline a
-//! minute; Today shows the day's events; Settings' screen shows how fetching goes.
+//! minute; Today shows the day's events, Upcoming the week's by day; Settings' screen shows how
+//! fetching goes.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -11,7 +12,7 @@
 )]
 
 use ensydo_core::screens::calendar_event::EventTime;
-use ensydo_core::screens::calendars::{CalendarOp, CalendarsScreen, TodayEvents};
+use ensydo_core::screens::calendars::{CalendarOp, CalendarsScreen, TodayEvents, UpcomingEvents};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -636,6 +637,266 @@ fn the_native_apps_today_sample_is_the_cores() {
         std::fs::read_to_string(&path).unwrap_or_default(),
         json,
         "the native app's sample today-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}
+
+fn upcoming_events(core: &Core) -> UpcomingEvents {
+    match core.screen(&ScreenKey::Upcoming) {
+        Some(Screen::Upcoming(u)) => u.events.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A day of [`week`]: its date, how far, and its chips' and rows' titles with their times.
+type Day = (String, i64, Vec<(String, EventTime)>);
+
+/// Each day's date, how far, and its chips' and rows' titles with their times.
+fn week(e: &UpcomingEvents) -> Vec<Day> {
+    e.days
+        .iter()
+        .map(|d| {
+            let rows = d
+                .chips
+                .iter()
+                .chain(&d.rows)
+                .map(|r| (r.title.clone(), r.time.clone()))
+                .collect();
+            (d.date.clone(), d.days, rows)
+        })
+        .collect()
+}
+
+/// A week of events around 2026-12-15 (Berlin): one at lunch, a party into tomorrow, a fair over
+/// two days, one on the week's last day and one after it.
+fn week_file() -> String {
+    ics(&[
+        "BEGIN:VEVENT\nUID:l\nSUMMARY:Lunch\nDTSTART:20261215T110000Z\nDTEND:20261215T120000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:p\nSUMMARY:Party\nDTSTART:20261215T200000Z\nDTEND:20261216T010000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:f\nSUMMARY:Fair\nDTSTART;VALUE=DATE:20261217\nDTEND;VALUE=DATE:20261219\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:s\nSUMMARY:Last\nDTSTART:20261221T090000Z\nDTEND:20261221T100000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:x\nSUMMARY:Far\nDTSTART:20261222T090000Z\nDTEND:20261222T100000Z\nEND:VEVENT",
+    ])
+}
+
+/// Upcoming's week (`ScheduleBlock` with seven days): the days with events, each seen from its
+/// day (the party from 21:00 today, until 02:00 tomorrow), none after the week.
+// @feature:calendars.events-in-today
+#[test]
+fn upcoming_shows_the_week_by_day_seen_from_each_day() {
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Upcoming,
+    }));
+    let e = upcoming_events(&core);
+    let day = |date: &str, days: i64, rows: &[(&str, EventTime)]| {
+        let rows = rows
+            .iter()
+            .map(|(t, w)| ((*t).to_owned(), w.clone()))
+            .collect();
+        (date.to_owned(), days, rows)
+    };
+    assert_eq!(
+        week(&e),
+        vec![
+            day(
+                "2026-12-15",
+                0,
+                &[
+                    (
+                        "Lunch",
+                        EventTime::Between {
+                            start: 720,
+                            end: 780
+                        }
+                    ),
+                    ("Party", EventTime::From { start: 21 * 60 }),
+                ],
+            ),
+            day(
+                "2026-12-16",
+                1,
+                &[("Party", EventTime::UntilTime { end: 2 * 60 })]
+            ),
+            day(
+                "2026-12-17",
+                2,
+                &[(
+                    "Fair",
+                    EventTime::Until {
+                        day: "2026-12-18".into(),
+                        days: 1,
+                        this_year: true,
+                    },
+                )],
+            ),
+            day("2026-12-18", 3, &[("Fair", EventTime::AllDay)]),
+            day(
+                "2026-12-21",
+                6,
+                &[(
+                    "Last",
+                    EventTime::Between {
+                        start: 600,
+                        end: 660
+                    }
+                )]
+            ),
+        ]
+    );
+    // Tomorrow's party began the day before: a chip there, a row today.
+    assert_eq!(titles(&e.days[1].chips), vec!["Party"]);
+    assert_eq!(titles(&e.days[0].rows), vec!["Lunch", "Party"]);
+    // Lunch ends first.
+    assert_eq!(e.next_change_at, Some(NOON + HOUR));
+    // The party counts on both its days.
+    assert_eq!(e.count, 6);
+    // Today's Schedule is Upcoming's first day.
+    let today = events(&core);
+    assert_eq!(today.chips, e.days[0].chips);
+    assert_eq!(today.rows, e.days[0].rows);
+    assert_eq!(today.count, 2);
+}
+
+/// Upcoming ticks when an event ends (it shows as past) and at midnight (the week moves on).
+// @feature:calendars.events-in-today
+#[test]
+fn upcoming_s_events_move_with_the_clock() {
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Upcoming,
+    }));
+    let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
+    assert!(told(&out).contains(&ScreenKey::Upcoming), "{out:?}");
+    let e = upcoming_events(&core);
+    assert!(e.days[0].rows[0].past && !e.days[0].rows[1].past);
+    // Then nothing ends before the party, after midnight: midnight comes first.
+    let midnight = NOON + 12 * HOUR;
+    assert_eq!(e.next_change_at, Some(midnight));
+    core.update(ev(screens::Event::Tick { now: midnight }));
+    let e = upcoming_events(&core);
+    let dates: Vec<_> = e.days.iter().map(|d| (d.date.as_str(), d.days)).collect();
+    assert_eq!(
+        dates,
+        vec![
+            ("2026-12-16", 0),
+            ("2026-12-17", 1),
+            ("2026-12-18", 2),
+            ("2026-12-21", 5),
+            ("2026-12-22", 6),
+        ]
+    );
+    // The party ends at 02:00.
+    assert_eq!(e.next_change_at, Some(midnight + 2 * HOUR));
+}
+
+/// A record of `kind` in space `space`.
+fn record(id: &str, space: &str, kind: &str, fields: serde_json::Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// An event ending moves only the events: Today and Upcoming are told, their tasks kept as they
+/// were (not worked out again).
+// @feature:calendars.events-in-today
+#[test]
+fn an_event_ending_moves_only_the_events() {
+    let list = record("l", "l", "list", json!({ "name": "L", "order": "a" }));
+    let task = record(
+        "t1",
+        "l",
+        "item",
+        json!({ "kind": "task", "title": "Tomorrow's", "order": "b",
+                "start": { "date": "2026-12-16", "time": null } }),
+    );
+    let (mut core, out) = loaded(NOON, vec![home(), list, task]);
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        id,
+        Answer::Calendars {
+            calendars: vec![kept("home", HOME_URL, &week_file(), NOON)],
+        },
+    )
+    .unwrap();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Upcoming,
+    }));
+    let groups = |core: &Core| match core.screen(&ScreenKey::Upcoming) {
+        Some(Screen::Upcoming(u)) => u.groups.as_ptr(),
+        other => panic!("{other:?}"),
+    };
+    let before = groups(&core);
+    assert!(
+        matches!(core.screen(&ScreenKey::Upcoming), Some(Screen::Upcoming(u)) if u.groups.len() == 1)
+    );
+    let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
+    let mut changed = told(&out);
+    changed.sort_by_key(|k| format!("{k:?}"));
+    assert_eq!(changed, vec![ScreenKey::Today, ScreenKey::Upcoming]);
+    assert!(upcoming_events(&core).days[0].rows[0].past);
+    assert!(events(&core).rows[0].past);
+    // The same groups, where they were: not built again.
+    assert_eq!(groups(&core), before);
+}
+
+/// Read by windows, Upcoming's head carries the week's events.
+// @feature:calendars.events-in-today
+#[test]
+fn upcoming_s_events_are_in_its_windowed_head() {
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    let key = ScreenKey::Upcoming;
+    core.update(ev(screens::Event::Window {
+        key: key.clone(),
+        from: 0,
+        to: 10,
+    }));
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    let v: serde_json::Value =
+        serde_json::from_str(&core.screens().shell_json(&key).unwrap().unwrap()).unwrap();
+    assert!(v.get("items").is_some(), "{v}");
+    assert_eq!(v["events"]["days"].as_array().unwrap().len(), 5);
+    assert_eq!(v["events"]["days"][1]["chips"][0]["title"], "Party");
+    assert_eq!(v["events"]["nextChangeAt"], json!(NOON + HOUR));
+}
+
+/// What the native app's Upcoming tests draw (apps/android/native/app/src/test/resources/
+/// upcoming-events.json, written anew with `UPDATE_FIXTURES=1`): the core's Upcoming at noon
+/// with [`week_file`]'s events.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_upcoming_sample_is_the_cores() {
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Upcoming,
+    }));
+    let screen = core.screen(&ScreenKey::Upcoming).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/upcoming-events.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample upcoming-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
 }
 

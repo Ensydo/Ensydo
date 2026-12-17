@@ -66,13 +66,20 @@ logging or reading them, and only for calendars the user agreed to
   `Clear` empties it), read once the records name a calendar, and parsed with the kernel's
   `parse_calendar` once per file, day and zone in the core's step, never on a screen read. Today's
   model has `events` (chips and rows, with facts the shell words, each row's `time` as
-  `eventTime(e, today)` sees it, and `nextChangeAt`); the
-  `calendars` screen has Settings' states; `refreshCalendars` is Refresh. Checked against the web
-  by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
+  `eventTime(e, today)` sees it, their `count` and `nextChangeAt`); Upcoming's has `events.days`,
+  the week's days with events (each its `date`, `days` from today, chips and rows as Today's with
+  `time` as `eventTime(e, day)` sees it, found in one pass over the week), their `count` and
+  `nextChangeAt` (an event's end or midnight), also in its windowed head. A tick that only ends an
+  event works out the events of Today and Upcoming again, not their tasks. The `calendars` screen
+  has Settings' states; `refreshCalendars` is Refresh. Checked against the web by
+  `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
   The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
   limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
-  at `wakeAt` only while it's on screen (no background work); Today draws `events` under Schedule
-  and opens an event's details sheet. Upcoming has no events there yet.
+  at `wakeAt` only while it's on screen (no background work); Today and Upcoming draw their
+  `events` under Schedule with the same rows (`screens/calendar/Schedule.kt`; Upcoming under each
+  day's heading), tick at `nextChangeAt` and open an event's details sheet (`EventHold.kt`). The
+  Schedule doesn't fold there yet: the web keeps `schedule:today` and `schedule:upcoming` in the
+  folded keys, which the core has no view option for.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
   day's chips into its row.

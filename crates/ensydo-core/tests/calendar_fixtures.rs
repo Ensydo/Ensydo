@@ -2,7 +2,8 @@
 //! `apps/web/src/lib/rust-calendar-today-fixtures.test.ts` from the real `calendars.svelte.ts`
 //! (`refreshAfter`, `retryAfter`, `Calendars.between` split by `coversDay`) and
 //! `calendar-fetch.ts` (`calendarLink`). Today's cases run through the core: started in the
-//! case's zone, the calendar records loaded, their files answered as kept, Today shown.
+//! case's zone, the calendar records loaded, their files answered as kept, Today and Upcoming
+//! shown.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -95,7 +96,7 @@ fn storage_ask(out: &[ensydo_core::Request]) -> (u32, StorageOp) {
 }
 
 #[test]
-fn today_shows_the_events_the_web_shows() {
+fn today_and_upcoming_show_the_events_the_web_shows() {
     let f = fixture();
     let calendars = f["calendars"].as_array().unwrap();
     for case in f["cases"].as_array().unwrap() {
@@ -121,9 +122,9 @@ fn today_shows_the_events_the_web_shows() {
         let (id, StorageOp::All) = storage_ask(&out) else {
             panic!("{name}: {out:?}")
         };
-        core.update(Event::Screens(screens::Event::Show {
-            key: ScreenKey::Today,
-        }));
+        for key in [ScreenKey::Today, ScreenKey::Upcoming] {
+            core.update(Event::Screens(screens::Event::Show { key }));
+        }
         let out = core
             .resolve(
                 id,
@@ -161,5 +162,11 @@ fn today_shows_the_events_the_web_shows() {
         for part in ["chips", "rows"] {
             assert_eq!(got[part], case["events"][part], "{name}: {part}");
         }
+        // Upcoming: the week by day, each day's events seen from it (`ScheduleBlock` with 7 days).
+        let Some(Screen::Upcoming(upcoming)) = core.screen(&ScreenKey::Upcoming) else {
+            panic!("{name}")
+        };
+        let got = serde_json::to_value(&upcoming.events.days).unwrap();
+        assert_eq!(got, case["upcoming"], "{name}: upcoming");
     }
 }
