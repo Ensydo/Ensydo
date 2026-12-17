@@ -29,6 +29,7 @@ pub mod alarms;
 pub mod area;
 pub mod arrange;
 pub mod attachment;
+pub mod bar;
 pub mod bins;
 pub mod board;
 pub mod browse;
@@ -221,6 +222,17 @@ pub enum ScreenKey {
     Upcoming,
     /// Browse: the places to go (smart views, lists by area, saved filters).
     Browse,
+    /// The phone bar's four places and its place picker ([`bar`]).
+    Bar {
+        /// The places as this device stores them (`ensydo:bar-slots`); missing ones take their
+        /// defaults.
+        #[serde(default)]
+        slots: Vec<String>,
+        /// The optional kinds the shell can open (`habits`, `calendar`, `updates`, `history`,
+        /// `filter`, `assigned`, `notes`).
+        #[serde(default)]
+        opens: Vec<String>,
+    },
     /// The Archive: archived lists, to take out of it.
     Archive,
     /// The Trash's lists, to restore.
@@ -485,6 +497,8 @@ pub enum Screen {
     Upcoming(Box<upcoming::Upcoming>),
     /// [`ScreenKey::Browse`].
     Browse(Box<browse::Browse>),
+    /// [`ScreenKey::Bar`].
+    Bar(Box<bar::Bar>),
     /// [`ScreenKey::Archive`].
     Archive(Box<bins::Bin>),
     /// [`ScreenKey::Trash`].
@@ -1184,6 +1198,9 @@ impl Screens {
                 Screen::Upcoming(Box::new(upcoming::build_from(&rows, v, cx, &picks)))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::Bar { slots, opens } => {
+                Screen::Bar(Box::new(bar::build(v, cx, slots, opens)))
+            }
             ScreenKey::Archive => {
                 Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))
             }
@@ -1253,7 +1270,8 @@ impl Screens {
                 })
             }
             ScreenKey::Upcoming => any(&|t| upcoming::concerns(cx, t)),
-            ScreenKey::Browse => any(&|t| browse::concerns(cx, t)),
+            // (The bar's places are Browse's: Assigned shows with a task assigned to me.)
+            ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
