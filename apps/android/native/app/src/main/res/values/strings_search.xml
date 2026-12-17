@@ -11,4 +11,12 @@
     <string name="tool_tasks">Tasks</string>
     <string name="tags">Tags</string>
     <string name="nav_lists">Lists</string>
+    <string name="search_filter_tag">Tag</string>
+    <string name="search_filter_list">List</string>
+    <string name="search_filter_person">Person</string>
+    <string name="search_filter_status">Status</string>
+    <string name="search_status_open">Open</string>
+    <string name="search_done">Done</string>
+    <string name="search_remove_filter">Remove %1$s</string>
+    <string name="comment_you">You</string>
 </resources>

@@ -70,7 +70,42 @@ class SearchScreenshotTest {
     private fun results(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                FloatSearchContent("water", found, pick, onType = {}, onClose = {}, animate = false)
+                FloatSearchContent("water", found, emptyList(), pick, onType = {}, onPick = { "" }, onUnpick = {}, onClose = {}, animate = false)
+            }
+        }
+    }
+
+    /** A tag on as a chip, a list filter being typed: the lists it can be. */
+    private val filtering = SearchModel(
+        query = "#travel in:tr",
+        tasks = emptyList(),
+        hiddenTasks = 0,
+        lists = emptyList(),
+        tags = emptyList(),
+        hiddenTags = 0,
+        recent = false,
+        filters = listOf(FilterOption(FilterKind.Tag, "#travel", "travel")),
+        typing = FilterKind.List,
+        options = listOf(
+            FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon"),
+            FilterOption(FilterKind.List, "in:l2", "Travel gear"),
+        ),
+    )
+
+    private fun filters(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                FloatSearchContent(
+                    "in:tr",
+                    filtering,
+                    filtering.filters,
+                    pick,
+                    onType = {},
+                    onPick = { "" },
+                    onUnpick = {},
+                    onClose = {},
+                    animate = false,
+                )
             }
         }
     }
@@ -92,4 +127,13 @@ class SearchScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun resultsDark() = results("search-results-dark")
+
+    // @feature:search.filters
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun filtersLight() = filters("search-filters-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun filtersDark() = filters("search-filters-dark")
 }

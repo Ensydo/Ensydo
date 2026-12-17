@@ -62,4 +62,28 @@ class SearchModelTest {
         assertFalse(m.none)
         assertTrue(m.copy(lists = emptyList()).none)
     }
+
+    // @feature:search.filters
+    @Test
+    fun readsTheFiltersAndWhatCanFollowTheOneBeingTyped() {
+        val json = """{"screen":"search","query":"#travel @me is:","tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,
+            "recent":false,
+            "filters":[{"kind":"tag","token":"#travel","name":"travel","you":false},{"kind":"person","token":"@u1","name":"","you":true}],
+            "typing":"status",
+            "options":[{"kind":"status","token":"is:open","name":"open","you":false},{"kind":"status","token":"is:done","name":"done","you":false}]}"""
+        val m = SearchModel.parse(JSONObject(json))
+        assertEquals(
+            listOf(FilterOption(FilterKind.Tag, "#travel", "travel"), FilterOption(FilterKind.Person, "@u1", "", you = true)),
+            m.filters,
+        )
+        assertEquals(FilterKind.Status, m.typing)
+        assertTrue(m.picking)
+        assertEquals(listOf("is:open", "is:done"), m.options.map { it.token })
+        // A tag being typed still shows what it finds.
+        assertFalse(m.copy(typing = FilterKind.Tag).picking)
+        // Nothing being typed.
+        val none = SearchModel.parse(JSONObject(json).put("typing", JSONObject.NULL).put("options", org.json.JSONArray()))
+        assertEquals(null, none.typing)
+        assertFalse(none.picking)
+    }
 }

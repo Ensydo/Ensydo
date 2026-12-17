@@ -27,8 +27,13 @@ import org.json.JSONObject
  *
  * Searching is on only while something [hold]s it (the bar's card, the lifted field): with nobody
  * holding it, no search screen is shown, so the core doesn't keep one up to date.
+ *
+ * Filters picked from the core's options are chips ([filters]), kept apart from the words typed:
+ * the query is the chips' tokens, then the words.
  */
 class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
+    private val words = MutableStateFlow("")
+    private val chips = MutableStateFlow<List<FilterOption>>(emptyList())
     private val text = MutableStateFlow("")
     private val holders = MutableStateFlow(0)
     private val _state = MutableStateFlow<ScreenState<SearchModel>>(ScreenState.Loading)
@@ -37,12 +42,35 @@ class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
     /** The screen whose results are on screen: hidden once a newer one's are in. */
     private val shown = AtomicReference<AutoCloseable?>(null)
 
-    /** What was typed last. */
-    val query: String get() = text.value
+    /** The words typed last (without the chips). */
+    val query: String get() = words.value
 
-    /** What's typed (the core reads filters from it: `#tag`, `in:list`, `@person`, `is:done`). */
+    /** The filters on, as chips. */
+    val filters: StateFlow<List<FilterOption>> = chips.asStateFlow()
+
+    /** What's typed besides the chips (the core reads filters from it too: `#tag`, `is:done`). */
     fun type(query: String) {
-        text.value = query
+        words.value = query
+        text.value = queryOf(chips.value, query)
+    }
+
+    /** A filter picked: it becomes a chip in place of what was being typed. The words left. */
+    fun pick(option: FilterOption): String {
+        if (chips.value.none { it.token == option.token }) chips.value = chips.value + option
+        type(withoutTyped(words.value))
+        return words.value
+    }
+
+    /** Takes a chip off. */
+    fun unpick(option: FilterOption) {
+        chips.value = chips.value.filter { it.token != option.token }
+        type(words.value)
+    }
+
+    /** Nothing typed and no filters: a new search. */
+    fun clear() {
+        chips.value = emptyList()
+        type("")
     }
 
     /** Searching while held (a card or field on screen); [release] it when it leaves. */
@@ -98,6 +126,15 @@ class SearchViewModel(private val screens: ScreenSource) : ViewModel() {
 
     companion object {
         private const val TAG = "EnsydoSearch"
+
+        /**
+         * The query for [chips] and [words]: each chip's token and a space (a finished word, so the
+         * core doesn't read it as being typed), then the words.
+         */
+        fun queryOf(chips: List<FilterOption>, words: String): String = chips.joinToString("") { it.token + " " } + words
+
+        /** [words] without the word being typed at the end (`withoutTyped`), with a space to go on. */
+        fun withoutTyped(words: String): String = words.replace(Regex("\\S*$"), "").trimEnd().let { if (it.isEmpty()) it else "$it " }
 
         /** The core's screen key for [query]. */
         fun keyOf(query: String): String = JSONObject().put("screen", "search").put("query", query).toString()

@@ -220,7 +220,7 @@ export const FEATURES: Feature[] = [
   { id: 'reminders.streak', title: 'Reminder on the last day to keep a routine streak', web: 'done', android: 'done' },
   { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'partial:YAFjltcK' },
+  { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'partial:YAFjltcK' },

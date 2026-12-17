@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
 use ensydo_core::screens::Cx;
-use ensydo_core::screens::search::{HitSource, SearchResults, build};
+use ensydo_core::screens::search::{FilterKind, FilterOption, HitSource, SearchResults, build};
 use ensydo_core::screens::zone::Tz;
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use indexmap::IndexMap;
@@ -338,4 +338,104 @@ fn a_list_made_for_a_routine_is_not_offered() {
     // `in:workout` names no list it offers, so it stays a search word.
     let found = search(r, "in:workout");
     assert!(found.tasks.is_empty());
+}
+
+fn tokens(r: &[FilterOption]) -> Vec<&str> {
+    r.iter().map(|o| o.token.as_str()).collect()
+}
+
+/// Bob, whose profile the user has through his contact record.
+fn bob() -> Vec<Record> {
+    vec![
+        rec(
+            "c-bob",
+            "inbox",
+            "contact",
+            &json!({ "userId": "u2", "profile": "p-bob" }),
+        ),
+        rec(
+            "p-bob",
+            "p-bob",
+            "profile",
+            &json!({ "name": "Bob Builder" }),
+        ),
+    ]
+}
+
+// @feature:search.filters
+#[test]
+fn the_filters_in_the_query_are_named_for_chips() {
+    let mut r = base();
+    r.extend(bob());
+    r.push(task("a", "work", "report", &json!({ "tags": ["travel"] })));
+    let found = search(r.clone(), "#travel in:work @u2 is:done report");
+    let chips: Vec<(&str, &str)> = found
+        .filters
+        .iter()
+        .map(|f| (f.token.as_str(), f.name.as_str()))
+        .collect();
+    assert_eq!(
+        chips,
+        [
+            ("#travel", "travel"),
+            ("in:work", "work"),
+            ("@u2", "Bob Builder"),
+            ("is:done", "done"),
+        ]
+    );
+    // A chip's token reads back as the same filter: a list by its id, as its name can have spaces.
+    let mut r = base();
+    let fields = json!({ "name": "Trip to Lisbon", "order": "a3", "deletedAt": null });
+    r.push(rec("trip", "trip", "list", &fields));
+    r.push(task("b", "trip", "passport", &json!({})));
+    let found = search(r.clone(), "in:trip ");
+    assert_eq!(titles(&found), ["passport"]);
+    assert_eq!(found.filters[0].name, "Trip to Lisbon");
+    assert_eq!(found.typing, None, "a space ends the word");
+}
+
+// @feature:search.filters
+#[test]
+fn a_filter_being_typed_offers_what_can_follow() {
+    let mut r = base();
+    r.extend(bob());
+    r.push(list("travelogue", "a3", false));
+    r.push(task(
+        "a",
+        "inbox",
+        "x",
+        &json!({ "tags": ["travel", "home", "work/trip"] }),
+    ));
+    // `#` alone: every tag; a few letters: the tags with them, a start of a word first.
+    let found = search(r.clone(), "#");
+    assert_eq!(found.typing, Some(FilterKind::Tag));
+    assert_eq!(tokens(&found.options), ["#home", "#travel", "#work/trip"]);
+    let found = search(r.clone(), "#tr");
+    assert_eq!(tokens(&found.options), ["#travel", "#work/trip"]);
+    // A tag being typed still finds the tags and the tasks with it, as before.
+    assert_eq!(found.tags, ["travel", "work/trip"]);
+    assert_eq!(titles(&found), ["x"]);
+    // Lists by name, people by profile name (the user also as "me"), and the statuses.
+    let found = search(r.clone(), "in:trav");
+    assert_eq!(found.typing, Some(FilterKind::List));
+    assert_eq!(tokens(&found.options), ["in:travelogue"]);
+    assert_eq!(tokens(&search(r.clone(), "@").options), ["@u1", "@u2"]);
+    let people = search(r.clone(), "@bu").options;
+    assert_eq!(tokens(&people), ["@u2"]);
+    assert!(!people[0].you);
+    let me = search(r.clone(), "@me").options;
+    assert_eq!(tokens(&me), ["@u1"]);
+    assert!(me[0].you);
+    assert_eq!(
+        tokens(&search(r.clone(), "is:").options),
+        ["is:open", "is:done"]
+    );
+    assert_eq!(tokens(&search(r.clone(), "IS:d").options), ["is:done"]);
+    // What's on already isn't offered again; a finished word offers nothing.
+    assert_eq!(
+        tokens(&search(r.clone(), "is:done is:").options),
+        ["is:open"]
+    );
+    let done = search(r, "x ");
+    assert_eq!((done.typing, done.options.len()), (None, 0));
 }
