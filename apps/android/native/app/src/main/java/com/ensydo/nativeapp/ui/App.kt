@@ -35,6 +35,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -172,9 +175,12 @@ fun EnsydoApp(vm: AppViewModel) {
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
     ) {
         // Starting: the empty chrome, until the keys say whether there is an account.
-        if (state.phase != Phase.Starting) Screens(vm, state)
+        if (state.phase != Phase.Starting) CompositionLocalProvider(LocalMoveKey provides vm.moveKey) { Screens(vm, state) }
     }
 }
+
+/** The M key's presses ([AppViewModel.moveKey]): what offers Move to opens it on one. */
+val LocalMoveKey = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
 
 @Composable
 private fun Screens(vm: AppViewModel, state: UiState) {
@@ -687,6 +693,7 @@ private fun Destination(
                     onOpenTask = onOpenTask,
                     onCheck = { t, done -> vm.setDone(t.id, done) },
                     onPainted = vm::pagePainted,
+                    onDrop = { id, part, to -> vm.dropTask(id, listId, part, to) },
                 )
             }
         }

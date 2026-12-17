@@ -3,6 +3,7 @@ package com.ensydo.nativeapp
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.KeyEvent
 import android.os.Bundle
 import android.os.Process
 import android.os.StrictMode
@@ -47,6 +48,15 @@ class MainActivity : ComponentActivity() {
                 EnsydoApp(vm)
             }
         }
+    }
+
+    // M on a hardware keyboard that no field typed (the web's shortcut): Move to.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_M && event.hasNoModifiers() && event.repeatCount == 0) {
+            ViewModelProvider(this)[AppViewModel::class.java].moveKey.tryEmit(Unit)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).

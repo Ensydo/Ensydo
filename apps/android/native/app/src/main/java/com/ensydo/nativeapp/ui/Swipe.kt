@@ -34,6 +34,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -125,6 +130,24 @@ class RowSelection(
 val LocalRowSelection = compositionLocalOf { RowSelection() }
 
 /**
+ * A page whose rows can be dragged into place (the web's touch drag, `drag.svelte.ts`): a row held
+ * for the long-press timeout lifts ([start]) and follows the finger ([move], the finger's y in
+ * root coordinates); let go after moving, it drops where the page shows ([end] with true); let go
+ * still, it's selected instead, as the hold does elsewhere. [can] says which rows lift.
+ */
+class RowDrag(
+    val can: (String) -> Boolean,
+    val start: (String) -> Unit,
+    val move: (Float) -> Unit,
+    val end: (Boolean) -> Unit,
+)
+
+val LocalRowDrag = compositionLocalOf<RowDrag?> { null }
+
+/** How much larger a lifted row is drawn (the web's drag preview lifts it the same way). */
+private const val LIFT_SCALE = 1.03f
+
+/**
  * The actions of a task row, the web's defaults (synced-settings `swipeRight`/`swipeLeft`): right
  * marks done (the checkbox's own animation and write), left selects it (or lets it go).
  */
@@ -151,7 +174,9 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
  * Vertical moves scroll as usual; a touch that starts on the checkbox, or while a card is open,
  * isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
  * A touch held still for the long-press timeout selects the task (the web's touch long press,
- * `onhold`), with the long-press buzz; its up is swallowed too, so the card doesn't open.
+ * `onhold`), with the long-press buzz; its up is swallowed too, so the card doesn't open. On a
+ * page that takes drops ([LocalRowDrag]) the held row lifts instead and follows the finger; let
+ * go still, it's selected.
  * [inset] is how far the row is indented, which moves the checkbox's zone with it.
  */
 @Composable
@@ -171,6 +196,14 @@ fun SwipeRow(
     val latest = rememberUpdatedState(actions)
     val hold = rememberUpdatedState(LocalRowSelection.current.hold)
     val selecting = rememberUpdatedState(LocalRowSelection.current.picked.isNotEmpty())
+    val drag = rememberUpdatedState(LocalRowDrag.current)
+    val pinnable = rememberUpdatedState(LocalPinnableContainer.current)
+    // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is
+    // drawn under the finger (read in the layer only, so a move recomposes nothing).
+    var lifted by remember { mutableStateOf(false) }
+    var top by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    var grip by remember { mutableFloatStateOf(0f) }
     var dx by remember { mutableFloatStateOf(0f) }
     var active by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
@@ -184,7 +217,9 @@ fun SwipeRow(
 
     Box(
         modifier
+            .zIndex(if (lifted) 1f else 0f)
             .fillMaxWidth()
+            .onGloballyPositioned { top = it.positionInRoot().y }
             .semantics {
                 this.selected = selected
                 customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
@@ -205,10 +240,14 @@ fun SwipeRow(
                     // Not on the pick box at the row's end while selecting (its tap picks; the web's
                     // long press on it is no hold on the row).
                     val onPickBox = selecting.value && down.position.x > size.width - PICK_ZONE.toPx()
-                    var still = hold.value != null && !onPickBox
+                    var still = (hold.value != null || drag.value?.can?.invoke(task.id) == true) && !onPickBox
                     var held = false
                     var last = down.uptimeMillis
-                    while (true) {
+                    // Held on a page that takes drops: lifted, and whether the finger has moved since.
+                    var lifting: RowDrag? = null
+                    var dragged = false
+                    var pin: PinnableContainer.PinnedHandle? = null
+                    try { while (true) {
                         val event = if (still) {
                             withTimeoutOrNull((holdAt - last).coerceAtLeast(0L)) { awaitPointerEvent(PointerEventPass.Initial) }
                         } else {
@@ -218,14 +257,42 @@ fun SwipeRow(
                             // Held: the task is selected; the rest of this touch is the hold's (no swipe, no tap).
                             still = false
                             held = true
-                            hold.value?.invoke(task.id)
+                            val d = drag.value
+                            if (d != null && d.can(task.id)) {
+                                // Kept composed while the list scrolls under it.
+                                pin = pinnable.value?.pin()
+                                lifting = d
+                                grip = down.position.y
+                                finger = top + grip
+                                lifted = true
+                                d.start(task.id)
+                                d.move(finger)
+                            } else {
+                                hold.value?.invoke(task.id)
+                            }
                             buzz.performHapticFeedback(HapticFeedbackType.LongPress)
                             continue
                         }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         last = change.uptimeMillis
                         if (held) {
+                            // An up that is already consumed is a cancelled pointer: nothing dropped or selected.
+                            val cancelled = change.isConsumed
                             change.consume()
+                            val d = lifting
+                            if (d != null) {
+                                if ((change.position - down.position).getDistance() > slop) dragged = true
+                                finger = top + change.position.y
+                                d.move(finger)
+                                if (!change.pressed) {
+                                    lifting = null
+                                    d.end(dragged && !cancelled)
+                                    // Let go still: the hold's selection.
+                                    if (!dragged && !cancelled) hold.value?.invoke(task.id)
+                                    break
+                                }
+                                continue
+                            }
                             if (!change.pressed) break
                             continue
                         }
@@ -249,6 +316,11 @@ fun SwipeRow(
                             acted = if (consumedBefore) null else tracker.release()
                             break
                         }
+                    } } finally {
+                        // Cancelled while lifted: nothing dropped.
+                        lifting?.end(false)
+                        pin?.release()
+                        lifted = false
                     }
                     if (followed) {
                         val from = dx
@@ -281,14 +353,21 @@ fun SwipeRow(
         }
         Box(
             Modifier
-                .graphicsLayer { translationX = offset() }
+                .graphicsLayer {
+                    translationX = offset()
+                    // Lifted: under the finger, a little larger, on the raised surface's colour.
+                    translationY = if (lifted) finger - grip - top else 0f
+                    val lift = if (lifted) LIFT_SCALE else 1f
+                    scaleX = lift
+                    scaleY = lift
+                }
                 .then(
-                    if (moved || selected) {
+                    if (moved || selected || lifted) {
                         // The page's colour under the moved row (the highlight's when selected), rounded like its highlight.
                         Modifier.drawBehind {
                             val side = 8.dp.toPx()
                             drawRoundRect(
-                                if (selected) c.accent else c.background,
+                                if (lifted) c.popover else if (selected) c.accent else c.background,
                                 topLeft = Offset(side, 0f),
                                 size = Size(size.width - 2 * side, size.height),
                                 cornerRadius = CornerRadius(EnsydoTokens.radius.row.toPx()),

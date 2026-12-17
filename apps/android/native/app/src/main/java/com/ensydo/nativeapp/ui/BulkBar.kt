@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,10 @@ fun BulkBar(
 ) {
     val c = LocalColors.current
     var moving by remember { mutableStateOf(false) }
+    if (lists != null) {
+        val moveKey = LocalMoveKey.current
+        LaunchedEffect(moveKey) { moveKey.collect { moving = true } }
+    }
     var more by remember { mutableStateOf(false) }
     BottomAppBar(modifier.testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground) }
