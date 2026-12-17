@@ -1,7 +1,19 @@
 package com.ensydo.nativeapp.ui.dates
 
 import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.X
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import com.ensydo.nativeapp.DateFact
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +22,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -33,6 +48,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.Txt
@@ -44,13 +60,13 @@ import com.ensydo.nativeapp.ui.currentRowWords
  * reminders or the deadline's ([deadline], in red): which date they're before, what's set (each as
  * the moment it fires and how long before, with an ×), then the common ones under a label that
  * says the rest; a set chip is pressed and a tap takes it away again. Each tap is one
- * [WhenEdit.Reminder]; the core keeps to at most ten. ("Other…", any other reminder on a wheel,
- * comes later.)
+ * [WhenEdit.Reminder]; the core keeps to at most ten. "Other…" opens a wheel for any other one,
+ * which the core works out ([other]).
  */
 // @feature:reminders.set
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) -> Unit, back: () -> Unit) {
+internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) -> Unit, other: OtherSource?, back: () -> Unit) {
     val c = LocalColors.current
     val words = currentRowWords()
     val locale = locale()
@@ -127,7 +143,147 @@ internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) ->
                 }
             }
         }
+        if (other != null && due != null) OtherPart(due, r, deadline, other, onEdit)
     }
+}
+
+/** Works out the "Other…" wheel (the core's `reminder_other`) for a date, a wheel and what's set. */
+typealias OtherSource = suspend (DateFact, OtherWheel, List<Long>) -> OtherReminder?
+
+/**
+ * "Other…" (`ReminderPanel.svelte`'s wheel): a row of its own that opens a wheel. All day: which
+ * day before, and the time on it; at a time: how many of which unit before. Under it, when that
+ * fires and Add. The core says the columns, the offset, when it fires and whether it may be added.
+ */
+// @feature:reminders.set
+@Composable
+private fun OtherPart(due: DateFact, r: Reminders, deadline: Boolean, other: OtherSource, onEdit: (WhenEdit) -> Unit) {
+    val c = LocalColors.current
+    val words = currentRowWords()
+    val locale = locale()
+    val name = if (deadline) "deadline" else "start"
+    var open by rememberSaveable(deadline) { mutableStateOf(false) }
+    // Kept while it's closed, and worked out before it opens, so it opens on the wheel it was left at.
+    var wheel by rememberSaveable(deadline, saver = OtherWheelSaver) { mutableStateOf(OtherWheel()) }
+    var o by remember(deadline) { mutableStateOf<OtherReminder?>(null) }
+    var answeredFor by remember(deadline) { mutableStateOf<OtherWheel?>(null) }
+    val set = remember(r.set) { r.set.map { it.minutes } }
+    LaunchedEffect(due, wheel, set) {
+        val asked = wheel
+        val answer = other(due, asked, set)
+        o = answer
+        answeredFor = asked
+        // The core keeps the amount to what the unit allows (`wheel.amount = min(...)` on the web).
+        if (answer != null && answer.amount != asked.amount) wheel = asked.copy(amount = answer.amount)
+    }
+    PressBox(
+        onClick = { open = !open },
+        modifier = Modifier.heightIn(min = 40.dp).testTag("reminder-custom-$name").semantics { role = Role.Button },
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        fill = if (open) c.fillQuiet else Color.Transparent,
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(LucidePaths.Plus, c.primaryText, 16.dp)
+            Spacer(Modifier.width(6.dp))
+            Txt(stringResource(R.string.reminder_other), Type.bodyMedium, c.primaryText)
+        }
+    }
+    if (!open) return
+    val now = o ?: return
+    // Add waits for the wheels to rest and the core to answer for where they stand.
+    var moving by remember { mutableStateOf(setOf<String>()) }
+    fun turning(tag: String): (Boolean) -> Unit = { on -> moving = if (on) moving + tag else moving - tag }
+    val pending = answeredFor != wheel
+    val context = LocalContext.current
+    val hours24 = remember(context) { android.text.format.DateFormat.is24HourFormat(context) }
+    Column(Modifier.testTag("reminder-other"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)), contentAlignment = Alignment.Center) {
+            WheelBand()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                if (now.timed) {
+                    val amounts = remember(now.most) { (1..now.most).map(Int::toString) }
+                    val unitLabels = now.units.map { u -> unitLabel(u) }
+                    Wheel(
+                        amounts, now.amount - 1, loop = false, tag = "other-amount",
+                        label = stringResource(R.string.how_long_before), onMoving = turning("other-amount"),
+                    ) { i -> wheel = wheel.copy(amount = i + 1) }
+                    Wheel(
+                        unitLabels, now.units.indexOf(wheel.unit).coerceAtLeast(0), loop = false, tag = "other-unit", width = 96.dp,
+                        label = stringResource(R.string.unit), onMoving = turning("other-unit"),
+                    ) { i -> wheel = wheel.copy(unit = now.units[i]) }
+                    Txt(stringResource(R.string.before_word), Type.body, c.mutedForeground, Modifier.padding(start = 8.dp))
+                } else {
+                    val dayLabels = now.days.map { d -> dayLabel(d) }
+                    Wheel(
+                        dayLabels, now.days.indexOf(wheel.day).coerceAtLeast(0), loop = false, tag = "other-day", width = 140.dp,
+                        label = stringResource(R.string.reminder_day), onMoving = turning("other-day"),
+                    ) { i -> wheel = wheel.copy(day = now.days[i]) }
+                    Box(Modifier.weight(1f)) {
+                        TimeWheel(
+                            "%02d:%02d".format(java.util.Locale.ROOT, wheel.hour, wheel.minute), hours24,
+                            onChange = { t -> wheel = wheel.copy(hour = t.take(2).toInt(), minute = t.drop(3).take(2).toInt()) },
+                            band = false,
+                            onMoving = turning("other-time"),
+                        )
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val fires = now.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") } ?: ""
+            Txt(fires, Type.rowSemibold, if (deadline) c.destructive else c.foreground, Modifier.weight(1f).padding(start = 2.dp).testTag("reminder-other-when"), maxLines = 1)
+            AddButton(enabled = now.canAdd && !pending && moving.isEmpty(), deadline = deadline) {
+                onEdit(WhenEdit.Reminder(deadline, now.minutes, on = true))
+                open = false
+            }
+        }
+    }
+}
+
+/** Add, in the picked colour: the state's, or the deadline's red. Faded while it can't be pressed. */
+@Composable
+private fun AddButton(enabled: Boolean, deadline: Boolean, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val fill = if (deadline) c.destructive else c.state
+    PressBox(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .width(140.dp)
+            .height(48.dp)
+            .testTag("reminder-other-add")
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
+        shape = RoundedCornerShape(EnsydoTokens.radius.item),
+        fill = fill,
+        pressed = Ok.mix(Color.Black, fill, 0.12f),
+    ) {
+        Txt(stringResource(R.string.action_add), Type.rowSemibold, if (deadline) c.onPrimary else c.stateForeground)
+    }
+}
+
+private val OtherWheelSaver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.MutableState<OtherWheel>, Int>(
+    save = { s -> s.value.let { listOf(it.day, it.hour, it.minute, it.amount, it.unit) } },
+    restore = { l -> mutableStateOf(OtherWheel(l[0], l[1], l[2], l[3], l[4])) },
+)
+
+/** A unit (minutes in it) as the wheel says it. */
+@Composable
+private fun unitLabel(u: Int): String = when (u) {
+    1 -> stringResource(R.string.unit_minutes_short)
+    60 -> stringResource(R.string.unit_hours_short)
+    1440 -> stringResource(R.string.unit_days)
+    else -> stringResource(R.string.unit_weeks)
+}
+
+/** A day before the date as the wheel says it ("On the day", "2 days before", "1 week before"). */
+@Composable
+private fun dayLabel(d: Int): String = if (d == 0) {
+    stringResource(R.string.reminder_on_the_day)
+} else {
+    stringResource(
+        R.string.reminder_before,
+        if (d % 7 == 0) pluralStringResource(R.plurals.unit_week, d / 7, d / 7) else pluralStringResource(R.plurals.unit_day, d, d),
+    )
 }
 
 /** The reminders as the tile says them: when each fires ("Today 9:00, Fri 8:00"), or null. */

@@ -33,4 +33,12 @@
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
     </plurals>
+    <string name="reminder_other">Add custom…</string>
+    <string name="reminder_on_the_day">On the day</string>
+    <string name="reminder_day">Day</string>
+    <string name="how_long_before">How long before</string>
+    <string name="unit">Unit</string>
+    <string name="unit_minutes_short">min</string>
+    <string name="unit_hours_short">hrs</string>
+    <string name="before_word">before</string>
 </resources>

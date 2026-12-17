@@ -412,7 +412,10 @@ add's parser for nothing).
 - Quick add is a plain call (`Core::quick_add`, the binding's `quick_add(json)`): it runs per
   keystroke and needs nothing from storage. So is a date typed into the When picker
   (`Core::when_text`, `when_text(json)`: the reading under the field); the `when` feature's
-  `typed` edit reads the same text again when it writes.
+  `typed` edit reads the same text again when it writes. So is the When picker's "Other…" reminder
+  (`Core::reminder_other`, `reminder_other(json)`, `screens/reminder_other.rs`): the wheel's
+  columns for the date, the offset its position stands for, when that fires and whether it may
+  be added; the `when` feature's reminder edit adds it.
 - The routine editor is a plain call too (`Core::routine_editor`, the binding's
   `routine_editor(json)`, `screens/routine_editor.rs`): `{"op":"start","id":…,"now":…}` opens a
   routine's draft (or a new one's, `id` null), and `{"op":"change","draft":…,"change":…}` applies a
@@ -427,7 +430,7 @@ add's parser for nothing).
 - Nothing the app reads at frame rate waits for the core. The native binding runs the core on a
   thread of its own and queues calls there without holding a lock while one runs; after each step
   it publishes the shown models (as JSON) and quick add's source (the view, shared) as immutable
-  snapshots, and `screen(json)`, `quickAdd(json)` and `whenText(json)` read those on the caller's thread. So a long
+  snapshots, and `screen(json)`, `quickAdd(json)`, `whenText(json)` and `reminderOther(json)` read those on the caller's thread. So a long
   step, such as a big sync page being applied, never holds up a frame (a test holds the core's
   thread and reads). `update` and `resolve` wait for their step: call them off the main thread.
   Changes are told per batch, not per record: a sync page arrives as one `received` per part

@@ -118,9 +118,11 @@ fun WhenSheet(
     onDismiss: () -> Unit,
     /** Reads a date typed in words (the core's `when_text`); null: no field (the bulk bar's Date). */
     read: (suspend (String) -> WhenReading?)? = null,
+    /** Works out the "Other…" reminder's wheel (the core's `reminder_other`); null: no "Other…". */
+    other: OtherSource? = null,
 ) {
     EnsydoSheet(visible = visible && model != null, onDismiss = onDismiss) {
-        if (model != null) WhenContent(model, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars), read)
+        if (model != null) WhenContent(model, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars), read, other)
     }
 }
 
@@ -133,6 +135,7 @@ internal fun WhenContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     read: (suspend (String) -> WhenReading?)? = null,
+    other: OtherSource? = null,
 ) {
     val motion = LocalMotion.current
     var page by rememberSaveable { mutableStateOf(first) }
@@ -154,8 +157,8 @@ internal fun WhenContent(
                     WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
                     WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
                     WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
-                    WhenPage.Reminders -> ReminderPage(m, deadline = false, onEdit) { page = WhenPage.Main }
-                    WhenPage.DeadlineReminders -> ReminderPage(m, deadline = true, onEdit) { page = WhenPage.Deadline }
+                    WhenPage.Reminders -> ReminderPage(m, deadline = false, onEdit, other) { page = WhenPage.Main }
+                    WhenPage.DeadlineReminders -> ReminderPage(m, deadline = true, onEdit, other) { page = WhenPage.Deadline }
                 }
             }
         }

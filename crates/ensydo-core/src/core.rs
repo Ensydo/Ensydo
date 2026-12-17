@@ -359,6 +359,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// The When picker's "Other…" reminder (`screens::reminder_other`), in the context of the
+    /// last `screens` start.
+    #[must_use]
+    pub fn reminder_other(
+        &self,
+        input: &screens::reminder_other::OtherInput,
+    ) -> screens::reminder_other::OtherReminder {
+        self.screens.reminder_other(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The routine editor for `input` (`screens::routine_editor`): a routine's draft, or a draft
     /// changed, and what its rows show.
     #[must_use]

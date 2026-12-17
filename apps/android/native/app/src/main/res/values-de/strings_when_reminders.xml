@@ -32,4 +32,12 @@
         <item quantity="one">%1$d Stunde</item>
         <item quantity="other">%1$d Stunden</item>
     </plurals>
+    <string name="reminder_other">Eigene hinzufügen…</string>
+    <string name="reminder_on_the_day">Am Tag</string>
+    <string name="reminder_day">Tag</string>
+    <string name="how_long_before">Wie lange vorher</string>
+    <string name="unit">Einheit</string>
+    <string name="unit_minutes_short">Min.</string>
+    <string name="unit_hours_short">Std.</string>
+    <string name="before_word">vorher</string>
 </resources>

@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.ui.dates
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -12,6 +14,7 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.ui.CardChips
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -111,9 +114,59 @@ class WhenTest {
 
     private val sent = mutableListOf<WhenEdit>()
 
-    private fun show(card: String, first: WhenPage = WhenPage.Main) {
+    private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null) {
         val model = WhenModel.parse(JSONObject(card))
-        compose.setContent { EnsydoTheme { WhenContent(model, first, { sent += it }, {}) } }
+        compose.setContent { EnsydoTheme { WhenContent(model, first, { sent += it }, {}, other = other) } }
+    }
+
+    /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
+    private val otherAnswer = """{"timed":true,"days":[0,1,2,3,4,5,6,7,14],"units":[1,60,1440,10080],"most":60,
+        "amount":30,"minutes":-30,"word":{"kind":"before","amount":30,"unit":"minute","time":null},
+        "fires":{"date":"2026-12-18","time":"09:30","days":1,"word":"tomorrow"},"canAdd":true}"""
+
+    @Test
+    fun readsTheOtherReminder() {
+        val o = OtherReminder.parse(otherAnswer)
+        assertEquals(true, o.timed)
+        assertEquals(listOf(1, 60, 1440, 10080), o.units)
+        assertEquals(-30L, o.minutes)
+        assertEquals(DateFact("2026-12-18", "09:30", 1, "tomorrow"), o.fires)
+        assertEquals(ReminderWord("before", 30, "minute", null), o.word)
+    }
+
+    // @feature:reminders.set
+    @Test
+    fun otherAddsTheReminderTheCoreWorksOut() {
+        val asked = mutableListOf<OtherWheel>()
+        show(reminderCard, other = { _, w, _ -> asked += w; OtherReminder.parse(otherAnswer) })
+        compose.onNodeWithTag("tile-reminder").performClick()
+        compose.onNodeWithTag("reminder-custom-start").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("reminder-other").assertIsDisplayed()
+        assertEquals(OtherWheel(), asked.first())
+        compose.onNodeWithTag("reminder-other-add").performClick()
+        assertEquals(WhenEdit.Reminder(false, -30, true), sent.last())
+    }
+
+    // @feature:reminders.set
+    @Test
+    fun otherTakesTheCoresAmountAndWaitsForItsAnswer() {
+        val asked = mutableListOf<OtherWheel>()
+        val later = CompletableDeferred<Unit>()
+        show(reminderCard, other = { _, w, _ ->
+            asked += w
+            if (asked.size > 1) later.await()
+            OtherReminder.parse(otherAnswer)
+        })
+        compose.onNodeWithTag("tile-reminder").performClick()
+        compose.onNodeWithTag("reminder-custom-start").performClick()
+        compose.waitForIdle()
+        // The core said 30 where the wheel stood at 15: the wheel moves there and asks again.
+        assertEquals(OtherWheel(amount = 30), asked.last())
+        compose.onNodeWithTag("reminder-other-add").assertIsNotEnabled()
+        later.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithTag("reminder-other-add").assertIsEnabled()
     }
 
     @Test

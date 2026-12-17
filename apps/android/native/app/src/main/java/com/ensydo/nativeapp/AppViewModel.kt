@@ -14,6 +14,8 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
+import com.ensydo.nativeapp.ui.dates.OtherReminder
+import com.ensydo.nativeapp.ui.dates.OtherWheel
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenReading
 import com.ensydo.nativeapp.core.BrowseModel
@@ -1608,6 +1610,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("comments", "markRead").put("now", at).put("taskId", taskId).apply { upTo?.let { put("at", it) } } }
+    }
+
+    /**
+     * The When picker's "Other…" reminder before [due] for the wheel at [wheel], with [set] the
+     * offsets set (the core's `reminder_other`, a wheel's rate). Worked out off the main thread.
+     */
+    // @feature:reminders.set
+    suspend fun reminderOther(due: DateFact, wheel: OtherWheel, set: List<Long>): OtherReminder? {
+        val at = now()
+        return withContext(Dispatchers.Default) {
+            val input = JSONObject()
+                .put("date", due.date)
+                .put("time", due.time ?: JSONObject.NULL)
+                .put("wheel", wheel.json())
+                .put("set", JSONArray(set))
+                .put("now", at)
+                .toString()
+            driver?.reminderOther(input)?.let(OtherReminder::parse)
+        }
     }
 
     /**
