@@ -664,6 +664,40 @@ fn date_sets_the_start_keeping_each_ones_time_and_a_new_time_gets_the_automatic_
 }
 
 #[test]
+fn a_start_in_days_is_today_plus_them_keeping_the_time() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": "09:30" } }),
+            ),
+            item("b", "l1", &json!({})),
+        ],
+        &json!(15),
+    );
+    done_well(&w.batch(BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into()],
+        start: Some(json!({ "days": 0 })),
+    }));
+    assert_eq!(
+        w.fields("a")["start"],
+        json!({ "date": "2026-12-16", "time": "09:30" })
+    );
+    done_well(&w.batch(BatchEvent::Date {
+        now: NOON,
+        ids: vec!["b".into()],
+        start: Some(json!({ "days": 1 })),
+    }));
+    assert_eq!(
+        w.fields("b")["start"],
+        json!({ "date": "2026-12-17", "time": null })
+    );
+}
+
+#[test]
 fn the_event_as_json() {
     let e: Event = serde_json::from_value(
         json!({ "feature": "batch", "event": "trash", "now": 1, "ids": ["a"] }),
