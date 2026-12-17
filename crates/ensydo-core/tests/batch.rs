@@ -413,6 +413,122 @@ fn not_done_reopens_the_done_ones_and_ends_wont_do() {
     assert!(w.fields("o").get("completedAt").is_none_or(Value::is_null));
 }
 
+// @feature:tasks.wont-do
+#[test]
+fn wont_do_closes_the_open_ones_and_turns_a_done_one() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "b",
+                "l1",
+                &json!({ "completedAt": "2026-12-01T10:00:00.000Z" }),
+            ),
+            item("n", "l1", &json!({ "kind": "note" })),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["a".into(), "b".into(), "n".into()],
+        series: false,
+    }));
+    assert!(w.fields("a")["completedAt"].is_string());
+    assert_eq!(w.fields("a")["cancelled"], json!(true));
+    // Done already: kept done, now won't do.
+    assert_eq!(
+        w.fields("b")["completedAt"],
+        json!("2026-12-01T10:00:00.000Z")
+    );
+    assert_eq!(w.fields("b")["cancelled"], json!(true));
+    // A note: as it was.
+    assert!(
+        w.fields("n")
+            .get("cancelled")
+            .is_none_or(|c| c != &json!(true))
+    );
+}
+
+#[test]
+fn wont_do_skips_one_given_up_already_and_reads_without_series() {
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "wontDo", "now": 1, "ids": ["a"] }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::WontDo {
+            now: 1,
+            ids: vec!["a".into()],
+            series: false
+        })
+    );
+    let mut w = world(
+        &[
+            list("l1"),
+            item("c", "l1", &json!({ "cancelled": true })),
+            item("p", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["c".into(), "p".into()],
+        series: true,
+    }));
+    // Given up already: as it was.
+    assert!(w.fields("c").get("completedAt").is_none_or(Value::is_null));
+    // `series` on one that doesn't repeat: closed as any other.
+    assert!(w.fields("p")["completedAt"].is_string());
+    assert_eq!(w.fields("p")["cancelled"], json!(true));
+}
+
+// @feature:tasks.repeat-wont-do
+#[test]
+fn wont_do_on_a_repeating_one_gives_up_this_one_or_the_series() {
+    let repeating = json!({ "start": { "date": "2026-12-16", "time": null },
+                            "repeat": { "freq": "daily", "interval": 1 } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("r", "l1", &repeating),
+            item("s", "l1", &repeating),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["r".into()],
+        series: false,
+    }));
+    // This one: open, on its next day, with a won't-do copy left behind.
+    assert!(w.fields("r").get("completedAt").is_none_or(Value::is_null));
+    assert_ne!(w.fields("r")["cancelled"], json!(true));
+    assert_eq!(w.fields("r")["start"]["date"], json!("2026-12-17"));
+    let copies: Vec<_> = w
+        .records
+        .keys()
+        .filter(|id| !["l1", "r", "s"].contains(&id.as_str()))
+        .filter(|id| w.records[*id].payload.as_ref().unwrap()["type"] == json!("item"))
+        .cloned()
+        .collect();
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert_eq!(w.fields(&copies[0])["cancelled"], json!(true));
+    assert!(w.fields(&copies[0])["completedAt"].is_string());
+
+    done_well(&w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["s".into()],
+        series: true,
+    }));
+    // The series: closed where it was, its rule kept.
+    assert!(w.fields("s")["completedAt"].is_string());
+    assert_eq!(w.fields("s")["cancelled"], json!(true));
+    assert_eq!(w.fields("s")["start"]["date"], json!("2026-12-16"));
+    assert_eq!(w.fields("s")["repeat"]["freq"], json!("daily"));
+}
+
 #[test]
 fn delete_trashes_each_with_its_subtasks() {
     let mut w = world(
@@ -1651,4 +1767,89 @@ fn undo_of_the_when_pickers_day_puts_back_each_ones_dates() {
     assert_eq!(field(&w, "a", "reminders"), a["reminders"]);
     assert_eq!(field(&w, "b", "start"), Value::Null);
     assert_eq!(field(&w, "b", "reminders"), Value::Null);
+}
+
+// @feature:tasks.wont-do
+#[test]
+fn undo_of_a_wont_do_puts_each_back_as_it_was() {
+    let repeating = json!({ "start": { "date": "2026-12-16", "time": null },
+                            "repeat": { "freq": "daily", "interval": 1 } });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({})),
+            item(
+                "d",
+                "l1",
+                &json!({ "completedAt": "2026-12-01T10:00:00.000Z" }),
+            ),
+            item("s", "l1", &repeating),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["a".into(), "d".into(), "s".into()],
+        series: true,
+    });
+    let u = undoable(&notes);
+    assert_eq!(
+        u.toast,
+        Toast::WontDo {
+            count: 3,
+            moved_on: false,
+            next: None
+        }
+    );
+    done_well(&undo(&mut w, &u));
+    // Open again, not won't do.
+    assert!(field(&w, "a", "completedAt").is_null());
+    assert_ne!(field(&w, "a", "cancelled"), json!(true));
+    // Done still, not won't do.
+    assert_eq!(
+        field(&w, "d", "completedAt"),
+        json!("2026-12-01T10:00:00.000Z")
+    );
+    assert_ne!(field(&w, "d", "cancelled"), json!(true));
+    // The series open again.
+    assert!(field(&w, "s", "completedAt").is_null());
+    assert_ne!(field(&w, "s", "cancelled"), json!(true));
+}
+
+// @feature:tasks.repeat-wont-do
+#[test]
+fn undo_of_a_wont_do_on_this_occurrence_puts_it_back_without_its_copy() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "r",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null },
+                         "repeat": { "freq": "daily", "interval": 1 } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::WontDo {
+        now: NOON,
+        ids: vec!["r".into()],
+        series: false,
+    });
+    let copy = wrote(&notes)[1].clone();
+    let u = undoable(&notes);
+    assert!(matches!(
+        u.toast,
+        Toast::WontDo {
+            count: 1,
+            moved_on: true,
+            next: Some(_)
+        }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "r", "start")["date"], json!("2026-12-16"));
+    assert!(
+        w.records.get(&copy).is_none_or(|r| r.payload.is_none()),
+        "the copy is gone"
+    );
 }

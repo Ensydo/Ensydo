@@ -70,6 +70,19 @@ pub enum Event {
         /// The tasks.
         ids: Vec<String>,
     },
+    /// Won't do: closes them as given up, not done (the web's `wontDo`). A done one only turns
+    /// won't do; an open repeating one gives up this occurrence and moves on (a won't-do copy
+    /// stays behind), or with `series` closes the whole series, its rule kept. Notes, trashed
+    /// ones and ones already won't do stay as they are.
+    WontDo {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+        /// A repeating one: true = the whole series, else this occurrence.
+        #[serde(default)]
+        series: bool,
+    },
     /// Delete: moves them to the trash, each with its subtasks.
     Trash {
         /// The time (ms).
@@ -193,6 +206,17 @@ pub enum Toast {
         /// Its next start.
         next: Option<DateFact>,
     },
+    /// One: "Won't do" (`toast_wontdo`); a repeating one that moved on: "Won't do. Next: {next}"
+    /// (`toast_wontdo_next`, `next` said as `dueLabel`, none: `toast_soon`). More:
+    /// `toast_batch_wontdo`.
+    WontDo {
+        /// How many.
+        count: usize,
+        /// One that moved on to its next occurrence.
+        moved_on: bool,
+        /// Its next start.
+        next: Option<DateFact>,
+    },
     /// One: `toast_task_trashed`; more: `toast_batch_trashed`.
     Trashed {
         /// How many picked (subtasks along not counted).
@@ -248,6 +272,8 @@ enum Back {
     Moved(Vec<Tree>),
     /// A Move of some within their list and some from others.
     Both(Vec<(String, Obj)>, Vec<Tree>),
+    /// Won't do: the fields to put back (a done one, a series) and the ones closed as a Done is.
+    Closed(Vec<(String, Obj)>, Vec<(String, Obj, Option<String>)>),
 }
 
 /// A task moved to another list with its subtasks: where it was, and each copy with the
@@ -320,6 +346,7 @@ pub fn update(
     let now = match &event {
         Event::Complete { now, .. }
         | Event::Reopen { now, .. }
+        | Event::WontDo { now, .. }
         | Event::Trash { now, .. }
         | Event::Date { now, .. }
         | Event::Move { now, .. }
@@ -340,7 +367,7 @@ pub fn update(
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
-        Event::Complete { ids, .. } => {
+        Event::Complete { ids, .. } | Event::WontDo { ids, .. } => {
             let mut set = batches.completing.borrow_mut();
             ids.retain(|id| set.insert(id.clone()));
             Some(Completed(Rc::clone(&batches.completing), ids.clone()))
@@ -531,6 +558,67 @@ async fn run(
             write(engine, changes, wrote).await?;
             // An untick offers no Undo, as on the web.
             None
+        }
+        Event::WontDo { now, ids, series } => {
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let now = now as f64;
+            let (mut fields_back, mut back) = (Vec::new(), Vec::new());
+            for id in ids {
+                let Some(before) = fields(engine, &id).await? else {
+                    continue;
+                };
+                let task = before.get("kind").and_then(Value::as_str).unwrap_or("task") == "task";
+                if !task || truthy(before.get("cancelled")) {
+                    continue;
+                }
+                if truthy(before.get("completedAt")) {
+                    // Undo: done again, not won't do.
+                    fields_back.push((id.clone(), one("cancelled", Value::Bool(false))));
+                    write(
+                        engine,
+                        vec![(id, one("cancelled", Value::Bool(true)))],
+                        wrote,
+                    )
+                    .await?;
+                } else if series && truthy(before.get("repeat")) && truthy(before.get("start")) {
+                    let mut closed = one(
+                        "completedAt",
+                        Value::String(iso_string(now).map_err(|e| e.to_string())?),
+                    );
+                    closed.insert("cancelled".into(), Value::Bool(true));
+                    // Undo: reopened (which ends the won't do).
+                    fields_back.push((id.clone(), one("completedAt", Value::Null)));
+                    write(engine, vec![(id, closed)], wrote).await?;
+                } else {
+                    let copy = complete_item(engine, &id, now, true, at.tz)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    wrote.push(id.clone());
+                    wrote.extend(copy.clone());
+                    let kept: Obj = if copy.is_some() {
+                        before
+                            .into_iter()
+                            .filter(|(k, _)| COMPLETE_BACK.contains(&k.as_str()))
+                            .collect()
+                    } else {
+                        Obj::new()
+                    };
+                    back.push((id, kept, copy));
+                }
+            }
+            let moved_on = match (fields_back.as_slice(), back.as_slice()) {
+                ([], [(id, _, Some(_))]) => Some(fields(engine, id).await?),
+                _ => None,
+            };
+            let toast = Toast::WontDo {
+                count: fields_back.len() + back.len(),
+                moved_on: moved_on.is_some(),
+                next: moved_on
+                    .flatten()
+                    .and_then(|f| date_fact(&f, "start", at.today)),
+            };
+            (!fields_back.is_empty() || !back.is_empty())
+                .then_some((Back::Closed(fields_back, back), toast))
         }
         Event::Trash { now, ids } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
@@ -828,28 +916,10 @@ async fn undo(
 ) -> Result<(), String> {
     let engine = engine.as_ref();
     match back {
-        Back::Complete(tasks) => {
-            // The plain ones first, in one write; then each that moved on.
-            let (moved_on, plain): (Vec<_>, Vec<_>) =
-                tasks.into_iter().partition(|(_, _, copy)| copy.is_some());
-            let reopen = plain
-                .into_iter()
-                .map(|(id, ..)| {
-                    let mut c = Obj::new();
-                    c.insert("completedAt".into(), Value::Null);
-                    (id, c)
-                })
-                .collect();
-            put_back(engine, reopen, wrote).await?;
-            for (id, before, copy) in moved_on.into_iter().rev() {
-                let Some(copy) = copy else { continue };
-                undo_complete(engine, &id, &before, &copy)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                wrote.push(id);
-                wrote.push(copy);
-            }
-            Ok(())
+        Back::Complete(tasks) => complete_back(engine, tasks, wrote).await,
+        Back::Closed(fields, tasks) => {
+            put_back(engine, fields, wrote).await?;
+            complete_back(engine, tasks, wrote).await
         }
         Back::Trash(ids) => {
             let restore = ids
@@ -869,6 +939,36 @@ async fn undo(
             move_back(engine, trees, people, wrote).await
         }
     }
+}
+
+/// Undoes a Done (or a Won't do closed as one): the plain ones reopened, in one write, then
+/// each that moved on put back by the kernel's `undo_complete`.
+async fn complete_back(
+    engine: &Engine,
+    tasks: Vec<(String, Obj, Option<String>)>,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    // The plain ones first, in one write; then each that moved on.
+    let (moved_on, plain): (Vec<_>, Vec<_>) =
+        tasks.into_iter().partition(|(_, _, copy)| copy.is_some());
+    let reopen = plain
+        .into_iter()
+        .map(|(id, ..)| {
+            let mut c = Obj::new();
+            c.insert("completedAt".into(), Value::Null);
+            (id, c)
+        })
+        .collect();
+    put_back(engine, reopen, wrote).await?;
+    for (id, before, copy) in moved_on.into_iter().rev() {
+        let Some(copy) = copy else { continue };
+        undo_complete(engine, &id, &before, &copy)
+            .await
+            .map_err(|e| e.to_string())?;
+        wrote.push(id);
+        wrote.push(copy);
+    }
+    Ok(())
 }
 
 /// Writes `updates` as they're given (no subtasks along), in one write.
