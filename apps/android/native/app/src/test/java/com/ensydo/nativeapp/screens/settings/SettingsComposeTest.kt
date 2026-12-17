@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -31,6 +33,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Settings › Appearance: a choice goes into the device's store and the theme applies it at once. */
 class SettingsComposeTest : NotesComposeTest() {
@@ -180,6 +183,43 @@ class SettingsComposeTest : NotesComposeTest() {
         await { stored(AppearanceStore.THEME) == "system" && told.size == 2 }
         Thread.sleep(50)
         assertEquals(listOf(ThemeChoice.DARK, ThemeChoice.SYSTEM), told.toList())
+    }
+
+    /** The Sidebar's switches show the core's values; a tap asks for the other value of that field. */
+    // @feature:lists.progress
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun theSidebarSwitchesFlipTheSyncedSettings() {
+        val told = mutableListOf<Pair<String, Boolean>>()
+        rule.setContent {
+            EnsydoTheme(Appearance()) {
+                SettingsContent(
+                    Appearance(),
+                    remember { Chrome() },
+                    store::update,
+                    sidebar = SidebarPrefs(counts = true, progress = false),
+                    onSidebar = { field, on -> told += field to on },
+                )
+            }
+        }
+        rule.onNodeWithTag("settings-show-counts").assertIsOn()
+        rule.onNodeWithTag("settings-show-progress").assertIsOff()
+        rule.onNodeWithTag("settings-show-progress").performClick()
+        rule.onNodeWithTag("settings-show-counts").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("showProgress" to true, "showCounts" to false), told)
+        // Flipped at once, before the core's value comes back.
+        rule.onNodeWithTag("settings-show-progress").assertIsOn()
+        rule.onNodeWithTag("settings-show-counts").assertIsOff()
+    }
+
+    /** Before the core has Browse there's nothing to show the switches from. */
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+    fun noSidebarGroupWithoutTheCoresValues() {
+        show()
+        assertEquals(1, count("settings-animations"))
+        assertEquals(0, count("settings-show-counts"))
     }
 
     // @feature:account.change-password

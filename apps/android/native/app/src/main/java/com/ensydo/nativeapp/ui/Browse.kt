@@ -49,7 +49,8 @@ import kotlin.math.roundToInt
  * Browse, the card the pill grows into (MobileBrowse): opens at half height, a swipe up takes it
  * tall, then the lists scroll; a swipe down shrinks it back and closes it. Head: the account,
  * notifications, archive, settings; then the Inbox, Today, Upcoming, Anytime, Someday and the lists (areas as small
- * headings) with their icon and colour (ListMark) and open count; the current place is filled.
+ * headings) with their icon and colour (ListMark), open count and progress pie (ListPie, as Settings
+ * says); the current place is filled.
  */
 @Composable
 fun BrowseCard(
@@ -214,7 +215,12 @@ fun BrowseCard(
                     Spacer(Modifier.height(8.dp))
                 }
                 for (list in area.lists) {
-                    BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today) {
+                    // Its progress pie, in its colour (grey without one), when Settings shows them.
+                    // @feature:lists.progress
+                    val pie: (@Composable (Color?) -> Unit)? = list.progress?.let { p ->
+                        { mono -> ListPie(p, mono ?: c.tone(list.color)?.fill ?: c.mutedForeground) }
+                    }
+                    BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today, pie = pie) {
                         onOpenList(list.id)
                     }
                 }
@@ -313,6 +319,8 @@ private fun BrowseRow(
     quiet: Boolean = false,
     /** Today's number, after the missed one ([count]); grey, as the web's DueCount. */
     today: Int = 0,
+    /** The list's progress pie, at the row's end after its numbers (in [mono] while lit). */
+    pie: (@Composable (mono: Color?) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -325,7 +333,7 @@ private fun BrowseRow(
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key),
+        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).testTag(key),
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,
@@ -339,6 +347,10 @@ private fun BrowseRow(
             if (count > 0) Txt(count.toString(), Type.countLate, if (lit) ink else c.destructive)
             if (count > 0 && today > 0) Spacer(Modifier.width(6.dp))
             if (today > 0) Txt(today.toString(), Type.count, ink.copy(alpha = 0.6f))
+            if (pie != null) {
+                if (count > 0 || today > 0) Spacer(Modifier.width(8.dp))
+                pie(if (lit) ink else null)
+            }
         }
     }
 }

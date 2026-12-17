@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Der Fortschritt einer Liste und die Schalter der Seitenleiste: die Texte des Webs gleichen Namens. -->
+<resources>
+    <string name="list_progress">%1$d %% erledigt</string>
+    <string name="settings_section_sidebar">Seitenleiste</string>
+    <string name="settings_counts">Anzahl der Aufgaben in der Seitenleiste zeigen</string>
+    <string name="settings_progress">Fortschritt der Listen in der Seitenleiste zeigen</string>
+</resources>

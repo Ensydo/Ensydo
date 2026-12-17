@@ -185,7 +185,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.inbox', title: 'Inbox list for tasks without a list', web: 'done', android: 'done' },
   { id: 'lists.menu', title: 'List menu: edit, description, filter, share, copy link, move to area, duplicate, archive, delete', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'lists.notifications', title: 'Per-list notification choice for shared activity', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'lists.progress', title: 'List progress pie and task counts in the sidebar', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'lists.progress', title: 'List progress pie and task counts in the sidebar', web: 'done', android: 'done' },
   { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'partial:YAFjltcK' },

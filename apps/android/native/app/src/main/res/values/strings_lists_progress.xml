@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's progress pie and the sidebar's switches: the web's messages of the same name. -->
+<resources>
+    <string name="list_progress">%1$d%% done</string>
+    <string name="settings_section_sidebar">Sidebar</string>
+    <string name="settings_counts">Show task counts in the sidebar</string>
+    <string name="settings_progress">Show list progress in the sidebar</string>
+</resources>

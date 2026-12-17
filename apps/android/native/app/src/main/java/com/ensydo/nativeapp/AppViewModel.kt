@@ -1637,6 +1637,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * A synced setting flipped in Settings (the web's `setSynced`): the core's `settings` event,
+     * which merges [field] into the settings record and syncs it; Browse follows (Sidebar's
+     * switches: [com.ensydo.nativeapp.screens.settings.SidebarPrefs]).
+     */
+    fun setSynced(field: String, on: Boolean) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("settings", "update").put("now", at).put("changes", JSONObject().put(field, on)) }
+    }
+
+    /**
      * A tap in a task's When picker: the core's `when` event, which works out the change from the
      * task as stored (`DueEditor.svelte`) and writes it.
      */

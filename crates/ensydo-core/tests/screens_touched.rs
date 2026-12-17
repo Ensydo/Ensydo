@@ -73,7 +73,9 @@ fn first(t: usize) -> Map<String, Value> {
     f
 }
 
-fn records(tasks: &[(usize, Map<String, Value>, u64)]) -> Vec<LocalRecord> {
+/// The records: the lists, two filters, the tasks, and with `pies` a settings record that shows the
+/// lists' progress pies on Browse.
+fn records(tasks: &[(usize, Map<String, Value>, u64)], pies: bool) -> Vec<LocalRecord> {
     let mut out: Vec<LocalRecord> = (0..LISTS)
         .map(|l| {
             let id = format!("list{l}");
@@ -102,6 +104,15 @@ fn records(tasks: &[(usize, Map<String, Value>, u64)]) -> Vec<LocalRecord> {
                  "fields": { "name": "All", "order": "a1" } }),
         1,
     ));
+    if pies {
+        out.push(record(
+            "settings0",
+            "u1",
+            &json!({ "type": "settings", "schema": 4, "t": "0000000070000dev1",
+                     "fields": { "showProgress": true } }),
+            1,
+        ));
+    }
     out.extend(
         tasks
             .iter()
@@ -323,11 +334,12 @@ fn change(dice: &mut Dice, t: usize, list: &mut usize, f: &mut Map<String, Value
     }
 }
 
-/// `steps` changes made by dice thrown from `seed`, each checked.
-fn changes(seed: u64, steps: usize) {
+/// `steps` changes made by dice thrown from `seed`, each checked; with `pies`, while Browse shows
+/// the lists' progress.
+fn changes(seed: u64, steps: usize, pies: bool) {
     let mut tasks: Vec<(usize, Map<String, Value>, u64)> =
         (0..TASKS).map(|t| (t % LISTS, first(t), 1)).collect();
-    let mut core = loaded(records(&tasks));
+    let mut core = loaded(records(&tasks, pies));
     let mut dice = Dice(seed);
     for step in 0..steps {
         // One task mostly, sometimes a few together, sometimes a new one.
@@ -355,7 +367,7 @@ fn changes(seed: u64, steps: usize) {
         let (id, op) =
             asked(&core.update(Event::Screens(screens::Event::Changed { ids: ids.clone() })));
         assert_eq!(op, StorageOp::GetMany { ids: ids.clone() });
-        let all = records(&tasks);
+        let all = records(&tasks, pies);
         let read: Vec<Option<LocalRecord>> = ids
             .iter()
             .map(|id| all.iter().find(|r| &r.id == id).cloned())
@@ -376,6 +388,16 @@ fn changes(seed: u64, steps: usize) {
 #[test]
 fn every_screen_is_as_read_afresh_after_each_change() {
     for seed in [1, 3, 7] {
-        changes(seed, 400);
+        changes(seed, 400, false);
+    }
+}
+
+/// While Browse shows the lists' progress, checking a task off (or any change to a top-level
+/// task) works it out again.
+// @feature:lists.progress
+#[test]
+fn browse_with_progress_is_as_read_afresh_after_each_change() {
+    for seed in [2, 5] {
+        changes(seed, 300, true);
     }
 }

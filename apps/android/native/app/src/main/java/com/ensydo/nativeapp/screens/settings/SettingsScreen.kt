@@ -10,15 +10,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,14 +62,34 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
+ * Settings' Sidebar switches (synced, AppearancePage.svelte's Sidebar group), as the core's Browse
+ * says them: the counts next to the places and the lists' progress pies.
+ */
+@Immutable
+data class SidebarPrefs(val counts: Boolean, val progress: Boolean) {
+    companion object {
+        /** The settings record's fields of the two switches. */
+        const val COUNTS = "showCounts"
+        const val PROGRESS = "showProgress"
+    }
+}
+
+/**
  * Settings (the web's settings at phone width). So far its Appearance (AppearancePage.svelte):
  * the theme, and this device's layout: density, text size and animations, kept on the device
- * ([AppearanceStore]) and applied at once by the theme.
+ * ([AppearanceStore]) and applied at once by the theme; and the synced Sidebar switches
+ * ([sidebar], once the core has Browse), which [onSidebar] writes to the settings record.
  */
 @Composable
-fun SettingsScreen(store: AppearanceStore, ui: Chrome, account: (@Composable () -> Unit)? = null) {
+fun SettingsScreen(
+    store: AppearanceStore,
+    ui: Chrome,
+    sidebar: SidebarPrefs? = null,
+    onSidebar: (field: String, on: Boolean) -> Unit = { _, _ -> },
+    account: (@Composable () -> Unit)? = null,
+) {
     val look by store.state.collectAsState()
-    SettingsContent(look ?: Appearance(), ui, store::update, account)
+    SettingsContent(look ?: Appearance(), ui, store::update, sidebar, onSidebar, account)
 }
 
 @Composable
@@ -73,6 +97,10 @@ fun SettingsContent(
     look: Appearance,
     ui: Chrome,
     onChange: ((Appearance) -> Appearance) -> Unit,
+    /** The Sidebar switches as the core has them; null: not shown (the core has no Browse yet). */
+    sidebar: SidebarPrefs? = null,
+    /** A Sidebar switch flipped: its settings field ([SidebarPrefs.COUNTS], [SidebarPrefs.PROGRESS]) and its new value. */
+    onSidebar: (field: String, on: Boolean) -> Unit = { _, _ -> },
     /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -134,6 +162,44 @@ fun SettingsContent(
                 ) { k -> onChange { a -> a.copy(animations = AnimationsChoice.entries.first { it.key == k }) } }
             }
         }
+        // Synced, so no scope: the web's Sidebar group (the phone's Browse).
+        if (sidebar != null) {
+            item(key = "sidebar", contentType = "group") {
+                // A flip shows at once; the core's value takes over when it comes back.
+                var shown by remember(sidebar) { mutableStateOf(sidebar) }
+                Group(stringResource(R.string.settings_section_sidebar), modifier = Modifier.padding(top = 24.dp)) {
+                    SwitchRow(stringResource(R.string.settings_counts), shown.counts, "settings-show-counts") {
+                        shown = shown.copy(counts = it)
+                        onSidebar(SidebarPrefs.COUNTS, it)
+                    }
+                    Rule()
+                    // @feature:lists.progress
+                    SwitchRow(stringResource(R.string.settings_progress), shown.progress, "settings-show-progress") {
+                        shown = shown.copy(progress = it)
+                        onSidebar(SidebarPrefs.PROGRESS, it)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A setting that's on or off (SettingsRow.svelte with a Switch): its name and a stock switch; a tap anywhere flips it. */
+@Composable
+private fun SwitchRow(title: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    val c = LocalColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = ControlsTouch.control)
+            .toggleable(on, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onChange)
+            .testTag(tag)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 

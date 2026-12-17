@@ -87,6 +87,7 @@ import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
+import com.ensydo.nativeapp.screens.settings.SidebarPrefs
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
 import com.ensydo.nativeapp.screens.list.ListModel
@@ -1028,6 +1029,9 @@ private fun Destination(
                         )
                     }
                 },
+                // @feature:lists.progress
+                sidebar = state.browse?.let { SidebarPrefs(it.showCounts, it.showProgress) },
+                onSidebar = vm::setSynced,
             )
         }
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })

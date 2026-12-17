@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /**
  * A list in Browse: the Inbox or an area's list, with its open count, its icon and its colour as
- * stored (crates/ensydo-core/src/screens/browse.rs).
+ * stored (crates/ensydo-core/src/screens/browse.rs). Its counts are 0 while Settings hides them.
  */
 @Immutable
 data class BrowsePlace(
@@ -23,7 +23,13 @@ data class BrowsePlace(
     val iconStored: String? = null,
     /** Its sections in order, for Move to's second step. */
     val sections: List<BrowseSection> = emptyList(),
+    /** How much of it is done (`listProgress`); null: no pie (the Inbox, or Settings hides them). */
+    val progress: ListProgress? = null,
 )
+
+/** A list's progress pie as the core worked it out: the wedge in thousandths, the label's percent, all done. */
+@Immutable
+data class ListProgress(val thousandths: Int, val percent: Int, val full: Boolean)
 
 /** A list's section, as Move to offers it. */
 @Immutable
@@ -47,6 +53,10 @@ data class BrowseModel(
     val freshColor: String? = null,
     /** The smart views, in the core's order (Anytime and Someday are the shell's to add). */
     val smart: List<BrowseSmart> = emptyList(),
+    /** Settings' "Show task counts in the sidebar" (the counts above already follow it). */
+    val showCounts: Boolean = true,
+    /** Settings' "Show list progress in the sidebar" (the places' [BrowsePlace.progress] already follow it). */
+    val showProgress: Boolean = false,
 ) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
@@ -74,7 +84,10 @@ data class BrowseModel(
                 val count = v.optJSONObject("count")
                 BrowseSmart(v.getString("view"), count?.optInt("late") ?: 0, count?.optInt("today") ?: 0)
             }.orEmpty()
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart)
+            return BrowseModel(
+                json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart,
+                json.optBoolean("showCounts", true), json.optBoolean("showProgress"),
+            )
         }
 
         private fun place(p: JSONObject): BrowsePlace {
@@ -88,6 +101,7 @@ data class BrowseModel(
                 p.text("color"),
                 p.text("iconStored"),
                 p.optJSONArray("sections")?.objects()?.map { BrowseSection(it.getString("id"), it.optString("name")) }.orEmpty(),
+                p.optJSONObject("progress")?.let { ListProgress(it.optInt("thousandths"), it.optInt("percent"), it.optBoolean("full")) },
             )
         }
 

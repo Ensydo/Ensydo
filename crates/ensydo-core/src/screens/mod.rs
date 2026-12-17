@@ -407,6 +407,8 @@ impl Picker {
 /// model. Only made when nothing else changed (`touched`).
 struct Touched {
     tasks: Vec<Obj>,
+    /// One of them can move a list's progress ([`browse::moves_progress`]).
+    progress: bool,
 }
 
 /// What a read of changed records (`before`: each as the view had it, `None` when it wasn't a
@@ -429,11 +431,13 @@ fn touched(
         return None;
     }
     let mut tasks: Vec<Obj> = Vec::new();
+    let mut progress = false;
     for (id, was) in before {
         let now = view.tasks.get(&id);
         if was.is_none() && now.is_none() {
             return None;
         }
+        progress = progress || browse::moves_progress(was.as_ref(), now);
         tasks.extend(was);
         tasks.extend(now.cloned());
     }
@@ -464,7 +468,7 @@ fn touched(
         more.push(view.tasks.get(parent)?.clone());
     }
     tasks.extend(more);
-    Some(Touched { tasks })
+    Some(Touched { tasks, progress })
 }
 
 /// A screen's model.
@@ -1183,7 +1187,9 @@ impl Screens {
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
                 Screen::Upcoming(Box::new(upcoming::build_from(&rows, v, cx, &picks)))
             }
-            ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
+            ScreenKey::Browse => {
+                Screen::Browse(Box::new(browse::build(v, cx, self.settings_fields())))
+            }
             ScreenKey::Archive => {
                 Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))
             }
@@ -1253,7 +1259,10 @@ impl Screens {
                 })
             }
             ScreenKey::Upcoming => any(&|t| upcoming::concerns(cx, t)),
-            ScreenKey::Browse => any(&|t| browse::concerns(cx, t)),
+            ScreenKey::Browse => {
+                (touched.progress && browse::Shown::of(self.settings_fields()).progress)
+                    || any(&|t| browse::concerns(cx, t))
+            }
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
@@ -2320,6 +2329,71 @@ mod tests {
         s.note("set");
         assert!(s.reminder_ids.is_empty());
         assert!(s.settings_ids.is_empty());
+    }
+
+    /// With the pies on, a task's title typed in (or a date, a tag) leaves Browse as it was;
+    /// checking it off, deleting it, moving it or a new one works Browse out again.
+    // @feature:lists.progress
+    #[test]
+    fn browse_with_pies_is_concerned_only_by_what_moves_a_progress() {
+        use ensydo_kernel::view::Record;
+        use serde_json::{Value, json};
+
+        use super::{Cx, Language, ScreenKey, Screens, Touched, browse, zone::Tz};
+
+        let mut s = Screens::default();
+        s.builder.add(Record {
+            id: "set".into(),
+            space_id: "me".into(),
+            payload: json!({ "type": "settings", "fields": { "showProgress": true } })
+                .as_object()
+                .cloned(),
+        });
+        s.note("set");
+        s.cx = Some(Cx {
+            now: 1_765_796_400_000.0,
+            today: "2026-12-15".into(),
+            tz: Tz::named("Europe/Berlin"),
+            me: Some("u1".into()),
+            inbox_name: "Inbox".into(),
+            language: Language::default(),
+            week_start: 1,
+            email: None,
+        });
+        let task = |extra: Value| {
+            let mut f = json!({ "id": "a", "kind": "task", "title": "Buy", "listId": "l",
+                "order": "a" });
+            for (k, v) in extra.as_object().unwrap() {
+                f[k] = v.clone();
+            }
+            f.as_object().cloned().unwrap()
+        };
+        let concerns = |s: &Screens, was: Option<Value>, now: Option<Value>| {
+            let (was, now) = (was.map(task), now.map(task));
+            let progress = browse::moves_progress(was.as_ref(), now.as_ref());
+            let tasks = was.into_iter().chain(now).collect();
+            s.concerns(&ScreenKey::Browse, &Touched { tasks, progress })
+        };
+        let plain = || Some(json!({}));
+        assert!(!concerns(&s, plain(), Some(json!({ "title": "Buy milk" }))));
+        assert!(!concerns(&s, plain(), Some(json!({ "tags": ["home"] }))));
+        let done = json!({ "completedAt": "2026-12-15T10:00:00.000Z" });
+        assert!(concerns(&s, plain(), Some(done.clone())));
+        assert!(concerns(&s, Some(done), plain()));
+        assert!(concerns(&s, plain(), Some(json!({ "listId": "m" }))));
+        assert!(concerns(&s, plain(), Some(json!({ "parent": "b" }))));
+        assert!(concerns(&s, plain(), Some(json!({ "kind": "note" }))));
+        assert!(concerns(&s, None, plain()));
+        // A subtask checked off, or a note, doesn't count.
+        let sub = json!({ "parent": "b" });
+        let sub_done = json!({ "parent": "b", "completedAt": "2026-12-15T10:00:00.000Z" });
+        assert!(!concerns(&s, Some(sub), Some(sub_done)));
+        assert!(!concerns(&s, None, Some(json!({ "kind": "note" }))));
+        // Pies off: checking a task off without a date leaves Browse.
+        s.builder.remove("set");
+        s.note("set");
+        let done = json!({ "completedAt": "2026-12-15T10:00:00.000Z" });
+        assert!(!concerns(&s, plain(), Some(done)));
     }
 
     /// A routine's details ask for its own list's people (archived or not), the Routines page

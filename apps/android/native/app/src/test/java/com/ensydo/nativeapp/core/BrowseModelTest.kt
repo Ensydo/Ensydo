@@ -46,6 +46,27 @@ class BrowseModelTest {
         assertNull(b.name(null))
     }
 
+    // @feature:lists.progress
+    @Test
+    fun readsTheListsProgressAndTheSidebarSwitches() {
+        val b = BrowseModel.parse(
+            JSONObject(
+                """{"inbox":{"id":"in","name":"Inbox","count":{"late":0,"today":0}},"smart":[],"filters":[],"headings":false,"showCounts":false,"showProgress":true,""" +
+                    """"areas":[{"id":null,"name":null,"shared":false,"lists":[{"id":"a","name":"A","count":{"late":0,"today":0},"progress":{"thousandths":500,"percent":50,"full":false}},""" +
+                    """{"id":"b","name":"B","count":{"late":0,"today":0},"progress":{"thousandths":1000,"percent":100,"full":true}}]}]}""",
+            ),
+        )!!
+        assertNull(b.inbox?.progress)
+        assertEquals(listOf(ListProgress(500, 50, false), ListProgress(1000, 100, true)), b.areas.single().lists.map { it.progress })
+        assertEquals(false, b.showCounts)
+        assertEquals(true, b.showProgress)
+        // Without the fields: counts on, no pies, as the settings' defaults.
+        val old = BrowseModel.parse(json)!!
+        assertEquals(true, old.showCounts)
+        assertEquals(false, old.showProgress)
+        assertNull(old.areas[0].lists.single().progress)
+    }
+
     @Test
     fun theCoresLoadingIsNoModel() {
         assertNull(BrowseModel.parse(JSONObject("""{"screen":"loading"}""")))

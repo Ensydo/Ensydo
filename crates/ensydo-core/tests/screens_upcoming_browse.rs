@@ -3,7 +3,7 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
-use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, SmartKind};
+use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, Progress, SmartKind};
 use ensydo_core::screens::row::Row;
 use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
 use ensydo_core::screens::zone::Tz;
@@ -88,7 +88,12 @@ fn upcoming_of(records: Vec<Record>) -> Upcoming {
 }
 
 fn browse_of(records: Vec<Record>) -> Browse {
-    browse::build(&view_of(records), &cx())
+    browse::build(&view_of(records), &cx(), None)
+}
+
+/// Browse with the settings record's `fields`.
+fn browse_with(records: Vec<Record>, settings: &Value) -> Browse {
+    browse::build(&view_of(records), &cx(), settings.as_object())
 }
 
 fn titles(rows: &[Row]) -> Vec<&str> {
@@ -479,4 +484,135 @@ fn places_carry_their_sections_in_order_for_move_to() {
         serde_json::to_value(home).unwrap()["sections"][0],
         json!({ "id": "s2", "name": "Garden" })
     );
+}
+
+/// `listProgress`' cases (packages/core `tasks.test.ts`): top-level tasks, not notes or subtasks;
+/// an empty list is 0. On every list but the Inbox, while the pies show.
+// @feature:lists.progress
+#[test]
+fn places_carry_their_progress_while_the_pies_show() {
+    let done = json!({ "completedAt": "2026-10-28T10:00:00.000Z" });
+    let mut r = base();
+    r.push(list("empty", "a2", false));
+    r.push(task("a", "work", &done));
+    r.push(task("b", "work", &json!({})));
+    r.push(task(
+        "c",
+        "work",
+        &json!({ "completedAt": "2026-10-28T10:00:00.000Z", "parent": "b" }),
+    ));
+    r.push(task("d", "work", &json!({ "kind": "note" })));
+    r.push(task("e", "work", &done));
+    r.push(task("f", "work", &json!({})));
+    r.push(task("g", "inbox", &done));
+    let progress = |b: &Browse| -> Vec<(String, Option<Progress>)> {
+        b.inbox
+            .iter()
+            .chain(b.areas.iter().flat_map(|a| a.lists.iter()))
+            .map(|p| (p.id.clone(), p.progress))
+            .collect()
+    };
+    // Off by default, as on the web.
+    let off = browse_of(r.clone());
+    assert!(!off.show_progress && off.show_counts);
+    assert!(progress(&off).iter().all(|(_, p)| p.is_none()));
+
+    let on = browse_with(r, &json!({ "showProgress": true }));
+    assert!(on.show_progress);
+    let half = Progress {
+        thousandths: 500,
+        percent: 50,
+        full: false,
+    };
+    assert_eq!(
+        progress(&on),
+        [
+            ("inbox".to_owned(), None),
+            ("work".to_owned(), Some(half)),
+            ("empty".to_owned(), Some(Progress::default())),
+        ]
+    );
+
+    // All done: a full dot.
+    let mut all = base();
+    all.push(task("a", "work", &done));
+    let b = browse_with(all, &json!({ "showProgress": true }));
+    let full = Progress {
+        thousandths: 1000,
+        percent: 100,
+        full: true,
+    };
+    assert_eq!(b.areas[0].lists[0].progress, Some(full));
+}
+
+/// The pie's label rounds the share once, as the web's `Math.round(p * 100)`, and only all done
+/// is a full dot, however close.
+// @feature:lists.progress
+#[test]
+fn the_pies_numbers_round_once_and_only_all_done_is_full() {
+    let done = json!({ "completedAt": "2026-10-28T10:00:00.000Z" });
+    let of = |finished: usize, open: usize| {
+        let mut r = base();
+        for i in 0..finished + open {
+            let extra = if i < finished { &done } else { &json!({}) };
+            r.push(task(&format!("t{i:05}"), "work", extra));
+        }
+        browse_with(r, &json!({ "showProgress": true })).areas[0].lists[0]
+            .progress
+            .unwrap()
+    };
+    // 1249 of 2000: 62.45 %, 62 as on the web (not 625 thousandths rounded again to 63).
+    assert_eq!(of(1249, 751).percent, 62);
+    let almost = of(2000, 1);
+    assert_eq!(
+        almost,
+        Progress {
+            thousandths: 999,
+            percent: 100,
+            full: false
+        }
+    );
+    assert_eq!(of(1, 2).percent, 33);
+    assert_eq!(Progress::of(0.6245).percent, 62);
+}
+
+/// Counts switched off in Settings: no numbers anywhere (`showCounts`); junk falls back.
+// @feature:lists.progress
+#[test]
+fn counts_switched_off_show_none() {
+    let mut r = base();
+    r.push(task(
+        "late",
+        "work",
+        &json!({ "deadline": day("2026-12-10"), "assignee": "u1" }),
+    ));
+    r.push(task("now", "inbox", &json!({ "start": day(TODAY) })));
+    let on = browse_with(r.clone(), &json!({ "showCounts": "no" }));
+    assert!(on.show_counts);
+    assert_eq!(on.smart[0].count, Count { late: 1, today: 1 });
+    let b = browse_with(r, &json!({ "showCounts": false }));
+    assert!(!b.show_counts);
+    assert_eq!(b.inbox.unwrap().count, Count::default());
+    assert_eq!(b.areas[0].lists[0].count, Count::default());
+    // Assigned to me still shows, without its number.
+    assert_eq!(b.smart.len(), 3);
+    assert!(b.smart.iter().all(|s| s.count == Count::default()));
+}
+
+/// Browse reads the two switches as Settings does (`prefs`' fallbacks).
+#[test]
+fn browse_reads_the_switches_as_settings_does() {
+    use ensydo_core::screens::settings::prefs;
+    for fields in [
+        json!({}),
+        json!({ "showCounts": false, "showProgress": true }),
+        json!({ "showCounts": 1, "showProgress": "yes" }),
+    ] {
+        let p = prefs(fields.as_object()).0;
+        let s = browse::Shown::of(fields.as_object());
+        assert_eq!((s.counts, s.progress), (p.show_counts, p.show_progress));
+    }
+    let p = prefs(None).0;
+    let s = browse::Shown::of(None);
+    assert_eq!((s.counts, s.progress), (p.show_counts, p.show_progress));
 }
