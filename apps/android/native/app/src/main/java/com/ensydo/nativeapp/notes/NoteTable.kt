@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.LocalColors
@@ -44,18 +47,25 @@ internal fun fitColumns(wanted: IntArray, floor: Int, available: Int): IntArray 
  * A table as the web's editor draws it (`.tableWrapper`, `th`, `td` in layout.css): a grid of cells
  * with borders, a tinted header, scrolling sideways in its own box when wider than the note.
  * [cell] draws what is in a cell (its lines, which are fields); the grid draws the cell's look.
+ * [selected]: the table is selected whole (Backspace after it), its cells tinted as selected text.
  */
 @Composable
-internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, cell: @Composable (NoteTableCell) -> Unit) {
+internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, selected: Boolean = false, cell: @Composable (NoteTableCell) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val viewport = constraints.maxWidth
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("notes-table")) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("notes-table")
+                .semantics { this.selected = selected },
+        ) {
             val padX = NotesLook.cellPadX
             val padY = NotesLook.cellPadY
             Layout(
                 content = {
                     table.cells.forEach { c ->
-                        Box(Modifier.cellLook(c, table).padding(horizontal = padX, vertical = padY)) { cell(c) }
+                        Box(Modifier.cellLook(c, table, selected).padding(horizontal = padX, vertical = padY)) { cell(c) }
                     }
                 },
             ) { measurables, _ ->
@@ -92,14 +102,19 @@ internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, cell
     }
 }
 
-/** A cell's borders and header tint, drawn inside its bounds so nothing is cut off at the table's edge. */
+/**
+ * A cell's borders and header tint, drawn inside its bounds so nothing is cut off at the table's
+ * edge; [selected], the text selection's colour over it.
+ */
 @Composable
-private fun Modifier.cellLook(cell: NoteTableCell, table: NoteTable): Modifier {
+private fun Modifier.cellLook(cell: NoteTableCell, table: NoteTable, selected: Boolean): Modifier {
     val c = LocalColors.current
+    val selection = LocalTextSelectionColors.current.backgroundColor
     val lastCol = cell.col == table.cols - 1
     val lastRow = cell.row == table.rows - 1
     return drawBehind {
         if (cell.header) drawRect(c.muted.copy(alpha = 0.6f))
+        if (selected) drawRect(selection)
         val w = 1.dp.toPx()
         drawRect(c.border, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, w))
         drawRect(c.border, Offset.Zero, androidx.compose.ui.geometry.Size(w, size.height))

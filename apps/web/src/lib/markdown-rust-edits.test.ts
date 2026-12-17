@@ -22,6 +22,7 @@ import { cwd, env } from 'node:process';
 import { Editor } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
 import { TextSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { describe, expect, it } from 'vitest';
 import { safeHref } from './links.js';
 import { MarkdownPaste, markdownSchema } from './markdown-schema.js';
@@ -88,21 +89,36 @@ function open(md: string): Editor {
   return editor;
 }
 
+/**
+ * Where the caret is when a table is selected whole (Backspace right after one selects it): the
+ * native editor keeps it at the start of the textblock after the table, and says the table is
+ * selected (its caret's `table`). Null when no table is selected whole.
+ */
+function afterSelectedTable(editor: Editor): number | null {
+  const { selection } = editor.state;
+  if (!(selection instanceof CellSelection)) return null;
+  if (!selection.isRowSelection() || !selection.isColSelection()) return null;
+  const start = selection.$anchorCell.before(-1);
+  return start + selection.$anchorCell.node(-1).nodeSize + 1;
+}
+
 /** The description, the caret marked where it is (typed in as text would be) */
 function written(editor: Editor): string {
   const { state } = editor;
-  const tr = state.tr.insertText(CARET, state.selection.head);
+  const tr = state.tr.insertText(CARET, afterSelectedTable(editor) ?? state.selection.head);
   return editor.markdown!.serialize(tr.doc.toJSON());
 }
 
 /** The selection's other end in the caret's textblock, null for a caret (or a selection across textblocks, which the native editor has no place for) */
 function anchor(editor: Editor): number | null {
+  if (afterSelectedTable(editor) !== null) return null;
   const { $anchor, $head, empty } = editor.state.selection;
   return !empty && $anchor.sameParent($head) ? $anchor.parentOffset : null;
 }
 
 /** The caret's place in its textblock, as the native editor counts it */
 function offset(editor: Editor): number {
+  if (afterSelectedTable(editor) !== null) return 0;
   return editor.state.selection.$head.parentOffset;
 }
 
@@ -243,6 +259,8 @@ type Scenario = {
   out: string;
   /** Where the selection's other end is after each step, in the caret's textblock (null: none); only where a step selects (Tab in a table) */
   anchors?: (number | null)[];
+  /** Whether the table before the caret's textblock is selected whole after each step; only where a step selects one */
+  tables?: boolean[];
 };
 
 /** A scenario played on the web's editor: every step, and the description after it */
@@ -251,16 +269,25 @@ function scenario(md: string, plans: Plan[]): Scenario {
   const steps: Step[] = [];
   const at: string[] = [];
   const anchors: (number | null)[] = [];
+  const tables: boolean[] = [];
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor));
     play(editor, step, 'html' in plan ? plan.html : '');
     steps.push(step);
     at.push(written(editor));
     anchors.push(anchor(editor));
+    tables.push(afterSelectedTable(editor) !== null);
   }
   const out = at.at(-1) ?? written(editor);
   editor.destroy();
-  return { md, steps, at, out, ...(anchors.some((a) => a !== null) ? { anchors } : {}) };
+  return {
+    md,
+    steps,
+    at,
+    out,
+    ...(anchors.some((a) => a !== null) ? { anchors } : {}),
+    ...(tables.some(Boolean) ? { tables } : {}),
+  };
 }
 
 const typed = (text: string): Plan => ({ type: text });
@@ -523,6 +550,12 @@ const scenarios: [string, Plan[]][] = [
   ['| a | b |\n| --- | --- |\n| ‸ | 2 |', [back]],
   ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [enter, back]],
   ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\nx\n\n‸', [back]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸x', [back]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸x', [back, back]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n# ‸x', [back]],
+  ['x\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸y', [back, back, typed('z')]],
+  ['| a | b |\n| --- | --- |\n| 1 | 2 |\n\n‸**x** y', [back]],
+  ['| a | b |\n| --- | --- |\n| 1 | |\n\n‸x', [back]],
   // Tables: Tab and Shift-Tab
   ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab]],
   ['| a | b |\n| --- | --- |\n| 1‸ | 2 |', [tab, typed('x')]],

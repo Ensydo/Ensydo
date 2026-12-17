@@ -20,6 +20,10 @@ struct Scenario {
     /// Where the selection's other end is after each step, when a step in the scenario selects.
     #[serde(default)]
     anchors: Vec<Option<usize>>,
+    /// Whether the table before the caret's textblock is selected whole after each step, when a
+    /// step in the scenario selects one.
+    #[serde(default)]
+    tables: Vec<bool>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the test reads its fixture file")]
@@ -81,6 +85,7 @@ fn take_caret(node: &mut Node, path: &mut Vec<usize>) -> Option<Caret> {
             offset,
             stored: None,
             anchor: None,
+            table: false,
         });
     }
     for (i, child) in node.content.iter_mut().enumerate() {
@@ -202,6 +207,15 @@ fn edits_as_tiptap_does() {
                 ));
                 break;
             }
+            if let Some(want) = s.tables.get(i)
+                && &caret.table != want
+            {
+                failures.push(format!(
+                    "{:?} step {i}: table selected {want} vs {}",
+                    s.md, caret.table
+                ));
+                break;
+            }
             if i + 1 == s.steps.len() && got != s.out {
                 failures.push(format!("{:?}: out {:?} vs {got:?}", s.md, s.out));
             }
@@ -223,6 +237,7 @@ fn a_caret_outside_a_textblock_is_an_error() {
         offset: 0,
         stored: None,
         anchor: None,
+        table: false,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Enter).unwrap_err(),
@@ -238,6 +253,7 @@ fn a_backspace_inside_a_text_is_an_error() {
         offset: 1,
         stored: None,
         anchor: None,
+        table: false,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Backspace).unwrap_err(),
@@ -268,6 +284,7 @@ fn last_caret(doc: &Node) -> Caret {
         offset: node.content.iter().map(units).sum(),
         stored: None,
         anchor: None,
+        table: false,
     }
 }
 
@@ -307,6 +324,7 @@ fn a_long_paste_is_read_in_linear_time() {
         offset: 0,
         stored: None,
         anchor: None,
+        table: false,
     };
     let text = "**a ".repeat(400_000);
     assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());

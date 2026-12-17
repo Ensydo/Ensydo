@@ -221,12 +221,23 @@ impl Ed {
             }
             last_textblock(&prev, prev_path)
         } else if prev.kind == "table" {
-            // An empty paragraph after a table goes, the caret to the end of its last cell. (With
-            // text in it the web does something else: see the module doc.)
+            // An empty paragraph after a table goes, the caret to the end of its last cell.
             if kind == "paragraph" && self.content().is_empty() {
                 last_textblock(&prev, prev_path)
             } else {
-                None
+                // With text in it, the paragraph stays: the table is selected whole, and the next
+                // Backspace deletes it (see [`super::Caret::table`]).
+                if self.table_selected {
+                    if let Some(parent) = self.node_mut(parent_path) {
+                        parent.content.remove(prev_index);
+                    }
+                    if let Some(last) = self.path.get_mut(parent_path.len()) {
+                        *last = prev_index;
+                    }
+                } else {
+                    self.table = true;
+                }
+                return;
             }
         } else if super::is_textblock(&prev.kind) {
             Some(prev_path)

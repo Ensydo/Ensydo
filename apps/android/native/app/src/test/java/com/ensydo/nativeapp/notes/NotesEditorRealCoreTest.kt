@@ -3,7 +3,10 @@ package com.ensydo.nativeapp.notes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextRange
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
@@ -148,5 +152,23 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("link-menu-remove").performClick()
         settle(2)
         assertEquals("the docs now", heard.last().trimEnd())
+    }
+
+    // Backspace at the start of the text after a table selects the table, and a second one deletes it, as on the web.
+    // @feature:tasks.description
+    @Test
+    fun backspaceAfterATableSelectsItAndASecondDeletesIt() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n\nx")
+        val after = "notes-row-4"
+        rule.onNodeWithTag(after).performTextInputSelection(TextRange(1))
+        rule.onNodeWithTag(after).performKeyInput { pressKey(Key.Backspace) }
+        await { rule.onAllNodes(hasTestTag("notes-table") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        // Nothing is deleted yet: the table and the text are there.
+        assertEquals("x", rule.onNodeWithTag(after).fetchSemanticsNode().config[SemanticsProperties.EditableText].text.drop(1))
+        assertTrue(heard.all { it.contains("| 1   | 2   |") })
+
+        rule.onNodeWithTag(after).performKeyInput { pressKey(Key.Backspace) }
+        await { count("notes-table") == 0 }
+        assertEquals("x", heard.last().trim())
     }
 }

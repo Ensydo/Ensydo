@@ -127,6 +127,8 @@ fun NotesEditorContent(
             withFrameNanos { }
         }
     }
+    // Backspace after a table selected it whole: shown while the caret is still in the row after it.
+    val selectedTable = model.caret?.takeIf { focused == it.path }?.selectedTable
     @Composable
     fun line(i: Int, prev: NoteRow?, gap: Dp) {
         val row = model.rows[i]
@@ -167,7 +169,7 @@ fun NotesEditorContent(
                                 .quoteBars(table.quote, above?.quote ?: 0, gap)
                                 .padding(start = NotesLook.quoteStep * table.quote + NotesLook.indent * lead),
                         ) {
-                            NoteTableGrid(table) { cell ->
+                            NoteTableGrid(table, selected = selectedTable == table.path) { cell ->
                                 Column {
                                     cell.lines.forEachIndexed { n, i ->
                                         key(model.rows[i].path) {

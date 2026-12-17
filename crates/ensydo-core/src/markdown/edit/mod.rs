@@ -11,11 +11,10 @@
 //! (tests/markdown_edits.rs).
 //!
 //! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
-//! rule), table cells' selections beyond the cell's text and what a table-wide selection does (the
-//! delete keys, a paste of cells), node selections, Backspace at the start of a paragraph with text
-//! right after a table (the web puts a hard break into the last cell; an empty paragraph there is
-//! handled), a plain-text list with letters or roman numerals as markers (the web makes a list
-//! with a `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
+//! rule), table cells' selections beyond the cell's text and what a table-wide selection does
+//! (beyond Backspace after a table: a paste of cells, typing over it), node selections, a
+//! plain-text list with letters or roman numerals as markers (the web makes a list with a
+//! `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
 //! ASCII top-level domain and plain email addresses (internationalised domains, credentials in an
 //! address), and ProseMirror's paste fitting beyond the common shapes: into an empty textblock the
 //! choice of `replaceRange` is followed (replace it or what it is all of, or join the first text),
@@ -55,6 +54,12 @@ pub struct Caret {
     /// move to, as the web's editor does (`goToNextCell`), so typing replaces it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<usize>,
+    /// The table right before the caret's textblock is selected whole: Backspace at the start of
+    /// a textblock after a table selects it (the caret stays), and the next Backspace deletes it,
+    /// as the web's editor does (`selectNodeBackward`, Tiptap's `deleteTableWhenAllCellsSelected`).
+    /// Any other edit leaves the table as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub table: bool,
 }
 
 /// One edit: what a key or the typing did.
@@ -135,6 +140,10 @@ pub(super) struct Ed {
     pub(super) stored: Option<Vec<Mark>>,
     /// The selection's other end, when an edit leaves one (see [`Caret::anchor`]).
     pub(super) anchor: Option<usize>,
+    /// The table before the caret's textblock was selected whole when the edit began.
+    pub(super) table_selected: bool,
+    /// The edit leaves the table before the caret's textblock selected whole (see [`Caret::table`]).
+    pub(super) table: bool,
 }
 
 /// An edit of the document at a caret, as the web's editor makes it (`@tiptap/core`'s keymap,
@@ -150,6 +159,8 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         offset: caret.offset,
         stored: caret.stored.clone(),
         anchor: None,
+        table_selected: caret.table,
+        table: false,
     };
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
     if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
@@ -185,6 +196,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             offset: ed.offset,
             stored: ed.stored,
             anchor: ed.anchor,
+            table: ed.table,
         },
     ))
 }
