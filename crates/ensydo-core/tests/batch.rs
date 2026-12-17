@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::batch::{Event as BatchEvent, ItemKind, Toast, Undoable};
+use ensydo_core::features::batch::{Event as BatchEvent, ItemKind, Place, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -1948,7 +1948,7 @@ fn assign_sets_the_assignee_and_who_assigned_and_unassign_clears_it() {
 }
 
 /// A Drop on list `l1`'s page, shown first.
-fn drop_in(w: &mut World, id: &str, part: &str, to: u32) -> Vec<SyncOp> {
+fn drop_in(w: &mut World, id: &str, part: &str, place: Place) -> Vec<SyncOp> {
     let key = ScreenKey::List {
         id: "l1".into(),
         look: ensydo_core::screens::list::ListLook::default(),
@@ -1960,12 +1960,12 @@ fn drop_in(w: &mut World, id: &str, part: &str, to: u32) -> Vec<SyncOp> {
         id: id.into(),
         list_id: "l1".into(),
         part: part.into(),
-        to,
+        place,
     })
 }
 
 /// A Drop on list `l1`'s page shown sorted by `sort` (grouped by section).
-fn drop_sorted(w: &mut World, id: &str, sort: &str, to: u32) -> Vec<SyncOp> {
+fn drop_sorted(w: &mut World, id: &str, sort: &str, place: Place) -> Vec<SyncOp> {
     let view = json!({ "group": "section", "sort": sort, "dir": "asc" });
     let look = ensydo_core::screens::list::ListLook {
         view: Some(serde_json::from_value(view).unwrap()),
@@ -1982,7 +1982,7 @@ fn drop_sorted(w: &mut World, id: &str, sort: &str, to: u32) -> Vec<SyncOp> {
         id: id.into(),
         list_id: "l1".into(),
         part: "none".into(),
-        to,
+        place,
     })
 }
 
@@ -2005,7 +2005,7 @@ fn drop_sorted_by_date_takes_the_date_above_it_never_a_past_one() {
         &json!("unset"),
     );
     // Today is 2026-12-16. Shown a (today, it's passed), b, c, d. d let go below a: today, at no time.
-    let u = undoable(&drop_sorted(&mut w, "d", "due", 1));
+    let u = undoable(&drop_sorted(&mut w, "d", "due", Place::Before("b".into())));
     assert_eq!(
         field(&w, "d", "start"),
         json!({ "date": "2026-12-16", "time": null })
@@ -2014,13 +2014,13 @@ fn drop_sorted_by_date_takes_the_date_above_it_never_a_past_one() {
     done_well(&undo(&mut w, &u));
     assert!(field(&w, "d", "start").is_null());
     // One with only a deadline: that's its date. Let go on top (none above it): a's, today.
-    undoable(&drop_sorted(&mut w, "c", "due", 0));
+    undoable(&drop_sorted(&mut w, "c", "due", Place::Start));
     assert_eq!(
         field(&w, "c", "deadline"),
         json!({ "date": "2026-12-16", "time": null })
     );
     // Its time stays; below d (no date), the date goes.
-    let u = undoable(&drop_sorted(&mut w, "b", "due", 3));
+    let u = undoable(&drop_sorted(&mut w, "b", "due", Place::End));
     assert_eq!(u.toast, Toast::DroppedDay { day: None });
     assert!(field(&w, "b", "start").is_null());
 }
@@ -2038,14 +2038,14 @@ fn drop_sorted_by_priority_takes_the_neighbours_priority_and_a_note_nothing() {
         &json!("unset"),
     );
     // Shown a, b, n. b let go on top: a's, the one below it.
-    let u = undoable(&drop_sorted(&mut w, "b", "priority", 0));
+    let u = undoable(&drop_sorted(&mut w, "b", "priority", Place::Start));
     assert_eq!(u.toast, Toast::DroppedPriority { level: 3 });
     assert_eq!(field(&w, "b", "priority"), json!(3));
     done_well(&undo(&mut w, &u));
     assert_eq!(field(&w, "b", "priority"), json!(1));
     // A note, or let go where it was: nothing written.
-    assert!(wrote(&drop_sorted(&mut w, "n", "priority", 0)).is_empty());
-    assert!(wrote(&drop_sorted(&mut w, "a", "priority", 0)).is_empty());
+    assert!(wrote(&drop_sorted(&mut w, "n", "priority", Place::Start)).is_empty());
+    assert!(wrote(&drop_sorted(&mut w, "a", "priority", Place::Start)).is_empty());
     // Sorted by title: nothing taken.
     let mut w = world(
         &[
@@ -2055,7 +2055,7 @@ fn drop_sorted_by_priority_takes_the_neighbours_priority_and_a_note_nothing() {
         ],
         &json!("unset"),
     );
-    assert!(wrote(&drop_sorted(&mut w, "b", "title", 0)).is_empty());
+    assert!(wrote(&drop_sorted(&mut w, "b", "title", Place::Start)).is_empty());
 }
 
 fn ordered(id: &str, order: &str, more: &Value) -> LocalRecord {
@@ -2082,16 +2082,22 @@ fn drop_in_manual_order_puts_it_between_its_new_neighbours() {
         ],
         &json!("unset"),
     );
-    let notes = drop_in(&mut w, "c", "none", 0);
+    let notes = drop_in(&mut w, "c", "none", Place::Start);
     done_well(&notes);
     assert_eq!(wrote(&notes), ["c"]);
     assert!(order_of(&w, "c").as_str() < "a0");
-    let notes = drop_in(&mut w, "c", "none", 1);
+    let notes = drop_in(&mut w, "c", "none", Place::Before("b".into()));
     assert_eq!(wrote(&notes), ["c"]);
     let c = order_of(&w, "c");
     assert!("a0" < c.as_str() && c.as_str() < "a1", "{c}");
     // Let go where it was: nothing written.
-    assert!(wrote(&drop_in(&mut w, "c", "none", 1)).is_empty());
+    assert!(wrote(&drop_in(&mut w, "c", "none", Place::Before("b".into()))).is_empty());
+    // Before itself, or before one that's gone: nothing written.
+    assert!(wrote(&drop_in(&mut w, "c", "none", Place::Before("c".into()))).is_empty());
+    assert!(wrote(&drop_in(&mut w, "c", "none", Place::Before("gone".into()))).is_empty());
+    // At the end.
+    done_well(&drop_in(&mut w, "a", "none", Place::End));
+    assert!(order_of(&w, "a") > order_of(&w, "b"));
 }
 
 // @feature:tasks.move
@@ -2108,14 +2114,14 @@ fn drop_into_another_section_moves_it_there_with_its_subtasks() {
         ],
         &json!("unset"),
     );
-    let notes = drop_in(&mut w, "a", "sec:s1", 1);
+    let notes = drop_in(&mut w, "a", "sec:s1", Place::Before("y".into()));
     done_well(&notes);
     assert_eq!(w.fields("a")["section"], json!("s1"));
     assert_eq!(w.fields("a1")["section"], json!("s1"));
     let a = order_of(&w, "a");
     assert!("a0" < a.as_str() && a.as_str() < "a1", "{a}");
     // And back out, to the end of the tasks without a section.
-    let notes = drop_in(&mut w, "a", "none", 0);
+    let notes = drop_in(&mut w, "a", "none", Place::Start);
     done_well(&notes);
     assert!(w.fields("a")["section"].is_null());
     assert!(w.fields("a1")["section"].is_null());
@@ -2136,8 +2142,8 @@ fn drop_out_of_pinned_unpins_it_and_pinned_takes_no_drop() {
         ],
         &json!("unset"),
     );
-    assert!(wrote(&drop_in(&mut w, "a", "pinned", 0)).is_empty());
-    let notes = drop_in(&mut w, "p", "none", 0);
+    assert!(wrote(&drop_in(&mut w, "a", "pinned", Place::Start)).is_empty());
+    let notes = drop_in(&mut w, "p", "none", Place::Start);
     done_well(&notes);
     assert!(w.fields("p")["pinnedAt"].is_null());
     assert!(order_of(&w, "p").as_str() < "a0");
@@ -2154,7 +2160,7 @@ fn drop_without_its_list_shown_writes_nothing() {
         id: "a".into(),
         list_id: "l1".into(),
         part: "none".into(),
-        to: 0,
+        place: Place::Start,
     });
     assert!(wrote(&notes).is_empty());
 }
@@ -2172,6 +2178,6 @@ fn drop_takes_no_subtask_under_its_parent_nor_a_task_of_another_list() {
         ],
         &json!("unset"),
     );
-    assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", 0)).is_empty());
-    assert!(wrote(&drop_in(&mut w, "o", "sec:s1", 0)).is_empty());
+    assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", Place::Start)).is_empty());
+    assert!(wrote(&drop_in(&mut w, "o", "sec:s1", Place::Start)).is_empty());
 }

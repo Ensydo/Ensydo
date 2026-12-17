@@ -105,7 +105,7 @@ fun ListPageScreen(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onPainted: () -> Unit = {},
-    onDrop: ((id: String, part: String, to: Int) -> Unit)? = null,
+    onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     // The first content is on its way to the screen: the cold-start report waits for it.
@@ -157,7 +157,7 @@ fun ListContent(
     onUseForNew: (ViewConfig) -> Unit = {},
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     sections: SectionActions? = null,
-    onDrop: ((id: String, part: String, to: Int) -> Unit)? = null,
+    onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     filter: ListFilter = ListFilter(),
     onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
     viewMoreOpen: Boolean = false,
@@ -217,8 +217,8 @@ fun ListContent(
         val info = listState.layoutInfo
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
-        val next = nearestSlot(dropSlots(m, shownFolded, from, id, items), y)
-        if (next != null && (next.part != slot?.part || next.to != slot?.to)) haptics.tick()
+        val next = nearestSlot(dropSlots(m, shownFolded, from, items), y)
+        if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
     val drop by rememberUpdatedState(onDrop)
@@ -242,7 +242,7 @@ fun ListContent(
                     val s = slot
                     dragging = null
                     slot = null
-                    if (dropped && d != null && s != null) drop?.invoke(d.first, s.part, s.to)
+                    if (dropped && d != null && s != null) drop?.invoke(d.first, s)
                 },
             )
         }

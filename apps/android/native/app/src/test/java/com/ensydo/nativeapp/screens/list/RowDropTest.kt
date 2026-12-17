@@ -40,23 +40,23 @@ class RowDropTest {
     // @feature:tasks.move
     @Test
     fun manualOrderOffersEveryPlaceCountedWithTheTaskInPlace() {
-        val slots = dropSlots(model(), emptySet(), "none", "a", items)
+        val slots = dropSlots(model(), emptySet(), "none", items)
         assertEquals(
             listOf(
-                DropSlot("none", 0, 20), DropSlot("none", 0, 40), DropSlot("none", 1, 50),
-                DropSlot("sec:s", 0, 60), DropSlot("sec:s", 1, 70), DropSlot("sec:s", 2, 80),
-                DropSlot("sec:e", 0, 90),
+                DropSlot("none", "a", 20), DropSlot("none", "b", 40), DropSlot("none", null, 50, end = true),
+                DropSlot("sec:s", "x", 60), DropSlot("sec:s", "y", 70), DropSlot("sec:s", null, 80, end = true),
+                DropSlot("sec:e", null, 90),
             ),
             slots,
         )
-        assertEquals(DropSlot("sec:s", 1, 70), nearestSlot(slots, 68))
+        assertEquals(DropSlot("sec:s", "y", 70), nearestSlot(slots, 68))
     }
 
     // @feature:tasks.move
     @Test
     fun sortedByTitleOnlyTheOtherPartsTopsAreOffered() {
-        val slots = dropSlots(model(sort = "title"), emptySet(), "none", "a", items)
-        assertEquals(listOf(DropSlot("sec:s", 0, 60), DropSlot("sec:e", 0, 90)), slots)
+        val slots = dropSlots(model(sort = "title"), emptySet(), "none", items)
+        assertEquals(listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90)), slots)
     }
 
     // A new place in its own part takes the neighbour's priority or date (the core's drop).
@@ -64,11 +64,11 @@ class RowDropTest {
     @Test
     fun sortedByPriorityOrDateItsOwnPartOffersEveryPlace() {
         for (sort in listOf("priority", "due")) {
-            val slots = dropSlots(model(sort = sort), emptySet(), "none", "a", items)
+            val slots = dropSlots(model(sort = sort), emptySet(), "none", items)
             assertEquals(
                 listOf(
-                    DropSlot("none", 0, 20), DropSlot("none", 0, 40), DropSlot("none", 1, 50),
-                    DropSlot("sec:s", 0, 60), DropSlot("sec:e", 0, 90),
+                    DropSlot("none", "a", 20), DropSlot("none", "b", 40), DropSlot("none", null, 50, end = true),
+                    DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90),
                 ),
                 slots,
             )
@@ -78,12 +78,14 @@ class RowDropTest {
     @Test
     fun aFoldedSectionTakesItAtItsTop() {
         val shown = items.filter { (it.key as String).startsWith("sec:s/").not() }
-        val slots = dropSlots(model(), setOf("sec:s"), "none", "b", shown)
-        assertTrue(DropSlot("sec:s", 0, 60) in slots)
+        val slots = dropSlots(model(), setOf("sec:s"), "none", shown)
+        assertTrue(DropSlot("sec:s", null, 60) in slots)
     }
 
+    // A slot names the task it goes before, so a list read by windows lifts too.
+    // @feature:tasks.move
     @Test
-    fun aListReadByWindowsDoesNotLift() {
-        assertFalse(canDrag(model().copy(count = 40), "none", "a"))
+    fun aListReadByWindowsLiftsToo() {
+        assertTrue(canDrag(model().copy(count = 40), "none", "a"))
     }
 }

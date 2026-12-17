@@ -718,7 +718,7 @@ private fun Destination(
                     onOpenTask = onOpenTask,
                     onCheck = { t, done -> vm.setDone(t.id, done) },
                     onPainted = vm::pagePainted,
-                    onDrop = { id, part, to -> vm.dropTask(id, listId, part, to) },
+                    onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
                 )
             }
         }
