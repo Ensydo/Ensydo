@@ -94,6 +94,27 @@ pub struct ViewConfig {
         deserialize_with = "lenient"
     )]
     pub done: Option<DoneColumn>,
+    /// A row's title is cut after this many lines, 0 for never; 2 when unset.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub lines: Option<u8>,
+    /// Rows show their description's start (off when unset).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub notes: Option<bool>,
+    /// A board's tasks as cards (off when unset).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub cards: Option<bool>,
 }
 
 /// A value of a shape this version doesn't know reads as unset.
@@ -112,6 +133,9 @@ impl ViewConfig {
         sort: Sorting::Manual,
         dir: Dir::Asc,
         done: None,
+        lines: None,
+        notes: None,
+        cards: None,
     };
 
     /// A record's `view` field, `None` when it isn't one (absent, or from a newer app).
@@ -129,6 +153,9 @@ impl ViewConfig {
             sort: pick(o, "sort")?,
             dir: pick(o, "dir")?,
             done: pick(o, "done"),
+            lines: pick(o, "lines"),
+            notes: pick(o, "notes"),
+            cards: pick(o, "cards"),
         })
     }
 }
@@ -595,10 +622,13 @@ mod tests {
     }
 
     #[test]
-    fn a_record_view_from_a_newer_app_is_none() {
+    fn a_record_view_from_a_newer_app_is_none_and_its_lines_description_and_cards_are_read() {
         let v = serde_json::json!({ "group": "weekday", "sort": "due", "dir": "asc" });
         assert_eq!(ViewConfig::of_record(Some(&v)), None);
-        let v = serde_json::json!({ "group": "tag", "sort": "title", "dir": "desc", "lines": 3 });
+        let v = serde_json::json!({
+            "group": "tag", "sort": "title", "dir": "desc", "lines": 3, "notes": true,
+            "cards": "maybe"
+        });
         assert_eq!(
             ViewConfig::of_record(Some(&v)),
             Some(ViewConfig {
@@ -606,6 +636,9 @@ mod tests {
                 sort: Sorting::Title,
                 dir: Dir::Desc,
                 done: None,
+                lines: Some(3),
+                notes: Some(true),
+                cards: None,
             })
         );
     }

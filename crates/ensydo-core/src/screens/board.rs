@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use super::Cx;
 use super::arrange::{
-    BOARD_GROUPINGS, DoneColumn, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig,
-    arrange_unpinned, sort_tasks,
+    BOARD_GROUPINGS, DoneColumn, GroupKey, Grouping, Sorting, ViewConfig, arrange_unpinned,
+    sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions, ListRow, Section, blocks, sections_of, text};
 use super::row::{Row, Rows};
@@ -111,9 +111,10 @@ pub(super) fn build_with(
 ) -> Option<BoardScreen> {
     let list = view.all_lists.get(id)?;
     let f = &list.fields;
+    let record = ViewConfig::of_record(f.get("view"));
     let config = look
         .view
-        .or_else(|| ViewConfig::of_record(f.get("view")))
+        .or(record)
         .or(look.default_view)
         .unwrap_or(ViewConfig::LIST);
     let group = if BOARD_GROUPINGS.contains(&config.group) {
@@ -151,6 +152,8 @@ pub(super) fn build_with(
             depth: r.depth,
             apart: r.apart,
             task: row(laid.get(r.task)?),
+            // Not yet on a board's cards: there's no native board.
+            description: None,
         })
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
@@ -266,6 +269,7 @@ pub(super) fn build_with(
                                 depth: 0,
                                 apart: None,
                                 task: row(t),
+                                description: None,
                             }],
                         };
                         for r in &mut b {
@@ -284,15 +288,17 @@ pub(super) fn build_with(
         name: text(f, "name").unwrap_or_default(),
         options: ListOptions {
             group,
-            sort: config.sort,
-            dir: config.dir,
-            done_mode: if show_done {
-                DoneMode::Section
-            } else {
-                DoneMode::Off
-            },
-            groupings: BOARD_GROUPINGS.to_vec(),
-            sortings: SORTINGS.to_vec(),
+            ..ListOptions::of_list(
+                config,
+                look,
+                record,
+                if show_done {
+                    DoneMode::Section
+                } else {
+                    DoneMode::Off
+                },
+                BOARD_GROUPINGS.to_vec(),
+            )
         },
         sections,
         columns,

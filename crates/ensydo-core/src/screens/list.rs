@@ -10,7 +10,8 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::{
-    Dir, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks,
+    Dir, DoneColumn, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig, arrange,
+    sort_tasks,
 };
 use super::browse::ListIcon;
 use super::row::{Row, Rows};
@@ -39,6 +40,10 @@ pub struct ListRow {
     pub apart: Option<String>,
     /// The task.
     pub task: Row,
+    /// Its description in one line ([`description_line`]), while View options show
+    /// descriptions ([`ListOptions::notes`]) and it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// How this device shows a list (`list-looks.ts` `ListLook`, the parts a phone has): what the
@@ -87,6 +92,60 @@ pub enum DoneMode {
     Section,
 }
 
+/// A View option a list chose unlike this device's defaults for lists (`model.svelte.ts`
+/// `changed`, the parts a phone has), in View options' order: the shell names each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewChange {
+    /// The sorting, or its direction when it isn't manual.
+    Sort,
+    /// The grouping.
+    Group,
+    /// How many lines of a title show.
+    TitleLines,
+    /// Whether rows show their description.
+    Description,
+    /// Where a board shows its completed tasks.
+    BoardDone,
+    /// Whether a board's tasks are cards.
+    Cards,
+}
+
+/// What `config` chose unlike `defaults` (`model.svelte.ts` `changed`, without the width, the
+/// alignment, the cards' parts and the column width, which a phone doesn't have): sort counts
+/// when it differs or, unless manual, its direction does; unset lines are 2, unset
+/// descriptions and cards off, an unset Completed column shown.
+#[must_use]
+pub fn view_changes(config: &ViewConfig, defaults: &ViewConfig) -> Vec<ViewChange> {
+    let (c, d) = (config, defaults);
+    [
+        (
+            c.sort != d.sort || (c.sort != Sorting::Manual && c.dir != d.dir),
+            ViewChange::Sort,
+        ),
+        (c.group != d.group, ViewChange::Group),
+        (
+            c.lines.unwrap_or(2) != d.lines.unwrap_or(2),
+            ViewChange::TitleLines,
+        ),
+        (
+            c.notes.unwrap_or(false) != d.notes.unwrap_or(false),
+            ViewChange::Description,
+        ),
+        (
+            c.done.unwrap_or(DoneColumn::Column) != d.done.unwrap_or(DoneColumn::Column),
+            ViewChange::BoardDone,
+        ),
+        (
+            c.cards.unwrap_or(false) != d.cards.unwrap_or(false),
+            ViewChange::Cards,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(on, change)| on.then_some(change))
+    .collect()
+}
+
 /// View options as they apply, and what the menu offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,12 +156,159 @@ pub struct ListOptions {
     pub sort: Sorting,
     /// Its direction.
     pub dir: Dir,
+    /// The sorting has a direction to choose (not `manual`): View options show its order button.
+    pub dir_applies: bool,
     /// How completed tasks show.
     pub done_mode: DoneMode,
     /// The groupings View options offer, in order.
     pub groupings: Vec<Grouping>,
     /// The sortings View options offer, in order.
     pub sortings: Vec<Sorting>,
+    /// How many lines of a row's title show, 0 for all (2 unless chosen).
+    pub lines: u8,
+    /// The title lines View options offer, in order ([`LINE_CHOICES`]); `lines` among them
+    /// even when a record chose another.
+    pub line_choices: Vec<u8>,
+    /// Rows show their description's start ([`ListRow::description`]).
+    pub notes: bool,
+    /// The options as they apply: what Use for new lists keeps as the look's `default_view`.
+    pub view: ViewConfig,
+    /// What Reset sets the look's `view` to (`model.svelte.ts` `resetLook`): this device's
+    /// defaults when the list record has a `view` of its own (it would show again), else
+    /// nothing (the look's `view` cleared).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset: Option<ViewConfig>,
+    /// What the list chose unlike this device's defaults for lists, in View options' order
+    /// (their last line); empty: Same as your defaults. Empty outside a list.
+    pub changed: Vec<ViewChange>,
+}
+
+/// The title lines View options offer (the web's `TITLE_LINES`): 0 is all of it.
+pub const LINE_CHOICES: [u8; 5] = [1, 2, 3, 4, 0];
+
+/// [`LINE_CHOICES`], with `lines` before All when it isn't one of them (a record's own).
+fn line_choices(lines: u8) -> Vec<u8> {
+    let mut v = LINE_CHOICES.to_vec();
+    if !v.contains(&lines) {
+        v.insert(v.len() - 1, lines);
+    }
+    v
+}
+
+impl ListOptions {
+    /// The options of a view that isn't a list: `config` with nothing to compare or reset.
+    pub(super) fn of(
+        config: ViewConfig,
+        done_mode: DoneMode,
+        groupings: Vec<Grouping>,
+        sortings: Vec<Sorting>,
+    ) -> Self {
+        Self {
+            group: config.group,
+            sort: config.sort,
+            dir: config.dir,
+            dir_applies: config.sort != Sorting::Manual,
+            done_mode,
+            groupings,
+            sortings,
+            lines: config.lines.unwrap_or(2),
+            line_choices: line_choices(config.lines.unwrap_or(2)),
+            notes: config.notes.unwrap_or(false),
+            view: config,
+            reset: None,
+            changed: Vec::new(),
+        }
+    }
+
+    /// A list's options: `config` as it applies, measured against the look's defaults, with
+    /// what Reset sets (the list record's own `view`: `record`).
+    pub(super) fn of_list(
+        config: ViewConfig,
+        look: &ListLook,
+        record: Option<ViewConfig>,
+        done_mode: DoneMode,
+        groupings: Vec<Grouping>,
+    ) -> Self {
+        let defaults = look.default_view.unwrap_or(ViewConfig::LIST);
+        Self {
+            reset: record.map(|_| defaults),
+            changed: view_changes(&config, &defaults),
+            ..Self::of(config, done_mode, groupings, SORTINGS.to_vec())
+        }
+    }
+}
+
+/// JS's white space (`\s`, what `trim` takes off).
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// `line` without its first Markdown mark: a heading's `#`s, a quote's `>`, a list's bullet or
+/// number with its checkbox (the web's `/^(?:#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/`).
+fn unmarked(line: &str) -> &str {
+    /// At least one space at the start of `s`: what's after them.
+    fn spaced(s: &str) -> Option<&str> {
+        let rest = s.trim_start_matches(is_js_space);
+        (rest.len() < s.len()).then_some(rest)
+    }
+    let hashes = line.len() - line.trim_start_matches('#').len();
+    if (1..=6).contains(&hashes)
+        && let Some(rest) = line.get(hashes..).and_then(spaced)
+    {
+        return rest;
+    }
+    if let Some(rest) = line.strip_prefix('>') {
+        return rest.trim_start_matches(is_js_space);
+    }
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let bullet = if digits > 0 {
+        line.get(digits..)
+            .and_then(|s| s.strip_prefix('.').or_else(|| s.strip_prefix(')')))
+    } else {
+        line.strip_prefix(['-', '*', '+'])
+    };
+    let Some(rest) = bullet.and_then(spaced) else {
+        return line;
+    };
+    ["[ ]", "[x]", "[X]"]
+        .iter()
+        .find_map(|b| rest.strip_prefix(b).and_then(spaced))
+        .unwrap_or(rest)
+}
+
+/// A task's description in one line, for its row (`description-line.ts` `descriptionLine`):
+/// its lines without Markdown's leading marks (headings, quotes, list bullets, checkboxes),
+/// empty ones dropped, joined with " · ". The row cuts it off where its line ends.
+#[must_use]
+pub fn description_line(body: &str) -> String {
+    body.split('\n')
+        .map(|l| unmarked(l.trim_matches(is_js_space)).trim_matches(is_js_space))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Each of `rows` with its task's description in one line, where it has one.
+fn describe<'a>(rows: impl IntoIterator<Item = &'a mut ListRow>, view: &ViewData) {
+    for r in rows {
+        r.description = view
+            .tasks
+            .get(&r.task.id)
+            .and_then(|t| t.get("body"))
+            .and_then(Value::as_str)
+            .map(description_line)
+            .filter(|d| !d.is_empty());
+    }
 }
 
 /// A group of a list that isn't grouped by section.
@@ -262,9 +468,10 @@ pub(super) fn build_with(
 ) -> Option<ListScreen> {
     let list = view.all_lists.get(id)?;
     let f = &list.fields;
+    let record = ViewConfig::of_record(f.get("view"));
     let config = look
         .view
-        .or_else(|| ViewConfig::of_record(f.get("view")))
+        .or(record)
         .or(look.default_view)
         .unwrap_or(ViewConfig::LIST);
     let done_mode = match (
@@ -312,6 +519,7 @@ pub(super) fn build_with(
             depth: r.depth,
             apart: r.apart,
             task: row(laid.get(r.task)?),
+            description: None,
         })
     };
     let lone = |t: &Obj, section: Option<String>, pinned: bool| ListRow {
@@ -320,6 +528,7 @@ pub(super) fn build_with(
         depth: 0,
         apart: None,
         task: row(t),
+        description: None,
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
 
@@ -434,7 +643,13 @@ pub(super) fn build_with(
     )]
     let progress = (share * 1000.0).round().clamp(0.0, 1000.0) as u32;
     let done: Vec<Row> = list_done.into_iter().map(row).collect();
-    let parts = parts_of(config.group, done_mode, &sections, &rows, &groups, &done);
+    let (mut rows, mut groups) = (rows, groups);
+    let mut parts = parts_of(config.group, done_mode, &sections, &rows, &groups, &done);
+    if config.notes.unwrap_or(false) {
+        describe(&mut rows, view);
+        describe(groups.iter_mut().flat_map(|g| &mut g.rows), view);
+        describe(parts.iter_mut().flat_map(|p| &mut p.rows), view);
+    }
     Some(ListScreen {
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
@@ -444,14 +659,7 @@ pub(super) fn build_with(
         color: text(f, "color").filter(|c| !c.is_empty()),
         archived: truthy(f.get("archivedAt")),
         trashed: truthy(f.get("deletedAt")),
-        options: ListOptions {
-            group: config.group,
-            sort: config.sort,
-            dir: config.dir,
-            done_mode,
-            groupings: LIST_GROUPINGS.to_vec(),
-            sortings: SORTINGS.to_vec(),
-        },
+        options: ListOptions::of_list(config, look, record, done_mode, LIST_GROUPINGS.to_vec()),
         sections,
         rows,
         groups,
@@ -546,6 +754,7 @@ fn parts_of(
                 depth: 0,
                 apart: None,
                 task: t.clone(),
+                description: None,
             })
             .collect::<Vec<_>>();
         out.push(ListPart {

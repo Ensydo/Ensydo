@@ -316,3 +316,67 @@ fn random_changes(seed: u64) {
     }
     assert!(steps == 400 && patched > 100, "{patched} of {steps}");
 }
+
+// @feature:views.options
+#[test]
+fn a_shown_description_follows_an_edit_of_the_task_body() {
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: screens::list::ListLook {
+            view: serde_json::from_value(
+                json!({ "group": "section", "sort": "manual", "dir": "asc", "notes": true }),
+            )
+            .ok(),
+            ..Default::default()
+        },
+    };
+    let item = |body: &str, rev| {
+        record(
+            "t1",
+            "l1",
+            &json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                     "fields": { "kind": "task", "title": "t1", "order": "a0", "body": body } }),
+            rev,
+        )
+    };
+    let list = record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                 "fields": { "name": "l1", "order": "l1" } }),
+        1,
+    );
+    let mut core = Core::new();
+    let out = core.update(start());
+    let meta = asked(&out, |o| matches!(o, StorageOp::GetMeta { .. }));
+    core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+    let out = core.resolve(meta, Answer::Meta { value: None }).unwrap();
+    let all = asked(&out, |o| *o == StorageOp::All);
+    core.resolve(
+        all,
+        Answer::Records {
+            records: vec![list, item("- first", 1)],
+        },
+    )
+    .unwrap();
+    let description = |core: &Core| match core.screen(&key) {
+        Some(Screen::List(s)) => s.rows[0].description.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(description(&core).as_deref(), Some("first"));
+
+    let out = core.update(Event::Screens(screens::Event::Changed {
+        ids: vec!["t1".into()],
+    }));
+    let many = asked(&out, |o| matches!(o, StorageOp::GetMany { .. }));
+    let out = core
+        .resolve(
+            many,
+            Answer::Many {
+                records: vec![Some(item("## second\n> third", 2))],
+            },
+        )
+        .unwrap();
+    assert!(told(&out).contains(&key));
+    assert_eq!(description(&core).as_deref(), Some("second · third"));
+}
