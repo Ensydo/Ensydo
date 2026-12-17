@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -20,7 +21,10 @@ import org.robolectric.annotation.GraphicsMode
 class AccountSheetScreenshotTest {
     private fun capture(name: String, view: AccountView) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, noAccountActions) }
+            // Animations off: the syncing arrows hold still for the picture.
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
+                Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, noAccountActions) }
+            }
         }
     }
 
@@ -33,6 +37,16 @@ class AccountSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("account-sheet-dark", previewAccount.copy(sync = SyncShown.Offline, theme = ThemeChoice.DARK))
+
+    // @feature:sync.status
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun syncFailed() = capture("account-sheet-sync-error-light", previewAccount.copy(sync = SyncShown.Error))
+
+    // @feature:sync.status
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun syncing() = capture("account-sheet-syncing-dark", previewAccount.copy(sync = SyncShown.Syncing, theme = ThemeChoice.DARK))
 
     // @feature:account.logout
     @Test

@@ -1136,9 +1136,9 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
         }
         MenuRow(
             LucidePaths.RefreshCw,
-            "Sync now",
+            stringResource(R.string.sync_now),
             tag = "sync-now",
-            sub = if (state.syncStatus == "error") "Couldn't sync" else null,
+            sub = if (state.syncStatus == "error") stringResource(R.string.account_error_head) else null,
             subTag = "sync-status",
         ) { vm.sync() }
     }

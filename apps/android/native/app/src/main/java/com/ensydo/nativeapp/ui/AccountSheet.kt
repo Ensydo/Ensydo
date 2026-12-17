@@ -1,6 +1,12 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,12 +14,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -24,19 +32,28 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
+import com.ensydo.nativeapp.ui.lucide.CloudCheck
+import com.ensydo.nativeapp.ui.lucide.CloudOff
 import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.LogOut
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings
+import com.ensydo.nativeapp.ui.lucide.TriangleAlert
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** Where the account's sync stands, as the web's account card says it. */
 enum class SyncShown { Synced, Syncing, Offline, Error }
@@ -102,12 +119,61 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
             SyncShown.Offline -> R.string.sync_offline to R.string.account_offline_detail
             SyncShown.Error -> R.string.account_error_head to R.string.account_error_detail
         }
+        // @feature:sync.status
         val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).testTag("account-sync")) {
-            Txt(stringResource(head), Type.row, if (bad) c.destructive else c.foreground)
-            Txt(stringResource(detail), Type.xs, c.mutedForeground)
+        val syncNow = stringResource(R.string.sync_now)
+        if (!bad) {
+            // All well: one quiet line with Sync now as an icon, inert while a sync runs.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp).testTag("account-sync"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SyncIcon(view.sync, 14.dp)
+                Txt(
+                    stringResource(if (view.sync == SyncShown.Synced) detail else head),
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier.weight(1f).testTag("account-sync-text"),
+                )
+                IconButton(
+                    onClick = actions.onSync,
+                    enabled = view.sync != SyncShown.Syncing,
+                    modifier = Modifier.testTag("account-sync-now").semantics { contentDescription = syncNow },
+                ) {
+                    // Android takes a disabled button out of the taps; the web keeps it focusable (eFQ3y4eN) and dims it, as here.
+                    val ink = if (view.sync == SyncShown.Syncing) c.mutedForeground.copy(alpha = 0.5f) else c.mutedForeground
+                    Ico(LucidePaths.RefreshCw, ink, size = 14.dp)
+                }
+            }
+        } else {
+            // Offline or failed: a red card that says why, with Sync now to try again.
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .background(c.destructiveSoft, RoundedCornerShape(Radii.radiusControl))
+                    .padding(12.dp)
+                    .testTag("account-sync"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SyncIcon(view.sync, 18.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt(stringResource(head), Type.meta.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.testTag("account-sync-text"))
+                    Txt(stringResource(detail), Type.xs, c.mutedForeground)
+                    // The web's outline xs button: the page's fill and an outline on the red card.
+                    val shape = RoundedCornerShape(Radii.radiusControl)
+                    PressBox(
+                        onClick = actions.onSync,
+                        modifier = Modifier.padding(top = 6.dp).heightIn(min = ControlsTouch.controlXs)
+                            .border(1.dp, c.outline, shape)
+                            .testTag("account-sync-now"),
+                        shape = shape,
+                        fill = c.background,
+                    ) {
+                        Txt(syncNow, Type.xs.copy(fontWeight = FontWeights.fontMedium), c.foreground, Modifier.padding(horizontal = 10.dp))
+                    }
+                }
+            }
         }
-        MenuRow(LucidePaths.RefreshCw, stringResource(R.string.sync_now), tag = "account-sync-now", onClick = actions.onSync)
         // The theme.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -148,6 +214,33 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", ink = c.mutedForeground, onClick = actions.onLogout)
     }
 }
+
+/**
+ * Where sync stands as an icon (the web's SyncIcon.svelte): a cloud with a check, arrows turning
+ * while it syncs (still when Animations are off), and red for offline or a failed sync.
+ */
+@Composable
+internal fun SyncIcon(sync: SyncShown, size: Dp, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    val m = modifier.testTag("sync-icon-${sync.name.lowercase()}")
+    when (sync) {
+        SyncShown.Synced -> Ico(LucidePaths.CloudCheck, c.mutedForeground, size = size, modifier = m)
+        SyncShown.Offline -> Ico(LucidePaths.CloudOff, c.destructive, size = size, modifier = m)
+        SyncShown.Error -> Ico(LucidePaths.TriangleAlert, c.destructive, size = size, modifier = m)
+        SyncShown.Syncing -> {
+            val turn = if (LocalMotion.current.reduced) {
+                0f
+            } else {
+                val t = rememberInfiniteTransition(label = "sync")
+                t.animateFloat(0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "turn").value
+            }
+            Ico(LucidePaths.RefreshCw, c.mutedForeground, size = size, modifier = m.graphicsLayer { rotationZ = turn })
+        }
+    }
+}
+
+/** One turn of the syncing arrows: the web's `animate-spin` (Tailwind's 1 s linear turn), which has no motion token either. */
+private const val SPIN_MS = 1000
 
 /** Space between the sheet's groups: no lines (docs/design.md). */
 @Composable

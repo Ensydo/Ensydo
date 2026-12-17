@@ -278,7 +278,7 @@ export const FEATURES: Feature[] = [
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'gap:a1jkqT0O' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done' },
   { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'gap:a1jkqT0O' },
-  { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'partial:a1jkqT0O' },
+  { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done' },
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'gap:a1jkqT0O' },
   { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done' },
   { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'partial:wACw0oRv' },

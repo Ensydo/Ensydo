@@ -150,6 +150,7 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
     val chipQuiet = t.mutedForeground.copy(alpha = 0.12f)
     val onPrimary = t.primaryForeground
     val destructive = t.destructive
+    val destructiveSoft = t.destructiveSoft
     val success = t.success
     val info = t.info
     /** A row's details, a step quieter than other secondary text (`.row-details`, layout.css). */
