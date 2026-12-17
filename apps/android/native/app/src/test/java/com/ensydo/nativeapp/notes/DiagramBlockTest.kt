@@ -12,9 +12,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A Mermaid code block in the editor, against a fake renderer. */
@@ -31,12 +36,24 @@ class DiagramBlockTest : NotesComposeTest() {
 
     private fun exists(tag: String) = count(tag) > 0
 
+    // The drawer draws on its own thread and hands the answer to the main looper, which a Robolectric test runs by
+    // hand: wait for its drawings to finish, run what they posted, and let Compose catch up, until nothing draws.
+    private fun settle(drawer: DiagramDrawer) {
+        do {
+            rule.waitForIdle()
+            val busy = runBlocking { withTimeout(10_000) { drawer.settle() } }
+            shadowOf(Looper.getMainLooper()).idle()
+        } while (busy)
+        rule.waitForIdle()
+    }
+
     // @feature:tasks.description-diagrams
     @Test
     fun aMermaidBlockShowsItsDiagramAndAnEditButton() {
         val renderer = FakeDiagramRenderer(size = 200f to 100f)
-        show(DiagramDrawer(renderer), model(row("graph TD\n A-->B")))
-        await { exists("diagram-picture-0") }
+        val drawer = DiagramDrawer(renderer)
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
         rule.onNodeWithTag("diagram-picture-0").assertIsDisplayed()
         assertTrue(exists("diagram-edit-0"))
         // The code isn't shown beside it.
@@ -48,8 +65,10 @@ class DiagramBlockTest : NotesComposeTest() {
     @Test
     fun aDiagramThatCannotBeDrawnShowsANoteAndItsCode() {
         val renderer = FakeDiagramRenderer(answer = { _, _ -> DiagramResult.Failed("Parse error") })
-        show(DiagramDrawer(renderer), model(row("graph TD\n A-->")))
-        await { exists("diagram-error-0") }
+        val drawer = DiagramDrawer(renderer)
+        show(drawer, model(row("graph TD\n A-->")))
+        settle(drawer)
+        assertTrue(exists("diagram-error-0"))
         assertTrue(exists("notes-row-0"))
         assertEquals(0, count("diagram-picture-0"))
         assertEquals(0, count("diagram-edit-0"))
@@ -58,14 +77,17 @@ class DiagramBlockTest : NotesComposeTest() {
     // @feature:tasks.description-diagrams
     @Test
     fun editShowsTheCodeWithTheDiagramUnderItAndDoneGoesBack() {
-        show(DiagramDrawer(FakeDiagramRenderer()), model(row("graph TD\n A-->B")))
-        await { exists("diagram-picture-0") }
+        val drawer = DiagramDrawer(FakeDiagramRenderer())
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
         rule.onNodeWithTag("diagram-edit-0").performClick()
-        await { exists("notes-row-0") }
+        settle(drawer)
+        assertTrue(exists("notes-row-0"))
         assertTrue(exists("diagram-picture-0"))
         assertEquals(0, count("diagram-edit-0"))
         rule.onNodeWithTag("diagram-done-0").performClick()
-        await { !exists("notes-row-0") }
+        settle(drawer)
+        assertEquals(0, count("notes-row-0"))
         assertTrue(exists("diagram-edit-0"))
     }
 
@@ -74,32 +96,37 @@ class DiagramBlockTest : NotesComposeTest() {
     fun anEditThatMovesTheCaretIntoTheBlockShowsItsCode() {
         var seq by mutableStateOf(3)
         var opened by mutableStateOf(true)
+        val drawer = DiagramDrawer(FakeDiagramRenderer())
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalDiagrams provides DiagramDrawer(FakeDiagramRenderer())) {
+                CompositionLocalProvider(LocalDiagrams provides drawer) {
                     DiagramBlock("graph TD\n A-->B", 0, listOf(0), opened, seq) { BasicText("code", Modifier.testTag("code")) }
                 }
             }
         }
         // A caret that was there when the note opened doesn't open it.
-        await { exists("diagram-picture-0") }
+        settle(drawer)
+        assertTrue(exists("diagram-picture-0"))
         assertEquals(0, count("code"))
         opened = false
         seq = 4
-        rule.waitForIdle()
+        settle(drawer)
         assertEquals(0, count("code"))
         // Backspace in the paragraph under it puts the caret at its end.
         opened = true
         seq = 5
-        await { exists("code") }
+        settle(drawer)
+        assertTrue(exists("code"))
         assertTrue(exists("diagram-done-0"))
     }
 
     @Test
     fun otherCodeBlocksStayCode() {
         val renderer = FakeDiagramRenderer()
-        show(DiagramDrawer(renderer), model(row("let x = 1;", diagram = false)))
-        await { exists("notes-row-0") }
+        val drawer = DiagramDrawer(renderer)
+        show(drawer, model(row("let x = 1;", diagram = false)))
+        settle(drawer)
+        assertTrue(exists("notes-row-0"))
         assertEquals(0, count("diagram-0"))
         assertTrue(renderer.calls.isEmpty())
     }
@@ -117,11 +144,13 @@ class DiagramBlockTest : NotesComposeTest() {
                 }
             }
         }
-        await { exists("diagram-picture-0") }
+        settle(drawer)
+        assertTrue(exists("diagram-picture-0"))
         shown = false
-        rule.waitForIdle()
+        settle(drawer)
         shown = true
-        await { exists("diagram-picture-0") }
+        settle(drawer)
+        assertTrue(exists("diagram-picture-0"))
         assertEquals(1, renderer.calls.size)
     }
 
@@ -129,18 +158,21 @@ class DiagramBlockTest : NotesComposeTest() {
     @Test
     fun theDiagramFollowsItsTextAMomentAfterItChanges() {
         val renderer = FakeDiagramRenderer()
+        val drawer = DiagramDrawer(renderer)
         var source by mutableStateOf("graph TD\n A-->B")
         rule.setContent {
-            EnsydoTheme { CompositionLocalProvider(LocalDiagrams provides DiagramDrawer(renderer)) { DiagramBlock(source, 0, listOf(0)) {} } }
+            EnsydoTheme { CompositionLocalProvider(LocalDiagrams provides drawer) { DiagramBlock(source, 0, listOf(0)) {} } }
         }
-        await { exists("diagram-picture-0") }
+        settle(drawer)
+        assertTrue(exists("diagram-picture-0"))
         source = "graph TD\n A-->B\n B-->C"
-        rule.waitForIdle()
+        settle(drawer)
         // The last picture stays until the next one is there.
         assertTrue(exists("diagram-picture-0"))
         // (A quarter of a second after the typing stops.)
         rule.mainClock.advanceTimeBy(400)
-        await { renderer.calls.size == 2 }
+        settle(drawer)
+        assertEquals(2, renderer.calls.size)
         assertEquals("graph TD\n A-->B\n B-->C", renderer.calls[1].first)
     }
 
@@ -149,8 +181,29 @@ class DiagramBlockTest : NotesComposeTest() {
     @Config(qualifiers = "night")
     fun theDarkThemeIsDrawnWithTheDarkColours() {
         val renderer = FakeDiagramRenderer()
-        show(DiagramDrawer(renderer), model(row("graph TD\n A-->B")))
-        await { exists("diagram-picture-0") }
+        val drawer = DiagramDrawer(renderer)
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
+        assertTrue(exists("diagram-picture-0"))
         assertEquals(listOf("graph TD\n A-->B" to true), renderer.calls.toList())
+    }
+
+    // The drawing is done on the drawer's thread; the block's state is written on the main thread only, else the
+    // composition it starts runs on that thread too (CalledFromWrongThreadException, a corrupt SlotTable).
+    // @feature:tasks.description-diagrams
+    @Test
+    fun aDrawingComesBackToTheMainThread() {
+        val main = Looper.getMainLooper().thread
+        val writers = java.util.Collections.synchronizedSet(mutableSetOf<Thread>())
+        val observer = Snapshot.registerGlobalWriteObserver { writers += Thread.currentThread() }
+        try {
+            val drawer = DiagramDrawer(FakeDiagramRenderer())
+            show(drawer, model(row("graph TD\n A-->B")))
+            settle(drawer)
+            assertTrue(exists("diagram-picture-0"))
+        } finally {
+            observer.dispose()
+        }
+        assertEquals(setOf(main), writers.toSet())
     }
 }

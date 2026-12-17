@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -11,6 +12,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
@@ -111,6 +114,18 @@ class DiagramDrawer(
             }
         }
         return job.await()
+    }
+
+    /** Tests: waits for the drawings under way (and any they start) to finish; true when there were any. */
+    @VisibleForTesting
+    internal suspend fun settle(): Boolean {
+        var any = false
+        while (true) {
+            val running = scope.coroutineContext.job.children.toList()
+            if (running.isEmpty()) return any
+            any = true
+            running.joinAll()
+        }
     }
 
     private fun store(key: String, source: String, result: DiagramResult) = synchronized(lock) {
