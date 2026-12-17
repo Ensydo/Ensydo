@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -115,7 +118,20 @@ fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}, on
         onAdd = onAdd,
         onOpen = onOpen,
         eventOf = { key -> heldEvent(vm, key) },
+        layersOf = { heldLayers(vm) },
+        onLayers = vm::layers,
     )
+}
+
+/** What the calendar shows, while its sheet is open. */
+@Composable
+private fun heldLayers(vm: CalendarViewModel): ScreenState<CalendarLayersModel> {
+    var state by remember { mutableStateOf<StateFlow<ScreenState<CalendarLayersModel>>?>(null) }
+    DisposableEffect(Unit) {
+        state = vm.holdLayers()
+        onDispose { vm.releaseLayers() }
+    }
+    return state?.collectAsState()?.value ?: ScreenState.Loading
 }
 
 /** Event [key]'s details while its sheet is open. */
@@ -184,13 +200,38 @@ fun CalendarContent(
     onOpen: (TaskRow) -> Unit = {},
     /** An event's details by its key, while its sheet is open. */
     eventOf: @Composable (String) -> ScreenState<CalendarEventModel> = { ScreenState.Loading },
+    /** What the calendar shows, while its sheet is open. */
+    layersOf: @Composable () -> ScreenState<CalendarLayersModel> = { ScreenState.Loading },
+    /** Rows shown or hidden, as the layers screen gave them. */
+    onLayers: (LayerChanges) -> Unit = {},
 ) {
-    // The event whose details are open (kept across a rotation).
+    // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
+    var layers by rememberSaveable { mutableStateOf(false) }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }) {
-        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd)
+        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd) { layers = true }
     }
     EventSheet(event, eventOf) { event = null }
+    LayersSheet(layers, layersOf, onLayers) { layers = false }
+}
+
+/** What the calendar shows, in a sheet (the web's phone one). */
+// @feature:calendar.layers
+@Composable
+private fun LayersSheet(
+    visible: Boolean,
+    layersOf: @Composable () -> ScreenState<CalendarLayersModel>,
+    onChange: (LayerChanges) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
+        val state = layersOf()
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (state is ScreenState.Ready) CalendarLayers(state.model, onChange)
+            Spacer(Modifier.height(nav + 12.dp))
+        }
+    }
 }
 
 /** Event [key]'s details in a sheet; it closes when the event is gone. */
@@ -220,6 +261,7 @@ private fun CalendarPages(
     onMove: (String, String, Int?) -> Unit,
     onResize: (String, Int) -> Unit,
     onAdd: (CalendarSpot) -> Unit,
+    onLayers: () -> Unit,
 ) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -240,7 +282,7 @@ private fun CalendarPages(
     val today = centre?.today ?: centreDays?.today
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
-        // The month (a tap goes to a date), then the view menu and Today (the web's phone header; Layers and Plan aren't built yet).
+        // The month (a tap goes to a date), then the view menu and Today (the web's phone header; the view menu also opens what it shows; Plan isn't built yet).
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +299,7 @@ private fun CalendarPages(
                     .clickable(onClickLabel = jump) { picking = true }
                     .testTag("calendar-title"),
             )
-            ViewMenu(range) { r ->
+            ViewMenu(range, onLayers) { r ->
                 onRange(r)
                 scope.launch { pager.scrollToPage(CENTRE) }
             }
@@ -320,9 +362,9 @@ private fun CalendarPages(
     }
 }
 
-/** The view menu (the web's phone one): Schedule, Day, 3 days, Month; a stock M3 menu. */
+/** The view menu (the web's phone one): Schedule, Day, 3 days, Month, then what it shows; a stock M3 menu. */
 @Composable
-private fun ViewMenu(range: CalendarRange, onPick: (CalendarRange) -> Unit) {
+private fun ViewMenu(range: CalendarRange, onLayers: () -> Unit, onPick: (CalendarRange) -> Unit) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.calendar_view_menu)
@@ -349,6 +391,15 @@ private fun ViewMenu(range: CalendarRange, onPick: (CalendarRange) -> Unit) {
                     modifier = Modifier.testTag("calendar-view-${r.tag}"),
                 )
             }
+            HorizontalDivider(color = c.border)
+            DropdownMenuItem(
+                text = { Txt(stringResource(R.string.calendar_layers), Type.row, c.foreground) },
+                onClick = {
+                    open = false
+                    onLayers()
+                },
+                modifier = Modifier.testTag("calendar-layers"),
+            )
         }
     }
 }

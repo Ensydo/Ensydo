@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::calendar::Event as CalendarEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::calendar_layers::Changes;
 use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -240,6 +241,11 @@ impl World {
                     }
                 }
             }
+            // No calendar files kept.
+            StorageOp::Calendars => Answer::Calendars {
+                calendars: Vec::new(),
+            },
+            StorageOp::PutCalendar { .. } => Answer::Done,
             other => panic!("not asked here: {other:?}"),
         }
     }
@@ -382,4 +388,72 @@ fn a_task_that_isnt_there_writes_nothing() {
     assert!(wrote(&w.calendar(moved("t1", Some(600)))).is_empty());
     assert_eq!(w.fields("t1"), before);
     assert!(wrote(&w.calendar(moved("nope", Some(600)))).is_empty());
+}
+
+fn changes(show: &[&str], hide: &[&str]) -> CalendarEvent {
+    let v = |k: &[&str]| k.iter().map(|k| (*k).to_owned()).collect();
+    CalendarEvent::Layers {
+        now: NOON,
+        changes: Changes {
+            show: v(show),
+            hide: v(hide),
+        },
+    }
+}
+
+// @feature:calendar.layers
+#[test]
+fn layers_go_to_the_settings_and_a_calendar_to_its_own_hidden() {
+    let mut records = vec![record(
+        "cal",
+        "u1",
+        "calendar",
+        &json!({ "name": "Home", "color": "green", "order": "a0", "hidden": false }),
+    )];
+    records.extend([record(
+        "l1",
+        "l1",
+        "list",
+        &json!({ "name": "Home", "order": "a0" }),
+    )]);
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    let mut w = World::new("u1", NOON, &records, &json!(10), Some(&start));
+    let settings = w
+        .records
+        .values()
+        .find(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "settings"))
+        .unwrap()
+        .id
+        .clone();
+
+    let ids = wrote(&w.calendar(changes(
+        &["deadlines"],
+        &["list:l1", "habit:h", "calendar:cal"],
+    )));
+    assert_eq!(ids, [settings.clone(), "cal".to_owned()]);
+    assert_eq!(
+        w.fields(&settings)["calendarHidden"],
+        json!(["list:l1", "habit:h"])
+    );
+    assert_eq!(w.fields("cal")["hidden"], json!(true));
+    // The automatic reminder stays.
+    assert_eq!(w.fields(&settings)["defaultReminder"], json!(10));
+
+    // Shown again: out of the list, in its place; the rest keep theirs.
+    let ids = wrote(&w.calendar(changes(&["list:l1", "calendar:cal"], &["habit:h"])));
+    assert_eq!(w.fields(&settings)["calendarHidden"], json!(["habit:h"]));
+    assert_eq!(w.fields("cal")["hidden"], json!(false));
+    assert!(ids.contains(&settings));
+
+    // Nothing to change: the settings aren't written.
+    let ids = wrote(&w.calendar(changes(&["deadlines"], &["habit:h"])));
+    assert!(!ids.contains(&settings), "{ids:?}");
+
+    // Show all leaves a shown calendar as it is, and one that isn't there unwritten.
+    let before = w.fields("cal");
+    let ids = wrote(&w.calendar(changes(&["calendar:cal", "calendar:gone"], &[])));
+    assert!(ids.is_empty(), "{ids:?}");
+    assert_eq!(w.fields("cal"), before);
+    assert!(!w.records.contains_key("gone"));
 }

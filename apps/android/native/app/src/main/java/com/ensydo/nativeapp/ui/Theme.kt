@@ -295,6 +295,8 @@ object EnsydoTokens {
         /** The phone's island and search card (rounded-4xl); a bottom sheet is [Radii.radiusSheet]. */
         val island = Radii.radius4xl
         val sheet = Radii.radiusSheet
+        /** A calendar's colour swatch: the web's rounded-xs (Tailwind's own 0.125rem, no token of ours). */
+        val swatch = 2.dp
     }
 
     /** Milliseconds. Those lib/motion/tokens.ts has (the web's own source) are generated; the rest are literals inside the web's components and motion contracts, no token: native-only. */

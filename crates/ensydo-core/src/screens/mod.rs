@@ -34,6 +34,7 @@ pub mod board;
 pub mod browse;
 pub mod calendar_days;
 pub mod calendar_event;
+pub mod calendar_layers;
 pub mod calendar_page;
 pub mod calendars;
 pub mod colors;
@@ -264,6 +265,8 @@ pub enum ScreenKey {
         /// `<calendar id>/<occurrence key>`.
         key: String,
     },
+    /// What the calendar shows: its lists, deadlines, routines and calendars.
+    CalendarLayers,
     /// The Routines page.
     Routines {
         /// How this device shows it (grouping, switches, Relevant today) and which lists the
@@ -499,6 +502,8 @@ pub enum Screen {
     CalendarDays(Box<calendar_days::CalendarDays>),
     /// [`ScreenKey::CalendarEvent`].
     CalendarEvent(Box<calendar_event::CalendarEvent>),
+    /// [`ScreenKey::CalendarLayers`].
+    CalendarLayers(Box<calendar_layers::CalendarLayers>),
     /// [`ScreenKey::Routines`].
     Routines(Box<routines_page::RoutinesPage>),
     /// [`ScreenKey::Routine`].
@@ -1136,6 +1141,11 @@ impl Screens {
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
                 .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
+            ScreenKey::CalendarLayers => Screen::CalendarLayers(Box::new(calendar_layers::build(
+                v,
+                self.settings_fields(),
+                &self.spaces,
+            ))),
             ScreenKey::CalendarEvent { key } => calendar_event::build(&self.calendars, v, cx, key)
                 .map_or(Screen::Missing, |e| Screen::CalendarEvent(Box::new(e))),
             ScreenKey::Task { id } => task::build(v, cx, id).map_or(Screen::Missing, |t| {
@@ -1248,6 +1258,8 @@ impl Screens {
             }
             // Its calendar's records and files, never a task.
             ScreenKey::CalendarEvent { .. } => false,
+            // Lists, routines, calendars and settings: never a task.
+            ScreenKey::CalendarLayers => false,
             _ => true,
         }
     }

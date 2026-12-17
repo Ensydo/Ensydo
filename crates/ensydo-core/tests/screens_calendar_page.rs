@@ -11,6 +11,7 @@
 )]
 
 use ensydo_core::screens::calendar_days::CalendarDays;
+use ensydo_core::screens::calendar_layers::{CalendarLayers, Changes, Mark};
 use ensydo_core::screens::calendar_page::{CalendarMonth, ItemKind, MonthDay, MonthItem};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
@@ -838,4 +839,244 @@ fn an_events_details_are_its_calendar_time_answer_and_text() {
     records.push(off);
     let mut hidden = loaded(records, false);
     assert_eq!(event(&mut hidden, "home/lunch"), None);
+}
+
+fn layers(core: &mut Core) -> CalendarLayers {
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarLayers,
+    }));
+    match core.screen(&ScreenKey::CalendarLayers) {
+        Some(Screen::CalendarLayers(l)) => (**l).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn keys(c: &Changes) -> (Vec<&str>, Vec<&str>) {
+    (
+        c.show.iter().map(String::as_str).collect(),
+        c.hide.iter().map(String::as_str).collect(),
+    )
+}
+
+// @feature:calendar.layers
+#[test]
+fn the_layers_are_the_inbox_deadlines_lists_then_calendars_each_with_its_switches() {
+    let mut records = base();
+    records.push(settings(&["list:l", "completed"]));
+    let l = layers(&mut loaded(records, false));
+    let ids: Vec<&str> = l.groups.iter().map(|g| g.id.as_str()).collect();
+    assert_eq!(ids, ["lists", "calendars"], "no routines: no group");
+    let lists = &l.groups[0];
+    let rows: Vec<(&str, bool)> = lists
+        .rows
+        .iter()
+        .map(|r| (r.key.as_str(), r.shown))
+        .collect();
+    assert_eq!(
+        rows,
+        [("list:u1", true), ("deadlines", true), ("list:l", false)]
+    );
+    assert_eq!(lists.rows[0].name, None, "the Inbox: the shell words it");
+    assert!(matches!(lists.rows[1].mark, Mark::Deadlines));
+    assert_eq!(lists.rows[2].name.as_deref(), Some("l"));
+    // A tap flips it; "only" shows it and hides the rest of its group.
+    assert_eq!(keys(&lists.rows[2].toggle), (vec!["list:l"], vec![]));
+    assert_eq!(keys(&lists.rows[0].toggle), (vec![], vec!["list:u1"]));
+    assert_eq!(
+        keys(lists.rows[1].only.as_ref().unwrap()),
+        (vec!["deadlines"], vec!["list:u1", "list:l"])
+    );
+    // The lists have no heading and no eye; their keys are the lists in order, then deadlines.
+    assert!(!lists.heading && lists.eye.is_none() && !lists.all_hidden);
+    assert_eq!(keys(&lists.hide_all).1, ["list:u1", "list:l", "deadlines"]);
+    let cal = &l.groups[1];
+    assert_eq!(cal.rows[0].key, "calendar:home");
+    assert!(cal.rows[0].shown && cal.heading && !cal.all_hidden);
+    // Its eye is open: Hide all.
+    assert_eq!(
+        cal.eye.as_ref().map(keys),
+        Some((vec![], vec!["calendar:home"]))
+    );
+    assert_eq!(
+        cal.rows[0].mark,
+        Mark::Calendar {
+            color: Some("green".into())
+        }
+    );
+    // `completed` is the View menu's: not counted, not shown again by Show all.
+    assert_eq!(l.hidden, 1);
+    assert_eq!(
+        keys(&l.show_everything).0,
+        ["list:u1", "list:l", "deadlines", "calendar:home"]
+    );
+    assert_eq!(
+        keys(&l.hide_everything),
+        (
+            vec![],
+            vec!["list:u1", "list:l", "deadlines", "calendar:home"]
+        )
+    );
+}
+
+// @feature:calendar.layers
+#[test]
+fn a_hidden_calendar_is_its_own_hidden() {
+    let mut records = base();
+    records.retain(|r| r.id != "home");
+    let mut hidden = named_calendar("Home");
+    hidden.payload.as_mut().unwrap()["fields"]["hidden"] = json!(true);
+    records.push(hidden);
+    let l = layers(&mut loaded(records, false));
+    let cal = l.groups.iter().find(|g| g.id == "calendars").unwrap();
+    assert!(!cal.rows[0].shown);
+    assert_eq!(keys(&cal.rows[0].toggle), (vec!["calendar:home"], vec![]));
+    assert_eq!(l.hidden, 1);
+}
+
+// @feature:calendar.layers
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_layers_sample_is_the_cores() {
+    let listed = |id: &str, extra: Value| {
+        let mut fields = json!({ "name": id, "order": id, "deletedAt": null, "inbox": id == "u1" });
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        record(id, id, "list", fields)
+    };
+    let habit = |id: &str, name: &str, icon: Option<&str>, color: &str| {
+        record(
+            id,
+            "u1",
+            "habit",
+            json!({ "name": name, "kind": "routine", "order": id, "icon": icon, "color": color,
+                    "goal": { "per": "day", "count": 1 } }),
+        )
+    };
+    let mut holidays = named_calendar("Holidays");
+    holidays.id = "holidays".into();
+    holidays.payload.as_mut().unwrap()["fields"]["hidden"] = json!(true);
+    holidays.payload.as_mut().unwrap()["fields"]["order"] = json!("a1");
+    let records = vec![
+        listed("u1", json!({ "name": "Inbox" })),
+        listed(
+            "personal",
+            json!({ "name": "Personal", "kind": "area", "order": "a" }),
+        ),
+        listed(
+            "house",
+            json!({ "name": "Home", "icon": "lucide:house", "color": "orange", "parent": "personal", "order": "b" }),
+        ),
+        listed(
+            "garden",
+            json!({ "name": "Garden", "icon": "lucide:leaf", "color": "green", "parent": "personal", "order": "c" }),
+        ),
+        listed(
+            "workarea",
+            json!({ "name": "Work", "kind": "area", "order": "d" }),
+        ),
+        listed(
+            "work",
+            json!({ "name": "", "icon": "emoji:💼", "parent": "workarea", "order": "e" }),
+        ),
+        habit("run", "Run", None, "blue"),
+        habit("read", "Read", Some("emoji:📚"), "violet"),
+        named_calendar("Team"),
+        holidays,
+        settings(&["list:work"]),
+    ];
+    let mut mixed = records.clone();
+    mixed.retain(|r| r.payload.as_ref().is_none_or(|p| p["type"] != "settings"));
+    mixed.push(settings(&["list:house"]));
+    let mut core = loaded(records, false);
+    let l = layers(&mut core);
+    let json = serde_json::to_string_pretty(core.screen(&ScreenKey::CalendarLayers).unwrap())
+        .unwrap()
+        + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/calendar-layers.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample calendar-layers.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+    assert_eq!(l.hidden, 2);
+    let row = |l: &CalendarLayers, key: &str| {
+        l.groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| r.key == key)
+            .cloned()
+            .unwrap()
+    };
+    // An area whose lists are all hidden is hidden; a tap shows them all.
+    let work = row(&l, "area:workarea");
+    assert!(!work.shown);
+    assert_eq!(keys(&work.toggle), (vec!["list:work"], vec![]));
+    // The Inbox says so; a routine's icon comes as the Routines screen draws it.
+    assert!(matches!(
+        row(&l, "list:u1").mark,
+        Mark::List { inbox: true, .. }
+    ));
+    assert!(matches!(
+        row(&l, "list:house").mark,
+        Mark::List { inbox: false, .. }
+    ));
+    let icon = |key: &str| match row(&l, key).mark {
+        Mark::Habit { icon, .. } => icon,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(icon("habit:run"), "lucide:target");
+    assert_eq!(icon("habit:read"), "emoji:📚");
+    // A routine group with none hidden: its eye hides them all.
+    let habits = l.groups.iter().find(|g| g.id == "habits").unwrap();
+    assert_eq!(
+        habits.eye.as_ref().map(keys),
+        Some((vec![], vec!["habit:read", "habit:run"]))
+    );
+
+    // Some of an area's lists hidden: it shows, and a tap hides them all (`areaHidden`).
+    let m = layers(&mut loaded(mixed, false));
+    let personal = row(&m, "area:personal");
+    assert!(personal.shown);
+    assert_eq!(
+        keys(&personal.toggle),
+        (vec![], vec!["list:house", "list:garden"])
+    );
+}
+
+// @feature:calendar.layers
+#[test]
+fn hidden_after_keeps_each_key_once() {
+    use ensydo_core::screens::calendar_layers::hidden_after;
+    let v = |k: &[&str]| k.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>();
+    let ch = |show: &[&str], hide: &[&str]| Changes {
+        show: v(show),
+        hide: v(hide),
+    };
+    let current = v(&["list:a", "deadlines", "list:a", "completed"]);
+    // Shown: every copy goes.
+    assert_eq!(
+        hidden_after(&current, &ch(&["list:a"], &[])),
+        Some(v(&["deadlines", "completed"]))
+    );
+    // Nothing changes: nothing to write.
+    assert_eq!(
+        hidden_after(&current, &ch(&["list:b"], &["deadlines"])),
+        None
+    );
+    // Hidden: last, once; calendars aren't the settings'.
+    assert_eq!(
+        hidden_after(&current, &ch(&[], &["habit:h", "habit:h", "calendar:c"])),
+        Some(v(&["list:a", "deadlines", "completed", "habit:h"]))
+    );
 }

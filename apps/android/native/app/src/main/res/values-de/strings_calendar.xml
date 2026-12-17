@@ -19,4 +19,18 @@
     <string name="calendar_event_answer_pending">keine Antwort</string>
     <string name="calendar_event_join">Videoanruf beitreten</string>
     <string name="calendar_event_open_link">Link öffnen</string>
+    <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
+    <string name="calendar_layers">Im Kalender zeigen</string>
+    <string name="calendar_lists">Listen</string>
+    <string name="calendar_habits">Routinen</string>
+    <string name="calendar_calendars">Kalender</string>
+    <string name="calendar_deadlines">Fristen</string>
+    <string name="area_default">Persönlich</string>
+    <string name="area_shared_with_you">Mit dir geteilt</string>
+    <string name="calendar_show_all_in">Alle %1$s zeigen</string>
+    <string name="calendar_hide_all_in">Alle %1$s ausblenden</string>
+    <string name="show_row_only">Nur das zeigen</string>
+    <string name="show_row_hidden">%1$d ausgeblendet</string>
+    <string name="show_status_show_all">Alle an</string>
+    <string name="show_status_hide_all">Alle aus</string>
 </resources>

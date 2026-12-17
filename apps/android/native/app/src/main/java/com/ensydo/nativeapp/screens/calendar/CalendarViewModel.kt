@@ -55,6 +55,19 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
 
     fun releaseEvent(key: String) = releaseKey(Route.Calendar.eventKeyOf(key))
 
+    /** What the calendar shows, as [hold]: [releaseLayers] it after. */
+    @Suppress("UNCHECKED_CAST")
+    fun holdLayers(): StateFlow<ScreenState<CalendarLayersModel>> =
+        holdKey(Route.Calendar.LAYERS_KEY, CalendarLayersModel::parse, { null }) as StateFlow<ScreenState<CalendarLayersModel>>
+
+    fun releaseLayers() = releaseKey(Route.Calendar.LAYERS_KEY)
+
+    /** Rows shown or hidden: [changes] as the layers screen gave them (a row's, a group's or everything's). */
+    fun layers(changes: LayerChanges) = screens.send {
+        JSONObject().put("feature", "calendar").put("event", "layers").put("now", System.currentTimeMillis())
+            .put("changes", changes.toJson())
+    }
+
     /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
     fun move(id: String, date: String, minute: Int?) = screens.send {
         JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())

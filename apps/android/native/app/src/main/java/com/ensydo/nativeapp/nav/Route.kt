@@ -55,6 +55,9 @@ sealed interface Route {
         fun eventKeyOf(key: String): String =
             org.json.JSONObject().put("screen", "calendarEvent").put("key", key).toString()
 
+        /** The core's key for what the calendar shows (lists, deadlines, routines, calendars). */
+        const val LAYERS_KEY = """{"screen":"calendarLayers"}"""
+
         /** The core's key for [count] days from [from] (`YYYY-MM-DD`), or from today without one. */
         fun daysKeyOf(from: String?, count: Int) = if (from == null) {
             """{"screen":"calendarDays","count":$count}"""
