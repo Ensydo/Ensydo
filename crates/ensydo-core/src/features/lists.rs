@@ -4,7 +4,8 @@
 //! list's title (`data.updateList(id, { description })`), `#archive` (a list, not an area) and
 //! `#trash`, through the kernel's `create_list`, `update_list` and `delete_list`; and a section's
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
-//! `delete_section` (wACw0oRv).
+//! `delete_section` (wACw0oRv), and a new one beside another or at the end (`addSection`,
+//! ZqLVYZTM) through `create_section`.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Lists`] with the
 //! records it wrote (the screens read those again) and, for [`Event::Create`], the new list's id
@@ -22,7 +23,7 @@ use ensydo_kernel::js::{cmp_text, truthy};
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::lists::{
-    create_list, delete_list, delete_section, update_list, update_section,
+    create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
@@ -147,6 +148,25 @@ pub enum Event {
         /// Up (left on a board), else down.
         up: bool,
     },
+    /// A new section, its name to type (`addSection`): beside section `beside`, before it
+    /// (`dir` -1: a board column's ⋯ Add column left) or after it (right), else at the list's
+    /// end; any list but the Inbox and an area (`canAddSection`), which write nothing. Its
+    /// `Done` names it as `added`, which the shell opens for renaming.
+    AddSection {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        list: String,
+        /// Its name, the shell's default (the web's `add_section`).
+        name: String,
+        /// The section it goes beside; none (or one not among the list's live sections): at the
+        /// end.
+        #[serde(default)]
+        beside: Option<String>,
+        /// Before `beside` (left on a board), else after it.
+        #[serde(default)]
+        before: bool,
+    },
     /// A section's Delete (`removeSection`): to the trash; its tasks stay in the list.
     DeleteSection {
         /// The time (ms).
@@ -221,6 +241,7 @@ impl Event {
             | Self::Restore { now, .. }
             | Self::RenameSection { now, .. }
             | Self::MoveSection { now, .. }
+            | Self::AddSection { now, .. }
             | Self::DeleteSection { now, .. }
             | Self::Undo { now, .. } => *now,
         }
@@ -245,6 +266,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
     let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
     host.run_task(event.now(), fx, move |engine| async move {
         let mut made = None;
+        let mut added = None;
         let mut wrote = Vec::new();
         // An Undo that fails goes back on the stack under its number: a second tap tries again.
         let again = |entry: (u64, Target, Obj)| {
@@ -271,7 +293,13 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
                 }
                 undone.map(|()| None)
             }
-            (Some(engine), None) => run(&engine, event, &mut made, &mut wrote).await,
+            (Some(engine), None) => {
+                let made = Made {
+                    list: &mut made,
+                    section: &mut added,
+                };
+                run(&engine, event, made, &mut wrote).await
+            }
         };
         let (undo, error) = match done {
             Ok(Some((id, was, toast))) => {
@@ -290,6 +318,7 @@ pub fn update(lists: &Lists, host: &mut sync::Host, event: Event, fx: &mut Effec
         let mut out = vec![Effect::Sync(SyncOp::Done {
             call: Call::Lists {
                 made,
+                added,
                 ids: wrote,
                 undo,
                 undid,
@@ -313,12 +342,18 @@ fn or_null(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
-/// The engine task; `made` gets a new list's id, `wrote` the ids of the records written. An
-/// Archive or a Delete ends with its list, the field to write back and its toast.
+/// What a task made: a new list's id, a new section's.
+struct Made<'a> {
+    list: &'a mut Option<String>,
+    section: &'a mut Option<String>,
+}
+
+/// The engine task; `made` gets a new list's or section's id, `wrote` the ids of the records
+/// written. An Archive or a Delete ends with its list, the field to write back and its toast.
 async fn run(
     engine: &Engine,
     event: Event,
-    made: &mut Option<String>,
+    made: Made<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Target, Obj, Toast)>, String> {
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
@@ -341,7 +376,7 @@ async fn run(
                 values.insert("forRoutine".into(), Value::Bool(true));
             }
             let id = create_list(engine, &values, None).await.map_err(err)?;
-            *made = Some(id.clone());
+            *made.list = Some(id.clone());
             wrote.push(id.clone());
             if for_routine {
                 return Ok(None);
@@ -443,6 +478,32 @@ async fn run(
             update_section(engine, &id, changes).await.map_err(err)?;
             wrote.push(id);
         }
+        Event::AddSection {
+            list,
+            name,
+            beside,
+            before,
+            ..
+        } => {
+            // (`canAddSection`: not the Inbox, not an area)
+            let fields = list_fields(engine, &list)
+                .await?
+                .ok_or_else(|| format!("No list {list}"))?;
+            if truthy(fields.get("inbox"))
+                || fields.get("kind").and_then(Value::as_str) == Some("area")
+            {
+                return Ok(None);
+            }
+            let order = added_order(engine, &list, beside.as_deref(), before).await?;
+            let mut values = Obj::new();
+            values.insert("name".into(), Value::String(name));
+            values.insert("order".into(), Value::String(order));
+            let id = create_section(engine, &list, &values, None)
+                .await
+                .map_err(err)?;
+            *made.section = Some(id.clone());
+            wrote.push(id);
+        }
         Event::DeleteSection { now, id } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
             delete_section(engine, &id, now as f64).await.map_err(err)?;
@@ -514,18 +575,7 @@ async fn moved_order(engine: &Engine, id: &str, up: bool) -> Result<Option<Strin
         .filter(|r| fields(r).is_some())
         .map(|r| r.space_id)
         .ok_or_else(|| format!("No section {id}"))?;
-    let records = engine.storage.by_space(&list).await.map_err(storage)?;
-    // (as the view sorts them, `by_order`: by order, a missing one last, then id)
-    let mut all: Vec<(Option<String>, String)> = records
-        .iter()
-        .filter_map(|r| {
-            let f = fields(r)?;
-            (!truthy(f.get("deletedAt"))).then_some(())?;
-            let order = f.get("order").and_then(Value::as_str).map(str::to_owned);
-            Some((order, r.id.clone()))
-        })
-        .collect();
-    all.sort_by(|a, b| cmp_text(a.0.as_deref(), b.0.as_deref()).then_with(|| a.1.cmp(&b.1)));
+    let all = live_sections(engine, &list).await?;
     let Some(i) = all.iter().position(|(_, s)| s == id) else {
         return Ok(None);
     };
@@ -545,6 +595,59 @@ async fn moved_order(engine: &Engine, id: &str, up: bool) -> Result<Option<Strin
     order_between(before, after)
         .map(Some)
         .map_err(|e| e.to_string())
+}
+
+/// A new section's order in `list` (`addSection`): between `beside` and its neighbour that way
+/// (`before`: the one before it), or after the last when there's no `beside` among its live
+/// sections.
+///
+/// # Errors
+/// Storage's.
+async fn added_order(
+    engine: &Engine,
+    list: &str,
+    beside: Option<&str>,
+    before: bool,
+) -> Result<String, String> {
+    let all = live_sections(engine, list).await?;
+    let at = |j: Option<usize>| j.and_then(|j| all.get(j)).and_then(|(o, _)| o.as_deref());
+    let i = beside.and_then(|b| all.iter().position(|(_, s)| s == b));
+    // (`[all.at(-1), undefined]`, `[all[i - 1], all[i]]` or `[all[i], all[i + 1]]`)
+    let (a, b) = match i {
+        None => (at(all.len().checked_sub(1)), None),
+        Some(i) if before => (at(i.checked_sub(1)), at(Some(i))),
+        Some(i) => (at(Some(i)), at(Some(i + 1))),
+    };
+    order_between(a, b).map_err(|e| e.to_string())
+}
+
+/// `list`'s live sections as the view sorts them (`by_order`: by order, a missing one last, then
+/// id): their orders and ids.
+///
+/// # Errors
+/// Storage's.
+async fn live_sections(
+    engine: &Engine,
+    list: &str,
+) -> Result<Vec<(Option<String>, String)>, String> {
+    let records = engine
+        .storage
+        .by_space(list)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut all: Vec<(Option<String>, String)> = records
+        .iter()
+        .filter_map(|r| {
+            let p = r.payload.as_ref()?;
+            (p.get("type")?.as_str()? == "section").then_some(())?;
+            let f = p.get("fields")?.as_object()?;
+            (!truthy(f.get("deletedAt"))).then_some(())?;
+            let order = f.get("order").and_then(Value::as_str).map(str::to_owned);
+            Some((order, r.id.clone()))
+        })
+        .collect();
+    all.sort_by(|a, b| cmp_text(a.0.as_deref(), b.0.as_deref()).then_with(|| a.1.cmp(&b.1)));
+    Ok(all)
 }
 
 /// `new Date(now).toISOString()`.

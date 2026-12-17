@@ -1020,3 +1020,141 @@ fn the_heads_say_which_section_is_first_and_last() {
         .collect();
     assert_eq!(heads, [(true, false), (false, false), (false, true)]);
 }
+
+/// Adds a section named `name` beside `beside` (`before` it, else after), else at the end; its
+/// Done's new section, the records written and the error.
+fn add_section(
+    w: &mut World,
+    list: &str,
+    name: &str,
+    beside: Option<&str>,
+    before: bool,
+) -> (Option<String>, Vec<String>, Option<String>) {
+    let notes = w.lists(ListsEvent::AddSection {
+        now: NOON,
+        list: list.into(),
+        name: name.into(),
+        beside: beside.map(str::to_owned),
+        before,
+    });
+    let section = match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Lists { added, .. },
+            ..
+        }) => added.clone(),
+        other => panic!("no lists Done first: {other:?}"),
+    };
+    let (made, ids, error) = done(&notes);
+    assert_eq!(made, None, "no list made");
+    if !ids.is_empty() {
+        assert!(notes.contains(&SyncOp::PushSoon));
+    }
+    (section, ids, error)
+}
+
+// @feature:board.columns
+#[test]
+fn a_new_section_goes_left_of_the_first() {
+    let (mut w, key) = sectioned();
+    let (section, ids, error) = add_section(&mut w, "l1", "New", Some("a"), true);
+    let id = section.unwrap();
+    assert_eq!((ids, error), (vec![id.clone()], None));
+    assert_eq!(w.fields(&id)["name"], "New");
+    assert!(w.fields(&id)["order"].as_str().unwrap() < "a0");
+    assert_eq!(names(&w, &key), ["New", "A", "B", "C"]);
+}
+
+// @feature:board.columns
+#[test]
+fn a_new_section_goes_between_two() {
+    let (mut w, key) = sectioned();
+    add_section(&mut w, "l1", "Right of A", Some("a"), false);
+    assert_eq!(names(&w, &key), ["A", "Right of A", "B", "C"]);
+    add_section(&mut w, "l1", "Left of C", Some("c"), true);
+    assert_eq!(names(&w, &key), ["A", "Right of A", "B", "Left of C", "C"]);
+}
+
+// @feature:board.columns
+#[test]
+fn a_new_section_goes_right_of_the_last_or_at_the_end() {
+    let (mut w, key) = sectioned();
+    add_section(&mut w, "l1", "Right of C", Some("c"), false);
+    assert_eq!(names(&w, &key), ["A", "B", "C", "Right of C"]);
+    add_section(&mut w, "l1", "End", None, false);
+    assert_eq!(names(&w, &key), ["A", "B", "C", "Right of C", "End"]);
+    // (one beside a section that isn't there goes at the end too, as the web's)
+    add_section(&mut w, "l1", "Gone", Some("nope"), true);
+    assert_eq!(names(&w, &key).last().unwrap(), "Gone");
+}
+
+#[test]
+fn a_new_section_in_an_empty_list_is_its_first() {
+    let mut w = world(&[list("l1", &json!({}))]);
+    let (section, ids, error) = add_section(&mut w, "l1", "New", None, false);
+    assert_eq!((ids, error), (vec![section.clone().unwrap()], None));
+    assert_eq!(w.records[&section.unwrap()].space_id, "l1");
+}
+
+// The list screen says which lists take a new section, so the shell offers Add section only there.
+// @feature:board.columns
+#[test]
+fn the_list_screen_says_whether_it_can_get_a_section() {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        list("inbox", &json!({ "inbox": true })),
+        list("area", &json!({ "kind": "area" })),
+    ]);
+    for (id, can) in [("l1", true), ("inbox", false), ("area", false)] {
+        let key = ScreenKey::List {
+            id: id.into(),
+            look: ListLook::default(),
+        };
+        w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        w.settle();
+        assert_eq!(w.screen(&key)["canAddSection"], can, "{id}");
+    }
+}
+
+#[test]
+fn the_inbox_and_an_area_get_no_new_section() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        list("area", &json!({ "kind": "area" })),
+    ]);
+    for id in ["inbox", "area"] {
+        let (section, ids, error) = add_section(&mut w, id, "New", None, false);
+        assert_eq!((section, ids, error), (None, vec![], None), "{id}");
+    }
+    let (section, ids, error) = add_section(&mut w, "nope", "New", None, false);
+    assert!(section.is_none() && ids.is_empty() && error.is_some());
+}
+
+#[test]
+fn an_add_section_reads_as_json() {
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "addSection", "now": 1, "list": "l1", "name": "New", "beside": "a", "before": true }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::AddSection {
+            now: 1,
+            list: "l1".into(),
+            name: "New".into(),
+            beside: Some("a".into()),
+            before: true,
+        }
+    );
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "addSection", "now": 1, "list": "l1", "name": "" }),
+    )
+    .unwrap();
+    assert!(matches!(
+        e,
+        ListsEvent::AddSection {
+            beside: None,
+            before: false,
+            ..
+        }
+    ));
+}

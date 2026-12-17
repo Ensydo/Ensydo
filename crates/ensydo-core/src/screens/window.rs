@@ -309,6 +309,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             name: l.name.clone(),
             description: l.description.clone(),
             inbox: l.inbox,
+            can_add_section: l.can_add_section,
             icon: l.icon.clone(),
             color: l.color.clone(),
             archived: l.archived,
