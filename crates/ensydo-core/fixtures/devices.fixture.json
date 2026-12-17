@@ -1,0 +1,164 @@
+{
+  "now": 1797508800000,
+  "agents": [
+    {
+      "ua": null,
+      "label": "Unknown device",
+      "mobile": false
+    },
+    {
+      "ua": "",
+      "label": "Unknown device",
+      "mobile": false
+    },
+    {
+      "ua": "Firefox · Android",
+      "label": "Firefox on Android",
+      "mobile": true
+    },
+    {
+      "ua": "Chrome · Windows",
+      "label": "Chrome on Windows",
+      "mobile": false
+    },
+    {
+      "ua": "Safari · iOS",
+      "label": "Safari on iOS",
+      "mobile": true
+    },
+    {
+      "ua": "Edge · macOS",
+      "label": "Edge on macOS",
+      "mobile": false
+    },
+    {
+      "ua": "Chrome · Linux",
+      "label": "Chrome on Linux",
+      "mobile": false
+    },
+    {
+      "ua": "Firefox",
+      "label": "Firefox",
+      "mobile": false
+    },
+    {
+      "ua": "Browser",
+      "label": "Browser",
+      "mobile": false
+    },
+    {
+      "ua": "Browser · Android",
+      "label": "Browser on Android",
+      "mobile": true
+    },
+    {
+      "ua": "Android app",
+      "label": "Android app",
+      "mobile": true
+    },
+    {
+      "ua": "CLI",
+      "label": "Command line",
+      "mobile": false
+    },
+    {
+      "ua": "Chrome extension",
+      "label": "Chrome extension",
+      "mobile": false
+    },
+    {
+      "ua": "Firefox extension",
+      "label": "Firefox extension",
+      "mobile": false
+    },
+    {
+      "ua": "Browser extension",
+      "label": "Browser extension",
+      "mobile": false
+    },
+    {
+      "ua": "ensydo-cli/1.2.0 (linux)",
+      "label": "Command line",
+      "mobile": false
+    },
+    {
+      "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+      "label": "Android app",
+      "mobile": true
+    },
+    {
+      "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1",
+      "label": "Safari on iOS",
+      "mobile": true
+    },
+    {
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0",
+      "label": "Edge on Windows",
+      "mobile": false
+    },
+    {
+      "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+      "label": "Firefox on Linux",
+      "mobile": false
+    },
+    {
+      "ua": "curl/8.0",
+      "label": "Browser",
+      "mobile": false
+    }
+  ],
+  "times": [
+    {
+      "iso": "2026-12-17T12:00:30.000Z",
+      "ago": "just now"
+    },
+    {
+      "iso": "2026-12-17T12:00:00.000Z",
+      "ago": "just now"
+    },
+    {
+      "iso": "2026-12-17T11:59:01.000Z",
+      "ago": "just now"
+    },
+    {
+      "iso": "2026-12-17T11:59:00.000Z",
+      "ago": "1 minute ago"
+    },
+    {
+      "iso": "2026-12-17T11:58:59.000Z",
+      "ago": "1 minute ago"
+    },
+    {
+      "iso": "2026-12-17T11:00:01.000Z",
+      "ago": "59 minutes ago"
+    },
+    {
+      "iso": "2026-12-17T11:00:00.000Z",
+      "ago": "1 hour ago"
+    },
+    {
+      "iso": "2026-12-17T10:00:01.000Z",
+      "ago": "1 hour ago"
+    },
+    {
+      "iso": "2026-12-16T12:00:01.000Z",
+      "ago": "23 hours ago"
+    },
+    {
+      "iso": "2026-12-16T12:00:00.000Z",
+      "ago": "1 day ago"
+    },
+    {
+      "iso": "2026-11-02T11:59:53.000Z",
+      "ago": "45 days ago"
+    },
+    {
+      "iso": "2026-12-17",
+      "ago": "12 hours ago"
+    },
+    {
+      "iso": "not a date",
+      "ago": "just now"
+    }
+  ]
+}

@@ -20,6 +20,9 @@
 
 pub mod api;
 #[cfg(feature = "screens")]
+pub mod devices;
+pub mod instance;
+#[cfg(feature = "screens")]
 pub mod join_link;
 #[cfg(feature = "screens")]
 pub mod reset_link;
@@ -291,6 +294,12 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// What the server says about itself for its privacy note (`GET /api/instance`, the web's
+    /// `getInstanceInfo`).
+    Instance {
+        /// The time.
+        now: i64,
+    },
     /// Deletes the account (`app.deleteAccount`), then clears the store.
     DeleteAccount {
         /// The time.
@@ -375,6 +384,7 @@ impl Event {
             | Self::Sessions { now }
             | Self::RevokeSession { now, .. }
             | Self::RevokeOtherSessions { now }
+            | Self::Instance { now }
             | Self::DeleteAccount { now, .. }
             | Self::ForgotPassword { now, .. }
             | Self::CheckReset { now, .. }
@@ -399,6 +409,7 @@ impl Event {
             Self::Sessions { .. } => Call::Sessions,
             Self::RevokeSession { id, .. } => Call::RevokeSession { id: id.clone() },
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
+            Self::Instance { .. } => Call::Instance,
             Self::DeleteAccount { .. } => Call::DeleteAccount,
             Self::ForgotPassword { .. } => Call::ForgotPassword,
             Self::CheckReset { .. } => Call::CheckReset,
@@ -458,6 +469,8 @@ pub enum Call {
     },
     /// [`Event::RevokeOtherSessions`]
     RevokeOtherSessions,
+    /// [`Event::Instance`]
+    Instance,
     /// [`Event::DeleteAccount`]
     DeleteAccount,
     /// [`Event::ForgotPassword`]
@@ -641,11 +654,20 @@ pub enum Outcome {
     Sessions {
         /// Them.
         sessions: Vec<SessionInfo>,
+        /// Them as Settings › Devices lists them, at the event's time (the native screens'; the
+        /// web words its own).
+        #[cfg(feature = "screens")]
+        devices: devices::Devices,
     },
     /// Sessions ended.
     Revoked {
         /// How many.
         ended: u64,
+    },
+    /// [`Event::Instance`]: what the server says about itself.
+    Instance {
+        /// It.
+        info: instance::InstanceInfo,
     },
     /// The account is gone and the store cleared: drop this core.
     Deleted,
@@ -910,10 +932,19 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 }
             }
         }
-        Event::Sessions { .. } => {
+        Event::Sessions { now } => {
             let json = ctx.api.ok(Method::Get, "/sessions", None).await?;
-            let sessions = serde_json::from_value(json).map_err(|_| Failure::code("bad_answer"))?;
-            Ok(Outcome::Sessions { sessions })
+            let sessions: Vec<SessionInfo> =
+                serde_json::from_value(json).map_err(|_| Failure::code("bad_answer"))?;
+            #[cfg(feature = "screens")]
+            let devices = devices::devices(&sessions, now);
+            #[cfg(not(feature = "screens"))]
+            let _ = now;
+            Ok(Outcome::Sessions {
+                #[cfg(feature = "screens")]
+                devices,
+                sessions,
+            })
         }
         Event::RevokeSession { id, .. } => {
             ctx.api
@@ -929,6 +960,12 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             let json = ctx.api.ok(Method::Delete, "/sessions", None).await?;
             let ended = json.get("ended").and_then(Value::as_u64).unwrap_or(0);
             Ok(Outcome::Revoked { ended })
+        }
+        Event::Instance { .. } => {
+            let json = ctx.api.ok(Method::Get, "/instance", None).await?;
+            Ok(Outcome::Instance {
+                info: instance::instance_info(&json),
+            })
         }
         Event::DeleteAccount {
             email,

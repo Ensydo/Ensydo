@@ -197,12 +197,16 @@ fn sessions_and_revoking_the_others() {
     let mut other = Phone::new(&clock, "two");
     signed_in(&other.sign_in(&server, &email, &PW));
     let now = phone.now();
-    let Outcome::Sessions { sessions } = phone.account(&server, AccountEvent::Sessions { now })
+    let Outcome::Sessions { sessions, devices } =
+        phone.account(&server, AccountEvent::Sessions { now })
     else {
         panic!("not sessions")
     };
     assert!(sessions.len() >= 2);
     assert_eq!(sessions.iter().filter(|s| s.current).count(), 1);
+    // Settings › Devices: this device marked, the other one to log out.
+    assert_eq!(devices.rows.iter().filter(|r| r.current).count(), 1);
+    assert!(devices.others >= 1);
     let now = phone.now();
     let Outcome::Revoked { ended } =
         phone.account(&server, AccountEvent::RevokeOtherSessions { now })
@@ -211,11 +215,19 @@ fn sessions_and_revoking_the_others() {
     };
     assert!(ended >= 1);
     let now = phone.now();
-    let Outcome::Sessions { sessions } = phone.account(&server, AccountEvent::Sessions { now })
+    let Outcome::Sessions { sessions, devices } =
+        phone.account(&server, AccountEvent::Sessions { now })
     else {
         panic!("not sessions")
     };
     assert_eq!(sessions.len(), 1);
+    assert_eq!(devices.others, 0);
+    // The privacy note's facts about the server.
+    let now = phone.now();
+    let Outcome::Instance { info } = phone.account(&server, AccountEvent::Instance { now }) else {
+        panic!("not instance")
+    };
+    assert!(["none", "off", "on"].contains(&info.telemetry.as_str()));
     assert!(sessions[0].current);
 }
 

@@ -9,7 +9,7 @@ publish.workspace = true
 
 # Everything is in tests/: the crate ships nothing.
 [dev-dependencies]
-ensydo-core = { path = "../ensydo-core" }
+ensydo-core = { path = "../ensydo-core", features = ["screens"] }
 ensydo-kernel = { path = "../ensydo-kernel" }
 ensydo-server = { path = "../ensydo-server" }
 ensydo-store-sqlite = { path = "../ensydo-store-sqlite" }

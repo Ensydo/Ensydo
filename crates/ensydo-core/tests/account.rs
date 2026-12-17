@@ -271,3 +271,40 @@ fn a_short_or_long_wrap_key_is_refused() {
     let key: SecretKey = serde_json::from_str(&text).unwrap();
     assert_eq!(serde_json::to_string(&key).unwrap(), text);
 }
+
+#[test]
+fn instance_asks_the_server_about_itself() {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([7; 32]),
+        master_key: None,
+    });
+    let event: Event =
+        serde_json::from_value(json!({"feature":"account","event":"instance","now":1})).unwrap();
+    let requests = core.update(event);
+    let [request] = requests.as_slice() else {
+        panic!("one request: {requests:?}")
+    };
+    match &request.effect {
+        Effect::Server(ServerOp::Fetch { path, .. }) => assert_eq!(path, "/instance"),
+        other => panic!("{other:?}"),
+    }
+    let body = json!({"operator":{"name":"Ada","email":"ada@example.org"},"telemetry":"on",
+                      "usageStats":true,"email":true,"files":true,"fcm":false});
+    let next = core
+        .resolve(
+            request.id.unwrap(),
+            Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(&body).unwrap(),
+            },
+        )
+        .unwrap();
+    let results = done(&next);
+    assert_eq!(results.len(), 1, "{next:?}");
+    assert_eq!(results[0].0, Call::Instance);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"instance","info":{"operatorName":"Ada","operatorEmail":"ada@example.org",
+               "telemetry":"on","usageStats":true,"email":true,"fcm":false}})
+    );
+}
