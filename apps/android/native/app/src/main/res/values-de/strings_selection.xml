@@ -12,6 +12,9 @@
     <string name="batch_to_note">In Notiz umwandeln</string>
     <string name="batch_to_task">In Aufgabe umwandeln</string>
     <string name="batch_date">Datum</string>
+    <string name="drop_day">Verschoben auf %1$s</string>
+    <string name="drop_no_date">Datum entfernt</string>
+    <string name="drop_priority">Priorität: %1$s</string>
     <string name="add_tag">Tag hinzufügen</string>
     <string name="assign">Zuweisen</string>
     <string name="unassign">Zuweisung entfernen</string>

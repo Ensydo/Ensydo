@@ -31,7 +31,7 @@ use ensydo_kernel::repo::items::{
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, tag_key};
-use ensydo_kernel::tasks::{reorder, with_tag};
+use ensydo_kernel::tasks::{reorder, when_obj, with_tag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,7 +41,7 @@ use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
 use crate::screens::arrange::{Grouping, Sorting};
-use crate::screens::row::{DateFact, date_fact, list_name};
+use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::zone::Tz;
 use crate::screens::{Screen, Screens};
 
@@ -134,10 +134,12 @@ pub enum Event {
     /// list's screen as shown: `none` or `sec:<id>`), the web's drag `#dropped`. In manual order
     /// it takes an order key between its new neighbours (every task there a new one when those
     /// tie, `reorder`), `to` counted over the part's shown top-level rows (completed ones shown
-    /// among them too); sorted, only its section changes (the web's taking of a neighbour's
-    /// date or priority, `adoptChanges`, isn't here yet). Into another section it goes with its
-    /// subtasks; out of Pinned it's unpinned; a completed one opens again. Pinned, Completed and
-    /// the parts of other groupings take no drop. No toast, as on the web.
+    /// among them too); sorted by date or priority, a new place within its own part takes the
+    /// neighbour's date (never a past one) or priority, the one above it, else below (the web's
+    /// `adoptChanges`), with a toast saying so and its Undo. Into another section only the
+    /// section changes, and it goes with its subtasks; out of Pinned it's unpinned; a completed
+    /// one opens again. Pinned, Completed and the parts of other groupings take no drop. No
+    /// other toast, as on the web.
     Drop {
         /// The time (ms).
         now: i64,
@@ -276,6 +278,17 @@ pub enum Toast {
         list: String,
         /// It's the Inbox (the shell's word for it).
         inbox: bool,
+    },
+    /// A drop that took its neighbour's date: `drop_day` (`day` said as `dueLabel`), none:
+    /// `drop_no_date`.
+    DroppedDay {
+        /// The new date.
+        day: Option<DateFact>,
+    },
+    /// A drop that took its neighbour's priority: `drop_priority`.
+    DroppedPriority {
+        /// The new priority.
+        level: u64,
     },
     /// The new date: `batch_date`.
     Dated {
@@ -544,10 +557,10 @@ struct At<'a> {
 }
 
 /// A part of a list's page a task can be dropped in: its top-level tasks in the order shown,
-/// and whether the list is in manual order.
+/// and how the list is sorted.
 struct Shown {
     tops: Vec<String>,
-    manual: bool,
+    sort: Sorting,
     /// The list's subtasks shown away from their parent, as top-level rows of a part.
     apart: Vec<String>,
 }
@@ -567,7 +580,7 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
                     .filter(|r| r.depth == 0)
                     .map(|r| r.task.id.clone())
                     .collect(),
-                manual: l.options.sort == Sorting::Manual,
+                sort: l.options.sort,
                 apart: l
                     .parts
                     .iter()
@@ -579,6 +592,109 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
         }
         _ => None,
     })
+}
+
+/// The task a drop of `id` at place `to` of part `tops` sits beside, when it's a new place in
+/// the part it was in: the one above it, else the one below (`#droppedSorted`).
+fn neighbour(tops: &[String], id: &str, to: u32) -> Option<String> {
+    let from = tops.iter().position(|t| t == id)?;
+    let to = usize::try_from(to).ok()?.min(tops.len() - 1);
+    if from == to {
+        return None;
+    }
+    // The others in order: it goes between rest[to - 1] and rest[to].
+    let rest: Vec<&String> = tops.iter().filter(|t| *t != id).collect();
+    to.checked_sub(1)
+        .and_then(|i| rest.get(i))
+        .or_else(|| rest.get(to))
+        .map(|t| (*t).clone())
+}
+
+/// `adoptChanges` within a section's part (no group to leave): sorted by date, `n`'s date (one
+/// that's passed: today); by priority, its priority; with the toast that says it. A note takes
+/// nothing.
+fn adopt(task: &Obj, n: &Obj, sort: Sorting, today: &str) -> Option<(Obj, Toast)> {
+    if text(task, "kind") == Some("note") {
+        return None;
+    }
+    match sort {
+        Sorting::Due => {
+            let date_of = |t: &Obj| {
+                let d = when_obj(t, today)?;
+                d.get("date").and_then(Value::as_str).map(str::to_owned)
+            };
+            let date = date_of(n).map(|d| {
+                if d.as_str() < today {
+                    today.to_owned()
+                } else {
+                    d
+                }
+            });
+            if date == date_of(task) {
+                return None;
+            }
+            let day = date.as_deref().and_then(|d| fact_on(d, None, today));
+            Some((
+                day_changes(task, date.as_deref()),
+                Toast::DroppedDay { day },
+            ))
+        }
+        Sorting::Priority => {
+            let of = |t: &Obj| t.get("priority").and_then(Value::as_u64).unwrap_or(0);
+            let priority = of(n);
+            (priority != of(task)).then(|| {
+                (
+                    one("priority", Value::from(priority)),
+                    Toast::DroppedPriority { level: priority },
+                )
+            })
+        }
+        _ => None,
+    }
+}
+
+/// `dayChanges`: what puts `t` on `date` (none: no date), keeping its time. One with only a
+/// deadline: that's its date; a deadline before the new start moves along.
+fn day_changes(t: &Obj, date: Option<&str>) -> Obj {
+    let due = |k: &str| t.get(k).and_then(Value::as_object);
+    let on = |d: &Obj, date: &str| {
+        let mut d = d.clone();
+        d.insert("date".into(), Value::from(date));
+        Value::Object(d)
+    };
+    let date_is = |d: &Obj, date: &str| d.get("date").and_then(Value::as_str) == Some(date);
+    let mut c = Obj::new();
+    let (start, deadline) = (due("start"), due("deadline"));
+    let Some(date) = date else {
+        if start.is_some() || deadline.is_some() {
+            for k in ["start", "deadline", "snoozedUntil"] {
+                c.insert(k.into(), Value::Null);
+            }
+        }
+        return c;
+    };
+    match (start, deadline) {
+        (None, Some(d)) => {
+            if !date_is(d, date) {
+                c.insert("deadline".into(), on(d, date));
+            }
+        }
+        _ => {
+            if !start.is_some_and(|s| date_is(s, date)) {
+                let fresh = one("time", Value::Null);
+                c.insert("start".into(), on(start.unwrap_or(&fresh), date));
+                c.insert("snoozedUntil".into(), Value::Null);
+            }
+            if let Some(d) = deadline
+                && d.get("date")
+                    .and_then(Value::as_str)
+                    .is_some_and(|x| x < date)
+            {
+                c.insert("deadline".into(), on(d, date));
+            }
+        }
+    }
+    c
 }
 
 /// What a Move needs to take its target list's members itself ([`sharing::move_members`]).
@@ -898,7 +1014,7 @@ async fn run(
             }
             let mut updates: Vec<(String, Obj)> = Vec::new();
             // A completed one takes its place even sorted, as the web's: it has it in manual order.
-            if shown.manual || truthy(task.get("completedAt")) {
+            if shown.sort == Sorting::Manual || truthy(task.get("completedAt")) {
                 let mut orders = Vec::new();
                 for t in &shown.tops {
                     if let Some(f) = fields(engine, t).await? {
@@ -924,6 +1040,28 @@ async fn run(
             if truthy(task.get("completedAt")) {
                 changes.insert("completedAt".into(), Value::Null);
             }
+            // Sorted, a new place within its own part takes the neighbour's value; into another
+            // part only the part's field changes (P5T0rBpB).
+            let mut toast = None;
+            if let Some(n) = neighbour(&shown.tops, &id, to)
+                && let Some(n) = fields(engine, &n).await?
+                && let Some((adopt, said)) = adopt(&task, &n, shown.sort, at.today)
+            {
+                let adopt = if matches!(said, Toast::DroppedDay { .. }) {
+                    let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+                    when::written(&when::as_viewed(&task), adopt, &reminder)
+                } else {
+                    adopt
+                };
+                changes.extend(adopt);
+                toast = Some(said);
+            }
+            let back = toast.map(|t| {
+                (
+                    Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]),
+                    t,
+                )
+            });
             if !changes.is_empty() {
                 match updates.iter_mut().find(|(t, _)| *t == id) {
                     Some((_, own)) => own.extend(changes),
@@ -931,7 +1069,7 @@ async fn run(
                 }
             }
             write(engine, updates, wrote).await?;
-            None
+            back
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();

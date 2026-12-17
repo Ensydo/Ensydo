@@ -12,6 +12,9 @@
     <string name="batch_to_note">Turn into a note</string>
     <string name="batch_to_task">Turn into a task</string>
     <string name="batch_date">Date</string>
+    <string name="drop_day">Moved to %1$s</string>
+    <string name="drop_no_date">Date removed</string>
+    <string name="drop_priority">Priority: %1$s</string>
     <string name="add_tag">Add tag</string>
     <string name="assign">Assign</string>
     <string name="unassign">Unassign</string>
