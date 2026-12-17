@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -560,6 +561,7 @@ fun TaskCardOverlay(
                     onTitle = { title = it },
                     body = if (isNew) null else shownBody[0],
                     onBody = { pendingBody = it },
+                    isNote = task?.kind == "note",
                     notesCore = notesCore,
                     links = cardLinks,
                     facts = if (isNew) CardFacts() else facts.copy(unread = facts.unread || hadUnread),
@@ -675,6 +677,7 @@ private fun CardContent(
     onTitle: (String) -> Unit,
     body: String?,
     onBody: (String) -> Unit,
+    isNote: Boolean,
     notesCore: NotesCore,
     links: NoteLinkContext,
     facts: CardFacts,
@@ -790,6 +793,8 @@ private fun CardContent(
                     onChange = onBody,
                     core = notesCore,
                     links = links,
+                    // Notes write their own; a task's notes are its description (the web's words for each).
+                    placeholder = stringResource(if (isNote) R.string.note_placeholder else R.string.description_placeholder),
                     // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
                     modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
                 )
