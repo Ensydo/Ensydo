@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
+use super::colors::{PALETTE, hue_of};
 use super::list::{Section, sections_of};
 use super::row::list_name;
 
@@ -164,59 +165,19 @@ pub struct Browse {
     pub fresh_color: String,
 }
 
-/// The palette's colours a new list can get, as `colors.ts` `PALETTE` (not gray), with their hues.
-const FRESH: [(&str, u16); 21] = [
-    ("red", 25),
-    ("orange", 50),
-    ("amber", 75),
-    ("yellow", 100),
-    ("lime", 125),
-    ("green", 145),
-    ("emerald", 165),
-    ("teal", 185),
-    ("cyan", 210),
-    ("sky", 235),
-    ("blue", 255),
-    ("indigo", 275),
-    ("violet", 290),
-    ("purple", 305),
-    ("magenta", 330),
-    ("pink", 350),
-    ("rose", 5),
-    ("sand", 75),
-    ("sage", 145),
-    ("slate", 235),
-    ("mauve", 320),
-];
-
-/// A stored colour's hue (`parseColor`), none for none, gray or one this version doesn't know.
-fn hue_of(color: &str) -> Option<u16> {
-    if let Some(&(_, hue)) = FRESH.iter().find(|(name, _)| *name == color) {
-        return Some(hue);
-    }
-    let rest = color.strip_prefix("hue:")?;
-    let digits = rest.strip_suffix(":soft").unwrap_or(rest);
-    if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let hue: u16 = digits.parse().ok()?;
-    // `snap`: to the nearest step of 5, within 0–359.
-    Some(((hue + 2) / 5 * 5) % 360)
-}
-
 /// `freshColor`: of the palette's colours, the first whose hue `used` has the fewest times (a
 /// soft colour shares its vivid twin's hue, a custom hue counts).
 #[must_use]
 pub fn fresh_color<'a>(used: impl IntoIterator<Item = &'a str>) -> &'static str {
-    let mut by_hue: BTreeMap<u16, u32> = BTreeMap::new();
+    let mut by_hue: BTreeMap<i64, u32> = BTreeMap::new();
     for hue in used.into_iter().filter_map(hue_of) {
         *by_hue.entry(hue).or_default() += 1;
     }
-    let uses = |hue: u16| by_hue.get(&hue).copied().unwrap_or(0);
-    FRESH
+    let uses = |hue: i64| by_hue.get(&hue).copied().unwrap_or(0);
+    PALETTE
         .iter()
-        .min_by_key(|(_, hue)| uses(*hue))
-        .map_or("red", |(name, _)| name)
+        .min_by_key(|(_, hue, _)| uses(*hue))
+        .map_or("red", |(name, _, _)| name)
 }
 
 /// `dueNow`: of open tasks, those of Today's that are tasks (not notes), and how many of them

@@ -33,6 +33,7 @@ pub mod browse;
 pub mod calendar_days;
 pub mod calendar_page;
 pub mod calendars;
+pub mod colors;
 mod kept;
 pub mod list;
 pub mod list_filter;

@@ -402,6 +402,20 @@ pub fn compute(json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
     Ok(to_parts(&answer).map_err(|e| encode(&e))?.into())
 }
 
+/// The list editor's colour picker as JSON (`{"color":…,"panel":{"none","swatches","custom"}}`),
+/// for the colour the shell holds and a pick as JSON (`{"color":"red","change":{"change":"hue",
+/// "hue":200}}`; `ensydo_core::screens::colors::picker`). A tap's rate and pure: no core, no
+/// state, so any thread may call it.
+///
+/// # Errors
+/// `Decode` when the input isn't one.
+#[uniffi::export]
+pub fn color_picker(input: &str) -> Result<String, CoreError> {
+    let input: ensydo_core::screens::colors::ColorInput =
+        serde_json::from_str(input).map_err(|e| decode(&e))?;
+    serde_json::to_string(&ensydo_core::screens::colors::picker(input)).map_err(|e| encode(&e))
+}
+
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
