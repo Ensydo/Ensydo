@@ -1,0 +1,8624 @@
+{
+  "today": "2026-12-17",
+  "tasks": {
+    "none": {
+      "start": null,
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": false
+    },
+    "someday": {
+      "start": null,
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": true,
+      "evening": false
+    },
+    "allDay": {
+      "start": {
+        "date": "2026-12-20",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [540],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": false
+    },
+    "timed": {
+      "start": {
+        "date": "2026-12-17",
+        "time": "14:30"
+      },
+      "deadline": null,
+      "reminders": [0, -15],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": false
+    },
+    "evening": {
+      "start": {
+        "date": "2026-12-17",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": true
+    },
+    "deadline": {
+      "start": null,
+      "deadline": {
+        "date": "2026-12-22",
+        "time": "17:00"
+      },
+      "reminders": [],
+      "deadlineReminders": [-60],
+      "repeat": null,
+      "someday": false,
+      "evening": false
+    },
+    "weekly": {
+      "start": {
+        "date": "2026-12-17",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "someday": false,
+      "evening": false
+    },
+    "workdays": {
+      "start": {
+        "date": "2026-12-18",
+        "time": "08:00"
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "someday": false,
+      "evening": false
+    },
+    "monthly": {
+      "start": {
+        "date": "2026-12-17",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "someday": false,
+      "evening": false
+    },
+    "monthEnd": {
+      "start": {
+        "date": "2027-02-28",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "someday": false,
+      "evening": false
+    },
+    "yearly": {
+      "start": null,
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "someday": false,
+      "evening": false
+    }
+  },
+  "edits": [
+    {
+      "task": "none",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": null
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-20",
+          "time": "09:15"
+        },
+        "reminders": [0]
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-20",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": "14:30"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "14:30"
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": "14:30"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "reminders": [540]
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-22",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-22",
+          "time": null
+        },
+        "deadlineReminders": [540]
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": "17:00"
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": null
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 3,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01",
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4]
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "left": 5
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-06-30"
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01",
+          "left": 7
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01",
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 4],
+          "until": "2027-03-01"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": "08:00"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "08:00"
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": "08:00"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-18",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-18",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 2,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done",
+          "until": "2027-01-17"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done",
+          "left": 5
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done",
+          "until": "2027-06-30"
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done",
+          "left": 7
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done",
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 4]
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [1, 4]
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [3, 4]
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [4, 6]
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "last": true,
+          "day": 31
+        },
+        "start": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 2,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "paused": true,
+          "until": "2027-01-16"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "until": "2027-06-30"
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 7,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2027-02-28",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2027-02-28",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 1]
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 3]
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 4]
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 6]
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "last": true,
+          "day": 31
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 2,
+          "day": 31,
+          "last": true
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "until": "2027-03-30"
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "left": 5
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "until": "2027-06-30"
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "left": 7
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": null
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 4]
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [1, 4]
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [3, 4]
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [4, 6]
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 998
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "from": "done"
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "until": "2027-01-16"
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "left": 5
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "until": "2027-06-30"
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "left": 7
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999,
+          "paused": true
+        }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "repeat": {
+          "freq": "yearly",
+          "interval": 999
+        }
+      }
+    }
+  ],
+  "rules": [
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "start": "2026-12-17",
+      "unit": "week",
+      "workdays": false,
+      "ruleDays": [1, 4],
+      "monthDay": 17,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 2, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "start": "2027-01-31",
+      "unit": "week",
+      "workdays": false,
+      "ruleDays": [1, 4],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 2, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "start": "2027-02-28",
+      "unit": "week",
+      "workdays": false,
+      "ruleDays": [1, 4],
+      "monthDay": 28,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 2, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "start": "2028-02-29",
+      "unit": "week",
+      "workdays": false,
+      "ruleDays": [1, 4],
+      "monthDay": 29,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 2, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 2,
+        "days": [1, 4],
+        "until": "2027-03-01"
+      },
+      "start": "2026-12-20",
+      "unit": "week",
+      "workdays": false,
+      "ruleDays": [1, 4],
+      "monthDay": 20,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [0, 1, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 2, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 2,
+          "until": "2027-03-01",
+          "days": [1, 4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "until": "2027-03-01"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "until": "2027-03-01"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "start": "2026-12-17",
+      "unit": "day",
+      "workdays": true,
+      "ruleDays": [1, 2, 3, 4, 5],
+      "monthDay": 17,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "start": "2027-01-31",
+      "unit": "day",
+      "workdays": true,
+      "ruleDays": [1, 2, 3, 4, 5],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "start": "2027-02-28",
+      "unit": "day",
+      "workdays": true,
+      "ruleDays": [1, 2, 3, 4, 5],
+      "monthDay": 28,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "start": "2028-02-29",
+      "unit": "day",
+      "workdays": true,
+      "ruleDays": [1, 2, 3, 4, 5],
+      "monthDay": 29,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "weekly",
+        "interval": 1,
+        "days": [1, 2, 3, 4, 5],
+        "from": "done"
+      },
+      "start": "2026-12-20",
+      "unit": "day",
+      "workdays": true,
+      "ruleDays": [1, 2, 3, 4, 5],
+      "monthDay": 20,
+      "toggled": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [0, 1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [2, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 3, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 4, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 5]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4]
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done",
+          "days": [1, 2, 3, 4, 5, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "from": "done"
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "from": "done"
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "from": "done"
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "from": "done"
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "start": "2026-12-17",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [4],
+      "monthDay": 17,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [1, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [2, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [3, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [4, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "start": "2027-01-31",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "start": "2027-02-28",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 28,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "start": "2028-02-29",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [2],
+      "monthDay": 29,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [1, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [2, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [2, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [2, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [2, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "left": 3,
+        "paused": true
+      },
+      "start": "2026-12-20",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 20,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "yearly",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5],
+          "left": 3,
+          "paused": true
+        },
+        {
+          "freq": "daily",
+          "interval": 1,
+          "left": 3,
+          "paused": true
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "start": "2026-12-17",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [4],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [1, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [2, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [3, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [4, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "start": "2027-01-31",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "start": "2027-02-28",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "start": "2028-02-29",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [2],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [1, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [2, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [2, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [2, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [2, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "monthly",
+        "interval": 1,
+        "day": 31,
+        "last": true
+      },
+      "start": "2026-12-20",
+      "unit": "month",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 1]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 2]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 3]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 4]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 5]
+        },
+        {
+          "freq": "monthly",
+          "interval": 1,
+          "day": 31,
+          "last": true,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "start": "2026-12-17",
+      "unit": "year",
+      "workdays": false,
+      "ruleDays": [4],
+      "monthDay": 17,
+      "toggled": [
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [1, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [2, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [3, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [4, 5]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [4, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "start": "2027-01-31",
+      "unit": "year",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 31,
+      "toggled": [
+        {
+          "freq": "yearly",
+          "interval": 999
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 1]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 2]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 3]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 5]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "start": "2027-02-28",
+      "unit": "year",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 28,
+      "toggled": [
+        {
+          "freq": "yearly",
+          "interval": 999
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 1]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 2]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 3]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 5]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "start": "2028-02-29",
+      "unit": "year",
+      "workdays": false,
+      "ruleDays": [2],
+      "monthDay": 29,
+      "toggled": [
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 2]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [1, 2]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [2, 3]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [2, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [2, 5]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [2, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    },
+    {
+      "rule": {
+        "freq": "yearly",
+        "interval": 999
+      },
+      "start": "2026-12-20",
+      "unit": "year",
+      "workdays": false,
+      "ruleDays": [0],
+      "monthDay": 20,
+      "toggled": [
+        {
+          "freq": "yearly",
+          "interval": 999
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 1]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 2]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 3]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 4]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 5]
+        },
+        {
+          "freq": "yearly",
+          "interval": 999,
+          "days": [0, 6]
+        }
+      ],
+      "units": [
+        null,
+        {
+          "freq": "daily",
+          "interval": 1
+        },
+        {
+          "freq": "weekly",
+          "interval": 1
+        },
+        {
+          "freq": "monthly",
+          "interval": 1
+        },
+        {
+          "freq": "yearly",
+          "interval": 1
+        }
+      ],
+      "daily": [
+        {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        },
+        {
+          "freq": "daily",
+          "interval": 1
+        }
+      ]
+    }
+  ],
+  "weeks": [
+    {
+      "today": "2026-12-17",
+      "monday": "2026-12-21",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-18",
+      "monday": "2026-12-21",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-19",
+      "monday": "2026-12-21",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-20",
+      "monday": "2026-12-21",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-21",
+      "monday": "2026-12-28",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-22",
+      "monday": "2026-12-28",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-23",
+      "monday": "2026-12-28",
+      "friday": "2026-12-25"
+    },
+    {
+      "today": "2026-12-24",
+      "monday": "2026-12-28",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-25",
+      "monday": "2026-12-28",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-26",
+      "monday": "2026-12-28",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-27",
+      "monday": "2026-12-28",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-28",
+      "monday": "2027-01-04",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-29",
+      "monday": "2027-01-04",
+      "friday": "2027-01-01"
+    },
+    {
+      "today": "2026-12-30",
+      "monday": "2027-01-04",
+      "friday": "2027-01-01"
+    }
+  ]
+}

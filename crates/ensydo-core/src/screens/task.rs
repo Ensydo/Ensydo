@@ -1,5 +1,6 @@
 //! A task's card (`apps/web` `TaskDetail*.svelte`).
 
+use ensydo_kernel::dates::{add_days, days_from_civil};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::reminders::reminder_at;
 use ensydo_kernel::repeat::{Rule, anchored, next_due, next_occurrence};
@@ -140,6 +141,78 @@ pub struct TaskCard {
     /// When the card changes by the clock alone (tonight's chips lose an hour): send `tick`
     /// then.
     pub next_change_at: Option<i64>,
+    /// The When picker's facts (`DueEditor.svelte`, `RepeatPanel.svelte`).
+    pub picker: Picker,
+}
+
+/// A day the When picker offers as a tile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickDay {
+    /// For a start: `today`, `evening`, `tomorrow` or `nextWeek` (next Monday). For a deadline:
+    /// `today`, `tomorrow`, `friday` (the end of the week, never tomorrow) or `nextWeek`.
+    pub kind: String,
+    /// `YYYY-MM-DD`.
+    pub date: String,
+    /// It's what the task has (a start's tile: its date and This Evening alike).
+    pub on: bool,
+    /// What a deadline's tile says under it: `weekday` (today and tomorrow) or `dayMonth`.
+    pub note: Option<String>,
+}
+
+/// The When picker's facts: the dates for its tiles and the repeat page's, worked out; the shell
+/// words them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picker {
+    /// The start it works from (`{ date, time }`): the task's, or today's as a draft when it has
+    /// none and isn't put off to Someday (what's set first stores it).
+    pub start: Option<Value>,
+    /// The start is today's draft.
+    pub draft: bool,
+    /// The quick starts: Today, This Evening, Tomorrow, Next week.
+    pub quick: Vec<QuickDay>,
+    /// The quick deadlines: Today, Tomorrow, Friday, Next week.
+    pub deadline_quick: Vec<QuickDay>,
+    /// Days left to the deadline in its last week ("3 days left"), else none.
+    pub countdown: Option<i64>,
+    /// The weekdays in the order the user's week runs (0 Sunday … 6 Saturday).
+    pub week: Vec<i64>,
+    /// The repeat page's facts, none without a repeat.
+    pub repeat: Option<RepeatFacts>,
+}
+
+/// A repeat rule as the repeat page shows it (`repeat-summary.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepeatFacts {
+    /// `day`, `week`, `month` or `year` (`repeatUnit`; Mon–Fri weekly is `day`).
+    pub unit: String,
+    /// `daily`, `weekly`, `monthly` or `yearly`.
+    pub freq: String,
+    /// Every how many.
+    pub interval: i64,
+    /// Every weekday, Monday to Friday (`isWorkdays`).
+    pub workdays: bool,
+    /// The weekdays a weekly rule falls on (`ruleDays`), Monday first; none for other rules.
+    pub days: Vec<i64>,
+    /// The day of the month a monthly rule keeps to (`monthDay`).
+    pub month_day: i64,
+    /// On the month's last day.
+    pub last: bool,
+    /// Counted from the day it's completed.
+    pub from_done: bool,
+    /// How it ends: `never`, `date` or `count`.
+    pub end: String,
+    /// Its end date.
+    pub until: Option<String>,
+    /// How many times are left.
+    pub left: Option<i64>,
+    /// Paused.
+    pub paused: bool,
+    /// The summary's second line (`nextLine`): `dates` (the card's `next`), `none`,
+    /// `workdayAfterDone`, `daysAfterDone` (`days`) or `afterDone` (`freq`, `interval`).
+    pub next_line: String,
 }
 
 /// The When chip's facts (`menu-model.ts` `day` and `tone`).
@@ -390,6 +463,166 @@ fn reminders(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Vec<Reminder> 
         .collect()
 }
 
+/// A Monday-first order of weekdays (`inWeekOrder`).
+fn in_week_order(mut days: Vec<i64>) -> Vec<i64> {
+    days.sort_by_key(|d| (d + 6) % 7);
+    days
+}
+
+/// `RepeatPanel.svelte`'s and `repeat-summary.ts`'s facts of `rule` from `start`.
+fn repeat_facts(rule: &Rule, start: &str) -> RepeatFacts {
+    use crate::features::when::{is_workdays, month_day, repeat_unit, rule_days};
+    let freq = rule
+        .get("freq")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let interval = rule.get("interval").and_then(Value::as_i64).unwrap_or(1);
+    let workdays = is_workdays(Some(rule));
+    let unit = serde_json::to_value(repeat_unit(Some(rule)))
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let weekly = freq == "weekly";
+    let own_days = rule
+        .get("days")
+        .and_then(Value::as_array)
+        .is_some_and(|d| !d.is_empty());
+    let from_done = rule.get("from").and_then(Value::as_str) == Some("done");
+    let paused = truthy(rule.get("paused"));
+    let next_line = if paused {
+        "none"
+    } else if from_done {
+        if workdays {
+            "workdayAfterDone"
+        } else if weekly && own_days && interval == 1 {
+            "daysAfterDone"
+        } else {
+            "afterDone"
+        }
+    } else {
+        "dates"
+    };
+    RepeatFacts {
+        unit,
+        interval,
+        workdays,
+        days: if weekly {
+            in_week_order(rule_days(rule, start))
+        } else {
+            Vec::new()
+        },
+        month_day: month_day(rule, start),
+        last: truthy(rule.get("last")),
+        from_done,
+        end: if rule.contains_key("left") {
+            "count"
+        } else if rule.contains_key("until") {
+            "date"
+        } else {
+            "never"
+        }
+        .to_owned(),
+        until: rule.get("until").and_then(Value::as_str).map(str::to_owned),
+        left: rule.get("left").and_then(Value::as_i64),
+        paused,
+        next_line: next_line.to_owned(),
+        freq,
+    }
+}
+
+/// The When picker's facts (`DueEditor.svelte`'s `tiles`, `deadlineTiles`, `countdown`, and
+/// the repeat page's).
+fn picker(t: &Obj, cx: &Cx) -> Picker {
+    use crate::features::when::{next_weekday, picker_start};
+    let today = cx.today.as_str();
+    let start = picker_start(t, today);
+    let draft = start.is_some() && !t.get("start").is_some_and(Value::is_object);
+    let start_date = start
+        .as_ref()
+        .and_then(|s| s.get("date"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let evening = truthy(t.get("evening"));
+    let tomorrow = add_days(today, 1.0);
+    let monday = next_weekday(1, today);
+    let quick = [
+        ("today", today.to_owned(), false),
+        ("evening", today.to_owned(), true),
+        ("tomorrow", tomorrow.clone(), false),
+        ("nextWeek", monday.clone(), false),
+    ]
+    .into_iter()
+    .map(|(kind, date, ev)| QuickDay {
+        kind: kind.to_owned(),
+        on: start_date.as_deref() == Some(date.as_str()) && ev == evening,
+        date,
+        note: None,
+    })
+    .collect();
+    let friday = next_weekday(5, &tomorrow);
+    let deadline = t
+        .get("deadline")
+        .and_then(|d| d.get("date"))
+        .and_then(Value::as_str);
+    let deadline_quick = [
+        ("today", today.to_owned()),
+        ("tomorrow", tomorrow.clone()),
+        ("friday", friday),
+        ("nextWeek", monday),
+    ]
+    .into_iter()
+    .map(|(kind, date)| QuickDay {
+        kind: kind.to_owned(),
+        on: deadline == Some(date.as_str()),
+        note: Some(
+            if date <= tomorrow {
+                "weekday"
+            } else {
+                "dayMonth"
+            }
+            .to_owned(),
+        ),
+        date,
+    })
+    .collect();
+    let week_end = add_days(today, 7.0);
+    let countdown = deadline
+        .filter(|d| *d > today && *d <= week_end.as_str())
+        .map(|d| days_between(today, d));
+    let week = if cx.week_start == 0 {
+        vec![0, 1, 2, 3, 4, 5, 6]
+    } else {
+        vec![1, 2, 3, 4, 5, 6, 0]
+    };
+    let repeat = t
+        .get("repeat")
+        .and_then(Value::as_object)
+        .map(|r| repeat_facts(r, start_date.as_deref().unwrap_or(today)));
+    Picker {
+        start: start.map(Value::Object),
+        draft,
+        quick,
+        deadline_quick,
+        countdown,
+        week,
+        repeat,
+    }
+}
+
+/// Days from `a` to `b` (`YYYY-MM-DD`).
+fn days_between(a: &str, b: &str) -> i64 {
+    let days = |d: &str| {
+        let mut it = d.split('-').map(|p| p.parse::<i64>().unwrap_or(0));
+        days_from_civil(
+            it.next().unwrap_or(0),
+            it.next().unwrap_or(0),
+            it.next().unwrap_or(0),
+        )
+    };
+    days(b) - days(a)
+}
+
 /// The card of task `id`, `None` when there's no such task.
 ///
 /// Without a start the repeat's next dates count from today (`nextLine`'s default).
@@ -444,6 +677,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         .and_then(|id| sections.iter().find(|s| s.id == id).cloned());
     let choices = reminder_choices(t, "reminders", t.get("start"), cx);
     Some(TaskCard {
+        picker: picker(t, cx),
         when: when(t, &cx.today),
         following: cx
             .me

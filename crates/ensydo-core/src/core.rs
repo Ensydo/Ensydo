@@ -11,7 +11,7 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
-use crate::features::{add, batch, reminder, routine};
+use crate::features::{add, batch, reminder, routine, when};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -37,6 +37,10 @@ pub enum Event {
     /// screens').
     #[cfg(feature = "screens")]
     Routine(routine::Event),
+    /// [`when`]: a task's dates and repeat from its card's When picker (`screens` feature: its
+    /// today is theirs).
+    #[cfg(feature = "screens")]
+    When(when::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -182,6 +186,8 @@ impl Core {
             Event::Routine(e) => {
                 routine::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx);
             }
+            #[cfg(feature = "screens")]
+            Event::When(e) => when::update(&self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
