@@ -120,6 +120,15 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("The copy has no files: they can only be copied while online.").assertExists()
     }
 
+    // @feature:areas.archive-delete
+    @Test
+    fun aDeletedAreaWithItsListsSaysSo() {
+        val t = parse("""{"kind":"listTrashed","name":"Home","inside":true}""")
+        assertEquals(true, t.inside)
+        words(t)
+        rule.onNodeWithText("\"Home\" and its lists moved to the trash").assertExists()
+    }
+
     @Test
     fun aWontDoSaysSoAndItsCount() {
         words(parse("""{"kind":"wontDo","count":2,"movedOn":false}"""))

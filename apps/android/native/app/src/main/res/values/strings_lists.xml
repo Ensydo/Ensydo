@@ -24,4 +24,17 @@
     <string name="list_left_files">files</string>
     <string name="list_left_assignees">assignees</string>
     <string name="move_to">Move to</string>
+    <string name="new_area">New area</string>
+    <string name="area_edit">Edit area</string>
+    <string name="area_create">Create area</string>
+    <string name="area_menu">Area menu</string>
+    <string name="area_move_to">Move to area</string>
+    <string name="area_archive_title">Archive “%1$s”?</string>
+    <string name="area_archive_desc">Lists inside: %1$s. Archive them too, or keep them? Kept lists move to your first area.</string>
+    <string name="area_archive_all">Archive them too</string>
+    <string name="area_trash_desc">Lists inside: %1$s. Delete them too, or keep them? Kept lists move to your first area.</string>
+    <string name="trash_inside_title">Delete \"%1$s\"?</string>
+    <string name="trash_inside_all">Delete them too</string>
+    <string name="trash_inside_keep">Keep them</string>
+    <string name="toast_list_trashed_inside">\"%1$s\" and its lists moved to the trash</string>
 </resources>

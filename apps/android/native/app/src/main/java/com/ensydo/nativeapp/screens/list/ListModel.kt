@@ -88,6 +88,10 @@ data class ListOptions(
     val columnWidth: Int = COLUMN_WIDTH,
 )
 
+/** An area a list's Move to area offers ([here]: the one it shows in now, checked). */
+@Immutable
+data class MoveTarget(val id: String, val name: String, val here: Boolean = false)
+
 /**
  * A list's screen as the core publishes it (crates/ensydo-core/src/screens/list.rs `ListScreen`):
  * the parts the page draws, as the core cut them (Pinned, the tasks without a section, each
@@ -122,6 +126,8 @@ data class ListModel(
     val today: String = "",
     /** When that day ends (ms): the core wants a `tick` then. */
     val nextDayAt: Long? = null,
+    /** What its Move to area offers, as the core picked them (`moveTargets`); empty: no Move to area. */
+    val moveTargets: List<MoveTarget> = emptyList(),
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -143,11 +149,18 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                moveTargets = moveTargetsOf(json),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt"),
             )
+        }
+
+        /** The core's `moveTargets`. */
+        private fun moveTargetsOf(json: JSONObject): List<MoveTarget> {
+            val a = json.optJSONArray("moveTargets") ?: return emptyList()
+            return (0 until a.length()).map { a.getJSONObject(it) }.map { MoveTarget(it.getString("id"), it.optString("name"), it.optBoolean("here")) }
         }
 
         /** The core's `ListOptions` (also a board's). */
@@ -199,6 +212,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                moveTargets = moveTargetsOf(json),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),

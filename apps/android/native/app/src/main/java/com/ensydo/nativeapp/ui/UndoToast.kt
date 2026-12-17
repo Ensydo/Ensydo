@@ -72,7 +72,10 @@ fun undoText(t: UndoToast): String? {
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         "tagRenamed" -> pluralStringResource(R.plurals.toast_tag_renamed, t.count, t.count, t.name)
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)
-        "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
+        "listTrashed" -> stringResource(
+            if (t.inside) R.string.toast_list_trashed_inside else R.string.toast_list_trashed,
+            t.name.ifEmpty { stringResource(R.string.untitled) },
+        )
         // How many open tasks came along; a second line for what stayed in the original (`list_duplicated_left`).
         "listDuplicated" -> {
             val copied = pluralStringResource(R.plurals.toast_list_duplicated, t.count, t.count)

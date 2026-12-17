@@ -56,10 +56,14 @@ export const FEATURES: Feature[] = [
   { id: 'admin.invitations', title: 'Admin invites people, sees, resends and withdraws invitations', web: 'done', android: 'n/a:admin server screen' },
   { id: 'admin.invite-requests', title: 'Admin sees people others asked to invite', web: 'done', android: 'n/a:admin server screen' },
   { id: 'admin.people', title: 'Admin manages people: roles, block, free sync, storage, delete', web: 'done', android: 'n/a:admin server screen' },
-  { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'gap:ZqLVYZTM' },
+  { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done' },
   { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'gap:ZqLVYZTM' },
-  { id: 'areas.manage', title: 'Create, rename, recolour and delete areas that hold lists', web: 'done', android: 'gap:ZqLVYZTM' },
-  { id: 'areas.move-list', title: 'Move a list into an area by drag or Move to area', web: 'done', android: 'gap:ZqLVYZTM' },
+  // Android reorders areas with Move up and down in an area's ⋯ (no Arrange sheet); a member's
+  // area offers no Archive or Delete there, and no Leave yet.
+  { id: 'areas.manage', title: 'Create, rename, recolour and delete areas that hold lists', web: 'done', android: 'done' },
+  // Android: Move to area in the list's ⋮ only, no drag in Browse; the core leaves out the moves
+  // into or out of an area shared with others until areas.share-confirm asks first.
+  { id: 'areas.move-list', title: 'Move a list into an area by drag or Move to area', web: 'done', android: 'partial:ZqLVYZTM' },
   { id: 'areas.page', title: 'Open an area to see all its lists\' tasks grouped by list', web: 'done', android: 'partial:ZqLVYZTM' },
   { id: 'areas.share-confirm', title: 'Moving a list into a shared area asks before sharing it', web: 'done', android: 'gap:ZqLVYZTM' },
   { id: 'ask.ask', title: 'Ask questions about my tasks with a model I choose', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },

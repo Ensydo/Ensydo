@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 
@@ -41,6 +42,8 @@ class BrowseRowsScope(
     val onOpenArea: (String) -> Unit,
     val onOpenPlace: (Place) -> Unit,
     val onOpenView: (Route.View) -> Unit,
+    /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
+    val areas: AreaMenus? = null,
 ) {
     val browse = state.browse
     val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null) state.spaceId else null
@@ -148,15 +151,28 @@ private val viewRows: BrowseRows = {
 private val areaRows: BrowseRows = {
     val c = LocalColors.current
     for (area in browse?.areas.orEmpty()) {
-        if (area.lists.isEmpty()) continue
+        // An area of the user's shows with no lists yet (a new one), for its ⋯.
+        if (area.lists.isEmpty() && (area.id == null || browse?.headings != true)) continue
         if (browse?.headings == true) {
             val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
             val id = area.id
             if (id != null) {
-                // An area's heading opens its page (its lists' tasks); "Shared with you"
-                // and the unnamed "Personal" have none.
+                // An area's heading opens its page (its lists' tasks), its ⋯ its menu;
+                // "Shared with you" and the unnamed "Personal" have neither.
                 // @feature:areas.page
-                AreaHeading(heading, current = id == openArea, tag = "area:$id") { onOpenArea(id) }
+                // @feature:areas.manage
+                AreaHeading(
+                    heading,
+                    id,
+                    current = id == openArea,
+                    onOpen = { onOpenArea(id) },
+                    onMenu = areas?.let { menus ->
+                        {
+                            ui.barCard = null
+                            menus.open = id
+                        }
+                    },
+                )
             } else {
                 Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
             }
@@ -171,7 +187,7 @@ private val areaRows: BrowseRows = {
     }
 }
 
-/** New list, the Archive and the Trash. */
+/** New list, New area, the Archive and the Trash. */
 private val toolRows: BrowseRows = {
     val c = LocalColors.current
     // New list, as the web's sidebar ends with it.
@@ -188,6 +204,19 @@ private val toolRows: BrowseRows = {
         ) {
             ui.barCard = null
             ui.sheet = SheetKind.NewList
+        }
+        // New area, as the web's sidebar's New menu offers it.
+        // @feature:areas.manage
+        BrowseRow(
+            ui,
+            "tool:new-area",
+            stringResource(R.string.new_area),
+            { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Layers), mono ?: c.mutedForeground) },
+            0,
+            false,
+        ) {
+            ui.barCard = null
+            ui.sheet = SheetKind.NewArea
         }
         // The Archive and the Trash, as the web's tools and nav menu have them.
         // @feature:lists.archive

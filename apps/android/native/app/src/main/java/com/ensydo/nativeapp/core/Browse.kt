@@ -29,9 +29,30 @@ data class BrowsePlace(
 @Immutable
 data class BrowseSection(val id: String, val name: String)
 
-/** An area and its lists; [name] null for "Shared with you" ([shared]) and the unnamed personal one. */
+/**
+ * An area and its lists; [name] null for "Shared with you" ([shared]) and the unnamed personal one.
+ * [iconStored] and [color] as stored, for Edit area; [inside]: the names of the lists inside it,
+ * deep, which its Archive and Delete ask about first (none: no question); [mine]: the user owns it
+ * (Archive and Delete are theirs); [movable]: its place among the areas they can move.
+ */
 @Immutable
-data class BrowseArea(val id: String?, val name: String?, val shared: Boolean, val lists: List<BrowsePlace>)
+data class BrowseArea(
+    val id: String?,
+    val name: String?,
+    val shared: Boolean,
+    val lists: List<BrowsePlace>,
+    val iconStored: String? = null,
+    val color: String? = null,
+    val inside: List<String> = emptyList(),
+    val mine: Boolean = false,
+    val movable: Movable? = null,
+)
+
+/** An area's place among the user's own areas (the core's `moveArea` `to` is [at] ± 1). */
+@Immutable
+data class Movable(val at: Int, val last: Boolean) {
+    val first: Boolean get() = at == 0
+}
 
 /** A smart view Browse shows (the core's `Smart`: `today`, `upcoming`, `assigned`) with its counts. */
 @Immutable
@@ -68,6 +89,11 @@ data class BrowseModel(
                     name = a.optString("name").takeUnless { a.isNull("name") },
                     shared = a.optBoolean("shared"),
                     lists = a.getJSONArray("lists").objects().map(::place),
+                    iconStored = a.text("iconStored"),
+                    color = a.text("color"),
+                    inside = a.optJSONArray("inside")?.let { n -> (0 until n.length()).map(n::getString) }.orEmpty(),
+                    mine = a.optBoolean("mine"),
+                    movable = a.optJSONObject("movable")?.let { m -> Movable(m.getInt("at"), m.optBoolean("last")) },
                 )
             }
             val smart = json.optJSONArray("smart")?.objects()?.map { v ->

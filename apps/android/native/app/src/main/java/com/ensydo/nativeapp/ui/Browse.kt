@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.settings.LocalSynced
-import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import kotlin.math.roundToInt
 
 /**
@@ -68,6 +67,8 @@ fun BrowseCard(
     view: Route.View? = null,
     onOpenPlace: (Place) -> Unit = {},
     onOpenView: (Route.View) -> Unit = {},
+    /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
+    areas: AreaMenus? = null,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -133,8 +134,8 @@ fun BrowseCard(
                 .padding(bottom = 6.dp),
         ) {
             // Remembered, so the rows' lambdas stay the same until what they use changes.
-            val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView) {
-                BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView)
+            val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas) {
+                BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas)
             }
             for (row in browseRows) rows.row()
         }
@@ -159,28 +160,6 @@ private fun BrowseHead(state: UiState, onAccount: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Txt(email.substringBefore("@").ifEmpty { "Not signed in" }, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
-    }
-}
-
-/**
- * An area's heading in Browse: small, as the others, over its lists; a tap opens the area's page,
- * which the chevron says. Filled while that page shows.
- */
-@Composable
-internal fun AreaHeading(name: String, current: Boolean, tag: String, onClick: () -> Unit) {
-    val c = LocalColors.current
-    PressBox(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(36.dp).testTag(tag),
-        shape = RoundedCornerShape(EnsydoTokens.radius.item),
-        fill = if (current) c.sidebarAccent else Color.Transparent,
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(Modifier.padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(name, Type.label, if (current) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(4.dp))
-            Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
-        }
     }
 }
 

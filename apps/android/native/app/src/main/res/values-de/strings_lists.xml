@@ -24,4 +24,17 @@
     <string name="list_left_files">Dateien</string>
     <string name="list_left_assignees">Zuweisungen</string>
     <string name="move_to">Verschieben nach</string>
+    <string name="new_area">Neuer Bereich</string>
+    <string name="area_edit">Bereich bearbeiten</string>
+    <string name="area_create">Bereich erstellen</string>
+    <string name="area_menu">Bereichsmenü</string>
+    <string name="area_move_to">In Bereich verschieben</string>
+    <string name="area_archive_title">„%1$s“ archivieren?</string>
+    <string name="area_archive_desc">Listen darin: %1$s. Auch archivieren oder behalten? Behaltene Listen kommen in deinen ersten Bereich.</string>
+    <string name="area_archive_all">Mit archivieren</string>
+    <string name="area_trash_desc">Listen darin: %1$s. Auch löschen oder behalten? Behaltene Listen kommen in deinen ersten Bereich.</string>
+    <string name="trash_inside_title">„%1$s“ löschen?</string>
+    <string name="trash_inside_all">Auch löschen</string>
+    <string name="trash_inside_keep">Behalten</string>
+    <string name="toast_list_trashed_inside">„%1$s“ und die Listen darin in den Papierkorb verschoben</string>
 </resources>

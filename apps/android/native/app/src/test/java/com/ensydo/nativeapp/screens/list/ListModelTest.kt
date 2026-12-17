@@ -30,6 +30,17 @@ class ListModelTest {
                 """"rows":[],"groups":[],"done":$done,"doneSubtasks":$doneSubtasks,"progress":0,"parts":[${parts.joinToString(",")}]}""",
         )
 
+    // @feature:areas.move-list
+    @Test
+    fun readsWhatItsMoveToAreaOffers() {
+        val json = screen("section", archived = true).put(
+            "moveTargets",
+            org.json.JSONArray("""[{"id":"h","name":"Home","here":true},{"id":"j","name":""}]"""),
+        )
+        assertEquals(listOf(MoveTarget("h", "Home", here = true), MoveTarget("j", "")), ListModel.parse(json).moveTargets)
+        assertTrue(ListModel.parse(screen("section")).moveTargets.isEmpty())
+    }
+
     @Test
     fun readsWhetherItsTheInboxOrArchived() {
         val m = ListModel.parse(screen("section", archived = true))

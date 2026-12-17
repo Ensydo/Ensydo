@@ -1066,8 +1066,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     SyncNote.Synced -> syncDone(true)
                     is SyncNote.Checkin -> screens.checkin(note.call)
-                    // A new list opens once it's written, as the web shows it after New list.
-                    is SyncNote.ListsDone -> {
+                    // A new list or area opens once it's written, as the web shows it after New list
+                    // or New area: an area its page.
+                    is SyncNote.ListsDone -> if (note.area) {
+                        nav.go(Route.Area(note.made))
+                    } else {
                         open(note.made)
                         nav.go(Route.List(note.made))
                     }
@@ -1880,11 +1883,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The list's Archive, or out of the archive again. */
-    fun archiveList(id: String, archived: Boolean) {
+    /**
+     * The list's or area's Archive, or out of the archive again; [withLists]: an area's lists go to
+     * the archive with it (the dialog's answer), else they leave it first.
+     */
+    fun archiveList(id: String, archived: Boolean, withLists: Boolean = false) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("lists", "archive").put("now", at).put("id", id).put("archived", archived) }
+        driver?.send {
+            event("lists", "archive").put("now", at).put("id", id).put("archived", archived).put("withLists", withLists)
+        }
     }
 
     /**
@@ -1897,11 +1905,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("lists", "duplicate").put("now", at).put("id", id).put("name", name) }
     }
 
-    /** The list's Delete: to the trash with its tasks; the Inbox shows, as on the web. */
-    fun trashList(id: String) {
+    /**
+     * The list's or area's Delete: to the trash with its tasks, [withLists] the lists inside too (the
+     * dialog's answer); the Inbox shows, as on the web.
+     */
+    fun trashList(id: String, withLists: Boolean = false) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("lists", "trash").put("now", at).put("id", id) }
+        driver?.send { event("lists", "trash").put("now", at).put("id", id).put("withLists", withLists) }
         state.inboxId?.let { open(it) }
         nav.go(Route.Inbox)
     }
@@ -1918,6 +1929,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("batch", "restore").put("now", at).put("ids", JSONArray().put(id)) }
+    }
+
+    /**
+     * New area's Create: the core's `createArea` puts it after the areas, the user's "Personal" area
+     * ([personalName], in their language) first when they have none, so it doesn't take their lists.
+     * Its end says it made an area ([SyncNote.ListsDone.area]): its page opens, as on the web.
+     */
+    fun createArea(name: String, color: String?, icon: String?, personalName: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            event("lists", "createArea").put("now", at).put("name", name.trim()).put("personalName", personalName)
+                .put("color", color ?: JSONObject.NULL).put("icon", icon ?: JSONObject.NULL)
+        }
+    }
+
+    /** An area's Move up or down: to [to] among the user's areas in Browse's order (the core's `moveArea`). */
+    fun moveArea(id: String, to: Int) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "moveArea").put("now", at).put("id", id).put("to", to) }
+    }
+
+    /** A list's Move to area: after the lists right inside [area] (the core's `moveToArea`). */
+    fun moveToArea(id: String, area: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "moveToArea").put("now", at).put("id", id).put("area", area) }
     }
 
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
