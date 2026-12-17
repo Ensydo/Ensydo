@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.ensydo.nativeapp.ui.LocalRowDrag
@@ -67,6 +68,8 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.BoardColumns
+import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -127,6 +130,7 @@ fun ListPageScreen(
     val folded by vm.folded.collectAsState()
     val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection) }
     val look by vm.look.collectAsState()
+    val board by vm.board.collectAsState()
     ListContent(
         state = state,
         folded = folded,
@@ -150,6 +154,8 @@ fun ListPageScreen(
         onFilter = vm::setFilter,
         onDescribe = onDescribe,
         notesCore = notesCore,
+        board = board,
+        onLayout = vm::setLayout,
     )
 }
 
@@ -179,6 +185,8 @@ fun ListContent(
     viewMoreOpen: Boolean = false,
     onDescribe: (String) -> Unit = {},
     notesCore: NotesCore = UniffiNotesCore(""),
+    board: ScreenState<BoardModel> = ScreenState.Loading,
+    onLayout: ((String) -> Unit)? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -188,7 +196,7 @@ fun ListContent(
     val shown = if (model != null) head.copy(title = model.name) else head
 
     // The list items that are headings (for the sticky one): the page's header and the filter bar come first.
-    val headings = remember(model, folded) { model?.let { headingIndices(it, folded) }.orEmpty() }
+    val headings = remember(model, folded) { model?.takeIf { !it.board }?.let { headingIndices(it, folded) }.orEmpty() }
     val insetPx = with(density) { inset.roundToPx() }
     val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
     fun stuckNow(): Stuck? {
@@ -328,7 +336,26 @@ fun ListContent(
                     item(key = "filters", contentType = "filters") {
                         FilterBar(model, onCycleDone, onReset, onFilter, filter)
                     }
-                    list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
+                    if (model.board) {
+                        // A board fills the page under its header: its columns scroll on their own.
+                        val b = (board as? ScreenState.Ready)?.model
+                        if (b != null) item(key = "board", contentType = "board") {
+                            BoardColumns(
+                                b,
+                                showDone = model.options.doneMode != DoneMode.Off,
+                                ui = ui,
+                                onOpenTask = onOpenTask,
+                                onCheck = onCheck,
+                                modifier = Modifier.fillParentMaxHeight().layout { m, k ->
+                                    val h = (k.maxHeight - insetPx).coerceAtLeast(0)
+                                    val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+                                    layout(p.width, h) { p.place(0, 0) }
+                                },
+                            )
+                        }
+                    } else {
+                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
+                    }
                 }
             }
         }
@@ -338,7 +365,7 @@ fun ListContent(
         HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
             // (Closing after the model went: the last options it had.)
             val last = rememberLast(options) ?: return@HeaderCard
-            ViewOptionsCard(last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen)
+            ViewOptionsCard(last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout)
         }
     }
 
@@ -624,6 +651,7 @@ internal fun PartHeadingRow(
     modifier: Modifier = Modifier,
     title: (@Composable RowScope.() -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
+    background: Color = LocalColors.current.background,
 ) {
     val c = LocalColors.current
     val look = groupLook(head)
@@ -633,7 +661,7 @@ internal fun PartHeadingRow(
         modifier
             .fillMaxWidth()
             .height(HEAD_HEIGHT)
-            .background(c.background)
+            .background(background)
             .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -341,7 +341,7 @@ async function build(): Promise<Model> {
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.setContent(
-      `<!doctype html><html lang="en" data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass><head><meta charset="utf-8"><style>${css}</style></head><body></body></html>`,
+      `<!doctype html><html lang="en" data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass><head><meta charset="utf-8"><style>${css}</style></head><body data-cards></body></html>`,
     );
     // The motion durations and the base corner are plain custom properties: a probe each.
     await page.evaluate(
@@ -368,6 +368,9 @@ async function build(): Promise<Model> {
         "[data-accent='ensydo']",
         ".dark[data-accent='ensydo']",
         ".dark [data-accent='ensydo']",
+        // A board's cards (View options › Cards): the body is one, so its colours resolve.
+        '[data-cards]',
+        '.dark [data-cards]',
       ],
       fields: TINT_FIELDS,
       tintClasses,

@@ -126,7 +126,8 @@ sealed interface CardOrigin {
     data object None : CardOrigin
 }
 
-data class CardRequest(val task: Task?, val origin: CardOrigin, val nonce: Long = System.nanoTime())
+/** [section]: a new task's place in the open list (a board's column in view): `""` for no section, null for its end as quick add picks it. */
+data class CardRequest(val task: Task?, val origin: CardOrigin, val nonce: Long = System.nanoTime(), val section: String? = null)
 
 // FloatTaskCard's insides at phone width (dp from the card's left and top): the grip's strip, the
 // title's line (16.5/22.7) and the box (20) centred on it.

@@ -108,6 +108,8 @@ data class ListModel(
     val filters: ListFilters = ListFilters(),
     /** The list's description (Markdown), empty when it has none. */
     val description: String = "",
+    /** Laid out as a board (the core's `layout`): its tasks are the board screen's ([com.ensydo.nativeapp.screens.board.BoardModel]). */
+    val board: Boolean = false,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -115,25 +117,7 @@ data class ListModel(
     companion object {
         fun parse(json: JSONObject): ListModel {
             val id = json.getString("id")
-            val o = json.getJSONObject("options")
-            val group = o.getString("group")
-            val sort = o.getString("sort")
-            val dir = o.getString("dir")
-            val options = ListOptions(
-                group = group,
-                sort = sort,
-                dir = dir,
-                doneMode = DoneMode.of(o.optString("doneMode")),
-                groupings = strings(o.optJSONArray("groupings")),
-                sortings = strings(o.optJSONArray("sortings")),
-                lines = o.optInt("lines", 2),
-                lineChoices = o.optJSONArray("lineChoices").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) } },
-                dirApplies = o.optBoolean("dirApplies"),
-                notes = o.optBoolean("notes"),
-                view = ViewConfig.fromJson(o.optJSONObject("view")) ?: ViewConfig(group, sort, dir),
-                reset = ViewConfig.fromJson(o.optJSONObject("reset")),
-                changed = strings(o.optJSONArray("changed")),
-            )
+            val options = optionsOf(json.getJSONObject("options"))
             val linked = linkedTasks(json)
             if (json.has("items")) return windowed(json, id, options, linked)
             val ps = json.optJSONArray("parts") ?: JSONArray()
@@ -147,6 +131,29 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                board = json.optString("layout") == "board",
+            )
+        }
+
+        /** The core's `ListOptions` (also a board's). */
+        internal fun optionsOf(o: JSONObject): ListOptions {
+            val group = o.getString("group")
+            val sort = o.getString("sort")
+            val dir = o.getString("dir")
+            return ListOptions(
+                group = group,
+                sort = sort,
+                dir = dir,
+                doneMode = DoneMode.of(o.optString("doneMode")),
+                groupings = strings(o.optJSONArray("groupings")),
+                sortings = strings(o.optJSONArray("sortings")),
+                lines = o.optInt("lines", 2),
+                lineChoices = o.optJSONArray("lineChoices").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) } },
+                dirApplies = o.optBoolean("dirApplies"),
+                notes = o.optBoolean("notes"),
+                view = ViewConfig.fromJson(o.optJSONObject("view")) ?: ViewConfig(group, sort, dir),
+                reset = ViewConfig.fromJson(o.optJSONObject("reset")),
+                changed = strings(o.optJSONArray("changed")),
             )
         }
 
@@ -176,6 +183,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                board = json.optString("layout") == "board",
             )
         }
 
@@ -188,7 +196,7 @@ data class ListModel(
             else -> null
         }
 
-        private fun groupHead(key: JSONObject): PartHead? = when (key.getString("kind")) {
+        internal fun groupHead(key: JSONObject): PartHead? = when (key.getString("kind")) {
             "pinned" -> PartHead.Pinned
             "all" -> null
             else -> PartHead.Group(
@@ -207,7 +215,7 @@ data class ListModel(
             description = r.optString("description").ifEmpty { null },
         )
 
-        private fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =
+        internal fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =
             (0 until a.length()).map { partRow(a.getJSONObject(it), linked) }
 
         private fun taskOf(t: JSONObject, linked: Map<String, LinkedTask>) = TaskRow.parse(t, linked)
