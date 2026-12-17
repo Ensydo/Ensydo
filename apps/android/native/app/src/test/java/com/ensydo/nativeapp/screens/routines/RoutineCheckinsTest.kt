@@ -63,6 +63,7 @@ class RoutineCheckinsTest {
         assertEquals(0, JSONObject(toast.undo).getInt("count"))
     }
 
+    // @feature:habits.check-in
     @Test
     fun aTapSendsTheCheckinEvent() {
         val sent = mutableListOf<JSONObject>()

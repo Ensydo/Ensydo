@@ -71,6 +71,7 @@ class ListViewModelTest {
         wait { if (store.look == inline) true else null }
     }
 
+    // @feature:sections.manage
     @Test
     fun foldingIsKeptOnTheDevice() {
         val store = Mem(foldedKeys = setOf("s1"))
@@ -82,6 +83,7 @@ class ListViewModelTest {
         assertEquals(setOf("s2"), vm.folded.value)
     }
 
+    // @feature:views.options @feature:views.sort-group
     @Test
     fun theViewOptionsWriteTheFullConfig() {
         val store = Mem()
@@ -91,6 +93,7 @@ class ListViewModelTest {
         wait { if (store.look.view == ViewConfig("due", "due", "desc")) true else null }
     }
 
+    // @feature:views.completed-toggle
     @Test
     fun quickTapsOnTheCompletedChipStillGoRound() {
         val store = Mem()
