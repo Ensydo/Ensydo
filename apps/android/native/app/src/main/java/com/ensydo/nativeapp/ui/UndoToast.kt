@@ -72,6 +72,8 @@ fun undoText(t: UndoToast): String? {
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         "tagRenamed" -> pluralStringResource(R.plurals.toast_tag_renamed, t.count, t.count, t.name)
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)
+        // A list's Export that failed (the core's or the file's), the web's warning.
+        "exportFailed" -> stringResource(R.string.export_failed)
         "listTrashed" -> stringResource(
             if (t.inside) R.string.toast_list_trashed_inside else R.string.toast_list_trashed,
             t.name.ifEmpty { stringResource(R.string.untitled) },
@@ -121,7 +123,10 @@ fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit
     LaunchedEffect(toast) {
         val t = toast ?: return@LaunchedEffect
         if (text == null) return@LaunchedEffect gone(t)
-        val result = withTimeoutOrNull(UNDO_MS) { host.showSnackbar(text, action, duration = SnackbarDuration.Indefinite) }
+        // A note offers no Undo and stays for less.
+        val result = withTimeoutOrNull(if (t.note) NOTE_MS else UNDO_MS) {
+            host.showSnackbar(text, action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
+        }
         if (result == SnackbarResult.ActionPerformed) undo(t) else gone(t)
     }
     SnackbarHost(
@@ -133,8 +138,8 @@ fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit
             .testTag("undo-toast"),
     ) { data ->
         Snackbar(
-            action = {
-                TextButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(data.visuals.actionLabel.orEmpty()) }
+            action = data.visuals.actionLabel?.let { label ->
+                { TextButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(label) } }
             },
         ) { Text(data.visuals.message) }
     }

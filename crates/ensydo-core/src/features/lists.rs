@@ -6,11 +6,13 @@
 //! through the kernel's `duplicate_list` (the copy is `made`); and a section's
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
 //! `delete_section` (wACw0oRv), and a new one beside another or at the end (`addSection`,
-//! ZqLVYZTM) through `create_section`.
+//! ZqLVYZTM) through `create_section`; and the ⋯'s Export as JSON or CSV
+//! (`ListMenuItems.svelte`'s `exportAs`) through the kernel's `export`.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Lists`] with the
 //! records it wrote (the screens read those again) and, for [`Event::Create`], the new list's id
-//! (the shell opens it), then a push soon when it wrote any.
+//! (the shell opens it), then a push soon when it wrote any. An [`Event::Export`]'s `Done`
+//! carries the file ([`Exported`]) for the shell to save.
 //!
 //! Undo, as the web's toasts after `#archive` and `#trash` do it: an Archive (or taking one out)
 //! a Delete and a Duplicate end with an [`Undoable`], the toast the shell shows and the number its
@@ -192,6 +194,18 @@ pub enum Event {
         /// Inbox's or "Untitled").
         name: String,
     },
+    /// Export as JSON or CSV (`ListMenuItems.svelte`'s `exportAs`): the list with every task,
+    /// open, done (also long ago) and trashed, read from its own space (`wholeList`), as the
+    /// kernel's `export` writes it; its `Done` carries the file as `exported` ([`Exported`]).
+    /// Writes nothing.
+    Export {
+        /// The time (ms): the export's `exportedAt` and the date in its file name (UTC).
+        now: i64,
+        /// The list.
+        id: String,
+        /// JSON or CSV.
+        kind: ExportKind,
+    },
     /// Restore from the trash (`updateList(…, { deletedAt: null })`, the Delete's Undo and the
     /// trash's Restore).
     Restore {
@@ -258,6 +272,31 @@ pub enum Event {
 
 /// How many Undos are kept.
 const KEPT: usize = 20;
+
+/// What an [`Event::Export`] writes (`saveExport`'s `kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExportKind {
+    /// `toJson(exportOneList(…))`, `application/json`.
+    Json,
+    /// `toCsv(…)`, `text/csv;charset=utf-8`.
+    Csv,
+}
+
+/// The file an [`Event::Export`] made ([`Call::Lists`]'s `exported`): the shell saves `text` as
+/// it is (UTF-8) under `name`, as `saveExport` downloads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exported {
+    /// JSON or CSV, as asked (the file's type: `application/json`, `text/csv`).
+    pub kind: ExportKind,
+    /// The file's name with its extension (`exportName(list.name)` and `.json` or `.csv`): the
+    /// list's name made file safe and today's date (UTC), `Work-2026-12-17.csv`.
+    pub name: String,
+    /// What the file holds: the JSON with its line end, or the CSV after its byte order mark
+    /// (U+FEFF, which `saveExport` puts first so Excel reads UTF-8) with CRLF line ends.
+    pub text: String,
+}
 
 /// What an Archive, Delete or Duplicate ends with ([`Call::Lists`]): the toast, and the number its Undo
 /// sends back.
@@ -351,6 +390,7 @@ impl Event {
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
             | Self::Duplicate { now, .. }
+            | Self::Export { now, .. }
             | Self::Restore { now, .. }
             | Self::RenameSection { now, .. }
             | Self::MoveSection { now, .. }
@@ -382,6 +422,27 @@ pub fn update(
         }
         _ => None,
     };
+    // Where the list shows (its `parent` among the view's lists, which its own space can't say)
+    // and how the screens name the Inbox and the user.
+    let export = match &event {
+        Event::Export { id, .. } => Some(screens.view().all_lists.get(id).map_or_else(
+            || Err(format!("No list {id}")),
+            |l| {
+                let cx = screens.cx_at(now);
+                Ok(Whole {
+                    parent: l.fields.get("parent").cloned().unwrap_or(Value::Null),
+                    inbox_name: cx.inbox_name.clone(),
+                    me: cx.me.clone(),
+                })
+            },
+        )),
+        _ => None,
+    };
+    // An Export's every end names its kind, so the shell knows a failure as the export's.
+    let export_kind = match &event {
+        Event::Export { kind, .. } => Some(*kind),
+        _ => None,
+    };
     let undid = match &event {
         Event::Undo { undo, .. } => Some(*undo),
         _ => None,
@@ -401,6 +462,7 @@ pub fn update(
     host.run_task(now, fx, move |engine| async move {
         let mut made = None;
         let mut added = None;
+        let mut exported = None;
         let mut wrote = Vec::new();
         // An Undo that fails goes back on the stack under its number: a second tap tries again.
         let again = |entry: (u64, Back)| {
@@ -453,8 +515,9 @@ pub fn update(
                 let made = Made {
                     list: &mut made,
                     section: &mut added,
+                    exported: &mut exported,
                 };
-                run(&on, event, copy, made, &mut wrote).await
+                run(&on, event, copy, export, made, &mut wrote).await
             }
         };
         let (undo, error) = match done {
@@ -476,6 +539,8 @@ pub fn update(
                 made_area: made_area && made.is_some(),
                 made,
                 added,
+                exported,
+                export: export_kind,
                 ids: wrote,
                 undo,
                 undid,
@@ -499,10 +564,76 @@ fn or_null(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
-/// What a task made: a new list's id, a new section's.
+/// What a task made: a new list's id, a new section's, an export's file.
 struct Made<'a> {
     list: &'a mut Option<String>,
     section: &'a mut Option<String>,
+    exported: &'a mut Option<Exported>,
+}
+
+/// What an Export takes from the screens: the list's `parent` in the view, the Inbox's name and
+/// the user (`project`'s options).
+struct Whole {
+    parent: Value,
+    inbox_name: String,
+    me: Option<String>,
+}
+
+/// An Export (`exportAs`): the list with every task from its own space's records (`wholeList`:
+/// `project(storage.bySpace(id))`, with its `parent` as the view has it), as JSON or CSV, and the
+/// file's name.
+///
+/// # Errors
+/// `No list …`; the engine's.
+async fn export(
+    engine: &Engine,
+    id: &str,
+    kind: ExportKind,
+    whole: Whole,
+    now: i64,
+) -> Result<Exported, String> {
+    use ensydo_kernel::export::{BOM, export_name, export_one_list, list_tasks, to_csv, to_json};
+    use ensydo_kernel::view::{Record, ViewOptions, project};
+    let records = engine
+        .storage
+        .by_space(id)
+        .await
+        .map_err(|e| e.to_string())?;
+    let watched = indexmap::IndexMap::new();
+    let view = project(
+        records.into_iter().map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        }),
+        &ViewOptions {
+            inbox_name: &whole.inbox_name,
+            me: whole.me.as_deref(),
+            watched: &watched,
+        },
+    );
+    let Some(list) = view.all_lists.get(id) else {
+        return Err(format!("No list {id}"));
+    };
+    let mut fields = list.fields.clone();
+    fields.insert("parent".into(), whole.parent);
+    let tasks = list_tasks(&view, list);
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let now = now as f64;
+    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let (text, ext) = match kind {
+        ExportKind::Json => (
+            to_json(&export_one_list(&fields, &tasks, now).map_err(err)?),
+            "json",
+        ),
+        ExportKind::Csv => (format!("{BOM}{}", to_csv(&fields, &tasks)), "csv"),
+    };
+    let name = fields.get("name").and_then(Value::as_str).unwrap_or("");
+    Ok(Exported {
+        kind,
+        name: format!("{}.{ext}", export_name(name, now).map_err(err)?),
+        text,
+    })
 }
 
 /// What a task runs on: the open engine, and sharing's flows for nesting a list.
@@ -529,6 +660,7 @@ async fn run(
     on: &On<'_>,
     event: Event,
     copy: Option<Result<(String, String), String>>,
+    whole: Option<Result<Whole, String>>,
     made: Made<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Back, Toast)>, String> {
@@ -728,6 +860,10 @@ async fn run(
                 wrote,
             )
             .await?;
+        }
+        Event::Export { now, id, kind } => {
+            let whole = whole.unwrap_or_else(|| Err(format!("No list {id}")))?;
+            *made.exported = Some(export(engine, &id, kind, whole, now).await?);
         }
         Event::Restore { id, .. } => {
             let mut changes = Obj::new();

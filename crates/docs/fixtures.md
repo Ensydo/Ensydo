@@ -100,6 +100,11 @@ The fixtures are written by TS, never by hand:
   `tests/markdown_edits.rs` applies the same steps with `markdown::apply` and must write the same.
   After changing the schema, upgrading Tiptap or adding scenarios:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run markdown-rust-edits` in `apps/web`.
+- `ensydo-kernel/fixtures/export.fixture.json`: `apps/web/src/lib/rust-export-fixtures.test.ts`
+  keeps what export.ts writes for each list of its records (`toJson(exportOneList(…))`, `toCsv`,
+  `exportName`), with `fileSafe` and `repeatText` on their own; `ensydo-kernel/tests/export.rs`
+  must write the same bytes. After changing export.ts:
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-export` in `apps/web`, then `pnpm format`.
 - `ensydo-core/fixtures/people.fixture.json`: `apps/web/src/lib/rust-people-fixtures.test.ts` keeps
   `displayName`, `initials` (people.ts) and `autoPersonColor` (colors.ts) of addresses and names;
   the members screen's (`tests/screens_members.rs`) must give the same. After changing either:

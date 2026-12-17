@@ -1,0 +1,49 @@
+package com.ensydo.nativeapp.core
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** A sync notification's `done` (the core's `SyncOp::Done`) as the app reads it; org.json is Robolectric's. */
+@RunWith(RobolectricTestRunner::class)
+class SyncNoteTest {
+    private fun read(json: String) = syncNote(JSONObject(json))
+
+    // A list's Export ends with its file, as the core serializes it (crates/ensydo-core/tests/lists.rs): name and text as they are.
+    // @feature:lists.export
+    @Test
+    fun anExportCarriesItsFile() {
+        val text = "\uFEFFTitle,Notes\r\n\"Buy milk\",\"\"\r\n"
+        val done = JSONObject().put("op", "done").put(
+            "call",
+            JSONObject().put("call", "lists").put("made", JSONObject.NULL).put("added", JSONObject.NULL).put("ids", org.json.JSONArray())
+                .put("undo", JSONObject.NULL).put("undid", JSONObject.NULL).put("export", "csv")
+                .put("exported", JSONObject().put("kind", "csv").put("name", "Work-2026-12-16.csv").put("text", text)),
+        ).put("error", JSONObject.NULL)
+        assertEquals(SyncNote.Exported("csv", "Work-2026-12-16.csv", text), read(done.toString()))
+    }
+
+    // One that failed has no file but still names the export (the core's `export`): the web's warning.
+    // @feature:lists.export
+    @Test
+    fun aFailedExportIsKnownAsTheExports() {
+        val note = read("""{"op":"done","call":{"call":"lists","export":"json","ids":[]},"error":"No list l9"}""")
+        assertEquals(SyncNote.ExportFailed, note)
+    }
+
+    // Another lists call that failed isn't an export's: no export warning for it.
+    // @feature:lists.export
+    @Test
+    fun anotherListsFailureIsNotTheExports() {
+        val note = read("""{"op":"done","call":{"call":"lists","ids":[]},"error":"No list l9"}""")
+        assertEquals(SyncNote.Failed("lists", "No list l9"), note)
+    }
+
+    // The other lists ends read as before: an export field that's null is none.
+    @Test
+    fun aCreateStillOpensItsList() {
+        assertEquals(SyncNote.ListsDone("l2"), read("""{"op":"done","call":{"call":"lists","made":"l2","exported":null,"ids":["l2"],"undo":null,"undid":null},"error":null}"""))
+    }
+}

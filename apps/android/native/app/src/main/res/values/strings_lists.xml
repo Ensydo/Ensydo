@@ -23,6 +23,9 @@
     <string name="list_left_comments">comments</string>
     <string name="list_left_files">files</string>
     <string name="list_left_assignees">assignees</string>
+    <string name="export_json_as">Export as JSON</string>
+    <string name="export_csv_as">Export as CSV</string>
+    <string name="export_failed">Couldn\'t export your data.</string>
     <string name="move_to">Move to</string>
     <string name="new_area">New area</string>
     <string name="area_edit">Edit area</string>

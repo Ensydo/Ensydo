@@ -13,7 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::lists::{Event as ListsEvent, Left, Toast, Undoable};
+use ensydo_core::features::lists::{
+    Event as ListsEvent, ExportKind, Exported, Left, Toast, Undoable,
+};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
@@ -919,6 +921,162 @@ fn the_inboxs_copy_goes_after_the_last_list_and_a_list_not_shown_fails() {
     assert!(undoable(&notes).is_none());
 }
 
+/// The export a lists call's Done names (its kind, on every end of an Export).
+fn export_of(notes: &[SyncOp]) -> Option<ExportKind> {
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Lists { export, .. },
+            ..
+        }) => *export,
+        other => panic!("no lists Done first: {other:?}"),
+    }
+}
+
+/// The file a lists call's Done carries.
+fn exported(notes: &[SyncOp]) -> Option<Exported> {
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Lists { exported, .. },
+            ..
+        }) => exported.clone(),
+        other => panic!("no lists Done first: {other:?}"),
+    }
+}
+
+// @feature:lists.export
+#[test]
+fn export_writes_the_whole_list_as_json_or_csv_with_its_name_and_writes_nothing() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a0" })),
+        list("area", &json!({ "kind": "area", "order": "a1" })),
+        list(
+            "a1",
+            &json!({ "name": "Work: \"Q4\", plans", "parent": "area", "order": "a2" }),
+        ),
+        item(
+            "t1",
+            "a1",
+            &json!({ "title": "Open, one", "body": "two\nlines" }),
+        ),
+        item(
+            "t2",
+            "a1",
+            &json!({ "completedAt": "2026-08-01T00:00:00.000Z", "priority": 3 }),
+        ),
+        item(
+            "t3",
+            "a1",
+            &json!({ "deletedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+    ]);
+    let notes = w.lists(ListsEvent::Export {
+        now: NOON,
+        id: "a1".into(),
+        kind: ExportKind::Json,
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!((made, ids.is_empty(), error), (None, true, None));
+    assert!(!notes.contains(&SyncOp::PushSoon));
+    assert_eq!(export_of(&notes), Some(ExportKind::Json));
+    let file = exported(&notes).unwrap();
+    assert_eq!(file.kind, ExportKind::Json);
+    assert_eq!(file.name, "Work Q4 , plans-2026-12-16.json");
+    assert!(file.text.ends_with("}\n"));
+    let data: Value = serde_json::from_str(&file.text).unwrap();
+    assert_eq!(data["exportedAt"], "2026-12-16T11:00:00.000Z");
+    assert_eq!(data["scope"], "list");
+    let l = &data["lists"][0];
+    assert_eq!((&l["id"], &l["parent"]), (&json!("a1"), &json!("area")));
+    // Open, done long ago and trashed: every task, in the list's order.
+    let tasks: Vec<_> = l["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["id"].clone(),
+                t["completed"].clone(),
+                t["trashed"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tasks,
+        vec![
+            (json!("t1"), json!(false), json!(false)),
+            (json!("t2"), json!(true), json!(false)),
+            (json!("t3"), json!(false), json!(true)),
+        ]
+    );
+
+    let notes = w.lists(ListsEvent::Export {
+        now: NOON,
+        id: "a1".into(),
+        kind: ExportKind::Csv,
+    });
+    assert_eq!(export_of(&notes), Some(ExportKind::Csv));
+    let file = exported(&notes).unwrap();
+    assert_eq!(file.kind, ExportKind::Csv);
+    assert_eq!(file.name, "Work Q4 , plans-2026-12-16.csv");
+    let csv = file.text.strip_prefix('\u{feff}').unwrap();
+    let lines: Vec<_> = csv.split("\r\n").collect();
+    assert_eq!(lines.len(), 5, "{csv}");
+    assert!(lines[0].starts_with("ID,Parent ID,List,"));
+    assert!(
+        lines[1].starts_with(
+            "t1,,\"Work: \"\"Q4\"\", plans\",,task,\"Open, one\",\"two\nlines\",open,"
+        )
+    );
+    assert!(lines[2].contains(",completed,2026-08-01T00:00:00.000Z,"));
+    assert!(lines[2].contains(",high,"));
+    assert!(lines[3].contains(",trashed,"));
+    assert_eq!(lines[4], "");
+    assert_eq!(
+        serde_json::to_value(
+            &w.lists(ListsEvent::Export {
+                now: NOON,
+                id: "inbox".into(),
+                kind: ExportKind::Csv,
+            })[0]
+        )
+        .unwrap()["call"]["exported"]["name"],
+        "Inbox-2026-12-16.csv"
+    );
+}
+
+// @feature:lists.export
+#[test]
+fn exporting_a_list_not_shown_fails_with_no_file() {
+    let mut w = world(&[list("a1", &json!({}))]);
+    let notes = w.lists(ListsEvent::Export {
+        now: NOON,
+        id: "nope".into(),
+        kind: ExportKind::Json,
+    });
+    let (_, ids, error) = done(&notes);
+    assert!(ids.is_empty());
+    assert!(error.unwrap().contains("nope"));
+    assert_eq!(exported(&notes), None);
+    // It still names the export: the shell knows the failure as the export's, and its kind.
+    assert_eq!(export_of(&notes), Some(ExportKind::Json));
+    assert_eq!(
+        serde_json::to_value(&notes[0]).unwrap()["call"]["export"],
+        "json"
+    );
+    // The shell's JSON for the event.
+    let e: ListsEvent =
+        serde_json::from_value(json!({ "event": "export", "now": 1, "id": "a1", "kind": "csv" }))
+            .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::Export {
+            now: 1,
+            id: "a1".into(),
+            kind: ExportKind::Csv,
+        }
+    );
+}
+
 #[test]
 fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
     let mut w = world(&[list("l1", &json!({}))]);
@@ -931,6 +1089,8 @@ fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
         description: None,
     });
     assert_eq!(undoable(&notes), None);
+    // Only an Export's end names one.
+    assert_eq!(export_of(&notes), None);
     let toast = Toast::ListArchived {
         name: "Work".into(),
         archived: true,

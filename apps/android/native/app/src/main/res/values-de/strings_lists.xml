@@ -23,6 +23,9 @@
     <string name="list_left_comments">Kommentare</string>
     <string name="list_left_files">Dateien</string>
     <string name="list_left_assignees">Zuweisungen</string>
+    <string name="export_json_as">Als JSON exportieren</string>
+    <string name="export_csv_as">Als CSV exportieren</string>
+    <string name="export_failed">Der Export ist fehlgeschlagen.</string>
     <string name="move_to">Verschieben nach</string>
     <string name="new_area">Neuer Bereich</string>
     <string name="area_edit">Bereich bearbeiten</string>

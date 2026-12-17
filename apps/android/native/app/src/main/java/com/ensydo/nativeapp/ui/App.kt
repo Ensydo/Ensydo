@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.ExportAsk
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
@@ -104,6 +107,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Copy
+import com.ensydo.nativeapp.ui.lucide.FileDown
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.NotebookText
@@ -836,6 +840,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+        // A list's Export: the system's picker asks where its file goes.
+        // @feature:lists.export
+        val exportAsk by vm.exportAsk.collectAsState()
+        ExportSaver(exportAsk, onAsked = vm::exportAsked, onPicked = vm::saveExport)
         // @feature:account.forgot-password
         // What a password reset ended besides the sessions, once signed in.
         if (ready) RevokedHost(state.revoked, barBottom + Bar.height + 8.dp, onGone = vm::revokedSeen)
@@ -1054,6 +1062,15 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 vm.duplicateList(copied.id, copyName)
             }
         }
+        // Export as JSON or CSV, any list's, the Inbox's and an archived one's too (the web's Copies ▸ Export).
+        // @feature:lists.export
+        val exported = ui.listShown?.takeIf { state.spaceId == it.id }
+        if (exported != null) {
+            ExportRows { kind ->
+                ui.headerMenu = null
+                vm.exportList(exported.id, kind)
+            }
+        }
         // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
         // @feature:lists.menu
         val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
@@ -1096,6 +1113,35 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             sub = if (state.syncStatus == "error") stringResource(R.string.account_error_head) else null,
             subTag = "sync-status",
         ) { vm.sync() }
+    }
+}
+
+/** The ⋮ card's Export as JSON and as CSV (the web's `list-export-json`, `list-export-csv`): [onExport] gets `json` or `csv`. */
+// @feature:lists.export
+@Composable
+internal fun ExportRows(onExport: (kind: String) -> Unit) {
+    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_json_as), tag = "list-export-json") { onExport("json") }
+    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_csv_as), tag = "list-export-csv") { onExport("csv") }
+}
+
+/**
+ * Opens the system's Save picker for a list's export ([ask], once: [onAsked]) with the core's file
+ * name; where the user put it goes to [onPicked] (null: cancelled).
+ */
+// @feature:lists.export
+@Composable
+internal fun ExportSaver(ask: ExportAsk?, onAsked: (ExportAsk) -> Unit, onPicked: (android.net.Uri?) -> Unit) {
+    val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onPicked(it) }
+    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { onPicked(it) }
+    LaunchedEffect(ask) {
+        val a = ask?.takeUnless { it.asked } ?: return@LaunchedEffect
+        onAsked(a)
+        // No app to save documents with (a stripped-down device): nothing to save to.
+        try {
+            (if (a.kind == "csv") csv else json).launch(a.name)
+        } catch (_: android.content.ActivityNotFoundException) {
+            onPicked(null)
+        }
     }
 }
 

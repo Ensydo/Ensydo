@@ -643,7 +643,7 @@ add's parser for nothing).
 - The members screen's `assignees` (members, not invitations) and `canAssign` (two or more) are
   whom a task of the list can be assigned to (`app.membersOf`): the shell's member picker.
 - Making and changing lists goes to the `lists` feature
-  (`{"feature":"lists","event":"create"|"edit"|"archive"|"trash"|"restore"|"duplicate","now":…}`,
+  (`{"feature":"lists","event":"create"|"edit"|"archive"|"trash"|"restore"|"duplicate"|"export","now":…}`,
   `features/lists.rs`), as the web's `ListActions` does for a list (not an area): Create
   (`name`, `icon` as stored, `color`, `board`) puts it after the user's other live lists, Edit
   sets what it's given of `name`, `icon` and `color` (`null` clears), Archive (`archived`) sets or clears
@@ -652,6 +652,14 @@ add's parser for nothing).
   `duplicate_list`) right below it among the view's lists with its parent (the Inbox's copy at
   their end), with the `listDuplicated` toast (`of` the original, `count` copied, `left`:
   what stayed in the original, of `done`, `comments`, `files`, `assignees`) whose Undo trashes the copy.
+  `export` (`id`, `kind` `json`|`csv`, the ⋯'s Export) reads the list's own space (every task:
+  open, done long ago, trashed; `wholeList`, with its `parent` as the view has it) and writes it
+  as the web's `export.ts` does (the kernel's `export`); it writes no record, and its `Done`
+  carries `exported`: `{ kind, name, text }`, the kind asked, the file's name with its extension
+  (the list's name file safe and the UTC date, `Work-2026-12-16.csv`) and what it holds (the CSV
+  after its byte order mark), which the shell saves as UTF-8. Its every `Done`, a failed one too
+  (`error`, no `exported`), names `export` (`json`|`csv`), so the shell knows the failure as the
+  export's.
   Its `Done` (`call: lists`) names the records written and the list Create or Duplicate `made`,
   which the shell opens. The list's screen carries its `icon` and `color` for Edit list. A section heading's ⋯ goes there too (`renameSection` with
   `id` and `name`, trimmed, an empty or unchanged one writing nothing; `moveSection` with `id` and
