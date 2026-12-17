@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import android.content.ClipData
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
@@ -26,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
@@ -41,12 +43,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -65,6 +71,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -99,7 +106,17 @@ fun NotesEditor(
     LaunchedEffect(markdown) { state.reload(markdown) }
     val model by state.model.collectAsState()
     model?.let {
-        NotesEditorContent(it, { it.seq == state.latest }, state::send, modifier, links, onHistory = { redo -> if (redo) state.redo() else state.undo() }, placeholder = placeholder)
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
+        NotesEditorContent(
+            it, { it.seq == state.latest }, state::send, modifier, links,
+            onHistory = { redo -> if (redo) state.redo() else state.undo() },
+            placeholder = placeholder,
+            onCopyCells = { cut ->
+                state.copyCells(cut) { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ensydo", text))) } }
+            },
+            onLeaveCells = state::dropCells,
+        )
     }
 }
 
@@ -108,7 +125,9 @@ fun NotesEditor(
  * its own text until it does), [onEdit] sends an edit in the row at a path, typed in a field that
  * showed the model of the number it is given. [links] says how the links in it look and what a tap
  * on one does. [onHistory] hears the web editor's undo and redo keys (`UndoRedo`'s Mod-z, and
- * Shift-Mod-z or Mod-y to redo: true), before a field's own undo sees them.
+ * Shift-Mod-z or Mod-y to redo: true), before a field's own undo sees them. On a range of table
+ * cells the core selected, [onCopyCells] copies them (true: cuts them), and [onLeaveCells] hears the
+ * user put the caret elsewhere (the range goes).
  */
 @Composable
 fun NotesEditorContent(
@@ -119,6 +138,8 @@ fun NotesEditorContent(
     links: NoteLinkContext = NoteLinkContext.None,
     onHistory: (Boolean) -> Unit = {},
     placeholder: String? = null,
+    onCopyCells: (Boolean) -> Unit = {},
+    onLeaveCells: () -> Unit = {},
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -139,6 +160,8 @@ fun NotesEditorContent(
     }
     // Backspace after a table selected it whole: shown while the caret is still in the row after it.
     val selectedTable = model.caret?.takeIf { focused == it.path }?.selectedTable
+    // A range of cells the core selected: drawn until an edit or the user puts the caret elsewhere.
+    val cells = model.cells
     @Composable
     fun line(i: Int, prev: NoteRow?, gap: Dp) {
         val row = model.rows[i]
@@ -153,8 +176,19 @@ fun NotesEditorContent(
             isCurrent = isCurrent,
             focusRequester = requesters.getOrPut(row.path) { FocusRequester() },
             links = links,
-            onFocus = { has -> if (has) focused = row.path else if (focused == row.path) focused = null },
+            onFocus = { has ->
+                if (has) {
+                    focused = row.path
+                    if (cells != null && model.caret?.path != row.path) onLeaveCells()
+                } else if (focused == row.path) {
+                    focused = null
+                }
+            },
             onEdit = { op, basis -> onEdit(row.path, op, basis) },
+            inCells = cells != null && caretRow == i,
+            cellEdges = cellEdges(model.rows, i),
+            onCopyCells = onCopyCells,
+            onLeaveCells = onLeaveCells,
             // Only notes that are one plain paragraph say it; the field shows it while it's empty.
             placeholder = placeholder.takeIf {
                 model.rows.size == 1 && row.kind == RowKind.Paragraph && row.marker == NoteMarker.None && row.quote == 0
@@ -195,7 +229,15 @@ fun NotesEditorContent(
                                 .quoteBars(table.quote, above?.quote ?: 0, gap)
                                 .padding(start = NotesLook.quoteStep * table.quote + NotesLook.indent * lead),
                         ) {
-                            NoteTableGrid(table, selected = selectedTable == table.path) { cell ->
+                            NoteTableGrid(
+                                table,
+                                selected = selectedTable == table.path,
+                                cells = cells?.takeIf { it.table == table.path },
+                                onDrag = { anchor, head ->
+                                    val from = table.cells.firstOrNull { it.row == anchor[0] && it.col == anchor[1] }?.lines?.firstOrNull()
+                                    if (from != null) onEdit(model.rows[from].path, EditOp.DragCells(table.path, anchor, head), model.seq)
+                                },
+                            ) { cell ->
                                 Column {
                                     cell.lines.forEachIndexed { n, i ->
                                         key(model.rows[i].path) {
@@ -300,6 +342,10 @@ internal fun NoteLine(
     onFocus: (Boolean) -> Unit,
     onEdit: (EditOp, Int) -> Unit,
     placeholder: String? = null,
+    inCells: Boolean = false,
+    cellEdges: Set<CellDir> = emptySet(),
+    onCopyCells: (Boolean) -> Unit = {},
+    onLeaveCells: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val done = (row.marker as? NoteMarker.Check)?.checked == true
@@ -322,10 +368,10 @@ internal fun NoteLine(
         Box(Modifier.weight(1f)) {
             if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
-                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder)
+                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onLeaveCells)
                 }
             } else {
-                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder)
+                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onLeaveCells)
             }
         }
     }
@@ -422,6 +468,10 @@ private fun NoteField(
     ink: Color,
     done: Boolean,
     placeholder: String?,
+    inCells: Boolean,
+    cellEdges: Set<CellDir>,
+    onCopyCells: (Boolean) -> Unit,
+    onLeaveCells: () -> Unit,
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
@@ -494,6 +544,9 @@ private fun NoteField(
             onValueChange = { new ->
                 val old = value
                 if (new.text == old.text) {
+                    // The user moved the caret: a range of cells the core selected goes (also one it
+                    // hasn't drawn yet: the core's thread knows whether there is one).
+                    if (new.selection != old.selection) onLeaveCells()
                     value = new.copy(selection = clampSelection(new.selection, new.text))
                     return@BasicTextField
                 }
@@ -541,6 +594,19 @@ private fun NoteField(
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val at = (value.selection.start - 1).coerceAtLeast(0)
+                    if (row.cell != null) {
+                        val head = (value.selection.end - 1).coerceIn(0, row.text.length)
+                        when (val k = cellKey(e, inCells, cellEdges, head, row.text.length) {
+                            // The layout is of what the field shows: the chips' text, not the row's.
+                            val shown = chips.filter(value.annotatedString).offsetMapping.originalToTransformed(head + 1)
+                            layout?.let { l -> l.getLineForOffset(shown).let { (it == 0) to (it == l.lineCount - 1) } }
+                        }) {
+                            null -> {}
+                            CellKey.Copy -> { onCopyCells(false); return@onPreviewKeyEvent true }
+                            CellKey.Cut -> { onCopyCells(true); return@onPreviewKeyEvent true }
+                            is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
+                        }
+                    }
                     when {
                         e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
                         e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
@@ -560,6 +626,55 @@ private fun NoteField(
                 onDismiss = { tapped = null },
             )
         }
+    }
+}
+
+/** What a key in a table cell does with cells: an edit of the core's, a copy or a cut of the range. */
+private sealed interface CellKey {
+    data class Edit(val op: EditOp) : CellKey
+    data object Copy : CellKey
+    data object Cut : CellKey
+}
+
+/** The arrow keys' directions. */
+private val ARROWS = mapOf(
+    Key.DirectionLeft to CellDir.Left,
+    Key.DirectionRight to CellDir.Right,
+    Key.DirectionUp to CellDir.Up,
+    Key.DirectionDown to CellDir.Down,
+)
+
+/**
+ * A key [e] in a table cell's field, as `prosemirror-tables` and the marks' shortcuts take it: Shift
+ * and an arrow on a range of cells ([inCells]: this field is its head), or at one of the cell's
+ * [edges] with the caret's [head] at the field's start or end of [length] or on its first or last
+ * line ([lines]); on a range, an arrow, Backspace or Delete, Ctrl and B, I, E or Shift-S, and Ctrl
+ * and C or X. The core decides what they do; null: the field's own key.
+ */
+private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Set<CellDir>, head: Int, length: Int, lines: () -> Pair<Boolean, Boolean>?): CellKey? {
+    val dir = ARROWS[e.key]
+    if (dir != null && e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed) {
+        val (first, last) = lines() ?: (true to true)
+        val atEdge = dir in edges && when (dir) {
+            CellDir.Left -> head == 0
+            CellDir.Right -> head == length
+            CellDir.Up -> first
+            CellDir.Down -> last
+        }
+        return if (inCells || atEdge) CellKey.Edit(EditOp.SelectCells(dir, head)) else null
+    }
+    if (!inCells) return null
+    return when {
+        dir != null && !e.isCtrlPressed && !e.isAltPressed -> CellKey.Edit(EditOp.Arrow(dir))
+        (e.key == Key.Backspace || e.key == Key.Delete) && !e.isCtrlPressed -> CellKey.Edit(EditOp.Backspace)
+        !e.isCtrlPressed -> null
+        e.key == Key.C && !e.isShiftPressed -> CellKey.Copy
+        e.key == Key.X && !e.isShiftPressed -> CellKey.Cut
+        e.key == Key.B && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("bold"))
+        e.key == Key.I && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("italic"))
+        e.key == Key.E && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("code"))
+        e.key == Key.S && e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("strike"))
+        else -> null
     }
 }
 
@@ -613,3 +728,21 @@ private fun markStyle(mark: NoteMark, c: com.ensydo.nativeapp.ui.EnsydoColors): 
 
 /** A link's look (`.markdown-editor a`). */
 internal fun linkStyle(c: com.ensydo.nativeapp.ui.EnsydoColors) = SpanStyle(color = if (c.dark) DarkColors.link else LightColors.link, textDecoration = TextDecoration.Underline)
+
+/**
+ * The sides of the row [i] of [rows] that Shift and an arrow can grow a range of cells across, as
+ * `prosemirror-tables`' `shiftArrow` takes them (it does nothing in the others, and the field keeps
+ * the key): the row is its cell's first or last block that way and another cell is there.
+ */
+private fun cellEdges(rows: List<NoteRow>, i: Int): Set<CellDir> {
+    val c = rows[i].cell ?: return emptySet()
+    fun same(j: Int) = rows.getOrNull(j)?.cell?.let { it.table == c.table && it.row == c.row && it.col == c.col } == true
+    val first = !same(i - 1)
+    val last = !same(i + 1)
+    return buildSet {
+        if (first && c.col > 0) add(CellDir.Left)
+        if (last && c.col < c.cols - 1) add(CellDir.Right)
+        if (first && c.row > 0) add(CellDir.Up)
+        if (last && c.row < c.rows - 1) add(CellDir.Down)
+    }
+}

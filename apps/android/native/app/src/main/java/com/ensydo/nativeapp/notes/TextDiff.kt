@@ -35,7 +35,39 @@ sealed interface EditOp {
     data class Unlink(val from: Int, val to: Int) : EditOp {
         override val offset get() = from
     }
+
+    /**
+     * An edit of a range of table cells (`crates/ensydo-core/src/markdown/edit/cells.rs`): made where
+     * the core's caret is (the range's head cell), never moved to another row.
+     */
+    sealed interface Cells : EditOp
+
+    /** Shift and an arrow in a table cell, at [offset] (the core's `selectCells`). */
+    data class SelectCells(val dir: CellDir, override val offset: Int) : Cells
+
+    /** A drag across the cells of the table at [table], from [anchor] to [head] (`[row, column]`; the core's `dragCells`). */
+    data class DragCells(val table: List<Int>, val anchor: List<Int>, val head: List<Int>) : Cells {
+        override val offset get() = 0
+    }
+
+    /** An arrow without Shift on a range of cells (the core's `arrow`). */
+    data class Arrow(val dir: CellDir) : Cells {
+        override val offset get() = 0
+    }
+
+    /** A mark's shortcut on a range of cells: `bold`, `italic`, `strike` or `code` (the core's `toggleMark`). */
+    data class ToggleMark(val mark: String) : Cells {
+        override val offset get() = 0
+    }
+
+    /** A cut of a range of cells, after their text was copied (the core's `cut`). */
+    data object Cut : Cells {
+        override val offset get() = 0
+    }
 }
+
+/** An arrow key's direction, as the core's `Dir`. */
+enum class CellDir(val json: String) { Left("left"), Right("right"), Up("up"), Down("down") }
 
 /**
  * This edit as made at the caret the core gave after the edits before it, when those moved the caret
@@ -62,7 +94,7 @@ private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this)
     is EditOp.ShiftTab -> EditOp.ShiftTab(offset)
     // Backspace is for a row's start only; further in, it deletes the character before the caret.
     EditOp.Backspace -> if (offset > 0) EditOp.Replace(backBy(rowText, offset, 1), offset, "") else this
-    EditOp.ToggleCheck, is EditOp.SetLink, is EditOp.Unlink -> this
+    EditOp.ToggleCheck, is EditOp.SetLink, is EditOp.Unlink, is EditOp.Cells -> this
 }
 
 /** [offset] stepped back over [count] characters of [text], never into the middle of a surrogate pair. */

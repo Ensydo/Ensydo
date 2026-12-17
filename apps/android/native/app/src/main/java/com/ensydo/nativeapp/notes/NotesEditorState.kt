@@ -108,12 +108,17 @@ class NotesEditorState(
             // goes where the caret is. Not when the user went to another row, and not a tick or the link
             // menu's edits (they are the link's, wherever the caret is).
             val caret = before.caret
-            val atItsRow = op is EditOp.ToggleCheck || op is EditOp.SetLink || op is EditOp.Unlink
+            val atItsRow = op is EditOp.ToggleCheck || op is EditOp.SetLink || op is EditOp.Unlink || op is EditOp.Cells
             val moved = !atItsRow && sameRow && basis < before.seq && caret != null && caret.path != path
             var at = path
             var edit = op
             var refused = false
-            if (moved && caret != null) {
+            // A range of cells is the core's: its keys are made at its head, wherever the focus has got to.
+            val inRange = caret?.cells != null && (op is EditOp.Cells && op !is EditOp.DragCells || op == EditOp.Backspace)
+            if (inRange && caret != null) {
+                at = caret.path
+                if (op is EditOp.SelectCells) edit = op.copy(offset = caret.offset)
+            } else if (moved && caret != null) {
                 val target = before.rows.firstOrNull { it.path == caret.path }
                 if (target == null) refused = true else {
                     at = caret.path
@@ -123,9 +128,10 @@ class NotesEditorState(
             val stored = caret?.takeIf { it.path == at }?.stored
             // A table the last answer selected whole stays selected for the next key in its row.
             val table = caret?.takeIf { it.path == at }?.table == true
+            val cells = caret?.takeIf { it.path == at }?.cells
             val m = try {
                 if (refused) error("no row at the caret")
-                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored, table), edit.toJson()), seq)
+                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored, table, cells), edit.toJson()), seq)
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)
@@ -133,6 +139,42 @@ class NotesEditorState(
             if (m.doc != before.doc) remember(before, at, at0)
             last = m
             publish(m, seq, edited = true)
+        }
+    }
+
+    /**
+     * A copy (or, [cut], a cut) of the range of table cells the core selected: [onText] hears the text
+     * for the clipboard (on the main thread), then a cut empties the cells. Nothing without a range.
+     */
+    fun copyCells(cut: Boolean, onText: (String) -> Unit) {
+        executor.execute {
+            val m = last ?: return@execute
+            val caret = m.caret?.takeIf { it.cells != null } ?: return@execute
+            val text = try {
+                core.copy(m.doc, caretJson(caret.path, caret.offset, caret.stored, caret.table, caret.cells))
+            } catch (e: Exception) {
+                null
+            } ?: return@execute
+            // A cut empties the cells only once their text is on its way to the clipboard.
+            main {
+                onText(text)
+                if (cut) send(caret.path, EditOp.Cut)
+            }
+        }
+    }
+
+    /**
+     * The range of table cells is left without an edit (the user put the caret somewhere else): it
+     * isn't drawn any more, and the next keys are the text's.
+     */
+    fun dropCells() {
+        val seq = sent.get()
+        executor.execute {
+            val m = last ?: return@execute
+            if (m.cells == null && m.caret?.cells == null) return@execute
+            val dropped = m.copy(caret = m.caret?.copy(cells = null), cells = null)
+            last = dropped
+            publish(dropped, seq, edited = false)
         }
     }
 

@@ -31,8 +31,18 @@ class FakeNotesCore(
     /** The other end of the selection after edit n, if any (Tab into a table cell). */
     private val anchorAfter: (Int) -> Int? = { null },
     private val rowsAfter: (Int) -> List<Triple<List<Int>, String, Boolean>> = { n -> listOf(Triple(listOf(0), "edit$n", false)) },
+    /** The anchor cell of the range of table cells the core selected after edit n, if any (its table: the caret's path without its last 3). */
+    private val cellsAfter: (Int) -> List<Int>? = { null },
 ) : NotesCore {
     val calls = mutableListOf<Triple<String, String, String>>()
+
+    /** The carets a copy was asked at. */
+    val copies = mutableListOf<String>()
+
+    override fun copy(doc: String, caret: String): String? {
+        copies += caret
+        return if (JSONObject(caret).has("cells")) "copied" else null
+    }
 
     private fun row(text: String, check: Boolean = false, path: List<Int> = listOf(0), code: Boolean = false) = JSONObject()
         .put("path", JSONArray(path))
@@ -52,6 +62,17 @@ class FakeNotesCore(
             .put("caret", caretAfter(n).let { (path, offset) -> JSONObject().put("path", JSONArray(path)).put("offset", offset).also { o -> anchorAfter(n)?.let { o.put("anchor", it) } } })
             .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, code) -> a.put(row(text, path = path, code = code)) } })
             .put("markdown", "md$n")
+            .also { o ->
+                val anchor = cellsAfter(n) ?: return@also
+                val (path, _) = caretAfter(n)
+                o.getJSONObject("caret").put("cells", JSONArray(anchor))
+                val (r, col) = path[path.size - 3] to path[path.size - 2]
+                o.put(
+                    "cells",
+                    JSONObject().put("table", JSONArray(path.dropLast(3))).put("top", minOf(r, anchor[0])).put("left", minOf(col, anchor[1]))
+                        .put("bottom", maxOf(r, anchor[0])).put("right", maxOf(col, anchor[1])),
+                )
+            }
             .toString()
     }
 }
