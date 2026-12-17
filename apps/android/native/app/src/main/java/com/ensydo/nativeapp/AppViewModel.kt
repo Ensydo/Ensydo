@@ -1841,6 +1841,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "trash").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
+    /**
+     * Starts a task [days] days from today, keeping its time (a row swiped to Today or Tomorrow):
+     * the core's batch `date` with `{"days": n}`, the day worked out by the core.
+     */
+    fun startIn(id: String, days: Int) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "date").put("now", at).put("ids", JSONArray().put(id)).put("start", JSONObject().put("days", days)) }
+    }
+
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
     fun sync() {
         syncPoll?.run()

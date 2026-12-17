@@ -4,7 +4,7 @@
 // tints.css and kit.css), glass.css, islands.css, redesign.css and press.css, as the app loads them,
 // for the default look only: <html data-accent="ensydo" data-motion="full" data-pointer="mouse" data-glass>
 // (the controls also with data-pointer="touch"), light as it is and dark with class="dark". No
-// data-islands, data-glass, data-light-bg or data-dark-bg, so no other accent or page colour;
+// data-islands or data-glass, so no other accent; data-light-bg and data-dark-bg only for the page colours;
 // data-density and data-text only for RowDensity and TextScale. Colours are final sRGB with alpha (oklch, color-mix and
 // var() chains resolved); lengths are px at the 16px root (dp and sp); a list colour is written for
 // every hue (the `tint-h-*` classes) and strength (`tint-vivid`, `tint-soft`, `tint-gray`).
@@ -242,6 +242,106 @@ val DarkColors = EnsydoColors(
   glassPage = Color(0xFF252528),
   rdDesk = Color(0xFF1B1B1E),
   rdEvenText = Color(0xFF959598),
+)
+
+// -- Page colours (Settings › Appearance: html[data-light-bg], html[data-dark-bg]) ------------
+
+val LightPaperColors = LightColors.copy(
+  stateForeground = Color(0xFFFEFDFB),
+  segmentOn = Color(0xFFFEFDFB),
+  background = Color(0xFFFEFDFB),
+  card = Color(0xFFFEFDFB),
+  popover = Color(0xFFFEFDFB),
+  secondary = Color(0xFFF5F4F2),
+  muted = Color(0xFFF5F4F2),
+  accent = Color(0xFFF5F4F2),
+  border = Color(0xFFE4E3E1),
+  input = Color(0xFFE4E3E1),
+  sidebar = Color(0xFFFEFDFB),
+  sidebarAccent = Color(0xFFE5E4E2),
+  sidebarHover = Color(0xFFF6F5F3),
+  sidebarBorder = Color(0xFFE4E3E1),
+  page = Color(0xFFFEFDFB),
+  cardsColumn = Color(0xFFF3F2F0),
+  glassPage = Color(0xFFFEFDFB),
+  rdDesk = Color(0xFFEFEEEC),
+  rdEvenText = Color(0xFF5F5F5E),
+)
+
+val LightIvoryColors = LightColors.copy(
+  stateForeground = Color(0xFFFEFBF5),
+  segmentOn = Color(0xFFFEFBF5),
+  background = Color(0xFFFEFBF5),
+  card = Color(0xFFFEFBF5),
+  popover = Color(0xFFFEFBF5),
+  secondary = Color(0xFFF5F2EC),
+  muted = Color(0xFFF5F2EC),
+  accent = Color(0xFFF5F2EC),
+  border = Color(0xFFE4E1DC),
+  input = Color(0xFFE4E1DC),
+  sidebar = Color(0xFFFEFBF5),
+  sidebarAccent = Color(0xFFE5E2DD),
+  sidebarHover = Color(0xFFF6F3ED),
+  sidebarBorder = Color(0xFFE4E1DC),
+  page = Color(0xFFFEFBF5),
+  cardsColumn = Color(0xFFF3F0EA),
+  glassPage = Color(0xFFFEFBF5),
+  rdDesk = Color(0xFFEFECE6),
+  rdEvenText = Color(0xFF5F5E5C),
+)
+
+/** The light page colours by name (appearance.ts BACKGROUNDS), the default (white) first. */
+val LightPages: Map<String, EnsydoColors> = mapOf(
+  "white" to LightColors,
+  "paper" to LightPaperColors,
+  "ivory" to LightIvoryColors,
+)
+
+val DarkGraphiteColors = DarkColors.copy(
+  stateForeground = Color(0xFF17171A),
+  background = Color(0xFF17171A),
+  card = Color(0xFF202023),
+  popover = Color(0xFF202023),
+  secondary = Color(0xFF27272B),
+  muted = Color(0xFF252528),
+  accent = Color(0xFF27272B),
+  sidebar = Color(0xFF17171A),
+  sidebarAccent = Color(0xFF27272B),
+  sidebarHover = Color(0xFF1F1F22),
+  openCard = Color(0xFF202023),
+  page = Color(0xFF17171A),
+  cardsCard = Color(0xFF262629),
+  cardsColumn = Color(0xFF1C1C1F),
+  glassPage = Color(0xFF17171A),
+  rdDesk = Color(0xFF0D0D10),
+  rdEvenText = Color(0xFF8E8E90),
+)
+
+val DarkCharcoalColors = DarkColors.copy(
+  stateForeground = Color(0xFF1E1E21),
+  background = Color(0xFF1E1E21),
+  card = Color(0xFF28282B),
+  popover = Color(0xFF28282B),
+  secondary = Color(0xFF2F2F32),
+  muted = Color(0xFF2C2C30),
+  accent = Color(0xFF2F2F32),
+  sidebar = Color(0xFF1E1E21),
+  sidebarAccent = Color(0xFF2F2F32),
+  sidebarHover = Color(0xFF262629),
+  openCard = Color(0xFF27272A),
+  page = Color(0xFF1E1E21),
+  cardsCard = Color(0xFF2D2D30),
+  cardsColumn = Color(0xFF232326),
+  glassPage = Color(0xFF1E1E21),
+  rdDesk = Color(0xFF141417),
+  rdEvenText = Color(0xFF919194),
+)
+
+/** The dark page colours by name (appearance.ts BACKGROUNDS), the default (ash) first. */
+val DarkPages: Map<String, EnsydoColors> = mapOf(
+  "ash" to DarkColors,
+  "graphite" to DarkGraphiteColors,
+  "charcoal" to DarkCharcoalColors,
 )
 
 // -- List colours (tint-h-<hue> with tint-vivid, tint-soft or tint-gray) ----------------------

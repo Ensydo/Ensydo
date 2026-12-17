@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
@@ -335,10 +336,13 @@ private fun BrowseRow(
             mark(if (lit) c.background else null)
             Spacer(Modifier.width(12.dp))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
-            // The web's DueCount: the missed ones in red, then Today's in grey.
-            if (count > 0) Txt(count.toString(), Type.countLate, if (lit) ink else c.destructive)
-            if (count > 0 && today > 0) Spacer(Modifier.width(6.dp))
-            if (today > 0) Txt(today.toString(), Type.count, ink.copy(alpha = 0.6f))
+            // The web's DueCount: the missed ones in red, then Today's in grey; none when
+            // Settings › Sidebar turned the counts off (the synced showCounts).
+            // @feature:settings.sidebar-counts
+            val counts = LocalSynced.current.showCounts
+            if (counts && count > 0) Txt(count.toString(), Type.countLate, if (lit) ink else c.destructive, Modifier.testTag("browse-count"))
+            if (counts && count > 0 && today > 0) Spacer(Modifier.width(6.dp))
+            if (counts && today > 0) Txt(today.toString(), Type.count, ink.copy(alpha = 0.6f), Modifier.testTag("browse-count-today"))
         }
     }
 }

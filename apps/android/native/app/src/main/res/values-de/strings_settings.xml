@@ -18,4 +18,21 @@
     <string name="format_auto">Automatisch</string>
     <string name="animations_on">An</string>
     <string name="animations_off">Aus</string>
+    <string name="settings_scope_all">Alle Geräte</string>
+    <string name="settings_background">Hintergrund</string>
+    <string name="settings_background_light">Hell</string>
+    <string name="settings_background_dark">Dunkel</string>
+    <string name="background_white">Weiß</string>
+    <string name="background_paper">Papier</string>
+    <string name="background_ivory">Elfenbein</string>
+    <string name="background_graphite">Graphit</string>
+    <string name="background_charcoal">Kohle</string>
+    <string name="background_ash">Asche</string>
+    <string name="settings_section_sidebar">Seitenleiste</string>
+    <string name="settings_counts">Anzahl der Aufgaben in der Seitenleiste zeigen</string>
+    <string name="settings_progress">Fortschritt der Listen in der Seitenleiste zeigen</string>
+    <string name="settings_gestures">Gesten</string>
+    <string name="settings_swipe_desc">Was Wischen über eine Aufgabe auf Touchscreens tut.</string>
+    <string name="settings_swipe_right">Nach rechts wischen</string>
+    <string name="settings_swipe_left">Nach links wischen</string>
 </resources>
