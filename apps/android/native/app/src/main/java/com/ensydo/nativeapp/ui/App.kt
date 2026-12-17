@@ -474,11 +474,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     placeMenu = req.task?.let { task ->
                         state.browse?.let { lists ->
                             { expanded, dismiss, moved ->
-                                MoveToMenu(expanded, lists, cardList, dismiss) { listId ->
+                                MoveToMenu(expanded, lists, cardList, dismiss) { listId, section ->
+                                    // In its own list only the section changes (or goes): the card stays.
                                     if (listId == cardList) {
+                                        vm.moveTask(task.id, listId, section)
                                         dismiss()
                                     } else {
-                                        moved { vm.moveTask(task.id, listId) }
+                                        moved { vm.moveTask(task.id, listId, section) }
                                     }
                                 }
                             }

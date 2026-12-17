@@ -586,14 +586,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Moves task [id] to list [listId] (the card's Move to): the bulk Move with one id, so the
-     * core fills a shared list's members and ends with the toast and its Undo.
+     * Moves task [id] to list [listId], into [section] or none (the card's Move to): the bulk Move
+     * with one id, so the core fills a shared list's members and ends with the toast and its Undo.
      */
-    fun moveTask(id: String, listId: String) {
+    fun moveTask(id: String, listId: String, section: String? = null) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send {
             event("batch", "move").put("now", at).put("ids", JSONArray().put(id)).put("listId", listId).put("notebook", false)
+                .apply { if (section != null) put("section", section) }
         }
     }
 
