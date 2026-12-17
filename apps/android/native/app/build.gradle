@@ -2,6 +2,8 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply plugin: 'io.github.takahirom.roborazzi'
+// Settings › About › Open-source licenses: res/raw/aboutlibraries.json of each build.
+apply plugin: 'com.mikepenz.aboutlibraries.plugin.android'
 
 // The Rust core (crates/ensydo-core-uniffi): `crates/dev/core-android.sh <dir> [abi…]` writes its
 // library per ABI (<dir>/jniLibs) and its Kotlin bindings (<dir>/kotlin). Default: build/rust-core
@@ -116,6 +118,9 @@ dependencies {
     implementation 'androidx.compose.material3:material3:1.4.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    // Settings › About › Open-source licenses (Apache-2.0): the list the plugin above writes, drawn
+    // with its Material 3 list, styled from the tokens.
+    implementation 'com.mikepenz:aboutlibraries-compose-m3:13.1.0'
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"

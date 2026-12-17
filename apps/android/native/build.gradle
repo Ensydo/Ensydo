@@ -5,6 +5,12 @@ buildscript {
     repositories {
         google()
         mavenCentral()
+        // AboutLibraries' Gradle plugin (Settings › About › Open-source licenses) is only on the
+        // Plugin Portal: that group from there, nothing else.
+        maven {
+            url 'https://plugins.gradle.org/m2/'
+            content { includeGroup 'com.mikepenz.aboutlibraries.plugin' }
+        }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.13.0'
@@ -12,6 +18,9 @@ buildscript {
         classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
         // Screenshot tests on the JVM (Robolectric): app/src/test/…/screens, recorded under app/screenshots.
         classpath 'io.github.takahirom.roborazzi:roborazzi-gradle-plugin:1.82.0'
+        // The open-source licenses of what the app ships (its dependencies' POMs), as a raw
+        // resource of each build, read by the licenses page. 13.1 is the last on Compose 1.9.
+        classpath 'com.mikepenz.aboutlibraries.plugin:aboutlibraries-plugin:13.1.0'
     }
 }
 

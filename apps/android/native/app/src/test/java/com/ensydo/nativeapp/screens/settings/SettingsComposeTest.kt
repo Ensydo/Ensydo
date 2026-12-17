@@ -203,17 +203,16 @@ class SettingsComposeTest : NotesComposeTest() {
     // @feature:account.change-password
     // @feature:account.email-confirm
     @Test
-    fun signedInTheAccountSectionComesBeforeAppearance() {
+    fun signedInTheAccountIsOnPrivacyAndSecurity() {
         rule.setContent {
             EnsydoTheme(Appearance()) {
-                SettingsContent(Appearance(), null, remember { Chrome() }, store::update) {
+                SettingsContent(Appearance(), null, remember { Chrome() }, store::update, page = "privacy") {
                     Text("Account", Modifier.testTag("account-slot"))
                 }
             }
         }
-        val account = rule.onNodeWithTag("account-slot").fetchSemanticsNode().boundsInRoot
-        val appearance = rule.onNodeWithTag("settings-appearance").fetchSemanticsNode().boundsInRoot
-        assertTrue(account.bottom <= appearance.top)
+        rule.onNodeWithTag("account-slot").assertExists()
+        rule.onNodeWithTag("not-yet").assertDoesNotExist()
     }
 
     // @feature:settings.theme
