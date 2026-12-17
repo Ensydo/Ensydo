@@ -68,7 +68,8 @@ describe('the release', () => {
       new URL('../../../.github/workflows/release.yml', import.meta.url),
       'utf8',
     );
-    const bundle = workflow.indexOf('./gradlew --no-daemon -q bundlePlayRelease');
+    // The Gradle call, whatever flags it takes before the task (ojAoH0NY's pins and mirror).
+    const bundle = workflow.search(/\.\/gradlew --no-daemon -q [^\n]*\bbundlePlayRelease\b/);
     const check = workflow.indexOf('scripts/check-features.ts', bundle);
     expect(bundle).toBeGreaterThan(0);
     expect(check).toBeGreaterThan(bundle);

@@ -1,0 +1,38 @@
+// An init script (`./gradlew --init-script <this file>`): every Maven Central repository of the
+// build (mavenCentral(), in settings, buildscripts and projects) asks Google's copy of Maven
+// Central first, and Maven Central itself only for what the copy doesn't have yet. Maven Central
+// answers 429 Too Many Requests to the shared egress of CI runners, and release.yml's Android jobs
+// download every dependency fresh, without a cache (ojAoH0NY).
+//
+// What the build gets doesn't depend on where it comes from: gradle/verification-metadata.xml
+// pins every artifact's and POM's SHA-256, and the release builds with
+// --dependency-verification=strict (apps/android/README.md, "Dependency verification").
+// The copy: https://storage-download.googleapis.com/maven-central/index.html
+
+def copyUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def centralHost = 'repo.maven.apache.org'
+
+def viaCopy = { RepositoryHandler repos ->
+  def fallback = false
+  repos.withType(MavenArtifactRepository).all { repo ->
+    if (repo.url.host != centralHost || repo.name == 'MavenCentralAfterCopy') return
+    repo.url = copyUrl
+    if (fallback) return
+    fallback = true
+    repos.maven {
+      name = 'MavenCentralAfterCopy'
+      url = "https://${centralHost}/maven2/"
+    }
+  }
+}
+
+beforeSettings { settings ->
+  viaCopy(settings.pluginManagement.repositories)
+  viaCopy(settings.buildscript.repositories)
+  viaCopy(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects { project ->
+  viaCopy(project.buildscript.repositories)
+  viaCopy(project.repositories)
+}
