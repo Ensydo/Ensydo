@@ -99,6 +99,40 @@ pub struct TagRow {
     pub picked: bool,
 }
 
+/// `lib/swipe.ts` `SWIPE_ACTIONS`: what a swipe can be set to, in Settings' order, and whether it
+/// works on a note too (a note has nothing to complete and no date).
+pub const SWIPE_ACTIONS: [(&str, bool); 8] = [
+    ("select", true),
+    ("complete", false),
+    ("delete", true),
+    ("today", false),
+    ("tomorrow", false),
+    ("date", false),
+    ("menu", true),
+    ("none", false),
+];
+
+/// What swiping a row right and left does: an action of [`SWIPE_ACTIONS`], `none` for nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Swipes {
+    /// Swiped right.
+    pub right: String,
+    /// Swiped left.
+    pub left: String,
+}
+
+/// `swipeFits`: whether a swipe set to `action` does something on a row of `kind`.
+fn swipe_fits(action: &str, kind: &str) -> bool {
+    action != "none"
+        && (kind != "note"
+            || SWIPE_ACTIONS
+                .iter()
+                .any(|(a, notes)| *a == action && *notes))
+}
+
+/// The row kinds a swipe is worked out for.
+const ROW_KINDS: [&str; 2] = ["task", "note"];
+
 /// The Settings screen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,6 +150,11 @@ pub struct SettingsScreen {
     pub date_format: String,
     /// `auto`, `mon`, `sun`.
     pub week_start: String,
+    /// What a swipe can be set to (Settings › Gestures), in order.
+    pub swipe_options: Vec<String>,
+    /// What each direction does on a row of each kind (`task`, `note`; TaskRow.svelte
+    /// `swiped`): the synced choice where it fits that kind, else `none`.
+    pub swipes: std::collections::BTreeMap<String, Swipes>,
     /// Every tag, by name (`allTags`).
     pub tags: Vec<TagRow>,
 }
@@ -308,6 +347,17 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         Some(v) => v.as_str().map(str::to_owned),
     };
     let tags = tag_rows(view, fields);
+    let swipes = ROW_KINDS
+        .iter()
+        .map(|kind| {
+            let on = |a: &str| if swipe_fits(a, kind) { a } else { "none" }.to_owned();
+            let swipes = Swipes {
+                right: on(&prefs.swipe_right),
+                left: on(&prefs.swipe_left),
+            };
+            ((*kind).to_owned(), swipes)
+        })
+        .collect();
     SettingsScreen {
         prefs,
         held,
@@ -315,6 +365,8 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         time_format: text("timeFormat"),
         date_format: text("dateFormat"),
         week_start: text("weekStart"),
+        swipe_options: SWIPE_ACTIONS.iter().map(|(a, _)| (*a).to_owned()).collect(),
+        swipes,
         tags,
     }
 }
