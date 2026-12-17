@@ -1,15 +1,16 @@
 package com.ensydo.nativeapp.ui
 
+import android.icu.text.RelativeDateTimeFormatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,15 +51,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.screens.search.FilterKind
 import com.ensydo.nativeapp.screens.search.FilterOption
 import com.ensydo.nativeapp.screens.search.Hit
@@ -450,8 +454,20 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
             is Source.Checklist -> LucidePaths.ListChecks to stringResource(R.string.search_in_checklist)
             Source.Tag -> LucidePaths.Tag to stringResource(R.string.search_in_tag)
             is Source.File -> LucidePaths.Paperclip to s.name
-            // The commenter's name and avatar need the members, which the native app doesn't read yet.
+            // Who wrote it, and when (below).
             is Source.Comment -> null to null
+        }
+        (context.source as? Source.Comment)?.let { s ->
+            Row(Modifier.testTag("search-context-source"), verticalAlignment = Alignment.CenterVertically) {
+                val name = when {
+                    s.you -> stringResource(R.string.comment_you)
+                    s.name.isEmpty() -> stringResource(R.string.comment_someone)
+                    else -> s.name
+                }
+                Txt(name, Type.xs.copy(fontWeight = FontWeight.Medium), c.foreground, Modifier.widthIn(max = 128.dp))
+                Txt(" · " + timeAgo(s.ago), Type.xs, c.mutedForeground)
+            }
+            Spacer(Modifier.width(6.dp))
         }
         if (icon != null) {
             Ico(icon, c.mutedForeground, 12.dp)
@@ -474,6 +490,19 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
             Txt("+$more", Type.xs, c.mutedForeground, Modifier.testTag("search-more-matches"))
         }
     }
+}
+
+/** How long ago, worded in the user's language as the web's `Intl.RelativeTimeFormat` does it. */
+@Composable
+private fun timeAgo(ago: Ago?): String {
+    if (ago == null) return stringResource(R.string.time_just_now)
+    val unit = when (ago.unit) {
+        Ago.Unit.Day -> RelativeDateTimeFormatter.RelativeUnit.DAYS
+        Ago.Unit.Hour -> RelativeDateTimeFormatter.RelativeUnit.HOURS
+        Ago.Unit.Minute -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
+    }
+    val locale = LocalConfiguration.current.locales[0]
+    return RelativeDateTimeFormatter.getInstance(locale).format(ago.count.toDouble(), RelativeDateTimeFormatter.Direction.LAST, unit)
 }
 
 /** The searches run last, as one row of chips; a tap runs one again. */

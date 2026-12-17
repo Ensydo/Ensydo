@@ -50,6 +50,12 @@ class SearchScreenshotTest {
             Hit(task("a", "Water the plants"), listOf(Mark(0, 5)), null, 0),
             Hit(task("b", "Garden"), emptyList(), Context(Source.Body, "Bring water and the hose", listOf(Mark(6, 11))), 2),
             Hit(task("c", "Pack for the trip"), emptyList(), Context(Source.Checklist(true), "water bottle", listOf(Mark(0, 5))), 0),
+            Hit(
+                task("e", "Ask about the hose"),
+                emptyList(),
+                Context(Source.Comment("u2", "", "Bob Builder", ago = Ago(2, Ago.Unit.Day)), "The water tap leaks", listOf(Mark(4, 9))),
+                0,
+            ),
             Hit(task("d", "Bills", done = true), emptyList(), Context(Source.File("water-bill.pdf"), "water-bill.pdf", listOf(Mark(0, 5))), 0),
         ),
         hiddenTasks = 0,

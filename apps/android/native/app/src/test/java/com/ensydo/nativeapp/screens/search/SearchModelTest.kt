@@ -21,7 +21,7 @@ class SearchModelTest {
             "tasks":[
               {"row":${row("a", "Buy milk")},"title":[{"start":4,"end":8}],"context":null,"more":0},
               {"row":${row("b", "Shop", true)},"title":[],"context":{"source":{"kind":"checklist","done":true},"text":"oat milk","ranges":[{"start":4,"end":8}]},"more":2},
-              {"row":${row("c", "Call")},"title":[],"context":{"source":{"kind":"comment","author":"u2","at":"2026-12-01T10:00:00.000Z"},"text":"milk?","ranges":[{"start":0,"end":4}]},"more":0},
+              {"row":${row("c", "Call")},"title":[],"context":{"source":{"kind":"comment","author":"u2","at":"2026-12-01T10:00:00.000Z","name":"Bob","you":false,"ago":{"count":2,"unit":"day"}},"text":"milk?","ranges":[{"start":0,"end":4}]},"more":0},
               {"row":${row("d", "Scan")},"title":[],"context":{"source":{"kind":"file","name":"milk.pdf"},"text":"milk.pdf","ranges":[{"start":0,"end":4}]},"more":0}
             ],
             "hiddenTasks":0,
@@ -37,7 +37,7 @@ class SearchModelTest {
         assertTrue(m.tasks[1].task.done)
         assertEquals(Context(Source.Checklist(true), "oat milk", listOf(Mark(4, 8))), m.tasks[1].context)
         assertEquals(2, m.tasks[1].more)
-        assertEquals(Source.Comment("u2", "2026-12-01T10:00:00.000Z"), m.tasks[2].context?.source)
+        assertEquals(Source.Comment("u2", "2026-12-01T10:00:00.000Z", "Bob", false, Ago(2, Ago.Unit.Day)), m.tasks[2].context?.source)
         assertEquals(Source.File("milk.pdf"), m.tasks[3].context?.source)
         assertEquals(listOf(ListHit("l1", "Groceries", "Milk")), m.lists)
         assertEquals(listOf("milk"), m.tags)
