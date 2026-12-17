@@ -37,9 +37,12 @@ class DiagramBlockTest : NotesComposeTest() {
     private fun exists(tag: String) = count(tag) > 0
 
     // The drawer draws on its own thread and hands the answer to the main looper, which a Robolectric test runs by
-    // hand: wait for its drawings to finish, run what they posted, and let Compose catch up, until nothing draws.
+    // hand: wait for its drawings to finish, run what they posted, and let Compose catch up, until nothing draws and
+    // every answer is back on the main thread (it is posted a moment after its drawing's job is done).
     private fun settle(drawer: DiagramDrawer) {
+        val end = System.nanoTime() + 10_000_000_000L
         do {
+            check(System.nanoTime() < end) { "the diagrams didn't settle" }
             rule.waitForIdle()
             val busy = runBlocking { withTimeout(10_000) { drawer.settle() } }
             shadowOf(Looper.getMainLooper()).idle()
