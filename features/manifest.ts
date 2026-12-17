@@ -319,7 +319,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'partial:hkuvXXNi' },
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.priority', title: 'Set priority none, low, medium or high; the checkbox takes its colour', web: 'done', android: 'done' },
-  { id: 'tasks.quick-add-keep-text', title: 'Keep a recognised word as plain text instead of a date, tag or priority', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.quick-add-keep-text', title: 'Keep a recognised word as plain text instead of a date, tag or priority', web: 'done', android: 'done' },
   { id: 'tasks.quick-add-parsing', title: 'Type dates, times, repeats, #tags, !priority, ~list and {deadline} in a title and have them understood (English and German)', web: 'done', android: 'partial:hkuvXXNi' },
   { id: 'tasks.quick-edit', title: 'Hold a task over Quick edit and drop it on a change to set it', web: 'done', android: 'gap:hkuvXXNi' },
   { id: 'tasks.reopen', title: 'Untick a completed task to bring it back', web: 'done', android: 'done' },

@@ -340,6 +340,13 @@ fun TaskCardOverlay(
     inInbox: Boolean,
     rowRect: (String) -> Rect?,
     onSave: (title: String) -> Unit,
+    /**
+     * A new task's quick add: the marks on its title as typed (the core's), but for the words kept
+     * as text; with it, a tap on a mark keeps that word as text and [onSaveNew] adds the task.
+     */
+    quickMarks: (suspend (text: String, kept: List<String>) -> List<QuickMark>)? = null,
+    /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
+    onSaveNew: ((title: String, kept: List<String>) -> Unit)? = null,
     onRename: (task: Task, title: String) -> Unit,
     /** The task's notes (Markdown) from the core's task card; null until it has them. A new task has none. */
     body: String? = null,
@@ -424,6 +431,7 @@ fun TaskCardOverlay(
     var hadUnread by remember(task?.id) { mutableStateOf(false) }
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
     var title by remember { mutableStateOf(task?.title ?: "") }
+    val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
 
     val ime = WindowInsets.ime
     val statusInsets = WindowInsets.statusBars
@@ -463,7 +471,7 @@ fun TaskCardOverlay(
         flushBody()
         val t = title.trim()
         if (t.isEmpty()) return
-        if (task == null) onSave(t) else if (t != task.title) onRename(task, t)
+        if (task == null) onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty()) ?: onSave(t) else if (t != task.title) onRename(task, t)
     }
 
     /** [leaving]: the task goes (Delete), so the card fades rather than riding back into its row. */
@@ -703,6 +711,7 @@ fun TaskCardOverlay(
                     onTags = if (isNew) null else onTags,
                     onAssignee = if (isNew) null else onAssignee,
                     onPriorityChip = if (isNew || onPriority == null) null else ({ priorityOpen = true }),
+                    keep = keep,
                     placeMenu = placeMenu,
                     onMoved = { send -> close(then = send) },
                     onMore = if (task == null) null else ({ moreOpen = true }),
@@ -842,6 +851,8 @@ private fun CardContent(
     onAssignee: (() -> Unit)?,
     /** The priority chip: the priority picker. */
     onPriorityChip: (() -> Unit)?,
+    /** A new task's quick add marks. */
+    keep: QuickKeep?,
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
     onMoved: (send: () -> Unit) -> Unit = {},
     /** ⋯: the task's menu (null on a new task's card). */
@@ -940,6 +951,7 @@ private fun CardContent(
                     focus = focus,
                     onSave = onSave,
                     modifier = titleMod,
+                    keep = keep,
                 )
             }
             // The notes, under the title: not on a new task's card (it has no record yet).
@@ -1101,9 +1113,22 @@ private fun TitleField(
     focus: FocusRequester,
     onSave: () -> Unit,
     modifier: Modifier,
+    keep: QuickKeep? = null,
 ) {
     val c = LocalColors.current
     val scope = rememberCoroutineScope()
+    // @feature:tasks.quick-add-parsing
+    // Quick add's marks, read off the main thread as the title changes; shown only while they're of the text on screen.
+    var read by remember { mutableStateOf(QuickRead("", emptyList(), emptyList())) }
+    val kept = keep?.kept?.toList().orEmpty()
+    if (keep != null) {
+        LaunchedEffect(title, kept) {
+            read = QuickRead(title, kept, if (title.isBlank()) emptyList() else keep.read(title, kept))
+        }
+    }
+    // Only the reading of the text and the kept words on screen: a mark just tapped goes at once.
+    val marks = if (read.text == title && read.kept == kept) read.marks else emptyList()
+    val marked = remember(marks, c) { MarkTransformation(marks, c.primary, c.destructive) }
     var pieces by remember { mutableStateOf(emptyList<NoteLink>()) }
     LaunchedEffect(title, notesCore) {
         // A title with none of `[`, `:` or `.` has no link (the core's `title_links` says so first
@@ -1116,6 +1141,8 @@ private fun TitleField(
     }
     val chips = remember(pieces, links, c) { ChipTransformation(pieces, links, c, null) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // Not while links show as chips: the layout's offsets are then the chips', not the title's.
+    val markFinder = rememberUpdatedState { p: Offset -> if (pieces.isEmpty()) markAt(layout, p, marks) else null }
     val finder = rememberUpdatedState { p: Offset -> linkAt(layout, p, pieces, chips::originalChar) }
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
     fun rewrite(link: NoteLink, text: String, href: String?) {
@@ -1137,7 +1164,11 @@ private fun TitleField(
             cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave() }),
-            visualTransformation = if (pieces.isEmpty()) VisualTransformation.None else chips,
+            visualTransformation = when {
+                pieces.isNotEmpty() -> chips
+                marks.isNotEmpty() -> marked
+                else -> VisualTransformation.None
+            },
             onTextLayout = { layout = it },
             modifier = Modifier
                 .fillMaxWidth()
@@ -1145,6 +1176,9 @@ private fun TitleField(
                     val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
                     tapped = LinkTap(link, link.text.orEmpty(), IntOffset(at.x.roundToInt(), bottom.roundToInt()))
                 }
+                // @feature:tasks.quick-add-keep-text
+                // A tap on a mark keeps its words as text (the web's `unmark`); the keyboard stays up.
+                .linkTaps(markFinder) { m, _ -> keep?.keepAsText(title.substring(m.start, m.end)) }
                 .focusRequester(focus)
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
