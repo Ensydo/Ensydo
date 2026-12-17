@@ -53,6 +53,28 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("Unpin").assertExists()
     }
 
+    // @feature:lists.archive
+    @Test
+    fun aListsArchiveSaysItsNameAndItsUndoGoesToLists() {
+        val t = UndoToast.parse(JSONObject("""{"undo":3,"toast":{"kind":"listArchived","name":"Garden","archived":true}}"""), "lists")!!
+        assertEquals(UndoToast(3, "listArchived", 0, call = "lists", name = "Garden", archived = true), t)
+        words(t)
+        rule.onNodeWithText("\"Garden\" archived").assertExists()
+    }
+
+    @Test
+    fun aListTakenOutOfTheArchiveSaysSo() {
+        words(parse("""{"kind":"listArchived","name":"Garden","archived":false}"""))
+        rule.onNodeWithText("\"Garden\" is back from the archive").assertExists()
+    }
+
+    // @feature:lists.delete
+    @Test
+    fun aDeletedListWithoutANameIsUntitled() {
+        words(parse("""{"kind":"listTrashed","name":""}"""))
+        rule.onNodeWithText("\"Untitled\" moved to the trash").assertExists()
+    }
+
     @Test
     fun aTurnIntoSaysWhatTheyBecame() {
         val t = parse("""{"kind":"kinded","count":3,"into":"note"}""")

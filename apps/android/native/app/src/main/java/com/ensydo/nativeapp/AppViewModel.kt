@@ -108,7 +108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _undo.compareAndSet(t, null)
         undoing = t
         val at = now()
-        d.send { event("batch", "undo").put("now", at).put("undo", t.undo) }
+        d.send { event(t.call, "undo").put("now", at).put("undo", t.undo) }
     }
 
     /** The Undo sent and not answered yet: put back on screen if it fails. */
@@ -463,7 +463,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
-                        if (note.call == "batch") {
+                        if (note.call == undoing?.call) {
                             undoing?.let { _undo.value = it }
                             undoing = null
                         }
@@ -472,12 +472,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     SyncNote.Synced -> syncDone(true)
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // A new list opens once it's written, as the web shows it after New list.
-                    is SyncNote.ListsDone -> note.made?.let { id ->
-                        open(id)
-                        nav.go(Route.List(id))
+                    is SyncNote.ListsDone -> {
+                        open(note.made)
+                        nav.go(Route.List(note.made))
                     }
                     is SyncNote.Undoable -> _undo.value = note.toast
-                    is SyncNote.Ended -> if (note.call == "batch") undoing = null
+                    is SyncNote.Ended -> if (note.call == undoing?.call) undoing = null
                     SyncNote.Other -> Unit
                 }
             }

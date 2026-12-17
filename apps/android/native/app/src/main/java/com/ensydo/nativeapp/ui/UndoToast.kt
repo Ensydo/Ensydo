@@ -52,6 +52,11 @@ fun undoText(t: UndoToast): String {
             t.count,
             t.count,
         )
+        "listArchived" -> stringResource(
+            if (t.archived) R.string.toast_list_archived else R.string.toast_list_unarchived,
+            t.name.ifEmpty { stringResource(R.string.untitled) },
+        )
+        "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
         else -> stringResource(R.string.batch_date)
     }
 }
