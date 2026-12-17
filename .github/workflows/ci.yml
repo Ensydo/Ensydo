@@ -175,6 +175,7 @@ jobs:
     outputs:
       pnpm: ${{ steps.missing.outputs.pnpm }}
       pnpm_site: ${{ steps.missing.outputs.pnpm_site }}
+      native: ${{ steps.missing.outputs.native_gradle == 'true' || steps.missing.outputs.native_robolectric == 'true' }}
     steps:
       # The whole history: the build's sources and the site's changelog.
       - name: Checkout code
@@ -197,6 +198,10 @@ jobs:
           # with the old server's layers, and every pull request after it would build it cold.
           APP: ${{ hashFiles('Dockerfile', 'crates/**', '.github/actions/server/**') }}
           SITE: ${{ hashFiles('apps/site/Dockerfile', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'apps/site/package.json') }}
+          # native-app.yml's Gradle and Robolectric caches, keyed exactly as it saves them
+          # (packages/release src/cache-warm.test.ts compares them).
+          NATIVE_GRADLE: ${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
+          NATIVE_ROBOLECTRIC: ${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle') }}
         run: |
           sources=$(dev/build-sources.sh)
           {
@@ -208,6 +213,8 @@ jobs:
             echo "pnpm_site pnpm-site-$LOCK"
             echo "app warm-app-$sources-$APP"
             echo "site warm-site-$SITE"
+            echo "native_gradle native-app-gradle-$NATIVE_GRADLE"
+            echo "native_robolectric native-app-robolectric-$NATIVE_ROBOLECTRIC"
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
@@ -291,6 +298,17 @@ jobs:
         with:
           path: warm-site.txt
           key: ${{ steps.keys.outputs.site }}
+
+  # native-app.yml's caches (Gradle's, Robolectric's android-all jars, the Rust one), which only main
+  # saves and only its `apk` job writes: main's pushes skip `native` (the queue passed the commit),
+  # so without this the Robolectric cache was never saved and every run fetched the jars from
+  # Maven Central, which answered 429 (VaultTest and AlarmsTest red in the queue). Only `apk`.
+  warm-native:
+    needs: warm
+    if: needs.warm.outputs.native == 'true'
+    uses: ./.github/workflows/native-app.yml
+    with:
+      warm: true
 
   # `check`'s pnpm store (the test jobs restore it too), in its container (the cache's version includes the store's path).
   warm-pnpm:
