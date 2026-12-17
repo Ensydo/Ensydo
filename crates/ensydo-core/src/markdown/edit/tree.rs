@@ -22,6 +22,43 @@ pub(super) fn node_at_mut<'a>(root: &'a mut Node, path: &[usize]) -> Option<&'a 
     Some(node)
 }
 
+/// Where two documents differ: the path to the deepest node whose children differ (the same
+/// node, its kind, attributes and marks kept, in both), the first child that differs, how many
+/// children `new` has there, and `old`'s children there. What an input rule changed (see
+/// [`super::RuleUndo`]).
+pub(super) fn changed_range(old: &Node, new: &Node) -> (Vec<usize>, usize, usize, Vec<Node>) {
+    let mut at = Vec::new();
+    let (mut a, mut b) = (old, new);
+    loop {
+        let (x, y) = (&a.content, &b.content);
+        let prefix = x.iter().zip(y).take_while(|(p, q)| p == q).count();
+        let room = x.len().min(y.len()) - prefix;
+        let suffix = x
+            .iter()
+            .rev()
+            .zip(y.iter().rev())
+            .take(room)
+            .take_while(|(p, q)| p == q)
+            .count();
+        let (old_end, new_end) = (x.len() - suffix, y.len() - suffix);
+        if old_end == prefix + 1
+            && new_end == prefix + 1
+            && let (Some(p), Some(q)) = (x.get(prefix), y.get(prefix))
+            && p.kind == q.kind
+            && p.attrs == q.attrs
+            && p.marks == q.marks
+            && p.text.is_none()
+            && q.text.is_none()
+        {
+            at.push(prefix);
+            (a, b) = (p, q);
+            continue;
+        }
+        let nodes = x.get(prefix..old_end).unwrap_or_default().to_vec();
+        return (at, prefix, new_end - prefix, nodes);
+    }
+}
+
 /// An empty paragraph.
 pub(super) fn paragraph() -> Node {
     Node::new("paragraph")

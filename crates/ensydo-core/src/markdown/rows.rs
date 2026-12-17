@@ -706,6 +706,7 @@ mod tests {
             table: false,
             cells: None,
             node: false,
+            undo: None,
         };
         let (doc, caret) = apply(&doc, &at(vec![0, 1, 0, 0], 1), &Edit::Enter).unwrap();
         let (doc, _) = apply(
@@ -754,6 +755,7 @@ mod tests {
                 table: false,
                 cells: None,
                 node: false,
+                undo: None,
             };
             assert!(apply(&doc, &caret, &Edit::ToggleCheck).is_ok());
         }

@@ -234,6 +234,7 @@ mod tests {
             table: false,
             cells: None,
             node: false,
+            undo: None,
         }
     }
 

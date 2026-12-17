@@ -437,6 +437,7 @@ impl Ed {
         self.path
             .extend([list_index + usize::from(has_before), 0, 0]);
         self.offset = 0;
+        self.past = true;
         true
     }
 
