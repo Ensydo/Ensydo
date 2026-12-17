@@ -2,7 +2,8 @@
 //! `model.svelte.ts` `sublists`, from `areas.svelte.ts` `sidebarAreas`): a part per list of the
 //! area, in the sidebar's order, each with its open top-level tasks in their order and their open
 //! subtasks under them. No view options apply, nothing is pinned apart, nothing completed shows;
-//! a part's heading opens its list.
+//! a part's heading opens its list. Not yet ported: completed subtasks under their tasks and
+//! the page's Done section (the web's `SublistSections` with completed tasks shown).
 
 use ensydo_kernel::areas::{AreaList, area_groups};
 use ensydo_kernel::js::truthy;
@@ -39,7 +40,7 @@ pub struct AreaScreen {
 pub struct AreaPart {
     /// The list's id (its heading opens it).
     pub id: String,
-    /// Its name as shown in the area.
+    /// Its name.
     pub name: String,
     /// Its icon.
     pub icon: ListIcon,
@@ -59,7 +60,7 @@ fn is_area(view: &ViewData, id: &str) -> bool {
     })
 }
 
-/// Area `id`'s lists among `all` (the sidebar's), in its order: as the web's `sidebarAreas`
+/// Area `id`'s lists among `all` (the sidebar's: [`listed`]), in its order: as the web's `sidebarAreas`
 /// groups them, a list shared with the user alone and not filed is Shared with you's, and one
 /// with no area goes to the first area not shared with others (`spaces`: the stored roles).
 /// `None` when it isn't an area.
@@ -95,9 +96,17 @@ fn members<'a>(
     )
 }
 
+/// The lists as the sidebar has them (the web's `listedList`): not one made for a routine, nor
+/// one the user only watches (a viewer: a routine shared with them, on the Routines page).
+fn listed(view: &ViewData, spaces: &[SpaceInfo]) -> Vec<AreaList> {
+    let mut all = listed_lists(view);
+    all.retain(|l| role_in(spaces, &l.id) != SpaceRole::Viewer);
+    all
+}
+
 /// The ids of area `id`'s lists; `None` when it isn't an area.
 pub(super) fn lists_of(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Option<Vec<String>> {
-    let all = listed_lists(view);
+    let all = listed(view, spaces);
     Some(
         members(view, &all, spaces, id)?
             .into_iter()
@@ -124,7 +133,7 @@ pub(super) fn build_with(
     spaces: &[SpaceInfo],
     id: &str,
 ) -> Option<AreaScreen> {
-    let all = listed_lists(view);
+    let all = listed(view, spaces);
     let lists = members(view, &all, spaces, id)?
         .into_iter()
         .filter_map(|l| view.all_lists.get(&l.id).map(|list| (l, list)))

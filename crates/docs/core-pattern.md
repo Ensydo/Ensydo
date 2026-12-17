@@ -369,14 +369,15 @@ add's parser for nothing).
   (a notification); the shell reads each with `Core::screen(key)` (the native binding's
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
-- A long screen (a list, Anytime, Someday, a saved filter, Upcoming; `screens/window.rs`) is published by
+- A long screen (a list, Anytime, Someday, a saved filter, Upcoming, an area's page; `screens/window.rs`) is published by
   its window once the shell asked for one with `Window { key, from, to }` (which moves it and
   tells the screen changed; until then, and for other screens, the whole model): the model
   without its rows, groups, parts or completed tasks, plus `count` (every item: headings and
   rows, in the order the shell draws them), `from` and the `items` in the window (a list's
   `{"head":{…PartHead}}` and `{"row":…}`, a view's `{"group":…}`, `{"task":…}` and
   `{"done":{"count"}}`, Upcoming's pinned `{"group":…}`, its groups' `{"day":{"kind","date","days"}}`
-  and `{"task":…}`, its completed tasks only counted). The head's `parts` (each part's `key` for a list, heading, where its
+  and `{"task":…}`, its completed tasks only counted; an area's `{"sublist":{"id","name","icon","color","open"}}`
+  per list and `{"row":…}`). The head's `parts` (each part's `key` for a list, heading, where its
   rows start among the items, how many and its heading's count) and `doneCount` let the shell lay
   out the whole screen and fill in the window's rows. A window may be asked before `Show`, so the
   first read is one; hiding the screen forgets it. `Core::screen` (the whole model) stays for
@@ -553,10 +554,14 @@ add's parser for nothing).
   yet. Smart views' and areas' boards aren't here yet.
 - An area's page (`{"screen":"area","id":…}`, `screens/area.rs`) is the web's
   `SublistSections`: a part per list of the area in the sidebar's order (as `sidebarAreas`
-  files them, with the stored roles; archived lists and the Inbox left out), each with its
+  files them, with the stored roles; archived lists, the Inbox and lists the user only watches
+  (a viewer, as `listedList`) left out), each with its
   icon, colour, count of open top-level tasks and those tasks in the list's order (pinned ones
-  keep their place), their open subtasks under them. No view options, nothing completed; an
-  archived area's page has no lists, and it's `Missing` for anything but an area.
+  keep their place), their open subtasks under them. No view options, nothing completed: the
+  completed subtasks under their tasks and the page's Done section aren't ported yet. An
+  archived area's page has no lists, and it's `Missing` for anything but an area. It's a long
+  screen (a part per list, keyed by its id), and a task changing keeps it unless it is or was in
+  one of its lists.
 - Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
   says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
   value, else its fallback) with `held`, the ones the record has, whatever their value (the

@@ -1,11 +1,18 @@
 //! An area's page: its lists in the sidebar's order, each with its open top-level tasks in their
 //! order and their open subtasks under them (the web's `SublistSections.svelte`).
 #![cfg(feature = "screens")]
-#![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "tests"
+)]
 
 use ensydo_core::screens::area::{self, AreaScreen};
 use ensydo_core::screens::zone::Tz;
-use ensydo_core::screens::{Cx, Language, ScreenKey};
+use ensydo_core::screens::{self, Cx, Language, Screen, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
+use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
 use indexmap::IndexMap;
@@ -297,5 +304,166 @@ fn an_archived_area_is_empty_and_an_old_parent_list_is_no_area() {
             "garden"
         )
         .is_none()
+    );
+}
+
+// As the web's `listedList`: a list the user only watches (a viewer: someone's routine) isn't
+// on the page, filed in the area or not.
+// @feature:areas.page
+#[test]
+fn a_watched_list_is_left_out() {
+    let records = vec![
+        area_rec("home", "a"),
+        in_area("chores", "a", "home", &json!({})),
+        in_area("watched", "b", "home", &json!({})),
+        rec(
+            "loose",
+            "loose",
+            &payload(
+                "list",
+                &json!({ "name": "loose", "order": "c", "deletedAt": null }),
+            ),
+        ),
+        task("w1", "watched", "a", &json!({})),
+    ];
+    let spaces = [
+        space("watched", SpaceRole::Viewer, 2),
+        space("loose", SpaceRole::Viewer, 2),
+    ];
+    let a = page_with(records, &spaces, "home").unwrap();
+    assert_eq!(
+        parts(&a).into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+        vec!["chores".to_owned()]
+    );
+}
+
+/// 2026-12-15 12:00 in Berlin.
+const NOON: i64 = 1_797_332_400_000;
+
+fn local(r: Record, rev: u64) -> LocalRecord {
+    LocalRecord {
+        id: r.id,
+        space_id: r.space_id,
+        key_id: "k1".into(),
+        payload: r.payload,
+        seq: 1,
+        dirty: false,
+        rev,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn asked(out: &[Request]) -> Vec<(u32, StorageOp)> {
+    out.iter()
+        .filter_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn told(out: &[Request]) -> Vec<ScreenKey> {
+    out.iter()
+        .filter_map(|r| match &r.effect {
+            Effect::Screens { changed } => Some(changed.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// A core loaded with `records`, showing `key`.
+fn showing(key: &ScreenKey, records: Vec<LocalRecord>) -> Core {
+    let mut core = Core::new();
+    let out = core.update(Event::Screens(screens::Event::Start {
+        now: NOON,
+        zone: "Europe/Berlin".into(),
+        me: Some("u1".into()),
+        inbox_name: "Inbox".into(),
+        language: Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: None,
+        server: None,
+        email: None,
+    }));
+    let [(meta, StorageOp::GetMeta { .. })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core.resolve(meta, Answer::Meta { value: None }).unwrap();
+    let [(all, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+    core.resolve(all, Answer::Records { records }).unwrap();
+    core
+}
+
+/// Reads changed record `now` again.
+fn changed(core: &mut Core, now: LocalRecord) -> Vec<Request> {
+    let out = core.update(Event::Screens(screens::Event::Changed {
+        ids: vec![now.id.clone()],
+    }));
+    let [(ask, _)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        ask,
+        Answer::Many {
+            records: vec![Some(now)],
+        },
+    )
+    .unwrap()
+}
+
+/// The shown area page's parts.
+fn shown_parts(core: &Core, key: &ScreenKey) -> Vec<(String, Vec<String>)> {
+    match core.screen(key) {
+        Some(Screen::Area(a)) => parts(a),
+        other => panic!("{other:?}"),
+    }
+}
+
+// Shown through the screens: a task moved into or out of one of its lists changes it; a task of
+// a list in another area doesn't.
+// @feature:areas.page
+#[test]
+fn the_shown_page_follows_its_lists_tasks_alone() {
+    let key = ScreenKey::Area { id: "home".into() };
+    let records = vec![
+        area_rec("home", "a"),
+        area_rec("work", "b"),
+        in_area("chores", "a", "home", &json!({})),
+        in_area("desk", "a", "work", &json!({})),
+        task("t1", "chores", "a", &json!({})),
+        task("d1", "desk", "a", &json!({})),
+    ];
+    let mut core = showing(&key, records.into_iter().map(|r| local(r, 1)).collect());
+    assert_eq!(
+        shown_parts(&core, &key),
+        [("chores".to_owned(), vec!["t1:0".to_owned()])]
+    );
+    // Out of the area's list: told, gone from the page.
+    let out = changed(&mut core, local(task("t1", "desk", "b", &json!({})), 2));
+    assert!(told(&out).contains(&key));
+    assert_eq!(shown_parts(&core, &key), [("chores".to_owned(), vec![])]);
+    // Into it: told, on the page.
+    let out = changed(&mut core, local(task("d1", "chores", "a", &json!({})), 2));
+    assert!(told(&out).contains(&key));
+    assert_eq!(
+        shown_parts(&core, &key),
+        [("chores".to_owned(), vec!["d1:0".to_owned()])]
+    );
+    // A task in the other area's list: not told, the page as it was.
+    let out = changed(
+        &mut core,
+        local(task("t1", "desk", "b", &json!({ "title": "Renamed" })), 3),
+    );
+    assert!(!told(&out).contains(&key));
+    assert_eq!(
+        shown_parts(&core, &key),
+        [("chores".to_owned(), vec!["d1:0".to_owned()])]
     );
 }
