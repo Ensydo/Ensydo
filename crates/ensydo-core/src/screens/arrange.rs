@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 
 use ensydo_kernel::dates::{add_days, compare_due};
 use ensydo_kernel::hlc::parse_hlc;
-use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{Obj, When, missed_deadline, pinned_tasks, when_of};
 use ensydo_kernel::view::ViewData;
@@ -403,11 +403,7 @@ impl<'v> Sorter<'v> {
                 .then_with(|| cmp_utf16(a.order, b.order))
                 .then_with(|| cmp_utf16(a.id, b.id))
         };
-        let higher = || {
-            b.priority
-                .partial_cmp(&a.priority)
-                .unwrap_or(Ordering::Equal)
-        };
+        let higher = || cmp_num(b.priority, a.priority);
         if self.sort == Sorting::Due {
             let (da, db) = (a.when.is_some(), b.when.is_some());
             if da != db {
@@ -424,10 +420,7 @@ impl<'v> Sorter<'v> {
             Sorting::Due => compare_due(a.when, b.when).then_with(higher),
             Sorting::Priority => higher(),
             Sorting::Title => cmp_utf16(&a.title, &b.title),
-            Sorting::Changed => b
-                .activity
-                .partial_cmp(&a.activity)
-                .unwrap_or(Ordering::Equal),
+            Sorting::Changed => cmp_num(b.activity, a.activity),
         };
         let o = if self.dir == Dir::Desc {
             o.reverse()

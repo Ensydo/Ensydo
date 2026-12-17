@@ -17,6 +17,27 @@ pub fn cmp_utf16(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
+/// The order a sort puts two text fields in (`order.ts` `cmpText`): strings by UTF-16 code units,
+/// before anything that isn't one (missing, `null`, a number), which all tie. JS's `<` gives 0
+/// for a string against `undefined`, which isn't an order: `sort_by` may panic on it (MrTKMV6A).
+#[must_use]
+pub fn cmp_text(a: Option<&str>, b: Option<&str>) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => cmp_utf16(a, b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// The order a sort puts two numbers in, total as `sort_by` needs: by value (`-0` as `0`), NaN
+/// after every number. Where neither is NaN, the sign of JS's `a - b`.
+#[must_use]
+pub fn cmp_num(a: f64, b: f64) -> Ordering {
+    a.partial_cmp(&b)
+        .unwrap_or_else(|| a.is_nan().cmp(&b.is_nan()))
+}
+
 /// JS `String(n)` (`Number::toString(10)`, ECMA-262 6.1.6.1.20): the shortest digits that read
 /// back as `n` (ties to even, as the spec says, through `ryu-js`), plain from 1e-6 up to 1e21.
 #[must_use]

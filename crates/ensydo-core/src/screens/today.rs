@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use ensydo_kernel::dates::compare_due;
 use ensydo_kernel::evening::is_evening;
-use ensydo_kernel::js::{cmp_utf16, truthy};
+use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::tasks::{
     Obj, When, done_today, in_today, newest_done, overdue_since, overdue_task, pinned_tasks,
     when_of,
@@ -86,9 +86,7 @@ fn priority(t: &Obj) -> f64 {
 
 /// `b.priority - a.priority` as an ordering: higher first.
 fn higher_first(a: &Obj, b: &Obj) -> Ordering {
-    priority(b)
-        .partial_cmp(&priority(a))
-        .unwrap_or(Ordering::Equal)
+    cmp_num(priority(b), priority(a))
 }
 
 /// `arrange.ts` `sortTasks` `manual` (the tie-break of every sort): by list in the sidebar's
@@ -159,11 +157,7 @@ pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &s
             _ => {}
         }
         compare_due(a.when, b.when)
-            .then_with(|| {
-                b.priority
-                    .partial_cmp(&a.priority)
-                    .unwrap_or(Ordering::Equal)
-            })
+            .then_with(|| cmp_num(b.priority, a.priority))
             .then_with(|| a.list.cmp(&b.list))
             .then_with(|| cmp_utf16(a.order, b.order))
             .then_with(|| cmp_utf16(a.id, b.id))

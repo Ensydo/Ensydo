@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use serde_json::{Map, Value};
 
-use crate::js::{cmp_utf16, number, number_to_string};
+use crate::js::{cmp_text, cmp_utf16, number, number_to_string};
 
 /// Days since 1970-01-01 of a proleptic Gregorian date; `month` and `day` may run over, as
 /// `Date.UTC`'s do.
@@ -152,13 +152,9 @@ pub fn compare_due(a: Option<&Map<String, Value>>, b: Option<&Map<String, Value>
     };
     let (da, db) = (text(a, "date"), text(b, "date"));
     if da != db {
-        // `a.date < b.date ? -1 : 1`
-        let less = matches!((da, db), (Some(x), Some(y)) if cmp_utf16(x, y) == Ordering::Less);
-        return if less {
-            Ordering::Less
-        } else {
-            Ordering::Greater
-        };
+        // `a.date < b.date ? -1 : 1`, with a date that isn't a string after those that are (the
+        // TS gives 1 both ways there, which no sort can follow).
+        return cmp_text(da, db);
     }
     cmp_utf16(
         text(a, "time").unwrap_or_default(),

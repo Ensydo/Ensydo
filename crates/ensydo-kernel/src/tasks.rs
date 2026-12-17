@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use crate::dates::compare_due;
-use crate::js::{cmp_utf16, to_number, truthy};
+use crate::js::{cmp_num, cmp_text, cmp_utf16, to_number, truthy};
 use crate::matching::{Folded, Word, count_hits, find, folded, has_all, hits, query_words};
 use crate::matching::{starts_word, typo_worthy, units, with_typos};
 use crate::order::{OrderError, order_between, orders_between};
@@ -354,10 +354,15 @@ pub fn overdue_since(t: &Obj) -> When {
     }
 }
 
-/// `b.priority - a.priority` as a sort's sign (NaN: 0).
+/// `b.priority - a.priority` as a sort's sign, total: a priority that isn't a number as 0.
 fn by_priority(a: &Obj, b: &Obj) -> Ordering {
-    let d = to_number(b.get("priority")) - to_number(a.get("priority"));
-    d.partial_cmp(&0.0).unwrap_or(Ordering::Equal)
+    cmp_num(priority_of(b), priority_of(a))
+}
+
+/// A task's priority as a sort reads it: a number, 0 for one that isn't.
+fn priority_of(t: &Obj) -> f64 {
+    let p = to_number(t.get("priority"));
+    if p.is_nan() { 0.0 } else { p }
 }
 
 /// `byDue(today)`: by date ([`when_of`]), start, priority, order.
@@ -366,7 +371,7 @@ pub fn by_due(a: &Obj, b: &Obj, today: &str) -> Ordering {
     compare_due(when_obj(a, today).as_ref(), when_obj(b, today).as_ref())
         .then_with(|| compare_due(due(a, "start"), due(b, "start")))
         .then_with(|| by_priority(a, b))
-        .then_with(|| cmp(text(a, "order"), text(b, "order")))
+        .then_with(|| cmp_text(text(a, "order"), text(b, "order")))
 }
 
 /// `allTags` (before the shell keeps the same array): every tag on the tasks with the number of
@@ -456,21 +461,12 @@ pub fn is_note(t: &Obj) -> bool {
 }
 
 /// `noteTasks`' order: the most recently changed first, ties by ID. (The TS's comparator has
-/// no 0: two tasks with the same ID are equal here, as a Rust sort needs a total order.)
+/// no 0: two tasks with the same ID are equal here, as a Rust sort needs a total order; a task
+/// without `touched` goes last.)
 #[must_use]
 pub fn by_touched(a: &Obj, b: &Obj) -> Ordering {
-    let less = |x: Option<&str>, y: Option<&str>| cmp(x, y) == Ordering::Less;
-    let (ta, tb) = (text(a, "touched"), text(b, "touched"));
-    let (ia, ib) = (text(a, "id"), text(b, "id"));
-    if less(ta, tb) {
-        Ordering::Greater
-    } else if less(tb, ta) || less(ia, ib) {
-        Ordering::Less
-    } else if ia == ib && ia.is_some() {
-        Ordering::Equal
-    } else {
-        Ordering::Greater
-    }
+    cmp_text(text(b, "touched"), text(a, "touched"))
+        .then_with(|| cmp_text(text(a, "id"), text(b, "id")))
 }
 
 /// `inSomeday`: put off, without a start date that's come.
@@ -935,8 +931,8 @@ pub fn pinned_tasks(tasks: &[&Obj]) -> Vec<usize> {
         .filter(|&i| tasks.get(i).is_some_and(|t| truthy(t.get("pinnedAt"))))
         .collect();
     out.sort_by(|&a, &b| match (tasks.get(a), tasks.get(b)) {
-        (Some(a), Some(b)) => cmp(text(a, "pinnedAt"), text(b, "pinnedAt"))
-            .then_with(|| cmp(text(a, "id"), text(b, "id"))),
+        (Some(a), Some(b)) => cmp_text(text(a, "pinnedAt"), text(b, "pinnedAt"))
+            .then_with(|| cmp_text(text(a, "id"), text(b, "id"))),
         _ => Ordering::Equal,
     });
     out
@@ -982,8 +978,8 @@ pub fn list_rows(sections: &[&str], tasks: &[&Obj]) -> Vec<ListRow> {
         let done = |t: &Obj| i32::from(truthy(t.get("completedAt")));
         done(ta)
             .cmp(&done(tb))
-            .then_with(|| cmp(text(ta, "order"), text(tb, "order")))
-            .then_with(|| cmp(text(ta, "id"), text(tb, "id")))
+            .then_with(|| cmp_text(text(ta, "order"), text(tb, "order")))
+            .then_with(|| cmp_text(text(ta, "id"), text(tb, "id")))
     };
     let top: Vec<usize> = (0..tasks.len())
         .filter(|&i| parent_of(i).is_none() || apart(i))

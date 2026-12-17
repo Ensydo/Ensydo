@@ -711,6 +711,49 @@ describe('ViewBuilder', () => {
     expect(got.start).toBeNull();
   });
 
+  // An old or broken client may leave a task's order out or write another type. The order stays
+  // total, the same on every engine and in the Rust kernel, whose sort panicked here (MrTKMV6A):
+  // by order, then those without a string one, each by ID.
+  it('sorts tasks without an order after the ordered ones, by ID', () => {
+    const list = rec(LISTS[0]!, LISTS[0]!, {
+      type: 'list',
+      schema: 4,
+      t,
+      fields: { name: f('A'), inbox: f(false), order: f('a0'), deletedAt: f(null) },
+    });
+    const orders: unknown[] = [undefined, null, 3, 'b0', true, 'a1', undefined, 'a1', 0, 'Z'];
+    // (Enough tasks that a sort doesn't just insert: shuffled, so where each starts can't matter.)
+    const n = 60;
+    const { int } = random(7);
+    const at = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = int(i + 1);
+      [at[i], at[j]] = [at[j]!, at[i]!];
+    }
+    const tasks = at.map((i) => {
+      const order = orders[i % orders.length];
+      return rec(uuid(1000 + i), LISTS[0]!, {
+        type: 'item',
+        schema: 4,
+        t,
+        fields: {
+          kind: f('task'),
+          title: f(`Task ${i}`),
+          ...(order === undefined ? {} : { order: f(order) }),
+        },
+      });
+    });
+    const open = project([list, ...tasks]).lists[0]!.open.map((x) => x.id);
+    const key = (id: string) => {
+      const order = orders[(parseInt(id.slice(-12), 16) - 1000) % orders.length];
+      return typeof order === 'string' ? `0${order}` : '1';
+    };
+    const want = tasks
+      .map((r) => r.id)
+      .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a < b ? -1 : 1));
+    expect(open).toEqual(want);
+  });
+
   it('keeps `subtasks` the same object until some subtasks change (QvUVQ7Jy)', () => {
     const list = rec(LISTS[0]!, LISTS[0]!, {
       type: 'list',

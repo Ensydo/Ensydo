@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::habits::{
     HabitDays, HabitError, HabitRecord, days_from_json, resolve_habits, shift_date, weekday_of,
 };
-use crate::js::{cmp_utf16, to_number, truthy};
+use crate::js::{cmp_num, cmp_utf16, to_number, truthy};
 use crate::routines::{Kind, Often, days_between, next_due_date, routine_day_state, turn_of};
 use crate::streak_reminder::StreakHabit;
 use crate::zone::Zone;
@@ -378,10 +378,13 @@ pub fn overdue_from(c: &mut Candidates, date: &str, week_start: i64) -> Result<O
         .cloned()
         .collect();
     tasks.sort_by(|a, b| {
-        cmp_utf16(&a.since, &b.since).then_with(|| {
-            let d = to_number(Some(&b.priority)) - to_number(Some(&a.priority));
-            d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
-        })
+        // Higher priority first; one that isn't a number as 0, so the order is total.
+        let priority = |p: &Value| {
+            let n = to_number(Some(p));
+            if n.is_nan() { 0.0 } else { n }
+        };
+        cmp_utf16(&a.since, &b.since)
+            .then_with(|| cmp_num(priority(&b.priority), priority(&a.priority)))
     });
     let mut routines = Vec::new();
     for (h, states) in c.routines.iter().zip(c.states.iter_mut()) {

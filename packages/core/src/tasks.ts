@@ -1,5 +1,5 @@
 import { compareDue, localDate } from './dates';
-import { orderBetween, ordersBetween } from './order';
+import { cmpText, orderBetween, ordersBetween } from './order';
 import {
   countHits,
   find,
@@ -168,7 +168,7 @@ const byDue = (today: string) => (a: Task, b: Task) =>
   compareDue(whenOf(a, today), whenOf(b, today)) ||
   compareDue(a.start, b.start) ||
   b.priority - a.priority ||
-  cmp(a.order, b.order);
+  cmpText(a.order, b.order);
 
 /** Tags as they're compared: "#Work" and "work" are the same tag. */
 export function tagKey(tag: string): string {
@@ -309,8 +309,7 @@ const anytime = new Picks();
  */
 export function noteTasks(view: View): Task[] {
   return notes.pick(view, '', (t) => t.kind === 'note', {
-    order: (a, b) =>
-      a.touched < b.touched ? 1 : a.touched > b.touched ? -1 : a.id < b.id ? -1 : 1,
+    order: (a, b) => cmpText(b.touched, a.touched) || (a.id < b.id ? -1 : 1),
   });
 }
 const notes = new Picks();
@@ -647,7 +646,7 @@ export const PRIORITY_NAMES = ['none', 'low', 'medium', 'high'] as const;
 export function pinnedTasks<T extends Pick<Task, 'id' | 'pinnedAt'>>(tasks: T[]): T[] {
   return tasks
     .filter((t) => t.pinnedAt)
-    .sort((a, b) => cmp(a.pinnedAt!, b.pinnedAt!) || cmp(a.id, b.id));
+    .sort((a, b) => cmpText(a.pinnedAt, b.pinnedAt) || cmpText(a.id, b.id));
 }
 
 type RowTask = Pick<Task, 'id' | 'order' | 'pinnedAt' | 'section' | 'parent' | 'completedAt'>;
@@ -680,7 +679,9 @@ export function listRows<T extends RowTask>(
   const parentOf = (t: T) => (t.parent && byId.has(t.parent) ? t.parent : null);
   const sectionOf = (t: T) => sectionKey(t, known);
   const byOrder = (a: T, b: T) =>
-    Number(!!a.completedAt) - Number(!!b.completedAt) || cmp(a.order, b.order) || cmp(a.id, b.id);
+    Number(!!a.completedAt) - Number(!!b.completedAt) ||
+    cmpText(a.order, b.order) ||
+    cmpText(a.id, b.id);
   // In another section than its parent: a row of its own there (3sjHeZGe).
   const apart = (t: T) => {
     const p = parentOf(t);

@@ -1,10 +1,14 @@
-//! `order.ts` `ordersBetween`, on `ensydo-kernel`'s `order` (`orderBetween` is in `repo.rs`).
+//! `order.ts` `ordersBetween`, on `ensydo-kernel`'s `order` (`orderBetween` is in `repo.rs`), and
+//! `cmpText`, on its `js::cmp_text`.
 
 #![expect(
     clippy::needless_pass_by_value,
     reason = "wasm-bindgen hands optional JS strings over as owned `Option<String>`"
 )]
 
+use std::cmp::Ordering;
+
+use ensydo_kernel::js::cmp_text;
 use ensydo_kernel::order;
 use js_sys::Array;
 use wasm_bindgen::prelude::*;
@@ -44,4 +48,15 @@ pub fn orders_between(
             .map(JsValue::from)
             .collect(),
     )
+}
+
+/// `order.ts` `cmpText`: strings by UTF-16 code units, before anything that isn't one.
+#[wasm_bindgen(js_name = "order__cmpText")]
+#[must_use]
+pub fn cmp_text_js(a: &JsValue, b: &JsValue) -> f64 {
+    match cmp_text(a.as_string().as_deref(), b.as_string().as_deref()) {
+        Ordering::Less => -1.0,
+        Ordering::Equal => 0.0,
+        Ordering::Greater => 1.0,
+    }
 }

@@ -10,20 +10,17 @@ use serde_json::{Map, Value};
 
 use crate::file_types::type_by_name;
 use crate::habits::{HabitParts, resolve_habit};
-use crate::js::{cmp_utf16, to_number, truthy};
+use crate::js::{cmp_text, cmp_utf16, to_number, truthy};
 use crate::links::{LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
 use crate::schema::is_personal_only;
 use crate::task_tree::shown_parent;
 
-/// `view.ts` `cmp` on two values the TS compares with `<` and `>`: strings by UTF-16 code units;
-/// anything else (`undefined`) compares equal.
+/// `view.ts` `cmp` ([`cmp_text`]): strings by UTF-16 code units, before anything that isn't one
+/// (`undefined`), which all tie. Total, as a sort needs.
 pub(crate) fn cmp_values(a: Option<&Value>, b: Option<&Value>) -> Ordering {
-    match (a.and_then(Value::as_str), b.and_then(Value::as_str)) {
-        (Some(a), Some(b)) => cmp_utf16(a, b),
-        _ => Ordering::Equal,
-    }
+    cmp_text(a.and_then(Value::as_str), b.and_then(Value::as_str))
 }
 
 /// An entry's `fields` object.

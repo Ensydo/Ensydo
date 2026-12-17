@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newDeviceId, newId } from './ids';
-import { orderBetween, ordersBetween } from './order';
+import { cmpText, orderBetween, ordersBetween } from './order';
 import { coarseUserAgent, deviceOf, mobileDevice } from './devices';
 
 describe('ids', () => {
@@ -13,6 +13,30 @@ describe('ids', () => {
 });
 
 describe('order', () => {
+  // Total, so a sort's result doesn't depend on the engine (MrTKMV6A): strings as `<` does, before
+  // anything else, which all tie.
+  it('compares text fields totally, strings first', () => {
+    const xs: unknown[] = [undefined, 'b', null, 3, 'a', true, '\u{1F600}', '\uFF61', ''];
+    for (const a of xs)
+      for (const b of xs) {
+        expect(Math.sign(cmpText(a, b))).toBe(-Math.sign(cmpText(b, a)) || 0);
+        for (const c of xs)
+          if (cmpText(a, b) <= 0 && cmpText(b, c) <= 0)
+            expect(cmpText(a, c)).toBe(cmpText(a, b) || cmpText(b, c));
+      }
+    expect(xs.slice().sort(cmpText)).toEqual([
+      '',
+      'a',
+      'b',
+      '\u{1F600}',
+      '\uFF61',
+      null,
+      3,
+      true,
+      undefined, // (`sort` puts `undefined` last itself.)
+    ]);
+  });
+
   it('generates keys between neighbours', () => {
     const a = orderBetween(null, null);
     const b = orderBetween(a, null);
