@@ -467,7 +467,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.checkOff = id
                         }
                     },
-                    onUncheck = { id -> vm.setDone(id, false, req.task?.listId) },
+                    onUncheck = { id -> vm.setDone(id, false) },
                     dates = card?.dates,
                     onWhen = { whenPage = it },
                     // An existing task's place opens Move to (a new one goes where quick add puts it).
@@ -484,7 +484,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             }
                         }
                     },
-                    onPin = { task, pinned -> vm.setPinned(task.id, pinned, task.listId) },
+                    onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
                 )
                 WhenSheet(
@@ -619,7 +619,7 @@ private fun Destination(
                     tag = route.tag,
                     listState = listState,
                     onOpenTask = onOpenTask,
-                    onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+                    onCheck = { t, done -> vm.setDone(t.id, done) },
                     onPainted = vm::pagePainted,
                 )
             }
@@ -628,7 +628,7 @@ private fun Destination(
             vm = viewModel { TodayViewModel(vm.screens) },
             ui = ui,
             onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+            onCheck = { t, done -> vm.setDone(t.id, done) },
         )
         Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
         Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) })
@@ -636,7 +636,7 @@ private fun Destination(
             vm = viewModel { UpcomingViewModel(vm.screens) },
             ui = ui,
             onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+            onCheck = { t, done -> vm.setDone(t.id, done) },
         )
         Route.Settings -> StubScreen(route, ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })

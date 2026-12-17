@@ -27,10 +27,7 @@ import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.time.temporal.WeekFields
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -596,11 +593,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("when", "edit").put("now", at).put("id", id).also(edit::into) }
     }
 
-    /** Ticks or unticks a task; [listId] is its list's, else the open list's. */
-    fun setDone(id: String, done: Boolean, listId: String? = null) {
-        val space = listId ?: state.spaceId ?: return
-        val at = if (done) iso() else null
-        write(space, id) { JSONObject().put("completedAt", at ?: JSONObject.NULL) }
+    /**
+     * Ticks or unticks a task through the core's `batch` Done and Not done, as the web's `toggle`
+     * completes and reopens: a repeating one moves on to its next occurrence and leaves a done
+     * copy (`complete_item`), a reopened one is no longer won't do, and both say who did it.
+     */
+    fun setDone(id: String, done: Boolean) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", if (done) "complete" else "reopen").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
@@ -643,11 +644,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nav.go(Route.Inbox)
     }
 
-    /** Pins or unpins a task (its card's ⋯); [listId] is its list's, else the open list's. */
-    fun setPinned(id: String, pinned: Boolean, listId: String? = null) {
-        val space = listId ?: state.spaceId ?: return
-        val at = if (pinned) iso() else null
-        write(space, id) { JSONObject().put("pinnedAt", at ?: JSONObject.NULL) }
+    /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
+    fun togglePin(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "pin").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
     /** Moves a task to the trash with its subtasks (its card's ⋯ → Delete task): the core's batch `trash`. */
@@ -741,14 +742,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** The longest a sync may take before the poll counts it as failed. */
         private const val SYNC_TIMEOUT_MS = 5 * 60_000L
 
-        private val ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
-
         fun event(feature: String, name: String): JSONObject = JSONObject().put("feature", feature).put("event", name)
 
         fun now(): Long = System.currentTimeMillis()
-
-        /** The time as `new Date().toISOString()` writes it. */
-        fun iso(): String = ISO.format(Instant.now())
     }
 }
 

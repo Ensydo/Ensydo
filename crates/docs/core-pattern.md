@@ -516,8 +516,9 @@ add's parser for nothing).
   shell keeps one at a time, dropping it when the screen it was made on goes, as the web does.
   A row draws as selected when its id is in `ids`; only a change to a selected task works it
   out again.
-  The bulk bar's Done, Delete, Date and Move go to the `batch` feature
-  (`{"feature":"batch","event":"complete"|"trash"|"date"|"move","now":…,"ids":[…]}`,
+  The bulk bar's Done, Delete, Date and Move, and the card's ✓ and the row's tick, go to the
+  `batch` feature
+  (`{"feature":"batch","event":"complete"|"reopen"|"trash"|"date"|"move","now":…,"ids":[…]}`,
   `features/batch.rs`): the kernel's `complete_item`, `trash_tree`, `update_items` and
   `move_tree` on each, as the web's `BatchActions` runs them. Move takes `listId`, `section`,
   and from the shell `notebook` (the list shows as one: tasks become notes) and `members`
