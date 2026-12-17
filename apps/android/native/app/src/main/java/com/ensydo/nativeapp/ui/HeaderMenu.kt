@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.share.ShareListRow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,14 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
                 ui.headerMenu = null
                 ui.sheet = SheetKind.EditList
+            }
+            // Share… (the web's list ⋯): inviting people to it.
+            // @feature:share.invite-by-email
+            if (state.session != null) {
+                ShareListRow {
+                    ui.headerMenu = null
+                    ui.sheet = SheetKind.ShareList
+                }
             }
             // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, the
             // areas a move needs no question for.

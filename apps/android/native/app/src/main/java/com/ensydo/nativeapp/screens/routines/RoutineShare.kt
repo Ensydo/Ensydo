@@ -5,27 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,22 +23,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -58,6 +43,9 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.ScreenViewModel
+import com.ensydo.nativeapp.screens.share.InviteAsk
+import com.ensydo.nativeapp.screens.share.InviteAskDialog
+import com.ensydo.nativeapp.screens.share.SomeoneNew
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -66,7 +54,6 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Mail
-import com.ensydo.nativeapp.ui.lucide.UserPlus
 import com.ensydo.nativeapp.ui.outlinedButtonColors
 import com.ensydo.nativeapp.ui.tap
 import org.json.JSONArray
@@ -218,7 +205,7 @@ fun RoutineShare(
                         onPicks(picks.map { if (it.same(p.pick)) it.copy(watches = watches) else it })
                     }
                 }
-                SomeoneNew { address -> onPicks(picks + SharePick(email = address)) }
+                SomeoneNew({ address -> onPicks(picks + SharePick(email = address)) }, tag = "routine-share")
             }
             if (model.note.isNotEmpty()) Note(model.note, "routine-share-note")
             if (model.byEmail.isNotEmpty()) {
@@ -327,90 +314,21 @@ private fun PersonRow(p: SharePerson, name: String, via: String?, onTick: () -> 
     }
 }
 
-/** Someone new…: a button at the rows' edge, then an address field with Add in its place ([onAdd] with what was typed). */
-@Composable
-private fun SomeoneNew(onAdd: (String) -> Unit) {
-    val c = LocalColors.current
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var address by rememberSaveable { mutableStateOf("") }
-    if (!adding) {
-        TextButton(
-            { adding = true },
-            Modifier.testTag("routine-share-someone-new"),
-            // Its icon on the rows' edge, under the faces.
-            contentPadding = PaddingValues(end = 12.dp),
-        ) {
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Ico(LucidePaths.UserPlus, LocalContentColor.current, 16.dp) }
-            Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.routine_share_someone_new))
-        }
-        return
-    }
-    val add = {
-        if (address.isNotBlank()) {
-            onAdd(address.trim())
-            address = ""
-            adding = false
-        }
-    }
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = address,
-            onValueChange = { address = it },
-            modifier = Modifier.weight(1f).testTag("routine-share-new-email"),
-            placeholder = { Txt(stringResource(R.string.share_email_placeholder), Type.body, c.mutedForeground) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
-        )
-        Button(onClick = add, enabled = address.isNotBlank(), modifier = Modifier.testTag("routine-share-new-add")) {
-            Text(stringResource(R.string.share_add))
-        }
-    }
-}
-
 /**
- * After Share, about one invitation (stock M3 dialog): a key that changed, with its security code,
- * to trust and invite; or an address with no account, to email an invitation. [onYes] sends it.
+ * After Share, about one invitation (the shared [InviteAskDialog]): a key that changed, with its
+ * security code, to trust and invite; or an address with no account, to email an invitation.
+ * [onYes] sends it.
  */
 // @feature:share.routines
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ShareAskDialog(ask: ShareAsk, onYes: () -> Unit, onNo: () -> Unit) {
-    val c = LocalColors.current
-    // The theme's dialog: the popover, its corners and text colours (ui/Material.kt).
-    AlertDialog(
-        onDismissRequest = onNo,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("routine-share-ask"),
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (ask) {
-                    is ShareAsk.KeyChanged -> {
-                        Text(stringResource(R.string.share_key_changed, ask.email))
-                        Txt(stringResource(R.string.share_security_code), Type.rowMedium, c.foreground)
-                        Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("routine-share-fingerprint"))
-                        Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = 3)
-                    }
-                    is ShareAsk.NoAccount -> {
-                        Text(stringResource(R.string.share_new_none, ask.email))
-                        Txt(stringResource(R.string.share_new_email_desc), Type.xs, c.mutedForeground, maxLines = 4)
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("routine-share-ask-no")) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onYes, modifier = Modifier.testTag("routine-share-ask-yes")) {
-                val yes = if (ask is ShareAsk.KeyChanged) R.string.share_trust_and_invite else R.string.share_new_email
-                Text(stringResource(yes))
-            }
-        },
-    )
+    val asked = remember(ask) {
+        when (ask) {
+            is ShareAsk.KeyChanged -> InviteAsk.KeyChanged(ask.email, ask.fingerprint)
+            is ShareAsk.NoAccount -> InviteAsk.NoAccount(ask.email)
+        }
+    }
+    InviteAskDialog(asked, onYes, onNo, tag = "routine-share")
 }
 
 /** What Share's toast says: who was invited, that someone couldn't be, or where it moved. */

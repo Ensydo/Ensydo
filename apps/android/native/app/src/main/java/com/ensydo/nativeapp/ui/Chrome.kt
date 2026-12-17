@@ -17,7 +17,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
 enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange }
+enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange, ShareList }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or

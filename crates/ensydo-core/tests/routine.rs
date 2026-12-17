@@ -4301,3 +4301,43 @@ fn a_rename_is_trimmed_and_an_emptied_or_unchanged_one_writes_nothing() {
     assert_eq!(renamed(&mut w, " Body "), [ids[0].clone()]);
     assert_eq!(w.headings()[0].0, "Body");
 }
+
+// @feature:share.invite-by-email
+#[test]
+fn a_lists_invitation_by_email_notes_the_address_and_syncs_it_before_the_server_sends_it() {
+    use ensydo_core::features::sharing::{Event as SharingEvent, SharingOp};
+    let mut w = World::new(&[]);
+    let garden = w.list("Garden");
+    w.server = Some(Server::default());
+    w.event(Event::Sharing(SharingEvent::InviteByEmail {
+        now: NOW,
+        list: garden.clone(),
+        email: "new@example.com".into(),
+        locale: Some("en".into()),
+    }));
+    w.settle();
+    assert!(w.sharing.iter().any(|e| matches!(
+        e,
+        Effect::Sharing(SharingOp::Done {
+            result: SharingOutcome::InvitedByEmail { .. },
+            ..
+        })
+    )));
+    assert_eq!(w.server().pending.len(), 1);
+    assert_eq!(w.server().pending[0].0, garden);
+    // Noted, so the list's keys reach them once they join; and on the server before it sends.
+    let noted = w
+        .records
+        .values()
+        .find(|r| {
+            r.payload.as_ref().is_some_and(|p| {
+                p["type"] == "invited" && p["fields"]["email"] == "new@example.com"
+            })
+        })
+        .expect("the address noted");
+    assert_eq!(
+        noted.payload.as_ref().unwrap()["fields"]["list"],
+        json!(garden)
+    );
+    assert!(!noted.dirty, "pushed: {noted:?}");
+}
