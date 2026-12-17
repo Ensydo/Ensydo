@@ -1593,6 +1593,70 @@ fn undo_of_a_delete_puts_back_each_with_its_subtasks() {
     }
 }
 
+// @feature:tasks.duplicate
+#[test]
+fn duplicate_copies_each_with_its_subtasks_right_below_it_and_undo_purges_the_copies() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "order": "a0", "priority": 2, "tags": ["work"],
+                         "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            item("a1", "l1", &json!({ "parent": "a", "order": "a0" })),
+            item("b", "l1", &json!({ "order": "a2" })),
+        ],
+        &json!("unset"),
+    );
+    let before: Vec<String> = w.records.keys().cloned().collect();
+    let u = undoable(&w.batch(BatchEvent::Duplicate {
+        now: NOON,
+        ids: vec!["a".into()],
+    }));
+    assert_eq!(
+        u.toast,
+        Toast::Duplicated {
+            count: 1,
+            files_left: false
+        }
+    );
+    let made: Vec<String> = w
+        .records
+        .keys()
+        .filter(|k| !before.contains(k))
+        .cloned()
+        .collect();
+    assert_eq!(made.len(), 2, "{made:?}");
+    let top = made
+        .iter()
+        .find(|id| w.fields(id).get("parent").is_none_or(Value::is_null))
+        .unwrap()
+        .clone();
+    let sub = made.iter().find(|id| **id != top).unwrap().clone();
+    let copy = w.fields(&top);
+    assert_eq!(copy["title"], json!("a"));
+    assert_eq!(copy["priority"], json!(2));
+    assert_eq!(copy["tags"], json!(["work"]));
+    // Not pinned: the copy is a new task of its own.
+    assert!(copy.get("pinnedAt").is_none_or(Value::is_null));
+    // Right below the original, before the next one.
+    let order = copy["order"].as_str().unwrap();
+    assert!(order > "a0" && order < "a2", "{order}");
+    assert_eq!(w.fields(&sub)["parent"], json!(top));
+    assert_eq!(w.fields(&sub)["title"], json!("a1"));
+    done_well(&undo(&mut w, &u));
+    // Purged, not trashed: nothing of the copies is left.
+    for id in &made {
+        assert!(
+            w.records.get(id).is_none_or(|r| r.payload.is_none()),
+            "{id}"
+        );
+    }
+    assert_eq!(w.fields("a")["title"], json!("a"));
+}
+
 #[test]
 fn undo_of_a_date_puts_back_the_start_and_the_snooze() {
     let mut w = world(

@@ -106,6 +106,20 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("\"Untitled\" moved to the trash").assertExists()
     }
 
+    // @feature:tasks.duplicate
+    @Test
+    fun aDuplicateSaysSo() {
+        words(parse("""{"kind":"duplicated","count":1,"filesLeft":false}"""))
+        rule.onNodeWithText("Task duplicated").assertExists()
+    }
+
+    // @feature:tasks.duplicate
+    @Test
+    fun aDuplicateWhoseFilesStayedBehindSaysWhy() {
+        words(parse("""{"kind":"duplicated","count":1,"filesLeft":true}"""))
+        rule.onNodeWithText("The copy has no files: they can only be copied while online.").assertExists()
+    }
+
     @Test
     fun aWontDoSaysSoAndItsCount() {
         words(parse("""{"kind":"wontDo","count":2,"movedOn":false}"""))

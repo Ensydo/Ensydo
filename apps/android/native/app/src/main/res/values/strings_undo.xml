@@ -33,4 +33,10 @@
         <item quantity="one">%d task closed as won’t do</item>
         <item quantity="other">%d tasks closed as won’t do</item>
     </plurals>
+    <string name="toast_task_duplicated">Task duplicated</string>
+    <plurals name="toast_batch_duplicated">
+        <item quantity="one">%d task duplicated</item>
+        <item quantity="other">%d tasks duplicated</item>
+    </plurals>
+    <string name="duplicate_files_left">The copy has no files: they can only be copied while online.</string>
 </resources>

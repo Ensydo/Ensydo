@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -27,6 +27,8 @@ data class UndoToast(
     val unpinned: Boolean = false,
     /** What a Turn into made them: `note` or `task`. */
     val into: String = "",
+    /** A Duplicate whose copy couldn't take its files (offline). */
+    val filesLeft: Boolean = false,
     /** The list archived or deleted; empty: "Untitled". */
     val name: String = "",
     /** Archived, or taken out of the archive. */
@@ -64,6 +66,7 @@ data class UndoToast(
                 inbox = t.optBoolean("inbox"),
                 unpinned = t.optBoolean("unpinned"),
                 into = t.optString("into"),
+                filesLeft = t.optBoolean("filesLeft"),
                 name = t.optString("name"),
                 archived = t.optBoolean("archived"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),

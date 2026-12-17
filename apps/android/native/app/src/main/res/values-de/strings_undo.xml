@@ -33,4 +33,10 @@
         <item quantity="one">%d Aufgabe nicht gemacht</item>
         <item quantity="other">%d Aufgaben nicht gemacht</item>
     </plurals>
+    <string name="toast_task_duplicated">Aufgabe dupliziert</string>
+    <plurals name="toast_batch_duplicated">
+        <item quantity="one">%d Aufgabe dupliziert</item>
+        <item quantity="other">%d Aufgaben dupliziert</item>
+    </plurals>
+    <string name="duplicate_files_left">Die Kopie hat keine Dateien: Sie lassen sich nur online kopieren.</string>
 </resources>

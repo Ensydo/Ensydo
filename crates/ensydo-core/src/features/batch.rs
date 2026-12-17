@@ -27,11 +27,13 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::complete::{complete_item, undo_complete};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
-    Moved, RandomIds, descendant_ids, move_tree, trash_tree, update_items, with_subtasks_along,
+    Moved, RandomIds, descendant_ids, duplicate_item, move_tree, trash_tree, update_items,
+    with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
+use ensydo_kernel::repo::trash::purge_items;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
 use ensydo_kernel::tasks::{reorder, when_obj, with_tag};
@@ -195,6 +197,14 @@ pub enum Event {
         ids: Vec<String>,
         /// The priority.
         priority: u8,
+    },
+    /// Duplicate: copies each with its subtasks right below it (`duplicate`, `duplicateAll`);
+    /// the copies are open, without comments, and their files come along when they can be copied.
+    Duplicate {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
     },
     /// Turn into: open tasks into notes, or notes into tasks (`onkind`); done ones and notes in a
     /// notebook (they stay notes, 1Gbh2nbZ) stay as they are.
@@ -386,6 +396,14 @@ pub enum Toast {
         /// How many.
         count: usize,
     },
+    /// Duplicated: one, `toast_task_duplicated`; more, `toast_batch_duplicated`. `filesLeft`: some
+    /// files couldn't be copied (`duplicate_files_left`).
+    Duplicated {
+        /// How many.
+        count: usize,
+        /// Files left behind.
+        files_left: bool,
+    },
     /// Turned into notes: `toast_batch_to_notes`; into tasks: `toast_batch_to_tasks`.
     Kinded {
         /// How many.
@@ -418,6 +436,8 @@ enum Back {
     /// Date (and the When picker's), Pin, Priority, Turn into, a Move within the list: the
     /// fields as they were.
     Fields(Vec<(String, Obj)>),
+    /// Duplicate: the copies made, each to purge with its subtasks (`purgeItems`).
+    Created(Vec<String>),
     /// A Move to another list: each tree moved, as the copies to move back.
     Moved(Vec<Tree>),
     /// A Move of some within their list and some from others.
@@ -509,6 +529,7 @@ pub fn update(
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
+        | Event::Duplicate { now, .. }
         | Event::When { now, .. }
         | Event::Tag { now, .. }
         | Event::RenameTag { now, .. }
@@ -1079,6 +1100,31 @@ async fn run(
             }
             (!gone.is_empty()).then_some((Back::Trash(gone), Toast::Trashed { count }))
         }
+        Event::Duplicate { ids, .. } => {
+            let (mut made, mut files_left) = (Vec::new(), false);
+            for id in ids {
+                if fields(engine, &id).await?.is_none() {
+                    continue;
+                }
+                // One that fails stops here; the copies made so far keep their Undo, as the
+                // web's `allWithOneUndo` keeps the ones that worked.
+                let (copy, left) = match duplicate_item(engine, &id, None).await {
+                    Ok(made) => made,
+                    Err(e) if made.is_empty() => return Err(e.to_string()),
+                    Err(_) => break,
+                };
+                files_left |= left;
+                wrote.extend(
+                    descendant_ids(engine, &copy)
+                        .await
+                        .map_err(|e| e.to_string())?,
+                );
+                wrote.push(copy.clone());
+                made.push(copy);
+            }
+            let count = made.len();
+            (count > 0).then_some((Back::Created(made), Toast::Duplicated { count, files_left }))
+        }
         Event::Restore { ids, .. } => {
             let mut changes = Vec::new();
             for id in ids {
@@ -1585,6 +1631,20 @@ async fn undo(
             put_back(engine, restore, wrote).await
         }
         Back::Fields(fields) => put_back(engine, fields, wrote).await,
+        Back::Created(copies) => {
+            let mut all = Vec::new();
+            for copy in copies {
+                all.extend(
+                    descendant_ids(engine, &copy)
+                        .await
+                        .map_err(|e| e.to_string())?,
+                );
+                all.push(copy);
+            }
+            purge_items(engine, &all).await.map_err(|e| e.to_string())?;
+            wrote.extend(all);
+            Ok(())
+        }
         Back::Tags(fields, colors) => {
             put_back(engine, fields, wrote).await?;
             match colors {
@@ -1929,6 +1989,27 @@ mod tests {
                 ids: vec!["a".into()],
                 start: Some(json!({ "date": "2026-12-20", "time": null })),
             }
+        );
+        let d: Event =
+            serde_json::from_value(json!({ "event": "duplicate", "now": 1, "ids": ["a"] }))
+                .unwrap_or(Event::Trash {
+                    now: 0,
+                    ids: vec![],
+                });
+        assert_eq!(
+            d,
+            Event::Duplicate {
+                now: 1,
+                ids: vec!["a".into()],
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(Toast::Duplicated {
+                count: 2,
+                files_left: true
+            })
+            .ok(),
+            Some(json!({ "kind": "duplicated", "count": 2, "filesLeft": true }))
         );
     }
 }

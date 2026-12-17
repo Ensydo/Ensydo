@@ -71,6 +71,7 @@ class CardMenuTest {
                             onDelete = { calls += "delete:${it.id}" },
                             onPriority = if (actions) { t, p -> calls += "priority:${t.id}:$p" } else null,
                             onConvert = if (actions) { t, note -> calls += "convert:${t.id}:$note" } else null,
+                            onDuplicate = if (actions) { t -> calls += "duplicate:${t.id}" } else null,
                             // Another feature's entry, as the lists worker's Move to.
                             moreEntries = listOf(CardMenuEntry("move", "Move to…", LucidePaths.FolderInput) { calls += "move" }),
                             startMore = startMore,
@@ -181,6 +182,17 @@ class CardMenuTest {
         compose.onNodeWithTag("menu-to-task", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("convert:t1:false"), calls)
+    }
+
+    // @feature:tasks.duplicate
+    @Test
+    fun duplicateClosesTheCardOntoTheOriginalAndCopiesIt() {
+        show(actions = true)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.onNodeWithTag("menu-duplicate", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        // Closed first (no row here to ride back to), then copied: the copy shows right below it.
+        assertEquals(listOf("closed:null", "duplicate:t1"), calls)
     }
 
     // @feature:tasks.convert-note
