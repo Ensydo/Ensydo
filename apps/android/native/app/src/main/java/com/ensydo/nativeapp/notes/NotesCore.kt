@@ -26,7 +26,7 @@ interface NotesCore {
     /** The title with its link [from]–[to] changed to [text] linking to [href], or to plain text without one. */
     fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String = title
 
-    /** The text a copy of the [caret]'s range of table cells puts on the clipboard; null without one. */
+    /** The text a copy of the [caret]'s range of table cells (or the picture it selects) puts on the clipboard; null without one. */
     fun copy(doc: String, caret: String): String? = null
 }
 
@@ -43,15 +43,21 @@ data class UniffiNotesCore(private val server: String) : NotesCore {
 /**
  * The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for
  * this row; [table] when the core said the table before it is selected whole; [cells], the anchor
- * cell of the range of cells the core selected).
+ * cell of the range of cells the core selected; [node], the start of the picture the core selected
+ * as a node, sent as `anchor` with `node`).
  */
-fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false, cells: List<Int>? = null): String = JSONObject().apply {
+fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false, cells: List<Int>? = null, node: Int? = null): String = JSONObject().apply {
     put("path", JSONArray(path))
     put("offset", offset)
     if (stored != null) put("stored", JSONArray(stored))
     if (table) put("table", true)
     if (cells != null) put("cells", JSONArray(cells))
+    if (node != null) put("anchor", node).put("node", true)
 }.toString()
+
+/** The core's JSON for [caret] as it answered it: its marks, the table, the range of cells and the picture it selected. */
+fun caretJson(caret: NoteCaret): String =
+    caretJson(caret.path, caret.offset, caret.stored, caret.table, caret.cells, caret.nodeAnchor)
 
 /** The core's JSON for an edit. */
 fun EditOp.toJson(): String = JSONObject().apply {

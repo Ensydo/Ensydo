@@ -33,6 +33,8 @@ class FakeNotesCore(
     private val rowsAfter: (Int) -> List<Triple<List<Int>, String, Boolean>> = { n -> listOf(Triple(listOf(0), "edit$n", false)) },
     /** The anchor cell of the range of table cells the core selected after edit n, if any (its table: the caret's path without its last 3). */
     private val cellsAfter: (Int) -> List<Int>? = { null },
+    /** Whether the caret's anchor..offset after edit n is a picture selected as a node. */
+    private val nodeAfter: (Int) -> Boolean = { false },
 ) : NotesCore {
     val calls = mutableListOf<Triple<String, String, String>>()
 
@@ -41,7 +43,8 @@ class FakeNotesCore(
 
     override fun copy(doc: String, caret: String): String? {
         copies += caret
-        return if (JSONObject(caret).has("cells")) "copied" else null
+        val o = JSONObject(caret)
+        return if (o.has("cells") || o.optBoolean("node")) "copied" else null
     }
 
     private fun row(text: String, check: Boolean = false, path: List<Int> = listOf(0), code: Boolean = false) = JSONObject()
@@ -62,6 +65,7 @@ class FakeNotesCore(
             .put("caret", caretAfter(n).let { (path, offset) -> JSONObject().put("path", JSONArray(path)).put("offset", offset).also { o -> anchorAfter(n)?.let { o.put("anchor", it) } } })
             .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, code) -> a.put(row(text, path = path, code = code)) } })
             .put("markdown", "md$n")
+            .also { o -> if (nodeAfter(n)) o.getJSONObject("caret").put("node", true) }
             .also { o ->
                 val anchor = cellsAfter(n) ?: return@also
                 val (path, _) = caretAfter(n)

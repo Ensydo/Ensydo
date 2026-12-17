@@ -144,12 +144,15 @@ private class Chip(val from: Int, val to: Int, val shown: AnnotatedString) {
  * edit it, as the web's editor does (`task-link-marks.ts`). A title's link ([NoteLink.text]) is a
  * piece wherever the selection is (`RichTitle.svelte`): a link to a task its chip, any other its
  * words in a link's look. The text and the selection the field reports are always the note's own.
+ * The picture at [node] (the field's offset), the core's node selection, is drawn selected: the
+ * accent's tint behind it, as a task's chip has it.
  */
 internal class ChipTransformation(
     links: List<NoteLink>,
     private val ctx: NoteLinkContext,
     private val c: EnsydoColors,
     selection: TextRange?,
+    private val node: Int? = null,
 ) : VisualTransformation {
     private val candidates = links.filter { l ->
         l.picture != null || l.text != null ||
@@ -169,7 +172,11 @@ internal class ChipTransformation(
                 l.text != null && !l.bare -> " ${chipMark(ctx.tasks[l.task])} ${l.text} "
                 else -> chipLabel(l, ctx)
             }
-            val style = if (l.task == null) linkStyle(c) else chipStyle(ctx.tasks[l.task], c)
+            val style = when {
+                l.picture != null && l.from == node -> linkStyle(c).copy(background = c.chip)
+                l.task == null -> linkStyle(c)
+                else -> chipStyle(ctx.tasks[l.task], c)
+            }
             Chip(l.from, l.to, buildAnnotatedString { append(label); addStyle(style, 0, label.length) })
         }
         chips = made

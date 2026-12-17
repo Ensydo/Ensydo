@@ -129,9 +129,14 @@ class NotesEditorState(
             // A table the last answer selected whole stays selected for the next key in its row.
             val table = caret?.takeIf { it.path == at }?.table == true
             val cells = caret?.takeIf { it.path == at }?.cells
+            // So is a picture the last answer selected as a node (the core reads it only where it still is).
+            val node = caret?.takeIf { it.path == at }?.nodeAnchor
+            // A key on it (an arrow, Enter, a paste, a cut, a tick) is made where the core selected it; a
+            // replace says its own range.
+            val offset = if (node != null && caret != null && edit !is EditOp.Replace && edit !is EditOp.SetLink && edit !is EditOp.Unlink) caret.offset else edit.offset
             val m = try {
                 if (refused) error("no row at the caret")
-                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, edit.offset, stored, table, cells), edit.toJson()), seq)
+                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, offset, stored, table, cells, node), edit.toJson()), seq)
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)
@@ -143,15 +148,16 @@ class NotesEditorState(
     }
 
     /**
-     * A copy (or, [cut], a cut) of the range of table cells the core selected: [onText] hears the text
-     * for the clipboard (on the main thread), then a cut empties the cells. Nothing without a range.
+     * A copy (or, [cut], a cut) of the range of table cells the core selected, or of the picture it
+     * selected as a node: [onText] hears the text for the clipboard (on the main thread), then a cut
+     * empties the cells (deletes the picture). Nothing without either.
      */
     fun copyCells(cut: Boolean, onText: (String) -> Unit) {
         executor.execute {
             val m = last ?: return@execute
-            val caret = m.caret?.takeIf { it.cells != null } ?: return@execute
+            val caret = m.caret?.takeIf { it.cells != null || it.nodeAnchor != null } ?: return@execute
             val text = try {
-                core.copy(m.doc, caretJson(caret.path, caret.offset, caret.stored, caret.table, caret.cells))
+                core.copy(m.doc, caretJson(caret))
             } catch (e: Exception) {
                 null
             } ?: return@execute
@@ -164,15 +170,15 @@ class NotesEditorState(
     }
 
     /**
-     * The range of table cells is left without an edit (the user put the caret somewhere else): it
-     * isn't drawn any more, and the next keys are the text's.
+     * The range of table cells (or the picture selected as a node) is left without an edit (the user
+     * put the caret somewhere else): it isn't drawn any more, and the next keys are the text's.
      */
     fun dropCells() {
         val seq = sent.get()
         executor.execute {
             val m = last ?: return@execute
-            if (m.cells == null && m.caret?.cells == null) return@execute
-            val dropped = m.copy(caret = m.caret?.copy(cells = null), cells = null)
+            if (m.cells == null && m.caret?.cells == null && m.caret?.node != true) return@execute
+            val dropped = m.copy(caret = m.caret?.copy(cells = null, node = false), cells = null)
             last = dropped
             publish(dropped, seq, edited = false)
         }

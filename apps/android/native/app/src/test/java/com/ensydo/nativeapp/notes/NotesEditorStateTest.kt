@@ -394,4 +394,57 @@ class NotesEditorStateTest {
         settle()
         assertEquals(emptyList<String>(), core.copies)
     }
+
+    // An arrow onto a picture: the core selects it as a node, and the next keys (typing over it, an
+    // arrow, a copy and a cut) go back with it; putting the caret elsewhere drops it.
+    // @feature:tasks.description
+    @Test
+    fun aPictureSelectedAsANodeGoesBackWithTheNextEdit() {
+        val core = FakeNotesCore(caretAfter = { listOf(0) to 4 }, anchorAfter = { n -> if (n == 1 || n == 2) 3 else null }, nodeAfter = { it == 1 || it == 2 })
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0), EditOp.Arrow(CellDir.Right, 3))
+        settle()
+        assertEquals("""{"op":"arrow","dir":"right"}""", core.calls.last().third)
+        assertEquals(3, s.model.value?.caret?.nodeAnchor)
+        // An arrow on it is made at the core's caret, whatever offset the field said.
+        s.send(listOf(0), EditOp.Arrow(CellDir.Left, 0))
+        settle()
+        val arrow = org.json.JSONObject(core.calls.last().second)
+        assertEquals(4, arrow.getInt("offset"))
+        assertEquals(3, arrow.getInt("anchor"))
+        assertEquals(true, arrow.getBoolean("node"))
+        val copied = mutableListOf<String>()
+        s.copyCells(cut = true) { copied += it }
+        settle()
+        assertEquals(listOf("copied"), copied)
+        assertEquals(true, org.json.JSONObject(core.copies.last()).getBoolean("node"))
+        assertEquals("""{"op":"cut"}""", core.calls.last().third)
+        val cut = org.json.JSONObject(core.calls.last().second)
+        assertEquals(true, cut.getBoolean("node"))
+        // Made at the core's caret (anchor + 1), not at the cut's own offset 0, or the core would drop it.
+        assertEquals(4, cut.getInt("offset"))
+        assertEquals(3, cut.getInt("anchor"))
+        assertEquals(false, s.model.value?.caret?.node)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun aPictureSelectedAsANodeGoesWhenTheCaretIsPutElsewhere() {
+        val core = FakeNotesCore(caretAfter = { listOf(0) to 4 }, anchorAfter = { 3 }, nodeAfter = { it == 1 })
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0), EditOp.Arrow(CellDir.Right, 3))
+        settle()
+        assertEquals(true, s.model.value?.caret?.node)
+        s.dropCells()
+        settle()
+        assertEquals(false, s.model.value?.caret?.node)
+        s.send(listOf(0), EditOp.Replace(1, 1, "x"))
+        settle()
+        assertEquals(false, org.json.JSONObject(core.calls.last().second).has("node"))
+        s.copyCells(cut = false) {}
+        settle()
+        assertEquals(emptyList<String>(), core.copies)
+    }
 }
