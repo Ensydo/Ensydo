@@ -27,7 +27,6 @@ use std::rc::Rc;
 
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::nesting::note_invited;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::habits::{
     checkin_log_id, create_habit, habit_of, habit_records_of, move_habit, set_checkin,
@@ -1549,12 +1548,8 @@ fn answer(
     });
 }
 
-/// Invites `address` to `list` by email, noted first (as the list's Share does for an address
-/// with no account), so the list's keys reach them once their account is ready.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "ms times are well within f64's integers"
-)]
+/// Invites `address` to `list` by email: the sharing flow notes it first (as the list's Share
+/// does for an address with no account), so the list's keys reach them once their account is ready.
 async fn invite_by_email(
     flows: &sharing::Flows,
     engine: &Rc<Engine>,
@@ -1564,9 +1559,6 @@ async fn invite_by_email(
     now: i64,
     locale: Option<String>,
 ) -> sharing::Outcome {
-    if let Err(e) = note_invited(engine, list, address, now as f64).await {
-        return sharing::Outcome::Failed(Failure::from_engine(&e));
-    }
     let event = sharing::Event::InviteByEmail {
         now,
         list: list.to_owned(),

@@ -112,6 +112,8 @@ import com.ensydo.nativeapp.screens.today.TodayViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutinesScreen
+import com.ensydo.nativeapp.screens.share.ListShareHost
+import com.ensydo.nativeapp.screens.share.ShareListRow
 import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
 import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
 import com.ensydo.nativeapp.screens.calendar.CalendarScreen
@@ -142,7 +144,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
 enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, NewList, EditList, Account }
+enum class SheetKind { SignIn, NewList, EditList, Account, ShareList }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -725,6 +727,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        // Share… (the list's ⋮): inviting people to it.
+        val sharing = ui.listShown.takeIf { ui.sheet == SheetKind.ShareList }
+        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server) { ui.sheet = null }
+
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
@@ -1070,6 +1076,12 @@ private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
                 ui.headerMenu = null
                 ui.sheet = SheetKind.EditList
+            }
+            if (state.session != null) {
+                ShareListRow {
+                    ui.headerMenu = null
+                    ui.sheet = SheetKind.ShareList
+                }
             }
             MenuRow(
                 LucidePaths.Archive,
