@@ -378,7 +378,10 @@ add's parser for nothing).
   code and whether it is `bare`), found as the web's `titleParts` finds them
   (`markdown::title_links`); a read whose rows link to tasks carries `linkedTasks` (each linked
   task's title and state), and each shown screen keeps the set of tasks its read links to, so a
-  change to a linked task tells that screen alone (`screens/title_links.rs`). **Tested** by
+  change to a linked task tells that screen alone (`screens/title_links.rs`). The card's title
+  field, edited as it's shown, asks for its links as it is typed (`title_links`, uniffi
+  `markdown.rs`, the same shape) and rewrites one through `title_replace_link`; the card's
+  `linked` holds the tasks its title links to as well as its notes'. **Tested** by
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
   (random changes, compared with a fresh layout, Upcoming's too);
   `tests/screens_title_links.rs`; `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks,

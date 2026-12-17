@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.markdownEdit
 import uniffi.ensydo_core_uniffi.markdownOpen
+import uniffi.ensydo_core_uniffi.titleLinks
+import uniffi.ensydo_core_uniffi.titleReplaceLink
 
 /**
  * The Markdown part of the Rust core, as the editor's state calls it: plain functions with no state
@@ -16,12 +18,21 @@ interface NotesCore {
 
     /** An edit of [doc] at [caret] (JSON, as the core's `Caret` and `Edit`): `{"doc","caret","rows","markdown"}`. */
     fun edit(doc: String, caret: String, edit: String): String
+
+    /** A task title's links: `[{"from","to","text","url","task"?,"bare"}]` (the core's `title_links`). */
+    fun titleLinks(title: String): String = "[]"
+
+    /** The title with its link [from]–[to] changed to [text] linking to [href], or to plain text without one. */
+    fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String = title
 }
 
 /** The real core (equal for one server, so a state made for it is kept); [server] is the address of the server the user is signed in to (the core finds the links to its tasks). */
 data class UniffiNotesCore(private val server: String) : NotesCore {
     override fun open(markdown: String): String = markdownOpen(markdown, server)
     override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit, server)
+    override fun titleLinks(title: String): String = titleLinks(title, server)
+    override fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String =
+        titleReplaceLink(title, from.toUInt(), to.toUInt(), text, href)
 }
 
 /**

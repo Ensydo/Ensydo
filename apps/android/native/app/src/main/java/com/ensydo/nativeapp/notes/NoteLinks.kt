@@ -99,6 +99,40 @@ internal fun shiftLinks(links: List<NoteLink>, edit: EditOp.Replace): List<NoteL
 /** The links of a row in the field's text, which has the sentinel in front. */
 internal fun inField(links: List<NoteLink>) = links.map { it.copy(from = it.from + 1, to = it.to + 1) }
 
+/**
+ * A title typed from [old] to [new] with its [links] as pieces (`RichTitle.svelte`: Backspace takes
+ * a link whole): an edit that takes part of a link takes all of it. The title, and its links moved
+ * with the edit (a link it took is gone) until the core's come.
+ */
+internal fun editTitle(old: String, new: String, links: List<NoteLink>): Pair<String, List<NoteLink>> {
+    var p = 0
+    val max = minOf(old.length, new.length)
+    while (p < max && old[p] == new[p]) p++
+    var s = 0
+    while (s < max - p && old[old.length - 1 - s] == new[new.length - 1 - s]) s++
+    var from = p
+    var to = old.length - s
+    val typed = new.substring(p, new.length - s)
+    if (to > from) {
+        for (l in links) {
+            if (from < l.to && to > l.from) {
+                from = minOf(from, l.from)
+                to = maxOf(to, l.to)
+            }
+        }
+    }
+    val text = old.substring(0, from) + typed + old.substring(to)
+    val delta = typed.length - (to - from)
+    val moved = links.mapNotNull { l ->
+        when {
+            l.to <= from -> l
+            l.from >= to -> l.copy(from = l.from + delta, to = l.to + delta)
+            else -> null
+        }
+    }
+    return text to moved
+}
+
 /** A chip in the field: the text it stands for and what is shown in its place. */
 private class Chip(val from: Int, val to: Int, val shown: AnnotatedString) {
     val delta get() = shown.length - (to - from)
@@ -107,8 +141,9 @@ private class Chip(val from: Int, val to: Int, val shown: AnnotatedString) {
 /**
  * The field's text with a pasted link to a task (its text is its address: [NoteLink.bare]) as its
  * chip, the task's title in its place, until the selection touches it: then its address shows, to
- * edit it, as the web's editor does (`task-link-marks.ts`). The text and the selection the field
- * reports are always the note's own.
+ * edit it, as the web's editor does (`task-link-marks.ts`). A title's link ([NoteLink.text]) is a
+ * piece wherever the selection is (`RichTitle.svelte`): a link to a task its chip, any other its
+ * words in a link's look. The text and the selection the field reports are always the note's own.
  */
 internal class ChipTransformation(
     links: List<NoteLink>,
@@ -117,7 +152,7 @@ internal class ChipTransformation(
     selection: TextRange?,
 ) : VisualTransformation {
     private val candidates = links.filter { l ->
-        l.picture != null ||
+        l.picture != null || l.text != null ||
             l.bare && l.task != null && (selection == null || !(selection.min <= l.to && selection.max >= l.from))
     }.sortedBy { it.from }
 
@@ -128,8 +163,13 @@ internal class ChipTransformation(
         val made = candidates.mapNotNull { l ->
             if (l.from < at || l.to > text.length || l.to <= l.from) return@mapNotNull null
             at = l.to
-            val label = l.picture ?: chipLabel(l, ctx)
-            val style = if (l.picture != null) linkStyle(c) else chipStyle(ctx.tasks[l.task], c)
+            val label = when {
+                l.picture != null -> l.picture
+                l.text != null && l.task == null -> l.text
+                l.text != null && !l.bare -> " ${chipMark(ctx.tasks[l.task])} ${l.text} "
+                else -> chipLabel(l, ctx)
+            }
+            val style = if (l.task == null) linkStyle(c) else chipStyle(ctx.tasks[l.task], c)
             Chip(l.from, l.to, buildAnnotatedString { append(label); addStyle(style, 0, label.length) })
         }
         chips = made

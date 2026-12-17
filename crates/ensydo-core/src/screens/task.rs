@@ -560,10 +560,16 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
     }
 }
 
-/// The tasks the `body`'s links point to, which the view has (`task-links.svelte.ts` `find`).
+/// The tasks the `title`'s and the `body`'s links point to, which the view has
+/// (`task-links.svelte.ts` `find`).
 #[cfg(feature = "markdown")]
-fn linked_tasks(view: &ViewData, body: &str) -> Vec<LinkedTask> {
-    let codes = crate::markdown::task_codes(body);
+fn linked_tasks(view: &ViewData, title: &str, body: &str) -> Vec<LinkedTask> {
+    let mut codes = crate::markdown::title_task_codes(title);
+    for code in crate::markdown::task_codes(body) {
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
     if codes.is_empty() {
         return Vec::new();
     }
@@ -594,7 +600,7 @@ pub(super) fn linked_task(view: &ViewData, code: &str, id: &str) -> Option<Linke
 
 /// (Only the native notes editor draws chips: the Markdown is read with its feature.)
 #[cfg(not(feature = "markdown"))]
-fn linked_tasks(_view: &ViewData, _body: &str) -> Vec<LinkedTask> {
+fn linked_tasks(_view: &ViewData, _title: &str, _body: &str) -> Vec<LinkedTask> {
     Vec::new()
 }
 
@@ -1001,7 +1007,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
         section,
         sections,
         row: row(t),
-        linked: linked_tasks(view, &body),
+        linked: linked_tasks(view, &text(t, "title").unwrap_or_default(), &body),
         body,
         checklist: objects(t, "checklist")
             .filter_map(|c| {
