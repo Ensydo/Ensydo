@@ -79,6 +79,17 @@ class ListScreenshotTest {
     }
 
     // @feature:sections.manage @feature:views.completed-toggle
+    // The filter chips chosen: Types, Assigned to and Tags say what they keep.
+    // @feature:tags.filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun filtersLight() = capture("list-filters-light", model = sampleFilteredList)
+
+    // @feature:tags.filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun filtersDark() = capture("list-filters-dark", model = sampleFilteredList)
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = capture("list-light")

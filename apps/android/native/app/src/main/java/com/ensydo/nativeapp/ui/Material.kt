@@ -1,7 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -137,3 +140,26 @@ internal fun menuItemColors(destructive: Boolean = false): MenuItemColors {
         leadingIconColor = if (destructive) c.destructive else c.mutedForeground,
     )
 }
+
+/**
+ * A filter chip as the web's (`TagFilterBar`): plain muted text until chosen, then the accent fill
+ * and the foreground; no outline either way.
+ */
+@Composable
+internal fun filterChipColors(): SelectableChipColors {
+    val c = LocalColors.current
+    return FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = c.mutedForeground,
+        iconColor = c.mutedForeground,
+        selectedContainerColor = c.accent,
+        selectedLabelColor = c.foreground,
+        selectedLeadingIconColor = c.foreground,
+        selectedTrailingIconColor = c.foreground,
+    )
+}
+
+/** No outline on a filter chip, chosen or not. */
+@Composable
+internal fun filterChipBorder(selected: Boolean): BorderStroke =
+    FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = Color.Transparent, selectedBorderColor = Color.Transparent)
