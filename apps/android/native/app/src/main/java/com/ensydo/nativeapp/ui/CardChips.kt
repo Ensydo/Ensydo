@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,7 +39,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 // @feature:tasks.open-details
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CardChips(facts: CardFacts, modifier: Modifier = Modifier) {
+fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Unit)? = null) {
     val c = LocalColors.current
     val words = currentRowWords()
     FlowRow(
@@ -52,7 +54,7 @@ fun CardChips(facts: CardFacts, modifier: Modifier = Modifier) {
                 "now" -> c.info to c.info.copy(alpha = 0.10f)
                 else -> c.mutedForeground to c.fillQuiet
             }
-            Chip(bg, "when-chip") { WhenParts(w, fg, words) }
+            Chip(bg, "when-chip", onWhen) { WhenParts(w, fg, words) }
         }
         if (facts.pinned) {
             Chip(c.fillQuiet, "detail-pinned") {
@@ -115,11 +117,13 @@ private fun FlowRowScope.WhenParts(w: WhenChip, fg: Color, words: RowWords) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chip(bg: Color, tag: String, content: @Composable FlowRowScope.() -> Unit) {
+private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, content: @Composable FlowRowScope.() -> Unit) {
+    val shape = RoundedCornerShape(Radii.radiusPill)
     FlowRow(
         Modifier
             .heightIn(min = 32.dp)
-            .background(bg, RoundedCornerShape(Radii.radiusPill))
+            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
+            .background(bg, shape)
             .padding(horizontal = 13.dp, vertical = 5.dp)
             .testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

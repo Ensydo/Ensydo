@@ -280,6 +280,21 @@ sleep 2
 task_id "Renamed on the phone" > /dev/null || { echo "no row renamed on the phone" >&2; exit 1; }
 cli_sees "Renamed on the phone"
 
+# Give it a start on its card's When picker (Tomorrow); the CLI sees the date.
+# @feature:tasks.due-date
+id=$(task_id "Renamed on the phone") || true
+tap "task-$id"
+tap when-open
+tap pick-tomorrow
+shot 03b-when-picker
+tap when-done
+tap new-task-save
+for _ in $(seq 1 30); do
+  "${cli[@]}" ls 2>/dev/null | grep -F "Renamed on the phone" | grep -q "start 20" && break
+  sleep 2
+done
+"${cli[@]}" ls 2>/dev/null | grep -F "Renamed on the phone" | grep -q "start 20" || { echo "the CLI never saw the phone's start date" >&2; "${cli[@]}" ls >&2 || true; exit 1; }
+
 # 3. Another device's change reaches the app's next cold start; each start is timed from the
 # process's start to the last opened list painted (MainActivity's EnsydoStart line).
 "${cli[@]}" add "Second from the CLI"

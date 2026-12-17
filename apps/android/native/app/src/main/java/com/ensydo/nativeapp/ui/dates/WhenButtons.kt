@@ -1,0 +1,50 @@
+package com.ensydo.nativeapp.ui.dates
+
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.Hourglass
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PressBox
+
+/**
+ * The card band's date buttons (TaskDetailFooter's quick actions): the calendar until the task
+ * has a date, the hourglass until it has a deadline. Once set, the chips row's When chip opens
+ * the picker instead. A tap opens it on [onOpen]'s page.
+ */
+// @feature:tasks.due-date
+@Composable
+fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (model.start == null && !model.someday) {
+            IconButton(LucidePaths.CalendarDays, stringResource(R.string.`when`), "when-open") { onOpen(WhenPage.Main) }
+        }
+        // @feature:tasks.deadline
+        if (model.deadline == null) {
+            IconButton(LucidePaths.Hourglass, stringResource(R.string.deadline), "deadline-open") { onOpen(WhenPage.Deadline) }
+        }
+    }
+}
+
+@Composable
+private fun IconButton(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp).testTag(tag).semantics { contentDescription = label },
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+    ) { Ico(icon, c.mutedForeground, 20.dp) }
+}

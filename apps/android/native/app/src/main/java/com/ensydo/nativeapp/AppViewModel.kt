@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
@@ -565,6 +566,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setBody(id: String, body: String, listId: String? = null) {
         val space = listId ?: state.spaceId ?: return
         write(space, id) { JSONObject().put("body", body) }
+    }
+
+    /**
+     * A tap in a task's When picker: the core's `when` event, which works out the change from the
+     * task as stored (`DueEditor.svelte`) and writes it.
+     */
+    fun editWhen(id: String, edit: WhenEdit) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("when", "edit").put("now", at).put("id", id).also(edit::into) }
     }
 
     /** Ticks or unticks a task; [listId] is its list's, else the open list's. */

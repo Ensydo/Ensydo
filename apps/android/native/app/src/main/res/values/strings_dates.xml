@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The task card's When picker (dates and repeat): the web's messages of the same name. -->
+<resources>
+    <string name="when">When</string>
+    <string name="start_time">Start time</string>
+    <string name="time">Time</string>
+    <string name="all_day">All day</string>
+    <string name="deadline">Deadline</string>
+    <string name="deadline_time">Deadline time</string>
+    <string name="deadline_must">Must be done by</string>
+    <string name="repeat_label">Repeat</string>
+    <string name="quick_evening">Evening</string>
+    <string name="week_monday">Monday</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_done">Done</string>
+    <string name="remove_deadline">Remove deadline</string>
+    <string name="clear_named">Remove %1$s</string>
+    <string name="action_back">Back</string>
+    <string name="remove_dates">Clear dates</string>
+    <string name="repeat_never">Never</string>
+    <string name="repeat_unit_day">Day</string>
+    <string name="repeat_unit_week">Week</string>
+    <string name="repeat_unit_month">Month</string>
+    <string name="repeat_unit_year">Year</string>
+    <string name="repeat_workdays">Weekdays</string>
+    <string name="repeat_weekdays">Every weekday</string>
+    <string name="repeat_every_day_name">Every %1$s</string>
+    <string name="repeat_every_on">%1$s: %2$s</string>
+    <string name="repeat_on_last_day">%1$s on the last day</string>
+    <string name="repeat_on_month_day">%1$s on day %2$s</string>
+    <string name="repeat_on_days">%1$s on %2$s</string>
+    <string name="repeat_summary_paused">%1$s · paused</string>
+    <string name="repeat_none">Doesn\'t repeat</string>
+    <string name="repeat_none_hint">Pick how often it repeats below.</string>
+    <string name="repeat_next">Next: %1$s</string>
+    <string name="repeat_next_none">No further dates</string>
+    <string name="repeat_next_after_done">Next: %1$s after you tick it off</string>
+    <string name="repeat_next_days_after_done">Next: the next %1$s after you tick it off</string>
+    <string name="repeat_next_workday_after_done">Next: the next weekday after you tick it off</string>
+    <string name="repeat_on_day_n">On day %1$s</string>
+    <string name="repeat_monthly_last">Last day of the month</string>
+    <string name="repeat_every">Every</string>
+    <string name="repeat_ends">Ends</string>
+    <string name="repeat_end_never">Never</string>
+    <string name="repeat_end_date">On date</string>
+    <string name="repeat_end_after_count">After a count</string>
+    <string name="repeat_end_on">On %1$s</string>
+    <string name="repeat_end_times">times</string>
+    <string name="repeat_end_times_label">Number of times</string>
+    <string name="repeat_pause">Pause</string>
+    <string name="repeat_paused_hint">The repeat is paused, not deleted. Marking the task done finishes it for good.</string>
+    <string name="repeat_count_from_done">Count from completion</string>
+    <string name="repeat_count_from_done_hint">The next date follows when you tick it off</string>
+    <string name="repeat_on_these_days">On these days</string>
+    <string name="repeat_step_less">One less</string>
+    <string name="repeat_step_more">One more</string>
+    <string name="time_hour">Hour</string>
+    <string name="time_minute">Minute</string>
+    <string name="repeats">Repeats</string>
+    <plurals name="repeat_every_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="repeat_every_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="repeat_every_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="repeat_every_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
+    </plurals>
+    <plurals name="repeat_step_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="repeat_step_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <plurals name="repeat_step_months">
+        <item quantity="one">month</item>
+        <item quantity="other">months</item>
+    </plurals>
+    <plurals name="repeat_step_years">
+        <item quantity="one">year</item>
+        <item quantity="other">years</item>
+    </plurals>
+    <plurals name="repeat_end_after">
+        <item quantity="one">After %1$d time</item>
+        <item quantity="other">After %1$d times</item>
+    </plurals>
+    <plurals name="unit_day">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="unit_week">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="unit_month">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="unit_year">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+</resources>
