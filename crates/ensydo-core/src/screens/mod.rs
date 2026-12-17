@@ -53,6 +53,7 @@ pub mod routine_day;
 pub mod routine_editor;
 pub mod routine_month;
 pub mod routine_move;
+pub mod routine_people;
 pub mod routine_share;
 pub mod routine_taps;
 pub mod routines;
@@ -924,6 +925,13 @@ fn wanted_people(
             _ => {}
         }
     }
+    let routine_open: BTreeSet<&str> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Routine { id } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
     let today = shown.contains_key(&ScreenKey::Today);
     if me.is_some() && (page || today || !details.is_empty()) {
         let all = view.habits.iter().chain(&view.archived_habits);
@@ -937,8 +945,9 @@ fn wanted_people(
             let checkable =
                 details.contains(text(h.get("id")).unwrap_or_default()) || (active && page);
             let turns = text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns");
-            let wanted =
-                text(routine.get("kind")) == Some("chore") && ((turns && asked) || checkable);
+            // A routine's details: its list's people (its faces, whose it is, its people block).
+            let wanted = routine_open.contains(text(h.get("id")).unwrap_or_default())
+                || (text(routine.get("kind")) == Some("chore") && ((turns && asked) || checkable));
             let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
             wanted.then(|| list.to_owned())
         }));
@@ -1137,8 +1146,11 @@ impl Screens {
             ScreenKey::Routines { look } => {
                 Screen::Routines(Box::new(routines_page::page(v, cx, look, &people)))
             }
-            ScreenKey::Routine { id } => routines_page::details(v, cx, id, &people)
-                .map_or(Screen::Missing, |d| Screen::Routine(Box::new(d))),
+            ScreenKey::Routine { id } => {
+                let members = |list: &str| self.people.get(list)?.data.as_ref();
+                routines_page::details(v, cx, id, &people, &self.spaces, &members)
+                    .map_or(Screen::Missing, |d| Screen::Routine(Box::new(d)))
+            }
             ScreenKey::RoutineDay { id, date } => {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
                 routine_day::build(v, cx, id, date, &people, &members)
@@ -1884,7 +1896,8 @@ impl Screens {
 }
 
 /// A screen built with the stored spaces ([`Screens::spaces`]): a routine's Move and Share
-/// sheets, Browse (its areas' owners and people) and a list (its Move to area).
+/// sheets, Browse (its areas' owners and people), a list (its Move to area) and a routine's
+/// details (whose a watched one is: its list's owner).
 fn needs_spaces(key: &ScreenKey) -> bool {
     matches!(
         key,
@@ -1893,6 +1906,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::DeleteAccount { .. }
             | ScreenKey::Browse
             | ScreenKey::List { .. }
+            | ScreenKey::Routine { .. }
     )
 }
 

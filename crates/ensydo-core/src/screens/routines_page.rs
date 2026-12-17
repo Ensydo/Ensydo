@@ -626,6 +626,12 @@ pub struct RoutineDetails {
     /// A routine of times a period: `day`, `week` or `month` (the rate is "of days" or "of
     /// weeks", the period "This week" or "This month"); `None` for one every N.
     pub per: Option<String>,
+    /// The others in its list (agents left out): the header's faces; empty until known.
+    pub shared_with: Vec<super::routine_day::Person>,
+    /// Only watched: the name of whose it is (the list's owner), when known.
+    pub owner: Option<String>,
+    /// Its people (`HabitPeople.svelte`); `None` outside a list.
+    pub people: Option<super::routine_people::RoutinePeople>,
 }
 
 fn text<'a>(h: &'a Obj, k: &str) -> Option<&'a str> {
@@ -1212,11 +1218,13 @@ pub fn page(
 
 /// A routine's details; `None` when it isn't there. `people`: its list's people for turns.
 #[must_use]
-pub fn details(
+pub fn details<'a>(
     view: &ViewData,
     cx: &Cx,
     id: &str,
     people: &dyn Fn(&str) -> Option<Vec<String>>,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
+    members: &dyn Fn(&str) -> Option<&'a super::members::People>,
 ) -> Option<RoutineDetails> {
     let today = cx.today.as_str();
     let ws = cx.week_start;
@@ -1264,7 +1272,11 @@ pub fn details(
     let watching = truthy(h.get("watching"));
     let takes_part = truthy(h.get("takesPart"));
     let year = year_days(&t, today, ws);
+    let facts = super::routine_people::facts(view, cx, h, &t, spaces, members);
     Some(RoutineDetails {
+        shared_with: facts.shared_with,
+        owner: facts.owner,
+        people: facts.people,
         description: opt(h, "description").unwrap_or_default(),
         category: opt(h, "category"),
         archived,

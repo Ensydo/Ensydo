@@ -3904,3 +3904,84 @@ fn the_shell_sends_a_join_as_json() {
         }
     );
 }
+
+impl World {
+    /// Routine `id`'s details.
+    fn details(&mut self, id: &str) -> ensydo_core::screens::routines_page::RoutineDetails {
+        let key = ScreenKey::Routine { id: id.into() };
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        let Some(Screen::Routine(d)) = self.core.screen(&key) else {
+            panic!("no details");
+        };
+        (**d).clone()
+    }
+}
+
+// @feature:habits.details
+#[test]
+fn the_details_show_whom_its_shared_with_and_each_of_us_with_join_and_leave() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let alex = account("alex", "alex@example.com", 0x33);
+    w.serving(&[(&home, vec![in_list(&alex, "editor")])]);
+    let moved = w.moved("h", Some(&home), "each");
+    let d = w.details(&moved);
+    let ids = |p: &[ensydo_core::screens::routine_day::Person]| -> Vec<String> {
+        p.iter().map(|p| p.id.clone()).collect()
+    };
+    assert_eq!(
+        ids(&d.shared_with),
+        ["alex"],
+        "the others: the header's faces"
+    );
+    assert_eq!(d.owner, None, "not watched");
+    let p = d.people.unwrap();
+    assert_eq!(
+        (p.list.as_deref(), p.mode.as_deref()),
+        (Some("Home"), Some("each"))
+    );
+    let joined: Vec<_> = p.joined.iter().map(|j| j.person.id.clone()).collect();
+    assert_eq!(joined, [ME], "the user takes part, their week beside");
+    assert_eq!(p.joined[0].week.len(), 7);
+    assert!(p.joined[0].person.you && p.can_leave);
+    assert_eq!(ids(&p.not_in), ["alex"]);
+    // Left: the user's row offers Join.
+    w.join(&moved, false);
+    let p = w.details(&moved).people.unwrap();
+    assert!(p.joined.is_empty() && !p.can_leave);
+    assert_eq!(ids(&p.not_in), [ME, "alex"]);
+    assert!(p.not_in[0].you);
+}
+
+// @feature:habits.details
+#[test]
+fn together_shows_who_checked_in_on_the_last_days_and_by_person() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let alex = account("alex", "alex@example.com", 0x33);
+    w.serving(&[(&home, vec![in_list(&alex, "editor")])]);
+    let moved = w.moved("h", Some(&home), "together");
+    w.tap(&moved, TODAY, Tap::Ring);
+    let p = w.details(&moved).people.unwrap();
+    assert_eq!(p.mode.as_deref(), Some("together"));
+    assert_eq!(p.days.len(), 7);
+    let today = &p.days[0];
+    assert_eq!(
+        (today.date.as_str(), today.days, today.count, today.marks),
+        (TODAY, 0, 1.0, 1)
+    );
+    let who: Vec<_> = today
+        .people
+        .iter()
+        .map(|c| (c.person.id.as_str(), c.count))
+        .collect();
+    assert_eq!(who, [(ME, 1.0)]);
+    assert!(p.days[1].people.is_empty());
+    let by: Vec<_> = p
+        .by_person
+        .iter()
+        .map(|c| (c.person.id.as_str(), c.count))
+        .collect();
+    assert_eq!(by, [(ME, 1.0), ("alex", 0.0)]);
+}
