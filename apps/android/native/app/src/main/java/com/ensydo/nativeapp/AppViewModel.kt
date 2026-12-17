@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
@@ -25,6 +26,7 @@ import com.ensydo.nativeapp.core.OpenedFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.Revoked
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
@@ -64,6 +66,7 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.joinLink
+import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
 
 enum class Phase { Starting, SignedOut, Ready }
@@ -105,6 +108,16 @@ data class UiState(
     val join: Join? = null,
     /** A join link came while an account is signed in: log out first (the web's `join_signed_in`). */
     val joinSignedIn: Boolean = false,
+    /** "Forgot password?" on a server that mails reset links: its form, then "Check your email". */
+    val forgot: Forgot? = null,
+    /** "Forgot password?" on a server that can't mail: the sheet says to ask its admin. */
+    val forgotAdmin: Boolean = false,
+    /** A reset link the app was opened with, until the new password is set or the link fails. */
+    val reset: Reset? = null,
+    /** A reset link came while an account is signed in: log out first. */
+    val resetSignedIn: Boolean = false,
+    /** What a password reset ended besides the sessions, to say once signed in. */
+    val revoked: Revoked? = null,
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
@@ -127,6 +140,59 @@ data class Join(
     val host: String get() = server.substringAfter("://")
 
     override fun toString() = "Join($server, expired=$expired)"
+}
+
+/**
+ * "Forgot password?" on [server]: the address typed, the one the link went to once it went
+ * ([sentTo]), and the seconds until it may go again ([resendIn], the web's `resendIn`).
+ */
+@Immutable
+data class Forgot(val server: String, val email: String = "", val sentTo: String? = null, val resendIn: Int = 0)
+
+/** Where a password reset is (the web's ResetPassword steps). */
+enum class ResetStep {
+    /** Asking the server what the link needs. */
+    Checking,
+
+    /** That question failed (offline): try again. */
+    CheckFailed,
+
+    /** The account has data: its recovery key first. */
+    Key,
+
+    /** The new password (with the data kept, or an account without data). */
+    Password,
+
+    /** No recovery key: the data goes, and the account carries on empty. */
+    StartOver,
+}
+
+/**
+ * A reset link the app was opened with (the core's `reset_link`): where, for whom, and what the
+ * server said it needs ([twoStep]: the authenticator's code too). [keyKept]: the recovery key
+ * opened the data, so the new password keeps it. The token stays out of logs.
+ */
+@Immutable
+data class Reset(
+    val server: String,
+    val token: String,
+    val email: String,
+    val step: ResetStep = ResetStep.Checking,
+    val twoStep: Boolean = false,
+    val keyKept: Boolean = false,
+) {
+    /**
+     * At the core's [step] (`key`, `password`, or `code`: the password with the authenticator's
+     * code); another name keeps the step.
+     */
+    fun at(step: String, twoStep: Boolean = this.twoStep): Reset = when (step) {
+        "key" -> copy(step = ResetStep.Key, keyKept = false, twoStep = twoStep)
+        "password" -> copy(step = ResetStep.Password, twoStep = twoStep)
+        "code" -> copy(step = if (this.step == ResetStep.StartOver) ResetStep.StartOver else ResetStep.Password, twoStep = true)
+        else -> copy(twoStep = twoStep)
+    }
+
+    override fun toString() = "Reset($server, $step)"
 }
 
 /** A recovery key to show once; never logged (its `toString` leaves it out) nor kept. */
@@ -439,6 +505,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         data class Unlock(val session: Session) : Flow
 
         data object SignOut : Flow
+
+        /** "Forgot password?": asking the server whether it mails reset links. */
+        data class ForgotMethods(val server: String, val email: String) : Flow
+
+        /** Mailing the reset link to [email]. */
+        data class Forgot(val email: String) : Flow
+
+        /** Asking what the reset link needs; [withKey]: whether the recovery key typed opens the data. */
+        data class CheckReset(val withKey: Boolean) : Flow
+
+        /** Setting the new password with the reset link. */
+        data class ResetPassword(val server: String, val email: String) : Flow
     }
 
     private var flow: Flow? = null
@@ -453,6 +531,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.Invitation -> invitation(note)
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
+            is Flow.ForgotMethods -> forgotMethods(f, note)
+            is Flow.Forgot -> forgotSent(f, note)
+            is Flow.CheckReset -> resetChecked(f, note)
+            is Flow.ResetPassword -> resetDone(f, note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
@@ -727,7 +809,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signIn(server: String, email: String, password: String) {
         if (state.signingIn) return
         twoStep = null
-        state = state.copy(signingIn = true, signInError = null, twoStep = false)
+        state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
         val e = email.trim()
         val at = now()
         viewModelScope.launch {
@@ -780,7 +862,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         twoStep = null
         pendingSignUp = null
         // Busy until the server answers: no second core, and no sign-up racing this question.
-        state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false)
+        state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false, forgotAdmin = false)
         val s = server.trim().trimEnd('/')
         // An invitation to this server signs up even where sign-up is by invitation only.
         if (state.join?.server == s) {
@@ -799,11 +881,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * A link the app was opened with (`MainActivity`). A join link (`account.sign-up-invite-only`)
      * opens its sign-up once the cold start knows whether an account is signed in; signed in, it
-     * says to log out first. Other links are for later.
+     * says to log out first. A reset link (`account.forgot-password`) opens the reset the same way.
+     * Other links are for later.
      */
     fun openLink(url: String) {
         viewModelScope.launch {
-            val link = withContext(Dispatchers.Default) { joinLink(url) } ?: return@launch
+            val (link, reset) = withContext(Dispatchers.Default) {
+                joinLink(url)?.let { it to null } ?: (null to resetLink(url))
+            }
+            if (reset != null) return@launch openReset(reset.server, reset.token, reset.email)
+            if (link == null) return@launch
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
             if (ready.session != null) {
                 state = state.copy(joinSignedIn = true)
@@ -964,6 +1051,256 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             event("account", "signUp").put("now", at).put("email", p.email).put("password", p.password)
                 .put("locale", locale()).put("code", code ?: JSONObject.NULL).put("invite", p.invite ?: JSONObject.NULL)
         }
+    }
+
+    /**
+     * "Forgot password?" (`account.forgot-password`): asks [server] whether it mails reset links
+     * (`methods`); yes opens the form with [email] in it, no says to ask the server's admin.
+     */
+    fun forgot(server: String, email: String) {
+        if (state.signingIn) return
+        twoStep = null
+        val s = server.trim().trimEnd('/')
+        state = state.copy(signingIn = true, signInError = null, forgotAdmin = false, twoStep = false)
+        val at = now()
+        viewModelScope.launch {
+            closeDriver()
+            val d = openCore(s, null) ?: return@launch
+            flow = Flow.ForgotMethods(s, email.trim())
+            d.send { event("account", "methods").put("now", at) }
+        }
+    }
+
+    private fun forgotMethods(f: Flow.ForgotMethods, note: AccountNote) {
+        state = when {
+            note is AccountNote.Methods && note.reset -> state.copy(signingIn = false, forgot = Forgot(f.server, f.email))
+            note is AccountNote.Methods -> state.copy(signingIn = false, forgotAdmin = true)
+            else -> state.copy(signingIn = false, signInError = (note as? AccountNote.Failed)?.code ?: "failed")
+        }
+    }
+
+    /** The forgot form's "Send link": the reset link to [email] (`forgotPassword`). */
+    fun sendForgot(email: String) {
+        val f = state.forgot ?: return
+        if (state.signingIn || email.isBlank()) return
+        val e = email.trim()
+        state = state.copy(signingIn = true, signInError = null, forgot = f.copy(email = e))
+        val at = now()
+        viewModelScope.launch {
+            val d = driver ?: openCore(f.server, null) ?: return@launch
+            flow = Flow.Forgot(e)
+            d.send { event("account", "forgotPassword").put("now", at).put("email", e).put("locale", locale()) }
+        }
+    }
+
+    private fun forgotSent(f: Flow.Forgot, note: AccountNote) {
+        val forgot = state.forgot
+        state = when {
+            forgot == null -> state.copy(signingIn = false)
+            note is AccountNote.ResetMailed -> {
+                countResend()
+                state.copy(signingIn = false, forgot = forgot.copy(sentTo = f.email, resendIn = RESEND_S))
+            }
+            else -> state.copy(signingIn = false, signInError = (note as? AccountNote.Failed)?.code ?: "failed")
+        }
+    }
+
+    private var resendClock: Job? = null
+
+    /** Counts [Forgot.resendIn] down to 0, a second at a time. */
+    private fun countResend() {
+        resendClock?.cancel()
+        val until = SystemClock.elapsedRealtime() + RESEND_S * 1000L
+        resendClock = viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                val left = ((until - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
+                val f = state.forgot ?: return@launch
+                state = state.copy(forgot = f.copy(resendIn = left))
+                if (left == 0) return@launch
+            }
+        }
+    }
+
+    /** "Didn't get it? Send it again": back to the form, the address still in it. */
+    fun forgotAgain() {
+        val f = state.forgot ?: return
+        if (state.signingIn || f.resendIn > 0) return
+        state = state.copy(forgot = f.copy(sentTo = null), signInError = null)
+    }
+
+    /** Back to signing in from the forgot form, its "Check your email" or a reset (the sheet closed). */
+    fun leaveForgot() {
+        if (state.signingIn) return
+        if (state.forgot == null && state.reset == null && !state.forgotAdmin) return
+        resetKey = null
+        if (state.reset != null) closeDriver()
+        state = state.copy(forgot = null, forgotAdmin = false, reset = null, signInError = null)
+    }
+
+    /** The recovery key that opened the data (`checkReset` said so), for `resetPassword`; never in [UiState]. */
+    private var resetKey: String? = null
+
+    /** The recovery key being checked, until `checkReset` answers. */
+    private var resetKeyAsked: String? = null
+
+    /**
+     * A reset link: once the cold start knows whether an account is signed in, asks the server
+     * what the reset needs (`checkReset`); signed in, it says to log out first (the log-out clears
+     * this phone's data, so the reset never meets another account's).
+     */
+    private suspend fun openReset(server: String, token: String, email: String) {
+        val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+        if (ready.session != null) {
+            state = state.copy(resetSignedIn = true)
+            return
+        }
+        twoStep = null
+        pendingSignUp = null
+        resetKey = null
+        state = state.copy(
+            reset = Reset(server, token, email),
+            forgot = null,
+            forgotAdmin = false,
+            join = null,
+            signingUp = false,
+            signingIn = true,
+            signInError = null,
+            signUpCodeTo = null,
+            twoStep = false,
+        )
+        closeDriver()
+        openCore(server, null) ?: return
+        sendCheckReset(null)
+    }
+
+    /** The "log out first" note of a reset link was read. */
+    fun resetSignedInSeen() {
+        state = state.copy(resetSignedIn = false)
+    }
+
+    /** Checking the link failed (offline): "Try again". */
+    fun checkResetAgain() {
+        val r = state.reset ?: return
+        if (state.signingIn) return
+        state = state.copy(signingIn = true, signInError = null, reset = r.copy(step = ResetStep.Checking))
+        viewModelScope.launch {
+            if (driver == null) openCore(r.server, null) ?: return@launch
+            sendCheckReset(null)
+        }
+    }
+
+    /** The key step's "Continue": whether [key] opens the data (`checkReset` with it). */
+    fun resetWithKey(key: String) {
+        if (state.reset == null || state.signingIn || key.isBlank()) return
+        state = state.copy(signingIn = true, signInError = null)
+        sendCheckReset(key.trim())
+    }
+
+    private fun sendCheckReset(key: String?) {
+        val r = state.reset
+        val d = driver
+        if (r == null || d == null) {
+            state = state.copy(signingIn = false)
+            return
+        }
+        resetKeyAsked = key
+        flow = Flow.CheckReset(withKey = key != null)
+        val at = now()
+        d.send {
+            event("account", "checkReset").put("now", at).put("token", r.token).put("email", r.email)
+                .put("recoveryKey", key ?: JSONObject.NULL)
+        }
+    }
+
+    private fun resetChecked(f: Flow.CheckReset, note: AccountNote) {
+        val r = state.reset ?: return run { state = state.copy(signingIn = false) }
+        val asked = resetKeyAsked
+        resetKeyAsked = null
+        state = when (note) {
+            is AccountNote.ResetCheck -> {
+                if (f.withKey) resetKey = asked
+                state.copy(signingIn = false, reset = r.at(note.step, twoStep = note.twoStep).copy(keyKept = f.withKey))
+            }
+            is AccountNote.Failed -> {
+                if (note.step == "forgot") return resetGone(note.code)
+                // No step from the core: where it is (the key step says why), or "Try again" for the first check.
+                val stay = if (r.step == ResetStep.Checking) r.copy(step = ResetStep.CheckFailed) else r
+                state.copy(signingIn = false, signInError = note.code, reset = note.step?.let { stay.at(it) } ?: stay)
+            }
+            else -> state.copy(signingIn = false, signInError = "failed", reset = r.copy(step = ResetStep.CheckFailed))
+        }
+    }
+
+    /** "I don't have my recovery key" ([ResetStep.StartOver]) and "I found my recovery key" ([ResetStep.Key]). */
+    fun resetStep(step: ResetStep) {
+        val r = state.reset ?: return
+        if (state.signingIn) return
+        resetKey = null
+        state = state.copy(signInError = null, reset = r.copy(step = step, keyKept = false))
+    }
+
+    /**
+     * Sets the new password (`resetPassword`): with the recovery key that opened the data, or,
+     * starting over, without the data (the core clears this phone's store once the server took it).
+     */
+    fun resetSave(password: String, code: String?) {
+        val r = state.reset ?: return
+        if (state.signingIn || password.isEmpty()) return
+        val startOver = r.step == ResetStep.StartOver
+        state = state.copy(signingIn = true, signInError = null)
+        val key = resetKey.takeUnless { startOver }
+        val c = code?.filterNot(Char::isWhitespace)?.takeIf { r.twoStep && it.isNotEmpty() }
+        val at = now()
+        viewModelScope.launch {
+            val d = driver ?: openCore(r.server, null) ?: return@launch
+            flow = Flow.ResetPassword(r.server, r.email)
+            d.send {
+                event("account", "resetPassword").put("now", at).put("token", r.token).put("email", r.email)
+                    .put("password", password).put("recoveryKey", key ?: JSONObject.NULL).put("startOver", startOver)
+                    .put("code", c ?: JSONObject.NULL)
+            }
+        }
+    }
+
+    private fun resetDone(f: Flow.ResetPassword, note: AccountNote) {
+        val r = state.reset
+        if (note is AccountNote.SignedIn) {
+            resetKey = null
+            // What else the reset ended, said once signed in (the web's `showRevoked`).
+            state = state.copy(reset = null, revoked = note.revoked)
+            // Signed in as a sign-in ends: the session kept, the sync opened; a new recovery key
+            // (starting over) is shown once.
+            return signedIn(Flow.SignIn(f.server, f.email), note)
+        }
+        val failed = note as? AccountNote.Failed ?: AccountNote.Failed("failed")
+        Log.w(TAG, "reset failed: ${failed.code}")
+        if (failed.step == "forgot") return resetGone(failed.code)
+        if (failed.step == "key") resetKey = null
+        state = when {
+            r == null -> state.copy(signingIn = false)
+            // The step the core goes back to, else where it is, with why.
+            failed.step != null -> state.copy(signingIn = false, signInError = failed.code.takeUnless { failed.step == "code" }, reset = r.at(failed.step))
+            else -> state.copy(signingIn = false, signInError = failed.code)
+        }
+    }
+
+    /** The "reset ended these" note was shown. */
+    fun revokedSeen() {
+        state = state.copy(revoked = null)
+    }
+
+    /** The link was used, expired or its keys changed: the forgot form, with why (the web's `onInvalid`). */
+    private fun resetGone(code: String) {
+        val r = state.reset
+        resetKey = null
+        closeDriver()
+        state = state.copy(
+            signingIn = false,
+            reset = null,
+            signInError = code,
+            forgot = r?.let { Forgot(it.server, it.email) },
+        )
     }
 
     /** The recovery key is saved (or the user moved on): it leaves the screen and memory. */
@@ -1298,6 +1635,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = "lastSpace"
+
+        /** Seconds before a reset link may be sent again (the web's LoginScreen). */
+        private const val RESEND_S = 60
         private const val INBOX = "inboxId"
 
         /** Failures of the second step after which the code may be typed again. */

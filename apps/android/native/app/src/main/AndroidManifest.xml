@@ -48,6 +48,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.ensydo.app" android:host="join" />
             </intent-filter>
+            <!-- A forgotten password's reset (the core's reset_link): the reset email's App Link,
+                 verified as /join is. Its token and address are in the fragment. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/reset-password" />
+            </intent-filter>
         </activity>
         <!-- The reminder alarm, its buttons, and what arms it again (reminders/AlarmReceiver.kt). -->
         <receiver android:name=".reminders.AlarmReceiver" android:exported="false">

@@ -704,6 +704,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+        // @feature:account.forgot-password
+        // What a password reset ended besides the sessions, once signed in.
+        if (ready) RevokedHost(state.revoked, barBottom + Bar.height + 8.dp, onGone = vm::revokedSeen)
 
         RoutineEditorSheet(vm.routineEditor)
 
@@ -749,6 +752,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // An invitation the app was opened with opens its sign-up.
         LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
         if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen)
+        // @feature:account.forgot-password
+        // A reset link the app was opened with opens its steps.
+        LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
+        if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = R.string.reset_signed_in, tag = "reset-signed-in")
         // @feature:account.logout
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 
@@ -758,6 +765,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Closed without signing in: nothing for the password manager to save.
                 autofill?.cancel()
                 ui.sheet = null
+                // A forgot form or a reset put aside: the sheet signs in when it opens again.
+                vm.leaveForgot()
             },
         ) {
             val password = remember { mutableStateOf("") }
@@ -770,6 +779,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onLogin = { vm.dropJoin(signIn = true) },
                 )
+                // @feature:account.forgot-password
+                state.reset != null -> ResetBody(
+                    state,
+                    remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain) },
+                )
+                state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
+                state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
                 state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
                 // @feature:account.sign-up
                 state.signUpCodeTo != null ->
@@ -779,6 +795,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSubmit = { server, email, password -> vm.signIn(server, email, password) },
                     onSignUp = vm::signUp,
                     onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
+                    onForgot = vm::forgot,
                     passwordState = password,
                 )
             }
@@ -1051,8 +1068,9 @@ internal fun SheetField(
 }
 
 @Composable
-internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
     val c = LocalColors.current
+    val fill = if (destructive) c.destructive else c.primary
     PressBox(
         onClick = onClick,
         enabled = enabled,
@@ -1063,8 +1081,8 @@ internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, o
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
-        fill = c.primary,
-        pressed = Ok.mix(Color.Black, c.primary, 0.12f),
+        fill = fill,
+        pressed = Ok.mix(Color.Black, fill, 0.12f),
     ) {
         Txt(text, Type.rowSemibold, c.onPrimary)
     }
@@ -1125,6 +1143,8 @@ internal fun ColumnScope.SignInBody(
     onSignUp: (String, String, String) -> Unit = { _, _, _ -> },
     /** To "Create account" (true, with the server to ask) or back to signing in. */
     onMode: (Boolean, String) -> Unit = { _, _ -> },
+    /** "Forgot password?", with the server to ask and the address typed. */
+    onForgot: (String, String) -> Unit = { _, _ -> },
     /** The typed password, held by the sheet so the code step's Back finds it again (never saved state). */
     passwordState: MutableState<String> = remember { mutableStateOf("") },
     onSubmit: (String, String, String) -> Unit,
@@ -1156,6 +1176,25 @@ internal fun ColumnScope.SignInBody(
         ImeAction.Done,
         secret = true,
     )
+    if (!up) {
+        // @feature:account.forgot-password
+        // Always there: with mail the reset link, without it who can reset it (the web's LoginScreen).
+        if (state.forgotAdmin) {
+            Txt(
+                stringResource(R.string.login_forgot_admin),
+                Type.xs,
+                LocalColors.current.mutedForeground,
+                Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("forgot-admin"),
+                maxLines = 3,
+            )
+        }
+        Txt(
+            stringResource(R.string.login_forgot),
+            Type.row,
+            LocalColors.current.mutedForeground,
+            Modifier.align(Alignment.End).padding(horizontal = 20.dp, vertical = 4.dp).tap(enabled = !state.signingIn) { onForgot(server, email) }.testTag("login-forgot"),
+        )
+    }
     if (up) {
         Txt(
             stringResource(R.string.login_password_hint),
