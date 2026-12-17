@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.bar.BarViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.Chrome
 
@@ -20,6 +21,8 @@ class RouteScope(
     val route: Route,
     val vm: AppViewModel,
     val synced: SettingsViewModel,
+    /** The phone bar's places (App.kt's: each route has its own view model owner, so not `viewModel {}` here). */
+    val barPlaces: BarViewModel,
     private val current: State<UiState>,
     val ui: Chrome,
     /** The list page's scroll position, one per list (App.kt). */

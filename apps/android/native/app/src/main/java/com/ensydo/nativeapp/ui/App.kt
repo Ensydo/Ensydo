@@ -439,6 +439,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     route = route,
                     vm = vm,
                     synced = synced,
+                    barPlaces = barPlaces,
                     state = state,
                     ui = ui,
                     listState = listState,
@@ -1057,6 +1058,7 @@ private fun Destination(
     route: Route,
     vm: AppViewModel,
     synced: SettingsViewModel,
+    barPlaces: BarViewModel,
     state: UiState,
     ui: Chrome,
     listState: LazyListState,
@@ -1066,8 +1068,8 @@ private fun Destination(
     // Remembered, with the state read through [current], so the screens' lambdas stay the same
     // while sync changes the state, and the screens skip as they did in a `when`.
     val current = rememberUpdatedState(state)
-    remember(route, vm, synced, ui, listState, onOpenTask, onSignIn) {
-        RouteScope(route, vm, synced, current, ui, listState, onOpenTask, onSignIn)
+    remember(route, vm, synced, barPlaces, ui, listState, onOpenTask, onSignIn) {
+        RouteScope(route, vm, synced, barPlaces, current, ui, listState, onOpenTask, onSignIn)
     }.apply {
         areaRoutes()
         binRoutes()
