@@ -7,7 +7,7 @@
 use ensydo_core::screens::arrange::{GroupKey, Grouping, ViewConfig};
 use ensydo_core::screens::board;
 use ensydo_core::screens::list::{
-    self, DoneMode, ListLook, ListScreen, ViewChange, description_line, view_changes,
+    self, DoneMode, Layout, ListLook, ListScreen, ViewChange, description_line, view_changes,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -134,6 +134,30 @@ fn every_view_option_and_completed_chip_lays_the_list_out_as_the_web() {
             serde_json::to_string(&laid(&s)).unwrap()
         );
     }
+}
+
+// @feature:views.options
+#[test]
+fn the_layout_is_the_devices_choice_else_the_records() {
+    let mut f = fixture();
+    let today = f["today"].as_str().unwrap().to_owned();
+    let built = |f: &Value, look: &ListLook| list::build(&view(f), &cx(&today), "m", look).unwrap();
+    assert_eq!(built(&f, &ListLook::default()).layout, Layout::List);
+    let m = f["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "m")
+        .unwrap();
+    m["payload"]["fields"]["layout"] = json!("board");
+    assert_eq!(built(&f, &ListLook::default()).layout, Layout::Board);
+    let list = ListLook {
+        layout: Some(Layout::List),
+        ..ListLook::default()
+    };
+    assert_eq!(built(&f, &list).layout, Layout::List);
+    let look: ListLook = serde_json::from_value(json!({ "layout": "board" })).unwrap();
+    assert_eq!(look.layout, Some(Layout::Board));
 }
 
 // @feature:views.options
