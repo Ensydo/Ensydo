@@ -193,15 +193,42 @@ describe('synced preferences', () => {
     // The first change's record, read before the second is stored
     s.load({ calendarHidden: ['list:garden', 'list:q4', 'deadlines'] });
     expect(s.calendarHidden.current).toEqual([]);
-    // The newest record that came meanwhile counts once it's written (another device's change
-    // merged in, say)…
-    s.load({ calendarHidden: ['habit:x'] });
+    // A record that came meanwhile counts once it's written, as stored by then (with another
+    // device's change merged in, say), not as it came…
+    s.load({ calendarHidden: ['habit:old'] });
     expect(s.calendarHidden.current).toEqual([]);
+    const read = e.personalRecord.bind(e);
+    vi.spyOn(e, 'personalRecord').mockImplementation(async (id) => {
+      const r = await read(id);
+      return r?.payload?.type === 'settings'
+        ? { ...r, payload: { ...r.payload, fields: { calendarHidden: ['habit:x'] } } }
+        : r;
+    });
     await second;
-    expect(s.calendarHidden.current).toEqual(['habit:x']);
-    expect((await settingsFields(e))?.calendarHidden).toEqual([]);
+    // (The two writes finish in either order: the last one done reads the record.)
+    await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:x']));
+    vi.restoreAllMocks();
     // …and every record after that.
     s.load({ calendarHidden: ['habit:y'] });
     expect(s.calendarHidden.current).toEqual(['habit:y']);
+  });
+
+  // 3kophPod (habits-sidebar.spec): a record that came while a later change was written was the
+  // earlier change's, read before the later one was stored. Taken as it came once that was done,
+  // it put the earlier choice back (Teeth's routines hidden again), and the next switch worked from it.
+  it("don't put an earlier change back once a later one is stored", async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load({});
+    await s.update({ habitsHidden: ['category:teeth'] });
+    const second = s.update({ habitsHidden: [] });
+    // The first change's record, read before the second is stored
+    s.load({ habitsHidden: ['category:teeth'] });
+    await second;
+    expect(s.habitsHidden.current).toEqual([]);
+    expect((await settingsFields(e))?.habitsHidden).toEqual([]);
   });
 });

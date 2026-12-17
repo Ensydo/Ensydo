@@ -71,3 +71,15 @@ pub fn own_avatar(engine: &SyncEngineJs) -> js_sys::Promise {
         json_out(&v).map_err(|thrown| (e.clone(), super::sync::carry(&e, thrown)))
     })
 }
+
+/// `settingsFields(engine)`: `null` without a settings record.
+#[wasm_bindgen(js_name = "repo_settings__settingsFields")]
+pub fn settings_fields(engine: &SyncEngineJs) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let Some(fields) = settings::settings_fields(&e).await.map_err(on(&e))? else {
+            return Ok(JsValue::NULL);
+        };
+        json_out(&serde_json::Value::Object(fields))
+            .map_err(|thrown| (e.clone(), super::sync::carry(&e, thrown)))
+    })
+}
