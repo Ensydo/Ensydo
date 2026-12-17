@@ -33,7 +33,7 @@ class PrefsListStore(context: Context) : ListStore {
     }
 
     override fun saveLook(listId: String, look: ListLook) {
-        prefs.edit().putString(LOOK + listId, look.toJson().toString()).apply()
+        prefs.edit().putString(LOOK + listId, look.toJson(keep = true).toString()).apply()
     }
 
     override fun folded(): Set<String> = prefs.getStringSet(FOLDED, null)?.toSet().orEmpty()

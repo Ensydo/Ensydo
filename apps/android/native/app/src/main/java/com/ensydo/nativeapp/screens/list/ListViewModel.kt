@@ -128,7 +128,7 @@ class ListViewModel(
     /** Sets the look and keeps it on the device. */
     fun setLook(next: ListLook) {
         _look.value = next
-        viewModelScope.launch(io) { store.saveLook(listId, next) }
+        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null)) }
     }
 
     /** The Completed chip's next stop, from the stored look (so quick taps still go round). */
@@ -165,6 +165,13 @@ class ListViewModel(
     private fun lists(event: String, fields: JSONObject.() -> JSONObject) {
         val at = System.currentTimeMillis()
         screens.send { JSONObject().put("feature", "lists").put("event", event).put("now", at).fields() }
+    }
+
+    /** A filter chip's choice (for the session: [ListStore] doesn't keep it). */
+    fun setFilter(change: (ListFilter) -> ListFilter) {
+        val look = _look.value ?: return
+        val next = change(look.filter ?: ListFilter())
+        setLook(look.copy(filter = next.takeIf { !it.isEmpty }))
     }
 
     fun toggleFold(key: String) {

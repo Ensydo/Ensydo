@@ -339,6 +339,11 @@ add's parser for nothing).
   unset, the list record's `view` applies, then the device's default for lists. A new choice is a
   new key, as a new query is. Grouped by section the model has `rows`; grouped any other way,
   `groups` (`arrange.ts`), each keyed by what its heading names (a day, a priority, a tag).
+  The look's `filter` is the filter chips' choice for the session (`TaskFilter`: `tags` and
+  `assignees` taken `in` or left `out`, `hiddenKinds`), which the shell doesn't keep with the
+  rest: the model shows only the tasks that pass and the tasks they're inside of, and its
+  `filters` say what each chip offers (Types' kinds, Assigned to's people, Tags' tags with counts)
+  and says while chosen (`screens/list_filter.rs`). A filtered list is laid out again on each change.
   The look's `view` also keeps the title lines (`lines`, 0 for all, 2 unset), the description
   (`notes`) and a board's cards (`cards`). The model's `options` say all of it as it applies
   (`lines`, `notes`, and `view`, which Use for new lists keeps as the look's `defaultView`),

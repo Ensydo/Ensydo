@@ -56,6 +56,8 @@ data class ListLook(
     val view: ViewConfig? = null,
     val showDone: Boolean? = null,
     val doneSection: Boolean? = null,
+    /** The filter chips' choice: for the session, never kept ([toJson] with `keep`). */
+    val filter: ListFilter? = null,
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -65,7 +67,7 @@ data class ListLook(
             else -> DoneMode.Inline
         }
 
-    val isEmpty: Boolean get() = view == null && showDone == null && doneSection == null
+    val isEmpty: Boolean get() = view == null && showDone == null && doneSection == null && (filter == null || filter.isEmpty)
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -74,13 +76,15 @@ data class ListLook(
         DoneMode.Section -> copy(showDone = true, doneSection = true)
     }
 
-    /** Resets the filters (the Reset pill): completed tasks hidden again. */
-    fun reset(): ListLook = copy(showDone = false)
+    /** Resets the filters (the Reset pill): the chips' choices gone, completed tasks hidden again. */
+    fun reset(): ListLook = copy(showDone = false, filter = null)
 
-    fun toJson(): JSONObject = JSONObject().also { o ->
+    /** The look as the core's key takes it; [keep]: as the device keeps it, without the filter. */
+    fun toJson(keep: Boolean = false): JSONObject = JSONObject().also { o ->
         view?.let { o.put("view", it.toJson()) }
         showDone?.let { o.put("showDone", it) }
         doneSection?.let { o.put("doneSection", it) }
+        if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
     }
 
     companion object {

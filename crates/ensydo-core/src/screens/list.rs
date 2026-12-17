@@ -14,6 +14,7 @@ use super::arrange::{
     sort_tasks,
 };
 use super::browse::ListIcon;
+use super::list_filter::{ListFilter, ListFilters, filters_of};
 use super::row::{Row, Rows};
 
 /// A section of a list.
@@ -69,6 +70,9 @@ pub struct ListLook {
     /// `ensydo:done-section`); else among the open ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_done_section: Option<bool>,
+    /// The filter chips' choices, for the session (not kept with the rest).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<ListFilter>,
 }
 
 impl ListLook {
@@ -410,6 +414,8 @@ pub struct ListScreen {
     /// section (empty ones too); any other grouping, its groups; then Completed when
     /// [`DoneMode::Section`] and there are completed tasks.
     pub parts: Vec<ListPart>,
+    /// The filter chips: what each offers and says.
+    pub filters: ListFilters,
 }
 
 pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
@@ -462,6 +468,17 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
     )
 }
 
+/// The filter chips of list `id` laid out plainly (nothing filtered, completed tasks hidden): what
+/// a patched model ([`super::list_patch`]) takes.
+pub(super) fn filters_unfiltered(view: &ViewData, me: Option<&str>, id: &str) -> ListFilters {
+    let open: Vec<&Obj> = view
+        .all_lists
+        .get(id)
+        .map(|l| l.open.iter().filter_map(|t| view.tasks.get(t)).collect())
+        .unwrap_or_default();
+    filters_of(view, me, &ListFilter::default(), &open)
+}
+
 /// [`build`], with the rows from `rows`.
 pub(super) fn build_with(
     rows: &Rows<'_>,
@@ -489,8 +506,27 @@ pub(super) fn build_with(
         (true, false) => DoneMode::Inline,
     };
     let sections = sections_of(f);
-    let open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
-    let done: Vec<&Obj> = list.done.iter().filter_map(|t| view.tasks.get(t)).collect();
+    let mut open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
+    let mut done: Vec<&Obj> = list.done.iter().filter_map(|t| view.tasks.get(t)).collect();
+    let filter = look.filter.clone().unwrap_or_default();
+    let filterable: Vec<&Obj> = if done_mode == DoneMode::Off {
+        open.clone()
+    } else {
+        open.iter().chain(done.iter()).copied().collect()
+    };
+    let filters = filters_of(view, cx.me.as_deref(), &filter, &filterable);
+    // Progress and the Completed chip's count are the list's, whatever the filter (the web's
+    // `listProgress` and `model.listDone`).
+    let share = list_progress(&open, &done);
+    if !filter.is_empty() {
+        let shown = filter.shown(view, &filterable);
+        let keep = |t: &&Obj| text(t, "id").is_some_and(|i| shown.contains(i.as_str()));
+        open.retain(keep);
+        // Hidden completed tasks aren't filtered: the chip counts them all.
+        if done_mode != DoneMode::Off {
+            done.retain(keep);
+        }
+    }
     let parent_done = |t: &Obj| {
         text(t, "parent")
             .and_then(|p| view.tasks.get(&p))
@@ -639,7 +675,6 @@ pub(super) fn build_with(
             .collect();
         (Vec::new(), groups)
     };
-    let share = list_progress(&open, &done);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -671,6 +706,7 @@ pub(super) fn build_with(
         done_subtasks: u32::try_from(done_sub.len()).unwrap_or(u32::MAX),
         progress,
         parts,
+        filters,
     })
 }
 

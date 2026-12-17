@@ -33,6 +33,7 @@ pub mod calendar_page;
 pub mod calendars;
 mod kept;
 pub mod list;
+pub mod list_filter;
 mod list_patch;
 pub mod members;
 pub mod notes;
@@ -1186,6 +1187,10 @@ impl Screens {
         let view = self.builder.view();
         let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
         let patched = list_patch::patch(model, &mut tally, &touched.tasks, &rows, view);
+        if matches!(patched, list_patch::Patched::Done(true)) {
+            // The chips count the list's tasks: their tags, people and kinds may have changed.
+            model.filters = list::filters_unfiltered(view, cx.me.as_deref(), &model.id);
+        }
         if matches!(patched, list_patch::Patched::Done(_)) {
             self.tallies.insert(key.clone(), tally);
         }
@@ -1195,7 +1200,10 @@ impl Screens {
     /// Keeps what patching `key`'s model needs, as it was just worked out.
     fn tally(&mut self, key: &ScreenKey) {
         let tally = match key {
-            ScreenKey::List { id, .. } if self.loaded => list_patch::tally(self.builder.view(), id),
+            // A filtered list is laid out again on each change (the filter picks among its tasks).
+            ScreenKey::List { id, look } if self.loaded && look.filter.is_none() => {
+                list_patch::tally(self.builder.view(), id)
+            }
             _ => None,
         };
         match tally {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The list's filter chips (TagFilterBar): the web's messages of the same names. -->
+<resources>
+    <string name="filter_types">Arten</string>
+    <string name="filter_assigned">Zugewiesen an</string>
+    <string name="filter_all">Alle</string>
+    <string name="filter_exclude_hint">Nochmal wählen, um sie auszuschließen</string>
+    <string name="filter_not">Nicht %1$s</string>
+    <string name="filter_not_you">Nicht dir</string>
+    <string name="filter_assignee_none">Niemandem</string>
+    <string name="filter_assignee_any">Jemandem</string>
+    <string name="filter_kind_only">Nur %1$s</string>
+    <string name="filter_kind_none">Nichts gezeigt</string>
+    <string name="filter_kind_tasks">Aufgaben</string>
+    <string name="filter_kind_notes">Notizen</string>
+    <string name="filter_kind_focus">Nur %1$s zeigen</string>
+    <string name="filter_kind_show">%1$s zeigen</string>
+    <string name="filter_kind_hide">%1$s ausblenden</string>
+</resources>

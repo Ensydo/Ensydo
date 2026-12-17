@@ -87,6 +87,8 @@ data class ListModel(
     val inbox: Boolean = false,
     /** It's archived (its menu offers to take it out). */
     val archived: Boolean = false,
+    /** The filter chips (Types, Assigned to, Tags). */
+    val filters: ListFilters = ListFilters(),
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -114,6 +116,7 @@ data class ListModel(
             return ListModel(
                 id, json.getString("name"), options, parts, done + json.optInt("doneSubtasks"),
                 inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 
@@ -141,6 +144,7 @@ data class ListModel(
                 id, json.getString("name"), options, out,
                 json.optInt("doneCount") + json.optInt("doneSubtasks"), json.getInt("count"),
                 inbox = json.optBoolean("inbox"), archived = json.optBoolean("archived"),
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 

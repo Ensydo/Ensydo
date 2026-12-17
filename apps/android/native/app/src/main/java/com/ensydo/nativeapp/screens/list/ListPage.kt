@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.list
 import android.content.res.Configuration
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -30,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.scrollBy
@@ -83,15 +80,12 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.SheetKind
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
-import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.ClockAlert
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
-import com.ensydo.nativeapp.ui.lucide.RotateCcw
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.SwipeRow
@@ -124,6 +118,7 @@ fun ListPageScreen(
     if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
     val folded by vm.folded.collectAsState()
     val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection) }
+    val look by vm.look.collectAsState()
     ListContent(
         state = state,
         folded = folded,
@@ -141,6 +136,8 @@ fun ListPageScreen(
         onWindow = vm::window,
         sections = sections,
         onDrop = onDrop,
+        filter = look?.filter ?: ListFilter(),
+        onFilter = vm::setFilter,
     )
 }
 
@@ -163,6 +160,8 @@ fun ListContent(
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     sections: SectionActions? = null,
     onDrop: ((id: String, part: String, to: Int) -> Unit)? = null,
+    filter: ListFilter = ListFilter(),
+    onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -304,7 +303,7 @@ fun ListContent(
     ) {
         if (model != null) {
             item(key = "filters", contentType = "filters") {
-                FilterBar(model, onCycleDone, onReset)
+                FilterBar(model, onCycleDone, onReset, onFilter, filter)
             }
             list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
         }
@@ -647,60 +646,6 @@ private fun priorityLabel(p: Int): String = stringResource(
         else -> R.string.priority_none
     },
 )
-
-// The filter bar ----------------------------------------------------------------------------------
-
-/**
- * The filter bar, at the top of the scrolling content: pill chips. Completed (when the list has
- * completed tasks, or shows them) cycles off, inline, section; Reset shows while something is
- * filtered.
- */
-@Composable
-private fun FilterBar(model: ListModel, onCycleDone: () -> Unit, onReset: () -> Unit) {
-    val mode = model.options.doneMode
-    val filtered = mode != DoneMode.Off
-    val showDone = model.doneCount > 0 || filtered
-    if (!showDone) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag("filter-bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (filtered) {
-            Chip(LucidePaths.RotateCcw, stringResource(R.string.filter_reset), null, false, "filter-reset", onReset)
-        }
-        Chip(
-            if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck,
-            stringResource(R.string.view_completed),
-            model.doneCount,
-            filtered,
-            "filter-completed",
-        ) { onCycleDone() }
-    }
-}
-
-/** A filter pill: 32 dp tall, 12 dp sides, 6 dp gaps, fully round; accent when on. */
-@Composable
-private fun Chip(icon: List<String>, label: String, count: Int?, on: Boolean, tag: String, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val ink = if (on) c.foreground else c.mutedForeground
-    PressBox(
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 32.dp).testTag(tag),
-        shape = CircleShape,
-        fill = if (on) c.accent else Color.Transparent,
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(icon, ink, 12.dp)
-            Txt(label, Type.body, ink)
-            if (count != null) Txt(count.toString(), Type.bar, c.mutedForeground)
-        }
-    }
-}
 
 // View options -------------------------------------------------------------------------------------
 

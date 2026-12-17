@@ -281,6 +281,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             sections: l.sections.clone(),
             done_subtasks: l.done_subtasks,
             progress: l.progress,
+            filters: l.filters.clone(),
         })),
         Screen::View(v) => Screen::View(Box::new(ViewScreen {
             groups: Vec::new(),
