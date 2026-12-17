@@ -219,7 +219,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const notYet = ['desktop-mac'];
     expect(jobs).toEqual(expect.arrayContaining(notYet));
     // main's cache warm-up checks nothing (A0PReBJ8).
-    const warm = ['warm', 'warm-pnpm', 'warm-pnpm-site'];
+    const warm = ['warm', 'warm-native', 'warm-pnpm', 'warm-pnpm-site'];
     expect(jobs).toEqual(expect.arrayContaining(warm));
     // The web on the Rust kernel gates pull requests (ZybIBs80); its start times are a number.
     const rust = ['e2e-rust-start'];

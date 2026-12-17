@@ -16,6 +16,12 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      # ci.yml's `warm-native` on main's push: only `apk`, for the caches it saves on main (its
+      # Gradle and Robolectric caches, the Rust one), which main's skipped pushes don't run.
+      warm:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 jobs:
@@ -40,7 +46,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load). Like the
-      # Rust cache, saved on main only, by the nightly's full run (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md).
+      # Rust cache, saved on main only: by the nightly's full run (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md),
+      # and by ci.yml's `warm-native` when main's push finds it missing (the same key: change both).
       - name: Gradle cache
         id: gradle-cache
         timeout-minutes: 5
@@ -54,7 +61,8 @@ jobs:
 
       # Robolectric downloads its android-all jars to ~/.m2 itself, outside Gradle and its cache, and
       # Maven Central refuses or drops that download under load. A cache of their own, so a change
-      # here leaves the Gradle cache's key and paths alone. Saved on main only, like the others.
+      # here leaves the Gradle cache's key and paths alone. Saved on main only, like the others (and by
+      # ci.yml's `warm-native`: the same key, change both).
       - name: Robolectric jars cache
         id: robolectric-cache
         timeout-minutes: 5
@@ -97,8 +105,14 @@ jobs:
 
       # Strict dependency verification, as the release builds (apps/android/README.md, "Dependency
       # verification"): a dependency changed without its pins fails here, not in the release.
+      # In ci.yml's `warm-native` a failure here (Maven Central's 429s, the case it warms against)
+      # must not turn main's push run red, which holds the release (gh-release `notPassed`): it
+      # only leaves the caches unsaved, and the next push tries again. The saves below need this
+      # step to have passed, so a half-filled cache is never saved under the key.
       - name: Unit tests and the APK
+        id: build
         timeout-minutes: 20
+        continue-on-error: ${{ inputs.warm == true }}
         working-directory: apps/android/native
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -107,7 +121,7 @@ jobs:
 
       - name: Save the Gradle cache
         timeout-minutes: 5
-        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -117,13 +131,14 @@ jobs:
 
       - name: Save the Robolectric jars cache
         timeout-minutes: 5
-        if: github.ref == 'refs/heads/main' && steps.robolectric-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.robolectric-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload the APK
+        if: ${{ !inputs.warm }}
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -134,6 +149,7 @@ jobs:
   # The Rust server, built on the runner from main's cached dependencies as ci.yml's image-server
   # does (.github/actions/server, CI's profile), and the CLI, the second device.
   server:
+    if: ${{ !inputs.warm }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -179,6 +195,7 @@ jobs:
   # The emulator against the Rust server, the CLI as the account's second device.
   smoke:
     needs: [apk, server]
+    if: ${{ !inputs.warm }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

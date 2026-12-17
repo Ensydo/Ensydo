@@ -51,3 +51,24 @@ describe('main’s caches to warm', () => {
     expect(readFileSync(join(dir, 'broken'), 'utf8')).toBe('pnpm=true\napp=true\n');
   });
 });
+
+describe('ci.yml’s warm keys', () => {
+  const workflow = (name: string) =>
+    readFileSync(join(import.meta.dirname, '../../../.github/workflows', name), 'utf8');
+  const hashArgs = (text: string, before: RegExp) =>
+    text.match(new RegExp(`${before.source}\\$\\{\\{ hashFiles\\(([^)]*)\\) \\}\\}`))?.[1];
+
+  it('name native-app.yml’s caches exactly as it saves them', () => {
+    const ci = workflow('ci.yml');
+    const native = workflow('native-app.yml');
+    for (const [env, prefix] of [
+      ['NATIVE_GRADLE', 'native-app-gradle-'],
+      ['NATIVE_ROBOLECTRIC', 'native-app-robolectric-'],
+    ] as const) {
+      const theirs = hashArgs(native, new RegExp(`key: ${prefix}`));
+      expect(theirs, prefix).toBeTruthy();
+      expect(hashArgs(ci, new RegExp(`${env}: `)), env).toBe(theirs);
+      expect(ci).toContain(`${prefix}$${env}`);
+    }
+  });
+});

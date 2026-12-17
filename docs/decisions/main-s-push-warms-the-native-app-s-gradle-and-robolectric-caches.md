@@ -1,0 +1,7 @@
+# Main's push warms the native app's Gradle and Robolectric caches
+
+- **ci.yml's `warm` also writes native-app.yml's Gradle and Robolectric caches when main lacks them:** its job `warm-native` calls native-app.yml with `warm: true`, which runs only `apk` (the unit tests and the APK) and saves its caches under the keys native-app.yml restores. Until now only the nightly saved them.
+  **Why:** main's pushes skip `native` (`reuse`), so a cache only main saves was written by the nightly alone, and the Robolectric jars cache, added after the last nightly, never was: every run fetched the android-all jars from Maven Central, which answered 429, and VaultTest and AlarmsTest bounced pull requests from the merge queue (#356 twice). This narrows the earlier decision ([CI caches are saved only on main](2026-12-16-ci-caches-are-saved-only-on-main.md)), which left the native app's caches to the nightly.
+- **In warm mode the build step may fail without turning main's push run red**, and the caches are saved only when it passed.
+  **Why:** a red push run of ci.yml holds back the release of that commit (`notPassed` in packages/release src/gh-release.ts), and the step fails exactly when Maven Central refuses, the case warming is for. A half-filled cache saved under the key would never be replaced, so a failed run saves nothing and the next push tries again.
+- **ci.yml's keys repeat native-app.yml's `hashFiles(…)`;** `packages/release/src/cache-warm.test.ts` fails when they differ.
