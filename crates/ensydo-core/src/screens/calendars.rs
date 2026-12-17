@@ -778,6 +778,55 @@ pub(super) struct RangeEvent<'a> {
     pub declined: bool,
 }
 
+/// `Calendars.own`: the account's address, the calendar's name and its feed's, as answers name
+/// them (trimmed, lower case).
+fn own_of(c: &Cal, parsed: &Parsed, email: Option<&str>) -> Vec<String> {
+    [email, Some(c.name.as_str()), parsed.name.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(|a| a.trim().to_lowercase())
+        .filter(|a| !a.is_empty())
+        .collect()
+}
+
+/// An event found by its key on the calendar page, with its calendar's name and colour and the
+/// user's own addresses.
+pub(super) struct Found<'a> {
+    /// The calendar's name.
+    pub name: String,
+    /// The calendar's colour.
+    pub color: String,
+    /// The occurrence.
+    pub occ: &'a CalendarOccurrence,
+    /// `Calendars.own`.
+    pub own: Vec<String>,
+}
+
+/// The event `key` (`<calendar id>/<occurrence key>`, as the calendar page keys it) of a shown
+/// calendar, from what's parsed; none when it's gone, cancelled or its calendar hidden.
+pub(super) fn find<'a>(
+    s: &'a Calendars,
+    view: &ViewData,
+    key: &str,
+    email: Option<&str>,
+) -> Option<Found<'a>> {
+    let (id, occ) = key.split_once('/')?;
+    let c = calendars_of(view)
+        .into_iter()
+        .find(|c| c.id == id && !c.hidden)?;
+    let parsed = s.parsed.get(id)?;
+    let o = parsed
+        .occurrences
+        .iter()
+        .find(|o| o.key == occ && o.status != "cancelled")?;
+    Some(Found {
+        own: own_of(&c, parsed, email),
+        name: c.name,
+        color: c.color,
+        occ: o,
+    })
+}
+
 /// `Calendars.between(from, to)`: the shown calendars' occurrences overlapping these local days
 /// (`to` exclusive), not cancelled, by start, then title. From what's parsed (never parses).
 pub(super) fn between<'a>(
@@ -795,13 +844,7 @@ pub(super) fn between<'a>(
         let Some(parsed) = s.parsed.get(&c.id) else {
             continue;
         };
-        // `Calendars.own`: the account's address, the calendar's name and its feed's.
-        let own: Vec<String> = [email, Some(c.name.as_str()), parsed.name.as_deref()]
-            .into_iter()
-            .flatten()
-            .map(|a| a.trim().to_lowercase())
-            .filter(|a| !a.is_empty())
-            .collect();
+        let own = own_of(&c, parsed, email);
         for o in &parsed.occurrences {
             if o.status == "cancelled" {
                 continue;

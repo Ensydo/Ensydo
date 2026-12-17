@@ -530,7 +530,7 @@ fn the_native_apps_sample_is_the_cores_month() {
         "VERSION:2.0",
         "X-WR-CALNAME:Team",
         "BEGIN:VEVENT\r\nUID:sync\r\nSUMMARY:Team sync\r\nDTSTART:20261201T100000\r\nDTEND:20261201T103000\r\nRRULE:FREQ=WEEKLY;COUNT=5\r\nEND:VEVENT",
-        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch with Sam\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch with Sam\r\nSTATUS:TENTATIVE\r\nLOCATION:Café Luna\\, Main Street 4\r\nDESCRIPTION:Table for two. Menu: https://example.com/menu\r\nURL:https://example.com/lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:ski\r\nSUMMARY:Ski trip\r\nDTSTART;VALUE=DATE:20261226\r\nDTEND;VALUE=DATE:20261230\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:party\r\nSUMMARY:Holiday party\r\nDTSTART:20261218T190000\r\nDTEND:20261218T230000\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:dentist\r\nSUMMARY:Dentist\r\nDTSTART:20261209T150000\r\nDTEND:20261209T160000\r\nEND:VEVENT",
@@ -541,6 +541,7 @@ fn the_native_apps_sample_is_the_cores_month() {
     // The month, and the same days as 3 days (from the 14th) and Schedule (from today).
     days(&mut core, Some("2026-12-14"), 3);
     days(&mut core, None, 14);
+    event(&mut core, "home/lunch").unwrap();
     let samples = [
         (key(None), "calendar-month.json"),
         (
@@ -556,6 +557,12 @@ fn the_native_apps_sample_is_the_cores_month() {
                 count: 14,
             },
             "calendar-schedule.json",
+        ),
+        (
+            ScreenKey::CalendarEvent {
+                key: "home/lunch".into(),
+            },
+            "calendar-event.json",
         ),
     ];
     for (k, file) in samples {
@@ -741,4 +748,94 @@ fn a_task_elsewhere_leaves_the_run_alone() {
     );
     // The retreat covers the 28th whole and ends on the 29th: a span on both.
     assert!(d.days[0].spans.iter().any(|i| i.key == "home/long"));
+}
+
+/// Event `key`'s details, shown.
+fn event(core: &mut Core, key: &str) -> Option<screens::calendar_event::CalendarEvent> {
+    let k = ScreenKey::CalendarEvent { key: key.into() };
+    core.update(Event::Screens(screens::Event::Show { key: k.clone() }));
+    match core.screen(&k) {
+        Some(Screen::CalendarEvent(e)) => Some((**e).clone()),
+        Some(Screen::Missing) => None,
+        other => panic!("{other:?}"),
+    }
+}
+
+// @feature:calendar.events
+#[test]
+fn an_events_details_are_its_calendar_time_answer_and_text() {
+    use screens::calendar_event::EventTime;
+    let feed = ics().replace(
+        "END:VCALENDAR",
+        [
+            "BEGIN:VEVENT\r\nUID:call\r\nSUMMARY:Call\r\nSTATUS:TENTATIVE\r\nLOCATION:Room 4\r\nDESCRIPTION:Bring notes\r\nURL:https://example.com/agenda\r\nDTSTART:20261215T080000Z\r\nDTEND:20261215T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:Me@example.com\r\nEND:VEVENT",
+            "BEGIN:VEVENT\r\nUID:ping\r\nSUMMARY:Ping\r\nLOCATION:  \r\nURL:mailto:sam@example.com\r\nDTSTART:20261215T100000Z\r\nDTEND:20261215T100000Z\r\nEND:VEVENT",
+            "END:VCALENDAR",
+        ]
+        .join("\r\n")
+        .as_str(),
+    );
+    let mut core = loaded_from(base(), false, feed, Some("me@example.com"));
+    // In Berlin: 9:00 to 10:00, from the Home calendar, tentative, the user said yes.
+    let call = event(&mut core, "home/call").unwrap();
+    assert_eq!(
+        (
+            call.title.as_str(),
+            call.calendar.as_str(),
+            call.color.as_deref(),
+            call.date.as_str()
+        ),
+        ("Call", "Home", Some("green"), "2026-12-15")
+    );
+    assert_eq!(
+        call.time,
+        EventTime::Between {
+            start: 9 * 60,
+            end: 10 * 60
+        }
+    );
+    assert!(call.tentative);
+    // Noon on the 15th: today.
+    assert!(call.days == 0 && call.this_year);
+    assert_eq!(call.answer.as_deref(), Some("yes"));
+    assert_eq!(call.location.as_deref(), Some("Room 4"));
+    assert_eq!(call.description.as_deref(), Some("Bring notes"));
+    assert_eq!(call.url.as_deref(), Some("https://example.com/agenda"));
+    // A point in time; whole days up to the 16th; on into the next day.
+    // A blank place and a link that isn't the web's: none.
+    let ping = event(&mut core, "home/ping").unwrap();
+    assert_eq!((ping.location, ping.url), (None, None));
+    assert_eq!(
+        event(&mut core, "home/ping").unwrap().time,
+        EventTime::At { start: 11 * 60 }
+    );
+    let trip = event(&mut core, "home/trip").unwrap();
+    assert_eq!(
+        (trip.date.as_str(), trip.time, trip.answer),
+        (
+            "2026-12-14",
+            EventTime::Until {
+                day: "2026-12-16".into(),
+                days: 2,
+                this_year: true
+            },
+            None
+        )
+    );
+    assert_eq!(
+        event(&mut core, "home/long").unwrap().time,
+        EventTime::From { start: 17 * 60 }
+    );
+    assert!(!event(&mut core, "home/lunch").unwrap().tentative);
+    // Cancelled, unknown, or its calendar hidden: gone.
+    assert_eq!(event(&mut core, "home/off"), None);
+    assert_eq!(event(&mut core, "home/nope"), None);
+    assert_eq!(event(&mut core, "work/call"), None);
+    let mut records = base();
+    records.retain(|r| r.id != "home");
+    let mut off = calendar();
+    off.payload.as_mut().unwrap()["fields"]["hidden"] = json!(true);
+    records.push(off);
+    let mut hidden = loaded(records, false);
+    assert_eq!(event(&mut hidden, "home/lunch"), None);
 }
