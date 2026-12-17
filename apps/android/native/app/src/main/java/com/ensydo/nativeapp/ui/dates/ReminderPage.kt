@@ -294,7 +294,7 @@ internal fun reminderMoments(r: Reminders, words: RowWords): String? =
 
 /** How long before ("15 minutes before", "1 day before, 9:00"; `reminderLabel`). */
 @Composable
-private fun reminderLabel(w: ReminderWord, words: RowWords): String {
+internal fun reminderLabel(w: ReminderWord, words: RowWords): String {
     val amount = amount(w)
     val time = w.time?.let(words::time) ?: ""
     return when (w.kind) {

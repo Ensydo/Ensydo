@@ -102,6 +102,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   select, complete, delete, and start on Today or Tomorrow (the core's batch `date` with
   `{"days": n}`); Pick date and Menu do nothing yet (no row date editor or row menu). Browse hides its
   counts when they're off. No accent picker, as the web's. Not yet: the formats, the Notes view.
+- **Settings › Notifications** (`SettingsNotify.kt`, `NotifyDevice`; FBi7xRUQ): this device's
+  notifications (whether Android allows them, read off the main thread and again on resume; the
+  switch asks with Android's prompt, else opens its notification settings) and the test one
+  (`Notices.test`, on the reminders' channel); the synced default reminder, overdue digest and
+  streak reminder, whose choices and picked one are the core's (`notify`, `reminderWords`), and the
+  activity and own-devices switches.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words
