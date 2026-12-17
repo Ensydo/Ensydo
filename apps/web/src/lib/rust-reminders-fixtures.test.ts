@@ -5,6 +5,7 @@ import {
   follows,
   MAX_REMINDERS,
   formatHlc,
+  nudges as overdueNudges,
   localDate,
   PAYLOAD_SCHEMA,
   project,
@@ -316,11 +317,33 @@ describe('reminders.fixture.json', () => {
         occ: e.occ,
         local: e.source === 'snooze' ? null : wallClock(e.at),
       }));
+      // The overdue nudges riding along (as `native/snapshot.ts` gives them, from 12 h back): each morning's,
+      // with what's overdue then; the shell words them (`nudge-text.ts`).
+      const nudges = overdueNudges(
+        RECORDS.map(local),
+        now - LOOK_BACK,
+        1,
+        REMINDER_HORIZON_DAYS + 1,
+      )
+        .filter((n) => n.overdue.tasks.length || n.overdue.routines.length)
+        .map((n) => ({
+          at: +n.at,
+          date: n.date,
+          local: wallClock(n.at),
+          tasks: n.overdue.tasks.length,
+          titles: n.overdue.tasks.slice(0, 4).map((t) => plainTitle(t.title ?? '')),
+          routines: n.overdue.routines.map((r) => ({
+            name: r.name ?? '',
+            why: r.why,
+            days: r.days,
+          })),
+        }));
       return {
         now,
         today,
         hour,
         alarms,
+        nudges,
         missed,
         unseen: missed.filter((m) => !m.seen).length,
         coming: timeline.filter((e) => +e.at > now).map(row),

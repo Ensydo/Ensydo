@@ -20,4 +20,23 @@
     <string name="lock_reminder">Erinnerung</string>
     <string name="lock_routine">Routine-Erinnerung</string>
     <string name="notif_snooze_morning">Morgen früh</string>
+    <plurals name="nudge_tasks">
+        <item quantity="one">%1$d überfällig</item>
+        <item quantity="other">%1$d überfällig</item>
+    </plurals>
+    <plurals name="nudge_routines">
+        <item quantity="one">%1$d Routine im Rückstand</item>
+        <item quantity="other">%1$d Routinen im Rückstand</item>
+    </plurals>
+    <plurals name="nudge_routine_due">
+        <item quantity="one">%1$s: %2$d Tag überfällig</item>
+        <item quantity="other">%1$s: %2$d Tage überfällig</item>
+    </plurals>
+    <plurals name="nudge_routine_missed">
+        <item quantity="one">%1$s: %2$d-mal in Folge verpasst</item>
+        <item quantity="other">%1$s: %2$d-mal in Folge verpasst</item>
+    </plurals>
+    <string name="nudge_join">%1$s, %2$s</string>
+    <string name="nudge_more">+%1$d weitere</string>
+    <string name="lock_nudge">Überfällige Aufgaben</string>
 </resources>

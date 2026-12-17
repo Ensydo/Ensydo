@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.res.Resources
 import android.content.Intent
 import android.util.Log
 import com.ensydo.nativeapp.MainActivity
@@ -90,6 +91,7 @@ object Notices {
 
     // @feature:reminders.notifications @feature:reminders.snooze @feature:habits.reminders @feature:reminders.streak
     private fun show(c: Context, a: Alarm) {
+        a.nudge?.let { return showNudge(c, a, it) }
         val title = a.title.ifEmpty { c.getString(R.string.notif_untitled) }
         val id = notificationId(a.id)
         val b = Notification.Builder(c, if (a.habit) Alarms.ROUTINES_CHANNEL else Alarms.CHANNEL)
@@ -115,6 +117,54 @@ object Notices {
         }
         lockScreen(c, b, if (a.habit) R.string.lock_routine else R.string.lock_reminder)
         notify(c, TAG_ONE, id, b.build())
+    }
+
+    /**
+     * The morning's overdue nudge (`nudge-text.ts` `nudgeNotification`): "3 overdue, 1 routine
+     * behind", the tasks' titles on one line and a line per routine. No Done or Snooze; a tap
+     * opens the app, where the overdue ones are on top of Today. One at a time: the next morning's
+     * takes its place.
+     */
+    // @feature:reminders.overdue-digest
+    private fun showNudge(c: Context, a: Alarm, o: Overdue) {
+        val (title, lines) = nudgeText(c.resources, o) ?: return
+        val id = notificationId(a.id)
+        val style = Notification.InboxStyle()
+        for (l in lines) style.addLine(l)
+        val b = Notification.Builder(c, Alarms.CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setContentTitle(title)
+            .setContentText(lines.firstOrNull().orEmpty())
+            .setStyle(style)
+            .setWhen(a.at)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(open(c, id))
+        lockScreen(c, b, R.string.lock_nudge)
+        notify(c, TAG_ONE, id, b.build())
+    }
+
+
+    /** The nudge's title and lines (`nudgeText`); null when nothing is overdue. */
+    fun nudgeText(r: Resources, o: Overdue): Pair<String, List<String>>? {
+        val untitled = r.getString(R.string.notif_untitled)
+        val tasks = if (o.tasks > 0) r.getQuantityString(R.plurals.nudge_tasks, o.tasks, o.tasks) else ""
+        val routines = if (o.routines.isNotEmpty()) r.getQuantityString(R.plurals.nudge_routines, o.routines.size, o.routines.size) else ""
+        if (tasks.isEmpty() && routines.isEmpty()) return null
+        val title = if (tasks.isNotEmpty() && routines.isNotEmpty()) r.getString(R.string.nudge_join, tasks, routines) else tasks.ifEmpty { routines }
+        val lines = mutableListOf<String>()
+        if (o.tasks > 0) {
+            val names = o.titles.map { it.ifEmpty { untitled } }
+            val more = o.tasks - names.size
+            lines += (names + listOfNotNull(if (more > 0) r.getString(R.string.nudge_more, more) else null)).joinToString(" · ")
+        }
+        for (b in o.routines) {
+            val name = b.name.ifEmpty { untitled }
+            val plural = if (b.why == "due") R.plurals.nudge_routine_due else R.plurals.nudge_routine_missed
+            lines += r.getQuantityString(plural, b.days, name, b.days)
+        }
+        return title to lines
     }
 
     /** Routines due together: one notice, their names as lines; a tap opens the app. */

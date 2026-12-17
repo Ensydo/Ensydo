@@ -534,10 +534,13 @@ add's parser for nothing).
   and snoozes, each with its instant in the zone the core was given, its wall-clock time when
   it's floating (all but a snooze) and its subject. The shell keeps it shown while the core runs
   and arms its one alarm from it; its `nextChangeAt` is the first one still to come, and a `tick`
-  then works it out from that moment. It's worked out again after any change but a write to a
-  task without reminders or a snooze. Checked against the `alarms` of
-  `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
-  writes.
+  then works it out from that moment. Its `nudges` are the daily overdue nudge's mornings over
+  the same days (`nudge.rs` `nudges`, as the web's `native/snapshot.ts`), each with what's
+  overdue then (counts, the first titles, the routines behind) for the shell to word
+  (`nudge-text.ts`); lists the user only watches are left out. It's worked out again after any
+  change but a write to a task without reminders, a snooze, a start or a deadline. Checked
+  against the `alarms` and `nudges` of `fixtures/reminders.fixture.json`, which
+  `apps/web/src/lib/rust-reminders-fixtures.test.ts` writes.
 - A task's card also carries what its details decide: the When chip's day (`today`, `evening`,
   `tomorrow`) and tone (`late`, `now`), its section (none while pinned) and its list's sections,
   whether the user follows it, and per date the reminder chips to offer (the evening's next hours

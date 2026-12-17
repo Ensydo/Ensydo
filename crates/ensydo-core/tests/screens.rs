@@ -753,8 +753,18 @@ fn the_alarms_follow_writes_and_the_clock() {
     };
     assert_eq!(a.next_change_at, Some(three));
     assert_eq!(a.reminders[0].local.as_deref(), Some("2026-12-15T15:00"));
-    // A write to a task without reminders leaves the alarms alone.
+    // A write to a dated task can make it overdue: the nudge is worked out again.
     let out = changed(&mut core, "a", task("a", "Call Bo", 2));
+    assert!(told(&out).contains(&ScreenKey::Alarms));
+    // One to a task without reminders or dates leaves the alarms alone.
+    let undated = record(
+        "u",
+        "l1",
+        json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "title": "Someday", "order": "a1" } }),
+        1,
+    );
+    let out = changed(&mut core, "u", undated);
     assert!(!told(&out).contains(&ScreenKey::Alarms));
     // Snoozed: the reminder waits until the snooze, which isn't floating.
     let out = changed(&mut core, "r", reminding("r", 2, true));

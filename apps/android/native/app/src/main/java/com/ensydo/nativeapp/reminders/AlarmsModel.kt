@@ -27,6 +27,8 @@ data class Alarm(
     val list: String?,
     /** The task's list is the Inbox. */
     val inbox: Boolean,
+    /** The overdue nudge's facts (`source` `nudge`); null for any other. */
+    val nudge: Overdue? = null,
 ) : Alarms.Due {
     /**
      * A floating one goes by its wall clock in the phone's zone now, which may not be the one the
@@ -35,14 +37,61 @@ data class Alarm(
     override val at: Long get() = Alarms.instant(local).takeIf { it != 0L } ?: fixedAt
 }
 
+/**
+ * What's overdue on a morning's nudge (the core's `alarms::Nudge`), as the notification words it
+ * (`nudge-text.ts`): [tasks] overdue, the first of their [titles] ("" untitled), the [routines]
+ * behind.
+ */
+@Immutable
+data class Overdue(val tasks: Int, val titles: List<String>, val routines: List<Behind>)
+
+/** A routine behind: [why] `due` (days past due) or `missed` (due days missed in a row). */
+@Immutable
+data class Behind(val name: String, val why: String, val days: Int)
+
 /** The core's alarms screen as values, in the core's order. */
 object AlarmsModel {
     /** Its screen key. */
     const val KEY = """{"screen":"alarms"}"""
 
+    /** The nudge's alarm id (the core's `NUDGE_ITEM`). */
+    const val NUDGE = "overdue-nudge"
+
     /** The alarms of the core's model, or null while it's loading (or not the alarms screen). */
     fun parse(json: JSONObject): List<Alarm>? {
         if (json.optString("screen") != "alarms") return null
+        return reminders(json) + nudges(json)
+    }
+
+    /** The overdue nudges (`nudges`): an alarm each, by its wall clock, its day its occurrence. */
+    // @feature:reminders.overdue-digest
+    private fun nudges(json: JSONObject): List<Alarm> {
+        val list = json.optJSONArray("nudges") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { n ->
+            val titles = n.optJSONArray("titles")
+            val routines = n.optJSONArray("routines")
+            Alarm(
+                id = NUDGE,
+                fixedAt = n.getLong("at"),
+                local = n.optString("local").ifEmpty { null },
+                source = "nudge",
+                occ = n.optString("date"),
+                title = "",
+                habit = false,
+                list = null,
+                inbox = false,
+                nudge = Overdue(
+                    tasks = n.optInt("tasks"),
+                    titles = if (titles == null) emptyList() else List(titles.length()) { titles.optString(it) },
+                    routines = if (routines == null) emptyList() else List(routines.length()) { i ->
+                        routines.getJSONObject(i).let { Behind(it.optString("name"), it.optString("why"), it.optInt("days")) }
+                    },
+                ),
+            )
+        }
+    }
+
+    private fun reminders(json: JSONObject): List<Alarm> {
         val list = json.optJSONArray("reminders") ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { r ->
             val s = r.optJSONObject("subject")

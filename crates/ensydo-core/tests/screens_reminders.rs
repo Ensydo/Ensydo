@@ -132,10 +132,19 @@ fn the_alarms_are_the_webs() {
         })
         .filter(|r| concerns_reminders(r.payload))
         .collect();
+    let all: Vec<HabitRecord<'_>> = records
+        .iter()
+        .map(|r| HabitRecord {
+            id: &r.id,
+            space_id: &r.space_id,
+            payload: r.payload.as_ref(),
+        })
+        .collect();
+    let watched = std::collections::BTreeSet::new();
     let mut sources = std::collections::BTreeSet::new();
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
-        let a = alarms::build(&concerned, &v, &cx);
+        let a = alarms::build(&concerned, &all, &watched, &v, &cx);
         let got: Vec<Value> = a
             .reminders
             .iter()
@@ -148,10 +157,15 @@ fn the_alarms_are_the_webs() {
         assert_eq!(n(&json!(got)), n(&case["alarms"]), "alarms {at}");
         // A subject for each, as the Reminders tool's.
         assert!(a.reminders.iter().all(|r| r.subject.is_some()), "{at}");
-        // The next alarm: the first one still to come.
+        // The overdue nudges, each morning's with what's overdue then.
+        assert_eq!(json!(a.nudges), case["nudges"], "nudges {at}");
+        // The next alarm: the first one still to come, a reminder or a nudge.
+        #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+        let nudge = a.nudges.iter().map(|n| n.at as f64).find(|&t| t > cx.now);
+        let reminder = a.reminders.iter().map(|r| r.at).find(|&t| t > cx.now);
         assert_eq!(
             a.next_change_at,
-            a.reminders.iter().map(|r| r.at).find(|&t| t > cx.now),
+            reminder.into_iter().chain(nudge).min_by(f64::total_cmp),
             "{at}"
         );
     }
