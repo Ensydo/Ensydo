@@ -39,7 +39,9 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.Spacing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** The app's diagrams. Null: the app's own ([appDiagrams]); a test or a preview provides a drawer with a fake renderer. */
 val LocalDiagrams = compositionLocalOf<DiagramDrawer?> { null }
@@ -62,7 +64,8 @@ internal sealed interface DiagramShown {
 /**
  * A ```mermaid block's diagram, drawn once it is (nearly) in view and again a moment after its text
  * stops changing, in the app's theme (the web's `DiagramView`). While a new version draws, the last one stays.
- * Never on the main thread: [DiagramDrawer.draw] runs the renderer elsewhere, after the first frame.
+ * Never on the main thread: [DiagramDrawer.draw] runs the renderer elsewhere, after the first frame; its answer
+ * comes back to the main thread before it touches the block's state.
  */
 @Composable
 internal fun rememberDiagram(drawer: DiagramDrawer, source: String, theme: DiagramTheme, near: Boolean?): DiagramShown {
@@ -74,7 +77,9 @@ internal fun rememberDiagram(drawer: DiagramDrawer, source: String, theme: Diagr
         if (near == null) return@LaunchedEffect
         // Typing: the picture follows when it stops (the first time at once).
         if (shown != null) delay(TYPING_MS)
-        shown = drawer.draw(source, theme)
+        // The drawing finishes on the drawer's thread: it is awaited on the main thread, so the state write and the
+        // recomposition it starts happen there whatever dispatcher runs the effect (a test's is unconfined, AhwwSInz).
+        shown = withContext(Dispatchers.Main.immediate) { drawer.draw(source, theme) }
     }
     return when (val r = shown) {
         null -> DiagramShown.Drawing
