@@ -73,6 +73,35 @@ pub struct ListLook {
     /// The filter chips' choices, for the session (not kept with the rest).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<ListFilter>,
+    /// The layout chosen for this list on this device (View options' List or Board, the web's
+    /// `ListLook.layout`); else the list record's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+}
+
+/// How a list is laid out (`presetOf` without the notebook): rows, or a board of columns
+/// ([`super::board`]).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum Layout {
+    /// Rows.
+    #[default]
+    List,
+    /// A column per section or group.
+    Board,
+}
+
+impl Layout {
+    /// The record's `layout` (`list` unless it's `board`).
+    fn of_record(v: Option<&Value>) -> Self {
+        if v.and_then(Value::as_str) == Some("board") {
+            Self::Board
+        } else {
+            Self::List
+        }
+    }
 }
 
 impl ListLook {
@@ -416,6 +445,9 @@ pub struct ListScreen {
     pub parts: Vec<ListPart>,
     /// The filter chips: what each offers and says.
     pub filters: ListFilters,
+    /// Its layout on this device: the look's, else the record's. A board's tasks are the
+    /// [`super::board`] screen's.
+    pub layout: Layout,
 }
 
 pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
@@ -707,6 +739,9 @@ pub(super) fn build_with(
         progress,
         parts,
         filters,
+        layout: look
+            .layout
+            .unwrap_or_else(|| Layout::of_record(f.get("layout"))),
     })
 }
 
