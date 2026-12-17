@@ -5,7 +5,8 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::alarms;
-use ensydo_core::screens::reminders::{Reminder, build};
+use ensydo_core::screens::reminders::{Kind, Note, Reminder, When, build};
+use ensydo_core::screens::row::DateFact;
 use ensydo_core::screens::task::{self, evening_reminders};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -64,7 +65,49 @@ fn row(r: &Reminder) -> Value {
         "source": r.source,
         "occ": r.occ,
         "subject": r.subject,
+        "kind": r.kind,
+        "date": r.date,
+        "note": note(r),
+        "checkable": r.checkable,
+        "snoozable": r.snoozable,
     })
+}
+
+/// A row's line as the fixture has it (`reminderNote`'s message and what it says): whether a day
+/// is said, which (the reminder's own when none), and the time.
+fn note(r: &Reminder) -> Value {
+    let when = |w: &When| {
+        json!({
+            "dated": w.day.is_some(),
+            "date": w.day.as_ref().map_or(r.date.clone(), |d| d.date.clone()),
+            "time": w.time,
+        })
+    };
+    let day = |d: &DateFact, time: Option<&String>| json!({ "dated": true, "date": d.date, "time": time });
+    let own = |time: &String| json!({ "dated": false, "date": r.date, "time": time });
+    let (said, facts) = match &r.note {
+        Note::Source { source } => ("source", json!({ "source": source })),
+        Note::Nothing => ("nothing", json!({})),
+        Note::Overdue { when: w } => ("overdue", when(w)),
+        Note::Deadline { when: w } => ("deadline", when(w)),
+        Note::Snoozed => ("snoozed", json!({})),
+        Note::SnoozedAt { time } => ("snoozedAt", own(time)),
+        Note::SnoozedWas { when: w } => ("snoozedWas", when(w)),
+        Note::Due { day: d } => ("due", day(d, None)),
+        Note::At { time } => ("at", own(time)),
+        Note::AtDay { day: d, time } => ("atDay", day(d, Some(time))),
+        Note::Routine => ("routine", json!({})),
+        Note::RoutineStreak => ("routineStreak", json!({})),
+        Note::RoutineGoal { count, target } => {
+            ("routineGoal", json!({ "count": count, "target": target }))
+        }
+        Note::RoutineOpen => ("routineOpen", json!({})),
+    };
+    let mut out = json!({ "said": said });
+    out.as_object_mut()
+        .unwrap()
+        .extend(facts.as_object().unwrap().clone());
+    out
 }
 
 /// Numbers compared as numbers (JSON keeps 0 and 0.0 apart).
@@ -94,11 +137,11 @@ fn the_reminders_tool_is_the_webs() {
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
         assert_eq!(cx.tz.local_hour(cx.now), case["hour"].as_i64().unwrap());
-        let s = build(&concerned, &v, &cx);
+        let s = build(&concerned, &v, &cx, &[]);
         let missed: Vec<Value> = s
             .missed
             .iter()
-            .map(|m| json!({ "last": row(&m.last), "occs": m.occs, "seen": m.seen }))
+            .map(|m| json!({ "last": row(&m.last), "occs": m.occs, "seen": m.seen, "today": m.today }))
             .collect();
         let at = case["today"].as_str().unwrap();
         assert_eq!(n(&json!(missed)), n(&case["missed"]), "missed {at}");
@@ -228,4 +271,56 @@ fn the_evenings_hours_are_the_webs() {
         let hour = i64::try_from(hour).unwrap();
         assert_eq!(json!(evening_reminders(hour)), *want, "{hour}");
     }
+}
+
+/// The page as `RemindersPage.svelte` lays it out: the filter's chips, the missed of the chosen
+/// kinds, and coming up by day, today first; with none chosen and with routines.
+#[test]
+fn the_reminders_page_is_the_webs() {
+    let fx = fixture();
+    let records = records(&fx);
+    let v = view(&fx, &records);
+    let concerned: Vec<HabitRecord<'_>> = records
+        .iter()
+        .map(|r| HabitRecord {
+            id: &r.id,
+            space_id: &r.space_id,
+            payload: r.payload.as_ref(),
+        })
+        .filter(|r| concerns_reminders(r.payload))
+        .collect();
+    let mut pages = 0;
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(&fx, case);
+        let at = case["today"].as_str().unwrap();
+        let all = build(&concerned, &v, &cx, &[]);
+        for want in case["pages"].as_array().unwrap() {
+            let chosen: Vec<Kind> = serde_json::from_value(want["chosen"].clone()).unwrap();
+            let s = build(&concerned, &v, &cx, &chosen);
+            let got = json!({
+                "chosen": want["chosen"],
+                "kinds": s.kinds,
+                "missed": s.missed.iter().map(|m| m.last.id.clone()).collect::<Vec<_>>(),
+                "days": s.days.iter().map(|d| json!({
+                    "date": d.date,
+                    "today": d.today,
+                    "reminders": d.reminders.iter().map(|r| format!("{} {}", r.id, r.at)).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            });
+            assert_eq!(got, *want, "{at} {chosen:?}");
+            // The bell counts every kind.
+            assert_eq!(s.unseen, all.unseen, "{at}");
+            pages += 1;
+        }
+        // A task's row has its list's mark, a routine's none (it draws its own icon).
+        for r in all.missed.iter().map(|m| &m.last).chain(&all.coming) {
+            let list = r.subject.as_ref().is_some_and(|s| s.list_id.is_some());
+            assert_eq!(r.mark.is_some(), list, "{} {at}", r.id);
+        }
+        // The shell reads the days: coming up isn't sent twice.
+        let sent = serde_json::to_value(&all).unwrap();
+        assert!(sent.get("coming").is_none());
+        assert!(sent["days"].is_array());
+    }
+    assert_eq!(pages, 8);
 }

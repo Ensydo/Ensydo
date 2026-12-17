@@ -330,8 +330,12 @@ pub enum ScreenKey {
         /// The day.
         date: String,
     },
-    /// The Reminders tool: missed and coming up.
-    Reminders,
+    /// The Reminders tool: missed and coming up. Choosing kinds is a new key: hide the old one.
+    Reminders {
+        /// The kinds this device shows (the web's `ensydo:reminders-kinds`); none: all.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        kinds: Vec<reminders::Kind>,
+    },
     /// The reminders this device fires itself ([`alarms`]): a native app's alarm, shown for as
     /// long as the core runs, so every write and sync that moves one says so.
     Alarms,
@@ -1143,7 +1147,7 @@ impl Screens {
                 routine_month::build(v, cx, id, month.as_deref(), &members)
                     .map_or(Screen::Missing, |m| Screen::RoutineMonth(Box::new(m)))
             }
-            ScreenKey::Reminders | ScreenKey::Alarms => {
+            ScreenKey::Reminders { .. } | ScreenKey::Alarms => {
                 let records: Vec<HabitRecord<'_>> = self
                     .reminder_ids
                     .iter()
@@ -1154,22 +1158,25 @@ impl Screens {
                         payload: r.payload.as_ref(),
                     })
                     .collect();
-                if *key == ScreenKey::Alarms {
-                    // The nudge reads every record (what's overdue, the settings, the lists).
-                    let all: Vec<HabitRecord<'_>> = self
-                        .builder
-                        .ids()
-                        .filter_map(|id| self.builder.get(id))
-                        .map(|r| HabitRecord {
-                            id: &r.id,
-                            space_id: &r.space_id,
-                            payload: r.payload.as_ref(),
-                        })
-                        .collect();
-                    let watched = alarms::watched_lists(&self.spaces);
-                    Screen::Alarms(Box::new(alarms::build(&records, &all, &watched, v, cx)))
-                } else {
-                    Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
+                match key {
+                    ScreenKey::Reminders { kinds } => {
+                        Screen::Reminders(Box::new(reminders::build(&records, v, cx, kinds)))
+                    }
+                    _ => {
+                        // The nudge reads every record (what's overdue, the settings, the lists).
+                        let all: Vec<HabitRecord<'_>> = self
+                            .builder
+                            .ids()
+                            .filter_map(|id| self.builder.get(id))
+                            .map(|r| HabitRecord {
+                                id: &r.id,
+                                space_id: &r.space_id,
+                                payload: r.payload.as_ref(),
+                            })
+                            .collect();
+                        let watched = alarms::watched_lists(&self.spaces);
+                        Screen::Alarms(Box::new(alarms::build(&records, &all, &watched, v, cx)))
+                    }
                 }
             }
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
@@ -1902,10 +1909,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 Some(Screen::Upcoming(u)) if u.events.next_change_at.is_some_and(|at| at <= now_ms)
             );
             // A reminder comes due, or a missed one leaves the week.
-            let reminder_moved = matches!(
-                s.shown.get(&ScreenKey::Reminders),
-                Some(Screen::Reminders(r)) if r.next_change_at.is_some_and(|at| at <= now)
-            );
+            let reminder_moved = s.shown.values().any(|v| {
+                matches!(v, Screen::Reminders(r) if r.next_change_at.is_some_and(|at| at <= now))
+            });
             // The next alarm's time came: the alarms are worked out from then.
             let alarm_came = matches!(
                 s.shown.get(&ScreenKey::Alarms),

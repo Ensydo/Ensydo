@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
@@ -27,19 +28,22 @@ class BrowseRowsScope(
     val ui: Chrome,
     val place: Place,
     val calendar: Boolean,
+    /** The Reminders tool shows. */
+    val reminders: Boolean,
     val bin: Route.Bin?,
     val openArea: String?,
     val view: Route.View?,
     val onOpenInbox: () -> Unit,
     val onOpenList: (String) -> Unit,
     val onOpenCalendar: () -> Unit,
+    val onOpenReminders: () -> Unit,
     val onOpenBin: (Route.Bin) -> Unit,
     val onOpenArea: (String) -> Unit,
     val onOpenPlace: (Place) -> Unit,
     val onOpenView: (Route.View) -> Unit,
 ) {
     val browse = state.browse
-    val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null && view == null) state.spaceId else null
+    val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null) state.spaceId else null
     val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
 }
 
@@ -47,7 +51,7 @@ class BrowseRowsScope(
 typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 
 /** Browse's rows, top to bottom: each feature's rows are one entry, defined below. */
-internal val browseRows: List<BrowseRows> by lazy { listOf(calendarRow, inboxRow, smartRows, viewRows, areaRows, toolRows) }
+internal val browseRows: List<BrowseRows> by lazy { listOf(calendarRow, remindersRow, inboxRow, smartRows, viewRows, areaRows, toolRows) }
 
 /** The calendar. */
 private val calendarRow: BrowseRows = {
@@ -62,6 +66,22 @@ private val calendarRow: BrowseRows = {
         0,
         calendar,
         onClick = onOpenCalendar,
+    )
+}
+
+/** The Reminders tool. */
+private val remindersRow: BrowseRows = {
+    val c = LocalColors.current
+    // The Reminders tool, as the web's tools have it.
+    // @feature:reminders.page
+    BrowseRow(
+        ui,
+        "tool:reminders",
+        stringResource(R.string.tool_reminders),
+        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Bell), mono ?: c.foreground) },
+        0,
+        reminders,
+        onClick = onOpenReminders,
     )
 }
 

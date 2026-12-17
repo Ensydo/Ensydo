@@ -116,6 +116,7 @@ import com.ensydo.nativeapp.screens.bins.binRoutes
 import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
+import com.ensydo.nativeapp.screens.reminders.remindersRoutes
 import com.ensydo.nativeapp.screens.routines.routinesRoutes
 import com.ensydo.nativeapp.screens.settings.settingsRoutes
 import com.ensydo.nativeapp.screens.tags.tagRoutes
@@ -158,6 +159,8 @@ class Chrome {
     var listShown by mutableStateOf<ListModel?>(null)
     /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
     var boardSection: String? = null
+    /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
+    var openRoutine by mutableStateOf<String?>(null)
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
     /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
@@ -533,6 +536,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.barCard = null
                                 ui.headerMenu = null
                                 vm.nav.go(Route.Calendar)
+                            },
+                            reminders = stack.first() == Route.Reminders,
+                            onOpenReminders = {
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Reminders)
                             },
                             onOpenList = { id -> openList(id) },
                             view = stack.first() as? Route.View,
@@ -929,6 +938,7 @@ private fun Destination(
         calendarRoutes()
         cardRoutes()
         listRoutes()
+        remindersRoutes()
         routinesRoutes()
         settingsRoutes()
         tagRoutes()

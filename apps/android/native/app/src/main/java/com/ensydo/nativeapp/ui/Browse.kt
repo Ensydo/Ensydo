@@ -54,6 +54,9 @@ fun BrowseCard(
     /** The calendar shows (none of the lists is current then). */
     calendar: Boolean = false,
     onOpenCalendar: () -> Unit = {},
+    /** The Reminders tool shows (none of the lists is current then). */
+    reminders: Boolean = false,
+    onOpenReminders: () -> Unit = {},
     /** The Archive or the Trash shows (none of the lists is current then). */
     bin: Route.Bin? = null,
     onOpenBin: (Route.Bin) -> Unit = {},
@@ -130,8 +133,8 @@ fun BrowseCard(
                 .padding(bottom = 6.dp),
         ) {
             // Remembered, so the rows' lambdas stay the same until what they use changes.
-            val rows = remember(state, ui, place, calendar, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenBin, onOpenArea, onOpenPlace, onOpenView) {
-                BrowseRowsScope(state, ui, place, calendar, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenBin, onOpenArea, onOpenPlace, onOpenView)
+            val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView) {
+                BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView)
             }
             for (row in browseRows) rows.row()
         }
