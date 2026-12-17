@@ -35,14 +35,64 @@ class SettingsScreenshotTest {
         synced: SettingsModel = SettingsModel(),
         language: LanguageChoice? = null,
         device: DeviceNotify = DeviceNotify(),
+        page: String = "appearance",
     ) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device)
+                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device, page = page, version = "1.42.0")
                 }
             }
         }
+
+    private fun home(name: String) =
+        captureRoboImage("screenshots/$name.png") {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, mapOf("general" to "Deutsch")) {}
+                }
+            }
+        }
+
+    // The list of sections, as the web's phone shows it.
+    // @feature:settings.sections-nav
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xxhdpi")
+    fun sections() = home("settings-sections")
+
+    // @feature:settings.sections-nav
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-night-xxhdpi")
+    fun sectionsDark() = home("settings-sections-dark")
+
+    // @feature:settings.about @feature:settings.get-apps
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun about() = capture("settings-about", page = "about")
+
+    // @feature:settings.about
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun aboutDark() = capture("settings-about-dark", page = "about")
+
+    // @feature:settings.help @feature:settings.tips-reset
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun help() = capture("settings-help", page = "help")
+
+    // @feature:settings.licenses
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun licenses() = captureRoboImage("screenshots/settings-licenses.png") {
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
+    }
+
+    // @feature:settings.licenses
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun licensesDark() = captureRoboImage("screenshots/settings-licenses-dark.png") {
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
+    }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -80,11 +130,16 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
     fun notificationsAndLanguage() =
-        capture("settings-notifications", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true))
+        capture("settings-notifications", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true), page = "notifications")
 
     // @feature:settings.notifications @feature:settings.language
     @Test
     @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
     fun notificationsAndLanguageDark() =
-        capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true))
+        capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true), page = "notifications")
+
+    // @feature:settings.language
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun language() = capture("settings-general", language = LanguageChoice.System, page = "general")
 }

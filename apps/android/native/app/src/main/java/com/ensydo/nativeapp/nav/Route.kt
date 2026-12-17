@@ -88,6 +88,21 @@ sealed interface Route {
         override val tag = "route-settings"
     }
 
+    /**
+     * A section of Settings, opened from its list on top of it: [id] is the web's section id
+     * (section-ids.ts, `/settings/<id>`), so a link names the same page. The core's Settings screen
+     * draws it, as it draws the list.
+     */
+    data class SettingsPage(val id: String) : Route {
+        override val coreKey get() = Settings.coreKey
+        override val tag get() = "route-settings-$id"
+    }
+
+    /** Settings › About › Open-source licenses (its own page, as the web's). */
+    data object Licenses : Route {
+        override val tag = "route-licenses"
+    }
+
     /** A list (a space); opened from Browse, it starts a new stack like the nav bar's places. */
     data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""

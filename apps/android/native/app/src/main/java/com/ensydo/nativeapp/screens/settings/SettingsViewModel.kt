@@ -18,6 +18,18 @@ class SettingsViewModel(screens: ScreenSource) : ScreenViewModel<SettingsModel>(
     /** Sets the synced preference [name] (the record's field, as the web names it) to [value]. */
     fun set(name: String, value: Any) = setAll(mapOf(name to value))
 
+    /**
+     * Settings › Help's Show all tips again (tips.svelte.ts `reset`): every tip may show again, on
+     * every device, and tips are on.
+     */
+    fun resetTips() {
+        val at = System.currentTimeMillis()
+        screens.send {
+            val fields = JSONObject().put("tipsSeen", JSONObject()).put("tips", true)
+            JSONObject().put("feature", "settings").put("event", "update").put("now", at).put("changes", fields)
+        }
+    }
+
     /** Sets several synced preferences in one change (a picker that writes two fields). */
     fun setAll(changes: Map<String, Any>) {
         val at = System.currentTimeMillis()

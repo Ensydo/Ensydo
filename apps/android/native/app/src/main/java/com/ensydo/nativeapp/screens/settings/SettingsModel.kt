@@ -40,8 +40,14 @@ data class SettingsModel(
     val notifyAll: Boolean = false,
     /** A card when the user changed a task on another device. */
     val notifyOwnDevices: Boolean = true,
+    /** One-time tips show (Settings › Help). */
+    val tips: Boolean = true,
     /** Settings › Notifications' pickers (the core's `notify`, with its `reminderWords`). */
     val notify: NotifyChoices = NotifyChoices(),
+    /** Settings' sections in the order of the list (the core's `sections`: sections.ts). */
+    val sections: List<SettingsSection> = emptyList(),
+    /** What search finds besides the sections' names (the core's `search`: search.ts ROWS). */
+    val search: List<SearchEntry> = emptyList(),
 ) {
     companion object {
         fun parse(json: JSONObject): SettingsModel {
@@ -64,7 +70,14 @@ data class SettingsModel(
                 notifyCompleted = p.getBoolean("notifyCompleted"),
                 notifyAll = p.getBoolean("notifyAll"),
                 notifyOwnDevices = p.getBoolean("notifyOwnDevices"),
+                tips = p.getBoolean("tips"),
                 notify = NotifyChoices.parse(json.getJSONObject("notify"), json.getJSONObject("reminderWords")),
+                sections = json.getJSONArray("sections").let { a ->
+                    List(a.length()) { a.getJSONObject(it).let { o -> SettingsSection(o.getString("id"), if (o.isNull("group")) null else o.getString("group")) } }
+                },
+                search = json.getJSONArray("search").let { a ->
+                    List(a.length()) { a.getJSONObject(it).let { o -> SearchEntry(o.getString("section"), o.getString("label"), o.getString("words")) } }
+                },
             )
         }
     }
@@ -119,6 +132,55 @@ data class ReminderChoice(val minutes: Int?, val word: ReminderWord?)
 /** An overdue digest: its days (`daily`, `weekdays`, `off`) and time (`HH:mm`, `null` when off). */
 @Immutable
 data class NudgeChoice(val days: String, val time: String?)
+
+/** A section of Settings: its id (the web's, section-ids.ts) and the group it's listed under (`null`: the card on top). */
+@Immutable
+data class SettingsSection(val id: String, val group: String?)
+
+/** A setting search finds: its section's id, its label's message name, and more words for it. */
+@Immutable
+data class SearchEntry(val page: String, val label: String, val words: String)
+
+/** A search hit: the section it opens, what the result says (a setting's label or a section's name), and whether it's a setting. */
+@Immutable
+data class SettingsHit(val page: String, val title: String, val setting: Boolean)
+
+/**
+ * What searching Settings found (the core's `{"screen":"settingsSearch"}`, settings.rs
+ * `search`): the settings, then the sections, for [query] (as sent, so "nothing matches" waits
+ * for its own answer).
+ */
+@Immutable
+data class SettingsHits(val query: String, val hits: List<SettingsHit>) {
+    companion object {
+        fun parse(json: JSONObject): SettingsHits {
+            val hits = json.getJSONArray("hits")
+            return SettingsHits(
+                query = json.getString("query"),
+                hits = List(hits.length()) {
+                    hits.getJSONObject(it).let { o -> SettingsHit(o.getString("section"), o.getString("title"), o.getBoolean("setting")) }
+                },
+            )
+        }
+
+        /**
+         * The core's key for [query] with the app's words: each setting's label ([labels], by its
+         * message name) and each section's name and description ([sections], by id). Built off the
+         * main thread.
+         */
+        fun key(query: String, labels: Map<String, String>, sections: Map<String, SectionWords>): String {
+            val l = JSONObject()
+            for ((name, label) in labels) l.put(name, label)
+            val s = JSONObject()
+            for ((id, w) in sections) s.put(id, JSONObject().put("label", w.label).put("desc", w.desc))
+            return JSONObject().put("screen", "settingsSearch").put("query", query).put("labels", l).put("sections", s).toString()
+        }
+    }
+}
+
+/** A section's words in the app's language, for search: its name and description (empty: none). */
+@Immutable
+data class SectionWords(val label: String, val desc: String)
 
 /** What swiping a row right and left does (a swipe action's key; `none`: nothing), as the core worked it out. */
 @Immutable

@@ -16,12 +16,14 @@ class SettingsModelTest {
         val json = JSONObject(
             """{"screen":"settings","prefs":{"showCounts":false,"showProgress":true,"swipeRight":"delete","swipeLeft":"none",""" +
                 """"notifyAssigned":true,"notifyComments":true,"notifyCompleted":true,"notifyAll":false,"notifyOwnDevices":true,""" +
-                """"detailActions":["due"],"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
+                """"detailActions":["due"],"tips":false,"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
                 """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
                 """"reminderWords":{"choices":[],"picked":null},""" +
                 """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"auto","dateFormat":"auto","weekStart":"mon",""" +
                 """"swipeOptions":["select","delete","none"],""" +
-                """"swipes":{"task":{"right":"delete","left":"none"},"note":{"right":"delete","left":"none"}},"tags":[]}""",
+                """"swipes":{"task":{"right":"delete","left":"none"},"note":{"right":"delete","left":"none"}},"tags":[],""" +
+                """"sections":[{"id":"profile","group":null},{"id":"appearance","group":"app"}],""" +
+                """"search":[{"section":"appearance","label":"settings_theme","words":"dark mode"}]}""",
         )
         assertEquals(
             SettingsModel(
@@ -33,6 +35,9 @@ class SettingsModelTest {
                 darkBackground = "graphite",
                 swipeOptions = listOf("select", "delete", "none"),
                 swipes = mapOf("task" to RowSwipe("delete", "none"), "note" to RowSwipe("delete", "none")),
+                tips = false,
+                sections = listOf(SettingsSection("profile", null), SettingsSection("appearance", "app")),
+                search = listOf(SearchEntry("appearance", "settings_theme", "dark mode")),
             ),
             SettingsModel.parse(json),
         )
@@ -53,8 +58,8 @@ class SettingsModelTest {
     fun readsTheNotificationPickers() {
         val json = JSONObject(
             """{"prefs":{"showCounts":true,"showProgress":false,"swipeRight":"complete","swipeLeft":"select","notifyAssigned":false,""" +
-                """"notifyComments":true,"notifyCompleted":false,"notifyAll":true,"notifyOwnDevices":false,"lightBackground":"white","darkBackground":"ash"},""" +
-                """"swipeOptions":[],"swipes":{},""" +
+                """"notifyComments":true,"notifyCompleted":false,"notifyAll":true,"notifyOwnDevices":false,"tips":true,"lightBackground":"white","darkBackground":"ash"},""" +
+                """"swipeOptions":[],"swipes":{},"sections":[],"search":[],""" +
                 """"notify":{"reminders":[null,0,-60],"reminder":-45,"nudges":[{"days":"off","time":null},{"days":"weekdays","time":"07:00"}],""" +
                 """"nudge":{"days":"daily","time":"06:15"},"streaks":[null,"12:00"],"streak":null},""" +
                 """"reminderWords":{"choices":[null,{"kind":"onTime","amount":0,"unit":"minute","time":null},""" +
