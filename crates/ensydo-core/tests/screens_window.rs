@@ -397,11 +397,11 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
     assert_eq!(summary, [(1, 3), (5, 40), (46, 40), (87, 20)]);
     assert_eq!(
         parts[1]["head"],
-        json!({ "day": { "kind": "day", "date": "2026-12-16", "days": 1 } })
+        json!({ "day": { "kind": "day", "date": "2026-12-16", "days": 1, "drop": { "on": "2026-12-16" } } })
     );
     assert_eq!(
         parts[3]["head"],
-        json!({ "day": { "kind": "later", "date": null, "days": null } })
+        json!({ "day": { "kind": "later", "date": null, "days": null, "drop": "later" } })
     );
 
     // Further down: the 19th's last rows and the later group's heading.

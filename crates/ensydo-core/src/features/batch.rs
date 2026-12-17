@@ -170,10 +170,11 @@ pub enum Event {
         /// among the column's cards, pinned ones too.
         place: Place,
     },
-    /// Drop on a day: task `id`, dragged onto Today (or Tomorrow) in Browse, goes to that day
-    /// keeping its time (`dayChanges`, the web's `#quickDropped`). A task that gets a time gets
-    /// the automatic reminder, as a Date's. Toast `drop_day` with its Undo; one on that day
-    /// already stays as it is.
+    /// Drop on a day: task `id`, dragged onto Today (or Tomorrow) in Browse or onto a group of
+    /// Upcoming, goes to that day keeping its time (`dayChanges`, the web's `#quickDropped` and
+    /// `groupChanges`). A task that gets a time gets the automatic reminder, as a Date's. Toast
+    /// `drop_day` (`drop_no_date`) with its Undo; one on that day already, or a note, stays as
+    /// it is.
     DropDay {
         /// The time (ms).
         now: i64,
@@ -302,14 +303,21 @@ pub struct Undoable {
     pub toast: Toast,
 }
 
-/// The day an [`Event::DropDay`] puts a task on (`"today"`, `"tomorrow"`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The day an [`Event::DropDay`] puts a task on (`"today"`, `"tomorrow"`, `{"on": date}`,
+/// `"later"`, `"none"`): Browse's Today and Tomorrow, Upcoming's groups (`groupChanges`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DropDay {
     /// Today.
     Today,
     /// Tomorrow.
     Tomorrow,
+    /// This date, `YYYY-MM-DD`: an Upcoming day.
+    On(String),
+    /// Upcoming's Later: a week from today, unless it's later than the week already.
+    Later,
+    /// Upcoming's No date: its dates go.
+    None,
 }
 
 /// Where a [`Event::Drop`] lets a task go among a part's top-level tasks.
@@ -1367,18 +1375,35 @@ async fn run(
             let Some(task) = fields(engine, &id).await? else {
                 return Ok(None);
             };
+            // A note takes no date from Upcoming's groups (`groupChanges`); Browse's Today and
+            // Tomorrow give it one (`#quickDropped`).
+            let upcoming = !matches!(day, DropDay::Today | DropDay::Tomorrow);
+            if upcoming && text(&task, "kind") == Some("note") {
+                return Ok(None);
+            }
             let date = match day {
-                DropDay::Today => at.today.to_owned(),
-                DropDay::Tomorrow => add_days(at.today, 1.0),
+                DropDay::Today => Some(at.today.to_owned()),
+                DropDay::Tomorrow => Some(add_days(at.today, 1.0)),
+                DropDay::On(date) => Some(date),
+                DropDay::Later => {
+                    let week = add_days(at.today, 6.0);
+                    let on = when_obj(&task, at.today)
+                        .and_then(|d| d.get("date").and_then(Value::as_str).map(str::to_owned));
+                    if on.is_some_and(|d| d > week) {
+                        return Ok(None);
+                    }
+                    Some(add_days(at.today, 7.0))
+                }
+                DropDay::None => None,
             };
-            let changes = day_changes(&task, Some(&date));
+            let changes = day_changes(&task, date.as_deref());
             if changes.is_empty() {
                 return Ok(None);
             }
             let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
             let changes = when::written(&when::as_viewed(&task), changes, &reminder);
             let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
-            let day = fact_on(&date, None, at.today);
+            let day = date.as_deref().and_then(|d| fact_on(d, None, at.today));
             write(engine, vec![(id, changes)], wrote).await?;
             Some((back, Toast::DroppedDay { day }))
         }

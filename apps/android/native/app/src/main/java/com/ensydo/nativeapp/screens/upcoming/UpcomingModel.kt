@@ -64,8 +64,30 @@ data class UpcomingModel(
     val count: Int = -1,
     /** The calendars' events of the week, above the tasks (the Schedule). */
     val events: UpcomingEvents = UpcomingEvents(),
+    /**
+     * The groups without tasks a drag shows too (the core's `empty`: every day of the week, Later,
+     * No date), each with the index in [parts] it goes before.
+     */
+    val slots: List<Pair<Int, ListPart>> = emptyList(),
+    /**
+     * What the core's batch `dropDay` takes for a task let go on each part, by its key (the core's
+     * `drop`: a day's `{"on": date}`, `later`, `none`); a part without one (Pinned, Overdue) takes none.
+     */
+    val drops: Map<String, Any> = emptyMap(),
 ) {
     val windowed: Boolean get() = count >= 0
+
+    /** What a drag shows: [parts] with the [slots] put in where the core says. */
+    fun dragging(): UpcomingModel {
+        if (slots.isEmpty()) return this
+        val out = ArrayList<ListPart>(parts.size + slots.size)
+        var s = 0
+        for (i in 0..parts.size) {
+            while (s < slots.size && slots[s].first <= i) out += slots[s++].second
+            if (i < parts.size) out += parts[i]
+        }
+        return copy(parts = out, slots = emptyList())
+    }
 
     val empty: Boolean get() = parts.all { it.rows.isEmpty() }
 
@@ -75,6 +97,7 @@ data class UpcomingModel(
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
             if (json.has("items")) return windowed(json, today, linked)
+            val drops = HashMap<String, Any>()
             val parts = buildList {
                 val pinned = rows(json.optJSONArray("pinned"), linked)
                 if (pinned.isNotEmpty()) add(ListPart(PINNED, PartHead.Pinned, pinned, pinned.count { !it.task.done }))
@@ -82,11 +105,27 @@ data class UpcomingModel(
                 for (i in 0 until groups.length()) {
                     val g = groups.getJSONObject(i)
                     val head = dayHead(g)
+                    dropOf(g)?.let { drops[keyOf(head)] = it }
                     val rows = rows(g.optJSONArray("rows"), linked)
                     add(ListPart(keyOf(head), head, rows, rows.count { !it.task.done }))
                 }
             }
-            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0, events = UpcomingEvents.parse(json.optJSONObject("events")))
+            val slots = slots(json, drops)
+            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0, slots = slots, drops = drops, events = UpcomingEvents.parse(json.optJSONObject("events")))
+        }
+
+        /** A group's `drop`, null when it takes none. */
+        private fun dropOf(g: JSONObject): Any? = g.opt("drop")?.takeIf { it != JSONObject.NULL }
+
+        /** The core's `empty`: each group without tasks, and the part it goes before. */
+        private fun slots(json: JSONObject, drops: MutableMap<String, Any>): List<Pair<Int, ListPart>> {
+            val a = json.optJSONArray("empty") ?: return emptyList()
+            return (0 until a.length()).map { i ->
+                val g = a.getJSONObject(i)
+                val head = dayHead(g)
+                dropOf(g)?.let { drops[keyOf(head)] = it }
+                g.getInt("before") to ListPart(keyOf(head), head, emptyList(), 0)
+            }
         }
 
         /**
@@ -98,6 +137,7 @@ data class UpcomingModel(
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
+            val drops = HashMap<String, Any>()
             val parts = (0 until ps.length()).map { i ->
                 val p = ps.getJSONObject(i)
                 val at = p.getInt("at")
@@ -108,12 +148,12 @@ data class UpcomingModel(
                 val h = p.optJSONObject("head")
                 val head = when {
                     h == null -> null
-                    h.has("day") -> dayHead(h.getJSONObject("day"))
+                    h.has("day") -> dayHead(h.getJSONObject("day")).also { d -> dropOf(h.getJSONObject("day"))?.let { drops[keyOf(d)] = it } }
                     else -> PartHead.Pinned
                 }
                 ListPart(if (head == null) "rows:$i" else keyOf(head), head, WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at)
             }
-            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"), UpcomingEvents.parse(json.optJSONObject("events")))
+            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"), events = UpcomingEvents.parse(json.optJSONObject("events")), slots = slots(json, drops), drops = drops)
         }
 
         private const val PINNED = "pinned"

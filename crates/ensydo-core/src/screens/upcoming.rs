@@ -16,6 +16,7 @@ use super::Cx;
 use super::row::{Row, Rows, days_between};
 use super::today::sort_by_date;
 use super::views::ViewPicks;
+use crate::features::batch::DropDay;
 
 /// What a group of Upcoming is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +44,8 @@ pub struct DayGroup {
     pub days: Option<i64>,
     /// Its tasks.
     pub rows: Vec<Row>,
+    /// What a task let go on it gets (batch `dropDay`); `None`: Overdue takes no drop.
+    pub drop: Option<DropDay>,
 }
 
 /// What Upcoming shows.
@@ -60,6 +63,77 @@ pub struct Upcoming {
     /// The external calendars' events of the week, above the tasks (those with `inToday`).
     #[serde(default)]
     pub events: super::calendars::UpcomingEvents,
+    /// The groups a drag shows besides `groups`: every day of the week from today, Later and
+    /// No date that has no tasks (`groupSlots` and `withEmptyGroups`), each with where it goes.
+    pub empty: Vec<EmptyGroup>,
+}
+
+/// A group of Upcoming without tasks, shown while a task is dragged so it can be dropped there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmptyGroup {
+    /// Which ([`GroupKind::Day`], [`GroupKind::Later`] or [`GroupKind::None`]).
+    pub kind: GroupKind,
+    /// A day's date, `YYYY-MM-DD`.
+    pub date: Option<String>,
+    /// A day's distance from today (0 is today).
+    pub days: Option<i64>,
+    /// What a task let go on it gets (batch `dropDay`).
+    pub drop: Option<DropDay>,
+    /// It goes before the part at `before`, the parts being the Pinned group (when there are
+    /// pinned tasks) and then `groups`: after the last one when that's how many there are.
+    pub before: u32,
+}
+
+/// What a drop on a group gets (`groupChanges` by due date): a day its date, Later and No date
+/// theirs; Overdue none.
+pub(super) fn drop_of(kind: GroupKind, date: Option<&str>) -> Option<DropDay> {
+    match kind {
+        GroupKind::Overdue => None,
+        GroupKind::Day => date.map(|d| DropDay::On(d.to_owned())),
+        GroupKind::Later => Some(DropDay::Later),
+        GroupKind::None => Some(DropDay::None),
+    }
+}
+
+/// [`Upcoming::empty`] for `groups` (in their order) on `today`, below the Pinned group when
+/// `pinned`: `withEmptyGroups` of `groupSlots` (today and the 6 days after it, Later, No date).
+pub(super) fn empty_groups(groups: &[DayGroup], pinned: bool, today: &str) -> Vec<EmptyGroup> {
+    let mut slots: Vec<(GroupKind, Option<String>)> = (0..7)
+        .map(|n| (GroupKind::Day, Some(add_days(today, f64::from(n)))))
+        .collect();
+    slots.push((GroupKind::Later, None));
+    slots.push((GroupKind::None, None));
+    let key = |kind: GroupKind, date: Option<&str>| order(kind, date);
+    let have: Vec<String> = groups
+        .iter()
+        .map(|g| key(g.kind, g.date.as_deref()))
+        .collect();
+    let mut out = Vec::new();
+    let mut next = 0;
+    let put = |out: &mut Vec<EmptyGroup>, s: &(GroupKind, Option<String>), before: usize| {
+        if !have.contains(&key(s.0, s.1.as_deref())) {
+            out.push(EmptyGroup {
+                kind: s.0,
+                date: s.1.clone(),
+                days: s.1.as_deref().and_then(|d| days_between(today, d)),
+                drop: drop_of(s.0, s.1.as_deref()),
+                before: u32::try_from(before + usize::from(pinned)).unwrap_or(u32::MAX),
+            });
+        }
+    };
+    for (gi, k) in have.iter().enumerate() {
+        if let Some(at) = slots.iter().position(|s| key(s.0, s.1.as_deref()) == *k) {
+            for s in slots.get(next..at).unwrap_or_default() {
+                put(&mut out, s, gi);
+            }
+            next = next.max(at + 1);
+        }
+    }
+    for s in slots.get(next..).unwrap_or_default() {
+        put(&mut out, s, have.len());
+    }
+    out
 }
 
 /// `dueBucket`: the group key (its `order` is the position: overdue, days by date, later, none)
@@ -182,6 +256,7 @@ pub(super) fn build_from(
                 groups.push((
                     key,
                     DayGroup {
+                        drop: drop_of(kind, date.as_deref()),
                         kind,
                         date,
                         days,
@@ -199,10 +274,12 @@ pub(super) fn build_from(
         }
     }
     groups.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+    let groups: Vec<DayGroup> = groups.into_iter().map(|(_, g)| g).collect();
     Upcoming {
         today: cx.today.clone(),
+        empty: empty_groups(&groups, !pinned.is_empty(), today),
         pinned: pinned.into_iter().map(|t| row(t, None)).collect(),
-        groups: groups.into_iter().map(|(_, g)| g).collect(),
+        groups,
         done: finished.into_iter().map(|t| row(t, None)).collect(),
         events: super::calendars::UpcomingEvents::default(),
     }

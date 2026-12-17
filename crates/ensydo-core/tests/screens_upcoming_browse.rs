@@ -3,6 +3,7 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
+use ensydo_core::features::batch::DropDay;
 use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, SmartKind};
 use ensydo_core::screens::row::Row;
 use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
@@ -147,6 +148,56 @@ fn groups_by_day_within_the_week_then_later_then_no_date() {
             (GroupKind::Later, None, None, vec!["later", "far"]),
         ]
     );
+}
+
+// @feature:tasks.drag-reorder
+#[test]
+fn a_drag_shows_every_day_of_the_week_later_and_no_date_where_they_go() {
+    let mut r = base();
+    r.push(task("in3", "inbox", &json!({ "start": day("2026-12-18") })));
+    r.push(task(
+        "far",
+        "inbox",
+        &json!({ "deadline": day("2027-03-01") }),
+    ));
+    let u = upcoming_of(r.clone());
+    let empty: Vec<_> = u
+        .empty
+        .iter()
+        .map(|g| (g.kind, g.date.as_deref(), g.days, g.before))
+        .collect();
+    // Groups: the 18th (0), Later (1). Today and the days before the 18th go before it, the
+    // ones after it and No date after Later.
+    assert_eq!(
+        empty,
+        vec![
+            (GroupKind::Day, Some(TODAY), Some(0), 0),
+            (GroupKind::Day, Some("2026-12-16"), Some(1), 0),
+            (GroupKind::Day, Some("2026-12-17"), Some(2), 0),
+            (GroupKind::Day, Some("2026-12-19"), Some(4), 1),
+            (GroupKind::Day, Some("2026-12-20"), Some(5), 1),
+            (GroupKind::Day, Some("2026-12-21"), Some(6), 1),
+            (GroupKind::None, None, None, 2),
+        ]
+    );
+    assert_eq!(
+        u.empty.first().and_then(|g| g.drop.clone()),
+        Some(DropDay::On(TODAY.into()))
+    );
+    assert_eq!(u.groups[1].drop, Some(DropDay::Later));
+    // A pinned task's group comes first: every empty one goes a part further down.
+    r.push(task(
+        "pin",
+        "inbox",
+        &json!({ "start": day("2026-12-19"), "pinnedAt": "2026-12-02T00:00:00.000Z" }),
+    ));
+    let u = upcoming_of(r);
+    assert_eq!(u.empty.first().map(|g| g.before), Some(1));
+    assert_eq!(u.empty.last().map(|g| g.before), Some(3));
+    // Nothing coming up: all nine, in order.
+    let u = upcoming_of(base());
+    assert_eq!(u.empty.len(), 9);
+    assert!(u.empty.iter().all(|g| g.before == 0));
 }
 
 #[test]

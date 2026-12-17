@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.calendar.EventTime
+import com.ensydo.nativeapp.screens.list.LaidOut
 import com.ensydo.nativeapp.screens.list.PartHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -157,5 +158,30 @@ class UpcomingModelTest {
             ),
         )
         assertEquals(want, windowed.parts[0].rows[0].task.links)
+    }
+
+    /** A drag shows the core's empty groups where it puts them; a drop on one sends the core's `drop` for it. */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aDragShowsTheEmptyDaysAndDropsOnThem() {
+        val json = JSONObject(
+            """{"screen":"upcoming","today":"2026-12-16","pinned":[${row("p")}],"groups":[""" +
+                """{"kind":"day","date":"2026-12-17","days":1,"rows":[${row("a")}],"drop":{"on":"2026-12-17"}}],"done":[],"empty":[""" +
+                """{"kind":"day","date":"2026-12-16","days":0,"drop":{"on":"2026-12-16"},"before":1},""" +
+                """{"kind":"later","date":null,"days":null,"drop":"later","before":2},""" +
+                """{"kind":"none","date":null,"days":null,"drop":"none","before":2}]}""",
+        )
+        val model = UpcomingModel.parse(json)
+        assertEquals(listOf("pinned", "day:2026-12-17"), model.parts.map { it.key })
+        val drag = model.dragging()
+        assertEquals(listOf("pinned", "day:2026-12-16", "day:2026-12-17", "later", "noDate"), drag.parts.map { it.key })
+        assertTrue(drag.parts[1].rows.isEmpty())
+        // Slots under every heading but the one it came from, Pinned's and Overdue's.
+        val items = drag.parts.mapIndexed { i, p -> LaidOut("head:" + p.key, i * 100, i * 100 + 40) }
+        assertEquals(listOf("day:2026-12-16", "later", "noDate"), daySlots(drag, "day:2026-12-17", items).map { it.part })
+        assertEquals("""{"on":"2026-12-16"}""", drag.drops["day:2026-12-16"].toString())
+        assertEquals("later", drag.drops["later"])
+        assertEquals("none", drag.drops["noDate"])
+        assertNull(drag.drops["pinned"])
     }
 }

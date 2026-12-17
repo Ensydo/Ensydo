@@ -14,7 +14,25 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.ensydo.nativeapp.screens.list.DRAG_EDGE
+import com.ensydo.nativeapp.screens.list.DRAG_SPEED
+import com.ensydo.nativeapp.screens.list.DropLine
+import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.LaidOut
+import com.ensydo.nativeapp.screens.list.nearestSlot
+import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.LocalRowDrag
+import com.ensydo.nativeapp.ui.RowDrag
+import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -70,10 +88,11 @@ fun UpcomingScreen(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    onDropDay: ((id: String, day: Any) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
-    UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onOpenEvent = { openEvent = it })
+    UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it })
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, onDismiss = { openEvent = null })
 }
 
@@ -96,10 +115,16 @@ fun UpcomingContent(
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     now: Long? = null,
     onOpenEvent: (String) -> Unit = {},
+    /** A task let go on another group: the core's batch `dropDay` value for it ([UpcomingModel.drops]). */
+    onDropDay: ((id: String, day: Any) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
-    val model = (state as? ScreenState.Ready)?.model
+    val ready = (state as? ScreenState.Ready)?.model
+    // A row dragged to another day (tasks.drag-reorder): the task and its part; while it's held,
+    // every day of the week, Later and No date show, the empty ones too (the web's `groupSlots`).
+    var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val model = remember(ready, dragging != null) { if (dragging != null) ready?.dragging() else ready }
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val insetPx = with(density) { (status + 58.dp).roundToPx() }
@@ -124,27 +149,125 @@ fun UpcomingContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
-    Page(
-        head,
-        ui,
-        listState,
-        Modifier.testTag(Route.Upcoming.tag),
-        overlay = {
-            val part = stuckPart
-            val h = part?.head
-            if (h != null) {
-                Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                    PartHeadingRow(h, part.open, folded = false, onTap = null)
-                }
-            }
-        },
-    ) {
-        // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) {
-            schedule(model.events, now, onOpenEvent)
-            upcoming(model, ui, stuckPart?.key, onOpenTask, onCheck)
+    var slot by remember { mutableStateOf<DropSlot?>(null) }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    // Off the page: on the bar's Browse, or onto another list in Browse (tasks.move).
+    val listDrop = LocalListDrop.current
+    var away by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+    fun aim() {
+        val m = shown ?: return
+        val from = dragging?.second ?: return
+        val info = listState.layoutInfo
+        val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
+        val y = (finger - listTop).toInt() + info.viewportStartOffset
+        val next = nearestSlot(daySlots(m, from, items), y)
+        if (next != null && next.part != slot?.part) haptics.tick()
+        slot = next
+    }
+    val drop by rememberUpdatedState(onDropDay)
+    val held by rememberUpdatedState(ready)
+    val rowDrag = remember(onDropDay != null) {
+        if (onDropDay == null) {
+            null
+        } else {
+            RowDrag(
+                can = { id -> held?.let { partOf(it, id) } != null },
+                start = { id ->
+                    val part = held?.let { partOf(it, id) }
+                    if (part != null) {
+                        dragging = id to part
+                        listDrop?.start(id)
+                    }
+                },
+                move = { p ->
+                    finger = p.y
+                    val lit = listDrop?.lit
+                    away = listDrop?.move(p) == true
+                    if (away) {
+                        slot = null
+                        if (listDrop?.lit != lit && listDrop?.lit != null) haptics.tick()
+                    } else {
+                        aim()
+                    }
+                },
+                end = { dropped ->
+                    val d = dragging
+                    val s = slot
+                    dragging = null
+                    slot = null
+                    away = false
+                    val moved = listDrop?.end(dropped && d != null) == true
+                    val day = s?.let { shown?.drops?.get(it.part) }
+                    if (!moved && dropped && d != null && day != null) drop?.invoke(d.first, day)
+                },
+            )
         }
     }
+    // Near the top or the bottom, the page scrolls under the lifted row (as a list's).
+    val edgePx = with(density) { DRAG_EDGE.toPx() }
+    fun scrollBy(): Float {
+        val y = finger - listTop
+        val bottom = listState.layoutInfo.viewportSize.height - edgePx
+        return when {
+            dragging == null || away -> 0f
+            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
+            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
+            else -> 0f
+        }
+    }
+    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
+    LaunchedEffect(atEdge) {
+        if (!atEdge) return@LaunchedEffect
+        val most = with(density) { DRAG_SPEED.toPx() }
+        while (true) {
+            withFrameNanos {}
+            val by = scrollBy() * most
+            if (by == 0f) break
+            if (listState.scrollBy(by) != 0f) aim()
+        }
+    }
+
+    CompositionLocalProvider(LocalRowDrag provides rowDrag) {
+        Page(
+            head,
+            ui,
+            listState,
+            Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { listTop = it.positionInRoot().y },
+            overlay = {
+                val part = stuckPart
+                val h = part?.head
+                if (h != null) {
+                    Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
+                        PartHeadingRow(h, part.open, folded = false, onTap = null)
+                    }
+                }
+                // Where a lifted row would drop: a line under the day's heading.
+                slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
+            },
+        ) {
+            // Nothing until the core's first model: no spinner for the few ms it takes.
+            if (model != null) {
+                schedule(model.events, now, onOpenEvent)
+                upcoming(model, ui, stuckPart?.key, onOpenTask, onCheck)
+            }
+        }
+    }
+}
+
+/** The part of [model] task [id]'s row is in, null when it isn't read. */
+private fun partOf(model: UpcomingModel, id: String): String? =
+    model.parts.firstOrNull { p -> p.rows.any { !it.placeholder && it.task.id == id } }?.key
+
+/**
+ * Where a task dragged out of part [from] can drop among the laid-out [items]: under the heading of
+ * every other day, Later and No date (Upcoming is sorted by date, so a drop goes to the group, not
+ * a place in it).
+ */
+internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>): List<DropSlot> = items.mapNotNull { item ->
+    val key = (item.key as? String)?.removePrefix("head:")?.takeIf { it != item.key } ?: return@mapNotNull null
+    if (key == from || key !in model.drops) null else DropSlot(key, null, item.bottom)
 }
 
 /**

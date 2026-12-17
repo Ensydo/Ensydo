@@ -2372,6 +2372,73 @@ fn drop_on_today_puts_it_on_today_keeping_its_time_with_undo() {
     );
 }
 
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_on_an_upcoming_group_puts_it_on_that_day_later_or_no_date() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-17", "time": "09:30" } }),
+            ),
+            item(
+                "far",
+                "l1",
+                &json!({ "start": { "date": "2027-01-20", "time": null } }),
+            ),
+            item(
+                "n",
+                "l1",
+                &json!({ "kind": "note", "start": { "date": "2026-12-17", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let on = |id: &str, day: DropDay| BatchEvent::DropDay {
+        now: NOON,
+        id: id.into(),
+        day,
+    };
+    // The shell sends a day as `{"on": date}`.
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "dropDay", "now": NOON, "id": "a", "day": { "on": "2026-12-19" }
+    }))
+    .expect("dropDay on a date");
+    let u = undoable(&w.batch(sent));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-19", "time": "09:30" })
+    );
+    assert!(matches!(u.toast, Toast::DroppedDay { day: Some(_) }));
+    // Later: a week from today (the 16th); one later than the week already stays.
+    undoable(&w.batch(on("a", DropDay::Later)));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-23", "time": "09:30" })
+    );
+    assert!(undoable_none(&w.batch(on("far", DropDay::Later))));
+    // No date: its dates go, the toast says so; Undo brings them back.
+    let u = undoable(&w.batch(on("a", DropDay::None)));
+    assert_eq!(field(&w, "a", "start"), json!(null));
+    assert_eq!(u.toast, Toast::DroppedDay { day: None });
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-23", "time": "09:30" })
+    );
+    // A note takes no date from an Upcoming group, but does from Browse's Today.
+    assert!(undoable_none(
+        &w.batch(on("n", DropDay::On("2026-12-19".into())))
+    ));
+    undoable(&w.batch(on("n", DropDay::Today)));
+    assert_eq!(
+        field(&w, "n", "start"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+}
+
 #[test]
 fn drop_sorted_by_priority_takes_the_neighbours_priority_and_a_note_nothing() {
     let mut w = world(
