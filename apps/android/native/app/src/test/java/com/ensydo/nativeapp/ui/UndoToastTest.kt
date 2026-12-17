@@ -1,0 +1,83 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The core's `Undoable` (features/batch.rs) read, worded as the web's toasts, and its Undo sent back. */
+class UndoToastTest : NotesComposeTest() {
+    private fun parse(toast: String) = UndoToast.parse(JSONObject("""{"undo":7,"toast":$toast}"""))!!
+
+    @Test
+    fun readsTheCoresToast() {
+        val t = parse("""{"kind":"done","count":1,"movedOn":true,"next":{"date":"2026-12-17","time":null,"days":1,"word":"tomorrow"}}""")
+        assertEquals(7L, t.undo)
+        assertEquals("done", t.kind)
+        assertEquals("2026-12-17", t.next?.date)
+        assertEquals(UndoToast(7, "moved", 2, list = "Work"), parse("""{"kind":"moved","count":2,"list":"Work","inbox":false}"""))
+        assertNull(UndoToast.parse(null))
+    }
+
+    private fun words(t: UndoToast) {
+        rule.setContent { EnsydoTheme { Text(undoText(t)) } }
+    }
+
+    @Test
+    fun aRepeatingTasksDoneSaysItsNextDay() {
+        words(parse("""{"kind":"done","count":1,"movedOn":true,"next":{"date":"2026-12-17","time":null,"days":1,"word":"tomorrow"}}"""))
+        rule.onNodeWithText("Done. Next: Tomorrow").assertExists()
+    }
+
+    @Test
+    fun aMoveNamesItsList() {
+        words(parse("""{"kind":"moved","count":3,"list":"","inbox":false}"""))
+        rule.onNodeWithText("3 tasks moved to another list").assertExists()
+    }
+
+    @Test
+    fun anUnpinSaysUnpin() {
+        val t = parse("""{"kind":"pinned","count":2,"unpinned":true}""")
+        assertEquals(UndoToast(7, "pinned", 2, unpinned = true), t)
+        words(t)
+        rule.onNodeWithText("Unpin").assertExists()
+    }
+
+    @Test
+    fun aTurnIntoSaysWhatTheyBecame() {
+        val t = parse("""{"kind":"kinded","count":3,"into":"note"}""")
+        assertEquals(UndoToast(7, "kinded", 3, into = "note"), t)
+        words(t)
+        rule.onNodeWithText("3 items turned into notes").assertExists()
+    }
+
+    @Test
+    fun oneTurnedIntoATaskSaysSo() {
+        words(parse("""{"kind":"kinded","count":1,"into":"task"}"""))
+        rule.onNodeWithText("Turned into a task").assertExists()
+    }
+
+    // @feature:tasks.undo
+    @Test
+    fun theUndoIsSentBackWithTheToastsNumber() {
+        val undone = mutableListOf<Long>()
+        val t = parse("""{"kind":"trashed","count":1}""")
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it.undo }, onGone = {}) } }
+        }
+        rule.onNodeWithText("Task moved to the trash").assertExists()
+        rule.onNodeWithTag("undo-toast-undo").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(7L), undone)
+    }
+}

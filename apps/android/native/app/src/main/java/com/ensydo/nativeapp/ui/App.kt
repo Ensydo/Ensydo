@@ -512,6 +512,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        // The last bulk action's toast with its Undo, above the bar.
+        val undoToast by vm.undoToast.collectAsState()
+        if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
             onDismiss = {

@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
+import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
@@ -97,6 +98,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The screens' state: immutable snapshots, read by the UI as Compose state. */
     val states: StateFlow<UiState> = _states.asStateFlow()
+
+    private val _undo = MutableStateFlow<UndoToast?>(null)
+
+    /** The last bulk action's toast with its Undo, while it's up (the core's `Undoable`). */
+    val undoToast: StateFlow<UndoToast?> = _undo.asStateFlow()
+
+    /** The toast's Undo: the core puts back what the action did. */
+    fun undo(t: UndoToast) {
+        // No core to send it to: the toast stays, as an Undo that failed does.
+        val d = driver ?: return
+        _undo.compareAndSet(t, null)
+        undoing = t
+        val at = now()
+        d.send { event("batch", "undo").put("now", at).put("undo", t.undo) }
+    }
+
+    /** The Undo sent and not answered yet: put back on screen if it fails. */
+    @Volatile
+    private var undoing: UndoToast? = null
+
+    /** The toast timed out: its Undo is no longer offered. */
+    fun undoGone(t: UndoToast) {
+        _undo.compareAndSet(t, null)
+    }
 
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
     val screens = ScreenHub()
@@ -440,6 +465,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
+                        // An Undo that failed stays offered: the core kept it, a second tap tries again.
+                        if (note.call == "batch") {
+                            undoing?.let { _undo.value = it }
+                            undoing = null
+                        }
                         if (note.call == "sync") syncDone(false)
                     }
                     SyncNote.Synced -> syncDone(true)
@@ -449,7 +479,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         open(id)
                         nav.go(Route.List(id))
                     }
-                    is SyncNote.Ended, SyncNote.Other -> Unit
+                    is SyncNote.Undoable -> _undo.value = note.toast
+                    is SyncNote.Ended -> if (note.call == "batch") undoing = null
+                    SyncNote.Other -> Unit
                 }
             }
         }

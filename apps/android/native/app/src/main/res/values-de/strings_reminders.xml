@@ -8,7 +8,6 @@
     <string name="reminders_snoozed">Geschlummert</string>
     <string name="notif_routine_streak">Letzter Tag, um deine Serie zu halten</string>
     <string name="reminders_habit">Routine</string>
-    <string name="list_inbox">Eingang</string>
     <string name="notif_snooze">%1$d Min. schlummern</string>
     <plurals name="notif_routines">
         <item quantity="one">%d Routine steht an</item>

@@ -1,0 +1,94 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.UndoToast
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What [t] says, as the web's toasts word it (`actions.svelte.ts`, `batch.svelte.ts`). */
+@Composable
+fun undoText(t: UndoToast): String {
+    val one = t.count == 1
+    return when (t.kind) {
+        "done" -> when {
+            !t.movedOn && one -> stringResource(R.string.toast_done)
+            !t.movedOn -> pluralStringResource(R.plurals.toast_batch_done, t.count, t.count)
+            else -> stringResource(R.string.toast_done_next, t.next?.let { currentRowWords().due(it) } ?: stringResource(R.string.toast_soon))
+        }
+        "trashed" -> if (one) stringResource(R.string.toast_task_trashed) else pluralStringResource(R.plurals.toast_batch_trashed, t.count, t.count)
+        "moved" -> {
+            val list = when {
+                t.inbox -> stringResource(R.string.list_inbox)
+                t.list.isEmpty() -> stringResource(R.string.toast_another_list)
+                else -> t.list
+            }
+            if (one) stringResource(R.string.toast_moved_to, list) else pluralStringResource(R.plurals.toast_batch_moved, t.count, t.count, list)
+        }
+        "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
+        "prioritized" -> stringResource(R.string.batch_priority)
+        "kinded" -> pluralStringResource(
+            if (t.into == "note") R.plurals.toast_batch_to_notes else R.plurals.toast_batch_to_tasks,
+            t.count,
+            t.count,
+        )
+        else -> stringResource(R.string.batch_date)
+    }
+}
+
+/**
+ * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS]): stock
+ * Material 3 (`SnackbarHost`, styled by [EnsydoMaterial]), [bottom] above the box's bottom. A new
+ * toast takes the place of the one before; [onGone] when it times out.
+ */
+// @feature:tasks.undo
+@Composable
+fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit, onGone: (UndoToast) -> Unit) {
+    val host = remember { SnackbarHostState() }
+    val text = toast?.let { undoText(it) }
+    val action = stringResource(R.string.action_undo)
+    val undo by rememberUpdatedState(onUndo)
+    val gone by rememberUpdatedState(onGone)
+    LaunchedEffect(toast) {
+        val t = toast ?: return@LaunchedEffect
+        val result = withTimeoutOrNull(UNDO_MS) { host.showSnackbar(text.orEmpty(), action, duration = SnackbarDuration.Indefinite) }
+        if (result == SnackbarResult.ActionPerformed) undo(t) else gone(t)
+    }
+    SnackbarHost(
+        host,
+        Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom)
+            .testTag("undo-toast"),
+    ) { data ->
+        Snackbar(
+            action = {
+                TextButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(data.visuals.actionLabel.orEmpty()) }
+            },
+        ) { Text(data.visuals.message) }
+    }
+}
+
+/** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
+const val UNDO_MS = 6000L
