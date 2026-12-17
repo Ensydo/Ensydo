@@ -60,6 +60,8 @@ import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.Group
+import com.ensydo.nativeapp.ui.LanguageChoice
+import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -90,27 +92,31 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * Settings (the web's settings at phone width): its Appearance (AppearancePage.svelte), the
  * theme, and this device's layout: density, text size and animations, kept on the device
  * ([AppearanceStore]) and applied at once by the theme; the synced ones, the core's Settings
- * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; and its
+ * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; its
  * Notifications (NotificationsPage.svelte): this device's ([NotifyDevice]) and the synced
- * preferences.
+ * preferences; and its Language ([LanguageStore], Android 13 on).
  */
 @Composable
 fun SettingsScreen(
     store: AppearanceStore,
     synced: SettingsViewModel,
     ui: Chrome,
+    language: LanguageStore?,
     device: NotifyDevice,
     account: (@Composable () -> Unit)? = null,
 ) {
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
+    val spoken = language?.state?.collectAsState()?.value
     val notify by device.state.collectAsState()
     val context = LocalContext.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
-    // Again when the app comes back: from the system's settings, or its prompt.
-    LifecycleResumeEffect(device) {
+    // Again when the app comes back: from the system's settings, or its prompt; and the language,
+    // which the system's App languages page may have changed meanwhile.
+    LifecycleResumeEffect(device, language) {
         device.refresh()
+        language?.load()
         onPauseOrDispose { }
     }
     val settingsPage = { runCatching { context.startActivity(device.systemSettings()) } }
@@ -132,6 +138,8 @@ fun SettingsScreen(
         store::update,
         synced::set,
         onSyncAll = synced::setAll,
+        language = spoken,
+        onLanguage = { language?.set(it) },
         device = notify,
         onDevice = {
             if (notify.allowed != true && notify.asks) {
@@ -152,8 +160,8 @@ fun SettingsScreen(
  * The page: [look] is this device's, [synced] the core's synced settings (null until it has
  * published them: their groups wait for it, showing nothing the core hasn't). A synced change goes
  * to the core ([onSync], a field and its value; [onSyncAll], several in one change) and shows once
- * the core publishes it. [device] is
- * this device's notifications:
+ * the core publishes it. [language] is this device's language (`null`: no choice, before Android
+ * 13), [device] its notifications:
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
  */
 @Composable
@@ -164,6 +172,8 @@ fun SettingsContent(
     onChange: ((Appearance) -> Appearance) -> Unit,
     onSync: (String, Any) -> Unit = { _, _ -> },
     onSyncAll: (Map<String, Any>) -> Unit = {},
+    language: LanguageChoice? = null,
+    onLanguage: (LanguageChoice) -> Unit = {},
     device: DeviceNotify = DeviceNotify(),
     onDevice: () -> Unit = {},
     onTest: () -> Unit = {},
@@ -285,6 +295,7 @@ fun SettingsContent(
             }
         }
         notifications(synced, device, onSync, onSyncAll, onDevice, onTest)
+        language(language, onLanguage)
     }
 }
 

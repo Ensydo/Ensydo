@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.settings
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.os.LocaleList
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -19,6 +20,8 @@ import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LanguageChoice
+import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.dates.ReminderWord
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -26,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** A Settings screen's synced model with the core's notification pickers (settings.rs `notify`). */
 internal fun notifySample(): SettingsModel {
@@ -55,14 +59,15 @@ internal fun notifySample(): SettingsModel {
     )
 }
 
-/** Settings › Notifications: the synced pickers go to the core, the device's rows to Android. */
+/** Settings › Notifications and Language: the synced pickers go to the core, the device's rows to Android. */
 class SettingsNotifyComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<Pair<String, Any>>()
     private val changes = mutableListOf<Map<String, Any>>()
+    private var language: LanguageChoice? = null
     private var device = 0
     private var tests = 0
 
-    private fun show(synced: SettingsModel? = notifySample(), notify: DeviceNotify = DeviceNotify()) {
+    private fun show(synced: SettingsModel? = notifySample(), notify: DeviceNotify = DeviceNotify(), spoken: LanguageChoice? = null) {
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
@@ -72,6 +77,8 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
                     {},
                     { k, v -> sent += k to v },
                     { changes += it },
+                    language = spoken,
+                    onLanguage = { language = it },
                     device = notify,
                     onDevice = { device++ },
                     onTest = { tests++ },
@@ -206,5 +213,95 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         shadowOf(nm).setNotificationsEnabled(false)
         Thread { shown = Notices.test(app) }.apply { start() }.join()
         assertFalse(shown)
+    }
+
+    // @feature:settings.language
+    @Test
+    fun theLanguageIsChosenHere() {
+        show(spoken = LanguageChoice.System)
+        scrollTo("settings-language")
+        rule.onNodeWithTag("settings-language-value", useUnmergedTree = true).assertTextEquals("Like the system")
+        rule.onNodeWithTag("settings-language").performClick()
+        rule.onNodeWithTag("settings-language-de").assertTextEquals("Deutsch")
+        rule.onNodeWithTag("settings-language-de").performClick()
+        rule.waitForIdle()
+        assertEquals(LanguageChoice.Deutsch, language)
+        assertEquals(0, count("settings-language-dialog"))
+    }
+
+    // @feature:settings.language
+    @Test
+    fun noChoiceNoRow() {
+        show(spoken = null)
+        scrollTo("settings-notify-own-devices")
+        assertEquals(0, count("settings-language"))
+    }
+
+    // @feature:settings.language
+    @Test
+    @Config(qualifiers = "de")
+    fun inGermanTheRowsAreGerman() {
+        show(spoken = LanguageChoice.Deutsch)
+        scrollTo("settings-language")
+        rule.onNodeWithTag("settings-language-value", useUnmergedTree = true).assertTextEquals("Deutsch")
+        rule.onNodeWithTag("settings-general").assertTextEquals("Sprache & Region")
+    }
+
+    // @feature:settings.language
+    @Test
+    fun theStoreKeepsTheChoiceInAndroidsPerAppLanguage() {
+        var system = LocaleList.forLanguageTags("de-AT")
+        val store = LanguageStore(
+            object : LanguageStore.Locales {
+                override fun get() = system
+                override fun set(list: LocaleList) {
+                    system = list
+                }
+            },
+        )
+        store.load()
+        await { store.state.value != null }
+        assertEquals(LanguageChoice.Deutsch, store.state.value)
+        store.set(LanguageChoice.System)
+        assertEquals(LanguageChoice.System, store.state.value)
+        await { system.isEmpty }
+        store.set(LanguageChoice.English)
+        await { system.toLanguageTags() == "en" }
+        assertEquals(LanguageChoice.System, LanguageStore.choiceOf(LocaleList.forLanguageTags("fr")))
+    }
+
+    // @feature:settings.language
+    @Test
+    fun aLoadReadsAgainAndAChoiceMadeMeanwhileWins() {
+        var system = LocaleList.forLanguageTags("en")
+        val reading = java.util.concurrent.CountDownLatch(1)
+        var hold = false
+        val store = LanguageStore(
+            object : LanguageStore.Locales {
+                override fun get(): LocaleList {
+                    if (hold) reading.await()
+                    return system
+                }
+
+                override fun set(list: LocaleList) {
+                    system = list
+                }
+            },
+        )
+        store.load()
+        await { store.state.value == LanguageChoice.English }
+        // Changed on the system's App languages page: the next load (a resume) reads it.
+        system = LocaleList.forLanguageTags("de")
+        store.load()
+        await { store.state.value == LanguageChoice.Deutsch }
+        // A read under way when the user picks: the pick stays.
+        hold = true
+        store.load()
+        store.set(LanguageChoice.System)
+        reading.countDown()
+        await { system.isEmpty }
+        hold = false
+        Thread.sleep(50)
+        assertEquals(LanguageChoice.System, store.state.value)
     }
 }

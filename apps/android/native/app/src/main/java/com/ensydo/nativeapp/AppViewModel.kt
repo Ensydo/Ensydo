@@ -474,6 +474,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The language the screens were started in. */
+    private val screensLanguage = ScreensLanguage()
+
+    /**
+     * The activity (re)started: when the app's language changed (Settings › Language starts it
+     * again in the new one), the screens start again in it, so the core reads and words dates in it.
+     */
+    fun languageShown() {
+        val session = _states.value.session ?: return
+        if (!screensLanguage.changedTo(Locale.getDefault().language)) return
+        val at = now()
+        driver?.send { screensStart(session, at) }
+    }
+
     /** The network came back after it was lost. */
     fun online() {
         syncPoll?.online()
@@ -485,6 +499,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun startScreens(session: Session) {
         val at = now()
+        screensLanguage.started(Locale.getDefault().language)
         driver?.send { screensStart(session, at) }
         driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
@@ -1817,3 +1832,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 /** The region's first day of the week as the web's `autoWeekStart`: 0 Sunday, else 1 Monday. */
 internal fun regionWeekStart(locale: Locale): Int = if (WeekFields.of(locale).firstDayOfWeek == DayOfWeek.SUNDAY) 0 else 1
+
+/**
+ * The language the core's screens were started in (`screensStart`'s), and whether the app's
+ * language now asks for them to start again: only once they've started, and only for another one
+ * (a rotation restarts the activity in the same).
+ */
+internal class ScreensLanguage {
+    @Volatile
+    private var language: String? = null
+
+    /** The screens started in [now]. */
+    fun started(now: String) {
+        language = now
+    }
+
+    /** Whether the app's language is now [now], not the screens': they start again in it. */
+    @Synchronized
+    fun changedTo(now: String): Boolean {
+        val was = language ?: return false
+        if (was == now) return false
+        language = now
+        return true
+    }
+}

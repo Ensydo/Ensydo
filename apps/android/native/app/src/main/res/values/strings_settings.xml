@@ -35,7 +35,7 @@
     <string name="settings_swipe_desc">What swiping a task does on touch screens.</string>
     <string name="settings_swipe_right">Swipe right</string>
     <string name="settings_swipe_left">Swipe left</string>
-    <!-- Notifications (NotificationsPage.svelte). -->
+    <!-- Notifications (NotificationsPage.svelte) and Language & region (GeneralPage.svelte). -->
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_here">Notifications on this device</string>
     <string name="settings_notifications_test">Send test notification</string>
@@ -63,4 +63,10 @@
     <string name="settings_own_devices">Your other devices</string>
     <string name="notify_own_devices">Changes from my other devices</string>
     <string name="notify_own_devices_desc">When you change a task on another device, a card here says what changed</string>
+    <string name="settings_general">Language &amp; region</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system_app">Like the system</string>
+    <!-- Each language in its own name, as the web's (choices.ts languages). -->
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_de" translatable="false">Deutsch</string>
 </resources>

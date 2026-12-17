@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
@@ -23,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
  * Settings › Appearance at the phone's 412 dp, light and dark, and with Dark and Extra large
  * chosen on a light phone (the choice, not the system, decides), against app/screenshots. The
  * whole page (a tall screen) on the Paper and Graphite page colours, with the synced groups, and
- * down to its Notifications.
+ * down to its Notifications and Language & region.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -32,12 +33,13 @@ class SettingsScreenshotTest {
         name: String,
         look: Appearance = Appearance(),
         synced: SettingsModel = SettingsModel(),
+        language: LanguageChoice? = null,
         device: DeviceNotify = DeviceNotify(),
     ) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsContent(look, synced, remember { Chrome() }, {}, device = device)
+                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device)
                 }
             }
         }
@@ -73,16 +75,16 @@ class SettingsScreenshotTest {
         SettingsModel(darkBackground = "graphite"),
     )
 
-    // The whole page, to its Notifications.
-    // @feature:settings.notifications
+    // The whole page, to its Notifications and Language & region.
+    // @feature:settings.notifications @feature:settings.language
     @Test
     @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
-    fun notifications() =
-        capture("settings-notifications", synced = notifySample(), device = DeviceNotify(allowed = true))
+    fun notificationsAndLanguage() =
+        capture("settings-notifications", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true))
 
-    // @feature:settings.notifications
+    // @feature:settings.notifications @feature:settings.language
     @Test
     @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
-    fun notificationsDark() =
-        capture("settings-notifications-dark", synced = notifySample(), device = DeviceNotify(allowed = true))
+    fun notificationsAndLanguageDark() =
+        capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true))
 }
