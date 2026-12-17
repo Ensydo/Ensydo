@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -35,9 +37,11 @@ class TaskCardMoveTest : NotesComposeTest() {
     private val renamed = mutableListOf<String>()
     private var closed = 0
 
+    private val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     private fun show() = rule.setContent {
         EnsydoTheme {
-            TaskCardOverlay(
+            CompositionLocalProvider(LocalMoveKey provides moveKey) { TaskCardOverlay(
                 req = CardRequest(task, CardOrigin.None),
                 listName = "Inbox",
                 inInbox = true,
@@ -53,8 +57,19 @@ class TaskCardMoveTest : NotesComposeTest() {
                         done { moved += Triple(task.id, id, section) }
                     }
                 },
-            )
+            ) }
         }
+    }
+
+    // M on a hardware keyboard (the web's shortcut) opens Move to.
+    // @feature:tasks.move
+    @Test
+    fun theMKeyOpensMoveTo() {
+        show()
+        rule.onNodeWithTag("move-menu").assertDoesNotExist()
+        moveKey.tryEmit(Unit)
+        rule.waitForIdle()
+        rule.onNodeWithTag("move-menu").assertExists()
     }
 
     // @feature:tasks.move

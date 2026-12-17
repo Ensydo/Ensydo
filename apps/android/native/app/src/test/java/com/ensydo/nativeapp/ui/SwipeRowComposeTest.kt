@@ -184,4 +184,49 @@ class SwipeRowComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertTrue(checked.isEmpty())
     }
+
+    private val lifts = mutableListOf<String>()
+
+    private fun showDraggable() {
+        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { lifts += "end:$it" })
+        rule.setContent {
+            EnsydoTheme {
+                val ui = remember { Chrome() }
+                CompositionLocalProvider(LocalRowSelection provides RowSelection(hold = { picked += it }), LocalRowDrag provides drag) {
+                    Box(Modifier.fillMaxWidth()) {
+                        SwipeRow(task, ui, { t, d -> checked += t.id to d }, Modifier.testTag("swipe")) {
+                            TaskRow(task, ui, onOpen = { opened++ }, onCheck = { t, d -> checked += t.id to d })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun on_a_page_that_takes_drops_a_held_row_lifts_and_let_go_still_is_selected() {
+        showDraggable()
+        rule.onNodeWithTag("task-t1").performTouchInput { longClick(Offset(300f, 20f)) }
+        rule.waitForIdle()
+        assertEquals(listOf("start:t1", "end:false"), lifts)
+        assertEquals(listOf("t1"), picked)
+        assertEquals(0, opened)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun a_held_row_moved_and_let_go_drops_and_is_not_selected() {
+        showDraggable()
+        rule.onNodeWithTag("task-t1").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 80f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("start:t1", "end:true"), lifts)
+        assertTrue(picked.isEmpty())
+        assertEquals(0, opened)
+    }
 }

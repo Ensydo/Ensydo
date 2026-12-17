@@ -41,6 +41,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,6 +99,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The screens' state: immutable snapshots, read by the UI as Compose state. */
     val states: StateFlow<UiState> = _states.asStateFlow()
+
+    /**
+     * M pressed on a hardware keyboard where nothing typed it (the web's `m`, Move to): the open
+     * card's Move to, or the bulk bar's while tasks are selected, opens.
+     */
+    val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val _undo = MutableStateFlow<UndoToast?>(null)
 
@@ -601,6 +608,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send {
             event("batch", "move").put("now", at).put("ids", JSONArray().put(id)).put("listId", listId).put("notebook", false)
                 .apply { if (section != null) put("section", section) }
+        }
+    }
+
+    /**
+     * Drops task [id], dragged on list [listId]'s page, at place [to] among the top-level rows of
+     * part [part] there (the core's batch `drop`: it reads the part from the list's screen, and
+     * orders, moves into the section, unpins and reopens as the web's drag does).
+     */
+    fun dropTask(id: String, listId: String, part: String, to: Int) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", part).put("to", to)
         }
     }
 

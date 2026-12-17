@@ -932,6 +932,10 @@ private fun CardContent(
         ) {
             // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
             var placing by remember { mutableStateOf(false) }
+            if (placeMenu != null) {
+                val moveKey = LocalMoveKey.current
+                LaunchedEffect(moveKey) { moveKey.collect { placing = true } }
+            }
             Box(Modifier.weight(1f)) {
                 // @feature:tasks.move
                 Row(

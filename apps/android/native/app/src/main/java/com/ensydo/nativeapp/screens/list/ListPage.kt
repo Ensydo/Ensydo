@@ -33,7 +33,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.ensydo.nativeapp.ui.LocalRowDrag
+import com.ensydo.nativeapp.ui.RowDrag
+import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +117,7 @@ fun ListPageScreen(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onPainted: () -> Unit = {},
+    onDrop: ((id: String, part: String, to: Int) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     // The first content is on its way to the screen: the cold-start report waits for it.
@@ -128,6 +140,7 @@ fun ListPageScreen(
         onView = vm::setView,
         onWindow = vm::window,
         sections = sections,
+        onDrop = onDrop,
     )
 }
 
@@ -149,6 +162,7 @@ fun ListContent(
     onView: (ViewConfig) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     sections: SectionActions? = null,
+    onDrop: ((id: String, part: String, to: Int) -> Unit)? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -193,6 +207,73 @@ fun ListContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
+    // A row dragged into place: the task and its part, the finger (root y) and the slot it would drop in.
+    var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var slot by remember { mutableStateOf<DropSlot?>(null) }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableFloatStateOf(0f) }
+    val haptics = rememberHaptics()
+    fun aim() {
+        val m = shownModel ?: return
+        val (id, from) = dragging ?: return
+        val info = listState.layoutInfo
+        val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
+        val y = (finger - listTop).toInt() + info.viewportStartOffset
+        val next = nearestSlot(dropSlots(m, shownFolded, from, id, items), y)
+        if (next != null && (next.part != slot?.part || next.to != slot?.to)) haptics.tick()
+        slot = next
+    }
+    val drop by rememberUpdatedState(onDrop)
+    val rowDrag = remember(onDrop != null) {
+        if (onDrop == null) {
+            null
+        } else {
+            RowDrag(
+                can = { id -> shownModel?.let { m -> m.parts.any { canDrag(m, it.key, id) } } == true },
+                start = { id ->
+                    val m = shownModel
+                    val part = m?.parts?.firstOrNull { canDrag(m, it.key, id) }?.key
+                    if (part != null) dragging = id to part
+                },
+                move = { y ->
+                    finger = y
+                    aim()
+                },
+                end = { dropped ->
+                    val d = dragging
+                    val s = slot
+                    dragging = null
+                    slot = null
+                    if (dropped && d != null && s != null) drop?.invoke(d.first, s.part, s.to)
+                },
+            )
+        }
+    }
+    // Near the top or the bottom, the list scrolls under the lifted row, faster the closer it is;
+    // frames are asked for only while the finger is there.
+    val edgePx = with(density) { DRAG_EDGE.toPx() }
+    fun scrollBy(): Float {
+        val y = finger - listTop
+        val bottom = listState.layoutInfo.viewportSize.height - edgePx
+        return when {
+            dragging == null -> 0f
+            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
+            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
+            else -> 0f
+        }
+    }
+    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
+    LaunchedEffect(atEdge) {
+        if (!atEdge) return@LaunchedEffect
+        val most = with(density) { DRAG_SPEED.toPx() }
+        while (true) {
+            withFrameNanos {}
+            val by = scrollBy() * most
+            if (by == 0f) break
+            if (listState.scrollBy(by) != 0f) aim()
+        }
+    }
+
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
     DisposableEffect(model) {
         ui.listShown = model
@@ -204,11 +285,11 @@ fun ListContent(
         if (model == null && ui.sheet == SheetKind.ViewOptions) ui.sheet = null
     }
 
-    Page(
+    CompositionLocalProvider(LocalRowDrag provides rowDrag) { Page(
         shown,
         ui,
         listState,
-        Modifier.testTag(tag),
+        Modifier.testTag(tag).onGloballyPositioned { listTop = it.positionInRoot().y },
         onView = if (model != null) ({ ui.sheet = SheetKind.ViewOptions }) else null,
         overlay = {
             val part = stuckPart
@@ -217,6 +298,8 @@ fun ListContent(
                     PartHeading(model, part, folded, onToggleFold, onSetDone, menus)
                 }
             }
+            // Where a lifted row would drop: a line between the rows.
+            slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
         },
     ) {
         if (model != null) {
@@ -225,7 +308,7 @@ fun ListContent(
             }
             list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
         }
-    }
+    } }
 
     EnsydoSheet(visible = ui.sheet == SheetKind.ViewOptions && model != null, onDismiss = { ui.sheet = null }) {
         if (model != null) ViewOptionsBody(model, onView)
@@ -293,6 +376,25 @@ private fun LazyListScope.list(
 }
 
 private val INDENT = 24.dp
+
+/** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
+private val DRAG_EDGE = 72.dp
+private val DRAG_SPEED = 16.dp
+
+/** The line where a lifted row would drop, centred on [y] (the list's offset space, read when drawn). */
+@Composable
+private fun DropLine(y: () -> Float) {
+    val c = LocalColors.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer { translationY = y() - 1.dp.toPx() }
+            .padding(horizontal = 16.dp)
+            .height(2.dp)
+            .background(c.primary, RoundedCornerShape(1.dp))
+            .testTag("drop-line"),
+    )
+}
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp

@@ -1,0 +1,73 @@
+package com.ensydo.nativeapp.screens.list
+
+import com.ensydo.nativeapp.TaskRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Where a dragged row can be let go (RowDrop.kt): only geometry; the core's `drop` does the rest. */
+class RowDropTest {
+    private fun row(id: String, depth: Int = 0) = PartRow(TaskRow(id, id, false, "l"), depth)
+
+    private fun model(sort: String = "manual", group: String = "section") = ListModel(
+        id = "l",
+        name = "L",
+        options = ListOptions(group, sort, "asc", DoneMode.Off, emptyList(), emptyList()),
+        parts = listOf(
+            ListPart("pinned", PartHead.Pinned, listOf(row("p")), 1),
+            ListPart("none", null, listOf(row("a"), row("a1", 1), row("b")), 2),
+            ListPart("sec:s", PartHead.Section("s", "S"), listOf(row("x"), row("y")), 2),
+            ListPart("sec:e", PartHead.Section("e", "E"), emptyList(), 0),
+        ),
+        doneCount = 0,
+    )
+
+    /** The page's items, each 10 tall, in the order the page draws them. */
+    private val items = listOf("head:pinned", "pinned/p", "none/a", "none/a1", "none/b", "head:sec:s", "sec:s/x", "sec:s/y", "head:sec:e")
+        .mapIndexed { i, k -> LaidOut(k, i * 10, i * 10 + 10) }
+
+    // @feature:tasks.move
+    @Test
+    fun aTopLevelTaskOfASectionOrNoneLifts() {
+        val m = model()
+        assertTrue(canDrag(m, "none", "a"))
+        assertFalse(canDrag(m, "none", "a1"))
+        assertFalse(canDrag(m, "pinned", "p"))
+        assertFalse(canDrag(model(group = "priority"), "none", "a"))
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun manualOrderOffersEveryPlaceCountedWithTheTaskInPlace() {
+        val slots = dropSlots(model(), emptySet(), "none", "a", items)
+        assertEquals(
+            listOf(
+                DropSlot("none", 0, 20), DropSlot("none", 0, 40), DropSlot("none", 1, 50),
+                DropSlot("sec:s", 0, 60), DropSlot("sec:s", 1, 70), DropSlot("sec:s", 2, 80),
+                DropSlot("sec:e", 0, 90),
+            ),
+            slots,
+        )
+        assertEquals(DropSlot("sec:s", 1, 70), nearestSlot(slots, 68))
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun sortedOnlyTheOtherPartsTopsAreOffered() {
+        val slots = dropSlots(model(sort = "priority"), emptySet(), "none", "a", items)
+        assertEquals(listOf(DropSlot("sec:s", 0, 60), DropSlot("sec:e", 0, 90)), slots)
+    }
+
+    @Test
+    fun aFoldedSectionTakesItAtItsTop() {
+        val shown = items.filter { (it.key as String).startsWith("sec:s/").not() }
+        val slots = dropSlots(model(), setOf("sec:s"), "none", "b", shown)
+        assertTrue(DropSlot("sec:s", 0, 60) in slots)
+    }
+
+    @Test
+    fun aListReadByWindowsDoesNotLift() {
+        assertFalse(canDrag(model().copy(count = 40), "none", "a"))
+    }
+}
