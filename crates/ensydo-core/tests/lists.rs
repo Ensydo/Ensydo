@@ -1,7 +1,8 @@
 //! Making and changing lists (`features::lists`, YAFjltcK) on a core whose engine a [`World`]
 //! answers like a store: New list goes after the others with its looks, Edit sets the name, icon,
 //! colour and description, Archive and Delete set and clear `archivedAt` and `deletedAt`, and
-//! each tells [`Call::Lists`] what it wrote, which the list's screen shows.
+//! each tells [`Call::Lists`] what it wrote, which the list's screen shows; areas (ZqLVYZTM) are
+//! made, moved, archived and deleted with or without their lists, and lists moved into them.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -16,7 +17,7 @@ use ensydo_core::features::lists::{Event as ListsEvent, Left, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -36,6 +37,8 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// The server paths asked.
+    asked: Vec<String>,
 }
 
 impl World {
@@ -96,6 +99,7 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            asked: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -149,6 +153,13 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                // Offline: the server isn't reached (a list into an area asks for its people).
+                Effect::Server(ServerOp::Fetch { path, .. }) => {
+                    self.asked.push(path.clone());
+                    Answer::Failed {
+                        message: "offline".into(),
+                    }
+                }
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self
@@ -569,6 +580,7 @@ fn archive_and_back() {
         now: NOON,
         id: "l1".into(),
         archived: true,
+        with_lists: false,
     });
     assert_eq!(w.fields("l1")["archivedAt"], "2026-12-16T11:00:00.000Z");
     assert_eq!(w.screen(&key)["archived"], true);
@@ -576,6 +588,7 @@ fn archive_and_back() {
         now: NOON,
         id: "l1".into(),
         archived: false,
+        with_lists: false,
     });
     assert!(w.fields("l1")["archivedAt"].is_null());
     assert_eq!(w.screen(&key)["archived"], false);
@@ -588,6 +601,7 @@ fn delete_to_the_trash_and_restore() {
     let (_, ids, error) = done(&w.lists(ListsEvent::Trash {
         now: NOON,
         id: "l1".into(),
+        with_lists: false,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
     assert_eq!(w.fields("l1")["deletedAt"], "2026-12-16T11:00:00.000Z");
@@ -620,6 +634,7 @@ fn the_archive_lists_archived_lists_and_takes_one_out() {
         now: NOON,
         id: "l1".into(),
         archived: true,
+        with_lists: false,
     });
     assert_eq!(
         w.screen(&ScreenKey::Archive),
@@ -632,6 +647,7 @@ fn the_archive_lists_archived_lists_and_takes_one_out() {
         now: NOON,
         id: "l1".into(),
         archived: false,
+        with_lists: false,
     });
     assert_eq!(w.screen(&ScreenKey::Archive)["lists"], json!([]));
 }
@@ -660,6 +676,7 @@ fn the_trash_lists_deleted_lists_with_days_left_and_restores_one() {
     w.lists(ListsEvent::Trash {
         now: NOON,
         id: "l1".into(),
+        with_lists: false,
     });
     let lists = w.screen(&ScreenKey::Trash)["lists"].clone();
     let shown: Vec<(String, u64, u64)> = lists
@@ -695,6 +712,7 @@ fn a_list_that_isnt_there_fails_and_writes_nothing() {
         now: NOON,
         id: "nope".into(),
         archived: true,
+        with_lists: false,
     });
     let (_, ids, error) = done(&notes);
     assert!(ids.is_empty());
@@ -744,6 +762,7 @@ fn undo_of_an_archive_takes_it_out_and_of_taking_out_puts_it_back_as_it_was() {
         now: NOON,
         id: "l1".into(),
         archived: true,
+        with_lists: false,
     }))
     .unwrap();
     assert_eq!(
@@ -764,6 +783,7 @@ fn undo_of_an_archive_takes_it_out_and_of_taking_out_puts_it_back_as_it_was() {
         now: NOON,
         id: "l2".into(),
         archived: false,
+        with_lists: false,
     }))
     .unwrap();
     assert_eq!(
@@ -784,12 +804,14 @@ fn undo_of_a_delete_brings_it_back() {
     let u = undoable(&w.lists(ListsEvent::Trash {
         now: NOON,
         id: "l1".into(),
+        with_lists: false,
     }))
     .unwrap();
     assert_eq!(
         u.toast,
         Toast::ListTrashed {
-            name: "Work".into()
+            name: "Work".into(),
+            inside: false,
         }
     );
     undo(&mut w, &u);
@@ -1248,4 +1270,528 @@ fn an_add_section_reads_as_json() {
             ..
         }
     ));
+}
+
+// Areas (ZqLVYZTM): an area is a list record with `kind: 'area'`; a list is inside one through
+// its own `parent` (a shared area) or this user's placement record (their own).
+
+/// An area record.
+fn area(id: &str) -> LocalRecord {
+    list(id, &json!({ "kind": "area" }))
+}
+
+/// The last pull saw these spaces: `(id, role, members)`.
+fn spaces(w: &mut World, spaces: &[(&str, &str, u32)]) {
+    let spaces: Vec<Value> = spaces
+        .iter()
+        .map(|(id, role, members)| {
+            json!({ "id": id, "kind": "list", "role": role, "members": members })
+        })
+        .collect();
+    w.meta
+        .insert("spaces".into(), serde_json::to_string(&spaces).unwrap());
+}
+
+/// This user's placement of list `id`: `Some(parent)` (null for none), `None` when there's none.
+fn placed(w: &World, id: &str) -> Option<Value> {
+    w.records.values().find_map(|r| {
+        let p = r.payload.as_ref()?;
+        (p["type"] == "placement" && p["fields"]["list"] == id)
+            .then(|| p["fields"].get("parent").cloned().unwrap_or(Value::Null))
+    })
+}
+
+fn order(w: &World, id: &str) -> String {
+    w.fields(id)["order"].as_str().unwrap().to_owned()
+}
+
+/// The ids of the stored areas.
+fn areas_of(w: &World) -> Vec<String> {
+    w.records
+        .values()
+        .filter(|r| {
+            r.payload
+                .as_ref()
+                .is_some_and(|p| p["type"] == "list" && p["fields"]["kind"] == "area")
+        })
+        .map(|r| r.id.clone())
+        .collect()
+}
+
+fn create_area(w: &mut World, name: &str) -> String {
+    let notes = w.lists(ListsEvent::CreateArea {
+        now: NOON,
+        name: name.into(),
+        icon: Some("lucide:briefcase".into()),
+        color: Some("blue".into()),
+        personal_name: "Personal".into(),
+    });
+    let (made, _, error) = done(&notes);
+    assert_eq!(error, None);
+    made.unwrap()
+}
+
+// @feature:areas.manage
+#[test]
+fn a_new_area_comes_after_a_personal_one_made_first_then_after_the_areas() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "z9" })),
+        list("l1", &json!({ "order": "a5" })),
+    ]);
+    let work = create_area(&mut w, "Work");
+    let made = areas_of(&w);
+    assert_eq!(made.len(), 2, "{made:?}");
+    let personal = made.iter().find(|a| **a != work).unwrap().clone();
+    let p = w.fields(&personal);
+    assert_eq!(
+        (&p["name"], &p["icon"], &p["color"]),
+        (&json!("Personal"), &json!("lucide:house"), &json!("teal"))
+    );
+    // "Personal" first among the lists; the new area after it.
+    assert!(order(&w, &personal) < order(&w, "l1"));
+    let f = w.fields(&work);
+    assert_eq!(
+        (&f["name"], &f["kind"], &f["icon"], &f["color"]),
+        (
+            &json!("Work"),
+            &json!("area"),
+            &json!("lucide:briefcase"),
+            &json!("blue")
+        )
+    );
+    assert!(order(&w, &work) > order(&w, &personal));
+    // A second: no other "Personal", after the last area.
+    let home = create_area(&mut w, "Home");
+    assert_eq!(areas_of(&w).len(), 3);
+    assert!(order(&w, &home) > order(&w, &work));
+}
+
+// @feature:areas.manage
+#[test]
+fn an_area_is_renamed_and_recoloured_like_a_list() {
+    let mut w = world(&[area("a1")]);
+    let (_, ids, error) = done(&w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "a1".into(),
+        name: Some("Garden".into()),
+        icon: Some(Some("emoji:🌱".into())),
+        color: Some(None),
+        description: None,
+    }));
+    assert_eq!((ids, error), (vec!["a1".to_owned()], None));
+    let f = w.fields("a1");
+    assert_eq!(
+        (&f["name"], &f["icon"], &f["color"], &f["kind"]),
+        (
+            &json!("Garden"),
+            &json!("emoji:🌱"),
+            &Value::Null,
+            &json!("area")
+        )
+    );
+}
+
+// @feature:areas.manage
+#[test]
+fn an_area_moves_among_the_users_own_areas() {
+    let mut w = world(&[area("a1"), area("a2"), area("a3"), area("b0")]);
+    // b0 is someone else's: it stays where it is and isn't counted.
+    spaces(&mut w, &[("b0", "editor", 2)]);
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveArea {
+        now: NOON,
+        id: "a3".into(),
+        to: 0,
+    }));
+    assert_eq!(error, None);
+    assert!(order(&w, "a3") < order(&w, "a1"));
+    assert_eq!(order(&w, "b0"), "b0");
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveArea {
+        now: NOON,
+        id: "b0".into(),
+        to: 0,
+    }));
+    assert_eq!(error.as_deref(), Some("No area b0"));
+}
+
+// @feature:areas.move-list
+#[test]
+fn a_list_into_an_area_of_the_users_own_is_placed_there_for_them_alone() {
+    let mut w = world(&[
+        area("a1"),
+        area("a2"),
+        list("l1", &json!({})),
+        list("l2", &json!({ "parent": "a2", "order": "a5" })),
+    ]);
+    // To the end of a2's lists (the ⋯'s Move to).
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("a2".into()),
+        to: None,
+    }));
+    assert_eq!(error, None);
+    assert_eq!(placed(&w, "l1"), Some(json!("a2")));
+    assert!(w.fields("l1").get("parent").is_none_or(Value::is_null));
+    assert!(order(&w, "l1") > order(&w, "l2"));
+    // Dragged to the top of a2.
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("a2".into()),
+        to: Some(0),
+    });
+    assert!(order(&w, "l1") < order(&w, "l2"));
+    // Out of it: no area.
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+    });
+    assert_eq!(placed(&w, "l1"), Some(Value::Null));
+}
+
+// @feature:areas.move-list
+#[test]
+fn a_list_into_a_shared_area_gets_its_parent_for_everyone_and_out_of_it_loses_it() {
+    let mut w = world(&[area("s1"), list("l1", &json!({}))]);
+    spaces(&mut w, &[("s1", "owner", 2)]);
+    let (_, ids, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("s1".into()),
+        to: None,
+    }));
+    assert_eq!(error, None);
+    assert!(ids.contains(&"l1".to_owned()));
+    // The area's people were asked for (offline here: shared the next time it's moved).
+    assert!(
+        w.asked.iter().any(|p| p.ends_with("/spaces/s1/members")),
+        "{:?}",
+        w.asked
+    );
+    assert_eq!(w.fields("l1")["parent"], "s1");
+    assert_eq!(placed(&w, "l1"), Some(Value::Null));
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+    });
+    assert!(w.fields("l1")["parent"].is_null());
+    assert_eq!(placed(&w, "l1"), Some(Value::Null));
+}
+
+// @feature:areas.move-list
+#[test]
+fn a_list_the_user_only_views_moves_for_them_but_keeps_its_order() {
+    let mut w = world(&[
+        area("a1"),
+        list("l1", &json!({})),
+        list("l2", &json!({ "parent": "a1" })),
+    ]);
+    spaces(&mut w, &[("l1", "viewer", 2)]);
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("a1".into()),
+        to: Some(0),
+    }));
+    assert_eq!(error, None);
+    assert_eq!(placed(&w, "l1"), Some(json!("a1")));
+    assert_eq!(order(&w, "l1"), "l1");
+}
+
+/// An area a1 with l1 and l2 in it (theirs: a1's own `parent`), and l3 elsewhere.
+fn area_with_lists() -> World {
+    world(&[
+        area("a1"),
+        list("l1", &json!({ "parent": "a1" })),
+        list("l2", &json!({ "parent": "a1" })),
+        list("l3", &json!({})),
+    ])
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn an_area_archived_with_its_lists_takes_them_along_and_brings_them_back() {
+    let mut w = area_with_lists();
+    let at = "2026-12-16T11:00:00.000Z";
+    let u = undoable(&w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "a1".into(),
+        archived: true,
+        with_lists: true,
+    }))
+    .unwrap();
+    for id in ["a1", "l1", "l2"] {
+        assert_eq!(w.fields(id)["archivedAt"], at, "{id}");
+    }
+    assert!(w.fields("l3").get("archivedAt").is_none_or(Value::is_null));
+    // Undo takes them all out again.
+    undo(&mut w, &u);
+    for id in ["a1", "l1", "l2"] {
+        assert!(w.fields(id)["archivedAt"].is_null(), "{id}");
+    }
+    // Archived again, and l2 archived on its own before: taking the area out brings back only
+    // the lists archived with it.
+    w.lists(ListsEvent::Archive {
+        now: NOON - 1000,
+        id: "l2".into(),
+        archived: true,
+        with_lists: false,
+    });
+    w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "a1".into(),
+        archived: true,
+        with_lists: true,
+    });
+    assert_eq!(w.fields("l2")["archivedAt"], "2026-12-16T10:59:59.000Z");
+    let u = undoable(&w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "a1".into(),
+        archived: false,
+        with_lists: false,
+    }))
+    .unwrap();
+    assert!(w.fields("a1")["archivedAt"].is_null());
+    assert!(w.fields("l1")["archivedAt"].is_null());
+    assert_eq!(w.fields("l2")["archivedAt"], "2026-12-16T10:59:59.000Z");
+    // Its Undo puts both back in the archive.
+    undo(&mut w, &u);
+    assert_eq!(w.fields("a1")["archivedAt"], at);
+    assert_eq!(w.fields("l1")["archivedAt"], at);
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn an_area_archived_without_its_lists_lets_them_out_first() {
+    let mut w = area_with_lists();
+    let u = undoable(&w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: "a1".into(),
+        archived: true,
+        with_lists: false,
+    }))
+    .unwrap();
+    assert_eq!(w.fields("a1")["archivedAt"], "2026-12-16T11:00:00.000Z");
+    for id in ["l1", "l2"] {
+        assert!(
+            w.fields(id).get("archivedAt").is_none_or(Value::is_null),
+            "{id}"
+        );
+        assert!(w.fields(id)["parent"].is_null(), "{id}");
+    }
+    // Undo brings the area back; its lists stay out (as on the web).
+    undo(&mut w, &u);
+    assert!(w.fields("a1")["archivedAt"].is_null());
+    assert!(w.fields("l1")["parent"].is_null());
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn an_area_deleted_with_its_lists_takes_them_and_theirs_to_the_trash_and_back() {
+    let mut w = world(&[
+        area("a1"),
+        list("l1", &json!({ "parent": "a1" })),
+        list("l1a", &json!({ "parent": "l1" })),
+        list("l3", &json!({})),
+    ]);
+    let notes = w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "a1".into(),
+        with_lists: true,
+    });
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListTrashed {
+            name: "a1".into(),
+            inside: true,
+        }
+    );
+    for id in ["a1", "l1", "l1a"] {
+        assert_eq!(
+            w.fields(id)["deletedAt"],
+            "2026-12-16T11:00:00.000Z",
+            "{id}"
+        );
+    }
+    assert!(w.fields("l3").get("deletedAt").is_none_or(Value::is_null));
+    undo(&mut w, &u);
+    for id in ["a1", "l1", "l1a"] {
+        assert!(w.fields(id)["deletedAt"].is_null(), "{id}");
+    }
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn an_area_deleted_without_its_lists_lets_them_out_first() {
+    let mut w = area_with_lists();
+    let u = undoable(&w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "a1".into(),
+        with_lists: false,
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListTrashed {
+            name: "a1".into(),
+            inside: false,
+        }
+    );
+    assert_eq!(w.fields("a1")["deletedAt"], "2026-12-16T11:00:00.000Z");
+    for id in ["l1", "l2"] {
+        assert!(
+            w.fields(id).get("deletedAt").is_none_or(Value::is_null),
+            "{id}"
+        );
+        assert!(w.fields(id)["parent"].is_null(), "{id}");
+    }
+    // Undo brings the area back, not its lists into it.
+    undo(&mut w, &u);
+    assert!(w.fields("a1")["deletedAt"].is_null());
+    assert!(w.fields("l1")["parent"].is_null());
+}
+
+#[test]
+fn the_area_events_read_as_json_with_their_defaults() {
+    let e: ListsEvent = serde_json::from_value(json!({
+        "event": "moveToArea", "now": NOON, "id": "l1", "area": "a1",
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::MoveToArea {
+            now: NOON,
+            id: "l1".into(),
+            area: Some("a1".into()),
+            to: None,
+        }
+    );
+    let e: ListsEvent =
+        serde_json::from_value(json!({ "event": "trash", "now": NOON, "id": "l1" })).unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::Trash {
+            now: NOON,
+            id: "l1".into(),
+            with_lists: false,
+        }
+    );
+    let toast = Toast::ListTrashed {
+        name: "A".into(),
+        inside: true,
+    };
+    assert_eq!(
+        serde_json::to_value(&toast).unwrap(),
+        json!({ "kind": "listTrashed", "name": "A", "inside": true })
+    );
+}
+
+// @feature:lists.delete
+#[test]
+fn a_list_deleted_with_its_lists_takes_those_inside_and_theirs() {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        list("l1a", &json!({ "parent": "l1" })),
+        list("l1b", &json!({ "parent": "l1a" })),
+        list("l2", &json!({})),
+    ]);
+    let u = undoable(&w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "l1".into(),
+        with_lists: true,
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListTrashed {
+            name: "l1".into(),
+            inside: true,
+        }
+    );
+    for id in ["l1", "l1a", "l1b"] {
+        assert_eq!(
+            w.fields(id)["deletedAt"],
+            "2026-12-16T11:00:00.000Z",
+            "{id}"
+        );
+    }
+    assert!(w.fields("l2").get("deletedAt").is_none_or(Value::is_null));
+}
+
+// @feature:areas.move-list
+#[test]
+fn someone_elses_list_out_of_an_area_goes_to_shared_with_you() {
+    let mut w = world(&[
+        area("a1"),
+        list("l1", &json!({ "parent": "a1", "order": "a7" })),
+        list("l5", &json!({ "order": "a3" })),
+    ]);
+    spaces(&mut w, &[("l1", "editor", 2), ("l5", "editor", 2)]);
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+    }));
+    assert_eq!(error, None);
+    assert!(w.fields("l1")["parent"].is_null());
+    assert_eq!(placed(&w, "l1"), Some(Value::Null));
+    // Dragged to the top of Shared with you.
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: Some(0),
+    });
+    assert!(order(&w, "l1") < order(&w, "l5"));
+}
+
+// @feature:areas.move-list
+#[test]
+fn moved_to_an_area_a_list_goes_after_the_lists_right_inside_it_not_the_loose_ones() {
+    let mut w = world(&[
+        area("a1"),
+        area("a2"),
+        list("l2", &json!({ "parent": "a1", "order": "a5" })),
+        // Loose: shown in a1, the user's first area, but not in it.
+        list("l9", &json!({ "order": "a9" })),
+        list("l1", &json!({ "parent": "a2" })),
+    ]);
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("a1".into()),
+        to: None,
+    });
+    assert_eq!(placed(&w, "l1"), Some(json!("a1")));
+    let o = order(&w, "l1");
+    assert!(o.as_str() > "a5" && o.as_str() < "a9", "{o}");
+}
+
+// @feature:areas.archive-delete
+#[test]
+fn an_undo_that_fails_partway_stays_to_try_again() {
+    let mut w = world(&[area("a1"), list("l1", &json!({ "parent": "a1" }))]);
+    let u = undoable(&w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "a1".into(),
+        with_lists: true,
+    }))
+    .unwrap();
+    // l1 is gone from the store: the Undo writes a1 back, then fails.
+    let kept = w.records.remove("l1").unwrap();
+    let (_, _, error) = done(&undo(&mut w, &u));
+    assert!(error.is_some());
+    assert!(w.fields("a1")["deletedAt"].is_null());
+    // Back on the stack under its number: once l1 is there again, a second tap finishes it.
+    w.records.insert("l1".into(), kept);
+    let (_, ids, error) = done(&undo(&mut w, &u));
+    assert_eq!(error, None);
+    assert!(ids.contains(&"l1".to_owned()), "{ids:?}");
+    assert!(w.fields("l1")["deletedAt"].is_null());
 }
