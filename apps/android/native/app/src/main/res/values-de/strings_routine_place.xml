@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The routine editor's list, who, mode and category: the web's messages of the same name. -->
+<resources>
+    <string name="habit_list">Liste</string>
+    <string name="habit_in_list">Geteilt mit</string>
+    <string name="habit_in_list_sees">Die Mitglieder der Liste sehen sie und ihren Verlauf.</string>
+    <string name="habit_category">Kategorie</string>
+    <string name="habit_category_none">Keine</string>
+    <string name="habit_who_counts">Wer zählt?</string>
+    <string name="habit_mode_together">Gemeinsam</string>
+    <string name="habit_mode_together_desc">Eine Spur: jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen.</string>
+    <string name="habit_mode_each">Jeder für sich</string>
+    <string name="habit_mode_each_desc">Jeder hat seine eigene Spur, nebeneinander. Mit Freunden 3× die Woche laufen.</string>
+    <string name="routine_who">Wer</string>
+    <string name="who_anyone">Wer gerade kann</string>
+    <string name="who_turns">Abwechselnd</string>
+    <string name="who_one">Immer dieselbe Person</string>
+    <string name="who_in_turns">%1$s ist mit dabei</string>
+    <string name="who_turns_hint">Als Nächstes ist dran, wer es am längsten nicht gemacht hat.</string>
+</resources>

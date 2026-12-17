@@ -1,6 +1,22 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Lock
+import com.ensydo.nativeapp.ui.lucide.Merge
+import com.ensydo.nativeapp.ui.lucide.Rows3
+import com.ensydo.nativeapp.ui.lucide.Split
+import com.ensydo.nativeapp.ui.lucide.Users
+import com.ensydo.nativeapp.ui.switchColors
+import com.ensydo.nativeapp.ui.tap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,14 +102,19 @@ import java.time.format.TextStyle as JTextStyle
  * with each change and with Save ([onSave]).
  */
 
-/** The editor's pages: the routine, How often, How much, Icon and colour, Reminders, a new reminder's time. */
-enum class EditorPage { Main, Often, Amount, Icon, Reminders, Time }
+/**
+ * The editor's pages: the routine, How often, How much, Icon and colour, Reminders, a new
+ * reminder's time, the list a new one goes into, who does a chore, its category.
+ */
+enum class EditorPage { Main, Often, Amount, Icon, Reminders, Time, List, Who, Category }
 
 // @feature:habits.create
 // @feature:habits.kinds
 // @feature:habits.goals
 // @feature:habits.description
 // @feature:habits.reminders
+// @feature:habits.chores
+// @feature:habits.categories
 @Composable
 fun RoutineEditor(
     model: RoutineEditorModel,
@@ -156,6 +177,24 @@ fun RoutineEditor(
                     change(EditorChanges.addReminder(it))
                     page = EditorPage.Reminders
                 })
+            }
+            EditorPage.List -> {
+                Back(stringResource(R.string.habit_in_list)) { page = EditorPage.Main }
+                Lists(model) {
+                    change(it)
+                    page = EditorPage.Main
+                }
+            }
+            EditorPage.Who -> {
+                Back(stringResource(R.string.routine_who)) { page = EditorPage.Main }
+                Who(model.who, change)
+            }
+            EditorPage.Category -> {
+                Back(stringResource(R.string.habit_category)) { page = EditorPage.Main }
+                Categories(model) {
+                    change(it)
+                    page = EditorPage.Main
+                }
             }
         }
     }
@@ -230,6 +269,198 @@ private fun ColumnScope.Main(
             if (d.reminders.isEmpty()) stringResource(R.string.value_none) else d.reminders.map { timeLabel(it) }.joinToString(", "),
             "routine-editor-reminders",
         ) { open(EditorPage.Reminders) }
+        if (model.showList) {
+            val picked = model.lists.firstOrNull { it.on }
+            PageRow(
+                // "Shared with" says who sees it: only me, or a list's people; a list nobody else is in is just its list.
+                stringResource(if (model.inList && !model.shared) R.string.habit_list else R.string.habit_in_list),
+                picked?.let { it.name.ifEmpty { stringResource(R.string.untitled) } } ?: stringResource(R.string.habit_only_me),
+                "routine-editor-list",
+            ) { open(EditorPage.List) }
+        }
+        if (model.showWho) {
+            PageRow(stringResource(R.string.routine_who), whoLabel(model.who), "routine-editor-who") { open(EditorPage.Who) }
+        }
+        if (model.showCategory) {
+            val picked = model.categories.firstOrNull { it.on }
+            PageRow(
+                stringResource(R.string.habit_category),
+                picked?.let { it.name.ifEmpty { stringResource(R.string.untitled) } } ?: stringResource(R.string.habit_category_none),
+                "routine-editor-category",
+            ) { open(EditorPage.Category) }
+        }
+    }
+    if (model.showMode) {
+        // Whose check-ins count: only a question for Do in a list shared with someone.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeChoice(d.mode) { change(EditorChanges.mode(it)) }
+            Txt(stringResource(R.string.habit_in_list_sees), Type.xs, c.mutedForeground, maxLines = 2)
+        }
+    }
+}
+
+/** What Who's row says: Anyone, Taking turns, or the one person's name. */
+@Composable
+private fun whoLabel(who: WhoPanel): String = when (who.mode) {
+    "turns" -> stringResource(R.string.who_turns)
+    "one" -> who.people.firstOrNull { it.one }?.let { personName(it.person) } ?: stringResource(R.string.who_one)
+    else -> stringResource(R.string.who_anyone)
+}
+
+@Composable
+private fun personName(p: DayPerson): String = if (p.you) stringResource(R.string.habit_you) else p.name.ifEmpty { stringResource(R.string.untitled) }
+
+/** A choice on a page: a leading mark, its label, what's beside it, a check when it's the one picked (stock M3 menu row). */
+@Composable
+private fun PickRow(label: String, on: Boolean, tag: String, leading: @Composable () -> Unit, beside: @Composable () -> Unit = {}, onClick: () -> Unit) {
+    val c = LocalColors.current
+    DropdownMenuItem(
+        text = { Txt(label, Type.row, c.foreground) },
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics { selected = on },
+        leadingIcon = leading,
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                beside()
+                if (on) Ico(LucidePaths.Check, c.primaryText, 16.dp)
+            }
+        },
+        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+    )
+}
+
+/** Where a new routine goes: Only me, then the lists in the core's order (a list with others has their mark). */
+// @feature:habits.create
+@Composable
+private fun Lists(model: RoutineEditorModel, pick: (EditorChange) -> Unit) {
+    val c = LocalColors.current
+    Column(Modifier.testTag("routine-editor-lists")) {
+        PickRow(
+            stringResource(R.string.habit_only_me),
+            model.lists.none { it.on },
+            "routine-editor-list-me",
+            leading = { Ico(LucidePaths.Lock, c.mutedForeground, 18.dp) },
+        ) { pick(EditorChanges.list(null)) }
+        model.lists.forEach { l ->
+            PickRow(
+                l.name.ifEmpty { stringResource(R.string.untitled) },
+                l.on,
+                "routine-editor-list-${l.id}",
+                leading = { Ico(LucidePaths.List, c.mutedForeground, 18.dp) },
+                beside = { if (l.others > 0) Ico(LucidePaths.Users, c.mutedForeground, 16.dp) },
+            ) { pick(EditorChanges.list(l.id)) }
+        }
+    }
+}
+
+/** The category: None, then the user's categories. */
+// @feature:habits.categories
+@Composable
+private fun Categories(model: RoutineEditorModel, pick: (EditorChange) -> Unit) {
+    val c = LocalColors.current
+    Column(Modifier.testTag("routine-editor-categories")) {
+        PickRow(stringResource(R.string.habit_category_none), model.categories.none { it.on }, "routine-editor-category-none", leading = {}) {
+            pick(EditorChanges.category(null))
+        }
+        model.categories.forEach { k ->
+            PickRow(
+                k.name.ifEmpty { stringResource(R.string.untitled) },
+                k.on,
+                "routine-editor-category-${k.id}",
+                leading = { Ico(LucidePaths.Rows3, c.mutedForeground, 18.dp) },
+            ) { pick(EditorChanges.category(k.id)) }
+        }
+    }
+}
+
+/**
+ * Who does a chore (`RoutineWhoPanel`): Anyone, Taking turns, Always one person; then, taking
+ * turns, a switch each (the last one in them stays on), or, for one person, the list's people.
+ */
+// @feature:habits.chores
+@Composable
+private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
+    val c = LocalColors.current
+    Column(Modifier.testTag("routine-editor-who-modes")) {
+        listOf("anyone" to R.string.who_anyone, "turns" to R.string.who_turns, "one" to R.string.who_one).forEach { (mode, label) ->
+            PickRow(stringResource(label), who.mode == mode, "routine-editor-who-$mode", leading = {}) {
+                if (who.mode != mode) change(EditorChanges.who(mode))
+            }
+        }
+    }
+    if (who.mode == "anyone") return
+    HorizontalDivider(color = c.border)
+    Column(Modifier.testTag("routine-editor-who-people")) {
+        who.people.forEach { w ->
+            val name = personName(w.person)
+            if (who.mode == "turns") {
+                val label = stringResource(R.string.who_in_turns, name)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Face(w.person.avatar, c, 24.dp)
+                    Txt(name, Type.row, c.foreground, Modifier.weight(1f))
+                    Switch(
+                        checked = w.inTurns,
+                        onCheckedChange = { change(EditorChanges.turn(w.person.id, it)) },
+                        enabled = !w.fixed,
+                        colors = switchColors(),
+                        modifier = Modifier.testTag("routine-editor-turn-${w.person.id}").semantics { contentDescription = label },
+                    )
+                }
+            } else {
+                PickRow(name, w.one, "routine-editor-one-${w.person.id}", leading = { Face(w.person.avatar, c, 24.dp) }) {
+                    if (!w.one) change(EditorChanges.one(w.person.id))
+                }
+            }
+        }
+    }
+    if (who.mode == "turns") {
+        Txt(stringResource(R.string.who_turns_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 12.dp), maxLines = 3)
+    }
+}
+
+/**
+ * Whose check-ins count (`HabitModeChoice`): Together or Each of us, side by side, each with its
+ * icon (ways coming together, or parting) and what it means; the one picked outlined in the state ink.
+ */
+// @feature:habits.create
+@Composable
+private fun ModeChoice(mode: String, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    val shape = RoundedCornerShape(EnsydoTokens.radius.surface)
+    val counts = stringResource(R.string.habit_who_counts)
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().semantics { contentDescription = counts },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            Triple("together", R.string.habit_mode_together to R.string.habit_mode_together_desc, LucidePaths.Merge),
+            Triple("each", R.string.habit_mode_each to R.string.habit_mode_each_desc, LucidePaths.Split),
+        ).forEach { (id, words, icon) ->
+            val on = mode == id
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(if (on) c.selection else c.fillQuiet, shape)
+                    .then(if (on) Modifier.border(1.5.dp, c.state, shape) else Modifier)
+                    .tap(role = Role.RadioButton) { if (!on) onPick(id) }
+                    .semantics { selected = on }
+                    .padding(10.dp)
+                    .testTag("routine-editor-mode-$id"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Ico(icon, c.foreground, 16.dp)
+                    Txt(stringResource(words.first), Type.rowMedium, c.foreground)
+                }
+                Txt(stringResource(words.second), Type.xs, c.mutedForeground, maxLines = 4)
+            }
+        }
     }
 }
 

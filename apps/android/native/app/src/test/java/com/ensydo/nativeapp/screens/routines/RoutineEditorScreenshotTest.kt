@@ -107,4 +107,24 @@ class RoutineEditorScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun mainWithLookLight() = editor("routine-editor-look-light", 2, EditorPage.Main, "lookEditors")
+
+    // @feature:habits.create
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun placeLight() = editor("routine-editor-place-light", 0, EditorPage.Main, "placeEditors")
+
+    // @feature:habits.create
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun placeDark() = editor("routine-editor-place-dark", 0, EditorPage.Main, "placeEditors")
+
+    // @feature:habits.chores
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun whoLight() = editor("routine-editor-who-light", 3, EditorPage.Who, "placeEditors")
+
+    // @feature:habits.chores
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun whoDark() = editor("routine-editor-who-dark", 3, EditorPage.Who, "placeEditors")
 }

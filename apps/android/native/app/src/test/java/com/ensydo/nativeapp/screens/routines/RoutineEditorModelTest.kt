@@ -88,6 +88,70 @@ class RoutineEditorModelTest {
         assertEquals(emptyList<String>(), RoutineEditorModel.parse(editors.getJSONObject(3)).draft.reminders)
     }
 
+    // @feature:habits.chores
+    // @feature:habits.categories
+    @Test
+    fun readsWhereARoutineGoesAndWhoDoesIt() {
+        val place = sample.getJSONArray("placeEditors")
+        val build = RoutineEditorModel.parse(place.getJSONObject(0))
+        assertTrue(build.showList)
+        assertEquals(listOf(ListChoice("l1", "Home", 1, true), ListChoice("l2", "Garden", 0, false)), build.lists)
+        assertTrue(build.inList)
+        assertTrue(build.shared)
+        assertTrue(build.showMode)
+        assertEquals("together", build.draft.mode)
+        // A list's routine has no category of the user's.
+        assertFalse(build.showCategory)
+        assertEquals(listOf(CategoryChoice("cat", "Health", false)), build.categories)
+        assertFalse(build.showWho)
+        assertEquals(WhoPanel("anyone", emptyList()), build.who)
+
+        val chore = RoutineEditorModel.parse(place.getJSONObject(1))
+        assertFalse(chore.showMode)
+        assertTrue(chore.showWho)
+        assertEquals(listOf("me", "u2"), chore.who.people.map { it.person.id })
+        assertEquals(listOf(true, false), chore.who.people.map { it.person.you })
+        assertEquals("bob", chore.who.people[1].person.name)
+        assertEquals(PersonAvatar(null, "amber", "B"), chore.who.people[1].person.avatar)
+
+        val turns = RoutineEditorModel.parse(place.getJSONObject(3))
+        assertEquals("turns", turns.who.mode)
+        assertEquals(listOf(false, true), turns.who.people.map { it.inTurns })
+        // The last one in the turns stays in them.
+        assertEquals(listOf(false, true), turns.who.people.map { it.fixed })
+    }
+
+    @Test
+    fun thePlaceTapsAreTheCoresChanges() {
+        val place = sample.getJSONArray("placeInputs")
+        assertEquals(canon(place.getJSONObject(1).getJSONObject("change")), canon(EditorChanges.who("turns")()))
+        assertEquals(canon(place.getJSONObject(2).getJSONObject("change")), canon(EditorChanges.turn("me", false)()))
+        assertEquals(mapOf("change" to "list", "list" to null), canon(EditorChanges.list(null)()))
+        assertEquals(mapOf("change" to "category", "category" to "cat"), canon(EditorChanges.category("cat")()))
+        assertEquals(mapOf("change" to "mode", "mode" to "each"), canon(EditorChanges.mode("each")()))
+        assertEquals(mapOf("change" to "one", "person" to "u2"), canon(EditorChanges.one("u2")()))
+    }
+
+    // @feature:habits.create
+    @Test
+    fun aNewRoutineStartsInItsList() = runBlocking {
+        var asked: JSONObject? = null
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {}
+            override fun routineEditor(input: String): String {
+                asked = JSONObject(input)
+                return sample.getJSONArray("placeEditors").getJSONObject(0).toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.New(list = "l1"))
+        withTimeout(5000) { vm.state.first { it != null } }
+        val got = asked!!.apply { remove("now") }
+        val want = JSONObject(sample.getJSONObject("placeStart").toString()).apply { remove("now") }
+        assertEquals(canon(want), canon(got))
+    }
+
     @Test
     fun theTapsAreTheCoresChanges() {
         val look = sample.getJSONArray("lookInputs")

@@ -25,8 +25,11 @@ import org.json.JSONObject
 /** Which routine the editor is open on. */
 @Immutable
 sealed interface RoutineEditing {
-    /** A new routine (the + on the Routines page, the hold menu's Routine). */
-    data object New : RoutineEditing
+    /**
+     * A new routine (the + on the Routines page, the hold menu's Routine): going into [list]
+     * (none: the user's own) and [category] when a place's + opened it.
+     */
+    data class New(val list: String? = null, val category: String? = null) : RoutineEditing
 
     /** Routine [id] (its ⋯ menu's Edit routine). */
     data class Edit(val id: String) : RoutineEditing
@@ -51,6 +54,22 @@ data class CustomHue(val hue: Int, val soft: Boolean)
 /** The colours (the core's `ColorPanel`): No colour, the palette, the custom one when it's picked. */
 @Immutable
 data class ColorPanel(val none: Boolean, val swatches: List<SwatchPick>, val custom: CustomHue?)
+
+/** A list a new routine can go into (the core's `ListPick`): [others] in it besides the user. */
+@Immutable
+data class ListChoice(val id: String, val name: String, val others: Int, val on: Boolean)
+
+/** A category to pick (the core's `CategoryPick`). */
+@Immutable
+data class CategoryChoice(val id: String, val name: String, val on: Boolean)
+
+/** One of the list's people in Who: in the turns, the last one in them ([fixed]), the one person. */
+@Immutable
+data class WhoPerson(val person: DayPerson, val inTurns: Boolean, val fixed: Boolean, val one: Boolean)
+
+/** Who does a chore (the core's `WhoPanel`): `anyone`, `turns` or `one`, and the list's people, the user first. */
+@Immutable
+data class WhoPanel(val mode: String, val people: List<WhoPerson>)
 
 /** The editor's draft, as the shell reads it: what's drawn, and its JSON to send back. */
 @Immutable
@@ -78,6 +97,8 @@ data class EditorDraft(
     val step: Int,
     /** "HH:MM", in order. */
     val reminders: List<String>,
+    /** `together` or `each`. */
+    val mode: String,
 )
 
 /** What the editor shows (the core's `routine_editor::Editor`). */
@@ -114,6 +135,20 @@ data class RoutineEditorModel(
     val colors: ColorPanel,
     /** Fewer reminders than the most. */
     val canAddReminder: Boolean,
+    /** The list row shows (a new routine, with lists to go into). */
+    val showList: Boolean,
+    /** The lists after Only me (Only me is on when none of them is). */
+    val lists: List<ListChoice>,
+    val inList: Boolean,
+    /** That list has others in it. */
+    val shared: Boolean,
+    /** Together · Each of us shows. */
+    val showMode: Boolean,
+    val showCategory: Boolean,
+    /** The categories after No category (on when none of them is). */
+    val categories: List<CategoryChoice>,
+    val showWho: Boolean,
+    val who: WhoPanel,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutineEditorModel {
@@ -147,6 +182,7 @@ data class RoutineEditorModel(
                     amountUnit = a.getString("unit"),
                     step = a.getInt("step"),
                     reminders = (0 until reminders.length()).map { reminders.getString(it) },
+                    mode = d.getString("mode"),
                 ),
                 creating = json.getBoolean("creating"),
                 limit = json.getBoolean("limit"),
@@ -185,6 +221,34 @@ data class RoutineEditorModel(
                     custom = colors.optJSONObject("custom")?.let { CustomHue(it.getInt("hue"), it.getBoolean("soft")) },
                 ),
                 canAddReminder = json.getBoolean("canAddReminder"),
+                showList = json.getBoolean("showList"),
+                lists = json.getJSONArray("lists").let { a ->
+                    List(a.length()) {
+                        val l = a.getJSONObject(it)
+                        ListChoice(l.getString("id"), l.getString("name"), l.getInt("others"), l.getBoolean("on"))
+                    }
+                },
+                inList = json.getBoolean("inList"),
+                shared = json.getBoolean("shared"),
+                showMode = json.getBoolean("showMode"),
+                showCategory = json.getBoolean("showCategory"),
+                categories = json.getJSONArray("categories").let { a ->
+                    List(a.length()) {
+                        val l = a.getJSONObject(it)
+                        CategoryChoice(l.getString("id"), l.getString("name"), l.getBoolean("on"))
+                    }
+                },
+                showWho = json.getBoolean("showWho"),
+                who = json.getJSONObject("who").let { w ->
+                    val people = w.getJSONArray("people")
+                    WhoPanel(
+                        w.getString("mode"),
+                        List(people.length()) {
+                            val p = people.getJSONObject(it)
+                            WhoPerson(RoutineDayModel.person(p.getJSONObject("person")), p.getBoolean("inTurns"), p.getBoolean("fixed"), p.getBoolean("one"))
+                        },
+                    )
+                },
             )
         }
     }
@@ -247,6 +311,24 @@ object EditorChanges {
     fun addReminder(time: String) = change("addReminder", "time", time)
 
     fun removeReminder(time: String) = change("removeReminder", "time", time)
+
+    /** A new routine's list, or none for Only me. */
+    fun list(list: String?) = change("list", "list", list ?: JSONObject.NULL)
+
+    /** `together` or `each`. */
+    fun mode(mode: String) = change("mode", "mode", mode)
+
+    /** A category, or none for No category. */
+    fun category(category: String?) = change("category", "category", category ?: JSONObject.NULL)
+
+    /** Who does the chore: `anyone`, `turns` or `one`. */
+    fun who(mode: String) = change("who", "mode", mode)
+
+    /** Someone in the turns switched on or off. */
+    fun turn(person: String, on: Boolean): EditorChange = { JSONObject().put("change", "turn").put("person", person).put("on", on) }
+
+    /** The one person who does the chore. */
+    fun one(person: String) = change("one", "person", person)
 }
 
 /**
@@ -269,7 +351,14 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
     init {
         val now = System.currentTimeMillis()
         val id = (editing as? RoutineEditing.Edit)?.id
-        ask { JSONObject().put("op", "start").put("id", id ?: JSONObject.NULL).put("now", now) }
+        val new = editing as? RoutineEditing.New
+        ask {
+            JSONObject().put("op", "start").put("id", id ?: JSONObject.NULL).put("now", now).apply {
+                // (Left out when there's none, as the core writes it.)
+                new?.list?.let { put("list", it) }
+                new?.category?.let { put("category", it) }
+            }
+        }
     }
 
     /** Applies [change] to the draft, with the [name] and [description] as typed. */
