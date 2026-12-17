@@ -36,6 +36,20 @@ class CalendarsModelTest {
         assertEquals("red", model.freshColor)
     }
 
+    // @feature:calendars.notifications
+    @Test
+    fun readsEachCalendarsNotificationsAndTheChoices() {
+        val (home, work) = model.calendars
+        assertEquals("30", home.notify)
+        assertTrue(home.notifyAllDay)
+        assertEquals("off", work.notify)
+        assertEquals(listOf("off", "alarms", "0", "10", "30", "60"), model.notifyChoices.map { it.value })
+        assertNull(model.notifyChoices[2].before)
+        val hour = model.notifyChoices[5].before!!
+        assertEquals(Triple("before", 1, "hour"), Triple(hour.kind, hour.amount, hour.unit))
+        assertEquals("09:00", model.allDayAt)
+    }
+
     // @feature:calendars.add-ics
     @Test
     fun readsTheFormsCheck() {

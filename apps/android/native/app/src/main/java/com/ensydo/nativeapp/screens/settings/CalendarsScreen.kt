@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -46,7 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -78,6 +82,12 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.dates.ReminderWord
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.timeLabel
+import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Info
@@ -133,6 +143,8 @@ fun CalendarsScreen(vm: CalendarsViewModel, onBack: () -> Unit, onRemove: (Strin
                 opened,
                 model?.check?.takeIf { it.id == opened.id },
                 colors,
+                notifyChoices = model?.notifyChoices.orEmpty(),
+                allDayAt = model?.allDayAt ?: "09:00",
                 onChange = { vm.change(opened.id, it) },
                 onRelink = { vm.relink(opened.id, it) },
                 onLinked = vm::forgetCheck,
@@ -335,7 +347,8 @@ private fun CheckError(code: String) {
 /**
  * One calendar (the web's CalendarSettingsDetail): its name (saved when the sheet closes, an
  * empty one keeps the saved), colour, Show, In Today and Upcoming, its link (short; Change link
- * opens the field, and the core tries the new one before it's saved), Refresh now and Remove.
+ * opens the field, and the core tries the new one before it's saved), its notifications (the
+ * core's [notifyChoices], and whether all-day events notify, at [allDayAt]), Refresh now and Remove.
  */
 // @feature:calendars.manage
 @Composable
@@ -343,6 +356,8 @@ fun CalendarBody(
     cal: CalendarItem,
     check: CalendarCheck?,
     colors: ColorPicker,
+    notifyChoices: List<NotifyChoice> = emptyList(),
+    allDayAt: String = "09:00",
     onChange: (CalendarChange) -> Unit,
     onRelink: (String) -> Unit,
     onLinked: () -> Unit,
@@ -392,6 +407,20 @@ fun CalendarBody(
         }
         SwitchRow(stringResource(R.string.calendars_show), !cal.hidden, true, "calendar-show") { onChange(CalendarChange.Show(it)) }
         SwitchRow(stringResource(R.string.calendars_in_today), cal.inToday, !cal.hidden, "calendar-in-today") { onChange(CalendarChange.InToday(it)) }
+        // @feature:calendars.notifications
+        if (notifyChoices.isNotEmpty()) {
+            NotifyRow(cal.notify, notifyChoices) { onChange(CalendarChange.Notify(it)) }
+            if (cal.notify != "off") {
+                val desc = if (cal.notify == "alarms") {
+                    stringResource(R.string.calendars_notify_alarms)
+                } else {
+                    stringResource(R.string.calendars_notify_all_day_at, timeLabel(allDayAt))
+                }
+                SwitchRow(stringResource(R.string.calendars_notify_all_day), cal.notifyAllDay, true, "calendar-notify-all-day", desc) {
+                    onChange(CalendarChange.NotifyAllDay(it))
+                }
+            }
+        }
         if (linking) {
             SheetField(stringResource(R.string.calendars_link), link, { link = it }, tag = "calendar-link-input", keyboard = KeyboardType.Uri, ime = ImeAction.Done)
             check?.error?.let { CheckError(it) }
@@ -434,9 +463,9 @@ fun CalendarBody(
     }
 }
 
-/** A setting that's on or off: its name and a stock switch; the row's tap flips it too. */
+/** A setting that's on or off: its name (and [desc] under it) and a stock switch; the row's tap flips it too. */
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, tag: String, desc: String? = null, onChange: (Boolean) -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier
@@ -446,9 +475,81 @@ private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, tag: St
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt(label, Type.row, if (enabled) c.foreground else c.mutedForeground, Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Txt(label, Type.row, if (enabled) c.foreground else c.mutedForeground)
+            desc?.let { Txt(it, Type.meta, c.mutedForeground, Modifier.testTag("$tag-desc"), maxLines = 2) }
+        }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }.testTag(tag))
     }
+}
+
+/**
+ * When a calendar's events notify (the web's `calendar-notify` select): its name, what's picked
+ * and a chevron; a tap opens the choices in a stock M3 menu, the picked one checked. `calendar-notify`
+ * is the row, `calendar-notify-<value>` each choice.
+ */
+// @feature:calendars.notifications
+@Composable
+private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.calendars_notify)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .tap(role = Role.DropdownList) { open = true }
+                .testTag("calendar-notify")
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Txt(label, Type.row, c.foreground, Modifier.weight(1f))
+            Txt(notifyLabel(choices.find { it.value == notify }), Type.row, c.mutedForeground, Modifier.testTag("calendar-notify-value"), maxLines = 1)
+            Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(Radii.radiusXl),
+            modifier = Modifier.testTag("calendar-notify-menu"),
+        ) {
+            for (choice in choices) {
+                DropdownMenuItem(
+                    text = { Text(notifyLabel(choice), maxLines = 1) },
+                    trailingIcon = { if (choice.value == notify) Ico(LucidePaths.Check, c.foreground, 16.dp) },
+                    onClick = {
+                        open = false
+                        if (choice.value != notify) onPick(choice.value)
+                    },
+                    colors = menuItemColors(),
+                    modifier = Modifier.testTag("calendar-notify-${choice.value}"),
+                )
+            }
+        }
+    }
+}
+
+/** How a notification choice is said (`calendarNotifyLabel`); none read as off, as the core reads unknown values. */
+@Composable
+internal fun notifyLabel(choice: NotifyChoice?): String {
+    val before = choice?.before
+    return when {
+        choice == null || choice.value == "off" -> stringResource(R.string.calendars_notify_off)
+        choice.value == "alarms" -> stringResource(R.string.calendars_notify_alarms)
+        before != null -> stringResource(R.string.reminder_before, amount(before))
+        else -> stringResource(R.string.calendars_notify_start)
+    }
+}
+
+/** "10 minutes", "1 hour": a reminder's amount in its unit. */
+@Composable
+private fun amount(w: ReminderWord): String = when (w.unit) {
+    "week" -> pluralStringResource(R.plurals.unit_week, w.amount, w.amount)
+    "day" -> pluralStringResource(R.plurals.unit_day, w.amount, w.amount)
+    "hour" -> pluralStringResource(R.plurals.unit_hour, w.amount, w.amount)
+    else -> pluralStringResource(R.plurals.unit_minute, w.amount, w.amount)
 }
 
 /** The core's swatches for [color] (off the main thread), and a pick that asks the core what it makes of the colour. */

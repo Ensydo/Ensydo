@@ -57,10 +57,20 @@ sealed interface CalendarChange {
 
     data class InToday(val on: Boolean) : CalendarChange
 
+    /** When its events notify: a [NotifyChoice.value]. */
+    // @feature:calendars.notifications
+    data class Notify(val value: String) : CalendarChange
+
+    /** All-day events notify too. */
+    // @feature:calendars.notifications
+    data class NotifyAllDay(val on: Boolean) : CalendarChange
+
     fun toJson(): JSONObject = when (this) {
         is Name -> JSONObject().put("name", name)
         is Color -> JSONObject().put("color", color)
         is Show -> JSONObject().put("hidden", !on)
         is InToday -> JSONObject().put("inToday", on)
+        is Notify -> JSONObject().put("notify", value)
+        is NotifyAllDay -> JSONObject().put("notifyAllDay", on)
     }
 }

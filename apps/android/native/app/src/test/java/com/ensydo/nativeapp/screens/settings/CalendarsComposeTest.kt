@@ -95,4 +95,24 @@ class CalendarsComposeTest : NotesComposeTest() {
         await { removed.isNotEmpty() }
         assertEquals(listOf("home"), removed)
     }
+
+    // @feature:calendars.notifications
+    @Test
+    fun a_calendars_notifications_are_picked_from_its_sheet() {
+        val screens = open()
+        tap("calendar-home")
+        // Home notifies 30 minutes before: the all-day switch shows with its time.
+        await { shown("calendar-notify") && shown("calendar-notify-all-day") }
+        tap("calendar-notify")
+        await { shown("calendar-notify-0") }
+        tap("calendar-notify-0")
+        await { screens.sent.any { it.optJSONObject("changes")?.has("notify") == true } }
+        val e = screens.sent.first { it.optJSONObject("changes")?.has("notify") == true }
+        assertEquals("update", e.getString("event"))
+        assertEquals("home", e.getString("id"))
+        assertEquals("0", e.getJSONObject("changes").getString("notify"))
+        tap("calendar-notify-all-day")
+        await { screens.sent.any { it.optJSONObject("changes")?.has("notifyAllDay") == true } }
+        assertEquals(false, screens.sent.last().getJSONObject("changes").getBoolean("notifyAllDay"))
+    }
 }
