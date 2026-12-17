@@ -1,6 +1,6 @@
 {
   "appUrl": "https://app.example.test/",
-  "iconSha256": "73b16a9732ae32a46aeacbdfc05dbca4ef8ab0bcdb774a6d923dbc659c50af16",
+  "iconSha256": "587d7821c5bb3bf0d1e640b289557c60a523bd1db08085090d4ef5cb47b60b2f",
   "mails": [
     {
       "name": "email_code signup en",
