@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.notes
 
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
@@ -18,6 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +59,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -83,6 +90,7 @@ import com.ensydo.nativeapp.ui.tokens.LightColors
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.Spacing
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import java.text.BreakIterator
 
 /**
  * A note's Markdown as an editor: the core's rows (`crates/ensydo-core/src/markdown/rows.rs`) in a
@@ -559,6 +567,13 @@ private fun NoteField(
         if (placeholder != null && value.text == SENTINEL.toString()) {
             BasicText(placeholder, Modifier.testTag("note-placeholder").semantics { hideFromAccessibility() }, style = style.copy(color = c.mutedForeground))
         }
+        // On a range of cells, the text menu's Paste fills them as Ctrl+V does (the field's own
+        // paste would arrive as typing in the head cell).
+        val context = LocalContext.current
+        val cellsNow by rememberUpdatedState(inCells)
+        val pasteOverCells by rememberUpdatedState {
+            onPasteCells { onEdit(EditOp.Paste(it, (value.selection.end - 1).coerceIn(0, row.text.length)), basis) }
+        }
         BasicTextField(
             value = value,
             visualTransformation = chips,
@@ -574,6 +589,17 @@ private fun NoteField(
                 }
                 val ops = TextDiff.edits(old.text, new.text, composing = new.composition != null, oldStart = old.selection.min, newCaret = new.selection.max)
                 val only = ops.singleOrNull()
+                // A paste from the keyboard app's clipboard (or the field's own) is text committed at once:
+                // on a range of cells, when it is the clipboard's, it fills them as Ctrl+V does. Only then is
+                // the clipboard read (not for a key, an emoji or a composed word: a one-character paste
+                // stays typing in the head cell).
+                if (inCells && only is EditOp.Replace && graphemes(only.text) > 1 &&
+                    new.composition == null && old.composition == null &&
+                    clipText(context) == only.text
+                ) {
+                    onEdit(EditOp.Paste(only.text, (old.selection.end - 1).coerceIn(0, row.text.length)), basis)
+                    return@BasicTextField
+                }
                 if (only is EditOp.Replace) {
                     // Typing shows at once; the sentinel stays in front.
                     val text = if (new.text.startsWith(SENTINEL)) new.text else SENTINEL + new.text
@@ -593,6 +619,12 @@ private fun NoteField(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .filterTextContextMenuComponents { !(cellsNow && it.key == TextContextMenuKeys.PasteKey) }
+                .appendTextContextMenuComponents {
+                    if (cellsNow && hasClipText(context)) {
+                        item(PasteOverCells, context.getString(android.R.string.paste)) { close(); pasteOverCells() }
+                    }
+                }
                 .then(
                     if (code) {
                         Modifier
@@ -652,6 +684,27 @@ private fun NoteField(
         }
     }
 }
+
+/** The text menu's Paste on a range of cells (the field's own goes while there is one). */
+private object PasteOverCells
+
+/** Whether the clipboard holds text, without reading it (which Android 12+ tells the user about). */
+private fun hasClipText(context: Context): Boolean =
+    context.getSystemService(ClipboardManager::class.java)?.primaryClipDescription?.hasMimeType("text/*") == true
+
+/** How many characters a person sees in [text] (an emoji with a skin tone or a flag is one). */
+private fun graphemes(text: String): Int {
+    val it = BreakIterator.getCharacterInstance().apply { setText(text) }
+    var n = 0
+    while (it.next() != BreakIterator.DONE) n++
+    return n
+}
+
+/** The clipboard's text, when it holds text. */
+private fun clipText(context: Context): String? =
+    context.getSystemService(ClipboardManager::class.java)
+        ?.takeIf { hasClipText(context) }
+        ?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
 
 /** What a key in a table cell does with cells: an edit of the core's, a copy or a cut of the range. */
 private sealed interface CellKey {
