@@ -20,6 +20,8 @@ data class CardAttachment(
     /** `formatSize`'s message (`bytes`, `kb`, `mb`, `gb`) and number; null without a size. */
     val sizeUnit: String?,
     val sizeN: String?,
+    /** When it was attached (ISO, the core's `addedAt`, the card's order); null when stored without. An edited picture takes it over. */
+    val addedAt: String? = null,
 ) {
     // A file's name is content: never in a log.
     override fun toString() = "CardAttachment($id, $kind)"
@@ -39,6 +41,7 @@ data class CardAttachment(
                     label = o.optString("label", "FILE"),
                     sizeUnit = size?.optString("unit"),
                     sizeN = size?.optString("n"),
+                    addedAt = if (o.isNull("addedAt")) null else o.optString("addedAt"),
                 )
             }
         }
