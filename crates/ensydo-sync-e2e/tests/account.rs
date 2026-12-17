@@ -45,7 +45,7 @@ fn failed(outcome: &Outcome) -> &str {
 fn reset_failed(outcome: &Outcome) -> (&str, Option<ResetStep>) {
     match outcome {
         Outcome::Failed(f) => (&f.code, f.step),
-        _ => panic!("not failed: {outcome:?}"),
+        _ => panic!("not failed"),
     }
 }
 
@@ -800,7 +800,7 @@ fn reset_password_keeps_the_data_with_the_recovery_key() {
                 ..
             }
         ),
-        "{out:?}"
+        "not a reset check for the password"
     );
 
     // Nothing sent but the check: the link still works after each of these.
@@ -880,7 +880,7 @@ fn reset_password_keeps_the_data_with_the_recovery_key() {
     );
     assert!(
         matches!(out, Outcome::ResetCheck { has_data: true, .. }),
-        "{out:?}"
+        "no reset check with data"
     );
 }
 
@@ -955,7 +955,7 @@ fn a_short_new_password_is_refused() {
             now,
             token: token.as_str().into(),
             email: email.clone(),
-            password: "1234567".into(),
+            password: "1".repeat(7).as_str().into(),
             recovery_key: Some(recovery.as_str().into()),
             start_over: false,
             code: None,
@@ -964,7 +964,7 @@ fn a_short_new_password_is_refused() {
     assert_eq!(reset_failed(&out), ("password_too_short", None));
     let mut other = Phone::new(&clock, "other");
     assert_eq!(
-        failed(&other.sign_up(&server, &crate::email("short2"), "1234567")),
+        failed(&other.sign_up(&server, &crate::email("short2"), &"1".repeat(7))),
         "password_too_short"
     );
     assert_eq!(phone.title(TASK), Some(json!("x")));
@@ -990,7 +990,7 @@ fn reset_password_with_two_step_asks_for_the_code() {
                 ..
             }
         ),
-        "{out:?}"
+        "no reset check with two-step"
     );
     let out = reset(
         &mut phone,
