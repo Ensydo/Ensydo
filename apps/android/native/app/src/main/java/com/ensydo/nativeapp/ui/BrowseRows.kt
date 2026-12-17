@@ -1,0 +1,189 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.view.viewHead
+import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Trash2
+
+/**
+ * What Browse's rows draw with ([BrowseCard]'s arguments), and which list is open: the list page
+ * shows the open list, the Inbox or the one picked here.
+ */
+class BrowseRowsScope(
+    val state: UiState,
+    val ui: Chrome,
+    val place: Place,
+    val calendar: Boolean,
+    val bin: Route.Bin?,
+    val openArea: String?,
+    val view: Route.View?,
+    val onOpenInbox: () -> Unit,
+    val onOpenList: (String) -> Unit,
+    val onOpenCalendar: () -> Unit,
+    val onOpenBin: (Route.Bin) -> Unit,
+    val onOpenArea: (String) -> Unit,
+    val onOpenPlace: (Place) -> Unit,
+    val onOpenView: (Route.View) -> Unit,
+) {
+    val browse = state.browse
+    val open = if (place == Place.Inbox && !calendar && bin == null && openArea == null && view == null) state.spaceId else null
+    val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
+}
+
+/** Some of Browse's rows. */
+typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
+
+/** Browse's rows, top to bottom: each feature's rows are one entry, defined below. */
+internal val browseRows: List<BrowseRows> by lazy { listOf(calendarRow, inboxRow, smartRows, viewRows, areaRows, toolRows) }
+
+/** The calendar. */
+private val calendarRow: BrowseRows = {
+    val c = LocalColors.current
+    // The calendar, as the web's phone has it among Browse's tools.
+    // @feature:calendar.views
+    BrowseRow(
+        ui,
+        "tool:calendar",
+        stringResource(R.string.tool_calendar),
+        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.CalendarDays), mono ?: c.foreground) },
+        0,
+        calendar,
+        onClick = onOpenCalendar,
+    )
+}
+
+/** The Inbox. */
+private val inboxRow: BrowseRows = {
+    BrowseRow(
+        ui,
+        "place:inbox",
+        "Inbox",
+        { mono -> ListMark(inbox = true, color = null, mono = mono) },
+        browse?.inbox?.late ?: 0,
+        inboxOpen,
+        today = browse?.inbox?.today ?: 0,
+    ) {
+        onOpenInbox()
+    }
+}
+
+/** Today and Upcoming. */
+private val smartRows: BrowseRows = {
+    val c = LocalColors.current
+    // The smart views under the Inbox, as the web's sidebar block: Today and Upcoming with
+    // the core's numbers, then Anytime and Someday; their icons grey, as the web's Browse
+    // has them (SidebarColumn's `grey`: only the drawer colours them).
+    // @feature:views.sidebar
+    for (smart in browse?.smart.orEmpty()) {
+        val p = when (smart.view) {
+            "today" -> Place.Today
+            "upcoming" -> Place.Upcoming
+            else -> null
+        } ?: continue
+        val today = p == Place.Today
+        BrowseRow(
+            ui,
+            "place:${smart.view}",
+            stringResource(if (today) R.string.view_today else R.string.view_upcoming),
+            { mono -> GlyphMark(ListGlyph.Lucide(if (today) LucidePaths.CalendarCheck else LucidePaths.CalendarRange), mono ?: c.mutedForeground) },
+            smart.late,
+            place == p,
+            today = smart.today,
+        ) { onOpenPlace(p) }
+    }
+}
+
+/** Anytime and Someday. */
+private val viewRows: BrowseRows = {
+    val c = LocalColors.current
+    // @feature:views.anytime
+    // @feature:views.someday
+    for (kind in Route.ViewKind.entries) {
+        val head = viewHead(kind)
+        BrowseRow(
+            ui,
+            "place:${kind.key}",
+            head.title,
+            { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.mutedForeground) },
+            0,
+            view?.kind == kind,
+        ) { onOpenView(Route.View(kind)) }
+    }
+}
+
+/** The lists, under their areas' headings. */
+private val areaRows: BrowseRows = {
+    val c = LocalColors.current
+    for (area in browse?.areas.orEmpty()) {
+        if (area.lists.isEmpty()) continue
+        if (browse?.headings == true) {
+            val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
+            val id = area.id
+            if (id != null) {
+                // An area's heading opens its page (its lists' tasks); "Shared with you"
+                // and the unnamed "Personal" have none.
+                // @feature:areas.page
+                AreaHeading(heading, current = id == openArea, tag = "area:$id") { onOpenArea(id) }
+            } else {
+                Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+        }
+        for (list in area.lists) {
+            BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today) {
+                onOpenList(list.id)
+            }
+        }
+    }
+}
+
+/** New list, the Archive and the Trash. */
+private val toolRows: BrowseRows = {
+    val c = LocalColors.current
+    // New list, as the web's sidebar ends with it.
+    // @feature:lists.create
+    if (browse != null) {
+        Spacer(Modifier.height(8.dp))
+        BrowseRow(
+            ui,
+            "tool:new-list",
+            stringResource(R.string.new_list),
+            { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Plus), mono ?: c.mutedForeground) },
+            0,
+            false,
+        ) {
+            ui.barCard = null
+            ui.sheet = SheetKind.NewList
+        }
+        // The Archive and the Trash, as the web's tools and nav menu have them.
+        // @feature:lists.archive
+        // @feature:lists.delete
+        for (route in listOf(Route.Archive, Route.Trash)) {
+            val trash = route == Route.Trash
+            val icon = if (trash) LucidePaths.Trash2 else LucidePaths.Archive
+            BrowseRow(
+                ui,
+                if (trash) "tool:trash" else "tool:archive",
+                stringResource(if (trash) R.string.view_trash else R.string.view_archive),
+                { mono -> GlyphMark(ListGlyph.Lucide(icon), mono ?: c.mutedForeground) },
+                0,
+                bin == route,
+                quiet = true,
+            ) { onOpenBin(route) }
+        }
+    }
+}

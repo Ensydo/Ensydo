@@ -5,14 +5,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.autofill.ContentType
@@ -40,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,30 +76,14 @@ import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
-import com.ensydo.nativeapp.ui.account.AccountSettingsSection
-import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.EncryptedNote
 import com.ensydo.nativeapp.ui.account.PrivacySheet
 import com.ensydo.nativeapp.screens.CardModel
-import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
-import com.ensydo.nativeapp.screens.StubScreen
-import com.ensydo.nativeapp.screens.settings.SettingsScreen
-import com.ensydo.nativeapp.screens.area.AreaScreen
-import com.ensydo.nativeapp.screens.area.AreaViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.screens.list.ListModel
-import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
-import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
-import com.ensydo.nativeapp.screens.view.ViewPageScreen
-import com.ensydo.nativeapp.screens.view.ViewPageViewModel
-import com.ensydo.nativeapp.screens.view.viewEmpty
-import com.ensydo.nativeapp.screens.view.viewHead
-import com.ensydo.nativeapp.screens.view.tagEmpty
-import com.ensydo.nativeapp.screens.view.tagHead
-import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -113,25 +95,14 @@ import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.members.AssigneesModel
 import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.screens.rememberCoreScreen
-import com.ensydo.nativeapp.screens.list.ListViewModel
-import com.ensydo.nativeapp.screens.list.PrefsListStore
-import com.ensydo.nativeapp.screens.today.TodayScreen
-import com.ensydo.nativeapp.screens.today.TodayViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
-import com.ensydo.nativeapp.screens.routines.RoutinesScreen
-import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
-import com.ensydo.nativeapp.screens.routines.RoutinesViewModel
-import com.ensydo.nativeapp.screens.calendar.CalendarScreen
-import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Copy
-import com.ensydo.nativeapp.screens.bins.BinScreen
-import com.ensydo.nativeapp.screens.bins.BinViewModel
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -139,6 +110,18 @@ import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ensydo.nativeapp.screens.RouteScope
+import com.ensydo.nativeapp.screens.area.areaRoutes
+import com.ensydo.nativeapp.screens.bins.binRoutes
+import com.ensydo.nativeapp.screens.calendar.calendarRoutes
+import com.ensydo.nativeapp.screens.card.cardRoutes
+import com.ensydo.nativeapp.screens.list.listRoutes
+import com.ensydo.nativeapp.screens.routines.routinesRoutes
+import com.ensydo.nativeapp.screens.settings.settingsRoutes
+import com.ensydo.nativeapp.screens.tags.tagRoutes
+import com.ensydo.nativeapp.screens.today.todayRoutes
+import com.ensydo.nativeapp.screens.upcoming.upcomingRoutes
+import com.ensydo.nativeapp.screens.view.viewRoutes
 
 
 /** What the screens that have no data in the native app yet say. */
@@ -916,25 +899,10 @@ private fun rememberCard(vm: AppViewModel, taskId: String?): CardModel? {
 }
 
 /**
- * The view model of list [listId]'s page, in a store of its own that's cleared when the list
- * changes (another account's Inbox) or the page leaves, so its watch never outlives it.
- */
-@Composable
-private fun rememberListViewModel(vm: AppViewModel, listId: String): ListViewModel {
-    val context = LocalContext.current
-    val store = remember { PrefsListStore(context) }
-    val owner = remember(listId) {
-        val s = ViewModelStore()
-        object : ViewModelStoreOwner { override val viewModelStore = s }
-    }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
-    return viewModel(owner) { ListViewModel(vm.screens, listId, store) }
-}
-
-/**
- * The screen for [route] (apps/android/native/AGENTS.md, "How to build a screen"): each branch
- * draws one route, its view model made with `viewModel { … }`, which [WithRouteOwner] scopes to
- * the route's place on the back stack. A screen's worker replaces its [StubScreen] here.
+ * The screen for [route] (apps/android/native/AGENTS.md, "How to build a screen"): each feature
+ * registers its routes' screens in its `<Feature>Routes.kt` ([RouteScope]), one line here each, in
+ * alphabetical order; their view models are made with `viewModel { … }`, which [WithRouteOwner]
+ * scopes to the route's place on the back stack.
  */
 @Composable
 private fun Destination(
@@ -947,150 +915,24 @@ private fun Destination(
     onOpenTask: (TaskRow) -> Unit,
     onSignIn: () -> Unit,
 ) {
-    when (route) {
-        Route.Inbox, is Route.List -> {
-            // The list's id: the route's, or the Inbox's once the core's Browse named it.
-            val listId = if (route is Route.List) route.id else state.inboxId
-            val head = if (route is Route.List) pageHead(state, Place.Inbox) else PageHead("Inbox", LucidePaths.Inbox, LocalColors.current.info)
-            if (state.phase != Phase.Ready) {
-                ListScreen(
-                    state = state,
-                    ui = ui,
-                    place = Place.Inbox,
-                    listState = listState,
-                    onSignIn = onSignIn,
-                )
-            } else if (listId == null) {
-                // The Inbox isn't named yet: the page's frame until it is.
-                Page(head, ui, listState, Modifier.testTag(route.tag)) {}
-            } else {
-                // The page's list is the open one, so adding, the card and ticking follow it.
-                LaunchedEffect(listId, state.spaceId) { if (state.spaceId != listId) vm.open(listId) }
-                val listVm = rememberListViewModel(vm, listId)
-                ListPageScreen(
-                    vm = listVm,
-                    ui = ui,
-                    head = head,
-                    tag = route.tag,
-                    listState = listState,
-                    onOpenTask = onOpenTask,
-                    onCheck = { t, done -> vm.setDone(t.id, done) },
-                    onPainted = vm::pagePainted,
-                    onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
-                    onDescribe = { md -> vm.setListDescription(listId, md) },
-                    notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
-                    // @feature:habits.in-list
-                    routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
-                    local = state.session == null,
-                )
-            }
-        }
-        Route.Today -> TodayScreen(
-            // The routines' fold is kept with the lists' folded sections.
-            vm = LocalContext.current.let { context -> viewModel { TodayViewModel(vm.screens, PrefsListStore(context)) } },
-            // @feature:habits.today-strip
-            routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
-            local = state.session == null,
-            ui = ui,
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-        )
-        // `local`: the profile has no account (no session): the core refuses a Share, and the page
-        // says the change wasn't saved.
-        Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) }, ui, local = state.session == null)
-        Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) }, onAdd = { ui.newTaskAt(it) }, onOpen = onOpenTask)
-        Route.Upcoming -> UpcomingScreen(
-            vm = viewModel { UpcomingViewModel(vm.screens) },
-            ui = ui,
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-        )
-        is Route.Tag -> ViewPageScreen(
-            vm = viewModel { ViewPageViewModel(vm.screens, requireNotNull(route.coreKey)) },
-            head = tagHead(route.name),
-            empty = tagEmpty(route.name),
-            tag = route.tag,
-            ui = ui,
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-        )
-        // @feature:views.anytime
-        // @feature:views.someday
-        is Route.View -> ViewPageScreen(
-            vm = viewModel { ViewPageViewModel(vm.screens, route.coreKey) },
-            head = viewHead(route.kind),
-            empty = viewEmpty(route.kind),
-            tag = route.tag,
-            ui = ui,
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-        )
-        is Route.Bin -> BinScreen(
-            vm = viewModel { BinViewModel(vm.screens, route) },
-            route = route,
-            ui = ui,
-            onOpenList = { id ->
-                if (state.spaceId != id) vm.open(id)
-                vm.nav.go(Route.List(id))
-            },
-            onRestore = { id -> vm.restoreList(route, id) },
-            onRestoreTask = { id -> vm.restoreTask(id) },
-        )
-        // @feature:areas.page
-        is Route.Area -> AreaScreen(
-            vm = viewModel { AreaViewModel(vm.screens, route.id) },
-            ui = ui,
-            // The list goes on top of the area, so back returns to it.
-            onOpenList = { id ->
-                if (state.spaceId != id) vm.open(id)
-                vm.nav.push(Route.List(id))
-            },
-            onOpenTask = onOpenTask,
-            onCheck = { t, done -> vm.setDone(t.id, done) },
-            // Gone while open: the Inbox shows, as after a list's Delete.
-            onMissing = {
-                state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
-                vm.nav.go(Route.Inbox)
-            },
-        )
-        Route.Settings -> {
-            // One visit to Settings: the Account section asks the core once (accountSettingsShown).
-            DisposableEffect(Unit) { onDispose { vm.accountSettingsLeft() } }
-            SettingsScreen(
-                AppearanceStore.of(LocalContext.current),
-                synced,
-                ui,
-                // @feature:account.change-password
-                // @feature:account.email-confirm
-                // @feature:account.logout-others
-                // @feature:account.privacy-note
-                // @feature:account.delete
-                // @feature:account.safety-code
-                account = state.session?.let { session ->
-                    {
-                        AccountSettingsSection(
-                            state.accountSettings,
-                            session.email,
-                            vm::accountSettingsShown,
-                            vm::accountFormOpened,
-                            vm::sendEmailCode,
-                            vm::confirmEmail,
-                            vm::changePassword,
-                            // @feature:account.logout-others
-                            onLogOutDevice = vm::logOutDevice,
-                            onLogOutOthers = vm::logOutOtherDevices,
-                            onPrivacyOpened = vm::privacyOpened,
-                            // @feature:account.delete
-                            deleteSheet = { close ->
-                                DeleteAccountSheet(vm.screens, state.accountSettings, vm::deleteAccount, onCancel = close)
-                            },
-                        )
-                    }
-                },
-            )
-        }
-        is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
-    }
+    // Remembered, with the state read through [current], so the screens' lambdas stay the same
+    // while sync changes the state, and the screens skip as they did in a `when`.
+    val current = rememberUpdatedState(state)
+    remember(route, vm, synced, ui, listState, onOpenTask, onSignIn) {
+        RouteScope(route, vm, synced, current, ui, listState, onOpenTask, onSignIn)
+    }.apply {
+        areaRoutes()
+        binRoutes()
+        calendarRoutes()
+        cardRoutes()
+        listRoutes()
+        routinesRoutes()
+        settingsRoutes()
+        tagRoutes()
+        todayRoutes()
+        upcomingRoutes()
+        viewRoutes()
+    }.Screen()
 }
 
 /** The ⋮ card: pops from the header's right edge ([HeaderCard]). */
