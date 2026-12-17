@@ -870,6 +870,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-postgres",
+ "uuid",
  "zeroize",
 ]
 

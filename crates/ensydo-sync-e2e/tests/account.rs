@@ -13,7 +13,9 @@ mod common;
 use std::sync::LazyLock;
 
 use common::{Clock, Phone, Server};
-use ensydo_core::features::account::{Event as AccountEvent, Handover, Outcome, Sensitive};
+use ensydo_core::features::account::{
+    EmailCodePurpose, Event as AccountEvent, Handover, Outcome, Sensitive,
+};
 use ensydo_kernel::keys::unwrap_recovery_slot;
 use ensydo_kernel::sodium::Key;
 use ensydo_server::auth::new_token;
@@ -261,6 +263,64 @@ fn sign_up_asks_the_server_first() {
         },
     );
     assert_eq!(out, Outcome::Invitation { invitation: None });
+}
+
+#[test]
+fn confirm_the_email_address() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let email = email("confirm");
+    let mut phone = Phone::new(&clock, "confirm");
+    let user_id = signed_in(&phone.sign_up(&server, &email, &PW)).0.to_owned();
+    assert_eq!(phone.open(&server), None);
+    // The sign-up's code proved the address already.
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::EmailStatus { now });
+    assert_eq!(out, Outcome::EmailStatus { verified: true });
+    let now = phone.now();
+    let code = AccountEvent::EmailCode {
+        now,
+        purpose: EmailCodePurpose::Confirm,
+        email: None,
+        locale: Some("en".to_owned()),
+    };
+    assert_eq!(failed(&phone.account(&server, code)), "already_verified");
+    // An address from before sign-up codes: not confirmed yet.
+    server.exec("update users set email_verified = false");
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::EmailStatus { now });
+    assert_eq!(out, Outcome::EmailStatus { verified: false });
+    let now = phone.now();
+    let code = AccountEvent::EmailCode {
+        now,
+        purpose: EmailCodePurpose::Confirm,
+        email: None,
+        locale: Some("de".to_owned()),
+    };
+    assert_eq!(
+        phone.account(&server, code),
+        Outcome::CodeSent { sent: true }
+    );
+    let right = server.confirm_code(&email, &user_id);
+    let wrong = if right == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    let now = phone.now();
+    let wrong = AccountEvent::ConfirmEmail {
+        now,
+        code: wrong.to_owned(),
+    };
+    assert_eq!(failed(&phone.account(&server, wrong)), "wrong_code");
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::ConfirmEmail { now, code: right });
+    assert_eq!(out, Outcome::EmailConfirmed);
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::EmailStatus { now });
+    assert_eq!(out, Outcome::EmailStatus { verified: true });
 }
 
 #[test]
