@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +68,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoColors
@@ -96,7 +98,7 @@ enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
 /** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
 @Composable
-fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}) {
+fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}, onOpen: (TaskRow) -> Unit = {}) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     var range by rememberSaveable { mutableStateOf(CalendarRange.Month) }
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -111,6 +113,7 @@ fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}) {
         onMove = vm::move,
         onResize = vm::resize,
         onAdd = onAdd,
+        onOpen = onOpen,
     )
 }
 
@@ -165,7 +168,9 @@ fun CalendarContent(
     onResize: (String, Int) -> Unit = { _, _ -> },
     /** An empty hour tapped: a new task there (its day and the finger's minute). */
     onAdd: (CalendarSpot) -> Unit = {},
-) {
+    /** A task's block, bar or row tapped: its card. */
+    onOpen: (TaskRow) -> Unit = {},
+) = CompositionLocalProvider(LocalOpenTask provides onOpen) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
