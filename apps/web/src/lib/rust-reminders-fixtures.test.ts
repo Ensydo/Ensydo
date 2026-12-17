@@ -8,6 +8,7 @@ import {
   localDate,
   PAYLOAD_SCHEMA,
   project,
+  REMINDER_HORIZON_DAYS,
   reminderTimeline,
   type LocalRecord,
 } from '@ensydo/core';
@@ -17,8 +18,8 @@ import { plainTitle } from './links';
 import { COMING_DAYS, MISSED_DAYS } from './workspace/reminders.svelte';
 
 /**
- * Vectors for the Rust core's Reminders tool and the task card's details
- * (`crates/ensydo-core/src/screens/reminders.rs` and `task.rs`, `tests/screens_reminders.rs`), in
+ * Vectors for the Rust core's Reminders tool, the native app's alarms and the task card's details
+ * (`crates/ensydo-core/src/screens/reminders.rs`, `alarms.rs` and `task.rs`, `tests/screens_reminders.rs`), in
  * Berlin at several moments. Runs the web's real `reminderTimeline` (over the view's
  * `reminderRecords`), `plainTitle`, `follows`, `eveningReminders` and the reminder presets; what
  * lives in Svelte (`Reminders`' `missed`, `seen`, `unseen` and `coming`; `reminderSubject`'s
@@ -33,6 +34,11 @@ const update = !!env.UPDATE_RUST_FIXTURES;
 const ZONE = 'Europe/Berlin';
 const ME = 'u1';
 const DAY = 86_400_000;
+/** How far back the native app's alarms still show what fired (the Capacitor app's `LOOK_BACK_MS`) */
+const LOOK_BACK = 12 * 3_600_000;
+/** A Date's local wall-clock time, `YYYY-MM-DDTHH:mm` (`Reminders.kt`'s `wallClock`) */
+const wallClock = (d: Date) =>
+  `${localDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 const TODAY = '2026-12-15';
 const day = (n: number) => addDays(TODAY, n);
@@ -294,10 +300,27 @@ describe('reminders.fixture.json', () => {
           deadlineReminderChoices: chips('deadline'),
         };
       });
+      // The native app's alarms: what fired in the last 12 h and still waits, and what comes in
+      // the horizon (as `native/snapshot.ts` gave the Capacitor app); floating but for a snooze.
+      const alarms = reminderTimeline(
+        view.reminderRecords,
+        now - LOOK_BACK,
+        now + REMINDER_HORIZON_DAYS * DAY,
+        now,
+        1,
+      ).map((e) => ({
+        // (Their subjects are the Reminders tool's, checked there.)
+        id: e.id,
+        at: +e.at,
+        source: e.source,
+        occ: e.occ,
+        local: e.source === 'snooze' ? null : wallClock(e.at),
+      }));
       return {
         now,
         today,
         hour,
+        alarms,
         missed,
         unseen: missed.filter((m) => !m.seen).length,
         coming: timeline.filter((e) => +e.at > now).map(row),

@@ -377,7 +377,7 @@ add's parser for nothing).
   ([decision](../../docs/decisions/2026-12-16-a-long-native-screen-is-read-by-windows.md)).
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
   `nextDayAt`), a calendar changed, one of Today's events ended (`events.nextChangeAt`), a row of
-  the Reminders tool moved (its `nextChangeAt`), a note turned a week old (the Notes view's) or
+  the Reminders tool moved (its `nextChangeAt`), the next alarm came (the alarms'), a note turned a week old (the Notes view's) or
   a task card's evening chips lost an hour (the card's `nextChangeAt`). The clock moves only by
   `Tick`, so the shell sends `tick` before showing a screen that reads it after a while unseen
   (the Reminders tool, the Notes view, a task card).
@@ -446,6 +446,16 @@ add's parser for nothing).
   `unseen`; Coming up earliest first. `nextChangeAt` says when a row moves (one comes due, a
   missed one leaves the week, one comes into it, or midnight): the shell sends `tick` then, and the core works it out again.
   Marking seen is a write of a `reminderSeen` record; the screen follows it.
+- The alarms (`{"screen":"alarms"}`, `screens/alarms.rs`) are what a native app fires itself:
+  the same timeline from 12 hours back (what fired and still waits) to 35 days ahead
+  (`REMINDER_HORIZON_DAYS`), routines, the streak reminder, tasks' start and deadline reminders
+  and snoozes, each with its instant in the zone the core was given, its wall-clock time when
+  it's floating (all but a snooze) and its subject. The shell keeps it shown while the core runs
+  and arms its one alarm from it; its `nextChangeAt` is the first one still to come, and a `tick`
+  then works it out from that moment. It's worked out again after any change but a write to a
+  task without reminders or a snooze. Checked against the `alarms` of
+  `fixtures/reminders.fixture.json`, which `apps/web/src/lib/rust-reminders-fixtures.test.ts`
+  writes.
 - A task's card also carries what its details decide: the When chip's day (`today`, `evening`,
   `tomorrow`) and tone (`late`, `now`), its section (none while pinned) and its list's sections,
   whether the user follows it, and per date the reminder chips to offer (the evening's next hours

@@ -25,6 +25,7 @@
 //! list's, not in Upcoming, not found by the search…) keeps its model without being worked out
 //! again ([`Touched`]). Labels aren't here: rows carry dates and counts, the shell words them.
 
+pub mod alarms;
 pub mod arrange;
 pub mod board;
 pub mod browse;
@@ -242,6 +243,9 @@ pub enum ScreenKey {
     },
     /// The Reminders tool: missed and coming up.
     Reminders,
+    /// The reminders this device fires itself ([`alarms`]): a native app's alarm, shown for as
+    /// long as the core runs, so every write and sync that moves one says so.
+    Alarms,
     /// The Notes view: every note, pinned first, then This week and Earlier.
     Notes {
         /// This device's View options for it (the web's `ensydo:view-config`'s `notes`).
@@ -395,6 +399,8 @@ pub enum Screen {
     RoutineDay(Box<routine_day::RoutineDay>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
+    /// [`ScreenKey::Alarms`].
+    Alarms(Box<alarms::Alarms>),
     /// [`ScreenKey::Notes`].
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
@@ -818,7 +824,7 @@ impl Screens {
                 routine_day::build(v, cx, id, date, &people, &members)
                     .map_or(Screen::Missing, |d| Screen::RoutineDay(Box::new(d)))
             }
-            ScreenKey::Reminders => {
+            ScreenKey::Reminders | ScreenKey::Alarms => {
                 let records: Vec<HabitRecord<'_>> = self
                     .reminder_ids
                     .iter()
@@ -829,7 +835,11 @@ impl Screens {
                         payload: r.payload.as_ref(),
                     })
                     .collect();
-                Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
+                if *key == ScreenKey::Alarms {
+                    Screen::Alarms(Box::new(alarms::build(&records, v, cx)))
+                } else {
+                    Screen::Reminders(Box::new(reminders::build(&records, v, cx)))
+                }
             }
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
@@ -900,6 +910,17 @@ impl Screens {
             ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
+            // (The view's task leaves its snooze out: the stored record has it. A snooze taken
+            // off a task without reminders is dropped at the alarm's tick.)
+            ScreenKey::Alarms => any(&|t| {
+                alarms::concerns(t)
+                    || t.get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(|id| self.builder.get(id))
+                        .and_then(|r| r.payload.as_ref())
+                        .and_then(|p| p.get("fields"))
+                        .is_some_and(|f| ensydo_kernel::js::truthy(f.get("snoozedUntil")))
+            }),
             ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
             ScreenKey::Calendar { month } => {
                 any(&|t| calendar_page::concerns(t, cx, month.as_deref()))
@@ -1366,6 +1387,11 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.shown.get(&ScreenKey::Reminders),
                 Some(Screen::Reminders(r)) if r.next_change_at.is_some_and(|at| at <= now)
             );
+            // The next alarm's time came: the alarms are worked out from then.
+            let alarm_came = matches!(
+                s.shown.get(&ScreenKey::Alarms),
+                Some(Screen::Alarms(a)) if a.next_change_at.is_some_and(|at| at <= now)
+            );
             // A note turns a week old.
             let note_aged = s.shown.values().any(|v| {
                 matches!(v, Screen::Notes(n) if n.next_change_at.is_some_and(|at| at <= now_ms))
@@ -1374,7 +1400,14 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let card_moved = s.shown.values().any(
                 |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
             );
-            if new_day || changed || event_ended || reminder_moved || card_moved || note_aged {
+            if new_day
+                || changed
+                || event_ended
+                || reminder_moved
+                || alarm_came
+                || card_moved
+                || note_aged
+            {
                 s.refresh(fx);
             }
         }

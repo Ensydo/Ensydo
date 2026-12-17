@@ -1,9 +1,10 @@
-//! The Reminders tool and the task card's details, checked against the web's
+//! The Reminders tool, the native app's alarms and the task card's details, checked against the web's
 //! (`fixtures/reminders.fixture.json`, written by
 //! `apps/web/src/lib/rust-reminders-fixtures.test.ts`) in Berlin at several moments.
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
+use ensydo_core::screens::alarms;
 use ensydo_core::screens::reminders::{Reminder, build};
 use ensydo_core::screens::task::{self, evening_reminders};
 use ensydo_core::screens::zone::Tz;
@@ -115,6 +116,50 @@ fn the_reminders_tool_is_the_webs() {
         }
         assert!(s.coming.iter().all(|c| c.at <= cx.now + 7.0 * 86_400_000.0));
     }
+}
+
+#[test]
+fn the_alarms_are_the_webs() {
+    let fx = fixture();
+    let records = records(&fx);
+    let v = view(&fx, &records);
+    let concerned: Vec<HabitRecord<'_>> = records
+        .iter()
+        .map(|r| HabitRecord {
+            id: &r.id,
+            space_id: &r.space_id,
+            payload: r.payload.as_ref(),
+        })
+        .filter(|r| concerns_reminders(r.payload))
+        .collect();
+    let mut sources = std::collections::BTreeSet::new();
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(&fx, case);
+        let a = alarms::build(&concerned, &v, &cx);
+        let got: Vec<Value> = a
+            .reminders
+            .iter()
+            .map(|r| {
+                sources.insert(r.source.clone());
+                json!({ "id": r.id, "at": r.at, "source": r.source, "occ": r.occ, "local": r.local })
+            })
+            .collect();
+        let at = case["today"].as_str().unwrap();
+        assert_eq!(n(&json!(got)), n(&case["alarms"]), "alarms {at}");
+        // A subject for each, as the Reminders tool's.
+        assert!(a.reminders.iter().all(|r| r.subject.is_some()), "{at}");
+        // The next alarm: the first one still to come.
+        assert_eq!(
+            a.next_change_at,
+            a.reminders.iter().map(|r| r.at).find(|&t| t > cx.now),
+            "{at}"
+        );
+    }
+    // Routines, the streak reminder, tasks' start and deadline reminders, a snooze.
+    assert_eq!(
+        sources.into_iter().collect::<Vec<_>>(),
+        ["deadline", "habit", "snooze", "start", "streak"]
+    );
 }
 
 #[test]

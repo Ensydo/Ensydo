@@ -91,7 +91,7 @@ fn text<'a>(o: &'a serde_json::Map<String, Value>, k: &str) -> Option<&'a str> {
 }
 
 /// `reminderSubject`.
-fn subject(view: &ViewData, e: &TimelineEntry) -> Option<Subject> {
+pub(super) fn subject(view: &ViewData, e: &TimelineEntry) -> Option<Subject> {
     if e.kind == "habit" {
         let h = view.habits.iter().find(|h| text(h, "id") == Some(&e.id))?;
         return Some(Subject {
