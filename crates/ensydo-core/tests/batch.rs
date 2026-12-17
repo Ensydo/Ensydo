@@ -381,6 +381,38 @@ fn done_completes_the_open_ones_and_moves_a_repeating_one_on() {
     assert_eq!(w.fields("r")["start"]["date"], json!("2026-12-17"));
 }
 
+// @feature:tasks.complete
+#[test]
+fn not_done_reopens_the_done_ones_and_ends_wont_do() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "completedAt": "2026-12-01T10:00:00.000Z", "completedBy": "u1" }),
+            ),
+            item(
+                "w",
+                "l1",
+                &json!({ "completedAt": "2026-12-01T10:00:00.000Z", "cancelled": true }),
+            ),
+            item("o", "l1", &json!({ "title": "open" })),
+        ],
+        &json!("unset"),
+    );
+    done_well(&w.batch(BatchEvent::Reopen {
+        now: NOON,
+        ids: vec!["a".into(), "w".into(), "o".into()],
+    }));
+    assert!(w.fields("a")["completedAt"].is_null());
+    assert!(w.fields("a")["completedBy"].is_null());
+    assert!(w.fields("w")["completedAt"].is_null());
+    assert_eq!(w.fields("w")["cancelled"], json!(false));
+    // Open already: as it was.
+    assert!(w.fields("o").get("completedAt").is_none_or(Value::is_null));
+}
+
 #[test]
 fn delete_trashes_each_with_its_subtasks() {
     let mut w = world(

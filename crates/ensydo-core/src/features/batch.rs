@@ -62,6 +62,14 @@ pub enum Event {
         /// The tasks.
         ids: Vec<String>,
     },
+    /// Not done: reopens the done ones (`toggle(task, false)`); one closed as won't do is no
+    /// longer (the kernel's `editedBy`). Open and trashed ones stay as they are.
+    Reopen {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
+    },
     /// Delete: moves them to the trash, each with its subtasks.
     Trash {
         /// The time (ms).
@@ -311,6 +319,7 @@ pub fn update(
 ) {
     let now = match &event {
         Event::Complete { now, .. }
+        | Event::Reopen { now, .. }
         | Event::Trash { now, .. }
         | Event::Date { now, .. }
         | Event::Move { now, .. }
@@ -508,6 +517,20 @@ async fn run(
                     .and_then(|f| date_fact(&f, "start", at.today)),
             };
             (!back.is_empty()).then_some((Back::Complete(back), toast))
+        }
+        Event::Reopen { ids, .. } => {
+            let mut changes = Vec::new();
+            for id in ids {
+                let done = fields(engine, &id)
+                    .await?
+                    .is_some_and(|f| truthy(f.get("completedAt")));
+                if done {
+                    changes.push((id, one("completedAt", Value::Null)));
+                }
+            }
+            write(engine, changes, wrote).await?;
+            // An untick offers no Undo, as on the web.
+            None
         }
         Event::Trash { now, ids } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
