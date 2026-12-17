@@ -255,6 +255,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     ui.listDrop.onOpen = { ui.barCard = BarCard.Browse }
     ui.listDrop.onClose = { ui.barCard = null }
     ui.listDrop.onMove = { task, list -> vm.moveTask(task, list, null) }
+    ui.listDrop.onToday = { task -> vm.dropToday(task) }
     LaunchedEffect(ui.listDrop.onSlot) {
         if (!ui.listDrop.onSlot) return@LaunchedEffect
         delay(ListDrop.DWELL_MS)
