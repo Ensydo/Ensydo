@@ -314,7 +314,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.follow', title: 'Follow a task to be notified of its comments and completion', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done' },
   { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (optional, off by default)', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.move', title: 'Move a task to another list or section (menu, drag or M)', web: 'done', android: 'partial:YAFjltcK' },
+  { id: 'tasks.move', title: 'Move a task to another list or section (menu, drag or M)', web: 'done', android: 'done' },
   { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.priority', title: 'Set priority none, low, medium or high; the checkbox takes its colour', web: 'done', android: 'gap:YAFjltcK' },

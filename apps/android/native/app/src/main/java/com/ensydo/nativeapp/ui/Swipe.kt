@@ -138,7 +138,8 @@ val LocalRowSelection = compositionLocalOf { RowSelection() }
 class RowDrag(
     val can: (String) -> Boolean,
     val start: (String) -> Unit,
-    val move: (Float) -> Unit,
+    /** The finger, in the root. */
+    val move: (Offset) -> Unit,
     val end: (Boolean) -> Unit,
 )
 
@@ -202,6 +203,7 @@ fun SwipeRow(
     // drawn under the finger (read in the layer only, so a move recomposes nothing).
     var lifted by remember { mutableStateOf(false) }
     var top by remember { mutableFloatStateOf(0f) }
+    var left by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     var grip by remember { mutableFloatStateOf(0f) }
     var dx by remember { mutableFloatStateOf(0f) }
@@ -219,7 +221,7 @@ fun SwipeRow(
         modifier
             .zIndex(if (lifted) 1f else 0f)
             .fillMaxWidth()
-            .onGloballyPositioned { top = it.positionInRoot().y }
+            .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
             .semantics {
                 this.selected = selected
                 customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
@@ -266,7 +268,7 @@ fun SwipeRow(
                                 finger = top + grip
                                 lifted = true
                                 d.start(task.id)
-                                d.move(finger)
+                                d.move(Offset(left + down.position.x, finger))
                             } else {
                                 hold.value?.invoke(task.id)
                             }
@@ -283,7 +285,7 @@ fun SwipeRow(
                             if (d != null) {
                                 if ((change.position - down.position).getDistance() > slop) dragged = true
                                 finger = top + change.position.y
-                                d.move(finger)
+                                d.move(Offset(left + change.position.x, finger))
                                 if (!change.pressed) {
                                     lifting = null
                                     d.end(dragged && !cancelled)

@@ -1,0 +1,113 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+
+/**
+ * A task dragged off its list onto another (tasks.move), as the web's sidebar takes it
+ * (`drag.svelte.ts`, `#aimList`): held on the bar's Browse a moment, Browse opens and its lists
+ * take the drop, lit under the finger (Browse's slide-to-pick rows); let go on one, the task
+ * moves there. Its own list and the calendar take none. App owns it (it opens and closes Browse);
+ * the list page feeds it the finger.
+ */
+@Stable
+class ListDrop(private val picks: PickRegistry) {
+    /** The bar's Browse button, in the root. */
+    var browseSlot: Rect = Rect.Zero
+
+    /** The finger is on the Browse button: App opens Browse after [DWELL_MS]. */
+    var onSlot by mutableStateOf(false)
+        private set
+
+    /** Browse is open for this drag: the list under it takes no drop. */
+    var browsing by mutableStateOf(false)
+        private set
+
+    /** The Inbox's list id, for its row. */
+    var inbox: () -> String? = { null }
+
+    /** The list on screen, which takes no drop. */
+    var current: () -> String? = { null }
+    var onOpen: () -> Unit = {}
+    var onClose: () -> Unit = {}
+    var onMove: (task: String, list: String) -> Unit = { _, _ -> }
+
+    private var task: String? = null
+    private var from: String? = null
+
+    /** The Browse row lit as the target, null for none. */
+    val lit: String? get() = picks.lit?.takeIf { task != null }
+
+    fun start(task: String) {
+        this.task = task
+        from = current()
+        onSlot = false
+        browsing = false
+    }
+
+    /** The finger moved to [p] (root): true while it's off the list (on Browse's button, or Browse is open). */
+    fun move(p: Offset): Boolean {
+        if (task == null) return false
+        onSlot = browseSlot.contains(p)
+        if (browsing) {
+            val key = picks.at(p)?.takeIf { targetOf(it) != null }
+            if (key != picks.lit) picks.lit = key
+        }
+        return onSlot || browsing
+    }
+
+    /** Opens Browse for the drag (after the dwell on its button). */
+    fun open() {
+        if (task == null || browsing) return
+        browsing = true
+        // Lit only by this drag's finger (the bar's slide-pick may have left one).
+        picks.lit = null
+        onOpen()
+    }
+
+    /** Browse closed some other way (back) mid-drag: the list takes the drop again. */
+    fun closed() {
+        if (!browsing) return
+        browsing = false
+        picks.lit = null
+    }
+
+    /** The drag ended ([dropped] = let go, not cancelled): true when a list in Browse took it. */
+    fun end(dropped: Boolean): Boolean {
+        val t = task
+        val to = picks.lit?.let(::targetOf)
+        val wasBrowsing = browsing
+        task = null
+        onSlot = false
+        browsing = false
+        if (wasBrowsing) {
+            picks.lit = null
+            onClose()
+        }
+        if (!dropped || t == null || to == null || !wasBrowsing) return false
+        onMove(t, to)
+        return true
+    }
+
+    /** The list a Browse row's key names, null when it takes no drop (its own list, a tool). */
+    private fun targetOf(key: String): String? {
+        val id = when {
+            key == "place:inbox" -> inbox()
+            key.startsWith("list:") -> key.removePrefix("list:")
+            else -> null
+        }
+        return id?.takeIf { it != from }
+    }
+
+    companion object {
+        /** How long the finger rests on Browse's button before Browse opens (the bar's hold). */
+        const val DWELL_MS = 420L
+    }
+}
+
+val LocalListDrop = compositionLocalOf<ListDrop?> { null }

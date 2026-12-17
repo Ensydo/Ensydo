@@ -1,0 +1,127 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A task dragged onto another list through Browse (the web's drop on a sidebar list). */
+class ListDropTest {
+    private val picks = PickRegistry()
+    private val moves = mutableListOf<Pair<String, String>>()
+    private var opened = 0
+    private var closed = 0
+    private val drop = ListDrop(picks).apply {
+        browseSlot = Rect(100f, 900f, 200f, 960f)
+        inbox = { "inbox" }
+        current = { "work" }
+        onOpen = { opened++ }
+        onClose = { closed++ }
+        onMove = { t, l -> moves += t to l }
+        picks.rects["place:inbox"] = Rect(0f, 100f, 300f, 144f)
+        picks.rects["list:work"] = Rect(0f, 150f, 300f, 194f)
+        picks.rects["list:home"] = Rect(0f, 200f, 300f, 244f)
+        picks.rects["tool:new-list"] = Rect(0f, 250f, 300f, 294f)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun onBrowsesButtonTheFingerIsOffTheList() {
+        drop.start("t1")
+        assertFalse(drop.move(Offset(150f, 500f)))
+        assertTrue(drop.move(Offset(150f, 930f)))
+        assertTrue(drop.onSlot)
+        assertFalse(drop.move(Offset(150f, 500f)))
+        assertFalse(drop.onSlot)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun droppedOnAListInBrowseItMovesThere() {
+        drop.start("t1")
+        drop.move(Offset(150f, 930f))
+        drop.open()
+        assertEquals(1, opened)
+        // Anywhere while Browse is open is off the list.
+        assertTrue(drop.move(Offset(150f, 220f)))
+        assertEquals("list:home", drop.lit)
+        assertTrue(drop.end(dropped = true))
+        assertEquals(listOf("t1" to "home"), moves)
+        assertEquals(1, closed)
+        assertNull(picks.lit)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun theInboxTakesItButNotItsOwnListOrATool() {
+        drop.start("t1")
+        drop.open()
+        drop.move(Offset(150f, 170f))
+        assertNull(drop.lit)
+        drop.move(Offset(150f, 270f))
+        assertNull(drop.lit)
+        drop.move(Offset(150f, 120f))
+        assertEquals("place:inbox", drop.lit)
+        assertTrue(drop.end(dropped = true))
+        assertEquals(listOf("t1" to "inbox"), moves)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun cancelledOrLetGoOffAListNothingMovesAndBrowseCloses() {
+        drop.start("t1")
+        drop.open()
+        drop.move(Offset(150f, 220f))
+        assertFalse(drop.end(dropped = false))
+        drop.start("t2")
+        drop.open()
+        drop.move(Offset(150f, 600f))
+        assertFalse(drop.end(dropped = true))
+        assertTrue(moves.isEmpty())
+        assertEquals(2, closed)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun withoutBrowseOpenTheListKeepsTheDrop() {
+        drop.start("t1")
+        drop.move(Offset(150f, 930f))
+        // Let go before the dwell: the list page's own drop (none here), Browse never opened.
+        assertFalse(drop.end(dropped = true))
+        assertEquals(0, opened)
+        assertEquals(0, closed)
+        // Not dragging: nothing is off the list, nothing opens.
+        assertFalse(drop.move(Offset(150f, 930f)))
+        drop.open()
+        assertEquals(0, opened)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun aRowLitBeforeBrowseOpenedTakesNoDrop() {
+        // Left over from the bar's slide-pick.
+        picks.lit = "list:home"
+        drop.start("t1")
+        drop.open()
+        assertNull(drop.lit)
+        assertFalse(drop.end(dropped = true))
+        assertTrue(moves.isEmpty())
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun browseClosedMidDragGivesTheListItsDropBack() {
+        drop.start("t1")
+        drop.open()
+        drop.move(Offset(150f, 220f))
+        drop.closed()
+        assertFalse(drop.browsing)
+        assertNull(drop.lit)
+        assertFalse(drop.move(Offset(150f, 500f)))
+        assertFalse(drop.end(dropped = true))
+        assertTrue(moves.isEmpty())
+    }
+}
