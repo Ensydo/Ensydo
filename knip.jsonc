@@ -35,9 +35,11 @@
     ".": {
       // The Rust shim's runner (crates/ensydo-wasm/shim, run by rust.yml and by hand), and
       // crates/dev/core-bench.mjs, the core's timings, run by hand; the feature-parity manifest,
-      // which packages/release src/features.ts imports by its path at run time.
+      // which packages/release src/features.ts imports by its path at run time; dev/cloud's
+      // agent-state script, run by dev/cloud/init in cloud sessions.
       "entry": [
         "dev/*.ts",
+        "dev/cloud/*.mjs",
         "crates/ensydo-wasm/shim/*.ts",
         "crates/dev/*.mjs",
         "features/manifest.ts",
