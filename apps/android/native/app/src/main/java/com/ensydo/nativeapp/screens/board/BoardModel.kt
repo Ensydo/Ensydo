@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.routines.ListRoutine
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,6 +37,7 @@ data class BoardColumn(val key: String, val part: String?, val head: PartHead?, 
  * A list's board as the core publishes it (crates/ensydo-core/src/screens/board.rs `BoardScreen`):
  * its columns in order, each card with its subtasks, and the completed tasks for the Completed
  * column, which shows while [doneColumn] and the Completed chip is on (on a phone, as the web).
+ * Its [routines] are its first column, before the tasks' (the web's `ListHabits` `column`).
  * Nothing is cut, sorted or filtered here.
  */
 @Immutable
@@ -47,6 +49,8 @@ data class BoardModel(
     val columns: List<BoardColumn>,
     val done: List<TaskRow>,
     val doneColumn: Boolean,
+    /** The list's routines (the core's `routines`): none while the filter's Types hides them. */
+    val routines: List<ListRoutine> = emptyList(),
 ) {
     companion object {
         fun parse(json: JSONObject): BoardModel {
@@ -82,6 +86,7 @@ data class BoardModel(
                 columns = columns,
                 done = (0 until d.length()).map { TaskRow.parse(d.getJSONObject(it), linked) },
                 doneColumn = json.optBoolean("doneColumn"),
+                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
             )
         }
 

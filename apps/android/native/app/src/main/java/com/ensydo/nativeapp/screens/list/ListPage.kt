@@ -248,8 +248,8 @@ fun ListContent(
     routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val model = (state as? ScreenState.Ready)?.model
-    // Who checked in to the list's routines today: its people, watched once.
-    val faces = rememberRoutineFaces(model?.routines.orEmpty(), routineTaps.screens)
+    // Who checked in to the list's routines today: its people, watched once (a board watches its own).
+    val faces = rememberRoutineFaces(if (model?.board == true) emptyList() else model?.routines.orEmpty(), routineTaps.screens)
     // A board's columns' width: the slider's while it's dragged, else the core's (the list's own, else the device's).
     val width = columnWidth ?: model?.options?.columnWidth ?: COLUMN_WIDTH
     val menus = remember(sections) { sections?.let(::SectionMenus) }
@@ -431,6 +431,8 @@ fun ListContent(
                                 menus = menus,
                                 onAddSection = menus?.takeIf { model.canAddSection }?.let { m -> m::addAtEnd },
                                 columnWidth = width,
+                                // @feature:board.habits-column
+                                routineTaps = routineTaps,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))

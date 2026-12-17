@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.board
 
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +52,17 @@ class BoardModelTest {
         assertEquals(listOf(1, 2, 0), m.columns.map { it.count })
         assertTrue(m.hasSections)
         assertEquals(true, m.options.view.cards)
+    }
+
+    // The list's routines, the board's first column, in the core's order; none without the field.
+    // @feature:board.habits-column
+    @Test
+    fun readsTheListsRoutines() {
+        val r = """{"id":"r1","name":"Read","icon":null,"color":"blue","kind":"build","done":false,"fraction":0.5,"progress":null,""" +
+            """"listId":"l","listName":null,"checkedBy":[],"takesPart":true,"join":false}"""
+        val json = board(column("""{"kind":"noSection"}""", emptyList(), 0)).put("routines", JSONArray("[$r]"))
+        assertEquals(listOf("r1"), BoardModel.parse(json).routines.map { it.id })
+        assertEquals(emptyList<Any>(), BoardModel.parse(board(column("""{"kind":"noSection"}""", emptyList(), 0))).routines)
     }
 
     // @feature:board.columns

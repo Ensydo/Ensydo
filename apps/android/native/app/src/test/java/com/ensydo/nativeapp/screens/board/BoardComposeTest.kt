@@ -3,7 +3,10 @@ package com.ensydo.nativeapp.screens.board
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +25,8 @@ import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.sampleList
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -31,6 +36,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.Kanban
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -52,7 +58,12 @@ class BoardComposeTest : NotesComposeTest() {
 
     private val widths = mutableListOf<String>()
 
-    private fun page(board: BoardModel = sampleBoard, list: ListModel = sampleList.copy(board = true), columnWidth: Int? = null) = rule.setContent {
+    private fun page(
+        board: BoardModel = sampleBoard,
+        list: ListModel = sampleList.copy(board = true),
+        columnWidth: Int? = null,
+        routineTaps: RoutineTaps = RoutineTaps(),
+    ) = rule.setContent {
         EnsydoTheme {
             ListContent(
                 ScreenState.Ready(list),
@@ -69,6 +80,7 @@ class BoardComposeTest : NotesComposeTest() {
                 columnWidth = columnWidth,
                 onColumnWidth = { widths += "set $it" },
                 onColumnWidthDrag = { widths += "drag $it" },
+                routineTaps = routineTaps,
             )
         }
     }
@@ -88,6 +100,54 @@ class BoardComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("task-n1").performClick()
         rule.waitForIdle()
         assertEquals(listOf("n1"), opened)
+    }
+
+    // The list's routines are the board's first column: a tap on a row opens it, its check checks
+    // in, Join joins, the heading's + makes one in this list (ZqLVYZTM).
+    // (On a tablet's width, where the columns stand side by side.)
+    // @feature:board.habits-column
+    @Test
+    @Config(qualifiers = "w900dp-h915dp-xxhdpi")
+    fun aListsRoutinesAreTheBoardsFirstColumn() {
+        val taps = mutableListOf<String>()
+        page(
+            sampleBoard.copy(routines = sampleListRoutines),
+            routineTaps = RoutineTaps(
+                check = { taps += "check ${it.id}" },
+                open = { taps += "open $it" },
+                join = { taps += "join $it" },
+                add = { taps += "add" },
+            ),
+        )
+        rule.waitForIdle()
+        val routines = rule.onNodeWithTag("habits-column").getBoundsInRoot()
+        val first = rule.onNodeWithTag("column-none").getBoundsInRoot()
+        assertTrue(routines.right <= first.left)
+        rule.onAllNodesWithTag("list-habit").assertCountEquals(sampleListRoutines.size)
+        rule.onAllNodesWithTag("list-habit")[0].performClick()
+        rule.onAllNodesWithTag("habit-check")[0].performClick()
+        rule.onNodeWithText("Join").performClick()
+        rule.onNodeWithTag("list-habits-add").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("open r1", "check r1", "join r5", "add"), taps)
+    }
+
+    // On a phone, with the routines' column in view, the bottom bar's + adds to the first tasks' column.
+    // @feature:board.habits-column @feature:board.add-card
+    @Test
+    fun withTheRoutinesInViewANewTaskGoesToTheFirstTasksColumn() {
+        page(sampleBoard.copy(routines = sampleListRoutines))
+        rule.waitForIdle()
+        rule.onNodeWithTag("habits-column").assertExists()
+        assertEquals("", ui.boardSection)
+    }
+
+    // Without routines (none, or the filter's Types hides them), there's no such column.
+    // @feature:board.habits-column
+    @Test
+    fun withoutRoutinesTheBoardHasNoRoutinesColumn() {
+        page()
+        rule.onNodeWithTag("habits-column").assertDoesNotExist()
     }
 
     // @feature:board.add-card
