@@ -38,7 +38,7 @@ class AttachmentViewerScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h892dp-xxhdpi")
     fun picture() = captureRoboImage("screenshots/attachment-viewer-image.png") {
-        theme { ImageViewerContent("Holiday.jpg", Loaded.Ok(landscape().asImageBitmap()), onClose = {}) }
+        theme { ImageViewerContent("Holiday.jpg", Loaded.Ok(landscape().asImageBitmap()), onClose = {}, actions = ViewerActions({}, {})) }
     }
 
     @Test

@@ -21,4 +21,11 @@
     <string name="attachment_load_failed">This file couldn\'t be loaded.</string>
     <string name="attachment_no_app">No app on this device can open this file.</string>
     <string name="viewer_close">Close</string>
+    <string name="attachment_download">Download</string>
+    <string name="attachment_share">Share</string>
+    <string name="attachment_share_failed">Couldn\'t share %1$s</string>
+    <string name="attachment_downloaded">Saved to Downloads: %1$s</string>
+    <string name="attachment_saved">Saved: %1$s</string>
+    <string name="attachment_save_failed">Couldn\'t save %1$s</string>
+    <string name="attachment_downloaded_open">Open</string>
 </resources>

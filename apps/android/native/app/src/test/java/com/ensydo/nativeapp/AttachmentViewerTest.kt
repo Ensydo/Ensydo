@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import android.net.Uri
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.ui.attachErrorWord
@@ -7,7 +8,9 @@ import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -109,11 +112,101 @@ class AttachmentViewerTest {
     }
 
     @Test
-    fun noAppForAHandOffDiscardsItAtOnce() = runTest {
+    // @feature:attachments.download-share
+    fun aFileNoAppCanShowIsKeptInDownloadsThenDiscarded() = runTest {
         viewer.open("task", attachment("a3", "zip"))
         viewer.ended(opened("t1", "application/zip"))
         viewer.unhandled(viewer.handOffs.first())
+        // The web downloads what it can't show: so does this.
+        val save = viewer.handOffs.first()
+        assertEquals(Hand.Save, save.hand)
+        assertEquals("t1.plain", save.plain)
+        assertTrue(save.fallback)
+        assertTrue(discarded.isEmpty())
+        viewer.saveEnded(save, null, picked = false)
         assertEquals(listOf("t1.plain"), discarded)
+        // It failed: the card says no app can open it.
+        val n = viewer.notices.first() as Notice.SaveFailed
+        assertEquals("task", n.item)
+        assertTrue(n.fallback)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun theShownFileSharesAndSavesAndStaysShown() = runTest {
+        viewer.open("task", attachment("a1", "image"))
+        viewer.ended(opened("t1"))
+        val v = viewer.shown.value!!
+        viewer.save(v)
+        val save = viewer.handOffs.first()
+        assertEquals(Hand.Save, save.hand)
+        assertEquals("Holiday.jpg", save.name)
+        viewer.saveEnded(save, Uri.parse("content://downloads/1"), picked = false)
+        assertTrue(discarded.isEmpty())
+        assertEquals(v, viewer.shown.value)
+        val n = viewer.notices.first() as Notice.Saved
+        assertEquals("Holiday.jpg", n.name)
+        assertEquals("content://downloads/1", n.uri.toString())
+
+        viewer.share(v)
+        val share = viewer.handOffs.first()
+        assertEquals(Hand.Share, share.hand)
+        viewer.handedOff(share)
+        // Shared: the other app may still read it after the viewer closes, so it goes at the next open.
+        viewer.close()
+        assertTrue(discarded.isEmpty())
+        viewer.open("task", attachment("a2", "image"))
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun aSaveUnderWayKeepsTheFileWhenTheViewerCloses() = runTest {
+        viewer.open("task", attachment("a1", "image"))
+        viewer.ended(opened("t1"))
+        viewer.save(viewer.shown.value!!)
+        val save = viewer.handOffs.first()
+        viewer.close()
+        assertTrue(discarded.isEmpty())
+        viewer.saveEnded(save, Uri.parse("content://downloads/1"), picked = false)
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun beforeAndroid10OneSaveAsksWhereAtATime() = runTest {
+        viewer.open("task", attachment("a1", "image"))
+        viewer.ended(opened("t1"))
+        val v = viewer.shown.value!!
+        viewer.save(v)
+        viewer.save(v)
+        val first = viewer.handOffs.first()
+        val second = viewer.handOffs.first()
+        assertTrue(viewer.askWhere(first))
+        assertFalse(viewer.askWhere(second))
+        assertEquals(first, viewer.answered())
+        assertNull(viewer.answered())
+        viewer.saveEnded(first, null, picked = true, cancelled = true)
+        viewer.close()
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun aShareNobodyTookKeepsTheShownFileUntilItCloses() = runTest {
+        viewer.open("task", attachment("a1", "image"))
+        viewer.ended(opened("t1"))
+        val v = viewer.shown.value!!
+        viewer.share(v)
+        viewer.unhandled(viewer.handOffs.first())
+        assertTrue(viewer.notices.first() is Notice.ShareFailed)
+        assertTrue(discarded.isEmpty())
+        viewer.close()
+        assertEquals(listOf("t1.plain"), discarded)
+        // Closed: nothing more is shared or saved from it.
+        viewer.share(v)
+        viewer.save(v)
+        assertNull(withTimeoutOrNull(1_000) { viewer.handOffs.first() })
     }
 
     @Test

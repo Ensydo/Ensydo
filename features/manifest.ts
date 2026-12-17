@@ -71,7 +71,7 @@ export const FEATURES: Feature[] = [
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'gap:Dm6amjU1' },
   { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'gap:m6z6i52m' },

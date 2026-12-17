@@ -1,9 +1,12 @@
 package com.ensydo.nativeapp
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.core.FilesNote
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** An attachment being opened: the card's row shows it until the core says how it ended. */
 @Immutable
@@ -38,9 +43,35 @@ sealed interface Viewing {
     }
 }
 
-/** An opened file for another app to show ([android.content.Intent.ACTION_VIEW]): its [mime] is the core's. */
-class HandOff(val item: String, val plain: String, val file: File, val name: String, val mime: String) {
-    override fun toString() = "HandOff($mime)"
+/**
+ * An opened file for another app: to show ([Hand.View], `ACTION_VIEW`), to send on ([Hand.Share],
+ * `ACTION_SEND`) or to keep in Downloads ([Hand.Save]). Its [mime] is the core's.
+ */
+class HandOff(
+    val item: String,
+    val plain: String,
+    val file: File,
+    val name: String,
+    val mime: String,
+    val hand: Hand = Hand.View,
+    /** A save of a file no app could show (not one the user asked for). */
+    val fallback: Boolean = false,
+) {
+    override fun toString() = "HandOff($mime, $hand)"
+}
+
+/** What a [HandOff] is for. */
+enum class Hand { View, Share, Save }
+
+/** What a save or a share says when it ends (the web's toasts). */
+sealed interface Notice {
+    /** Kept at [uri]: in Downloads, or where the user [picked] (before Android 10). */
+    class Saved(val name: String, val uri: Uri, val mime: String, val picked: Boolean) : Notice
+
+    /** Not saved; a [fallback] (a file no app could show) says so on [item]'s card instead. */
+    class SaveFailed(val item: String, val name: String, val fallback: Boolean) : Notice
+
+    class ShareFailed(val name: String) : Notice
 }
 
 /**
@@ -131,24 +162,113 @@ class AttachmentViewer(
         }
     }
 
-    /** Closes the viewer: its file is discarded. */
+    /** Closes the viewer: its file is discarded, unless a share or a save still needs it, or another app was given it (then at the next open). */
     fun close() {
-        showing.getAndUpdate { null }?.let { discard(it.plain) }
+        showing.getAndUpdate { null }?.let { drop(it.plain) }
+    }
+
+    // @feature:attachments.download-share
+    /** Sends the shown [v] on to another app (the system's share sheet); it stays shown. */
+    fun share(v: Viewing) = hand(v, Hand.Share)
+
+    // @feature:attachments.download-share
+    /** Keeps a copy of the shown [v] in Downloads; it stays shown. */
+    fun save(v: Viewing) = hand(v, Hand.Save)
+
+    private fun hand(v: Viewing, hand: Hand) {
+        if (showing.value !== v) return
+        hold(v.plain)
+        handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand)).also { if (it.isFailure) release(v.plain) }
     }
 
     /** The shown file couldn't be drawn here (a picture type this device doesn't decode): another app gets it. */
     fun cannotShow(v: Viewing) {
         if (!showing.compareAndSet(v, null)) return
-        handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime)).also { if (it.isFailure) discard(v.plain) }
+        handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime)).also { if (it.isFailure) drop(v.plain) }
     }
 
     /** [h] went to another app: discarded at the next open. */
     fun handedOff(h: HandOff) {
         synchronized(given) { given += h.plain }
+        if (h.hand != Hand.View) release(h.plain)
     }
 
-    /** No app took [h]: discarded now. */
-    fun unhandled(h: HandOff) = discard(h.plain)
+    /**
+     * No app took [h]: a file to show is kept in Downloads instead (the web downloads what it can't
+     * show); a share says it failed. Its file goes once nothing needs it.
+     */
+    fun unhandled(h: HandOff) {
+        when (h.hand) {
+            Hand.View -> {
+                hold(h.plain)
+                handing.trySend(HandOff(h.item, h.plain, h.file, h.name, h.mime, Hand.Save, fallback = true)).also { if (it.isFailure) release(h.plain) }
+                return
+            }
+            Hand.Share -> noticing.trySend(Notice.ShareFailed(h.name))
+            Hand.Save -> Unit
+        }
+        release(h.plain)
+    }
+
+    // @feature:attachments.download-share
+    /**
+     * Saves [h] with [copy] (into Downloads, or to where the user picked: [picked]) on [work], which
+     * outlives the screen, so a save that's under way ends and is noticed even when the activity
+     * goes in between.
+     */
+    fun saving(h: HandOff, picked: Boolean, copy: () -> Uri?) {
+        work.launch {
+            val uri = withContext(Dispatchers.IO) { runCatching(copy).getOrNull() }
+            saveEnded(h, uri, picked)
+        }
+    }
+
+    /** [h]'s save ended: kept at [uri], failed (null), or [cancelled] by the user; its file goes once nothing needs it. */
+    fun saveEnded(h: HandOff, uri: Uri?, picked: Boolean, cancelled: Boolean = false) {
+        when {
+            cancelled -> Unit
+            uri != null -> noticing.trySend(Notice.Saved(h.name, uri, h.mime, picked))
+            else -> noticing.trySend(Notice.SaveFailed(h.item, h.name, h.fallback))
+        }
+        release(h.plain)
+    }
+
+    private val waiting = AtomicReference<HandOff?>(null)
+
+    /** Before Android 10 a save asks where ("Save as"): [h] waits for the answer; false when another already does (then [h] ends here). */
+    fun askWhere(h: HandOff): Boolean {
+        if (waiting.compareAndSet(null, h)) return true
+        saveEnded(h, null, picked = true, cancelled = true)
+        return false
+    }
+
+    /** The "Save as" answered: the save that waited for it, or null. */
+    fun answered(): HandOff? = waiting.getAndSet(null)
+
+    /** Opened files a share or a save still needs, with how many. */
+    private val held = mutableMapOf<String, Int>()
+
+    private fun hold(plain: String) = synchronized(given) { held[plain] = (held[plain] ?: 0) + 1 }
+
+    private fun release(plain: String) {
+        synchronized(given) {
+            val n = (held[plain] ?: 0) - 1
+            if (n > 0) held[plain] = n else held -= plain
+        }
+        drop(plain)
+    }
+
+    /** Discards [plain] unless it's shown, a share or a save needs it, or another app was given it. */
+    private fun drop(plain: String) {
+        if (showing.value?.plain == plain) return
+        val keep = synchronized(given) { plain in given || plain in held }
+        if (!keep) discard(plain)
+    }
+
+    private val noticing = Channel<Notice>(Channel.BUFFERED)
+
+    /** What the saves and shares say when they end, each once. */
+    val notices: Flow<Notice> = noticing.receiveAsFlow()
 
     /** The account went (signed out, locked, the app closing): nothing opening, nothing shown, every opened file discarded. */
     fun reset() {
@@ -158,10 +278,11 @@ class AttachmentViewer(
             val h = handing.tryReceive().getOrNull() ?: break
             discard(h.plain)
         }
-        synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
+        waiting.set(null)
+        synchronized(given) { held.clear(); given.toList().also { given.clear() } }.forEach(discard)
     }
 
     private fun show(v: Viewing) {
-        showing.getAndUpdate { v }?.let { discard(it.plain) }
+        showing.getAndUpdate { v }?.let { drop(it.plain) }
     }
 }
