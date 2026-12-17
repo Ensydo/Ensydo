@@ -1,9 +1,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
-import { formatHlc, PAYLOAD_SCHEMA, project, type LocalRecord } from '@ensydo/core';
+import {
+  formatHlc,
+  nudgeSettingOf,
+  PAYLOAD_SCHEMA,
+  project,
+  streakSettingOf,
+  type LocalRecord,
+} from '@ensydo/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCENT } from './appearance';
 import { SyncedSettings } from './app/synced-settings.svelte';
+import { NUDGE_TIMES, STREAK_TIMES } from './components/app/settings/choices';
+import { TIMED_REMINDERS } from './dates';
 import { SWIPE_ACTIONS, swipeFits, type SwipeAction } from './swipe';
 import { allTags } from './tasks';
 
@@ -134,6 +143,34 @@ const local = (r: (typeof RECORDS)[number]): LocalRecord =>
     pending: null,
   }) as unknown as LocalRecord;
 
+/**
+ * Settings › Notifications' pickers as NotificationsPage.svelte lists them, and which is picked:
+ * off or an offset; off or days at a time (`nudgeSettingOf`); off or a time (`streakSettingOf`)
+ */
+function notify(prefs: {
+  defaultReminder: number | null;
+  overdueNudge: string;
+  overdueNudgeTime: string;
+  streakReminder: string;
+  streakReminderTime: string;
+}) {
+  const nudge = nudgeSettingOf(prefs);
+  const streak = streakSettingOf(prefs);
+  return {
+    reminders: [null, ...TIMED_REMINDERS],
+    reminder: prefs.defaultReminder,
+    nudges: [
+      { days: 'off', time: null },
+      ...(['daily', 'weekdays'] as const).flatMap((days) =>
+        NUDGE_TIMES.map((time) => ({ days, time })),
+      ),
+    ],
+    nudge: nudge.days === 'off' ? { days: 'off', time: null } : nudge,
+    streaks: [null, ...STREAK_TIMES],
+    streak: streak.on ? streak.time : null,
+  };
+}
+
 describe('settings.fixture.json', () => {
   it('holds the Settings screen as the web works it out', () => {
     const view = project(RECORDS.map(local));
@@ -168,6 +205,7 @@ describe('settings.fixture.json', () => {
             return [kind, { right: on(prefs.swipeRight), left: on(prefs.swipeLeft) }];
           }),
         ),
+        notify: notify(prefs),
         tags: allTags(view).map(({ tag, open }) => ({
           tag,
           open,

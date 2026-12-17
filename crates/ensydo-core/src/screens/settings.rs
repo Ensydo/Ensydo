@@ -9,6 +9,8 @@
 
 use std::cmp::Ordering;
 
+use ensydo_kernel::nudge::{NudgeDays, nudge_setting_of};
+use ensydo_kernel::streak_reminder::streak_setting_of;
 use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{Obj, all_tags};
 use ensydo_kernel::view::ViewData;
@@ -19,6 +21,7 @@ use serde_json::{Value, json};
 use super::arrange::fold;
 use super::calendars::collate;
 use super::members::auto_tag_color;
+use super::task::{ReminderWord, TIMED_REMINDERS, reminder_word};
 
 /// `appearance.ts` `DEFAULT_ACCENT`.
 pub const DEFAULT_ACCENT: &str = "ensydo";
@@ -157,6 +160,120 @@ pub struct SettingsScreen {
     pub swipes: std::collections::BTreeMap<String, Swipes>,
     /// Every tag, by name (`allTags`).
     pub tags: Vec<TagRow>,
+    /// Settings › Notifications' pickers: their choices and which is picked.
+    pub notify: Notify,
+    /// How the default reminder's choices are said (the task card's [`reminder_word`]).
+    pub reminder_words: ReminderWords,
+}
+
+/// Settings › Notifications' pickers (`NotificationsPage.svelte`): what each offers, in its
+/// order, and which is picked. The shell says them in its words and clock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notify {
+    /// The default reminder's: none (`None`), then `TIMED_REMINDERS`, in minutes from the time.
+    pub reminders: Vec<Option<i64>>,
+    /// The picked one: one of them, or another offset the record holds.
+    pub reminder: Option<i64>,
+    /// The overdue digest's: off, then every day and on weekdays at each of [`NUDGE_TIMES`].
+    pub nudges: Vec<NudgeChoice>,
+    /// The picked one (`nudgeSettingOf`): another time the record holds shows as it is.
+    pub nudge: NudgeChoice,
+    /// The streak reminder's: off (`None`), then each of [`STREAK_TIMES`].
+    pub streaks: Vec<Option<String>>,
+    /// The picked one (`streakSettingOf`).
+    pub streak: Option<String>,
+}
+
+/// An overdue digest choice: its days (`daily`, `weekdays`, `off`) and its time (`HH:mm`; `None`
+/// when off). Picking it writes `overdueNudge` and, with a time, `overdueNudgeTime`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NudgeChoice {
+    /// On which days.
+    pub days: String,
+    /// At what time.
+    pub time: Option<String>,
+}
+
+/// How [`Notify::reminders`] and [`Notify::reminder`] are said: `None` for none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderWords {
+    /// Each choice's, in order.
+    pub choices: Vec<Option<ReminderWord>>,
+    /// The picked one's.
+    pub picked: Option<ReminderWord>,
+}
+
+/// `settings/choices.ts` `NUDGE_TIMES`: the overdue digest's times.
+pub const NUDGE_TIMES: [&str; 7] = [
+    "07:00", "08:00", "09:00", "10:00", "12:00", "18:00", "20:00",
+];
+/// `settings/choices.ts` `STREAK_TIMES`: the streak reminder's times.
+pub const STREAK_TIMES: [&str; 8] = [
+    "12:00", "15:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00",
+];
+
+/// The pickers of Settings › Notifications for `prefs`, and how the reminders are said.
+#[must_use]
+pub fn notify(prefs: &Prefs) -> (Notify, ReminderWords) {
+    let reminders: Vec<Option<i64>> = std::iter::once(None)
+        .chain(TIMED_REMINDERS.iter().copied().map(Some))
+        .collect();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "minutes, far below i64's range"
+    )]
+    let reminder = prefs.default_reminder.map(|m| m.round() as i64);
+    let fields = json!({
+        "overdueNudge": prefs.overdue_nudge,
+        "overdueNudgeTime": prefs.overdue_nudge_time,
+        "streakReminder": prefs.streak_reminder,
+        "streakReminderTime": prefs.streak_reminder_time,
+    });
+    let set = nudge_setting_of(Some(&fields));
+    let off = NudgeChoice {
+        days: NudgeDays::Off.name().to_owned(),
+        time: None,
+    };
+    let nudge = if set.days == NudgeDays::Off {
+        off.clone()
+    } else {
+        NudgeChoice {
+            days: set.days.name().to_owned(),
+            time: Some(set.time),
+        }
+    };
+    let nudges = std::iter::once(off)
+        .chain(
+            [NudgeDays::Daily, NudgeDays::Weekdays]
+                .into_iter()
+                .flat_map(|days| {
+                    NUDGE_TIMES.iter().map(move |t| NudgeChoice {
+                        days: days.name().to_owned(),
+                        time: Some((*t).to_owned()),
+                    })
+                }),
+        )
+        .collect();
+    let streak = streak_setting_of(Some(&fields));
+    let word = |m: &Option<i64>| m.map(|m| reminder_word(m, true));
+    let words = ReminderWords {
+        choices: reminders.iter().map(word).collect(),
+        picked: word(&reminder),
+    };
+    let notify = Notify {
+        reminders,
+        reminder,
+        nudges,
+        nudge,
+        streaks: std::iter::once(None)
+            .chain(STREAK_TIMES.iter().map(|t| Some((*t).to_owned())))
+            .collect(),
+        streak: streak.on.then_some(streak.time),
+    };
+    (notify, words)
 }
 
 /// `PREFS`: each preference's name and fallback, in order.
@@ -358,7 +475,10 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
             ((*kind).to_owned(), swipes)
         })
         .collect();
+    let (notify, reminder_words) = notify(&prefs);
     SettingsScreen {
+        notify,
+        reminder_words,
         prefs,
         held,
         accent,
