@@ -54,6 +54,9 @@ export type Target =
     }
   /** apps/server's mail icon: the PNG at `from` as base64 in a .ts module */
   | { kind: 'mail'; out: string; from: string }
+  /** the colour mark as an Android vector drawable of `size` dp, framed like the adaptive icon's
+   *  foreground (vector.ts) */
+  | { kind: 'markVector'; out: string; size: number; note: string }
   /** the README's lockup (LOCKUP): the cube and the name, drawn `scale` times LOCKUP.height high */
   | { kind: 'lockup'; out: string; theme: keyof typeof LOCKUP.themes; scale: number };
 
@@ -134,14 +137,15 @@ export const TARGETS: Target[] = [
   { kind: 'png', out: ext + 'icon-32.png', from: 'mark', size: 32 },
   { kind: 'png', out: ext + 'icon-48.png', from: 'mark', size: 48, pad: 1 },
   { kind: 'png', out: ext + 'icon-128.png', from: 'mark', size: 128, pad: 16 },
-  // The Android app: the adaptive icon's foreground (108 dp) and the legacy launcher icons (48 dp)
+  // The Android app: the adaptive icon's foreground (108 dp, a vector, sharp at every density) and
+  // the legacy launcher icons (48 dp) for Android 7 (minSdk 24), which has no adaptive icons
+  {
+    kind: 'markVector',
+    out: res + 'drawable/ic_launcher_foreground_ensydo.xml',
+    size: 108,
+    note: "The adaptive icon's foreground: the cube in the 72 dp the launcher shows.",
+  },
   ...DPI.flatMap(([dpi, k]): Target[] => [
-    {
-      kind: 'png',
-      out: `${res}drawable-${dpi}/ic_launcher_foreground_ensydo.png`,
-      from: 'foreground',
-      size: 108 * k,
-    },
     { kind: 'png', out: `${res}mipmap-${dpi}/ic_launcher.png`, from: 'tile', size: 48 * k },
     {
       kind: 'png',
@@ -151,23 +155,14 @@ export const TARGETS: Target[] = [
       circle: true,
     },
   ]),
-  // The native Android app (apps/android/native): the same launcher icon as the Capacitor app
-  ...DPI.flatMap(([dpi, k]): Target[] => [
-    {
-      kind: 'png',
-      out: `${nativeRes}drawable-${dpi}/ic_launcher_foreground_ensydo.png`,
-      from: 'foreground',
-      size: 108 * k,
-    },
-    { kind: 'png', out: `${nativeRes}mipmap-${dpi}/ic_launcher.png`, from: 'tile', size: 48 * k },
-    {
-      kind: 'png',
-      out: `${nativeRes}mipmap-${dpi}/ic_launcher_round.png`,
-      from: 'tile',
-      size: 48 * k,
-      circle: true,
-    },
-  ]),
+  // The native Android app (apps/android/native): the same adaptive icon as the Capacitor app. Its
+  // minSdk is 26, so the launcher always takes mipmap-anydpi-v26: no legacy PNGs
+  {
+    kind: 'markVector',
+    out: nativeRes + 'drawable/ic_launcher_foreground_ensydo.xml',
+    size: 108,
+    note: "The adaptive icon's foreground: the cube in the 72 dp the launcher shows.",
+  },
   {
     kind: 'vector',
     out: nativeRes + 'drawable/ic_launcher_monochrome_ensydo.xml',
@@ -250,10 +245,11 @@ export const TARGETS: Target[] = [
     'Inter-LICENSE.txt',
   ].map((f): Target => ({ kind: 'copy', out: site + 'fonts/' + f, from: 'fonts/' + f })),
   // The site's logo in the nav (30 px) and the footer (20 px), a PNG per theme for its page colour
-  // (apps/site tokens.css --bg), at 1x to 3x (layouts/Base.astro)
+  // (apps/site tokens.css --bg), at 1x and 2x: a 3x screen scales the 2x down, and at that density
+  // the edges' steps are too fine to see (layouts/Base.astro)
   ...[30, 20].flatMap((px) =>
     (['light', 'dark'] as const).flatMap((theme) =>
-      [1, 2, 3].map((scale): Target => ({
+      [1, 2].map((scale): Target => ({
         kind: 'png',
         out: `${site}brand/mark-${px}.${theme}${scale > 1 ? `@${scale}x` : ''}.png`,
         from: 'mark',

@@ -11,6 +11,10 @@ them into the apps. The apps keep their copies committed and never read this fol
   - `mono.svg`: the cube in one colour with the tick cut out: one path, outline and tick, even-odd.
   - `settings.json`: the design settings the mark was drawn from, and the framings' zooms
     (`iosZ`, `andZ`; offsets must stay 0).
+- `vector.ts`: the colour mark as an Android vector drawable, framed like the foreground: both
+  Android apps' adaptive-icon foreground, sharp at every density from one file. Nothing in it is
+  clipped (Android may draw a `<clip-path>` without anti-aliasing): the faces are cut to the
+  outline geometrically.
 - `wordmark/ensydo.svg`: the name "Ensydo" as outlines (Plus Jakarta Sans 700, the site's wordmark
   font), for the README's lockup. `lockup.ts` sets it next to `mark.svg` as `LOCKUP` in
   `targets.ts` says (sizes, the gap, the colours per theme), and `pnpm assets` writes a PNG per

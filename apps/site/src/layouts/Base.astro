@@ -127,7 +127,7 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
     </script>
     <!-- The icon: public/favicon.svg is the mark (docs logo, tab), favicon-32.png its 32 px PNG,
          apple-touch-icon.png the tile at 180 px, brand/mark-*.png the nav's and footer's logo (a
-         PNG per theme, made for its page colour). All are written by `pnpm assets`
+         PNG per theme, made for its page colour, at 1x and 2x). All are written by `pnpm assets`
          (assets/README.md). -->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
@@ -169,7 +169,7 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
     <header class="top">
       <nav class="wrap nav" aria-label="Main">
         <a href={here('/')} class="brand" aria-label={t.home}
-          ><img class="brand-icon on-light" src="/brand/mark-30.light.png" srcset="/brand/mark-30.light.png 1x, /brand/mark-30.light@2x.png 2x, /brand/mark-30.light@3x.png 3x" alt="" width="30" height="30" /><img class="brand-icon on-dark" src="/brand/mark-30.dark.png" srcset="/brand/mark-30.dark.png 1x, /brand/mark-30.dark@2x.png 2x, /brand/mark-30.dark@3x.png 3x" alt="" width="30" height="30" /><span class="wordmark">Ensydo</span></a
+          ><img class="brand-icon on-light" src="/brand/mark-30.light.png" srcset="/brand/mark-30.light.png 1x, /brand/mark-30.light@2x.png 2x" alt="" width="30" height="30" /><img class="brand-icon on-dark" src="/brand/mark-30.dark.png" srcset="/brand/mark-30.dark.png 1x, /brand/mark-30.dark@2x.png 2x" alt="" width="30" height="30" /><span class="wordmark">Ensydo</span></a
         >
         <div class="links">
           {
@@ -276,7 +276,7 @@ const alternate = (l: (typeof LANGS)[number]) => new URL(localize(l, en), site).
 
     <footer class="wrap foot">
       <div class="foot-start">
-        <span class="foot-brand"><img class="brand-icon on-light" src="/brand/mark-20.light.png" srcset="/brand/mark-20.light.png 1x, /brand/mark-20.light@2x.png 2x, /brand/mark-20.light@3x.png 3x" alt="" width="20" height="20" /><img class="brand-icon on-dark" src="/brand/mark-20.dark.png" srcset="/brand/mark-20.dark.png 1x, /brand/mark-20.dark@2x.png 2x, /brand/mark-20.dark@3x.png 3x" alt="" width="20" height="20" /><span class="wordmark">Ensydo</span></span>
+        <span class="foot-brand"><img class="brand-icon on-light" src="/brand/mark-20.light.png" srcset="/brand/mark-20.light.png 1x, /brand/mark-20.light@2x.png 2x" alt="" width="20" height="20" /><img class="brand-icon on-dark" src="/brand/mark-20.dark.png" srcset="/brand/mark-20.dark.png 1x, /brand/mark-20.dark@2x.png 2x" alt="" width="20" height="20" /><span class="wordmark">Ensydo</span></span>
       </div>
       <nav aria-label="Footer">
         <a href={here(FEATURES)}>{t.features}</a>

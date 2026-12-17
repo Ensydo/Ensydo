@@ -9,8 +9,9 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { frame } from './frame.ts';
+import { frame, ZOOM } from './frame.ts';
 import { lockup } from './lockup.ts';
+import { markVector } from './vector.ts';
 import { FRAMES, LOCKUP, SOURCES, TARGETS, type Source, type Target } from './targets.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -221,9 +222,11 @@ try {
             ? await png(t)
             : t.kind === 'vector'
               ? vector(t)
-              : t.kind === 'lockup'
-                ? await lockupPng(t)
-                : mail(t.from);
+              : t.kind === 'markVector'
+                ? markVector(file('mark'), t.size, ZOOM.android, t.note)
+                : t.kind === 'lockup'
+                  ? await lockupPng(t)
+                  : mail(t.from);
     write(t.out, data);
     outputs[t.out] = sha(data);
   }
