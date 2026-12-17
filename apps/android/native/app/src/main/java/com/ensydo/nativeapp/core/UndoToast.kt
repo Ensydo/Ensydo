@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed` and `calendarRemoved`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved` and `attachmentRemoved`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -41,7 +41,7 @@ data class UndoToast(
     val day: DateFact? = null,
     /** The priority a drop took from its neighbour (`droppedPriority`). */
     val level: Int = 0,
-    /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
+    /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`). */
     val call: String = "batch",
     /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
     val restore: String = "",
@@ -53,6 +53,9 @@ data class UndoToast(
     val show: String = "",
     /** A note without an Undo, up for [com.ensydo.nativeapp.ui.NOTE_MS] (the web's `feedback.warn`): the shell's `exportFailed`. */
     val note: Boolean = false,
+    /** A removed attachment's item (task or comment) and id (`files`). */
+    val item: String = "",
+    val attachment: String = "",
 ) {
 
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */

@@ -79,7 +79,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'gap:Dm6amjU1' },
   { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done' },
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'partial:F5Jo95EE' },

@@ -34,11 +34,14 @@ sealed interface Viewing {
     val mime: String
     val item: String
 
-    class Image(override val item: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
+    /** The attachment's id on [item], for the bar's Remove. */
+    val id: String
+
+    class Image(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
         override fun toString() = "Image"
     }
 
-    class Pdf(override val item: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
+    class Pdf(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
         override fun toString() = "Pdf"
     }
 }
@@ -142,6 +145,18 @@ class AttachmentViewer(
         gone.keys.forEach(cancel)
     }
 
+    // @feature:attachments.remove
+    /** Attachment [id] was removed: its opens are cancelled (it never pops up), and it closes if shown. */
+    fun forget(id: String) {
+        var gone: Map<String, Opening> = emptyMap()
+        pending.update { m ->
+            gone = m.filterValues { it.id == id }
+            m - gone.keys
+        }
+        gone.keys.forEach(cancel)
+        if (showing.value?.id == id) close()
+    }
+
     /** A files flow ended; the opens' ends are this one's. Any thread. */
     fun ended(e: FilesNote.Done) {
         if (e.call != "open") return
@@ -156,8 +171,8 @@ class AttachmentViewer(
         val file = resolve(name) ?: return
         val mime = e.kind?.ifEmpty { null } ?: "application/octet-stream"
         when (opening.kind) {
-            "image" -> show(Viewing.Image(opening.item, name, file, e.name.orEmpty(), mime))
-            "pdf" -> show(Viewing.Pdf(opening.item, name, file, e.name.orEmpty(), mime))
+            "image" -> show(Viewing.Image(opening.item, opening.id, name, file, e.name.orEmpty(), mime))
+            "pdf" -> show(Viewing.Pdf(opening.item, opening.id, name, file, e.name.orEmpty(), mime))
             else -> handing.trySend(HandOff(opening.item, name, file, e.name.orEmpty(), mime)).also { if (it.isFailure) discard(name) }
         }
     }
