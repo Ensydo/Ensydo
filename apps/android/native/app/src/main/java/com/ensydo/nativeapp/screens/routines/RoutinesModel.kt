@@ -237,6 +237,12 @@ data class RoutineDetailsModel(
     val daysDone: Int,
     /** A routine of times a period: `day`, `week` or `month`; null for one every N. */
     val per: String?,
+    /** The others in its list: the header's faces; empty until known. */
+    val sharedWith: List<DayPerson> = emptyList(),
+    /** Only watched: whose it is (the list owner's name), when known. */
+    val owner: String? = null,
+    /** Its people (`HabitPeople.svelte`); null outside a list. */
+    val people: RoutinePeople? = null,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutineDetailsModel {
@@ -259,6 +265,9 @@ data class RoutineDetailsModel(
                 year = days(json.optJSONArray("year")),
                 daysDone = json.optInt("daysDone"),
                 per = json.str("per"),
+                sharedWith = people(json.optJSONArray("sharedWith")),
+                owner = json.str("owner"),
+                people = json.optJSONObject("people")?.let(RoutinePeople::parse),
             )
         }
     }
@@ -319,7 +328,7 @@ internal fun often(o: JSONObject?): OftenSays {
     }
 }
 
-private fun days(a: JSONArray?): List<RoutineDay> =
+internal fun days(a: JSONArray?): List<RoutineDay> =
     (a ?: JSONArray()).objects().map {
         RoutineDay(it.getString("date"), it.getString("state"), if (it.isNull("pie")) null else it.getInt("pie"), it.optBoolean("ahead"))
     }

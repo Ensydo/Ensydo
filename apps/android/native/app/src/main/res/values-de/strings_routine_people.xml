@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="habit_last_days">Letzte 7 Tage</string>
+    <string name="habit_by_person">Letzte 3 Wochen, nach Person</string>
+    <plurals name="habit_checkins">
+        <item quantity="one">%1$s Check-in</item>
+        <item quantity="other">%1$s Check-ins</item>
+    </plurals>
+    <string name="habit_not_in">%1$s: nicht dabei</string>
+    <string name="habit_leave">Aussteigen (deine Check-ins bleiben im Verlauf)</string>
+    <string name="habit_reminders_yours">Erinnerungen gehören nur dir: die anderen stellen ihre eigenen ein.</string>
+    <string name="habit_shared_with">Geteilt mit %1$s</string>
+    <string name="routine_watch_note">Die Routine von %1$s. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts.</string>
+    <string name="routine_watch_note_someone">Die Routine von jemand anderem. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts.</string>
+</resources>

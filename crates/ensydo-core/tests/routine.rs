@@ -3985,3 +3985,60 @@ fn together_shows_who_checked_in_on_the_last_days_and_by_person() {
         .collect();
     assert_eq!(by, [(ME, 1.0), ("alex", 0.0)]);
 }
+
+/// The native app's sample of the details' people: `routine-people.json` (Together with a
+/// check-in today; Each of us with the user in and Alex not).
+// @feature:habits.details
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_people_sample_is_the_cores() {
+    let mut w = World::new(&[("h", plain()), ("g", plain())]);
+    let home = w.list("Home");
+    let alex = account("alex", "alex@example.com", 0x33);
+    w.serving(&[(&home, vec![in_list(&alex, "editor")])]);
+    let together = w.moved("h", Some(&home), "together");
+    w.tap(&together, TODAY, Tap::Ring);
+    let each = w.moved("g", Some(&home), "each");
+    let json = serde_json::to_string_pretty(&json!({
+        "together": w.details(&together),
+        "each": w.details(&each),
+    }))
+    .unwrap()
+        + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-people.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
+}
+
+// @feature:habits.details
+#[test]
+fn who_only_watches_is_shared_with_but_not_among_its_people() {
+    let mut w = World::new(&[("h", plain())]);
+    let home = w.list("Home");
+    let alex = account("alex", "alex@example.com", 0x33);
+    let kim = account("kim", "kim@example.com", 0x44);
+    w.serving(&[(
+        &home,
+        vec![in_list(&alex, "editor"), in_list(&kim, "viewer")],
+    )]);
+    let moved = w.moved("h", Some(&home), "together");
+    let d = w.details(&moved);
+    let shared: Vec<_> = d.shared_with.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(shared, ["alex", "kim"]);
+    let p = d.people.unwrap();
+    assert!(p.together);
+    let by: Vec<_> = p.by_person.iter().map(|c| c.person.id.as_str()).collect();
+    assert_eq!(by, [ME, "alex"], "Kim only watches");
+}

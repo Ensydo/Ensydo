@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine's people in its details (`HabitPeople.svelte`, `HabitDetail.svelte`). -->
+<resources>
+    <string name="habit_last_days">Last 7 days</string>
+    <string name="habit_by_person">Last 3 weeks, by person</string>
+    <plurals name="habit_checkins">
+        <item quantity="one">%1$s check-in</item>
+        <item quantity="other">%1$s check-ins</item>
+    </plurals>
+    <string name="habit_not_in">%1$s: not in</string>
+    <string name="habit_leave">Leave (your check-ins stay in the history)</string>
+    <string name="habit_reminders_yours">Reminders are yours alone: the others set their own.</string>
+    <string name="habit_shared_with">Shared with %1$s</string>
+    <string name="routine_watch_note">%1$s\'s routine. You see it and its check-ins; you can\'t check in or change it here.</string>
+    <string name="routine_watch_note_someone">Someone else\'s routine. You see it and its check-ins; you can\'t check in or change it here.</string>
+</resources>

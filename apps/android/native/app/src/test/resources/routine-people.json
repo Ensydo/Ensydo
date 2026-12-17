@@ -1,0 +1,3451 @@
+{
+  "together": {
+    "card": {
+      "id": "68ec984a-abd6-4968-a108-270623d36966",
+      "name": "Read",
+      "icon": null,
+      "color": null,
+      "kind": "build",
+      "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "watching": false,
+      "takesPart": true,
+      "done": true,
+      "fraction": 1.0,
+      "progress": null,
+      "stats": {
+        "streak": 1.0,
+        "best": 1.0,
+        "unit": "day",
+        "total": 1.0,
+        "onTime": null,
+        "rate": 0.03333333333333333
+      },
+      "dueIn": null,
+      "last": null,
+      "turn": null,
+      "checkedBy": [],
+      "label": null,
+      "week": [
+        {
+          "date": "2026-10-23",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-24",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-25",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-26",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-27",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-28",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-29",
+          "state": "done"
+        }
+      ],
+      "recent": [
+        {
+          "date": "2026-10-16",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-17",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-18",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-19",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-20",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-21",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-22",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-23",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-24",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-25",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-26",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-27",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-28",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-29",
+          "state": "done"
+        }
+      ],
+      "often": {
+        "say": "daily"
+      }
+    },
+    "description": "",
+    "category": null,
+    "archived": false,
+    "period": null,
+    "month": {
+      "done": 1,
+      "due": 29,
+      "slips": 0.0
+    },
+    "todayAmount": 1.0,
+    "todayNeed": 1.0,
+    "skipped": false,
+    "canSkip": false,
+    "less": false,
+    "lessOn": true,
+    "add": false,
+    "year": [
+      {
+        "date": "2025-10-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-31",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-01",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-02",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-03",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-04",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-05",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-06",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-07",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-08",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-09",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-10",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-11",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-12",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-13",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-14",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-15",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-16",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-17",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-18",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-19",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-20",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-21",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-22",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-23",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-24",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-25",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-26",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-01",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-02",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-03",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-04",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-05",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-06",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-07",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-08",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-09",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-10",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-11",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-12",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-13",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-14",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-15",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-16",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-17",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-18",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-19",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-20",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-21",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-22",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-23",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-24",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-25",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-26",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-09-01",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-02",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-03",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-04",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-05",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-06",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-07",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-08",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-09",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-10",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-11",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-12",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-13",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-14",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-15",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-16",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-17",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-18",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-19",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-20",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-21",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-22",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-23",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-24",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-25",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-26",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-27",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-28",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-29",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-30",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-01",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-02",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-03",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-04",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-05",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-06",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-07",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-08",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-09",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-10",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-11",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-12",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-13",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-14",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-15",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-16",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-17",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-18",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-19",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-20",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-21",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-22",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-23",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-24",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-25",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-26",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-27",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-28",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-29",
+        "state": "done"
+      },
+      {
+        "date": "2026-10-30",
+        "state": "none",
+        "ahead": true
+      },
+      {
+        "date": "2026-10-31",
+        "state": "none",
+        "ahead": true
+      },
+      {
+        "date": "2026-11-01",
+        "state": "none",
+        "ahead": true
+      }
+    ],
+    "daysDone": 1,
+    "per": "day",
+    "sharedWith": [
+      {
+        "id": "alex",
+        "name": "alex",
+        "you": false,
+        "avatar": {
+          "picture": null,
+          "color": "amber",
+          "letters": "A"
+        }
+      }
+    ],
+    "owner": null,
+    "people": {
+      "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "list": "Home",
+      "mode": "together",
+      "together": true,
+      "days": [
+        {
+          "date": "2026-10-29",
+          "days": 0,
+          "count": 1.0,
+          "marks": 1,
+          "people": [
+            {
+              "person": {
+                "id": "me",
+                "name": "me",
+                "you": true,
+                "avatar": {
+                  "picture": null,
+                  "color": "green",
+                  "letters": "M"
+                }
+              },
+              "count": 1.0
+            }
+          ]
+        },
+        {
+          "date": "2026-10-28",
+          "days": -1,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        },
+        {
+          "date": "2026-10-27",
+          "days": -2,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        },
+        {
+          "date": "2026-10-26",
+          "days": -3,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        },
+        {
+          "date": "2026-10-25",
+          "days": -4,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        },
+        {
+          "date": "2026-10-24",
+          "days": -5,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        },
+        {
+          "date": "2026-10-23",
+          "days": -6,
+          "count": 0.0,
+          "marks": 1,
+          "people": []
+        }
+      ],
+      "byPerson": [
+        {
+          "person": {
+            "id": "me",
+            "name": "me",
+            "you": true,
+            "avatar": {
+              "picture": null,
+              "color": "green",
+              "letters": "M"
+            }
+          },
+          "count": 1.0
+        },
+        {
+          "person": {
+            "id": "alex",
+            "name": "alex",
+            "you": false,
+            "avatar": {
+              "picture": null,
+              "color": "amber",
+              "letters": "A"
+            }
+          },
+          "count": 0.0
+        }
+      ],
+      "joined": [],
+      "notIn": [],
+      "canLeave": false
+    }
+  },
+  "each": {
+    "card": {
+      "id": "63d31224-fc01-4ad4-ae81-47996661acbe",
+      "name": "Read",
+      "icon": null,
+      "color": null,
+      "kind": "build",
+      "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "watching": false,
+      "takesPart": true,
+      "done": false,
+      "fraction": 0.0,
+      "progress": null,
+      "stats": {
+        "streak": 0.0,
+        "best": 0.0,
+        "unit": "day",
+        "total": -0.0,
+        "onTime": null,
+        "rate": 0.0
+      },
+      "dueIn": null,
+      "last": null,
+      "turn": null,
+      "checkedBy": [],
+      "label": null,
+      "week": [
+        {
+          "date": "2026-10-23",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-24",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-25",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-26",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-27",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-28",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-29",
+          "state": "open"
+        }
+      ],
+      "recent": [
+        {
+          "date": "2026-10-16",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-17",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-18",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-19",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-20",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-21",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-22",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-23",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-24",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-25",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-26",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-27",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-28",
+          "state": "missed"
+        },
+        {
+          "date": "2026-10-29",
+          "state": "open"
+        }
+      ],
+      "often": {
+        "say": "daily"
+      }
+    },
+    "description": "",
+    "category": null,
+    "archived": false,
+    "period": null,
+    "month": {
+      "done": 0,
+      "due": 28,
+      "slips": 0.0
+    },
+    "todayAmount": 0.0,
+    "todayNeed": 1.0,
+    "skipped": false,
+    "canSkip": true,
+    "less": false,
+    "lessOn": false,
+    "add": false,
+    "year": [
+      {
+        "date": "2025-10-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-10-31",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-01",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-02",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-03",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-04",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-05",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-06",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-07",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-08",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-09",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-10",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-11",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-12",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-13",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-14",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-15",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-16",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-17",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-18",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-19",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-20",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-21",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-22",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-23",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-24",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-25",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-26",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-11-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-01",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-02",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-03",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-04",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-05",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-06",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-07",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-08",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-09",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-10",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-11",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-12",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-13",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-14",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-15",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-16",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-17",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-18",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-19",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-20",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-21",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-22",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-23",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-24",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-25",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-26",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-27",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-28",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-29",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-30",
+        "state": "none"
+      },
+      {
+        "date": "2025-12-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-01-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-02-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-03-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-04-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-05-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-06-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-07-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-01",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-02",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-03",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-04",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-05",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-06",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-07",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-08",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-09",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-10",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-11",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-12",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-13",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-14",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-15",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-16",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-17",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-18",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-19",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-20",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-21",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-22",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-23",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-24",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-25",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-26",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-27",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-28",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-29",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-30",
+        "state": "none"
+      },
+      {
+        "date": "2026-08-31",
+        "state": "none"
+      },
+      {
+        "date": "2026-09-01",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-02",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-03",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-04",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-05",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-06",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-07",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-08",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-09",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-10",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-11",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-12",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-13",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-14",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-15",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-16",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-17",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-18",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-19",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-20",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-21",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-22",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-23",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-24",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-25",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-26",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-27",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-28",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-29",
+        "state": "missed"
+      },
+      {
+        "date": "2026-09-30",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-01",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-02",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-03",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-04",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-05",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-06",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-07",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-08",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-09",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-10",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-11",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-12",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-13",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-14",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-15",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-16",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-17",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-18",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-19",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-20",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-21",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-22",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-23",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-24",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-25",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-26",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-27",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-28",
+        "state": "missed"
+      },
+      {
+        "date": "2026-10-29",
+        "state": "open"
+      },
+      {
+        "date": "2026-10-30",
+        "state": "none",
+        "ahead": true
+      },
+      {
+        "date": "2026-10-31",
+        "state": "none",
+        "ahead": true
+      },
+      {
+        "date": "2026-11-01",
+        "state": "none",
+        "ahead": true
+      }
+    ],
+    "daysDone": 0,
+    "per": "day",
+    "sharedWith": [
+      {
+        "id": "alex",
+        "name": "alex",
+        "you": false,
+        "avatar": {
+          "picture": null,
+          "color": "amber",
+          "letters": "A"
+        }
+      }
+    ],
+    "owner": null,
+    "people": {
+      "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "list": "Home",
+      "mode": "each",
+      "together": false,
+      "days": [],
+      "byPerson": [],
+      "joined": [
+        {
+          "person": {
+            "id": "me",
+            "name": "me",
+            "you": true,
+            "avatar": {
+              "picture": null,
+              "color": "green",
+              "letters": "M"
+            }
+          },
+          "streak": 0.0,
+          "week": [
+            {
+              "date": "2026-10-26",
+              "state": "missed"
+            },
+            {
+              "date": "2026-10-27",
+              "state": "missed"
+            },
+            {
+              "date": "2026-10-28",
+              "state": "missed"
+            },
+            {
+              "date": "2026-10-29",
+              "state": "open"
+            },
+            {
+              "date": "2026-10-30",
+              "state": "none",
+              "ahead": true
+            },
+            {
+              "date": "2026-10-31",
+              "state": "none",
+              "ahead": true
+            },
+            {
+              "date": "2026-11-01",
+              "state": "none",
+              "ahead": true
+            }
+          ]
+        }
+      ],
+      "notIn": [
+        {
+          "id": "alex",
+          "name": "alex",
+          "you": false,
+          "avatar": {
+            "picture": null,
+            "color": "amber",
+            "letters": "A"
+          }
+        }
+      ],
+      "canLeave": true
+    }
+  }
+}
