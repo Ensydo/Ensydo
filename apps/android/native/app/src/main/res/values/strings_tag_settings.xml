@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings → Tags (TagSettings.svelte) and its toasts. -->
+<resources>
+    <string name="settings_tags">Tags</string>
+    <string name="settings_tags_desc">Rename a tag or change its colour. A rename changes it on every task that has it.</string>
+    <string name="settings_tags_empty">No tags yet. Add one to a task and it shows up here.</string>
+    <string name="settings_tags_rename_note">Renaming changes the tag on every task that has it. A name that exists merges the two.</string>
+    <string name="tag_name">Tag name</string>
+    <string name="delete_tag">Remove from all tasks</string>
+    <plurals name="toast_tag_renamed">
+        <item quantity="one">Tag renamed to %2$s on %1$d task</item>
+        <item quantity="other">Tag renamed to %2$s on %1$d tasks</item>
+    </plurals>
+    <plurals name="toast_tag_removed">
+        <item quantity="one">Tag removed from %1$d task</item>
+        <item quantity="other">Tag removed from %1$d tasks</item>
+    </plurals>
+</resources>
