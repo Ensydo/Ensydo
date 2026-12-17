@@ -31,6 +31,8 @@ class AttachmentRemoveTest : NotesComposeTest() {
         androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
         FilesHub(),
         TestScope(),
+        com.ensydo.nativeapp.core.TakenFiles(java.io.File("build/tmp/taken")),
+        { f -> android.net.Uri.fromFile(f) },
     ) { e -> if (takes) sent += e(); takes }
 
     private val photo = CardAttachment("a1", "Holiday.jpg", "image", "media", "JPG", "mb", "2.4")
