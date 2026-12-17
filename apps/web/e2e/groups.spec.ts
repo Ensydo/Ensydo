@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  emailOf,
   account,
   addTask,
   afterSetup,
@@ -60,7 +61,7 @@ test('a group: share a list with it, a new member joins it all at once, leaving 
   // Ann invites Bob to the group: the invitation carries Groceries.
   await groupsPage(ann);
   await ann.getByTestId('group-row').filter({ hasText: 'Family' }).click();
-  await ann.getByTestId('group-invite-email').fill(`${bobName}@example.test`);
+  await ann.getByTestId('group-invite-email').fill(emailOf(bobName));
   await ann.getByTestId('group-invite-email').press('Enter');
   await expect(ann.getByTestId('group-person').filter({ hasText: bobName })).toBeVisible();
   await ann.keyboard.press('Escape');
@@ -68,7 +69,7 @@ test('a group: share a list with it, a new member joins it all at once, leaving 
   // Bob accepts once: he's in Family and has Groceries with Ann's task.
   await syncNow(bob);
   const invitation = bob.getByTestId('group-invitation');
-  await expect(invitation).toContainText(`${annName}@example.test invited you to the group Family`);
+  await expect(invitation).toContainText(`${emailOf(annName)} invited you to the group Family`);
   await invitation.getByRole('button', { name: 'Accept' }).click();
   await expect(invitation).toHaveCount(0);
   await syncNow(bob);
@@ -131,7 +132,7 @@ test('a group invites someone without an account; they sign up and join it', asy
 
   // The email names a group, not which one, and carries a sign-up link.
   const mail = await mailTo(to, 'wants to add you to a group');
-  expect(mail).toContain(`${annName}@example.test`);
+  expect(mail).toContain(emailOf(annName));
   expect(mail).not.toContain('Family');
   const link = new URL(/https?:\/\/\S+\/join#\S+/.exec(mail)![0]);
 

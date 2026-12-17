@@ -1,6 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
-import { afterSetup, loginScreen, haveAccount, signUpWithCode, E2E_DATA_KEY } from './helpers';
+import {
+  emailOf,
+  afterSetup,
+  loginScreen,
+  haveAccount,
+  signUpWithCode,
+  E2E_DATA_KEY,
+} from './helpers';
 import {
   test,
   PASSWORD,
@@ -107,7 +114,7 @@ test('main flow: set up, add, edit, complete, delete, reload, unlock, second dev
   await signedInOnly(b, user);
   // Whose data: on a line of its own. Unlocking with another device swaps the password's
   // words for how to scan the code, and Back brings them back.
-  await expect(b.getByTestId('unlock-account')).toHaveText(`${user}@example.test`);
+  await expect(b.getByTestId('unlock-account')).toHaveText(emailOf(user));
   await b.getByRole('button', { name: 'Unlock with another device' }).click();
   await expect(b.getByText('Scan this with a device where Ensydo is unlocked')).toBeVisible();
   await expect(b.getByText('point its camera at the code')).toBeVisible();

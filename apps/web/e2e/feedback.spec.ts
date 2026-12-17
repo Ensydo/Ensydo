@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
-import { inNewList, mailTo, ownAddress, settingsTab, setUp, test, E2E_DATA_KEY } from './helpers';
+import {
+  emailOf,
+  inNewList,
+  mailTo,
+  ownAddress,
+  settingsTab,
+  setUp,
+  test,
+  E2E_DATA_KEY,
+} from './helpers';
 
 // In-app feedback (ouzTWmji): someone without an account sends feedback, offline first (it waits
 // in the outbox), the server's admin answers it in Admin › Feedback and marks it
@@ -35,7 +44,7 @@ test('feedback sent offline waits, goes once online, and the admin’s reply rea
   const ctxA = await browser.newContext(ownAddress());
   const admin = await ctxA.newPage();
   await setUp(admin, adminName);
-  cli('set-role', `${adminName}@example.test`, 'admin');
+  cli('set-role', emailOf(adminName), 'admin');
   // A list of their own for Make a task to put it in (37bfmTlK: they choose, not the server).
   await inNewList(admin, 'Triage');
 
@@ -90,7 +99,7 @@ test('feedback sent offline waits, goes once online, and the admin’s reply rea
   await expect(sender.getByRole('dialog')).toHaveCount(0);
 
   // The admin: one email with a link, then the thread in Admin › Feedback.
-  const notice = await mailTo(`${adminName}@example.test`, 'Admin › Feedback');
+  const notice = await mailTo(emailOf(adminName), 'Admin › Feedback');
   expect(notice).toContain('/settings/feedback');
   expect(notice).not.toContain(text);
   await admin.reload();

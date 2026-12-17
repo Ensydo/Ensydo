@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { createArea, setPlacement } from '@ensydo/core';
 import {
+  emailOf,
   afterSetup,
   test,
   account,
@@ -58,11 +59,11 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   await expect(ann.getByTestId('share-new-person')).toContainText(
     'No one with a confirmed email nobody@example.test',
   );
-  await ann.getByLabel('Email of the person to share with').fill(`${bobName}@example.test`);
+  await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await ann.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
   // Added right away (trust on first use, YodAdst8); his security code is in his details, the
   // same one Bob sees in his Settings.
-  await expect(ann.getByTestId('invited')).toContainText(`${bobName}@example.test`);
+  await expect(ann.getByTestId('invited')).toContainText(emailOf(bobName));
   await expect(ann.getByTestId('fingerprint')).toHaveCount(0);
   await ann.getByTestId('invited').getByTestId('person').click();
   const shown = (await ann.getByTestId('security-code').getAttribute('aria-label'))!;
@@ -78,7 +79,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   // Bob sees the invitation with the list's name, accepts, and gets the list and its task.
   await syncNow(bob);
   const invitation = bob.getByTestId('invitation');
-  await expect(invitation).toContainText(`${annName}@example.test shared “Groceries”`);
+  await expect(invitation).toContainText(`${emailOf(annName)} shared “Groceries”`);
   await invitation.getByRole('button', { name: 'Accept' }).click();
   await bob.getByTestId('list').filter({ hasText: 'Groceries' }).click();
   await expect(tasks(bob).filter({ hasText: 'Milk' })).toBeVisible();
@@ -360,7 +361,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   await expect(tasks(bob)).toHaveCount(2);
 
   // Ann also invites Cy, then removes Bob: the key rotates and Cy still syncs, Bob loses it.
-  await share(ann, `${cyName}@example.test`);
+  await share(ann, emailOf(cyName));
   await expect(ann.getByTestId('invited')).toHaveCount(1);
   await ann.keyboard.press('Escape');
   await syncNow(cy);
@@ -371,14 +372,14 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   await ann.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
   // Removing asks first (eCzIJd9X): Cancel keeps Bob, Remove takes him out.
-  await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
+  await memberAction(ann, bobName, `Remove ${emailOf(bobName)}`);
   const removing = ann.getByTestId('remove-member-dialog');
-  await expect(removing).toContainText(`Remove ${bobName}@example.test from “Groceries”?`);
+  await expect(removing).toContainText(`Remove ${emailOf(bobName)} from “Groceries”?`);
   await expect(removing).toContainText('They lose its tasks. You can invite them again.');
   await removing.getByRole('button', { name: 'Cancel' }).click();
   await expect(removing).toHaveCount(0);
   await expect(ann.getByTestId('member')).toHaveCount(3);
-  await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
+  await memberAction(ann, bobName, `Remove ${emailOf(bobName)}`);
   await ann.getByTestId('remove-member-confirm').click();
   await expect(ann.getByTestId('member')).toHaveCount(2);
   await ann.keyboard.press('Escape');
@@ -413,7 +414,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
 
   // Ann invites Bob again: the key changed since he left, and he reads what was written before it
   // too, and adds a task (A57iWmtk: an invitation carried only the newest key).
-  await share(ann, `${bobName}@example.test`);
+  await share(ann, emailOf(bobName));
   await expect(ann.getByTestId('invited')).toHaveCount(1);
   await ann.keyboard.press('Escape');
   await syncNow(bob);
@@ -443,7 +444,7 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   await ann.keyboard.press('Escape');
   await cy.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await cy.getByRole('menuitem', { name: 'Share…' }).click();
-  await memberAction(cy, bobName, `Remove ${bobName}@example.test`);
+  await memberAction(cy, bobName, `Remove ${emailOf(bobName)}`);
   await cy.getByTestId('remove-member-confirm').click();
   await expect(cy.getByTestId('member')).toHaveCount(2);
   await cy.keyboard.press('Escape');
@@ -496,7 +497,7 @@ test('sharing an area shares its lists; a member removed from it loses them', as
   await openShare();
   const dialog = ann.getByTestId('share-dialog');
   await expect(dialog).toContainText('People you add can see and edit its lists and their tasks.');
-  await ann.getByLabel('Email of the person to share with').fill(`${bobName}@example.test`);
+  await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(ann.getByTestId('invited')).toHaveCount(1);
   await ann.keyboard.press('Escape');
@@ -512,7 +513,7 @@ test('sharing an area shares its lists; a member removed from it loses them', as
 
   // Removing Bob asks first and says he loses the area's lists (eCzIJd9X).
   await openShare();
-  await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
+  await memberAction(ann, bobName, `Remove ${emailOf(bobName)}`);
   await expect(ann.getByTestId('remove-member-dialog')).toContainText(
     'They lose its lists and their tasks. You can invite them again.',
   );
@@ -560,9 +561,9 @@ test('logging in again: no news of an old join, no "not shared" for the list it 
   await addTask(ann, 'Rake');
   await ann.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
-  await ann.getByLabel('Email of the person to share with').fill(`${bobName}@example.test`);
+  await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await ann.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(ann.getByTestId('invited')).toContainText(`${bobName}@example.test`);
+  await expect(ann.getByTestId('invited')).toContainText(emailOf(bobName));
   await ann.keyboard.press('Escape');
   await syncNow(bob);
   await bob.getByTestId('invitation').getByRole('button', { name: 'Accept' }).click();
@@ -628,7 +629,7 @@ test('leaving a shared list: asks first, lands calmly, lets go of its tasks, the
   await ann.getByRole('main').getByRole('button', { name: 'List menu' }).click();
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
   for (const name of [bobName, cyName]) {
-    await ann.getByLabel('Email of the person to share with').fill(`${name}@example.test`);
+    await ann.getByLabel('Email of the person to share with').fill(emailOf(name));
     await ann.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
     await expect(ann.getByTestId('invited').filter({ hasText: name })).toBeVisible();
   }

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  emailOf,
   test,
   setUp,
   anotherDevice,
@@ -123,9 +124,9 @@ test('shares and members reach open devices by the stream; pulls that bring none
     await ann.getByRole('menuitem', { name: 'Share…' }).click();
   };
   await shareMenu();
-  await ann.getByLabel('Email of the person to share with').fill(`${bobName}@example.test`);
+  await ann.getByLabel('Email of the person to share with').fill(emailOf(bobName));
   await ann.getByTestId('share-dialog').getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(ann.getByTestId('invited')).toContainText(`${bobName}@example.test`);
+  await expect(ann.getByTestId('invited')).toContainText(emailOf(bobName));
   await ann.keyboard.press('Escape');
 
   // The invitation shows on Bob's open device without him syncing.
@@ -165,7 +166,7 @@ test('shares and members reach open devices by the stream; pulls that bring none
 
   // Ann takes Bob out: the list leaves his open device without him syncing.
   await shareMenu();
-  await memberAction(ann, bobName, `Remove ${bobName}@example.test`);
+  await memberAction(ann, bobName, `Remove ${emailOf(bobName)}`);
   await ann.getByTestId('remove-member-confirm').click();
   await expect(ann.getByTestId('member')).toHaveCount(1);
   await ann.keyboard.press('Escape');
