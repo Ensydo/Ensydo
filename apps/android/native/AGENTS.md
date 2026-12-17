@@ -65,8 +65,11 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
   the base; `today/` is the reference; `Stubs.kt` holds the stubs (a top-level screen not built
   yet, and the task card's route).
 - `ui/`: shared composables and the theme. `Page` is a top-level screen's frame (large title,
-  header pill, scroller); `TaskRow` a task's row; `Destination` (in `App.kt`) maps each route to
-  its screen.
+  header pill, scroller); `TaskRow` a task's row; `Destination` (in `App.kt`) draws each route's
+  screen from the registrations of `screens/<feature>/<Feature>Routes.kt` (`RouteScope`), one line
+  per feature. Settings' pages are `settingsPages` (screens/settings/SettingsPages.kt, keyed by the
+  core's section id) and Browse's rows `browseRows` (ui/BrowseRows.kt): a new page or row is an
+  entry there and a definition in its own file, not a branch in a shared `when`.
 - `AppViewModel`: the session, the open list, writes (`setDone`, `addTask`) and sync.
 
 ## How to build a screen
@@ -87,8 +90,9 @@ ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.pa
    stateless `FooContent(state, …)`, which draws a `Page` (`Loading` and `Failed` draw nothing
    but the frame; `Ready` the model) with `items(…, key = …, contentType = …)` and stable keys.
    Add `@Preview`s (light and dark, 412 dp) of `FooContent` with a sample model.
-5. **Wire it:** replace its branch in `Destination` (`ui/App.kt`):
-   `Route.Foo -> FooScreen(viewModel { FooViewModel(vm.screens) }, …)`.
+5. **Wire it:** register its route in its package's `FooRoutes.kt`
+   (`fun RouteScope.fooRoutes() { on<Route.Foo> { FooScreen(viewModel { FooViewModel(vm.screens) }, …) } }`),
+   and add `fooRoutes()` to `Destination` (`ui/App.kt`), in alphabetical order.
 6. **Test it:**
    - the model's parse on a JSON shaped like the core's (`FooModelTest`, Robolectric for org.json);
    - a screenshot of `FooContent` light and dark at `w412dp` (`FooScreenshotTest`, Roborazzi):

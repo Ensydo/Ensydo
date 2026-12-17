@@ -1,0 +1,95 @@
+package com.ensydo.nativeapp.screens.settings
+
+import android.app.Application
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.RouteScope
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.AppearanceStore
+import com.ensydo.nativeapp.ui.LanguageStore
+import com.ensydo.nativeapp.ui.SITE
+import com.ensydo.nativeapp.ui.SITE_DOWNLOADS
+import com.ensydo.nativeapp.ui.SITE_GUIDE
+import com.ensydo.nativeapp.ui.SOURCE
+import com.ensydo.nativeapp.ui.account.AccountSettingsSection
+import com.ensydo.nativeapp.ui.openInBrowser
+
+/** The settings routes, registered with App.kt's Destination ([RouteScope]). */
+fun RouteScope.settingsRoutes() {
+    // @feature:settings.sections-nav
+    on<Route.Settings> {
+        val context = LocalContext.current
+        val look by AppearanceStore.of(context).state.collectAsState()
+        val settings by synced.state.collectAsState()
+        val language = LanguageStore.of(context)
+        LaunchedEffect(language) { language?.load() }
+        val spoken = language?.state?.collectAsState()?.value
+        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken)) { id -> vm.nav.go(Route.SettingsPage(id)) }
+    }
+    on<Route.SettingsPage> { route ->
+        val context = LocalContext.current
+        val app = context.applicationContext as Application
+        SettingsScreen(
+            route.id,
+            AppearanceStore.of(context),
+            synced,
+            ui,
+            LanguageStore.of(context),
+            viewModel { NotifyDevice(app) },
+            onBack = { vm.nav.back() },
+            onLink = { followLink(context, it, vm.nav) },
+            // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).
+            // @feature:settings.local-delete
+            onDeleteLocal = { vm.logout() },
+            // @feature:account.change-password
+            // @feature:account.email-confirm
+            account = state.session?.let { session ->
+                {
+                    AccountSettingsSection(
+                        state.accountSettings,
+                        session.email,
+                        vm::accountSettingsShown,
+                        vm::accountFormOpened,
+                        vm::sendEmailCode,
+                        vm::confirmEmail,
+                        vm::changePassword,
+                    )
+                }
+            },
+        )
+    }
+    // @feature:settings.licenses
+    on<Route.Licenses> {
+        LicensesScreen(onBack = { vm.nav.back() })
+    }
+}
+
+/**
+ * Follows a link of Settings › About or Help: a page in the browser, the app's Play listing (in
+ * the Play Store app, else the browser: the Capacitor app's `Installer.storePage`), or the
+ * licenses' page.
+ */
+private fun followLink(context: android.content.Context, link: SettingsLink, nav: com.ensydo.nativeapp.nav.Nav) {
+    when (link) {
+        SettingsLink.Website -> openInBrowser(context, SITE)
+        SettingsLink.Guide -> openInBrowser(context, SITE_GUIDE)
+        SettingsLink.Source -> openInBrowser(context, SOURCE)
+        SettingsLink.Apps -> openInBrowser(context, SITE_DOWNLOADS)
+        SettingsLink.Licenses -> nav.go(Route.Licenses)
+        SettingsLink.Rate -> {
+            val pkg = context.packageName
+            val store = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
+                .setPackage("com.android.vending")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(store)
+            } catch (_: android.content.ActivityNotFoundException) {
+                openInBrowser(context, "https://play.google.com/store/apps/details?id=$pkg")
+            }
+        }
+    }
+}

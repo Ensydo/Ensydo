@@ -1,0 +1,42 @@
+package com.ensydo.nativeapp.screens.settings
+
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
+import com.ensydo.nativeapp.ui.Appearance
+import com.ensydo.nativeapp.ui.LanguageChoice
+
+/** What a Settings page draws with: [SettingsContent]'s arguments. */
+class SettingsPageArgs(
+    val look: Appearance,
+    val synced: SettingsModel?,
+    val onChange: ((Appearance) -> Appearance) -> Unit,
+    val onSync: (String, Any) -> Unit,
+    val onSyncAll: (Map<String, Any>) -> Unit,
+    val language: LanguageChoice?,
+    val onLanguage: (LanguageChoice) -> Unit,
+    val device: DeviceNotify,
+    val onDevice: () -> Unit,
+    val onTest: () -> Unit,
+    val version: String,
+    val onLink: (SettingsLink) -> Unit,
+    val onResetTips: () -> Unit,
+    val onDeleteLocal: () -> Unit,
+    val account: (@Composable () -> Unit)?,
+)
+
+/** A Settings page's rows, added to the page's list. */
+typealias SettingsPage = LazyListScope.(SettingsPageArgs) -> Unit
+
+/**
+ * Settings' pages by the core's section id (sections.ts), each defined in its own file; a
+ * section missing here isn't built in this app yet and shows NotYet.
+ */
+val settingsPages: Map<String, SettingsPage> = mapOf(
+    "about" to aboutPage,
+    "appearance" to appearancePage,
+    "data" to dataPage,
+    "general" to generalPage,
+    "help" to helpPage,
+    "notifications" to notificationsPage,
+    "privacy" to privacyPage,
+)
