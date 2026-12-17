@@ -18,8 +18,8 @@ use zeroize::Zeroizing;
 mod markdown;
 mod storage_key;
 pub use markdown::{
-    MarkdownError, markdown_copy, markdown_edit, markdown_open, markdown_parse, markdown_rows,
-    markdown_serialize,
+    MarkdownError, markdown_copy, markdown_copy_html, markdown_edit, markdown_open, markdown_parse,
+    markdown_rows, markdown_serialize,
 };
 pub use storage_key::{KeyError, new_storage_key};
 

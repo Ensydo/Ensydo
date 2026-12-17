@@ -11,7 +11,8 @@
  *
  * The editor runs in happy-dom (`@vitest-environment`) with a real element, so ProseMirror's view is
  * there and a paste is a real `paste` event, with the text and, for some scenarios, the HTML twin
- * most apps copy beside it (`pasteTwin`). Keys and typing are handed to the plugins' props as the
+ * most apps copy beside it (`pasteTwin`; `pasteHtml` and `pasteCopied`, a table's, the native editor
+ * gets too). Keys and typing are handed to the plugins' props as the
  * view would (`press`, `typeInto`): what happy-dom has no keyboard or input events for.
  * Left out of the editor: the placeholder, the task-link chips, the empty line at the end that's
  * drawn only when the cursor is in it and the links' page titles (they only draw, or need the
@@ -36,7 +37,7 @@ const CARET = '‸';
 type Step =
   | { op: 'replace'; from: number; to: number; text: string }
   | { op: 'enter' | 'shiftEnter' | 'backspace' | 'tab' | 'shiftTab' | 'toggleCheck' }
-  | { op: 'paste'; text: string }
+  | { op: 'paste'; text: string; html?: string }
   | { op: 'setLink'; from: number; to: number; text: string; href: string }
   | { op: 'unlink'; from: number; to: number }
   | { op: 'selectCells' | 'arrow'; dir: Dir }
@@ -56,7 +57,10 @@ type Plan =
   | { del: number }
   | { fwd: number }
   | { select: [number, number]; text: string }
-  | { op: 'paste'; text: string; html: string };
+  | { op: 'paste'; text: string; html: string }
+  | { pasteHtml: string; text: string }
+  | { copyHtml: true }
+  | { pasteCopied: true };
 
 function makeEditor(md: string): Editor {
   const element = document.createElement('div');
@@ -148,8 +152,12 @@ function cellAt(editor: Editor, table: number[], [row, col]: [number, number]) {
 
 /** What the last `copy` or `cut` step put on the clipboard */
 let copied: string | null = null;
+/** The HTML the last `copy` or `cut` step put on the clipboard beside the text */
+let copiedHtml: string | null = null;
+/** The text and HTML of the scenario's last `copy` or `cut`, for a `pasteCopied` */
+let lastCopy: { text: string; html: string } = { text: '', html: '' };
 
-/** The clipboard's text after a `copy` or `cut` event on the editor (prosemirror-view's handlers) */
+/** The clipboard's text after a `copy` or `cut` event on the editor (prosemirror-view's handlers); its HTML in `copiedHtml` */
 function clipboard(editor: Editor, type: 'copy' | 'cut'): string {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const data: Record<string, string> = {};
@@ -161,6 +169,8 @@ function clipboard(editor: Editor, type: 'copy' | 'cut'): string {
     },
   });
   editor.view.dom.dispatchEvent(event);
+  copiedHtml = data['text/html'] ?? null;
+  lastCopy = { text: data['text/plain'] ?? '', html: data['text/html'] ?? '' };
   return data['text/plain'] ?? '';
 }
 
@@ -238,6 +248,14 @@ function typeInto(editor: Editor, from: number, to: number, text: string) {
  * the clipboard parsers and `handlePaste` props of the extensions read.
  */
 function pasteInto(editor: Editor, text: string, html = '') {
+  // (Browsers' style sheets have `rules`, which prosemirror-view reads to inline the pasted HTML's
+  // styles; happy-dom's only `cssRules`.)
+  if (!('rules' in CSSStyleSheet.prototype))
+    Object.defineProperty(CSSStyleSheet.prototype, 'rules', {
+      get(this: CSSStyleSheet) {
+        return this.cssRules;
+      },
+    });
   const event = new Event('paste', { bubbles: true, cancelable: true });
   const data: Record<string, string> = { 'text/plain': text, 'text/html': html };
   Object.defineProperty(event, 'clipboardData', {
@@ -407,7 +425,7 @@ function play(editor: Editor, step: Step, html = '') {
       return;
     }
     case 'paste':
-      pasteInto(editor, step.text, html);
+      pasteInto(editor, step.text, step.html ?? html);
       return;
     // The link menu (LinkMenu.svelte's Save and Remove, as MarkdownEditor.svelte makes them)
     case 'setLink': {
@@ -454,6 +472,9 @@ function stepOf(plan: Plan, at: number, node: number | null): Step {
   if ('select' in plan)
     return { op: 'replace', from: plan.select[0], to: plan.select[1], text: plan.text };
   if ('html' in plan) return { op: 'paste', text: plan.text };
+  if ('pasteHtml' in plan) return { op: 'paste', text: plan.text, html: plan.pasteHtml };
+  if ('pasteCopied' in plan) return { op: 'paste', text: lastCopy.text, html: lastCopy.html };
+  if ('copyHtml' in plan) return { op: 'copy' };
   return plan;
 }
 
@@ -470,6 +491,8 @@ type Scenario = {
   cells?: ([number, number] | null)[];
   /** What a `copy` or `cut` step put on the clipboard as text, null for the other steps; only where a step copies */
   copied?: (string | null)[];
+  /** The HTML a copy step put beside the text, null for the other steps; only where a step copies it (`copyHtml`) */
+  copiedHtml?: (string | null)[];
   /** Whether an image is selected as a node after each step (its range `anchors`..the caret); only where a step selects one */
   nodes?: boolean[];
   /** Whether Backspace right after each step undoes an input rule it ran; only where a step runs one */
@@ -485,11 +508,14 @@ function scenario(md: string, plans: Plan[]): Scenario {
   const tables: boolean[] = [];
   const cells: ([number, number] | null)[] = [];
   const copies: (string | null)[] = [];
+  const htmls: (string | null)[] = [];
+  lastCopy = { text: '', html: '' };
   const nodes: boolean[] = [];
   const undo: boolean[] = [];
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor), nodeFrom(editor));
     copied = null;
+    copiedHtml = null;
     // A paste over a range of cells keeps one over the pasted cells (`insertCells`).
     const overCells = editor.state.selection instanceof CellSelection;
     play(editor, step, 'html' in plan ? plan.html : '');
@@ -497,6 +523,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     if (!(editor.state.selection instanceof CellSelection)) inCells.delete(editor);
     cells.push(cellAnchor(editor));
     copies.push(copied);
+    htmls.push('copyHtml' in plan ? copiedHtml : null);
     steps.push(step);
     at.push(written(editor));
     anchors.push(anchor(editor));
@@ -515,6 +542,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     ...(tables.some(Boolean) ? { tables } : {}),
     ...(cells.some((c) => c !== null) ? { cells } : {}),
     ...(copies.some((c) => c !== null) ? { copied: copies } : {}),
+    ...(htmls.some((c) => c !== null) ? { copiedHtml: htmls } : {}),
     ...(nodes.some(Boolean) ? { nodes } : {}),
     ...(undo.some(Boolean) ? { undoable: undo } : {}),
   };
@@ -558,11 +586,55 @@ const shiftClick = (head: [number, number], table = [0]): Plan => ({
 const mark = (m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({ op: 'toggleMark', mark: m });
 const cut: Plan = { op: 'cut' };
 const copy: Plan = { op: 'copy' };
+/** A copy that also records the HTML the web puts beside the text */
+const copyHtml: Plan = { copyHtml: true };
+/** A paste of the text and HTML the scenario's last copy put on the clipboard */
+const pasteCopied: Plan = { pasteCopied: true };
+/** A paste with HTML beside the text that the native editor gets too (a table from a spreadsheet) */
+const pasteHtml = (text: string, html: string): Plan => ({ pasteHtml: html, text });
 /** Two images, for the node selections */
 const P = '![p](https://x.com/p.png)';
 const Q = '![q](https://x.com/q.png)';
 /** A table of three rows, for the cell ranges */
 const T3 = '| a | b |\n| --- | --- |\n| 1 | **2** |\n| x y | z |';
+
+/** A table copied from Google Sheets, and its text */
+const SHEETS =
+  '<meta charset="utf-8"><google-sheets-html-origin><style type="text/css"><!--td {border: 1px solid #cccccc;}br {mso-data-placement:same-cell;}--></style><table xmlns="http://www.w3.org/1999/xhtml" cellspacing="0" cellpadding="0" dir="ltr" border="1" style="table-layout:fixed;font-size:10pt;font-family:Arial;width:0px;border-collapse:collapse;border:none" data-sheets-root="1"><colgroup><col width="100"/><col width="100"/></colgroup><tbody><tr style="height:21px;"><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">Name</td><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">Q &amp; A</td></tr><tr style="height:21px;"><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">milk<br>eggs</td><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;text-align:right;" data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:2}">2</td></tr></tbody></table>';
+const SHEETS_TEXT = 'Name\tQ & A\n"milk\neggs"\t2';
+/** A range copied from Excel, and its text */
+const EXCEL = [
+  '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">',
+  '<head><meta http-equiv=Content-Type content="text/html; charset=utf-8"><meta name=ProgId content=Excel.Sheet>',
+  '<style><!--table {mso-displayed-decimal-separator:"\\.";} .xl65 {mso-number-format:"\\@";} --></style></head>',
+  '<body link="#0563C1" vlink="#954F72"><table border=0 cellpadding=0 cellspacing=0 width=128 style=\'border-collapse:collapse;width:96pt\'>',
+  '<!--StartFragment-->',
+  " <col width=64 span=2 style='width:48pt'>",
+  " <tr height=20 style='height:15.0pt'>",
+  "  <td height=20 class=xl65 width=64 style='height:15.0pt;width:48pt'>first&nbsp;name</td>",
+  "  <td class=xl65 width=64 style='width:48pt'>a  &lt;b&gt;</td>",
+  ' </tr>',
+  " <tr height=20 style='height:15.0pt'>",
+  "  <td height=20 align=right style='height:15.0pt'>1&#46;5</td>",
+  '  <td align=right>&#x32;</td>',
+  ' </tr>',
+  '<!--EndFragment-->',
+  '</table></body></html>',
+].join('\r\n');
+const EXCEL_TEXT = 'first name\ta  <b>\r\n1.5\t2\r\n';
+/** A table with a script in it */
+const SCRIPTED =
+  '<table><tr><td>a<script>alert(1)</script></td><td><style>td{}</style>b<!-- c --></td></tr></table>';
+/** A table with a header row, one column centred */
+const HEADED =
+  '<table><thead><tr><th>h</th><th align="center">i</th></tr></thead><tbody><tr><td>1</td><td data-align="right">2</td></tr></tbody></table>';
+
+/** A table with marks in tags and in styles, and a link */
+const STYLED =
+  '<table><tr><td style="font-weight:bold">a <i>i</i> <b style="font-weight:normal">n</b></td><td><span style="text-decoration: underline line-through">s</span> <a href="https://x.com/a?b=1&amp;c">l <code>c</code></a> <strong><em>e</em></strong> <a href="javascript:alert(1)">j</a></td></tr></table>';
+/** A table with whitespace, breaks and paragraphs in its cells */
+const SPACES =
+  '<table>\n <tr>\n  <td>  a \n\t b  </td>\n  <td><p> p </p><p>q<br> r<br></p><div>d</div>e<br></td>\n  <td></td><td><br></td></tr>\n <tr><td>x</td></tr></table>';
 
 /** Scenarios: `[start, steps]`, written by hand: what people do in a description. */
 const scenarios: [string, Plan[]][] = [
@@ -1115,6 +1187,36 @@ const scenarios: [string, Plan[]][] = [
   ['| ‸ | |\n| --- | --- |\n| 1 | 2 |', [shift('right'), mark('bold')]],
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), copy]],
   [T3.replace('a ', 'a‸ '), [shift('right'), copy, mark('bold'), copy]],
+  // Cells copied as an HTML table and pasted back: over a range, at a caret in a cell, outside a table
+  [T3.replace('a ', 'a‸ '), [drag([0, 0], [1, 1]), copyHtml, drag([1, 0], [2, 1]), pasteCopied]],
+  [T3.replace('a ', 'a‸ '), [drag([1, 0], [2, 1]), copyHtml, drag([0, 0], [0, 1]), pasteCopied]],
+  [T3.replace('a ', 'a‸ '), [drag([0, 0], [1, 1]), copyHtml, arrow('right'), pasteCopied]],
+  [T3.replace('x ', 'x‸ '), [drag([1, 0], [2, 1]), copyHtml, arrow('right'), pasteCopied]],
+  [`x‸\n\n${T3}`, [drag([1, 1], [0, 0], [1]), copyHtml, arrow('up'), pasteCopied]],
+  [`‸\n\n${T3}`, [drag([2, 1], [0, 0], [1]), copyHtml, arrow('up'), pasteCopied]],
+  [
+    '| *a*‸ | `b` |\n| --- | :-: |\n| [l](https://x.com) | c &amp; <d> |',
+    [drag([0, 0], [1, 1]), copyHtml],
+  ],
+  // Tables from a spreadsheet: its HTML beside tab-separated text
+  [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), pasteHtml(SHEETS_TEXT, SHEETS)]],
+  [T3.replace('1 ', '1‸ '), [pasteHtml(SHEETS_TEXT, SHEETS)]],
+  ['‸', [pasteHtml(SHEETS_TEXT, SHEETS)]],
+  ['x‸', [pasteHtml(SHEETS_TEXT, SHEETS)]],
+  [T3.replace('a ', 'a‸ '), [drag([0, 0], [2, 1]), pasteHtml(EXCEL_TEXT, EXCEL)]],
+  [T3.replace('x ', 'x‸ '), [pasteHtml(EXCEL_TEXT, EXCEL)]],
+  ['‸', [pasteHtml(EXCEL_TEXT, EXCEL)]],
+  ['- a‸', [pasteHtml(EXCEL_TEXT, EXCEL)]],
+  [T3.replace('1 ', '1‸ '), [shift('right'), pasteHtml('a\tb', SCRIPTED)]],
+  [T3.replace('1 ', '1‸ '), [pasteHtml('a\tb', SCRIPTED)]],
+  ['‸', [pasteHtml('a\tb', SCRIPTED)]],
+  ['‸', [pasteHtml('h\ti\n1\t2', HEADED)]],
+  ['‸', [pasteHtml('a\tb', STYLED)]],
+  [T3.replace('1 ', '1‸ '), [pasteHtml('a\tb', STYLED)]],
+  ['‸', [pasteHtml('a b', SPACES)]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), pasteHtml('h\ti\n1\t2', HEADED)]],
+  // HTML in a code block: the text as before
+  ['```\nab‸\n```', [pasteHtml('a\tb', SCRIPTED)]],
   [
     '| a | ![pic](https://example.com/p.png) |\n| --- | --- |\n| 1‸ | 2 |',
     [shift('up'), shift('right'), copy],

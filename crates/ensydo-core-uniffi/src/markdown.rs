@@ -181,6 +181,23 @@ pub fn markdown_copy(doc: &str, caret: &str) -> Result<Option<String>, MarkdownE
     Ok(markdown::copy_cells(&doc, &caret).or_else(|| markdown::copy_node(&doc, &caret)))
 }
 
+/// What a copy of the caret's range of table cells puts on the clipboard as HTML beside its text
+/// ([`markdown_copy`]): an HTML table of the cells, as the web's editor copies them
+/// (`ensydo_core::markdown::copy_cells_html`), so a paste here, on the web or in a spreadsheet
+/// keeps them a grid; `None` without a range (an image selected as a node is text only).
+///
+/// # Errors
+/// [`MarkdownError::Decode`] when an argument isn't what it should be.
+#[uniffi::export]
+pub fn markdown_copy_html(doc: &str, caret: &str) -> Result<Option<String>, MarkdownError> {
+    let failed = |e: &dyn std::fmt::Display| MarkdownError::Decode {
+        reason: e.to_string(),
+    };
+    let doc: Node = serde_json::from_str(doc).map_err(|e| failed(&e))?;
+    let caret: Caret = serde_json::from_str(caret).map_err(|e| failed(&e))?;
+    Ok(markdown::copy_cells_html(&doc, &caret))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +243,21 @@ mod tests {
         assert_eq!(
             markdown_copy(&doc, &caret).unwrap().as_deref(),
             Some("a\n\nb")
+        );
+        assert_eq!(
+            markdown_copy_html(&doc, &caret).unwrap().as_deref(),
+            Some("<table><tbody><tr><th><p>a</p></th><th><p>b</p></th></tr></tbody></table>")
+        );
+        // Pasted over the second row with its HTML, the cells keep their places.
+        let range = r#"{"path":[0,1,0,0],"offset":0,"cells":[1,1]}"#;
+        let paste = serde_json::json!({"op": "paste", "text": "a\n\nb",
+            "html": markdown_copy_html(&doc, &caret).unwrap()});
+        let pasted: serde_json::Value =
+            serde_json::from_str(&markdown_edit(&doc, range, &paste.to_string(), "").unwrap())
+                .unwrap();
+        assert_eq!(
+            pasted["markdown"],
+            "| a   | b   |\n| --- | --- |\n| a   | b   |\n\n"
         );
         let cut: serde_json::Value =
             serde_json::from_str(&markdown_edit(&doc, &caret, r#"{"op":"cut"}"#, "").unwrap())

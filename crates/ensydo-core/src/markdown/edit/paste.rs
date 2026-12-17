@@ -7,9 +7,27 @@
 use super::super::serialize::is_js_space;
 use super::super::{Mark, Node, parse};
 use super::rules::link_word;
-use super::tree::{copy_with, node_at, paragraph};
+use super::tree::{self, copy_with, node_at, paragraph};
 use super::{Ed, inline, is_textblock};
 use serde_json::Value;
+
+/// The attribute that marks a pasted table while it is put in (never left in the document).
+const PASTED: &str = "\u{0}pasted";
+
+/// The path of the table marked [`PASTED`].
+fn find_marked(node: &Node, path: &mut Vec<usize>) -> Option<Vec<usize>> {
+    if node.attrs.contains_key(PASTED) {
+        return Some(path.clone());
+    }
+    for (i, child) in node.content.iter().enumerate() {
+        path.push(i);
+        if let Some(found) = find_marked(child, path) {
+            return Some(found);
+        }
+        path.pop();
+    }
+    None
+}
 
 /// `looksLikeMarkdown` (`markdown-schema.ts`): something only Markdown would have at a line's
 /// start, a table, a link, bold or inline code.
@@ -531,6 +549,35 @@ fn last_leaf(doc: &Node, mut path: Vec<usize>) -> Option<Vec<usize>> {
 }
 
 impl Ed {
+    /// Pasted text, or the table its HTML is (html.rs): in a cell its cells go over the table's
+    /// from there on (`prosemirror-tables`' `insertCells`), elsewhere the table goes where a
+    /// pasted table goes, its short rows then filled (`fixTables`).
+    pub(super) fn paste_html(&mut self, text: &str, table: Option<Node>) {
+        let Some(mut table) = table else {
+            self.paste(text);
+            return;
+        };
+        self.stored = None;
+        if self.cell_depth().is_some() {
+            if !self.insert_cells(&table) {
+                self.paste(text);
+            }
+            return;
+        }
+        // Marked, to find it again once it is in.
+        table.attrs.insert(PASTED.to_owned(), Value::Bool(true));
+        self.paste_blocks(vec![table]);
+        let Some(path) = find_marked(&self.doc, &mut Vec::new()) else {
+            return;
+        };
+        let depth = path.len();
+        let caret = self.path.starts_with(&path).then_some(&mut self.path);
+        if let Some(table) = tree::node_at_mut(&mut self.doc, &path) {
+            table.attrs.remove(PASTED);
+            super::html::fill_rows(table, caret.map(|p| (p, depth)));
+        }
+    }
+
     /// Pasted text.
     pub(super) fn paste(&mut self, text: &str) {
         self.stored = None;
