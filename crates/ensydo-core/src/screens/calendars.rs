@@ -24,17 +24,23 @@ use std::sync::Arc;
 
 use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
 use ensydo_kernel::dates::add_days;
+use ensydo_kernel::event_reminders::event_notify_of;
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::order::order_between;
 use ensydo_kernel::quickadd::Zone as JsZone;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
+use url::Url;
 
 use super::Cx;
 use super::calendar_event::{EventTime, minutes};
+use super::colors::PALETTE;
 use super::row::days_between;
 use super::zone::Tz;
+use crate::ago::{Ago, ago_ms};
 use crate::boundary::{Answer, CachedCalendar, Effect, StorageOp};
 use crate::feature::{Effects, WrongAnswer};
 
@@ -133,6 +139,46 @@ fn error_code(error: &str, upstream_status: Option<u16>) -> String {
     }
 }
 
+/// `s` without the ASCII prefix `p` in any case (`/^p/i`).
+fn strip_prefix_ci<'a>(s: &'a str, p: &str) -> Option<&'a str> {
+    s.get(..p.len())
+        .filter(|head| head.eq_ignore_ascii_case(p))
+        .and_then(|_| s.get(p.len()..))
+}
+
+/// `normalizeCalendarUrl` (`apps/web/src/lib/calendars.ts`): a pasted link as it's stored,
+/// `webcal(s)://` as `https://` and the rest as `new URL(…).href` writes it; `None` when it isn't
+/// an `http(s)` link. Fixtures: `calendars.fixture.json` `links` (`stored`).
+#[must_use]
+pub fn normalize_calendar_url(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    let rest = strip_prefix_ci(t, "webcals://").or_else(|| strip_prefix_ci(t, "webcal://"));
+    let link = rest.map_or_else(|| t.to_owned(), |rest| format!("https://{rest}"));
+    let url = Url::parse(&link).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| url.into())
+}
+
+/// `shortCalendarUrl` (`apps/web/src/lib/calendars.ts`): a calendar's link, short: its host, then
+/// `/…/` and its last part (`calendar.google.com/…/basic.ics`), so a secret in its path or a
+/// password in it isn't shown. Fixtures: `calendars.fixture.json` `links` (`short`).
+#[must_use]
+pub fn short_calendar_url(url: &str) -> String {
+    let Ok(u) = Url::parse(url) else {
+        return url.to_owned();
+    };
+    let host = match (u.host_str(), u.port()) {
+        (Some(host), Some(port)) => format!("{host}:{port}"),
+        (Some(host), None) => host.to_owned(),
+        (None, _) => String::new(),
+    };
+    let parts: Vec<&str> = u.path().split('/').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [] => host,
+        [one] => format!("{host}/{one}"),
+        [.., last] => format!("{host}/\u{2026}/{last}"),
+    }
+}
+
 /// A calendar record as the view has it.
 #[derive(Debug, Clone, PartialEq)]
 struct Cal {
@@ -142,6 +188,9 @@ struct Cal {
     url: String,
     hidden: bool,
     in_today: bool,
+    order: Option<String>,
+    notify: &'static str,
+    notify_all_day: bool,
 }
 
 fn calendars_of(view: &ViewData) -> Vec<Cal> {
@@ -165,6 +214,10 @@ fn calendars_of(view: &ViewData) -> Vec<Cal> {
                 .to_owned(),
             hidden: truthy(o.get("hidden")),
             in_today: truthy(o.get("inToday")),
+            order: o.get("order").and_then(Value::as_str).map(str::to_owned),
+            notify: event_notify_of(o.get("notify").and_then(Value::as_str)),
+            // `notifyAllDay` defaults to on (`FIELD_DEFAULTS.calendar`)
+            notify_all_day: o.get("notifyAllDay").and_then(Value::as_bool) != Some(false),
         })
         .collect()
 }
@@ -283,6 +336,12 @@ pub struct Calendars {
     forced: BTreeSet<String>,
     /// The last `WakeAt` told.
     pub(super) wake_at: Option<i64>,
+    /// The link tried last before it's added or saved, and how that went.
+    check: Option<CalendarCheck>,
+    /// Counts the tries: the answer to an earlier one (or one forgotten) is dropped.
+    tries: u64,
+    /// A tried link that worked, for the calendar feature to write ([`take_write`]).
+    write: Option<CalendarWrite>,
 }
 
 /// What a calendar's fetch waits for (in [`super::Waiting`]).
@@ -295,6 +354,70 @@ pub struct Fetching {
     pub url: String,
     /// Forced (Refresh): the whole file again.
     pub force: bool,
+}
+
+/// What a link is tried for (`tryCalendar`, then `createCalendar` or `updateCalendar`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "then",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Then {
+    /// A new calendar (Settings' Add calendar).
+    Add {
+        /// Its name as typed; empty: the feed's own (`X-WR-CALNAME`), else the link's host.
+        #[serde(default)]
+        name: String,
+        /// Its colour (a palette name or `hue:…`).
+        color: String,
+    },
+    /// A calendar's new link (Change link).
+    Link {
+        /// The calendar's id.
+        id: String,
+    },
+}
+
+/// What a tried link waits for (in [`super::Waiting`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trying {
+    /// Which try ([`Calendars`]' count).
+    pub n: u64,
+    /// The link as it's stored.
+    pub url: String,
+    /// What it's for.
+    pub then: Then,
+}
+
+/// A link tried before it's added or saved (`tryCalendar`), as Settings' form shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarCheck {
+    /// The calendar whose link it is ([`Then::Link`]); `None`: a new calendar.
+    pub id: Option<String>,
+    /// Being fetched now ("Checking…").
+    pub checking: bool,
+    /// Why it can't be used: an error code as [`CalendarStatus::error`]'s, plus `invalid_url`
+    /// and `offline` (`calendarError` words them).
+    pub error: Option<String>,
+    /// It worked and is written: the form closes.
+    pub done: bool,
+}
+
+/// A tried link's write, which the calendar feature carries out.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CalendarWrite {
+    /// `createCalendar`'s values.
+    Create(Obj),
+    /// `updateCalendar(id, changes)`.
+    Update {
+        /// The calendar's id.
+        id: String,
+        /// Its new fields.
+        changes: Obj,
+    },
 }
 
 /// The shell's zones for `parse_calendar`: the user's for local times, jiff's database for a
@@ -660,6 +783,169 @@ pub(super) fn refresh(s: &mut Calendars, id: Option<&str>, view: &ViewData) {
     }
 }
 
+/// `tryCalendar`: fetches `raw` (as it's stored) once before it's added or saved; the answer
+/// comes to [`tried`]. A link that isn't one fails at once; a calendar's own link again is done.
+pub(super) fn try_link(
+    s: &mut Calendars,
+    raw: &str,
+    then: Then,
+    view: &ViewData,
+    fx: &mut Effects<'_>,
+) {
+    s.tries = s.tries.saturating_add(1);
+    s.write = None;
+    let id = match &then {
+        Then::Link { id } => Some(id.clone()),
+        Then::Add { .. } => None,
+    };
+    let check = |checking, error: Option<&str>, done| CalendarCheck {
+        id: id.clone(),
+        checking,
+        error: error.map(str::to_owned),
+        done,
+    };
+    let Some(url) = normalize_calendar_url(raw) else {
+        s.check = Some(check(false, Some("invalid_url"), false));
+        return;
+    };
+    if let Some(id) = &id
+        && calendars_of(view)
+            .iter()
+            .any(|c| c.id == *id && c.url == url)
+    {
+        s.check = Some(check(false, None, true));
+        return;
+    }
+    s.check = Some(check(true, None, false));
+    fx.ask(
+        Effect::Calendar(CalendarOp::Fetch {
+            id: id.clone().unwrap_or_default(),
+            url: url.clone(),
+            etag: None,
+            last_modified: None,
+        }),
+        crate::Waiting::Screens(super::Waiting::CalendarTry(Trying {
+            n: s.tries,
+            url,
+            then,
+        })),
+    );
+}
+
+/// A tried link's answer: an error for the form, or the write ([`take_write`]) with the name
+/// the web gives a new calendar (`name.trim() || res.name?.trim() || hostname`), the next order
+/// and `viaServer: false` (this app fetches it, as the web's `fetchesDirectly`). Returns whether
+/// the form's check changed.
+pub(super) fn tried(
+    s: &mut Calendars,
+    w: &Trying,
+    answer: Answer,
+    view: &ViewData,
+    cx: Option<&Cx>,
+) -> Result<bool, WrongAnswer> {
+    let error = match answer {
+        Answer::FetchFailed {
+            error,
+            upstream_status,
+        } => Some(error_code(&error, upstream_status)),
+        // No answer from the network (`NetworkError` on the web); anything else went wrong in
+        // the shell, which the web rethrows: a generic code ("Couldn't fetch the calendar.").
+        Answer::Failed { message } if message == "offline" => Some("offline".to_owned()),
+        Answer::Failed { .. } => Some("other".to_owned()),
+        Answer::Fetched { body, .. } => {
+            let body = String::from_utf8_lossy(&body);
+            // No day and zone yet: nothing to parse it against, so it isn't taken.
+            match cx.map_or(Err(()), |cx| parse_file(&body, cx)) {
+                Err(()) => Some("not_calendar".to_owned()),
+                Ok(name) => {
+                    if w.n == s.tries {
+                        s.write = Some(write_of(w, name, view));
+                    }
+                    None
+                }
+            }
+        }
+        _ => return Err(WrongAnswer),
+    };
+    // A later try, or the form closed: dropped.
+    if w.n != s.tries {
+        return Ok(false);
+    }
+    let id = match &w.then {
+        Then::Link { id } => Some(id.clone()),
+        Then::Add { .. } => None,
+    };
+    s.check = Some(CalendarCheck {
+        id,
+        checking: false,
+        done: error.is_none(),
+        error,
+    });
+    Ok(true)
+}
+
+/// The feed's own name, `Err` when it isn't a calendar (`parseCalendar` over today's window).
+fn parse_file(body: &str, cx: &Cx) -> Result<Option<String>, ()> {
+    let from = cx.tz.local_ms(&add_days(&cx.today, -PAST_DAYS), "00:00");
+    let to = cx.tz.local_ms(&add_days(&cx.today, FUTURE_DAYS), "00:00");
+    parse_calendar(body, from, to, MAX_OCCURRENCES, &Host(&cx.tz))
+        .map(|p| p.name)
+        .map_err(|_| ())
+}
+
+/// What a tried link that worked writes.
+fn write_of(w: &Trying, feed_name: Option<String>, view: &ViewData) -> CalendarWrite {
+    let source = json!({ "kind": "ics", "url": w.url });
+    match &w.then {
+        Then::Add { name, color } => {
+            let host = Url::parse(&w.url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_default();
+            let feed = feed_name
+                .map(|n| n.trim().to_owned())
+                .filter(|n| !n.is_empty());
+            let name = Some(name.trim().to_owned())
+                .filter(|n| !n.is_empty())
+                .or(feed)
+                .unwrap_or(host);
+            let last = calendars_of(view).into_iter().last().and_then(|c| c.order);
+            let order = order_between(last.as_deref(), None)
+                .or_else(|_| order_between(None, None))
+                .unwrap_or_default();
+            let mut values = Obj::new();
+            values.insert("name".into(), json!(name));
+            values.insert("color".into(), json!(color));
+            values.insert("source".into(), source);
+            // Fetched by this app, never through the server (T4DvURTL)
+            values.insert("viaServer".into(), json!(false));
+            values.insert("order".into(), json!(order));
+            CalendarWrite::Create(values)
+        }
+        Then::Link { id } => {
+            let mut changes = Obj::new();
+            changes.insert("source".into(), source);
+            changes.insert("viaServer".into(), json!(false));
+            CalendarWrite::Update {
+                id: id.clone(),
+                changes,
+            }
+        }
+    }
+}
+
+/// The form closed: its check is forgotten, and an answer still on its way dropped.
+pub(super) fn forget_check(s: &mut Calendars) -> bool {
+    s.tries = s.tries.saturating_add(1);
+    s.write = None;
+    s.check.take().is_some()
+}
+
+/// The write a tried link left, once.
+pub(super) fn take_write(s: &mut Calendars) -> Option<CalendarWrite> {
+    s.write.take()
+}
+
 // ---- What the screens show ----
 
 /// An event as Today shows it: facts, which the shell words.
@@ -988,6 +1274,15 @@ pub struct CalendarStatus {
     pub error: Option<String>,
     /// Fetching now.
     pub loading: bool,
+    /// Its link, short (`shortCalendarUrl`): the host and the last part, no password or token.
+    pub short_url: String,
+    /// When its events notify (`eventNotifyOf`: `off`, `alarms`, minutes before as a string).
+    pub notify: String,
+    /// All-day events notify too.
+    pub notify_all_day: bool,
+    /// How long ago it was last fetched (`timeAgo`), `None` under a minute or never
+    /// ([`Self::fetched_at`] says which).
+    pub updated_ago: Option<Ago>,
 }
 
 /// The calendars in Settings (`ScreenKey::Calendars`).
@@ -1000,17 +1295,34 @@ pub struct CalendarsScreen {
     pub refreshing: bool,
     /// When all shown calendars were last fetched (the oldest), `None` if one never was.
     pub updated_at: Option<i64>,
+    /// A new calendar's colour (`freeColor`): the first of the palette's no calendar has.
+    pub fresh_color: String,
+    /// The link tried last in the form (Add calendar, Change link), while the form is open.
+    pub check: Option<CalendarCheck>,
 }
 
 /// The Settings screen.
-pub(super) fn screen(s: &Calendars, view: &ViewData) -> CalendarsScreen {
-    let calendars: Vec<CalendarStatus> = calendars_of(view)
+pub(super) fn screen(s: &Calendars, view: &ViewData, cx: &Cx) -> CalendarsScreen {
+    let cals = calendars_of(view);
+    let fresh_color = PALETTE
+        .iter()
+        .map(|(name, ..)| *name)
+        .find(|name| !cals.iter().any(|c| c.color == *name))
+        .unwrap_or("blue")
+        .to_owned();
+    let calendars: Vec<CalendarStatus> = cals
         .into_iter()
         .map(|c| {
             let entry = s.entry(&c);
+            let fetched_at = entry.map(Entry::seen).filter(|&at| at != 0);
             CalendarStatus {
                 feed_name: s.parsed.get(&c.id).and_then(|p| p.name.clone()),
-                fetched_at: entry.map(Entry::seen).filter(|&at| at != 0),
+                #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+                updated_ago: fetched_at.and_then(|at| ago_ms(at as f64, cx.now)),
+                fetched_at,
+                short_url: short_calendar_url(&c.url),
+                notify: c.notify.to_owned(),
+                notify_all_day: c.notify_all_day,
                 error: entry.and_then(|e| e.error.clone()),
                 loading: s.running.contains(&c.id),
                 id: c.id,
@@ -1033,6 +1345,8 @@ pub(super) fn screen(s: &Calendars, view: &ViewData) -> CalendarsScreen {
         refreshing: shown().any(|c| c.loading),
         updated_at,
         calendars,
+        fresh_color,
+        check: s.check.clone(),
     }
 }
 

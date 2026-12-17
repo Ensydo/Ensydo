@@ -639,6 +639,72 @@ fn the_native_apps_today_sample_is_the_cores() {
     );
 }
 
+/// What the native app's Settings › Calendars tests draw (apps/android/native/app/src/test/
+/// resources/calendars-settings.json, written anew with `UPDATE_FIXTURES=1`): the core's screen
+/// at noon with a calendar fetched 5 minutes ago that notifies, one whose host refused, one
+/// being fetched and one hidden, and a link tried in the add form that isn't one.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_calendars_sample_is_the_cores() {
+    let work = "https://user:pw@calendar.example/feeds/u/private-abc/basic.ics";
+    let records = vec![
+        calendar(
+            "home",
+            HOME_URL,
+            json!({ "name": "Family", "notify": "30" }),
+        ),
+        calendar(
+            "work",
+            work,
+            json!({ "name": "Work", "color": "blue", "order": "a1" }),
+        ),
+        calendar(
+            "school",
+            "https://school.example/term.ics",
+            json!({ "name": "School", "color": "amber", "order": "a2" }),
+        ),
+        calendar(
+            "trips",
+            "https://trips.example/all.ics",
+            json!({ "name": "Trips", "color": "hue:200:soft", "order": "a3", "hidden": true }),
+        ),
+    ];
+    let (mut core, out) = loaded(NOON, records);
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let refused = CachedCalendar {
+        error: Some("upstream:404".into()),
+        ..kept("work", work, "", NOON - 3 * MINUTE)
+    };
+    let calendars = vec![kept("home", HOME_URL, &body(), NOON - 5 * MINUTE), refused];
+    core.resolve(id, Answer::Calendars { calendars }).unwrap();
+    core.update(ev(screens::Event::TryCalendar {
+        url: "not a link".into(),
+        then: screens::calendars::Then::Add {
+            name: String::new(),
+            color: "red".into(),
+        },
+    }));
+    let screen = core.screen(&ScreenKey::Calendars).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/calendars-settings.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample calendars-settings.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}
+
 #[test]
 fn a_wrong_answer_to_a_fetch_is_refused() {
     let (mut core, out) = with_cache(NOON, vec![]);

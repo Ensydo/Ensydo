@@ -107,52 +107,100 @@
     {
       "raw": "https://cal.example/home.ics",
       "href": "https://cal.example/home.ics",
-      "exact": true
+      "exact": true,
+      "stored": "https://cal.example/home.ics",
+      "short": "cal.example/home.ics"
     },
     {
       "raw": "webcal://cal.example/home.ics",
       "href": "https://cal.example/home.ics",
-      "exact": true
+      "exact": true,
+      "stored": "https://cal.example/home.ics",
+      "short": "cal.example/home.ics"
     },
     {
       "raw": " WEBCALS://cal.example/home.ics ",
       "href": "https://cal.example/home.ics",
-      "exact": true
+      "exact": true,
+      "stored": "https://cal.example/home.ics",
+      "short": "cal.example/home.ics"
     },
     {
       "raw": "https://user:secret@cal.example/private.ics",
       "href": "https://user:secret@cal.example/private.ics",
-      "exact": true
+      "exact": true,
+      "stored": "https://user:secret@cal.example/private.ics",
+      "short": "cal.example/private.ics"
     },
     {
       "raw": "http://cal.example:8080/feed?token=abc",
       "href": "http://cal.example:8080/feed?token=abc",
-      "exact": true
+      "exact": true,
+      "stored": "http://cal.example:8080/feed?token=abc",
+      "short": "cal.example:8080/feed"
     },
     {
       "raw": "ftp://cal.example/home.ics",
       "href": null,
-      "exact": false
+      "exact": false,
+      "stored": null,
+      "short": "cal.example/home.ics"
     },
     {
       "raw": "cal.example/home.ics",
       "href": null,
-      "exact": false
+      "exact": false,
+      "stored": null,
+      "short": "cal.example/home.ics"
     },
     {
       "raw": "mailto:someone@example.com",
       "href": null,
-      "exact": false
+      "exact": false,
+      "stored": null,
+      "short": "/someone@example.com"
     },
     {
       "raw": "javascript://cal.example/%0aalert(1)",
       "href": null,
-      "exact": false
+      "exact": false,
+      "stored": null,
+      "short": "cal.example/%0aalert(1)"
+    },
+    {
+      "raw": "https://calendar.google.com/calendar/ical/a%40group.calendar.google.com/private-x1/basic.ics",
+      "href": "https://calendar.google.com/calendar/ical/a%40group.calendar.google.com/private-x1/basic.ics",
+      "exact": true,
+      "stored": "https://calendar.google.com/calendar/ical/a%40group.calendar.google.com/private-x1/basic.ics",
+      "short": "calendar.google.com/…/basic.ics"
+    },
+    {
+      "raw": "https://CAL.Example/a b/ü.ics",
+      "href": "https://cal.example/a%20b/%C3%BC.ics",
+      "exact": false,
+      "stored": "https://cal.example/a%20b/%C3%BC.ics",
+      "short": "cal.example/…/%C3%BC.ics"
+    },
+    {
+      "raw": "https://cal.example",
+      "href": "https://cal.example/",
+      "exact": false,
+      "stored": "https://cal.example/",
+      "short": "cal.example"
+    },
+    {
+      "raw": "webcal://cal.example:443/x.ics",
+      "href": "https://cal.example/x.ics",
+      "exact": false,
+      "stored": "https://cal.example/x.ics",
+      "short": "cal.example/x.ics"
     },
     {
       "raw": "",
       "href": null,
-      "exact": false
+      "exact": false,
+      "stored": null,
+      "short": ""
     }
   ],
   "calendars": [

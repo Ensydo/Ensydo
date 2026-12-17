@@ -15,13 +15,14 @@ vi.mock('#lib/calendar-direct.js', () => ({ fetchesDirectly: true, fetchDirect: 
 vi.mock('#lib/api.js', () => ({ NetworkError: class extends Error {}, fetchCalendar: () => null }));
 
 const { Calendars, refreshAfter, retryAfter } = await import('./workspace/calendars.svelte.js');
-const { coversDay } = await import('./calendars.js');
+const { coversDay, normalizeCalendarUrl, shortCalendarUrl } = await import('./calendars.js');
 const { addDays, localDate } = await import('./dates.js');
 type Workspace = import('./workspace/workspace.svelte.js').Workspace;
 
 /**
  * The Rust core's calendar fixtures (crates/ensydo-core, `screens/calendars.rs`): when a calendar
- * is due again (`refreshAfter`, `retryAfter`), which links are fetched (`calendarLink`), and the
+ * is due again (`refreshAfter`, `retryAfter`), which links are fetched (`calendarLink`), stored and
+ * shown short (`normalizeCalendarUrl`, `shortCalendarUrl`), and the
  * events Today shows (`Calendars.between` with `inToday`, split by `coversDay` as ScheduleBlock
  * does) with the facts the native app words (`eventTime`'s comparisons and its time, past), in two zones.
  * tests/calendar_fixtures.rs checks the core against it. After changing either:
@@ -231,6 +232,10 @@ const LINKS = [
   'cal.example/home.ics',
   'mailto:someone@example.com',
   'javascript://cal.example/%0aalert(1)',
+  'https://calendar.google.com/calendar/ical/a%40group.calendar.google.com/private-x1/basic.ics',
+  'https://CAL.Example/a b/ü.ics',
+  'https://cal.example',
+  'webcal://cal.example:443/x.ics',
   '',
 ];
 
@@ -270,7 +275,9 @@ describe('the Rust core against calendars.svelte.ts', () => {
           }
           // The core rewrites webcal:// and leaves reading the rest to the shell's parser
           const exact = href === raw.trim().replace(/^webcals?:\/\//i, 'https://');
-          return { raw, href, exact };
+          // Settings stores a pasted link so (`normalizeCalendarUrl`) and shows it short
+          const stored = normalizeCalendarUrl(raw);
+          return { raw, href, exact, stored, short: shortCalendarUrl(stored ?? raw) };
         }),
         calendars: CALENDARS.map((c, i) => ({ ...calendar(c, i), body: c.body })),
         cases,

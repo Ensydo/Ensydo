@@ -1,0 +1,84 @@
+{
+  "screen": "calendars",
+  "calendars": [
+    {
+      "id": "home",
+      "name": "Family",
+      "color": "green",
+      "url": "webcal://cal.example/home.ics",
+      "hidden": false,
+      "inToday": true,
+      "feedName": "Family",
+      "fetchedAt": 1797332100000,
+      "error": null,
+      "loading": false,
+      "shortUrl": "cal.example/home.ics",
+      "notify": "30",
+      "notifyAllDay": true,
+      "updatedAgo": {
+        "count": 5,
+        "unit": "minute"
+      }
+    },
+    {
+      "id": "work",
+      "name": "Work",
+      "color": "blue",
+      "url": "https://user:pw@calendar.example/feeds/u/private-abc/basic.ics",
+      "hidden": false,
+      "inToday": true,
+      "feedName": null,
+      "fetchedAt": 1797332220000,
+      "error": "upstream:404",
+      "loading": false,
+      "shortUrl": "calendar.example/…/basic.ics",
+      "notify": "off",
+      "notifyAllDay": true,
+      "updatedAgo": {
+        "count": 3,
+        "unit": "minute"
+      }
+    },
+    {
+      "id": "school",
+      "name": "School",
+      "color": "amber",
+      "url": "https://school.example/term.ics",
+      "hidden": false,
+      "inToday": true,
+      "feedName": null,
+      "fetchedAt": null,
+      "error": null,
+      "loading": true,
+      "shortUrl": "school.example/term.ics",
+      "notify": "off",
+      "notifyAllDay": true,
+      "updatedAgo": null
+    },
+    {
+      "id": "trips",
+      "name": "Trips",
+      "color": "hue:200:soft",
+      "url": "https://trips.example/all.ics",
+      "hidden": true,
+      "inToday": true,
+      "feedName": null,
+      "fetchedAt": null,
+      "error": null,
+      "loading": false,
+      "shortUrl": "trips.example/all.ics",
+      "notify": "off",
+      "notifyAllDay": true,
+      "updatedAgo": null
+    }
+  ],
+  "refreshing": true,
+  "updatedAt": null,
+  "freshColor": "red",
+  "check": {
+    "id": null,
+    "checking": false,
+    "error": "invalid_url",
+    "done": false
+  }
+}

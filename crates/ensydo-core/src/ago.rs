@@ -34,6 +34,12 @@ pub fn ago(iso: &str, now: f64) -> Option<Ago> {
     if at.is_nan() {
         return None;
     }
+    ago_ms(at, now)
+}
+
+/// [`ago`] from a time in ms.
+#[must_use]
+pub fn ago_ms(at: f64, now: f64) -> Option<Ago> {
     let secs = ((now - at) / 1000.0).max(0.0);
     [
         (86_400.0, AgoUnit::Day),

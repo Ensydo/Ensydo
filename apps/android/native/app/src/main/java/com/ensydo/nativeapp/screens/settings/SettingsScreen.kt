@@ -57,8 +57,10 @@ import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.Settings
@@ -85,10 +87,11 @@ fun SettingsScreen(
     synced: SettingsViewModel,
     ui: Chrome,
     account: (@Composable () -> Unit)? = null,
+    onCalendars: (() -> Unit)? = null,
 ) {
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
-    SettingsContent(look ?: Appearance(), (settings as? ScreenState.Ready)?.model, ui, store::update, synced::set, account)
+    SettingsContent(look ?: Appearance(), (settings as? ScreenState.Ready)?.model, ui, store::update, synced::set, onCalendars = onCalendars, account = account)
 }
 
 /**
@@ -103,6 +106,8 @@ fun SettingsContent(
     ui: Chrome,
     onChange: ((Appearance) -> Appearance) -> Unit,
     onSync: (String, Any) -> Unit = { _, _ -> },
+    /** Opens Settings › Calendars (its row after the synced groups: on the web it's under Connections, after App). */
+    onCalendars: (() -> Unit)? = null,
     /** Signed in: the Account section (ui/account/AccountSettingsSection), above Appearance as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -216,6 +221,31 @@ fun SettingsContent(
                     // @feature:settings.swipe-actions
                     SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
                         onSync("swipeLeft", it)
+                    }
+                }
+            }
+        }
+        // Calendars last: the web has it in Connections, after App's Appearance and General.
+        if (onCalendars != null) {
+            item(key = "calendars", contentType = "group") {
+                Group(null, modifier = Modifier.padding(top = if (synced == null) 24.dp else 0.dp, bottom = 24.dp)) {
+                    // @feature:calendars.manage
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = ControlsTouch.control)
+                            .tap(onClick = onCalendars)
+                            .testTag("settings-calendars")
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Ico(LucidePaths.CalendarDays, c.mutedForeground, 18.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Txt(stringResource(R.string.settings_calendars), Type.row, c.foreground)
+                            Txt(stringResource(R.string.calendars_desc), Type.meta, c.mutedForeground, maxLines = 3)
+                        }
+                        Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
                     }
                 }
             }

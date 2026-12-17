@@ -1,0 +1,98 @@
+package com.ensydo.nativeapp.screens.settings
+
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.ColorChoice
+import com.ensydo.nativeapp.ui.ColorPanel
+import com.ensydo.nativeapp.ui.ColorPick
+import com.ensydo.nativeapp.ui.ColorPicker
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Settings › Calendars draws the core's screen and sends what a tap does: add, a setting, remove. */
+class CalendarsComposeTest : NotesComposeTest() {
+    /** The core: the calendars sample its test wrote, without a check. */
+    private class Fake : ScreenSource {
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        private val model = JSONObject(javaClass.getResource("/calendars-settings.json")!!.readText()).put("check", JSONObject.NULL).toString()
+
+        override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            onChange()
+            return AutoCloseable {}
+        }
+
+        override fun read(key: String): String? = if (JSONObject(key).getString("screen") == "calendars") model else null
+
+        override fun send(event: () -> JSONObject) {
+            sent.add(event())
+        }
+    }
+
+    private val colors = object : ColorPicker {
+        override suspend fun pick(color: String?, change: ColorPick?) = ColorChoice(color, ColorPanel(color == null, emptyList(), null))
+    }
+
+    private val removed = mutableListOf<String>()
+
+    private fun open(): Fake {
+        val screens = Fake()
+        rule.setContent { EnsydoTheme { CalendarsScreen(CalendarsViewModel(screens), onBack = {}, onRemove = { removed.add(it) }, colors = colors) } }
+        // The core's first frame, not just an idle UI.
+        await { count("calendar-home") > 0 }
+        return screens
+    }
+
+    private fun tap(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performClick()
+
+    private fun shown(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    // @feature:calendars.add-ics
+    @Test
+    fun a_link_is_sent_to_the_core_to_check_and_add() {
+        val screens = open()
+        tap("calendars-add")
+        await { shown("calendar-url") }
+        rule.onNodeWithTag("calendar-url", useUnmergedTree = true).performTextInput("webcal://cal.example/new.ics")
+        tap("calendar-add")
+        await { screens.sent.isNotEmpty() }
+        val e = screens.sent.last()
+        assertEquals("tryCalendar", e.getString("event"))
+        assertEquals("add", e.getString("then"))
+        assertEquals("webcal://cal.example/new.ics", e.getString("url"))
+        // The colour no calendar uses yet.
+        assertEquals("red", e.getString("color"))
+    }
+
+    // @feature:calendars.manage
+    @Test
+    fun a_calendar_is_hidden_and_removed_from_its_sheet() {
+        val screens = open()
+        tap("calendar-home")
+        await { shown("calendar-show") }
+        tap("calendar-show")
+        await { screens.sent.any { it.optString("event") == "update" } }
+        val e = screens.sent.first { it.optString("event") == "update" }
+        assertEquals("calendar", e.getString("feature"))
+        assertEquals("home", e.getString("id"))
+        assertEquals(true, e.getJSONObject("changes").getBoolean("hidden"))
+        assertFalse(e.getJSONObject("changes").has("name"))
+        // The name is saved on the keyboard's Done, as the web saves on Enter.
+        rule.onNodeWithTag("calendar-name", useUnmergedTree = true).performTextReplacement(" Home and family ")
+        rule.onNodeWithTag("calendar-name", useUnmergedTree = true).performImeAction()
+        await { screens.sent.any { it.optJSONObject("changes")?.has("name") == true } }
+        assertEquals("Home and family", screens.sent.last().getJSONObject("changes").getString("name"))
+        tap("calendar-remove")
+        await { removed.isNotEmpty() }
+        assertEquals(listOf("home"), removed)
+    }
+}

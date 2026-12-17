@@ -1,7 +1,8 @@
 //! The calendars against the web: `fixtures/calendars.fixture.json`, written by
 //! `apps/web/src/lib/rust-calendar-today-fixtures.test.ts` from the real `calendars.svelte.ts`
 //! (`refreshAfter`, `retryAfter`, `Calendars.between` split by `coversDay`) and
-//! `calendar-fetch.ts` (`calendarLink`). Today's cases run through the core: started in the
+//! `calendar-fetch.ts` (`calendarLink`), and Settings' `normalizeCalendarUrl` and
+//! `shortCalendarUrl` (`calendars.ts`). Today's cases run through the core: started in the
 //! case's zone, the calendar records loaded, their files answered as kept, Today shown.
 #![cfg(feature = "screens")]
 #![expect(
@@ -10,7 +11,9 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
-use ensydo_core::screens::calendars::{calendar_link, refresh_after, retry_after};
+use ensydo_core::screens::calendars::{
+    calendar_link, normalize_calendar_url, refresh_after, retry_after, short_calendar_url,
+};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -57,6 +60,17 @@ fn links_are_fetched_as_on_the_web() {
         if c["exact"].as_bool().unwrap() {
             assert_eq!(got.as_deref(), href, "{c}");
         }
+    }
+}
+
+#[test]
+fn links_are_stored_and_shown_short_as_on_the_web() {
+    for c in fixture()["links"].as_array().unwrap() {
+        let raw = c["raw"].as_str().unwrap();
+        let stored = normalize_calendar_url(raw);
+        assert_eq!(stored.as_deref(), c["stored"].as_str(), "{c}");
+        let short = short_calendar_url(stored.as_deref().unwrap_or(raw));
+        assert_eq!(short, c["short"].as_str().unwrap(), "{c}");
     }
 }
 

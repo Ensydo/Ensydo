@@ -63,6 +63,7 @@ fun undoText(t: UndoToast): String? {
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
+        "calendarRemoved" -> stringResource(R.string.calendars_removed)
         "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
         // How many open tasks came along; a second line for what stayed in the original (`list_duplicated_left`).
         "listDuplicated" -> {

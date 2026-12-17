@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,6 +87,8 @@ import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.settings.CalendarsScreen
+import com.ensydo.nativeapp.screens.settings.CalendarsViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsScreen
 import com.ensydo.nativeapp.screens.area.AreaScreen
 import com.ensydo.nativeapp.screens.area.AreaViewModel
@@ -430,7 +433,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         var bulkTags by remember { mutableStateOf(false) }
         var bulkAssign by remember { mutableStateOf(false) }
         // Their one list's people while they're selected: Assign is offered when it's shared.
-        val bulkList = bulk?.listId?.takeIf { ready && route !is Route.Card }
+        val bulkList = bulk?.listId?.takeIf { ready && !route.fullScreen }
         // The sheets close with the selection, so none opens by itself with the next one.
         LaunchedEffect(bulk == null) {
             if (bulk == null) {
@@ -441,7 +444,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
-        if (ready && route !is Route.Card && bulk != null) {
+        if (ready && !route.fullScreen && bulk != null) {
             BulkBar(
                 selection = bulk,
                 lists = state.browse,
@@ -481,7 +484,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onEdit = selection::editWhen,
                 onDismiss = { bulkDates = false },
             )
-        } else if (ready && route !is Route.Card) {
+        } else if (ready && !route.fullScreen) {
             val barTarget = when {
                 ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
                 ui.listDragging -> 0.4f
@@ -1057,6 +1060,7 @@ private fun Destination(
                 AppearanceStore.of(LocalContext.current),
                 synced,
                 ui,
+                onCalendars = { vm.nav.push(Route.Calendars) },
                 // @feature:account.change-password
                 // @feature:account.email-confirm
                 // @feature:account.logout-others
@@ -1081,6 +1085,8 @@ private fun Destination(
             )
         }
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
+        // @feature:calendars.manage
+        Route.Calendars -> CalendarsScreen(viewModel { CalendarsViewModel(vm.screens) }, onBack = { vm.nav.back() }, onRemove = vm::removeCalendar)
     }
 }
 
@@ -1197,6 +1203,8 @@ internal fun SheetField(
     ime: ImeAction = ImeAction.Next,
     secret: Boolean = false,
     modifier: Modifier = Modifier,
+    /** The keyboard's Done; null: the default (the keyboard closes). */
+    onDone: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     Column(modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
@@ -1208,6 +1216,7 @@ internal fun SheetField(
             textStyle = Type.input.copy(color = c.foreground),
             cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime),
+            keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1392,3 +1401,6 @@ internal fun ColumnScope.SignInBody(
     }
     Spacer(Modifier.height(8.dp))
 }
+
+/** A screen with its own bar (the task card, Settings' pages): the nav pill and the bulk bar stay away. */
+private val Route.fullScreen: Boolean get() = this is Route.Card || this == Route.Calendars

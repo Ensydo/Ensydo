@@ -67,12 +67,23 @@ logging or reading them, and only for calendars the user agreed to
   `parse_calendar` once per file, day and zone in the core's step, never on a screen read. Today's
   model has `events` (chips and rows, with facts the shell words, each row's `time` as
   `eventTime(e, today)` sees it, and `nextChangeAt`); the
-  `calendars` screen has Settings' states; `refreshCalendars` is Refresh. Checked against the web
+  `calendars` screen has Settings' states (each calendar's short link, notify and how long ago it
+  was fetched; the colour a new one gets; the form's `check`); `refreshCalendars` is Refresh.
+  `tryCalendar` checks a link the way Settings does, through the same `fetch` effect (with
+  `id: ""` for a new one): `invalid_url` without asking, `offline`, a fetch's code, `other`
+  (the shell failed otherwise) or `not_calendar` as the check's `error`; once it parses, the core writes the calendar (`create`:
+  the link with `webcal://` as `https://`, `viaServer: false`, named as on the web, ordered last)
+  or the new link, and the check is `done`. An answer after `forgetCalendarCheck` (the form
+  closed) or a newer try writes nothing. The `calendar` feature's `update` (name, colour, hidden,
+  inToday, notify; an unchanged name isn't written), `remove` and `restore` (Undo) write the
+  record. Checked against the web
   by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
   The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
   limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
   at `wakeAt` only while it's on screen (no background work); Today draws `events` under Schedule
-  and opens an event's details sheet. Upcoming has no events there yet.
+  and opens an event's details sheet. Upcoming has no events there yet. Its Settings › Calendars
+  (`screens/settings/CalendarsScreen.kt`) adds, changes (name, colour, Show, In Today, link),
+  refreshes and removes (Undo) calendars; the notify settings aren't there yet.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
   day's chips into its row.
