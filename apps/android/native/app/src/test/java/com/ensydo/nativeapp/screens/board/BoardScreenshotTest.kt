@@ -84,4 +84,10 @@ class BoardScreenshotTest {
     @Test
     @Config(qualifiers = "w900dp-h700dp-xhdpi")
     fun tabletColumnWidth() = capture("board-tablet-column-width-light", card = true, columnWidth = 280)
+
+    // A wide tablet shows the board's end: + Add section over the Completed column.
+    // @feature:board.columns @feature:board.completed-column
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun tabletBoardEnd() = capture("board-tablet-end-light", columnWidth = 260)
 }

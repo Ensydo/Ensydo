@@ -7,6 +7,9 @@
     <string name="no_section">Kein Abschnitt</string>
     <string name="section_move_left">Nach links</string>
     <string name="section_move_right">Nach rechts</string>
+    <string name="section_add_left">Abschnitt links hinzufügen</string>
+    <string name="section_add_right">Abschnitt rechts hinzufügen</string>
+    <string name="add_section">Abschnitt hinzufügen</string>
     <string name="board_column_width">Spaltenbreite</string>
     <string name="board_column_width_value">%1$s · %2$d px</string>
 </resources>

@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -255,6 +256,17 @@ class ListViewModel(
 
     /** Its Move up or down: the core puts it between its neighbours that way. */
     fun moveSection(id: String, up: Boolean) = lists("moveSection") { put("id", id).put("up", up) }
+
+    /**
+     * A board column's ⋯ Add section left ([before]) or right of [beside], or the board's + Add
+     * section at the end (null): the core's `addSection`, named [name] (the web's `add_section`);
+     * its new id comes back in [added].
+     */
+    fun addSection(beside: String?, before: Boolean, name: String) =
+        lists("addSection") { put("list", listId).put("name", name).put("beside", beside).put("before", before) }
+
+    /** Sections an `addSection` made: the page opens one of its own for renaming. */
+    val added: Flow<String?> = screens.sectionsAdded
 
     /** Its Delete: to the trash; its tasks stay in the list. */
     fun deleteSection(id: String) = lists("deleteSection") { put("id", id) }

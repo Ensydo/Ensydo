@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.Kanban
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -39,10 +40,13 @@ class BoardComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val dropped = mutableListOf<String>()
     private val sent = mutableListOf<String>()
+    private val added = MutableSharedFlow<String>(extraBufferCapacity = 4)
     private val sections = SectionActions(
         rename = { id, name -> sent += "rename $id $name" },
         move = { id, up -> sent += "move $id ${if (up) "up" else "down"}" },
         delete = { id -> sent += "delete $id" },
+        add = { id, before, name -> sent += "add ${id ?: "end"} ${if (before) "left" else "right"} $name" },
+        added = added,
     )
     private val ui = Chrome()
 
@@ -170,6 +174,77 @@ class BoardComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithTag("section-name-field").assertDoesNotExist()
         assertEquals(listOf("rename s1 Now"), sent)
+    }
+
+    // A column's ⋯ adds a section left or right of it; the one the core made opens for renaming,
+    // its default name selected to type over (the web's `section_add_left`, ZqLVYZTM).
+    // @feature:board.columns
+    @Test
+    fun aColumnsMenuAddsASectionBesideItAndOpensItForRenaming() {
+        page(threeColumns)
+        rule.onNodeWithTag("board").performScrollToKey("sec:s1")
+        rule.onNodeWithTag("section-menu-s1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-add-left").assertExists()
+        rule.onNodeWithTag("section-add-right").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-menu-sheet").assertDoesNotExist()
+        assertEquals(listOf("add s1 right Add section"), sent)
+        // (the core's new section: here the sample's s2)
+        added.tryEmit("s2")
+        rule.waitForIdle()
+        rule.onNodeWithTag("board").performScrollToKey("sec:s2")
+        rule.onNodeWithTag("section-name-field").assertExists()
+        rule.onNodeWithTag("section-name-field").performTextReplacement("Review")
+        rule.onNodeWithTag("section-name-field").performImeAction()
+        rule.waitForIdle()
+        assertEquals(listOf("add s1 right Add section", "rename s2 Review"), sent)
+    }
+
+    // The board's last column starts with + Add section: a new section at the end, opened for
+    // renaming once the core has made it (the web's `board-end`).
+    // @feature:board.columns
+    @Test
+    fun theBoardsEndAddsASectionAtTheEndAndOpensItForRenaming() {
+        page(threeColumns)
+        rule.onNodeWithTag("board").performScrollToKey("end")
+        rule.onNodeWithTag("board-add-section").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("add end right Add section"), sent)
+        added.tryEmit("s3")
+        rule.waitForIdle()
+        rule.onNodeWithTag("board").performScrollToKey("sec:s3")
+        rule.onNodeWithTag("section-name-field").performTextReplacement("Done soon")
+        rule.onNodeWithTag("section-name-field").performImeAction()
+        rule.waitForIdle()
+        assertEquals(listOf("add end right Add section", "rename s3 Done soon"), sent)
+    }
+
+    // The Inbox (the core's `canAddSection` false) gets no + Add section, nor Add section left or
+    // right in a column's ⋯.
+    // @feature:board.columns
+    @Test
+    fun theInboxsBoardHasNoAddSection() {
+        page(threeColumns, sampleList.copy(board = true, inbox = true, canAddSection = false))
+        rule.onNodeWithTag("board").performScrollToKey("sec:s1")
+        rule.onNodeWithTag("section-menu-s1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-menu-sheet").assertExists()
+        rule.onNodeWithTag("section-add-left").assertDoesNotExist()
+        rule.onNodeWithTag("section-add-right").assertDoesNotExist()
+        // (no end column either: the Completed column is off on a phone, and there's nothing to add)
+        rule.onNodeWithTag("board-end").assertDoesNotExist()
+    }
+
+    // A section made elsewhere (no Add asked for here) doesn't open for renaming.
+    // @feature:board.columns
+    @Test
+    fun aSectionThisPageDidntAddStaysClosed() {
+        page(threeColumns)
+        added.tryEmit("s2")
+        rule.waitForIdle()
+        rule.onNodeWithTag("board").performScrollToKey("sec:s2")
+        rule.onNodeWithTag("section-name-field").assertDoesNotExist()
     }
 
     // On a tablet a column's ⋯ drops its menu down from the ⋯, no sheet.
