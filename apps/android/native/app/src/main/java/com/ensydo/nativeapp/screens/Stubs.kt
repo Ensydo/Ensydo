@@ -32,6 +32,7 @@ import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Settings
+import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 
 /**
@@ -60,6 +61,8 @@ data class CardModel(
     val body: String,
     val linked: List<LinkedTask> = emptyList(),
     val facts: CardFacts = CardFacts(),
+    /** Its dates, for the When chip and picker. */
+    val dates: WhenModel? = null,
 )
 
 /** The card route's view model: the core's `{"screen":"task","id":…}`. */
@@ -75,6 +78,7 @@ class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<
             }
         } ?: emptyList(),
         CardFacts.parse(json),
+        WhenModel.parse(json),
     )
 }
 

@@ -78,6 +78,8 @@ import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
+import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.StubScreen
 import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
@@ -384,6 +386,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     ?: if (route == Route.Inbox || route is Route.List) state.spaceId else state.inboxId
                 val card = rememberCard(vm, req.task?.id)
                 val body = card?.body
+                // The When picker over the card, and the page it opened on.
+                var whenPage by remember { mutableStateOf<WhenPage?>(null) }
                 val context = LocalContext.current
                 val untitled = stringResource(R.string.untitled)
                 val server = state.session?.server.orEmpty()
@@ -424,6 +428,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         }
                     },
                     onUncheck = { id -> vm.setDone(id, false, req.task?.listId) },
+                    dates = card?.dates,
+                    onWhen = { whenPage = it },
+                )
+                WhenSheet(
+                    model = card?.dates,
+                    visible = whenPage != null,
+                    first = whenPage ?: WhenPage.Main,
+                    onEdit = { edit -> req.task?.id?.let { vm.editWhen(it, edit) } },
+                    onDismiss = { whenPage = null },
                 )
             }
         }

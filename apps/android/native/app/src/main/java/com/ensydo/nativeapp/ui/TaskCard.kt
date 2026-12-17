@@ -78,6 +78,9 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.dates.WhenButtons
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.WhenPage
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -308,6 +311,10 @@ fun TaskCardOverlay(
     onUncheck: (String) -> Unit,
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
     startFull: Boolean = false,
+    /** Its dates from the core's task card (the When chip); null for a new task or until the core has them. */
+    dates: WhenModel? = null,
+    /** A tap on a date button: the picker opens on this page. */
+    onWhen: (WhenPage) -> Unit = {},
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -517,6 +524,8 @@ fun TaskCardOverlay(
                         }
                     },
                     onSave = { close() },
+                    dates = if (isNew) null else dates,
+                    onWhen = onWhen,
                 )
             },
         ) { ms, cons ->
@@ -622,6 +631,8 @@ private fun CardContent(
     onDragStopped: (Float) -> Unit,
     onCheck: () -> Unit,
     onSave: () -> Unit,
+    dates: WhenModel?,
+    onWhen: (WhenPage) -> Unit,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -727,7 +738,12 @@ private fun CardContent(
         }
         // The chips: in the footer over the band, so they stay on it when the card grows.
         if (!facts.isEmpty) {
-            CardChips(facts, bodyAlpha.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp))
+            // Its When chip opens the picker, as the band's date buttons do before a date is set.
+            CardChips(
+                facts,
+                bodyAlpha.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
+                onWhen = dates?.let { { onWhen(WhenPage.Main) } },
+            )
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
         // place chip and ✓ 11 from the right; full screen, its shade goes under the navigation bar.
@@ -751,6 +767,9 @@ private fun CardContent(
             }
             Spacer(Modifier.width(10.dp))
             Txt(listName, Type.row, c.foreground, Modifier.weight(1f))
+            if (dates != null) {
+                WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
+            }
             PressBox(
                 onClick = onSave,
                 modifier = Modifier
