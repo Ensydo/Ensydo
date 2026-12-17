@@ -508,6 +508,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 vm.nav.go(v)
                             },
+                            openFilter = (stack.first() as? Route.Filter)?.id,
+                            onOpenFilter = { id ->
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Filter(id))
+                            },
                             onOpenSearch = {
                                 if (trial) {
                                     startSearch()

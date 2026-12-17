@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,8 +31,11 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListNotes
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
@@ -58,6 +62,7 @@ import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 
@@ -83,11 +88,30 @@ fun viewHead(kind: Route.ViewKind): PageHead {
     }
 }
 
+/**
+ * A saved filter's page head: its name as the core's model has it (`ViewScreen.name`) by the
+ * filter icon (the web's `lucide:list-filter`); "Untitled" for a filter without one, nothing
+ * until the core's model is there ([name] null).
+ */
+@Composable
+fun filterHead(name: String?): PageHead = PageHead(
+    if (name == null) "" else name.ifEmpty { stringResource(R.string.untitled) },
+    LucidePaths.ListFilter,
+    LocalColors.current.mutedForeground,
+)
+
+/** A saved filter's empty state (the web's SmartEmpty for a saved filter). */
+@Composable
+fun filterEmpty(name: String?): ViewEmpty = ViewEmpty(filterHead(name).title, stringResource(R.string.empty_filter))
+
 /** Anytime's or Someday's empty state (the web's SmartEmpty: `empty_all` for both). */
 @Composable
 fun viewEmpty(kind: Route.ViewKind): ViewEmpty = ViewEmpty(viewHead(kind).title, stringResource(R.string.empty_all))
 
-/** A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. */
+/**
+ * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
+ * saved filter's writes its description with [onDescribe].
+ */
 // @feature:tags.view
 @Composable
 fun ViewPageScreen(
@@ -98,9 +122,19 @@ fun ViewPageScreen(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    onDescribe: (String) -> Unit = {},
+    notesCore: NotesCore = UniffiNotesCore(""),
+    /** The view is gone (a saved filter deleted elsewhere): the page leaves, as an area's does. */
+    onMissing: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
-    ViewPageContent(state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window)
+    LaunchedEffect(state) { if (state is ScreenState.Missing) onMissing() }
+    // ⋮ offers a saved filter's description while its page is on screen, as a list's (GiCPzQ4c).
+    // @feature:notes.list-description
+    val described = (state as? ScreenState.Ready)?.model?.takeIf { it.filter }?.description?.isNotBlank()
+    LaunchedEffect(described) { ui.listDescribed = described }
+    DisposableEffect(Unit) { onDispose { ui.listDescribed = null } }
+    ViewPageContent(state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore)
 }
 
 /**
@@ -120,6 +154,8 @@ fun ViewPageContent(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    onDescribe: (String) -> Unit = {},
+    notesCore: NotesCore = UniffiNotesCore(""),
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val density = LocalDensity.current
@@ -158,6 +194,13 @@ fun ViewPageContent(
         },
     ) {
         if (model != null) {
+            // A saved filter's description, as a list's (ListDescription): always an item, so the rows' indices stay put.
+            // @feature:notes.list-description
+            if (model.filter) {
+                item(key = "description", contentType = "description") {
+                    ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore)
+                }
+            }
             view(model, empty, ui, onOpenTask, onCheck)
         } else if (state is ScreenState.Loading) {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
@@ -206,8 +249,8 @@ private val ROW_HEIGHT = 44.dp
 /** The room above a heading (the web's mt-5). */
 private val SECTION_GAP = 20.dp
 
-/** The items above the first part: the page's header, and the empty state when there is one. */
-private fun itemsAbove(model: ViewPageModel) = 1 + if (model.empty) 1 else 0
+/** The items above the first part: the page's header, a saved filter's description and the empty state when there is one. */
+private fun itemsAbove(model: ViewPageModel) = 1 + (if (model.filter) 1 else 0) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [view] lays the items out. */
 private inline fun walk(model: ViewPageModel, on: (ListPart, Int) -> Unit) {

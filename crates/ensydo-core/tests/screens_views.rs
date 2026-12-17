@@ -163,3 +163,35 @@ fn the_view_key_reads_as_json() {
         }
     );
 }
+
+// @feature:notes.list-description
+#[test]
+fn a_saved_filter_shows_its_description_and_the_other_views_none() {
+    let mut f = fixture();
+    let cx = cx(f["today"].as_str().unwrap());
+    let filter = ViewKind::Filter { id: "f1".into() };
+    let look = ListLook::default();
+    let describe = |f: &mut Value, description: &str| {
+        let records = f["records"].as_array_mut().unwrap();
+        let r = records.iter_mut().find(|r| r["id"] == "f1").unwrap();
+        r["payload"]["fields"]["description"] = json!(description);
+    };
+    describe(&mut f, "**Focus** first");
+    let v = view(&f);
+    let s = views::build(&v, &cx, &filter, &look).unwrap();
+    assert_eq!(s.description.as_deref(), Some("**Focus** first"));
+    let model = serde_json::to_value(&s).unwrap();
+    assert_eq!(model["description"], "**Focus** first");
+    let anytime = views::build(&v, &cx, &ViewKind::Anytime, &look).unwrap();
+    assert_eq!(anytime.description, None);
+    // Emptied, as the web's field saves it: none, and the model leaves it out.
+    describe(&mut f, "");
+    let s = views::build(&view(&f), &cx, &filter, &look).unwrap();
+    assert_eq!(s.description, None);
+    assert!(
+        serde_json::to_value(&s)
+            .unwrap()
+            .get("description")
+            .is_none()
+    );
+}

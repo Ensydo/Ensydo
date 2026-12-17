@@ -73,4 +73,33 @@ class ViewPageRealCoreTest {
             assertEquals(listOf("Learn the cello"), titles(Route.ViewKind.Someday))
         }
     }
+
+    // @feature:notes.list-description
+    @Test
+    fun aSavedFiltersPageCarriesItsDescription() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val rules = JSONObject().put("tags", JSONArray()).put("lists", JSONArray()).put("priorities", JSONArray()).put("status", "open")
+        val records = linkedMapOf(
+            "l" to RealCore.record("l", JSONObject().put("name", "Home").put("order", "a0"), type = "list"),
+            "1" to task("1", "Send the invoice"),
+            "f1" to RealCore.record(
+                "f1",
+                JSONObject().put("name", "Focus").put("order", "a0").put("rules", rules).put("description", "Only **now**"),
+                type = "filter",
+                space = "u1",
+            ),
+        )
+        RealCore(records).use { core ->
+            core.start()
+            val key = Route.Filter("f1").coreKey
+            core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
+            core.run(RealCore.screens("show").put("key", JSONObject(key)))
+            val model = ViewPageModel.parse(JSONObject(core.screen(key)))
+            assertTrue(model.windowed)
+            assertEquals("f1", model.id)
+            assertEquals("Focus", model.name)
+            assertEquals("Only **now**", model.description)
+            assertEquals(listOf("Send the invoice"), model.parts.flatMap { p -> p.rows.map { it.task.title } })
+        }
+    }
 }

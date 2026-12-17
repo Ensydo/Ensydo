@@ -1998,6 +1998,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         write(listId, listId) { JSONObject().put("description", description) }
     }
 
+    /** A saved filter's description, from the field under its title: the core's `lists` Describe filter (`updateFilter`). */
+    fun describeFilter(id: String, description: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "describeFilter").put("now", at).put("id", id).put("description", description) }
+    }
+
     /**
      * Ticks or unticks a task through the core's `batch` Done and Not done, as the web's `toggle`
      * completes and reopens: a repeating one moves on to its next occurrence and leaves a done

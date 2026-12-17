@@ -89,6 +89,10 @@ data class Movable(val at: Int, val last: Boolean) {
 @Immutable
 data class BrowseSmart(val view: String, val late: Int, val today: Int)
 
+/** A saved filter Browse shows (the core's `FilterEntry`). */
+@Immutable
+data class BrowseFilter(val id: String, val name: String)
+
 /** The core's Browse model, as the app draws it: the Inbox, the smart views and the areas' lists. */
 @Immutable
 data class BrowseModel(
@@ -99,6 +103,8 @@ data class BrowseModel(
     val freshColor: String? = null,
     /** The smart views, in the core's order (Anytime and Someday are the shell's to add). */
     val smart: List<BrowseSmart> = emptyList(),
+    /** The saved filters, in order. */
+    val filters: List<BrowseFilter> = emptyList(),
 ) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
@@ -133,7 +139,8 @@ data class BrowseModel(
                 val count = v.optJSONObject("count")
                 BrowseSmart(v.getString("view"), count?.optInt("late") ?: 0, count?.optInt("today") ?: 0)
             }.orEmpty()
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart)
+            val filters = json.optJSONArray("filters")?.objects()?.map { BrowseFilter(it.getString("id"), it.optString("name")) }.orEmpty()
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters)
         }
 
         private fun place(p: JSONObject): BrowsePlace {

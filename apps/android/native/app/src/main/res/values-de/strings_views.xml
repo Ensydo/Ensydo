@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Views of tasks from every list (a tag's, Anytime, Someday): the web's messages of the same name. -->
+<!-- Views of tasks from every list (a tag's, Anytime, Someday, a saved filter): the web's messages of the same name. -->
 <resources>
     <string name="empty_tag">Keine offenen Aufgaben mit diesem Tag.</string>
     <string name="view_anytime">Jederzeit</string>
     <string name="view_anytime_subtitle">Alles, was du jederzeit angehen kannst</string>
     <string name="view_someday_subtitle">Ideen und Pläne für später</string>
+    <string name="empty_filter">Keine Aufgaben passen zu diesem Filter.</string>
+    <string name="view_filters">Filter</string>
 </resources>
