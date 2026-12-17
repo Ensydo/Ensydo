@@ -43,6 +43,7 @@ pub mod reminders;
 pub mod routine_day;
 pub mod routine_editor;
 pub mod routine_month;
+pub mod routine_move;
 pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
@@ -254,6 +255,12 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         month: Option<String>,
     },
+    /// A routine's Move to a list…: the lists it can go into, Only me, its mode
+    /// ([`routine_move`]).
+    RoutineMove {
+        /// The habit's id.
+        id: String,
+    },
     /// A routine's day: its Add sheet and what a tap asks ([`routine_day`]).
     RoutineDay {
         /// The habit's id.
@@ -435,6 +442,8 @@ pub enum Screen {
     RoutineDay(Box<routine_day::RoutineDay>),
     /// [`ScreenKey::RoutineMonth`].
     RoutineMonth(Box<routine_month::RoutineMonth>),
+    /// [`ScreenKey::RoutineMove`].
+    RoutineMove(Box<routine_move::RoutineMove>),
     /// [`ScreenKey::Reminders`].
     Reminders(Box<reminders::RemindersScreen>),
     /// [`ScreenKey::Alarms`].
@@ -482,6 +491,11 @@ pub enum Waiting {
     },
     /// The shown screens kept ([`Event::Keep`]).
     Keep,
+    /// The spaces stored at the last pull ([`Screens::spaces`]).
+    Spaces {
+        /// Which start it's for.
+        generation: u32,
+    },
 }
 
 /// What the screens' models are worked out with.
@@ -581,6 +595,10 @@ impl QuickSource {
 #[derive(Debug, Default)]
 pub struct Screens {
     cx: Option<Cx>,
+    /// The spaces the user is in as of the last pull (the engine's stored `spaces`): each one's
+    /// role and how many are in it. Read while a routine's Move sheet is shown; empty before a
+    /// pull, or until read.
+    spaces: Vec<ensydo_types::protocol::SpaceInfo>,
     /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.
@@ -746,6 +764,12 @@ fn wanted_people(
             _ => None,
         })
         .collect();
+    // A routine's Move sheet: its own list's people (who's invited to it).
+    for k in shown.keys() {
+        if let ScreenKey::RoutineMove { id } = k {
+            out.extend(routine_move::wanted(view, id));
+        }
+    }
     let today = shown.contains_key(&ScreenKey::Today);
     if me.is_some() && (page || today || !details.is_empty()) {
         let all = view.habits.iter().chain(&view.archived_habits);
@@ -883,6 +907,11 @@ impl Screens {
         routines::list_people(&data.members, me)
     }
 
+    /// The spaces the user is in as of the last pull.
+    pub(crate) fn spaces(&self) -> &[ensydo_types::protocol::SpaceInfo] {
+        &self.spaces
+    }
+
     /// The started context, or before a start UTC and English at `now` (ms).
     pub(crate) fn cx_at(&self, now: i64) -> std::borrow::Cow<'_, Cx> {
         self.cx.as_ref().map_or_else(
@@ -934,6 +963,11 @@ impl Screens {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
                 routine_day::build(v, cx, id, date, &people, &members)
                     .map_or(Screen::Missing, |d| Screen::RoutineDay(Box::new(d)))
+            }
+            ScreenKey::RoutineMove { id } => {
+                let members = |list: &str| self.people.get(list)?.data.as_ref();
+                routine_move::build(v, cx, id, &self.spaces, &members)
+                    .map_or(Screen::Missing, |m| Screen::RoutineMove(Box::new(m)))
             }
             ScreenKey::RoutineMonth { id, month } => {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
@@ -1468,6 +1502,27 @@ impl Screens {
                 generation: self.generation,
             }),
         );
+        self.read_spaces(fx);
+    }
+
+    /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
+    /// needs them is shown (a routine's Move sheet): when it's shown, and after a sync.
+    fn read_spaces(&self, fx: &mut Effects<'_>) {
+        if !self
+            .shown
+            .keys()
+            .any(|k| matches!(k, ScreenKey::RoutineMove { .. }))
+        {
+            return;
+        }
+        fx.ask(
+            Effect::Storage(StorageOp::GetMeta {
+                key: ensydo_kernel::sync::engine::meta::SPACES.to_owned(),
+            }),
+            crate::Waiting::Screens(Waiting::Spaces {
+                generation: self.generation,
+            }),
+        );
     }
 
     fn reread(&mut self, ids: Vec<String>, fx: &mut Effects<'_>) {
@@ -1593,9 +1648,13 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 return;
             }
             let screen = s.compute(&key);
+            let spaces = matches!(key, ScreenKey::RoutineMove { .. });
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
                 fx.tell(Effect::Screens { changed: vec![key] });
+            }
+            if spaces && s.cx.is_some() {
+                s.read_spaces(fx);
             }
         }
         Event::Window { key, from, to } => {
@@ -1748,6 +1807,21 @@ pub fn resolve(
                 Effect::Storage(StorageOp::All),
                 crate::Waiting::Screens(Waiting::Load { generation }),
             );
+            s.read_spaces(fx);
+        }
+        (Waiting::Spaces { generation }, answer) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if let Answer::Meta { value } = answer {
+                let spaces = value
+                    .and_then(|v| serde_json::from_str(&v).ok())
+                    .unwrap_or_default();
+                if spaces != s.spaces {
+                    s.spaces = spaces;
+                    s.refresh(fx);
+                }
+            }
         }
         (
             Waiting::Load { generation } | Waiting::Reread { generation, .. },
@@ -1802,6 +1876,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 call:
                     Call::Checkin { written, .. }
                     | Call::RoutineSet { written, .. }
+                    | Call::RoutineMoved { written, .. }
                     | Call::RoutineSaved { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),

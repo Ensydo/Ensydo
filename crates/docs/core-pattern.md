@@ -485,6 +485,16 @@ add's parser for nothing).
   none ahead or where the user doesn't take part), on a chore in a list whom each done day is
   credited to (`credits`, with the avatar), the months before and after (none after today's) and
   the hint under it. The shell words the month and the weekdays.
+- A routine's Move sheet (`{"screen":"routineMove","id":…}`, `screens/routine_move.rs`) is the
+  "In a list" way of `HabitMoveDialog.svelte`: the list it's in (none: Only me), the lists it can
+  go into in the sidebar's order (`habits.svelte.ts` `lists`: not the Inbox, not archived, not one
+  made for a routine, and not one the user only watches), each with its name as the sidebar shows
+  it, whether the routine is in it now and whether others are in it; whether Only me is offered
+  (it's shared now: others are in its list, or invited to it), its mode (`together`, `each`: the
+  mode choice applies to every list, not to Only me) and whether the user only watches it. Roles
+  and who's in a list come from the spaces the last pull stored (read while the sheet is shown,
+  and again after a sync; a list no pull has seen is the user's own); while it's shown, the
+  people of its own list are asked too (the invited count).
 - The Reminders tool (`{"screen":"reminders"}`, `screens/reminders.rs`) is the web's: the
   reminders of the last and the coming week from the records (`reminderTimeline`; a routine's
   missed ones are today's only), Missed one row per task or routine, newest first, with whether it was seen on some device and the bell's
@@ -687,6 +697,20 @@ the kernel's `update_habit` (`archivedAt` in the user's habitPrefs, `deletedAt` 
 `habits.svelte.ts` `archive` and `remove`). Then `Done { call: routineSet, id, set, name, undo,
 written }`: `undo` is the toast's Undo, sent back as another `set` (archiving and deleting have
 one, undoing them doesn't), `name` the habit's for the toast's words.
+
+Move (the details' ⋯ menu's Move to a list…) is
+`{"feature":"routine","event":"move","id":…,"list":…|null,"mode":"together"|"each","now":…}`, in
+the same queue, through the kernel's `move_habit` (`habits.svelte.ts` `moveTo`; into the list it's
+in, only its mode changes, `#setMode`; `null`: Only me). When its turn comes the routine, the list and the
+stored spaces' roles are read again from storage (an Undo queued before it may have changed them).
+A move makes a new habit: the list made for the routine (`forRoutine`) that it leaves empty (no
+routine left in it, archived ones too) and the user owns (by the stored spaces) goes to the trash
+with it, as on the web; if that write fails, the move still stands. Then `Done { call: routineMoved, id, moved, name, list, listName, toast, written }`:
+`moved` is its id now (the shell opens that one's details), `toast` whether it moved ("moved to
+{listName}", or with no list "only yours again"; a mode's change shows none), `written` the old
+habit's records and the new one's, which the screens read again. A routine that isn't there, that
+the user only watches, a list the Move sheet doesn't offer (but the one it's in) or another mode
+ends with the reason as `error` and writes nothing.
 
 The editor's Save is `{"feature":"routine","event":"save","draft":…,"now":…}`: the draft's
 changes (`HabitEditor.svelte` `save`: the name trimmed, the description on one line, how much

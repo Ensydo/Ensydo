@@ -11,6 +11,10 @@
 //! Archiving and deleting a routine (the details' ⋯ menu, `workspace/habits.svelte.ts` `archive`
 //! and `remove`) go through the kernel's `updateHabit`, in the same queue; done tells
 //! [`Call::RoutineSet`], with the toast's Undo when there is one.
+//!
+//! Moving a routine into another list, out to Only me, or changing only whose check-ins count
+//! (`HabitMoveDialog.svelte`'s "In a list"; `habits.svelte.ts` `moveTo` and `#setMode`) goes
+//! through the kernel's `moveHabit`, in the same queue; done tells [`Call::RoutineMoved`].
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -19,10 +23,14 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::habits::{
-    checkin_log_id, create_habit, habit_of, set_checkin, set_habit_day, update_habit,
+    checkin_log_id, create_habit, habit_of, habit_records_of, move_habit, set_checkin,
+    set_habit_day, update_habit,
 };
 use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::repo::lists::delete_list;
 use ensydo_kernel::sync::gate::Gate;
+use ensydo_kernel::sync::storage::StorageAdapter as _;
+use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -31,6 +39,7 @@ use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 use crate::screens::routine_editor::{self, Draft};
+use crate::screens::routine_move;
 use crate::screens::routine_taps::{self, Change, Plan};
 
 /// What the shell asks of this feature.
@@ -67,6 +76,20 @@ pub enum Event {
     Save {
         /// The draft (`screens::routine_editor`).
         draft: Box<Draft>,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
+    /// Moves routine `id` into `list` (one the Move sheet offers, or the one it's in: only its
+    /// mode changes), or with `list` none out to Only me (`habits.svelte.ts` `moveTo`,
+    /// `#setMode`).
+    Move {
+        /// The habit's id.
+        id: String,
+        /// Where it goes; none: Only me.
+        #[serde(default)]
+        list: Option<String>,
+        /// Whose check-ins count there: `together` or `each` (Only me: ignored).
+        mode: String,
         /// The time (ms): the engine's clock.
         now: i64,
     },
@@ -291,6 +314,14 @@ pub fn update(
         }
         Event::Save { draft, now } => {
             return save_routine(checkins, screens, host, &draft, now, fx);
+        }
+        Event::Move {
+            id,
+            list,
+            mode,
+            now,
+        } => {
+            return move_routine(checkins, screens, host, Move { id, list, mode }, now, fx);
         }
     };
     let cx = screens.cx_at(now);
@@ -623,6 +654,219 @@ fn save_routine(
     });
 }
 
+/// What [`Event::Move`] asks.
+struct Move {
+    id: String,
+    list: Option<String>,
+    mode: String,
+}
+
+/// Handles [`Event::Move`]: queues the move after the writes before it. The list Share made for
+/// the routine (`forRoutine`), left empty and the user's, goes to the trash with it, as on the
+/// web; a routine that isn't there, that the user only watches, a list the sheet doesn't offer or
+/// a mode that isn't one writes nothing. Checked as the screens have it when the event comes, and
+/// again from storage when its turn comes (an Undo queued before it may have changed it).
+fn move_routine(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    m: Move,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let view = screens.view();
+    let shown = routine_move::shown(view, &m.id);
+    let text = |k: &str| shown.and_then(|h| h.get(k)).and_then(Value::as_str);
+    let name = text("name").unwrap_or_default().to_owned();
+    let from = text("listId").filter(|l| !l.is_empty()).map(str::to_owned);
+    let offered = |l: &str| {
+        from.as_deref() == Some(l)
+            || routine_move::targets(view, screens.spaces())
+                .iter()
+                .any(|(id, _)| id == l)
+    };
+    let why = move_refused(shown, m.list.as_deref().map(|l| (l, offered(l))), &m.mode);
+    let list_name = m
+        .list
+        .as_deref()
+        .map(|l| crate::screens::row::list_name(view, l));
+    let (id, list, mode) = (m.id.clone(), m.list.clone(), m.mode.clone());
+    let call = move |id: &str, moved: Option<String>, toast: bool, written: Vec<String>| {
+        Call::RoutineMoved {
+            id: id.to_owned(),
+            moved,
+            name: name.clone(),
+            list: m.list.clone(),
+            list_name: list_name.clone(),
+            toast,
+            written,
+        }
+    };
+    if let Some(why) = why {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: call(&m.id, None, false, Vec::new()),
+            error: Some(why.to_owned()),
+        }));
+        return;
+    }
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            Some(engine) => write_move(&engine, &id, list.as_deref(), &mode, now).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        match done {
+            Ok(Moved {
+                id: moved,
+                toast,
+                written,
+            }) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: call(&id, Some(moved), toast, written),
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: call(&id, None, false, Vec::new()),
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Why [`Event::Move`] can't move `shown` (the routine as the screens have it) into `list` (and
+/// whether the Move sheet offers it, or it's the one the routine is in): one that isn't there, or
+/// someone else's the user only watches, can't be moved; a list must be one offered, the mode one
+/// of the two.
+fn move_refused(
+    shown: Option<&Obj>,
+    list: Option<(&str, bool)>,
+    mode: &str,
+) -> Option<&'static str> {
+    match (shown, list) {
+        (None, _) => Some("no such routine"),
+        (Some(h), _) if ensydo_kernel::js::truthy(h.get("watching")) => {
+            Some("a routine the user only watches")
+        }
+        (_, Some((_, false))) => Some("no such list"),
+        (_, Some(_)) if !matches!(mode, "together" | "each") => Some("no such mode"),
+        _ => None,
+    }
+}
+
+/// How [`write_move`] went.
+struct Moved {
+    /// The routine's id now.
+    id: String,
+    /// It went to another place (not only its mode changed).
+    toast: bool,
+    /// The records it wrote or removed.
+    written: Vec<String>,
+}
+
+/// A stored list's fields, if it's a list.
+async fn list_fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
+    let r = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    Ok(r.and_then(|r| r.payload)
+        .filter(|p| p.get("type").and_then(Value::as_str) == Some("list"))
+        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned()))
+}
+
+/// Writes [`Event::Move`] as storage has it now: the routine and its list, the stored spaces'
+/// roles. A list must be the one it's in or one the Move sheet offers (not the Inbox, an area, one
+/// archived, in the trash, made for a routine, or one the user only watches). The list made for
+/// it that it leaves empty goes to the trash with it when the user owns it; if that fails, the
+/// move still stands. Returns its id now and the records it wrote or removed (the old habit's and
+/// the new one's, and the list).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "ms times are well within f64's integers"
+)]
+async fn write_move(
+    engine: &Engine,
+    id: &str,
+    list: Option<&str>,
+    mode: &str,
+    now: i64,
+) -> Result<Moved, String> {
+    let truthy = |f: &Obj, k: &str| ensydo_kernel::js::truthy(f.get(k));
+    let h = habit_of(engine, id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "no such routine".to_owned())?;
+    let from = h
+        .get("spaceId")
+        .and_then(Value::as_str)
+        .filter(|s| *s != engine.personal_space())
+        .map(str::to_owned);
+    let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
+    let toast = list != from.as_deref();
+    if let Some(l) = list.filter(|_| toast) {
+        let offered = list_fields(engine, l).await?.is_some_and(|f| {
+            !["inbox", "forRoutine", "archivedAt", "deletedAt"]
+                .iter()
+                .any(|k| truthy(&f, k))
+                && f.get("kind").and_then(Value::as_str) != Some("area")
+        }) && routine_move::role_in(&spaces, l) != SpaceRole::Viewer;
+        if !offered {
+            return Err("no such list".to_owned());
+        }
+    }
+    let mut written = vec![id.to_owned()];
+    written.extend(
+        habit_records_of(engine, &[id.to_owned()], None)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    let moved = move_habit(engine, id, list, mode, now as f64)
+        .await
+        .map_err(|e| e.to_string())?;
+    written.push(moved.clone());
+    written.extend(
+        habit_records_of(engine, std::slice::from_ref(&moved), None)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    if let Some(from) = from.filter(|_| toast)
+        && emptied(engine, &from, &spaces).await
+        && delete_list(engine, &from, now as f64).await.is_ok()
+    {
+        written.push(from);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    written.retain(|w| seen.insert(w.clone()));
+    Ok(Moved {
+        id: moved,
+        toast,
+        written,
+    })
+}
+
+/// List `from`, which a routine just left, is the one made for it (`forRoutine`), the user's
+/// (as the stored spaces say: one no pull has seen was made here), and no routine is left in it
+/// (archived ones too). A read that fails counts as not: the list stays.
+async fn emptied(
+    engine: &Engine,
+    from: &str,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
+) -> bool {
+    let made_for_it = matches!(list_fields(engine, from).await, Ok(Some(f))
+        if ensydo_kernel::js::truthy(f.get("forRoutine")));
+    if !made_for_it || routine_move::role_in(spaces, from) != SpaceRole::Owner {
+        return false;
+    }
+    engine.storage.by_space(from).await.is_ok_and(|records| {
+        !records.iter().any(|r| {
+            r.payload.as_ref().is_some_and(|p| {
+                p.get("type").and_then(Value::as_str) == Some("habit")
+                    && !ensydo_kernel::js::truthy(p.get("fields").and_then(|f| f.get("deletedAt")))
+            })
+        })
+    })
+}
+
 /// Writes [`Event::Save`]: creates the routine (in `list`, else the user's own) or changes
 /// routine `id`; returns its id and the records it wrote (the habit and the user's habitPrefs).
 async fn write_save(
@@ -696,7 +940,7 @@ async fn write_set(engine: &Engine, id: &str, now: i64, set: Set) -> Result<Vec<
 mod tests {
     use serde_json::json;
 
-    use super::{Obj, Set, refused};
+    use super::{Obj, Set, move_refused, refused};
 
     #[test]
     fn a_watched_or_missing_routine_is_refused_a_deleted_ones_undo_isnt() {
@@ -715,5 +959,33 @@ mod tests {
         assert!(refused(None, archive).is_some());
         assert!(refused(None, Set::Deleted { deleted: true }).is_some());
         assert_eq!(refused(None, Set::Deleted { deleted: false }), None);
+    }
+
+    #[test]
+    fn a_watched_or_missing_routine_isnt_moved_nor_into_a_list_not_offered() {
+        let obj = |v: serde_json::Value| v.as_object().cloned().unwrap_or_default();
+        let watched = obj(json!({ "id": "h", "listId": "l", "watching": true }));
+        let mine = obj(json!({ "id": "h" }));
+        let into = Some(("l", true));
+        assert_eq!(
+            move_refused(Some(&watched), into, "together"),
+            Some("a routine the user only watches")
+        );
+        assert_eq!(
+            move_refused(Some(&watched), None, "together"),
+            Some("a routine the user only watches")
+        );
+        assert_eq!(move_refused(None, into, "each"), Some("no such routine"));
+        assert_eq!(
+            move_refused(Some(&mine), Some(("inbox", false)), "each"),
+            Some("no such list")
+        );
+        assert_eq!(
+            move_refused(Some(&mine), into, "both"),
+            Some("no such mode")
+        );
+        assert_eq!(move_refused(Some(&mine), into, "each"), None);
+        // Only me takes no mode.
+        assert_eq!(move_refused(Some(&mine), None, ""), None);
     }
 }
