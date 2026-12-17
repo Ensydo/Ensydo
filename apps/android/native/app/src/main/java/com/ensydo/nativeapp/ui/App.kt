@@ -90,6 +90,7 @@ import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.members.AssigneesModel
+import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.list.ListViewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
@@ -474,6 +475,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val body = card?.body
                 // The When picker over the card, and the page it opened on.
                 var whenPage by remember { mutableStateOf<WhenPage?>(null) }
+                // The chips' sheets (the web's tag and assignee chips open them): this task's, the
+                // core's batch `tag` and `assign` with its id; Assign only where the list allows it.
+                var cardTags by remember(req.task?.id) { mutableStateOf(false) }
+                var cardAssign by remember(req.task?.id) { mutableStateOf(false) }
+                val cardPeopleKey = remember(cardList) { cardList?.let(AssigneesModel::key) }
+                val cardPeople by rememberCoreScreen(vm.screens, cardPeopleKey, "members", AssigneesModel::parse)
                 val context = LocalContext.current
                 val untitled = stringResource(R.string.untitled)
                 val server = state.session?.server.orEmpty()
@@ -545,7 +552,29 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.card = CardRequest(sub, CardOrigin.None)
                     },
                     onWontDo = { task, series -> vm.wontDo(task.id, series) },
+                    onTags = { cardTags = true },
+                    onAssignee = if (cardPeople?.takeIf { it.list == cardList }?.canAssign == true) ({ cardAssign = true }) else null,
                 )
+                req.task?.let { t ->
+                    val ids = listOf(t.id)
+                    TagSheet(
+                        screens = vm.screens,
+                        ids = ids,
+                        visible = cardTags,
+                        onDismiss = { cardTags = false },
+                        onPick = { tag, add -> BatchEvents.tag(vm.screens, ids, tag, add) },
+                    )
+                    if (cardList != null) {
+                        MemberPicker(
+                            screens = vm.screens,
+                            list = cardList,
+                            visible = cardAssign,
+                            onDismiss = { cardAssign = false },
+                            onAssign = { BatchEvents.assign(vm.screens, ids, it) },
+                            current = card?.facts?.assignee?.id,
+                        )
+                    }
+                }
                 WhenSheet(
                     model = card?.dates,
                     visible = whenPage != null,

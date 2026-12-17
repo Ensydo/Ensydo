@@ -51,7 +51,15 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 // @feature:tasks.open-details
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Unit)? = null) {
+fun CardChips(
+    facts: CardFacts,
+    modifier: Modifier = Modifier,
+    onWhen: (() -> Unit)? = null,
+    /** The tags chip: the tag sheet. */
+    onTags: (() -> Unit)? = null,
+    /** The assignee chip: the member picker (null where the list doesn't let the user assign). */
+    onAssignee: (() -> Unit)? = null,
+) {
     val c = LocalColors.current
     val words = currentRowWords()
     // The icons are 14 px of a rem on the web, so they grow with the text size: sp, not dp.
@@ -84,14 +92,14 @@ fun CardChips(facts: CardFacts, modifier: Modifier = Modifier, onWhen: (() -> Un
             }
         }
         facts.assignee?.let { a ->
-            Chip(c.fillQuiet, "detail-assignee") {
+            Chip(c.fillQuiet, "detail-assignee", onAssignee) {
                 MemberAvatar(a, face)
                 // The core's name as is (none without a shared profile: the avatar alone).
                 if (a.name.isNotEmpty()) Txt(a.name, Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
         }
         if (facts.tags.isNotEmpty()) {
-            Chip(c.fillQuiet, "detail-tags") {
+            Chip(c.fillQuiet, "detail-tags", onTags) {
                 Ico(LucidePaths.Tag, c.mutedForeground, icon)
                 Txt(facts.tags.joinToString(" "), Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
