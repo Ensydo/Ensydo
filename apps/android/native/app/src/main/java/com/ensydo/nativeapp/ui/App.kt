@@ -612,6 +612,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
                     onSave = { title -> vm.addTask(title, req.section, req.at) },
+                    quickMarks = vm::quickMarks,
+                    onSaveNew = { title, kept -> vm.addTask(title, req.section, req.at, kept) },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     notesCore = notesCore,

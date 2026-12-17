@@ -41,6 +41,9 @@ class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
         }
     }
 
+    /** Quick add's reading of [input] (`Core.quick_add`). */
+    fun quickAdd(input: String): String = core.quickAdd(input)
+
     /** The model the core published for [key]. */
     fun screen(key: String): String = requireNotNull(core.screen(key)) { "no model for $key" }
 

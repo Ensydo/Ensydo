@@ -307,6 +307,23 @@ class Driver(
     }
 
     /**
+     * Quick add's reading of a new task's title as it's typed (`ensydo_core::screens::quick_add`:
+     * its date words' spans, what it sets); null when it can't be read. Never on the main thread.
+     */
+    fun quickAdd(input: String): String? {
+        OffMain.check("core.quickAdd")
+        if (closed) return null
+        return try {
+            core.quickAdd(input)
+        } catch (e: CoreException) {
+            Log.w(TAG, "a new task's title couldn't be read: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
      * The routine editor for [input] (`ensydo_core::screens::routine_editor`), worked out on the
      * core's thread; null for a routine that isn't there. Never on the main thread.
      */

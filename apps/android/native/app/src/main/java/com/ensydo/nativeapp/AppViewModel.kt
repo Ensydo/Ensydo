@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.OtherReminder
 import com.ensydo.nativeapp.ui.dates.OtherWheel
+import com.ensydo.nativeapp.ui.QuickMark
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenReading
 import com.ensydo.nativeapp.core.BrowseModel
@@ -1624,12 +1625,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(spaceId = spaceId)
     }
 
+    /** Quick add's marks on a new task's [text] as typed, but for the words kept as text ([ignored]). */
+    suspend fun quickMarks(text: String, ignored: List<String>): List<QuickMark> {
+        val at = now()
+        return withContext(Dispatchers.Default) {
+            val input = JSONObject().put("text", text).put("ignored", JSONArray(ignored)).put("now", at).put("note", false).toString()
+            driver?.quickAdd(input)?.let(QuickMark::parse).orEmpty()
+        }
+    }
+
     /**
      * Quick add's Enter: the core's add event, which reads the text as the web's quick add does
      * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
      * asks for a push. Added from the open list; the Inbox when none is open.
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null) {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList()) {
         if (title.isBlank() || unlockedAs == null) return
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
         // starting today), Upcoming (the Inbox, from tomorrow), Someday (the Inbox, put off), a
@@ -1638,7 +1648,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         val at = now()
         driver?.send {
-            val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
+            val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", false)
             val from = when {
                 // A day tapped on the calendar: the core picks the hour from the finger's minute.
                 spot != null -> JSONObject().put("from", "calendar").put("date", spot.date).put("minute", spot.minute ?: JSONObject.NULL)

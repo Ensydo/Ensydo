@@ -242,7 +242,7 @@ internal class ChipTransformation(
  * Watched before the field sees it ([PointerEventPass.Initial]): only the tap's end is taken, and
  * not a drag or a long press (which select). [at] finds the link under a point; [onTap] gets it and where it was tapped.
  */
-internal fun Modifier.linkTaps(at: State<(Offset) -> NoteLink?>, onTap: (NoteLink, Offset) -> Unit): Modifier = this.pointerInput(Unit) {
+internal fun <T : Any> Modifier.linkTaps(at: State<(Offset) -> T?>, onTap: (T, Offset) -> Unit): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         while (true) {
