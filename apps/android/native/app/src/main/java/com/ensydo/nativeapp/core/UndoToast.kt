@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `trashed`, `moved`, `dated`, `pinned`, `prioritized` or `kinded`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `listArchived` or `listTrashed`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */

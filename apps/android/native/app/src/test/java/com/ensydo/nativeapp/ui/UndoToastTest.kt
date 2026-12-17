@@ -30,7 +30,7 @@ class UndoToastTest : NotesComposeTest() {
     }
 
     private fun words(t: UndoToast) {
-        rule.setContent { EnsydoTheme { Text(undoText(t)) } }
+        rule.setContent { EnsydoTheme { Text(undoText(t).orEmpty()) } }
     }
 
     @Test
@@ -73,6 +73,25 @@ class UndoToastTest : NotesComposeTest() {
     fun aDeletedListWithoutANameIsUntitled() {
         words(parse("""{"kind":"listTrashed","name":""}"""))
         rule.onNodeWithText("\"Untitled\" moved to the trash").assertExists()
+    }
+
+    @Test
+    fun aWontDoSaysSoAndItsCount() {
+        words(parse("""{"kind":"wontDo","count":2,"movedOn":false}"""))
+        rule.onNodeWithText("2 tasks closed as won’t do").assertExists()
+    }
+
+    // A newer core's toast this version can't word: none shown, and it's let go at once.
+    @Test
+    fun aToastOfAnUnknownKindIsNotShown() {
+        val gone = mutableListOf<Long>()
+        val t = parse("""{"kind":"somethingNew","count":1}""")
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = { gone += it.undo }) } }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("undo-toast-undo").assertDoesNotExist()
+        assertEquals(listOf(7L), gone)
     }
 
     @Test
