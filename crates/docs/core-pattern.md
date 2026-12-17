@@ -659,6 +659,19 @@ add's parser for nothing).
   `"tick"` (`line`, `done`) ticks one. `mode` carries the notes as the editor has them (`body`), so
   what was typed and not written yet is split too. `checklistAllowed` is false on a note. Lines are written entry by entry (`update_checklist`),
   the notes and the mode as fields. Its `Done` is `call: batch` with the task's id.
+- The task card's comments (`TaskComments.svelte`, `repo/comments.ts`, `repo/marks.ts`): each
+  comment carries its author's `name` and `avatar`, `own` (the user's: its menu edits and
+  deletes it), `unread` (its dot) and `code` (Copy link's `<server>/t/<card code>#c-<code>`,
+  with the card's `code` from the screens' link index); the card carries `readUpTo`, the newest
+  unread comment's time. The `comments` feature (`features/comments.rs`) writes them:
+  `{"feature":"comments","event":"add","now":…,"taskId":…,"body":…}` sends one (Markdown,
+  trimmed; a reply is just the next comment), `"edit"` (`id`, `body`) and `"delete"` (`id`) touch
+  only the user's own, `"restore"` (`id`) is the delete toast's Undo (`deletedAt` back to null,
+  as the web's), and `"markRead"` (`taskId`, `at`: the card's `readUpTo`) reads the task's
+  comments up to `at` or now, whichever is later. Its `Done` is `call: batch` with the comment's
+  id (or the read mark's). Files with a comment (uploads) aren't here yet, and the unsent comment
+  is the shell's: the web keeps it in the device's own database (`comment-drafts.ts`), not a
+  record.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

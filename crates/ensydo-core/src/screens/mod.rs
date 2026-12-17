@@ -1128,9 +1128,14 @@ impl Screens {
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
             ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
                 .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
-            ScreenKey::Task { id } => {
-                task::build(v, cx, id).map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
-            }
+            ScreenKey::Task { id } => task::build(v, cx, id).map_or(Screen::Missing, |t| {
+                #[cfg(feature = "markdown")]
+                let t = task::TaskCard {
+                    code: self.link_index.borrow_mut().task_code(id, v),
+                    ..t
+                };
+                Screen::Task(Box::new(t))
+            }),
             ScreenKey::Upcoming => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
