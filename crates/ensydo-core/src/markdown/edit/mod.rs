@@ -150,9 +150,20 @@ pub enum Edit {
         /// The cell under the finger or the pointer.
         head: [usize; 2],
     },
+    /// A click with Shift in a cell of a table (`prosemirror-tables`' `handleMouseDown`): the range
+    /// from the range's anchor cell, else from the caret's cell when it is another cell of that table,
+    /// to `head` (`[row, column]`). Nothing elsewhere: the text field extends its selection.
+    ExtendCells {
+        /// The table's path of child indices from the document.
+        table: Vec<usize>,
+        /// The cell clicked.
+        head: [usize; 2],
+    },
     /// An arrow without Shift on a range of cells: the range goes, the caret to the head cell's
-    /// start (right, down) or to the end of the text before it (left, up). Nothing without a range:
-    /// the text field moves its caret.
+    /// start (right, down) or to the end of the text before it (left, up). Without a range, at a
+    /// cell's edge (for up and down the shell says the caret is on its first or last line), the
+    /// caret goes to the next cell or out of the table; elsewhere nothing: the text field moves
+    /// its caret.
     Arrow {
         /// Which arrow.
         dir: Dir,
@@ -268,6 +279,7 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             anchor,
             head,
         } => ed.drag_cells(table, *anchor, *head),
+        Edit::ExtendCells { table, head } => ed.extend_cells(table, *head),
         Edit::Arrow { dir } => ed.leave_cells(*dir),
         Edit::ToggleMark { mark } => ed.toggle_cell_mark(mark),
         Edit::Cut => ed.cut_cells(),

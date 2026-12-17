@@ -157,11 +157,34 @@ impl Ed {
         }
     }
 
+    /// A click with Shift on the cell `head` of the table at `table`: the range from the range's
+    /// anchor, else from the caret's cell when it is another cell of that table. From a cell of
+    /// another table, that cell alone (`setCellSelection` falls back to the anchor).
+    pub(super) fn extend_cells(&mut self, table: &[usize], head: [usize; 2]) {
+        let Some(cell) = self.caret_cell() else {
+            return;
+        };
+        let anchor = match self.cells_in {
+            Some(anchor) => anchor,
+            None if cell.table != table || [cell.row, cell.col] != head => [cell.row, cell.col],
+            None => return,
+        };
+        if cell.table == table {
+            self.drag_cells(table, anchor, head);
+        } else {
+            self.select_range(&cell.table.clone(), anchor, (anchor[0], anchor[1]));
+        }
+    }
+
     /// An arrow on a range (`Selection.near($headCell, dir)`): toward the end, the start of the
     /// head cell; toward the start, the end of the textblock before it in the document, else the
     /// head cell's start.
     pub(super) fn leave_cells(&mut self, dir: Dir) {
-        let Some(cell) = self.caret_cell().filter(|_| self.cells_in.is_some()) else {
+        if self.cells_in.is_none() {
+            self.arrow_in_cell(dir);
+            return;
+        }
+        let Some(cell) = self.caret_cell() else {
             return;
         };
         let mut cell_path = cell.table;
@@ -178,6 +201,70 @@ impl Ed {
             self.path = first;
             self.offset = 0;
         }
+        self.stored = None;
+    }
+
+    /// An arrow at a cell's edge without a range (`prosemirror-tables`' `arrow`): left and right go
+    /// to the end (or start) of the textblock before (or after) the cell in the document's order;
+    /// up and down to the start of the cell above (or below), else out of the table to the end of
+    /// the textblock before it (or the start of the one after), else to the table's own start (or
+    /// end). Nothing away from the edge: the text field moves its caret.
+    fn arrow_in_cell(&mut self, dir: Dir) {
+        let (Some(cell), Some(depth)) = (self.caret_cell(), self.cell_depth()) else {
+            return;
+        };
+        if !self.at_cell_edge(depth, dir) {
+            return;
+        }
+        let mut cell_path = cell.table.clone();
+        cell_path.extend([cell.row, cell.col]);
+        let (to, end) = match dir {
+            // `Selection.near` from just outside the cell; with nothing that way, it finds the
+            // caret's own cell again: no change. (Left in a table that opens the note puts the web's
+            // gap cursor before it; there is none here.)
+            Dir::Left => match last_textblock_before(&self.doc, &cell_path) {
+                Some(p) => (p, true),
+                None => return,
+            },
+            Dir::Right => match first_textblock_after(&self.doc, &cell_path) {
+                Some(p) => (p, false),
+                None => return,
+            },
+            Dir::Up | Dir::Down => {
+                if let Some((row, col)) = self.next_cell(&cell, dir) {
+                    let mut next = cell.table.clone();
+                    next.extend([row, col]);
+                    match self.edge_textblock(&next, true) {
+                        Some(first) => (first, false),
+                        None => return,
+                    }
+                } else if dir == Dir::Up {
+                    // Out of the table, else (nothing before it) its first cell's start.
+                    match last_textblock_before(&self.doc, &cell.table) {
+                        Some(p) => (p, true),
+                        None => match self.edge_textblock(&cell.table, true) {
+                            Some(p) => (p, false),
+                            None => return,
+                        },
+                    }
+                } else {
+                    // Out of the table, else (nothing after it) its last cell's end.
+                    match first_textblock_after(&self.doc, &cell.table) {
+                        Some(p) => (p, false),
+                        None => match self.edge_textblock(&cell.table, false) {
+                            Some(p) => (p, true),
+                            None => return,
+                        },
+                    }
+                }
+            }
+        };
+        self.offset = if end {
+            self.node(&to).map_or(0, |b| inline::len(&b.content))
+        } else {
+            0
+        };
+        self.path = to;
         self.stored = None;
     }
 
@@ -507,6 +594,14 @@ fn last_textblock_before(doc: &Node, at: &[usize]) -> Option<Vec<usize>> {
     all.into_iter()
         .rev()
         .find(|p| p.as_slice() < at && !p.starts_with(at))
+}
+
+/// The first textblock after the node at a path (and all inside it), in the document's order.
+fn first_textblock_after(doc: &Node, at: &[usize]) -> Option<Vec<usize>> {
+    let mut all = Vec::new();
+    textblocks(doc, &mut Vec::new(), &mut all);
+    all.into_iter()
+        .find(|p| p.as_slice() > at && !p.starts_with(at))
 }
 
 /// The first textblock at or after a path, in the document's order.

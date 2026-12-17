@@ -41,6 +41,7 @@ type Step =
   | { op: 'unlink'; from: number; to: number }
   | { op: 'selectCells' | 'arrow'; dir: Dir }
   | { op: 'dragCells'; table: number[]; anchor: [number, number]; head: [number, number] }
+  | { op: 'extendCells'; table: number[]; head: [number, number] }
   | { op: 'toggleMark'; mark: 'bold' | 'italic' | 'strike' | 'code' }
   | { op: 'cut' }
   | { op: 'copy' };
@@ -264,7 +265,9 @@ function play(editor: Editor, step: Step, html = '') {
       if (press(editor, ARROW[step.dir], true)) inCells.add(editor);
       return;
     case 'arrow':
-      if (editor.state.selection instanceof CellSelection) press(editor, ARROW[step.dir]);
+      // On a range, or at a cell's edge (`prosemirror-tables`' `arrow`); elsewhere the browser
+      // moves the caret, which jsdom doesn't: the core's answer is then no change either.
+      press(editor, ARROW[step.dir]);
       return;
     case 'dragCells': {
       const sel = new CellSelection(
@@ -273,6 +276,22 @@ function play(editor: Editor, step: Step, html = '') {
       );
       editor.view.dispatch(editor.state.tr.setSelection(sel));
       inCells.add(editor);
+      return;
+    }
+    case 'extendCells': {
+      // A click with Shift on a cell: prosemirror-tables' `handleMouseDown`, with the cell under
+      // the pointer (jsdom has no layout for `posAtCoords`).
+      const { view } = editor;
+      const $cell = cellAt(editor, step.table, step.head);
+      const dom = view.nodeDOM($cell.pos) as HTMLElement;
+      const posAtCoords = view.posAtCoords.bind(view);
+      view.posAtCoords = () => ({ pos: $cell.pos + 2, inside: -1 });
+      dom.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true }),
+      );
+      dom.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      view.posAtCoords = posAtCoords;
+      if (editor.state.selection instanceof CellSelection) inCells.add(editor);
       return;
     }
     case 'toggleMark': {
@@ -465,6 +484,12 @@ const drag = (anchor: [number, number], head: [number, number], table = [0]): Pl
   op: 'dragCells',
   table,
   anchor,
+  head,
+});
+/** A click with Shift on a cell of the table at `table` */
+const shiftClick = (head: [number, number], table = [0]): Plan => ({
+  op: 'extendCells',
+  table,
   head,
 });
 const mark = (m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({ op: 'toggleMark', mark: m });
@@ -951,6 +976,30 @@ const scenarios: [string, Plan[]][] = [
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), arrow('up')]],
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), arrow('down')]],
   [T3.replace('z ', 'z‸ '), [shift('left'), arrow('left')]],
+  // A plain arrow at a cell's edge goes to the next cell, across rows, or out of the table
+  [T3.replace('a ', 'a‸ '), [arrow('right')]],
+  [T3.replace(' b', ' ‸b'), [arrow('left')]],
+  [T3.replace('b ', 'b‸ '), [arrow('right')]],
+  [T3.replace(' 1', ' ‸1'), [arrow('left')]],
+  [T3.replace('z ', 'z‸ '), [arrow('right')]],
+  [T3.replace('z ', 'z‸ ') + '\n\nq', [arrow('right')]],
+  ['p\n\n' + T3.replace(' a', ' ‸a'), [arrow('left')]],
+  [T3.replace('x y', 'x‸ y'), [arrow('right')]],
+  [T3.replace('a ', 'a‸ '), [arrow('down')]],
+  [T3.replace('a ', 'a‸ '), [arrow('down'), arrow('down'), arrow('up')]],
+  [T3.replace('z ', 'z‸ '), [arrow('up')]],
+  [T3.replace('z ', 'z‸ ') + '\n\nq', [arrow('down')]],
+  ['p\n\n' + T3.replace(' b', ' ‸b'), [arrow('up')]],
+  // At the note's start there is nothing before the table: up goes to its start. (Left there puts
+  // the web's gap cursor before the table, which the native editor doesn't have: it stays.)
+  [T3.replace(' b', ' ‸b'), [arrow('up')]],
+  // A click with Shift on a cell: a range from the caret's cell, or the range's anchor
+  [T3.replace('a ', 'a‸ '), [shiftClick([2, 1])]],
+  [T3.replace('a ', 'a‸ '), [shiftClick([0, 0])]],
+  [T3.replace('z ', 'z‸ '), [shiftClick([0, 0]), shiftClick([1, 0])]],
+  [T3.replace('a ', 'a‸ '), [shift('right'), shiftClick([2, 0])]],
+  [T3.replace('a ', 'a‸ '), [shiftClick([1, 1]), { type: 'X' }]],
+  [T3.replace('a ', 'a‸ ') + '\n\n' + T3, [shiftClick([1, 1], [1])]],
   [T3.replace('a ', 'a‸ '), [shift('right'), back]],
   [T3.replace('1 ', '1‸ '), [shift('right'), shift('down'), back, back]],
   [T3.replace('a ', 'a‸ '), [shift('right'), shift('down'), shift('down'), back]],
