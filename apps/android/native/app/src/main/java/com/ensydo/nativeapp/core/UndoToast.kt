@@ -27,14 +27,21 @@ data class UndoToast(
     val unpinned: Boolean = false,
     /** What a Turn into made them: `note` or `task`. */
     val into: String = "",
+    /** The list archived or deleted; empty: "Untitled". */
+    val name: String = "",
+    /** Archived, or taken out of the archive. */
+    val archived: Boolean = false,
+    /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
+    val call: String = "batch",
 ) {
     companion object {
-        /** The `undo` of a `batch` call's end; null when it has none. */
-        fun parse(undo: JSONObject?): UndoToast? {
+        /** The `undo` of a [call]'s end (`batch` or `lists`); null when it has none. */
+        fun parse(undo: JSONObject?, call: String = "batch"): UndoToast? {
             val u = undo ?: return null
             val t = u.optJSONObject("toast") ?: return null
             return UndoToast(
                 undo = u.getLong("undo"),
+                call = call,
                 kind = t.getString("kind"),
                 count = t.optInt("count"),
                 movedOn = t.optBoolean("movedOn"),
@@ -43,6 +50,8 @@ data class UndoToast(
                 inbox = t.optBoolean("inbox"),
                 unpinned = t.optBoolean("unpinned"),
                 into = t.optString("into"),
+                name = t.optString("name"),
+                archived = t.optBoolean("archived"),
             )
         }
     }

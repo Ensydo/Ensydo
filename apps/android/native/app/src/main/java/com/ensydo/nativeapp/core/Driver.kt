@@ -43,10 +43,10 @@ sealed interface SyncNote {
     /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), or the ⋯ menu's (`{"call":"routineSet",…}`, its toast), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
-    /** A lists call ended without an error; [made] is the list a Create made. */
+    /** A lists Create ended without an error; [made] is the list it made. */
     @Immutable
-    data class ListsDone(val made: String?) : SyncNote
-    /** A bulk action (`batch`) ended with a toast that offers its Undo. */
+    data class ListsDone(val made: String) : SyncNote
+    /** A bulk action (`batch`) or a list's Archive or Delete (`lists`) ended with a toast that offers its Undo. */
     @Immutable
     data class Undoable(val toast: UndoToast) : SyncNote
 
@@ -291,8 +291,13 @@ class Driver(
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
                 routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
-                call == "lists" -> SyncNote.ListsDone(op.getJSONObject("call").optString("made").ifEmpty { null })
-                call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"))
+                // An Archive's or Delete's end offers its Undo; a Create's opens the list it made.
+                call == "lists" -> op.getJSONObject("call").let { c ->
+                    UndoToast.parse(c.optJSONObject("undo"), call)?.let(SyncNote::Undoable)
+                        ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
+                        ?: SyncNote.Ended(call)
+                }
+                call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
                     ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call)
                 call.isNotEmpty() -> SyncNote.Ended(call)
                 else -> SyncNote.Other
