@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -121,4 +123,17 @@ internal fun EnsydoMaterial(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = materialColors(dark), typography = materialType, shapes = materialShapes) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides ControlsTouch.control, content = content)
     }
+}
+
+/**
+ * A stock menu item's colours from the tokens: the text in the foreground, its Lucide icon muted;
+ * a [destructive] one (Delete) both in the destructive red, as the web's menu.
+ */
+@Composable
+internal fun menuItemColors(destructive: Boolean = false): MenuItemColors {
+    val c = LocalColors.current
+    return MenuDefaults.itemColors(
+        textColor = if (destructive) c.destructive else c.foreground,
+        leadingIconColor = if (destructive) c.destructive else c.mutedForeground,
+    )
 }

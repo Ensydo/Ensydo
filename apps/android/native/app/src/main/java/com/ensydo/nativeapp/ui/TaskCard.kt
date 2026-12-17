@@ -81,10 +81,16 @@ import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
+import androidx.compose.ui.res.stringResource
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import com.ensydo.nativeapp.ui.lucide.Pin
+import com.ensydo.nativeapp.ui.lucide.PinOff
+import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.Undo2
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -313,6 +319,12 @@ fun TaskCardOverlay(
     onDone: (flashId: String?) -> Unit,
     onCheckOff: (String) -> Unit,
     onUncheck: (String) -> Unit,
+    /** Pins or unpins it (⋯ → Pin). */
+    onPin: (task: Task, pinned: Boolean) -> Unit = { _, _ -> },
+    /** Deletes it (⋯ → Delete task), once the card has closed. */
+    onDelete: (task: Task) -> Unit = {},
+    /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
+    moreEntries: List<CardMenuEntry> = emptyList(),
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
     startFull: Boolean = false,
     /** Its dates from the core's task card (the When chip); null for a new task or until the core has them. */
@@ -326,6 +338,8 @@ fun TaskCardOverlay(
      * changed title, the notes), so they reach the task before it moves under a new id.
      */
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
+    /** Opens with ⋯'s sheet shown (a screenshot of it). */
+    startMore: Boolean = false,
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -381,13 +395,14 @@ fun TaskCardOverlay(
         if (task == null) onSave(t) else if (t != task.title) onRename(task, t)
     }
 
-    fun close(then: (() -> Unit)? = null) {
+    /** [leaving]: the task goes (Delete), so the card fades rather than riding back into its row. */
+    fun close(leaving: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         geo.stop()
         focus.clearFocus()
         commit()
         geo.phase = CardPhase.Closing
-        val row = task?.let { rowRect(it.id) }
+        val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             when {
@@ -396,7 +411,7 @@ fun TaskCardOverlay(
                     animate(geo.ty, geo.screenH + 40f * px, animationSpec = tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
                     onDone(null)
                 }
-                row != null && geo.ty < 1f -> {
+                row != null && task != null && geo.ty < 1f -> {
                     // The ride back into the row: inOut for every track; the body fades 15 % → 55 %.
                     animate(1f, 0f, animationSpec = tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
@@ -405,7 +420,7 @@ fun TaskCardOverlay(
                     }
                     onDone(task.id)
                 }
-                req.origin is CardOrigin.Plus && geo.ty < 1f -> {
+                req.origin is CardOrigin.Plus && geo.ty < 1f && !leaving -> {
                     animate(geo.ride, 0f, animationSpec = tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.ride = v }
                     onDone(null)
                 }
@@ -416,6 +431,19 @@ fun TaskCardOverlay(
             }
             then?.invoke()
         }
+    }
+
+    var moreOpen by remember { mutableStateOf(startMore) }
+    val menu = if (task == null || !moreOpen) emptyList() else buildList {
+        add(
+            CardMenuEntry("done", stringResource(if (task.done) R.string.tile_undone else R.string.tile_done), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
+                if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
+            },
+        )
+        val pinned = facts.pinned
+        add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
+        addAll(moreEntries)
+        add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
@@ -454,6 +482,16 @@ fun TaskCardOverlay(
     }
 
     BackHandler(enabled = geo.phase != CardPhase.Closing) { close() }
+
+    CardMoreSheet(
+        visible = moreOpen && geo.phase != CardPhase.Closing,
+        entries = menu,
+        onPick = { e ->
+            moreOpen = false
+            if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
+        },
+        onDismiss = { moreOpen = false },
+    )
 
     val connection = remember(geo) {
         object : NestedScrollConnection {
@@ -542,7 +580,8 @@ fun TaskCardOverlay(
                     dates = if (isNew) null else dates,
                     onWhen = onWhen,
                     placeMenu = placeMenu,
-                    onMoved = { send -> close(send) },
+                    onMoved = { send -> close(then = send) },
+                    onMore = if (task == null) null else ({ moreOpen = true }),
                 )
             },
         ) { ms, cons ->
@@ -652,12 +691,15 @@ private fun CardContent(
     onWhen: (WhenPage) -> Unit,
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
     onMoved: (send: () -> Unit) -> Unit = {},
+    /** ⋯: the task's menu (null on a new task's card). */
+    onMore: (() -> Unit)?,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(isNew) { if (isNew) focus.requestFocus() }
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
+    val moreLabel = stringResource(R.string.more)
     val full = geo.m > 0f
     Column(
         Modifier
@@ -809,6 +851,20 @@ private fun CardContent(
             }
             if (dates != null) {
                 WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
+            }
+            if (onMore != null) {
+                // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
+                Box(
+                    Modifier
+                        .size(width = 40.dp, height = 44.dp)
+                        .tap(onClick = onMore)
+                        .testTag("detail-more")
+                        .semantics { contentDescription = moreLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Ico(LucidePaths.Ellipsis, c.mutedForeground, 22.dp)
+                }
+                Spacer(Modifier.width(6.dp))
             }
             PressBox(
                 onClick = onSave,
