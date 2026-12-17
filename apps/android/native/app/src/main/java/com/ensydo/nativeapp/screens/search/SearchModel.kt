@@ -35,10 +35,27 @@ data class Hit(val task: TaskRow, val marks: List<Mark>, val context: Context?, 
 @Immutable
 data class ListHit(val id: String, val name: String, val section: String?)
 
+/** A filter's kind (the core's `FilterKind`), with what it is typed as. */
+enum class FilterKind(val prefix: String) {
+    Tag("#"),
+    List("in:"),
+    Person("@"),
+    Status("is:"),
+}
+
+/**
+ * A filter on or offered (the core's `FilterOption`): [token] is what it is in a query (`#travel`,
+ * `in:<list id>`, `@<user id>`, `is:done`); [name] the tag, list name (empty: untitled), person's
+ * name, or `open`/`done`; [you] the person is the user.
+ */
+@Immutable
+data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false)
+
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
  * nothing typed ([recent]), the recently changed tasks and the first tags; typed, the found
- * tasks, lists and tags. In the core's order; nothing here sorts or filters.
+ * tasks, lists and tags. [filters] are the query's filters; while one is being typed at its end
+ * ([typing]), [options] are what can follow it. In the core's order; nothing here sorts or filters.
  */
 @Immutable
 data class SearchModel(
@@ -49,9 +66,15 @@ data class SearchModel(
     val tags: List<String>,
     val hiddenTags: Int,
     val recent: Boolean,
+    val filters: List<FilterOption> = emptyList(),
+    val typing: FilterKind? = null,
+    val options: List<FilterOption> = emptyList(),
 ) {
     /** Typed, and nothing found. */
     val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty()
+
+    /** A filter other than a tag is being typed: what can follow it shows instead of results. */
+    val picking get() = typing != null && typing != FilterKind.Tag
 
     companion object {
         fun parse(json: JSONObject): SearchModel = SearchModel(
@@ -64,7 +87,21 @@ data class SearchModel(
             tags = json.getJSONArray("tags").let { a -> List(a.length()) { a.getString(it) } },
             hiddenTags = json.optInt("hiddenTags"),
             recent = json.getBoolean("recent"),
+            filters = json.optJSONArray("filters")?.objects()?.map(::option).orEmpty(),
+            typing = json.optStringOrNull("typing")?.let(::kind),
+            options = json.optJSONArray("options")?.objects()?.map(::option).orEmpty(),
         )
+
+        private fun kind(k: String): FilterKind = when (k) {
+            "tag" -> FilterKind.Tag
+            "list" -> FilterKind.List
+            "person" -> FilterKind.Person
+            "status" -> FilterKind.Status
+            else -> throw org.json.JSONException("a filter's kind: $k")
+        }
+
+        private fun option(o: JSONObject) =
+            FilterOption(kind(o.getString("kind")), o.getString("token"), o.getString("name"), o.optBoolean("you"))
 
         private fun hit(h: JSONObject): Hit {
             val row = h.getJSONObject("row")
@@ -91,6 +128,6 @@ data class SearchModel(
 
         private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
-        private fun JSONObject.optStringOrNull(key: String) = if (isNull(key)) null else optString(key)
+        private fun JSONObject.optStringOrNull(key: String) = if (!has(key) || isNull(key)) null else optString(key)
     }
 }

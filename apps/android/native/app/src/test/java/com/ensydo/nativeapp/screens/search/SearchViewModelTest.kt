@@ -79,4 +79,39 @@ class SearchViewModelTest {
         vm.release()
         waitFor { core.watching.isEmpty() }
     }
+
+    // @feature:search.filters
+    @Test
+    fun aPickedFilterIsAChipInPlaceOfWhatWasTyped() {
+        val core = Fake()
+        val vm = SearchViewModel(core)
+        vm.hold()
+        vm.type("passport #tr")
+        waitFor { SearchViewModel.keyOf("passport #tr") in core.watching }
+
+        val travel = FilterOption(FilterKind.Tag, "#travel", "travel")
+        assertEquals("passport ", vm.pick(travel))
+        assertEquals(listOf(travel), vm.filters.value)
+        // The chip's token is a finished word, before the words.
+        waitFor { SearchViewModel.keyOf("#travel passport ") in core.watching }
+
+        // Picked again: still one chip.
+        vm.type("")
+        vm.pick(travel)
+        assertEquals(listOf(travel), vm.filters.value)
+        val done = FilterOption(FilterKind.Status, "is:done", "done")
+        vm.type("is:d")
+        assertEquals("", vm.pick(done))
+        waitFor { SearchViewModel.keyOf("#travel is:done ") in core.watching }
+
+        vm.unpick(travel)
+        assertEquals(listOf(done), vm.filters.value)
+        waitFor { SearchViewModel.keyOf("is:done ") in core.watching }
+
+        // A new search starts with none.
+        vm.clear()
+        assertEquals(emptyList<FilterOption>(), vm.filters.value)
+        waitFor { SearchViewModel.keyOf("") in core.watching }
+        vm.release()
+    }
 }

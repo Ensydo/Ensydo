@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +52,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -61,18 +67,22 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.search.FilterKind
+import com.ensydo.nativeapp.screens.search.FilterOption
 import com.ensydo.nativeapp.screens.search.Hit
 import com.ensydo.nativeapp.screens.search.ListHit
 import com.ensydo.nativeapp.screens.search.Mark
 import com.ensydo.nativeapp.screens.search.SearchModel
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.search.Source
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
@@ -92,7 +102,7 @@ fun SearchCard(
     onLift: () -> Unit,
 ) {
     DisposableEffect(search) {
-        search.type("")
+        search.clear()
         search.hold()
         onDispose { search.release() }
     }
@@ -101,9 +111,9 @@ fun SearchCard(
         model = (state as? ScreenState.Ready)?.model?.takeIf { it.recent },
         pick = pick,
         onLift = onLift,
-        // A tag filters the search to it, as typed: `#tag `.
+        // A tag filters the search to it: a chip.
         onTag = { tag ->
-            search.type("#$tag ")
+            search.pick(tagFilter(tag))
             onLift()
         },
     )
@@ -163,23 +173,34 @@ fun FloatSearch(
         onDispose { search.release() }
     }
     val state by search.state.collectAsState()
+    val chips by search.filters.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
     FloatSearchContent(
         initial = search.query,
         model = model,
+        chips = chips,
         pick = pick,
         onType = search::type,
+        onPick = search::pick,
+        onUnpick = search::unpick,
         onClose = onClose,
     )
 }
 
-/** [FloatSearch] drawn from its model: the results of the newest text the core has read. */
+/**
+ * [FloatSearch] drawn from its model: the results of the newest text the core has read. The
+ * filters on ([chips]) sit above the field with the kinds to add; [onPick] makes an option a chip
+ * and answers the words left in the field.
+ */
 @Composable
 fun FloatSearchContent(
     initial: String,
     model: SearchModel?,
+    chips: List<FilterOption>,
     pick: SearchPick,
     onType: (String) -> Unit,
+    onPick: (FilterOption) -> String,
+    onUnpick: (FilterOption) -> Unit,
     onClose: () -> Unit,
     animate: Boolean = true,
 ) {
@@ -205,6 +226,11 @@ fun FloatSearchContent(
     fun type(text: String) {
         field = TextFieldValue(text, TextRange(text.length))
         onType(text)
+    }
+
+    fun picked(option: FilterOption) {
+        val words = onPick(option)
+        field = TextFieldValue(words, TextRange(words.length))
     }
 
     LaunchedEffect(Unit) {
@@ -235,8 +261,10 @@ fun FloatSearchContent(
                     translationY = (1f - lift.value) * 80.dp.toPx()
                 },
         ) {
-            // Results once something is typed (with nothing, the bar's card shows the recent ones).
-            if (field.text.isNotBlank() && model != null && !model.recent) {
+            // Results once something is typed or filtered (with nothing, the bar's card shows the
+            // recent ones), or what can follow a filter being typed.
+            val typed = field.text.isNotBlank() || chips.isNotEmpty()
+            if (typed && model != null && (!model.recent || model.options.isNotEmpty())) {
                 Box(
                     Modifier
                         .weight(1f, fill = false)
@@ -250,17 +278,32 @@ fun FloatSearchContent(
                         model = model,
                         onOpenTask = { t -> close { pick.onOpenTask(t) } },
                         onOpenList = { id -> close { pick.onOpenList(id) } },
-                        onTag = { tag -> type("#$tag ") },
+                        onTag = { tag -> picked(tagFilter(tag)) },
+                        onPick = ::picked,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .drawShadowBehind(c, 26.dp)
+                    .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.island)),
+            ) {
+            FilterChips(
+                chips = chips,
+                onUnpick = onUnpick,
+                // A kind starts its filter at the end of the field: what can follow it shows.
+                onKind = { kind ->
+                    val words = field.text.trimEnd()
+                    type((if (words.isEmpty()) "" else "$words ") + kind.prefix)
+                    focus.requestFocus()
+                },
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .drawShadowBehind(c, 26.dp)
-                    .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.island))
                     .padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -291,6 +334,7 @@ fun FloatSearchContent(
                     Ico(LucidePaths.X, c.mutedForeground, 20.dp)
                 }
             }
+            }
         }
     }
 }
@@ -302,9 +346,11 @@ fun SearchResultList(
     onOpenTask: (TaskRow) -> Unit,
     onOpenList: (String) -> Unit,
     onTag: (String) -> Unit,
+    onPick: (FilterOption) -> Unit,
 ) {
     val c = LocalColors.current
-    if (model.none) {
+    // A filter other than a tag being typed: only what can follow it.
+    if (model.none && model.options.isEmpty() || model.picking && model.options.isEmpty()) {
         Txt(
             stringResource(R.string.search_none),
             Type.body,
@@ -318,6 +364,8 @@ fun SearchResultList(
     val listsLabel = stringResource(R.string.nav_lists)
     val tasksLabel = stringResource(R.string.tool_tasks)
     LazyColumn(Modifier.fillMaxWidth()) {
+        items(model.options, key = { "option:" + it.token }) { o -> OptionRow(o, onPick = { onPick(o) }) }
+        if (model.picking) return@LazyColumn
         if (model.tags.isNotEmpty()) {
             heading("tags", tagsLabel)
             item(key = "tag-chips") { TagChips(model.tags, onTag) }
@@ -400,6 +448,97 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
         if (more > 0) {
             Spacer(Modifier.width(6.dp))
             Txt("+$more", Type.xs, c.mutedForeground, Modifier.testTag("search-more-matches"))
+        }
+    }
+}
+
+/** A tag as a filter (what tapping a tag makes). */
+internal fun tagFilter(tag: String) = FilterOption(FilterKind.Tag, "#$tag", tag)
+
+/** What a filter is called: the tag, list or person, or the status, in the user's language. */
+@Composable
+private fun filterName(o: FilterOption): String = when {
+    o.kind == FilterKind.Person && o.you -> stringResource(R.string.comment_you)
+    o.kind == FilterKind.Status -> stringResource(if (o.token == "is:done") R.string.search_done else R.string.search_status_open)
+    o.kind == FilterKind.List && o.name.isEmpty() -> stringResource(R.string.untitled)
+    else -> o.name
+}
+
+private fun kindIcon(kind: FilterKind) = when (kind) {
+    FilterKind.Tag -> LucidePaths.Tag
+    FilterKind.List -> LucidePaths.ListChecks
+    FilterKind.Person -> LucidePaths.User
+    FilterKind.Status -> LucidePaths.CircleCheck
+}
+
+@Composable
+private fun kindLabel(kind: FilterKind) = stringResource(
+    when (kind) {
+        FilterKind.Tag -> R.string.search_filter_tag
+        FilterKind.List -> R.string.search_filter_list
+        FilterKind.Person -> R.string.search_filter_person
+        FilterKind.Status -> R.string.search_filter_status
+    },
+)
+
+/**
+ * The filters on, as chips (a tap takes one off), then the kinds of filter to add (a tap starts
+ * one in the field: `#`, `in:`, `@`, `is:`).
+ */
+// @feature:search.filters
+@Composable
+private fun FilterChips(chips: List<FilterOption>, onUnpick: (FilterOption) -> Unit, onKind: (FilterKind) -> Unit) {
+    val c = LocalColors.current
+    LazyRow(
+        Modifier.fillMaxWidth().padding(top = 6.dp).testTag("search-filters"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        items(chips, key = { "on:" + it.token }) { o ->
+            val label = o.kind.prefix + filterName(o)
+            val remove = stringResource(R.string.search_remove_filter, label)
+            FilterChip(
+                selected = true,
+                onClick = { onUnpick(o) },
+                label = { Txt(label, Type.row, c.stateForeground, maxLines = 1) },
+                trailingIcon = { Ico(LucidePaths.X, c.stateForeground, 16.dp) },
+                modifier = Modifier.testTag("search-filter-chip").semantics { contentDescription = remove },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.state),
+            )
+        }
+        items(FilterKind.entries, key = { "kind:" + it.name }) { kind ->
+            FilterChip(
+                selected = false,
+                onClick = { onKind(kind) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Txt(kindLabel(kind), Type.row, c.foreground)
+                        Spacer(Modifier.width(4.dp))
+                        Txt(kind.prefix, Type.row, c.mutedForeground)
+                    }
+                },
+                leadingIcon = { Ico(kindIcon(kind), c.mutedForeground, 16.dp) },
+                modifier = Modifier.testTag("search-filter-kind"),
+            )
+        }
+    }
+}
+
+/** What can follow the filter being typed; a tap makes it a chip. */
+// @feature:search.filters
+@Composable
+private fun OptionRow(option: FilterOption, onPick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onPick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-suggestion"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(kindIcon(option.kind), c.mutedForeground, 16.dp)
+            Spacer(Modifier.width(12.dp))
+            Txt(filterName(option), Type.row, c.foreground, maxLines = 1)
         }
     }
 }

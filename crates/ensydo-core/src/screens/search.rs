@@ -6,12 +6,15 @@
 //! under the found ones), the older tasks not read yet, and the tags' locale collation (tags sort
 //! by UTF-16 code units; the shell words and sorts labels in the user's language).
 //!
-//! Filters are chips in the web's field. Here they are typed words: `#tag` (a tag in use, its
-//! subtags with it), `in:list` (a list's name), `@person` (`@me`, a user id or a profile's name)
-//! and `is:open` or `is:done`. A word that names nothing stays a word to search for.
+//! Filters are chips in the web's field. Here they are words in the query: `#tag` (a tag in use,
+//! its subtags with it), `in:list` (a list's name or id), `@person` (`@me`, a user id or a
+//! profile's name) and `is:open` or `is:done`. A word that names nothing stays a word to search
+//! for. The results name the filters (`filters`, each with the token a shell's chip writes back)
+//! and, while one is being typed at the end, what can follow it (`options`). The people offered
+//! are the user and those whose profiles they have, not yet the other members of shared lists.
 
 use ensydo_kernel::js::{cmp_utf16, truthy};
-use ensydo_kernel::matching::{Word, count_hits, folded, has_any, ranges};
+use ensydo_kernel::matching::{Word, count_hits, folded, has_any, query_words, ranges};
 use ensydo_kernel::tags::{TagNode, build_tag_tree, tag_key, visible_tag_rows};
 use ensydo_kernel::tasks::{
     Obj, SearchText, all_tags, count_matches, may_match, recent_tasks, search_lists, search_tags,
@@ -133,6 +136,42 @@ pub struct SearchResults {
     pub hidden_tags: u32,
     /// Nothing typed: `tasks` are the recent ones.
     pub recent: bool,
+    /// The filters in the query, in its order: what the shell shows as chips.
+    pub filters: Vec<FilterOption>,
+    /// The kind of filter being typed at the end of the query (`#tr`, `in:`), if one is.
+    pub typing: Option<FilterKind>,
+    /// What can follow it (`SearchDialog.svelte` `options`): at most 12, without the filters
+    /// already on.
+    pub options: Vec<FilterOption>,
+}
+
+/// A filter's kind (`search-query.ts` `FilterKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterKind {
+    /// `#tag`
+    Tag,
+    /// `in:list`
+    List,
+    /// `@person`
+    Person,
+    /// `is:open`, `is:done`
+    Status,
+}
+
+/// A filter, on or offered: what it is called and what it is in a query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilterOption {
+    /// Its kind.
+    pub kind: FilterKind,
+    /// The word that means it in a query, by id where names can have spaces: `#travel`,
+    /// `in:<list id>`, `@<user id>`, `is:done`.
+    pub token: String,
+    /// The tag, the list's name (empty: untitled), the person's profile name, or `open`/`done`.
+    pub name: String,
+    /// The person is the user.
+    pub you: bool,
 }
 
 /// A filter written in the query (`search-query.ts` `Filter`).
@@ -246,8 +285,12 @@ fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Fi
                 .map(|t| Filter::Tag(t.clone()))
         } else if let Some(name) = after_prefix(token, "in:") {
             let lower = name.to_lowercase();
+            // A list's name, or its id (what a chip writes: names can have spaces).
             searchable(view)
-                .find(|id| list_field(view, id, "name").is_some_and(|n| n.to_lowercase() == lower))
+                .find(|id| {
+                    *id == name
+                        || list_field(view, id, "name").is_some_and(|n| n.to_lowercase() == lower)
+                })
                 .map(|id| Filter::List(id.clone()))
         } else if let Some(name) = token.strip_prefix('@').filter(|n| !n.is_empty()) {
             person(view, cx, name).map(Filter::Person)
@@ -266,6 +309,153 @@ fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Fi
         }
     }
     (filters, rest.join(" "))
+}
+
+/// How many options a typed filter offers (`options.slice(0, 12)`).
+const MOST_OPTIONS: usize = 12;
+
+/// What each kind is typed as (`FILTER_PREFIXES`), in the web's order.
+const PREFIXES: [(FilterKind, &str); 4] = [
+    (FilterKind::Tag, "#"),
+    (FilterKind::List, "in:"),
+    (FilterKind::Person, "@"),
+    (FilterKind::Status, "is:"),
+];
+
+/// A person's profile name (empty when they have none shared).
+fn profile_name<'a>(view: &'a ViewData, user: &str) -> &'a str {
+    view.profile_spaces
+        .get(user)
+        .and_then(Value::as_str)
+        .and_then(|space| view.profiles.get(space))
+        .and_then(|p| text(p, "name"))
+        .unwrap_or("")
+}
+
+fn person_option(view: &ViewData, cx: &Cx, user: &str) -> FilterOption {
+    FilterOption {
+        kind: FilterKind::Person,
+        token: format!("@{user}"),
+        name: profile_name(view, user).to_owned(),
+        you: cx.me.as_deref() == Some(user),
+    }
+}
+
+fn status_option(done: bool) -> FilterOption {
+    FilterOption {
+        kind: FilterKind::Status,
+        token: if done { "is:done" } else { "is:open" }.to_owned(),
+        name: if done { "done" } else { "open" }.to_owned(),
+        you: false,
+    }
+}
+
+/// A filter as a chip shows it.
+fn option_of(view: &ViewData, cx: &Cx, f: &Filter) -> FilterOption {
+    match f {
+        Filter::Tag(tag) => FilterOption {
+            kind: FilterKind::Tag,
+            token: format!("#{tag}"),
+            name: tag.clone(),
+            you: false,
+        },
+        Filter::List(id) => FilterOption {
+            kind: FilterKind::List,
+            token: format!("in:{id}"),
+            name: list_field(view, id, "name").unwrap_or("").to_owned(),
+            you: false,
+        },
+        Filter::Person(user) => person_option(view, cx, user),
+        Filter::Done(done) => status_option(*done),
+    }
+}
+
+/// The filter being typed at the end of the query (`typedFilter`): its kind and what follows the
+/// prefix. A query that ends in a space has finished its last word.
+fn typed_filter(query: &str) -> Option<(FilterKind, &str)> {
+    if query.ends_with(char::is_whitespace) {
+        return None;
+    }
+    let last = query.split_whitespace().last()?;
+    PREFIXES.iter().find_map(|&(kind, prefix)| {
+        let head = last.get(..prefix.len())?;
+        head.eq_ignore_ascii_case(prefix)
+            .then(|| last.get(prefix.len()..))
+            .flatten()
+            .map(|rest| (kind, rest))
+    })
+}
+
+/// `matchOptions`: the options whose names have every typed word, those with a word that starts
+/// with the first typed word first. The user is also `me`.
+fn match_options(options: Vec<FilterOption>, typed: &str) -> Vec<FilterOption> {
+    let words = query_words(typed);
+    let Some(first) = words.first() else {
+        return options;
+    };
+    let named = |o: &FilterOption| {
+        if o.you && o.name.is_empty() {
+            "me".to_owned()
+        } else if o.you {
+            format!("{} me", o.name)
+        } else {
+            o.name.clone()
+        }
+    };
+    let has: Vec<FilterOption> = options
+        .into_iter()
+        .filter(|o| {
+            let name = named(o);
+            words
+                .iter()
+                .all(|w| has_any(&name, std::slice::from_ref(w)))
+        })
+        .collect();
+    let starts = |o: &FilterOption| {
+        query_words(&named(o))
+            .iter()
+            .any(|w| w.plain.starts_with(&first.plain))
+    };
+    let (first_ones, rest): (Vec<_>, Vec<_>) = has.into_iter().partition(|o| starts(o));
+    first_ones.into_iter().chain(rest).collect()
+}
+
+/// What can follow the filter being typed (`options`), without the ones already on.
+fn offered(
+    view: &ViewData,
+    cx: &Cx,
+    tags: &[String],
+    kind: FilterKind,
+    typed: &str,
+    on: &[FilterOption],
+) -> Vec<FilterOption> {
+    let all: Vec<FilterOption> = match kind {
+        FilterKind::Tag => tags
+            .iter()
+            .map(|t| option_of(view, cx, &Filter::Tag(t.clone())))
+            .collect(),
+        FilterKind::List => searchable(view)
+            .map(|id| option_of(view, cx, &Filter::List(id.clone())))
+            .collect(),
+        // The user, then the people whose profiles they have.
+        FilterKind::Person => cx
+            .me
+            .iter()
+            .chain(
+                view.profile_spaces
+                    .keys()
+                    .filter(|u| Some(*u) != cx.me.as_ref()),
+            )
+            .map(|u| person_option(view, cx, u))
+            .filter(|o| o.you || !o.name.is_empty())
+            .collect(),
+        FilterKind::Status => vec![status_option(false), status_option(true)],
+    };
+    match_options(all, typed)
+        .into_iter()
+        .filter(|o| !on.iter().any(|f| f.token == o.token))
+        .take(MOST_OPTIONS)
+        .collect()
 }
 
 /// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
@@ -636,6 +826,16 @@ pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str)
     let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
 
     let (filters, words) = read_query(view, cx, &tags, query);
+    let on: Vec<FilterOption> = filters.iter().map(|f| option_of(view, cx, f)).collect();
+    let typing = typed_filter(query);
+    let options = typing.map_or_else(Vec::new, |(kind, typed)| {
+        // Without the filters already chips (the word being typed isn't one yet).
+        let head = query.trim_end_matches(|c: char| !c.is_whitespace());
+        let (chips, _) = read_query(view, cx, &tags, head);
+        let chips: Vec<FilterOption> = chips.iter().map(|f| option_of(view, cx, f)).collect();
+        offered(view, cx, &tags, kind, typed, &chips)
+    });
+    let typing = typing.map(|t| t.0);
     let has_text = !words.trim().is_empty();
     if !has_text && filters.is_empty() {
         // Nothing typed: the recent tasks (a few), the tags in reading order (a few).
@@ -659,6 +859,9 @@ pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str)
             hidden_tags: hidden(rows.len(), rows.len().min(FEW_TAGS)),
             tags: rows.into_iter().take(FEW_TAGS).map(|n| n.tag).collect(),
             recent: true,
+            filters: on,
+            typing,
+            options,
         };
     }
 
@@ -699,6 +902,9 @@ pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str)
         tags,
         hidden_tags: 0,
         recent: false,
+        filters: on,
+        typing,
+        options,
     }
 }
 
