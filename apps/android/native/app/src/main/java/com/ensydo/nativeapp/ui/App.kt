@@ -317,6 +317,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // @feature:views.phone-bar
     val barPlaces: BarViewModel = viewModel { BarViewModel(vm.screens, BarSlotsStore.prefs(appContext)) }
     val bar = barPlaces.state.collectAsState().value ?: BarModel.START
+    // The place shown goes first among the recent ones (Search slid left offers them).
+    // (Only a place the bar can open: a gone list isn't kept.)
+    val recentPlace = recentPlace(stack.first(), state.inboxId)?.takeIf { id -> bar.choices.any { it.choice?.isPlace(id) == true } }
+    LaunchedEffect(recentPlace) { barPlaces.shown(recentPlace) }
     // Upcoming reached by tapping Today's place again: only then does that place stay lit there.
     var cycledToUpcoming by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(stack.first()) { if (stack.first() != Route.Upcoming) cycledToUpcoming = false }
@@ -511,6 +515,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     places = drawnPlaces(bar.places, cycledToUpcoming && stack.first() == Route.Upcoming),
                     // The stored place, not the drawn one: Today's, cycled, goes back to Today.
                     onPlace = { i, choice -> openSlot(bar.places.getOrNull(i) ?: choice) },
+                    // A strip's place (a place slid right, Search slid left) opens as a place does.
+                    peek = bar.peek,
+                    recent = bar.recent,
+                    onStrip = { choice -> if (!(choice.value == "today" && stack.first() == Route.Today)) openSlot(choice) },
                     picker = {
                         PlacePicker(bar, ui, now = bar.places.getOrNull(ui.slotPicking)) { value ->
                             ui.barCard = null

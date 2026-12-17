@@ -174,6 +174,25 @@ pub struct Bar {
     pub places: Vec<Choice>,
     /// What a place can be set to, in the picker's order (`slotLayout`).
     pub choices: Vec<Row>,
+    /// A place slid right (`items.svelte.ts` `peekItems`): the Inbox and the smart views no place
+    /// opens, in the picker's order.
+    pub peek: Vec<Choice>,
+    /// Search slid left (`items.svelte.ts` `recentItems`): the places opened last on this
+    /// device that are still there (lists with the Inbox, smart views, saved filters), newest
+    /// first, not the one shown, at most [`RECENT_LISTS`].
+    pub recent: Vec<Choice>,
+}
+
+/// `nav.svelte.ts` `RECENT_LISTS`: how many recent places Search slid left offers.
+pub const RECENT_LISTS: usize = 3;
+
+/// The places opened last on this device, as the shell keeps them (`ensydo:recent-lists`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Recent<'a> {
+    /// Newest first: a list's or the Inbox's id, a smart view, `filter:<id>`.
+    pub ids: &'a [String],
+    /// The place shown, left out.
+    pub current: Option<&'a str>,
 }
 
 /// What the bar reads of Browse, and of the records Browse doesn't carry (a list's own name, an
@@ -323,6 +342,46 @@ impl Places<'_> {
         self.choice(v).is_some()
     }
 
+    /// The Inbox (once it's read) and the smart views this shell opens, in the picker's order.
+    fn views(&self) -> Vec<&'static str> {
+        let mut views: Vec<&str> = vec!["inbox", "today", "upcoming"];
+        if self.can("notes") {
+            views.push("notes");
+        }
+        views.extend(["anytime", "someday"]);
+        if self.assigned() {
+            views.push("assigned");
+        }
+        views.retain(|v| *v != "inbox" || self.browse.inbox.is_some());
+        views
+    }
+
+    /// `items.svelte.ts` `recentItems`: what each recent value opens, when it's a list, the Inbox,
+    /// a smart view or a saved filter this shell opens; not the one shown.
+    fn recent(&self, recent: &Recent<'_>) -> Vec<Choice> {
+        let shown = recent.current.and_then(|v| self.choice(v));
+        let mut out: Vec<Choice> = Vec::new();
+        for id in recent.ids {
+            if !self.opens(id) {
+                continue;
+            }
+            let Some(c) = self.choice(id) else { continue };
+            if shown.as_ref().is_some_and(|s| same(s, &c)) {
+                continue;
+            }
+            let kept = matches!(
+                c.kind,
+                ChoiceKind::Inbox | ChoiceKind::List | ChoiceKind::View | ChoiceKind::Filter
+            );
+            // (The Inbox stored both ways counts once.)
+            if kept && !out.iter().any(|o| o.kind == c.kind && same(o, &c)) {
+                out.push(c);
+            }
+        }
+        out.truncate(RECENT_LISTS);
+        out
+    }
+
     /// `items.svelte.ts` `slotLayout`, each value as `slotItem` shows it (one that opens nothing
     /// here is left out).
     fn layout(&self) -> Vec<Row> {
@@ -334,17 +393,9 @@ impl Places<'_> {
                 depth,
             })
         };
-        let mut views: Vec<&str> = vec!["inbox", "today", "upcoming"];
-        if self.can("notes") {
-            views.push("notes");
-        }
-        views.extend(["anytime", "someday"]);
-        if self.assigned() {
-            views.push("assigned");
-        }
-        let mut out: Vec<Row> = views
+        let mut out: Vec<Row> = self
+            .views()
             .into_iter()
-            .filter(|v| *v != "inbox" || self.browse.inbox.is_some())
             .filter_map(|v| row(self.choice(v), Group::Views, 0))
             .collect();
         if self.can("filter") {
@@ -389,42 +440,62 @@ impl Places<'_> {
         out
     }
 
-    fn bar(&self, slots: &[String]) -> Bar {
-        let places = places_of(slots, &|v| self.opens(v))
+    fn bar(&self, slots: &[String], recent: &Recent<'_>) -> Bar {
+        let places: Vec<Choice> = places_of(slots, &|v| self.opens(v))
             .iter()
             .enumerate()
             .filter_map(|(i, v)| self.choice(v).or_else(|| self.choice(slot_default(i))))
             .collect();
+        let peek = self
+            .views()
+            .into_iter()
+            .filter_map(|v| self.choice(v))
+            .filter(|c| !places.iter().any(|p| same(p, c)))
+            .collect();
         Bar {
+            peek,
+            recent: self.recent(recent),
             places,
             choices: self.layout(),
         }
     }
 }
 
+/// Whether two choices open the same place (`slotTarget`: the Inbox as `inbox` or by its id).
+fn same(a: &Choice, b: &Choice) -> bool {
+    a.value == b.value || (a.kind == ChoiceKind::Inbox && b.kind == ChoiceKind::Inbox)
+}
+
 /// The bar's model from Browse's: the places the stored `slots` open and the picker's rows, for a
 /// shell that `opens` these optional kinds (`habits`, `calendar`, `updates`, `history`, `filter`,
 /// `assigned`, `notes`). `view` gives what Browse doesn't carry (a list's own name, an area's and
-/// a filter's icon).
+/// a filter's icon); `recent` gives Search slid left its places.
 #[must_use]
 pub fn from_browse(
     browse: &Browse,
     view: Option<&ViewData>,
     slots: &[String],
     opens: &[String],
+    recent: &Recent<'_>,
 ) -> Bar {
     Places {
         browse,
         view,
         opens,
     }
-    .bar(slots)
+    .bar(slots, recent)
 }
 
 /// The bar's model.
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, slots: &[String], opens: &[String]) -> Bar {
-    from_browse(&browse::build(view, cx), Some(view), slots, opens)
+pub fn build(
+    view: &ViewData,
+    cx: &Cx,
+    slots: &[String],
+    opens: &[String],
+    recent: &Recent<'_>,
+) -> Bar {
+    from_browse(&browse::build(view, cx), Some(view), slots, opens, recent)
 }
 
 #[cfg(test)]
@@ -541,6 +612,7 @@ mod tests {
             None,
             &[],
             &s(&["habits", "calendar", "filter", "assigned"]),
+            &Recent::default(),
         );
         let rows: Vec<(String, Group, u8)> = bar
             .choices
@@ -592,7 +664,13 @@ mod tests {
             view: SmartKind::Assigned,
             count: Count::default(),
         });
-        let bar = from_browse(&b, None, &[], &s(&["notes", "assigned"]));
+        let bar = from_browse(
+            &b,
+            None,
+            &[],
+            &s(&["notes", "assigned"]),
+            &Recent::default(),
+        );
         let values: Vec<(&str, u8)> = bar
             .choices
             .iter()
@@ -618,7 +696,7 @@ mod tests {
     #[test]
     fn a_place_whose_list_is_gone_or_kind_isnt_opened_falls_back() {
         let slots = s(&["garden", "calendar", "filter:f1", "gone"]);
-        let bar = from_browse(&browse(), None, &slots, &s(&["habits"]));
+        let bar = from_browse(&browse(), None, &slots, &s(&["habits"]), &Recent::default());
         // garden stays; calendar and the filter aren't opened here; the gone list neither.
         assert_eq!(values(&bar), vec!["garden", "today", "search", "habits"]);
         let garden = bar.places.first().cloned();
@@ -634,7 +712,13 @@ mod tests {
         );
         let mut b = browse();
         b.areas.clear();
-        let bar = from_browse(&b, None, &slots, &s(&["habits", "calendar", "filter"]));
+        let bar = from_browse(
+            &b,
+            None,
+            &slots,
+            &s(&["habits", "calendar", "filter"]),
+            &Recent::default(),
+        );
         assert_eq!(
             values(&bar),
             vec!["inbox", "calendar", "filter:f1", "habits"]
@@ -644,7 +728,7 @@ mod tests {
 
     #[test]
     fn kinds_of_the_default_places() {
-        let bar = from_browse(&browse(), None, &[], &[]);
+        let bar = from_browse(&browse(), None, &[], &[], &Recent::default());
         let kinds: Vec<ChoiceKind> = bar.places.iter().map(|c| c.kind).collect();
         assert_eq!(
             kinds,
@@ -673,6 +757,8 @@ mod tests {
             super::super::ScreenKey::Bar {
                 slots: s(&["inbox", "today", "search", "habits"]),
                 opens: s(&["habits", "calendar"]),
+                recent: Vec::new(),
+                current: None,
             }
         );
         assert_eq!(serde_json::to_string(&key).unwrap(), json);
@@ -682,7 +768,110 @@ mod tests {
             super::super::ScreenKey::Bar {
                 slots: Vec::new(),
                 opens: Vec::new(),
+                recent: Vec::new(),
+                current: None,
             }
         );
+    }
+
+    fn peek(bar: &Bar) -> Vec<&str> {
+        bar.peek.iter().map(|c| c.value.as_str()).collect()
+    }
+
+    #[test]
+    fn a_place_slid_right_offers_the_inbox_and_smart_views_no_place_opens() {
+        let bar = from_browse(&browse(), None, &[], &[], &Recent::default());
+        assert_eq!(values(&bar), ["inbox", "today", "search", "habits"]);
+        assert_eq!(peek(&bar), ["upcoming", "anytime", "someday"]);
+        // The Inbox stored by its id is the Inbox too.
+        let bar = from_browse(
+            &browse(),
+            None,
+            &s(&["in", "anytime", "search", "garden"]),
+            &[],
+            &Recent::default(),
+        );
+        assert_eq!(peek(&bar), ["today", "upcoming", "someday"]);
+    }
+
+    #[test]
+    fn search_slid_left_offers_the_recent_places_still_there_not_the_one_shown() {
+        let recent = s(&[
+            "garden",
+            "today",
+            "gone",
+            "home",
+            "search",
+            "in",
+            "filter:f1",
+            "trip",
+        ]);
+        let bar = from_browse(
+            &browse(),
+            None,
+            &[],
+            &s(&["filter"]),
+            &Recent {
+                ids: &recent,
+                current: Some("today"),
+            },
+        );
+        let got: Vec<(&str, ChoiceKind)> = bar
+            .recent
+            .iter()
+            .map(|c| (c.value.as_str(), c.kind))
+            .collect();
+        // (A gone list, an area and Search aren't recent places; three at most.)
+        assert_eq!(
+            got,
+            [
+                ("garden", ChoiceKind::List),
+                ("in", ChoiceKind::Inbox),
+                ("filter:f1", ChoiceKind::Filter),
+            ]
+        );
+        // The Inbox shown, by either name, is left out.
+        let bar = from_browse(
+            &browse(),
+            None,
+            &[],
+            &[],
+            &Recent {
+                ids: &s(&["in", "today"]),
+                current: Some("inbox"),
+            },
+        );
+        let got: Vec<&str> = bar.recent.iter().map(|c| c.value.as_str()).collect();
+        assert_eq!(got, ["today"]);
+        // A filter this shell can't open is left out.
+        let bar = from_browse(
+            &browse(),
+            None,
+            &[],
+            &[],
+            &Recent {
+                ids: &recent,
+                current: None,
+            },
+        );
+        let got: Vec<&str> = bar.recent.iter().map(|c| c.value.as_str()).collect();
+        assert_eq!(got, ["garden", "today", "in"]);
+    }
+
+    #[test]
+    fn the_key_carries_the_recent_places_and_the_one_shown() {
+        let json =
+            r#"{"screen":"bar","slots":[],"opens":[],"recent":["in","today"],"current":"in"}"#;
+        let key: super::super::ScreenKey = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            key,
+            super::super::ScreenKey::Bar {
+                slots: Vec::new(),
+                opens: Vec::new(),
+                recent: s(&["in", "today"]),
+                current: Some("in".into()),
+            }
+        );
+        assert_eq!(serde_json::to_string(&key).unwrap(), json);
     }
 }

@@ -234,6 +234,14 @@ pub enum ScreenKey {
         /// `filter`, `assigned`, `notes`).
         #[serde(default)]
         opens: Vec<String>,
+        /// The places opened last on this device, newest first (`ensydo:recent-lists`: a list's
+        /// or the Inbox's id, a smart view, `filter:<id>`), for Search slid left.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        recent: Vec<String>,
+        /// The place shown (as [`recent`](ScreenKey::Bar::recent) names it), left out of the
+        /// recent ones.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        current: Option<String>,
     },
     /// The Archive: archived lists, to take out of it.
     Archive,
@@ -1241,9 +1249,21 @@ impl Screens {
                 Screen::Upcoming(Box::new(u))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build(v, cx))),
-            ScreenKey::Bar { slots, opens } => {
-                Screen::Bar(Box::new(bar::build(v, cx, slots, opens)))
-            }
+            ScreenKey::Bar {
+                slots,
+                opens,
+                recent,
+                current,
+            } => Screen::Bar(Box::new(bar::build(
+                v,
+                cx,
+                slots,
+                opens,
+                &bar::Recent {
+                    ids: recent,
+                    current: current.as_deref(),
+                },
+            ))),
             ScreenKey::Archive => {
                 Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))
             }
