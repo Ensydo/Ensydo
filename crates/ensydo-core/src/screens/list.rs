@@ -509,6 +509,10 @@ pub struct ListScreen {
     /// When that day ends (ms): the shell sends a [`super::Event::Tick`] then, so an open list
     /// checks its routines in on the new day and shows them as they are on it.
     pub next_day_at: Option<i64>,
+    /// What its Move to area offers ([`super::browse::move_targets`], with the stored spaces);
+    /// empty: no Move to area.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub move_targets: Vec<super::browse::MoveTarget>,
 }
 
 /// How many routines list `id` has.
@@ -842,6 +846,7 @@ pub(super) fn build_with(
         routines,
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
+        move_targets: Vec::new(),
     })
 }
 

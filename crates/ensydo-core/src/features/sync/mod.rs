@@ -138,6 +138,10 @@ pub enum Call {
         /// shell opens it for renaming.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         added: Option<String>,
+        /// What it made is an area ([`crate::features::lists::Event::CreateArea`]): the shell
+        /// shows it where areas show rather than opening it as a list.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        made_area: bool,
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.

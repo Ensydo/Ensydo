@@ -3,13 +3,14 @@
 //! `sidebarAreas` over `packages/core/src/areas.ts` `areaGroups`). Facts only: the shell words
 //! the names of the smart views and the area headings.
 //!
-//! The core doesn't know the spaces' roles or members yet, so every list counts as the user's own
-//! (so "Shared with you" stays empty and no area is shared) and an assignee counts as a member of
-//! the task's list.
+//! The groups go by the spaces stored at the last pull (their roles and members; before any, every
+//! list is the user's own and no one else's), and an assignee counts as a member of the task's
+//! list.
 
 use std::collections::BTreeMap;
 
 use ensydo_kernel::areas::{AreaList, area_groups, shows_areas};
+use ensydo_kernel::nesting::{nested_lists_of, sublists_deep};
 use ensydo_kernel::tasks::{Obj, in_today, missed_deadline};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,9 @@ use serde_json::Value;
 use super::Cx;
 use super::colors::{PALETTE, hue_of};
 use super::list::{Section, sections_of};
+use super::routine_move::{role_in, shared_in};
 use super::row::list_name;
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 
 /// A number next to a place (`nav.svelte.ts` `Due`): missed deadlines (`late`, red) and the rest
 /// of Today (`today`, grey); each is hidden at 0.
@@ -132,7 +135,7 @@ pub struct FilterEntry {
 }
 
 /// An area (`areas.ts` `AreaGroup`) and its lists.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AreaEntry {
     /// The area's id; `None` for "Shared with you" and the "Personal" one made when needed.
@@ -141,8 +144,48 @@ pub struct AreaEntry {
     pub name: Option<String>,
     /// "Shared with you": lists shared with the user alone.
     pub shared: bool,
+    /// Its icon as stored, for Edit area to start from; `None` for the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_stored: Option<String>,
+    /// Its colour as stored, for Edit area to start from; `None` for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The names of the lists inside it, theirs and so on (`sublistsDeep`), for the question its
+    /// Archive and Delete ask first (AreaArchiveDialog, TrashListDialog); empty: no question.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inside: Vec<String>,
+    /// The user owns it (`ownsList`): its Archive and Delete are theirs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
+    /// Its place among the areas the user can move, their own in this order (ArrangeSheet's
+    /// `movable`, `moveArea`'s `to`); none for one they can't move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movable: Option<Movable>,
     /// Its lists in order.
     pub lists: Vec<Place>,
+}
+
+/// An area's place among the user's own areas, for its Move up and Move down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Movable {
+    /// Its index among them (`moveArea`'s `to` is one less or more).
+    pub at: u32,
+    /// It's the last of them (no Move down; the first, `at` 0, has no Move up).
+    pub last: bool,
+}
+
+/// An area a list's Move to area offers (`ListMenuItems.svelte` `areaChoices`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveTarget {
+    /// The area's id.
+    pub id: String,
+    /// Its name; empty: the shell's "Untitled".
+    pub name: String,
+    /// The list shows there now (checked; picking it does nothing).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub here: bool,
 }
 
 /// What Browse shows.
@@ -268,6 +311,12 @@ pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
 /// Browse's model.
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx) -> Browse {
+    build_with(view, cx, &[])
+}
+
+/// [`build`] with the spaces stored at the last pull: who owns which list, who else is in it.
+#[must_use]
+pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
     let today = cx.today.as_str();
     let open_of = |id: &str| -> Vec<&Obj> {
         view.all_lists
@@ -324,15 +373,51 @@ pub fn build(view: &ViewData, cx: &Cx) -> Browse {
     }
 
     let area_lists = listed_lists(view);
-    let groups = area_groups(&area_lists, &mut |_| true, &mut |_| false);
+    let mine = |id: &str| role_in(spaces, id) == SpaceRole::Owner;
+    let groups = area_groups(&area_lists, &mut |id| mine(id), &mut |id| {
+        shared_in(spaces, id)
+    });
+    let nested = nested_lists_of(view);
+    // The areas the user can move (`moveArea`): their own, in the sidebar's order.
+    let own: Vec<&str> = groups
+        .iter()
+        .filter_map(|g| g.area.and_then(|i| area_lists.get(i)))
+        .map(|a| a.id.as_str())
+        .filter(|id| mine(id))
+        .collect();
     let areas = groups
         .iter()
         .map(|g| {
             let head = g.area.and_then(|i| area_lists.get(i));
+            let movable = head
+                .and_then(|a| own.iter().position(|x| *x == a.id))
+                .map(|at| Movable {
+                    at: u32::try_from(at).unwrap_or(u32::MAX),
+                    last: at + 1 == own.len(),
+                });
+            let look = |key: &str| {
+                head.and_then(|a| view.all_lists.get(&a.id))
+                    .and_then(|l| l.fields.get(key))
+                    .and_then(Value::as_str)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+            };
             AreaEntry {
                 id: head.map(|a| a.id.clone()),
                 name: head.map(|a| a.name.clone()),
                 shared: g.key == ensydo_kernel::areas::SHARED_WITH_YOU,
+                icon_stored: look("icon"),
+                color: look("color"),
+                inside: head
+                    .map(|a| {
+                        sublists_deep(&nested, &a.id)
+                            .into_iter()
+                            .map(|l| l.name.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                mine: head.is_some_and(|a| mine(&a.id)),
+                movable,
                 lists: g
                     .lists
                     .iter()
@@ -371,4 +456,54 @@ pub fn build(view: &ViewData, cx: &Cx) -> Browse {
         )
         .to_owned(),
     }
+}
+
+/// The areas list `id`'s Move to area offers (`ListMenuItems.svelte` `areaChoices`), the one it
+/// shows in now marked `here`: every live area, but those where the web's `moveToArea` would ask
+/// first because the move changes who sees the list (AreaMoveDialog: into an area shared with
+/// others, or out of the shared area that shares it), which the shell doesn't ask yet. None for
+/// an area, the Inbox, or a list that's gone. `spaces`: the stored roles and members.
+#[must_use]
+pub fn move_targets(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Vec<MoveTarget> {
+    let Some(list) = view.all_lists.get(id) else {
+        return Vec::new();
+    };
+    let field = |key: &str| list.fields.get(key);
+    if field("kind").and_then(Value::as_str) == Some("area")
+        || ensydo_kernel::js::truthy(field("inbox"))
+        || ensydo_kernel::js::truthy(field("deletedAt"))
+    {
+        return Vec::new();
+    }
+    let area_lists = listed_lists(view);
+    let mine = |x: &str| role_in(spaces, x) == SpaceRole::Owner;
+    let groups = area_groups(&area_lists, &mut |x| mine(x), &mut |x| shared_in(spaces, x));
+    let here = groups
+        .iter()
+        .find(|g| {
+            g.lists
+                .iter()
+                .any(|(i, _)| area_lists.get(*i).is_some_and(|l| l.id == id))
+        })
+        .and_then(|g| g.area.and_then(|i| area_lists.get(i)))
+        .map(|a| a.id.as_str());
+    // Where the user sees it (`parent`) and the list's own parent (`sharedParent`).
+    let text = |key: &str| field(key).and_then(Value::as_str).filter(|v| !v.is_empty());
+    let (parent, shared_parent) = (text("parent"), text("sharedParent"));
+    let owned = mine(id);
+    let leaves_shared = shared_parent.is_some_and(|p| shared_in(spaces, p));
+    area_lists
+        .iter()
+        .filter(|a| a.is_area && !a.archived && !a.deleted)
+        .filter(|a| {
+            let to = a.id.as_str();
+            let asks_share = shared_in(spaces, to) && shared_parent != Some(to);
+            Some(to) == here || !owned || parent == Some(to) || !(asks_share || leaves_shared)
+        })
+        .map(|a| MoveTarget {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            here: Some(a.id.as_str()) == here,
+        })
+        .collect()
 }

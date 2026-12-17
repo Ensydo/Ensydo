@@ -397,6 +397,7 @@ pub fn update(
     };
     let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
     let (flows, bridge) = (sharing.flows(), host.bridge());
+    let made_area = matches!(event, Event::CreateArea { .. });
     host.run_task(now, fx, move |engine| async move {
         let mut made = None;
         let mut added = None;
@@ -472,6 +473,7 @@ pub fn update(
         let pushes = !wrote.is_empty();
         let mut out = vec![Effect::Sync(SyncOp::Done {
             call: Call::Lists {
+                made_area: made_area && made.is_some(),
                 made,
                 added,
                 ids: wrote,
