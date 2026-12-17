@@ -485,7 +485,7 @@ fn first_textblock(node: &Node, mut path: Vec<usize>) -> Option<Vec<usize>> {
 }
 
 /// The first textblock after a node (the caret `Selection.near(…, 1)` looks for after an insert).
-fn textblock_after(doc: &Node, node_path: &[usize]) -> Option<Vec<usize>> {
+pub(super) fn textblock_after(doc: &Node, node_path: &[usize]) -> Option<Vec<usize>> {
     let mut path = node_path.to_vec();
     while let Some(i) = path.pop() {
         let parent = node_at(doc, &path)?;

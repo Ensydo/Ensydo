@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use edit::{
-    Caret, CellRange, Dir, Edit, EditError, apply, copy_cells, copy_node, selected_cells,
+    Caret, CellRange, Dir, Edit, EditError, RuleUndo, apply, copy_cells, copy_node, selected_cells,
 };
 pub use links::{
     LinkRun, Origins, TitleLink, classify, replace_title_link, task_codes, title_links,

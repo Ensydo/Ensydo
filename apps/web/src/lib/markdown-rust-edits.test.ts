@@ -269,6 +269,18 @@ function nodeFrom(editor: Editor): number | null {
     ? selection.$from.parentOffset
     : null;
 }
+/**
+ * Whether Backspace now undoes an input rule: the rule's transaction the input rules plugin keeps
+ * until the next change of the document or the selection (`@tiptap/core`'s `undoInputRule`). The
+ * native editor's caret carries it as `undo`.
+ */
+function undoable(editor: Editor): boolean {
+  return editor.state.plugins.some(
+    (plugin) =>
+      (plugin.spec as { isInputRules?: boolean }).isInputRules && !!plugin.getState(editor.state),
+  );
+}
+
 /** StarterKit's shortcuts for the marks (Ctrl is `Mod` off a Mac) */
 const MARK_KEY = {
   bold: ['b', false],
@@ -348,6 +360,13 @@ function play(editor: Editor, step: Step, html = '') {
             g(editor.view, from, to, step.text, () => editor.state.tr.insertText(step.text)),
         );
         if (!handled) editor.view.dispatch(editor.state.tr.insertText(step.text));
+        return;
+      }
+      // A deletion that ends at the caret right after an input rule: Backspace (or Ctrl- or
+      // Alt-Backspace), whose keymap undoes the rule first (`undoInputRule`); the native editor's
+      // text field sends it as that deletion.
+      if (!step.text && selection.empty && offset(editor) === step.to && undoable(editor)) {
+        press(editor, 'Backspace');
         return;
       }
       typeInto(editor, step.from, step.to, step.text);
@@ -453,6 +472,8 @@ type Scenario = {
   copied?: (string | null)[];
   /** Whether an image is selected as a node after each step (its range `anchors`..the caret); only where a step selects one */
   nodes?: boolean[];
+  /** Whether Backspace right after each step undoes an input rule it ran; only where a step runs one */
+  undoable?: boolean[];
 };
 
 /** A scenario played on the web's editor: every step, and the description after it */
@@ -465,6 +486,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
   const cells: ([number, number] | null)[] = [];
   const copies: (string | null)[] = [];
   const nodes: boolean[] = [];
+  const undo: boolean[] = [];
   for (const plan of plans.flatMap(units)) {
     const step = stepOf(plan, offset(editor), nodeFrom(editor));
     copied = null;
@@ -480,6 +502,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     anchors.push(anchor(editor));
     tables.push(afterSelectedTable(editor) !== null);
     nodes.push(nodeFrom(editor) !== null);
+    undo.push(undoable(editor));
   }
   const out = at.at(-1) ?? written(editor);
   editor.destroy();
@@ -493,6 +516,7 @@ function scenario(md: string, plans: Plan[]): Scenario {
     ...(cells.some((c) => c !== null) ? { cells } : {}),
     ...(copies.some((c) => c !== null) ? { copied: copies } : {}),
     ...(nodes.some(Boolean) ? { nodes } : {}),
+    ...(undo.some(Boolean) ? { undoable: undo } : {}),
   };
 }
 
@@ -1148,6 +1172,47 @@ const scenarios: [string, Plan[]][] = [
   [`- a ‸${P}`, [arrow('right'), enter]],
   [`- ‸${P}`, [arrow('right'), enter]],
   [`- a\n  - b ‸${P}`, [arrow('right'), enter]],
+  // Backspace right after an input rule undoes it (`undoInputRule`): the text as typed, its rule
+  // not run again; a deletion that ends at the caret is the text field's Backspace
+  ['‸', [typed('- '), back]],
+  ['‸', [typed('# '), back]],
+  ['‸', [typed('> '), back]],
+  ['‸', [typed('1. '), back]],
+  ['‸', [typed('[ ] '), back]],
+  ['‸', [typed('- [ ] '), back]],
+  ['‸', [typed('```ts '), back]],
+  ['‸', [typed('---'), back]],
+  ['a\n\n‸', [typed('- '), back]],
+  ['- a\n\n‸', [typed('- '), back]],
+  ['‸', [typed('**a**'), del(1)]],
+  ['‸', [typed('*a*'), del(1)]],
+  ['‸', [typed('~~a~~'), del(1)]],
+  ['‸', [typed('`a`'), del(1)]],
+  ['‸', [typed('x **a**'), del(1)]],
+  ['‸', [typed('[t](https://x.com)'), del(1)]],
+  ['‸', [typed('![a](https://x.com/a.png)'), del(1)]],
+  ['‸', [typed('**ab**'), del(2)]],
+  ['‸', [typed('**a**'), del(1), typed('c')]],
+  ['**x‸**', [typed(' *a*'), del(1)]],
+  ['‸ y', [typed('**a**'), del(1)]],
+  // Only the very next key: typing, a second Backspace or Delete leave the rule done
+  ['‸', [typed('**a**'), typed('b'), del(1)]],
+  ['‸', [typed('**a**'), del(1), del(1)]],
+  ['‸', [typed('- '), back, typed('a')]],
+  ['‸', [typed('- '), back, del(1)]],
+  ['‸x', [typed('**a**'), { fwd: 1 }]],
+  // In a list item, a quote and a table cell
+  ['- a‸', [typed(' **b**'), del(1)]],
+  ['- a‸', [enter, typed('**b**'), del(1)]],
+  ['> q‸', [enter, typed('- '), back]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [typed(' **c**'), del(1)]],
+  ['| ‸ | b |\n| --- | --- |\n| 1 | 2 |', [typed('# '), back]],
+  // The rules Enter runs
+  ['‸', [typed('```'), enter, back]],
+  ['‸', [typed('```ts'), enter, back]],
+  ['‸', [typed('##'), enter, back]],
+  // The autolink is no rule: Backspace deletes
+  ['‸', [typed('see x.com '), del(1)]],
 ];
 
 const corpus = scenarios.map(([md, plans]) => scenario(md, plans));

@@ -14,10 +14,13 @@
 //! paste, a cut, a copy and the marks' shortcuts do on it are in `cells.rs`; an image selected as
 //! a node (an arrow onto it) and what the keys do on it in `nodes.rs`.
 //!
-//! Left out of what the web's editor does: undoing an input rule with Backspace (it remembers the
-//! rule), a paste over a range of cells in the header row (`prosemirror-tables` puts body cells
-//! there, which leaves the Markdown an empty header: here the header keeps the text) and of a list
-//! over a range (the web keeps its text, here each cell gets the list), and what a table-wide
+//! Backspace right after an input rule undoes it, as the web's editor does (`undoInputRule`): the
+//! answer's caret carries what to restore ([`Caret::undo`]), the shell hands it back.
+//!
+//! Left out of what the web's editor does: undoing a rule that typing over a range of cells ran, a
+//! paste over a range of cells in the header row (`prosemirror-tables` puts body cells there,
+//! which leaves the Markdown an empty header: here the header keeps the text) and of a list over a
+//! range (the web keeps its text, here each cell gets the list), and what a table-wide
 //! selection does (a paste of cells, typing over it), a block node selected (an arrow onto a
 //! horizontal rule), the marks' shortcuts, Tab and the link menu on an image selected as a node, a
 //! plain-text list with letters or roman numerals as markers (the web makes a list with a
@@ -89,6 +92,48 @@ pub struct Caret {
     /// [`Edit::ToggleMark`], [`copy_cells`]), the others drop it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cells: Option<[usize; 2]>,
+    /// The edit ran an input rule (typing `**a**`, `- `, `## ` and Enter, …): what Backspace right
+    /// after it restores, as the web's editor does (`@tiptap/core`'s `undoInputRule`, first in its
+    /// Backspace keymap): the text as typed, without the rule. Only an answer has one, and the
+    /// shell sends it back with the next edit, which undoes the rule when it is [`Edit::Backspace`]
+    /// or a deletion that ends at the caret the rule left (Backspace, Ctrl- or Alt-Backspace in
+    /// the text field); the other edits, a moved caret included, drop it (the web forgets the rule
+    /// on any change of the document or the selection). Opaque to the shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<RuleUndo>,
+}
+
+/// What undoing an input rule restores (see [`Caret::undo`]): the children of one node as they
+/// were before the edit that ran it, then the typing that ran it put in again without its rules
+/// (`undoInputRule`: the rule's steps inverted, the typed text inserted with the marks there).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleUndo {
+    /// The path of child indices to the node whose children the rule changed.
+    pub at: Vec<usize>,
+    /// The first of them.
+    pub index: usize,
+    /// The children the rule left there, which [`Self::nodes`] replace: the undo is made only on
+    /// them as they are (a document that changed since is not the one the rule left).
+    pub left: Vec<Node>,
+    /// The children there before the edit.
+    pub nodes: Vec<Node>,
+    /// The textblock the typing was in, before the edit.
+    pub path: Vec<usize>,
+    /// The textblock the rule left the caret in: Backspace undoes it only there.
+    pub caret: Vec<usize>,
+    /// The start of the range the typing replaced, in UTF-16 units of that textblock.
+    pub from: usize,
+    /// Its end.
+    pub to: usize,
+    /// What was typed (`"\n"` for Enter, which runs the rules that end a line).
+    pub text: String,
+    /// The caret's offset the rule left: Backspace there, or a deletion that ends there, undoes it.
+    pub after: usize,
+    /// The rule replaced whole nodes (`DashCheckbox`'s `replaceWith` of the list): undone, the
+    /// caret goes to the start of the first textblock after them, where ProseMirror maps a
+    /// position inside a replaced range.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub past: bool,
 }
 
 /// One edit: what a key or the typing did.
@@ -232,6 +277,18 @@ pub(super) struct Ed {
     pub(super) node_in: Option<usize>,
     /// The edit leaves the image at `anchor..offset` selected as a node.
     pub(super) node: bool,
+    /// The typing that ran an input rule in this edit (see [`Caret::undo`]).
+    pub(super) fired: Option<Typed>,
+    /// The rule that ran replaced whole nodes (see [`RuleUndo::past`]).
+    pub(super) past: bool,
+}
+
+/// Typing that ran an input rule: the textblock, the range it replaced and the text.
+pub(super) struct Typed {
+    pub(super) path: Vec<usize>,
+    pub(super) from: usize,
+    pub(super) to: usize,
+    pub(super) text: String,
 }
 
 impl Ed {
@@ -251,6 +308,8 @@ impl Ed {
                 .anchor
                 .filter(|&a| caret.node && a + 1 == caret.offset && caret.cells.is_none()),
             node: false,
+            fired: None,
+            past: false,
         };
         ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
         // (Only an image is selected as a node.)
@@ -269,6 +328,19 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
     let mut ed = Ed::new(doc, caret);
     if !ed.block().is_some_and(|b| is_textblock(&b.kind)) {
         return Err(EditError::NotInTextblock);
+    }
+    // (Backspace in an empty code block, or at the start of one first in the document, is the code
+    // block's own: it becomes a paragraph, `CodeBlock`'s keymap tried before the others.)
+    let code_first =
+        ed.in_code() && (inline::len(ed.content()) == 0 || (ed.path == [0] && ed.offset == 0));
+    if let Some(undo) = &caret.undo
+        && undoes(edit, caret, undo)
+        && !(code_first && matches!(edit, Edit::Backspace))
+        && ed.undo_rule(undo)
+    {
+        ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
+        let caret = ed.caret(None);
+        return Ok((ed.doc, caret));
     }
     if matches!(edit, Edit::Backspace)
         && ed.cells_in.is_none()
@@ -332,21 +404,126 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Cut => ed.cut_cells(),
     }
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
-    Ok((
-        ed.doc,
-        Caret {
-            path: ed.path,
-            offset: ed.offset,
-            stored: ed.stored,
-            anchor: ed.anchor,
-            table: ed.table,
-            cells: ed.cells,
-            node: ed.node,
-        },
-    ))
+    // (A rule run by typing over a range of cells, or by Enter on an image selected as a node,
+    // which the web's editor doesn't run, is not undone.)
+    let plain = ed.cells_in.is_none()
+        && match edit {
+            Edit::Replace { .. } => true,
+            Edit::Enter => ed.node_in.is_none(),
+            _ => false,
+        };
+    let undo = ed.fired.take().filter(|_| plain).map(|typed| {
+        let mut old = doc.clone();
+        old.content = tree::ensure_trailing(old.content);
+        let (at, index, count, nodes) = tree::changed_range(&old, &ed.doc);
+        let left = tree::node_at(&ed.doc, &at)
+            .and_then(|n| n.content.get(index..index + count))
+            .unwrap_or_default()
+            .to_vec();
+        RuleUndo {
+            at,
+            index,
+            left,
+            nodes,
+            path: typed.path,
+            caret: ed.path.clone(),
+            from: typed.from,
+            to: typed.to,
+            text: typed.text,
+            after: ed.offset,
+            past: ed.past,
+        }
+    });
+    let caret = ed.caret(undo);
+    Ok((ed.doc, caret))
+}
+
+/// Whether an edit right after an input rule undoes it: Backspace (`undoInputRule` is the first
+/// command of the web's Backspace keymap, and of `Mod-`, `Shift-` and `Alt-Backspace`), which the
+/// text field sends as a deletion ending at the caret the rule left, or at a textblock's start as
+/// [`Edit::Backspace`]. Delete is not (its keymap has no `undoInputRule`). Only with the caret
+/// where the rule left it (the web forgets the rule when the selection moves).
+fn undoes(edit: &Edit, caret: &Caret, undo: &RuleUndo) -> bool {
+    if caret.path != undo.caret {
+        return false;
+    }
+    match edit {
+        Edit::Backspace => caret.offset == undo.after,
+        Edit::Replace { from, to, text } => text.is_empty() && from < to && *to == undo.after,
+        _ => false,
+    }
 }
 
 impl Ed {
+    /// The caret the edit leaves.
+    fn caret(&self, undo: Option<RuleUndo>) -> Caret {
+        Caret {
+            path: self.path.clone(),
+            offset: self.offset,
+            stored: self.stored.clone(),
+            anchor: self.anchor,
+            table: self.table,
+            cells: self.cells,
+            node: self.node,
+            undo,
+        }
+    }
+
+    /// `undoInputRule`: the children the rule changed as they were, then the typing that ran it
+    /// put in again with the marks at its start, its rules not run. False, the document unchanged,
+    /// when the document is not the one the rule left.
+    fn undo_rule(&mut self, undo: &RuleUndo) -> bool {
+        let mut doc = self.doc.clone();
+        let Some(parent) = tree::node_at_mut(&mut doc, &undo.at) else {
+            return false;
+        };
+        let Some(end) = undo
+            .index
+            .checked_add(undo.left.len())
+            .filter(|&end| parent.content.get(undo.index..end) == Some(undo.left.as_slice()))
+        else {
+            return false;
+        };
+        parent
+            .content
+            .splice(undo.index..end, undo.nodes.iter().cloned());
+        let Some(block) = tree::node_at_mut(&mut doc, &undo.path).filter(|b| is_textblock(&b.kind))
+        else {
+            return false;
+        };
+        let len = inline::len(&block.content);
+        let from = undo.from.min(len);
+        let to = undo.to.clamp(from, len);
+        let content = inline::delete(&block.content, from, to);
+        let marks = if block.kind == "codeBlock" {
+            Vec::new()
+        } else {
+            inline::marks_at(&content, from)
+        };
+        block.content = if undo.text.is_empty() {
+            content
+        } else {
+            inline::insert(&content, from, &undo.text, &marks)
+        };
+        self.doc = doc;
+        self.path = undo.path.clone();
+        self.offset = from + undo.text.encode_utf16().count();
+        if undo.past {
+            let mut last = undo.at.clone();
+            last.push((undo.index + undo.nodes.len()).saturating_sub(1));
+            if let Some(next) = paste::textblock_after(&self.doc, &last) {
+                self.path = next;
+                self.offset = 0;
+            }
+        }
+        self.stored = None;
+        self.anchor = None;
+        self.table = false;
+        self.cells = None;
+        self.node = false;
+        true
+    }
+
     /// The node at a path.
     pub(super) fn node(&self, path: &[usize]) -> Option<&Node> {
         tree::node_at(&self.doc, path)
@@ -417,6 +594,7 @@ impl Ed {
         let len = inline::len(self.content());
         let from = from.min(len);
         let to = to.clamp(from, len);
+        let path = self.path.clone();
         if self.in_code() {
             let (a, _) = inline::split_at(self.content(), from);
             let (_, b) = inline::split_at(self.content(), to);
@@ -448,7 +626,14 @@ impl Ed {
         if text.is_empty() {
             return;
         }
-        if !self.run_rules(text, true, near_code) {
+        if self.run_rules(text, true, near_code) {
+            self.fired = Some(Typed {
+                path,
+                from,
+                to,
+                text: text.to_owned(),
+            });
+        } else {
             self.unlink_trailing_whitespace(text);
             if text.chars().last().is_some_and(rules::is_space) {
                 self.autolink();

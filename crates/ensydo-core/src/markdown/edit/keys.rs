@@ -13,7 +13,14 @@ impl Ed {
             self.enter_in_code();
             return;
         }
+        let (path, at) = (self.path.clone(), self.offset);
         if self.run_rules("\n", false, inline::near_code(self.content(), self.offset)) {
+            self.fired = Some(super::Typed {
+                path,
+                from: at,
+                to: at,
+                text: "\n".to_owned(),
+            });
             return;
         }
         self.autolink();

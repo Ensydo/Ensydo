@@ -146,6 +146,7 @@ mod tests {
             table: false,
             cells: None,
             node: false,
+            undo: None,
         }
     }
 
@@ -179,6 +180,7 @@ mod tests {
         let caret = Caret {
             anchor: Some(3),
             node: true,
+            undo: None,
             ..at(3)
         };
         let (_, caret) = apply(&doc, &caret, &Edit::Arrow { dir: Dir::Up }).unwrap();

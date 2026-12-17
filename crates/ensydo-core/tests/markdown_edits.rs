@@ -50,6 +50,10 @@ struct Scenario {
     /// one.
     #[serde(default)]
     nodes: Vec<bool>,
+    /// Whether Backspace right after each step undoes an input rule it ran, when a step in the
+    /// scenario runs one.
+    #[serde(default)]
+    undoable: Vec<bool>,
 }
 
 #[expect(clippy::disallowed_methods, reason = "the test reads its fixture file")]
@@ -114,6 +118,7 @@ fn take_caret(node: &mut Node, path: &mut Vec<usize>) -> Option<Caret> {
             table: false,
             cells: None,
             node: false,
+            undo: None,
         });
     }
     for (i, child) in node.content.iter_mut().enumerate() {
@@ -270,6 +275,16 @@ fn edits_as_tiptap_does() {
                 ));
                 break;
             }
+            // (A scenario without `undoable` runs no rule Backspace would undo.)
+            let want_undo = s.undoable.get(i).copied().unwrap_or(false);
+            if caret.undo.is_some() != want_undo {
+                failures.push(format!(
+                    "{:?} step {i}: Backspace undoes a rule {want_undo} vs {}",
+                    s.md,
+                    caret.undo.is_some()
+                ));
+                break;
+            }
             if let Some(want) = s.tables.get(i)
                 && &caret.table != want
             {
@@ -303,6 +318,7 @@ fn a_caret_outside_a_textblock_is_an_error() {
         table: false,
         cells: None,
         node: false,
+        undo: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Enter).unwrap_err(),
@@ -321,6 +337,7 @@ fn a_backspace_inside_a_text_is_an_error() {
         table: false,
         cells: None,
         node: false,
+        undo: None,
     };
     assert_eq!(
         apply(&doc, &caret, &Edit::Backspace).unwrap_err(),
@@ -354,6 +371,7 @@ fn last_caret(doc: &Node) -> Caret {
         table: false,
         cells: None,
         node: false,
+        undo: None,
     }
 }
 
@@ -396,7 +414,88 @@ fn a_long_paste_is_read_in_linear_time() {
         table: false,
         cells: None,
         node: false,
+        undo: None,
     };
     let text = "**a ".repeat(400_000);
     assert!(apply(&doc, &caret, &Edit::Paste { text }).is_ok());
+}
+
+#[test]
+fn an_undo_for_another_document_is_left_out() {
+    // `**a**` typed: Backspace right after undoes the bold.
+    let mut doc = parse(r"\*\*a\*");
+    let mut caret = Caret {
+        path: vec![0],
+        offset: 4,
+        stored: None,
+        anchor: None,
+        table: false,
+        cells: None,
+        node: false,
+        undo: None,
+    };
+    let star = Edit::Replace {
+        from: 4,
+        to: 4,
+        text: "*".to_owned(),
+    };
+    (doc, caret) = apply(&doc, &caret, &star).unwrap();
+    assert!(caret.undo.is_some());
+    let back = Edit::Replace {
+        from: 0,
+        to: 1,
+        text: String::new(),
+    };
+    let (undone, _) = apply(&doc, &caret, &back).unwrap();
+    assert_eq!(serialize(&undone), r"\*\*a\*\*");
+    // When the document is not the one the rule left, the deletion is a deletion.
+    let mut stale = caret.clone();
+    if let Some(undo) = stale.undo.as_mut() {
+        undo.at = vec![5];
+    }
+    let (deleted, at) = apply(&doc, &stale, &back).unwrap();
+    assert_eq!(serialize(&deleted), "");
+    assert_eq!(at.undo, None);
+    // Nor when it has the same shape with other content: the bold `a` is a bold `b` now.
+    let mut other = doc.clone();
+    other.content[0].content[0].text = Some("b".to_owned());
+    let (deleted, _) = apply(&other, &caret, &back).unwrap();
+    assert_eq!(serialize(&deleted), "");
+}
+
+#[test]
+fn an_undo_is_made_only_at_the_caret_the_rule_left() {
+    // `- ` typed: a list, the caret at the start of its item; Backspace there undoes it.
+    let doc = parse(r"\-");
+    let start = Caret {
+        path: vec![0],
+        offset: 1,
+        stored: None,
+        anchor: None,
+        table: false,
+        cells: None,
+        node: false,
+        undo: None,
+    };
+    let space = Edit::Replace {
+        from: 1,
+        to: 1,
+        text: " ".to_owned(),
+    };
+    let (doc, caret) = apply(&doc, &start, &space).unwrap();
+    assert_eq!(caret.path, vec![0, 0, 0]);
+    let (undone, _) = apply(&doc, &caret, &Edit::Backspace).unwrap();
+    assert_eq!(serialize(&undone), "- ");
+    // Backspace with the caret in another textblock (the empty line below the list) is that
+    // textblock's: it joins the list, the rule stays.
+    let below = Caret {
+        path: vec![1],
+        offset: 0,
+        ..caret.clone()
+    };
+    let (joined, at) = apply(&doc, &below, &Edit::Backspace).unwrap();
+    assert_eq!(at.path, vec![0, 0, 0]);
+    assert!(serialize(&joined).starts_with("- "));
+    assert_ne!(serialize(&joined), "- ");
+    assert_eq!(at.undo, None);
 }
