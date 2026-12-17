@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -59,6 +60,25 @@ class DiagramBlockTest : NotesComposeTest() {
         // The code isn't shown beside it.
         assertEquals(0, count("notes-row-0"))
         assertEquals(listOf("graph TD\n A-->B" to false), renderer.calls.toList())
+    }
+
+    // A tap on the diagram shows it full size, as the web's opens its pictures' viewer; the close button closes it.
+    // @feature:tasks.description-diagrams
+    @Test
+    fun aTapShowsTheDiagramFullSizeAndCloseClosesIt() {
+        val renderer = FakeDiagramRenderer(size = 200f to 100f)
+        val drawer = DiagramDrawer(renderer)
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
+        assertEquals(0, count("diagram-viewer"))
+        rule.onNodeWithTag("diagram-picture-0").assertHasClickAction().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("diagram-viewer-picture").assertIsDisplayed()
+        rule.onNodeWithTag("diagram-viewer-close").performClick()
+        rule.waitForIdle()
+        assertEquals(0, count("diagram-viewer"))
+        // It was drawn once: the viewer shows the same picture.
+        assertEquals(1, renderer.calls.size)
     }
 
     // @feature:tasks.description-diagrams

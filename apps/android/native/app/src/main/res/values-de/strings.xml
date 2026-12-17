@@ -51,6 +51,8 @@
     <string name="diagram_edit">Bearbeiten</string>
     <string name="diagram_edit_label">Diagramm bearbeiten</string>
     <string name="diagram_done">Fertig</string>
+    <string name="diagram_full_size">Diagramm in voller Größe zeigen</string>
+    <string name="viewer_close">Schließen</string>
     <string name="diagram_error">Dieses Diagramm lässt sich nicht zeichnen</string>
     <string name="swipe_select">Auswählen</string>
     <string name="batch_count">%1$d ausgewählt</string>

@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.notes
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,21 +156,30 @@ internal fun DiagramBlock(
     }
 }
 
-/** The diagram's picture, never larger than its own size; the box of its last (or guessed) size while it draws. */
+/**
+ * The diagram's picture, never larger than its own size, a tap showing it full size ([DiagramViewer]);
+ * the box of its last (or guessed) size while it draws.
+ */
 @Composable
 private fun Picture(shown: DiagramShown, source: String, drawer: DiagramDrawer, index: Int) {
     val c = LocalColors.current
     when (shown) {
-        is DiagramShown.Picture -> Image(
-            shown.drawn.image,
-            contentDescription = stringResource(R.string.diagram),
-            modifier = Modifier
-                .widthIn(max = shown.drawn.widthDp.dp)
-                .fillMaxWidth()
-                .aspectRatio(shown.drawn.widthDp / shown.drawn.heightDp)
-                .testTag("diagram-picture-$index"),
-            contentScale = ContentScale.Fit,
-        )
+        is DiagramShown.Picture -> {
+            var full by remember { mutableStateOf(false) }
+            val label = stringResource(R.string.diagram_full_size)
+            Image(
+                shown.drawn.image,
+                contentDescription = stringResource(R.string.diagram),
+                modifier = Modifier
+                    .widthIn(max = shown.drawn.widthDp.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(shown.drawn.widthDp / shown.drawn.heightDp)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label) { full = true }
+                    .testTag("diagram-picture-$index"),
+                contentScale = ContentScale.Fit,
+            )
+            if (full) DiagramViewer(shown.drawn) { full = false }
+        }
         is DiagramShown.Error -> BasicText(
             stringResource(R.string.diagram_error),
             Modifier.testTag("diagram-error-$index"),

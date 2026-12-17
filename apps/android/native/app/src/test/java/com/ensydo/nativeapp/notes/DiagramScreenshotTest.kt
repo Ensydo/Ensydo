@@ -77,4 +77,13 @@ class DiagramScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h640dp-night-xxhdpi")
     fun dark() = capture("notes-diagram-dark", dark = true)
+
+    // The diagram full size (a tap on it): shrunk to fit the phone, the close button in the corner.
+    @Test
+    @Config(qualifiers = "w412dp-h640dp-xxhdpi")
+    fun fullSize() {
+        val drawer = DiagramDrawer(renderer)
+        val drawn = runBlocking { drawer.draw(source, DiagramTheme.of(com.ensydo.nativeapp.ui.EnsydoColors(false))) } as DiagramResult.Drawn
+        captureRoboImage("screenshots/notes-diagram-full-size.png") { EnsydoTheme { DiagramViewerContent(drawn) {} } }
+    }
 }

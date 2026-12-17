@@ -53,6 +53,8 @@
     <string name="diagram_edit">Edit</string>
     <string name="diagram_edit_label">Edit diagram</string>
     <string name="diagram_done">Done</string>
+    <string name="diagram_full_size">Show the diagram full size</string>
+    <string name="viewer_close">Close</string>
     <string name="diagram_error">Can’t draw this diagram</string>
     <string name="swipe_select">Select</string>
     <string name="batch_count">%1$d selected</string>

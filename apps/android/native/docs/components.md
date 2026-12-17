@@ -16,6 +16,8 @@ Use the stock component and style it, don't rebuild it:
 - `FilterChip`
 - the + FAB
 - the `DatePicker` grid inside our date sheet
+- `Dialog` and `IconButton` for a note's diagram shown full size (`notes/DiagramViewer.kt`), its
+  zoom from Telephoto's `Modifier.zoomable` (the web uses PhotoSwipe)
 
 They're styled in one place, `ui/Material.kt`: `EnsydoMaterial` (inside `EnsydoTheme`) gives
 `MaterialTheme` the web's colours (`ColorScheme`), type (`Typography`), corners (`Shapes`) and
