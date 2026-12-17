@@ -25,6 +25,9 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
+/** Settings › Notifications. */
+internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest) }
+
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
  * notifications (allowed, the test one) and the synced pickers (the default reminder, the overdue

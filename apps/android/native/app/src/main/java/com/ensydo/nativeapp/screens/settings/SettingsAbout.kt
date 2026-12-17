@@ -60,6 +60,9 @@ enum class SettingsLink {
     Licenses,
 }
 
+/** Settings › About. */
+internal val aboutPage: SettingsPage = { a -> about(a.version, a.onLink) }
+
 /**
  * Settings › About (AboutPage.svelte): Ensydo and its [version] first, where to find more (the
  * website, its guide, the source code, the apps, the Play listing), then the open-source licenses
@@ -128,6 +131,9 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
         }
     }
 }
+
+/** Settings › Help. */
+internal val helpPage: SettingsPage = { a -> help(a.synced, a.onSync, a.onResetTips, a.onLink) }
 
 /**
  * Settings › Help (HelpPage.svelte), what this app has of it: the guide (the website's: this app
