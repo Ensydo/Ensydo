@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_view_menu">Kalenderansicht</string>
+    <string name="calendar_schedule">Agenda</string>
+    <string name="calendar_day">Tag</string>
+    <string name="calendar_three_days">3 Tage</string>
+    <string name="calendar_month">Monat</string>
+    <string name="calendar_jump">Zu einem Datum</string>
+    <string name="calendar_go_today">Zu heute</string>
+    <string name="calendar_nothing">Nichts geplant.</string>
+</resources>

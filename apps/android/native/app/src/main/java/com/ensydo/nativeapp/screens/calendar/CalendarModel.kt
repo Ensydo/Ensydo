@@ -85,34 +85,10 @@ data class CalendarModel(
                             inMonth = d.getBoolean("inMonth"),
                             today = d.getBoolean("today"),
                             barLines = d.getJSONArray("barLines").ints(),
-                            items = d.getJSONArray("items").objects().map { i ->
-                                MonthItem(
-                                    key = i.getString("key"),
-                                    kind = kindOf(i.getString("kind")),
-                                    taskId = i.text("taskId"),
-                                    title = i.getString("title"),
-                                    color = i.text("color"),
-                                    free = i.getBoolean("free"),
-                                    done = i.getBoolean("done"),
-                                    due = i.getBoolean("due"),
-                                )
-                            },
+                            items = d.getJSONArray("items").objects().map(::itemOf),
                         )
                     },
-                    bars = w.getJSONArray("bars").objects().map { b ->
-                        MonthBar(
-                            key = b.getString("key"),
-                            start = b.getInt("start"),
-                            end = b.getInt("end"),
-                            line = b.getInt("line"),
-                            cutStart = b.getBoolean("cutStart"),
-                            cutEnd = b.getBoolean("cutEnd"),
-                            title = b.getString("title"),
-                            color = b.text("color"),
-                            free = b.getBoolean("free"),
-                            taskId = b.text("taskId"),
-                        )
-                    },
+                    bars = w.getJSONArray("bars").objects().map(::barOf),
                 )
             }
             return CalendarModel(
@@ -127,15 +103,41 @@ data class CalendarModel(
             )
         }
 
+        /** One of the core's `MonthItem`s. */
+        internal fun itemOf(i: JSONObject) = MonthItem(
+            key = i.getString("key"),
+            kind = kindOf(i.getString("kind")),
+            taskId = i.text("taskId"),
+            title = i.getString("title"),
+            color = i.text("color"),
+            free = i.getBoolean("free"),
+            done = i.getBoolean("done"),
+            due = i.getBoolean("due"),
+        )
+
+        /** One of the core's `MonthBar`s. */
+        internal fun barOf(b: JSONObject) = MonthBar(
+            key = b.getString("key"),
+            start = b.getInt("start"),
+            end = b.getInt("end"),
+            line = b.getInt("line"),
+            cutStart = b.getBoolean("cutStart"),
+            cutEnd = b.getBoolean("cutEnd"),
+            title = b.getString("title"),
+            color = b.text("color"),
+            free = b.getBoolean("free"),
+            taskId = b.text("taskId"),
+        )
+
         /** A kind this app doesn't know (a newer core's) fails the parse, as a missing field does. */
         private fun kindOf(kind: String): ItemKind =
             ItemKind.entries.firstOrNull { it.name.equals(kind, ignoreCase = true) } ?: throw JSONException("kind $kind")
 
-        private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)
+        internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map(::getJSONObject)
 
         private fun JSONArray.ints(): List<Int> = (0 until length()).map(::getInt)
 
         /** A string field, or null when it's missing or null. */
-        private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
+        internal fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
     }
 }

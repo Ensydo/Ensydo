@@ -103,7 +103,7 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.add-task', title: 'Click an hour or day to add a task there; drag to set duration', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.drag-move', title: 'Drag a task to another hour or day, resize it', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'gap:1GSQVFon' },
-  { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'partial:1GSQVFon' },
+  { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'done' },
   { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.plan-hours', title: 'Set the planning hours Plan looks within', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.plan-mode', title: 'Plan mode: To schedule list, booked hours and free stretches, drag or tap to place', web: 'done', android: 'gap:1GSQVFon' },

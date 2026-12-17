@@ -21,38 +21,51 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * The calendar (the web's phone Month): one core screen per month the pager has on hand
- * (`{"screen":"calendar","month":…}`; this month's without one). As [com.ensydo.nativeapp.screens.ScreenViewModel]
+ * The calendar: one core screen per page the pager has on hand, a month
+ * (`{"screen":"calendar","month":…}`; this month's without one) or a run of days for Day, 3 days and
+ * Schedule (`{"screen":"calendarDays","from":…,"count":…}`). As [com.ensydo.nativeapp.screens.ScreenViewModel]
  * does for one key, each month is watched while a page shows it, and read and parsed off the main
  * thread on each change; a month no page shows any more stops being watched, so the core drops it.
  */
 class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
-    private class Month(val watch: AutoCloseable, val job: Job, val tick: Job, val state: StateFlow<ScreenState<CalendarModel>>) {
+    private class Held(val watch: AutoCloseable, val job: Job, val tick: Job, val state: StateFlow<ScreenState<*>>) {
         var users = 0
     }
 
-    private val months = HashMap<String?, Month>()
+    private val held = HashMap<String, Held>()
 
     /** [month]'s model (`YYYY-MM`; null: this month's) while the caller holds it: [release] it after. */
-    fun hold(month: String?): StateFlow<ScreenState<CalendarModel>> {
-        val m = months.getOrPut(month) { watch(month) }
-        m.users++
-        return m.state
+    @Suppress("UNCHECKED_CAST")
+    fun hold(month: String?): StateFlow<ScreenState<CalendarModel>> =
+        holdKey(Route.Calendar.keyOf(month), CalendarModel::parse, { it.nextDayAt }) as StateFlow<ScreenState<CalendarModel>>
+
+    fun release(month: String?) = releaseKey(Route.Calendar.keyOf(month))
+
+    /** [count] days from [from] (null: today), as [hold]: [releaseDays] it after. */
+    @Suppress("UNCHECKED_CAST")
+    fun holdDays(from: String?, count: Int): StateFlow<ScreenState<CalendarDaysModel>> =
+        holdKey(Route.Calendar.daysKeyOf(from, count), CalendarDaysModel::parse, { it.nextDayAt }) as StateFlow<ScreenState<CalendarDaysModel>>
+
+    fun releaseDays(from: String?, count: Int) = releaseKey(Route.Calendar.daysKeyOf(from, count))
+
+    private fun <T : Any> holdKey(key: String, parse: (JSONObject) -> T, nextDayAt: (T) -> Long?): StateFlow<ScreenState<*>> {
+        val h = held.getOrPut(key) { watch(key, parse, nextDayAt) }
+        h.users++
+        return h.state
     }
 
-    fun release(month: String?) {
-        val m = months[month] ?: return
-        if (--m.users > 0) return
-        months.remove(month)
-        m.job.cancel()
-        m.tick.cancel()
-        m.watch.close()
+    private fun releaseKey(key: String) {
+        val h = held[key] ?: return
+        if (--h.users > 0) return
+        held.remove(key)
+        h.job.cancel()
+        h.tick.cancel()
+        h.watch.close()
     }
 
-    private fun watch(month: String?): Month {
-        val key = Route.Calendar.keyOf(month)
+    private fun <T : Any> watch(key: String, parse: (JSONObject) -> T, nextDayAt: (T) -> Long?): Held {
         val changes = MutableStateFlow(0L)
-        val state = MutableStateFlow<ScreenState<CalendarModel>>(ScreenState.Loading)
+        val state = MutableStateFlow<ScreenState<T>>(ScreenState.Loading)
         val watch = screens.watch(key) { changes.update { it + 1 } }
         val job = viewModelScope.launch(Dispatchers.Default) {
             changes.collectLatest {
@@ -61,7 +74,7 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
                     when (json?.optString("screen")) {
                         null, "loading" -> ScreenState.Loading
                         "missing" -> ScreenState.Missing
-                        else -> ScreenState.Ready(CalendarModel.parse(json))
+                        else -> ScreenState.Ready(parse(json))
                     }
                 } catch (e: JSONException) {
                     Log.w(TAG, "the calendar's model didn't parse: ${e::class.simpleName}")
@@ -71,19 +84,19 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
         }
         // When the day the core named ends, a `tick`, so today moves on (as Today's view model does).
         val tick = viewModelScope.launch {
-            state.map { (it as? ScreenState.Ready)?.model?.nextDayAt }.distinctUntilChanged().collectLatest { at ->
+            state.map { (it as? ScreenState.Ready)?.model?.let(nextDayAt) }.distinctUntilChanged().collectLatest { at ->
                 if (at == null) return@collectLatest
                 delay((at - System.currentTimeMillis()).coerceAtLeast(0) + TICK_LATE_MS)
                 val now = System.currentTimeMillis()
                 screens.send { JSONObject().put("feature", "screens").put("event", "tick").put("now", now) }
             }
         }
-        return Month(watch, job, tick, state.asStateFlow())
+        return Held(watch, job, tick, state.asStateFlow())
     }
 
     override fun onCleared() {
-        months.values.forEach { it.watch.close() }
-        months.clear()
+        held.values.forEach { it.watch.close() }
+        held.clear()
     }
 
     private companion object {

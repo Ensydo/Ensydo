@@ -10,7 +10,8 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
-use ensydo_core::screens::calendar_page::{CalendarMonth, ItemKind, MonthDay};
+use ensydo_core::screens::calendar_days::CalendarDays;
+use ensydo_core::screens::calendar_page::{CalendarMonth, ItemKind, MonthDay, MonthItem};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -418,8 +419,8 @@ fn a_task_elsewhere_leaves_the_month_alone() {
     );
 }
 
-/// The month of the web-and-native comparison's sample (the native app's screenshot test draws
-/// it: apps/android/native/app/src/test/resources/calendar-month.json, written anew with
+/// The month of the web-and-native comparison's sample, and its 3 days and Schedule (the native
+/// app's screenshot tests draw them: apps/android/native/app/src/test/resources/calendar-month.json, written anew with
 /// `UPDATE_FIXTURES=1`): what the core sends the app, so the app is tested on the core's JSON.
 #[test]
 #[expect(
@@ -532,21 +533,43 @@ fn the_native_apps_sample_is_the_cores_month() {
         "END:VCALENDAR",
     ]
     .join("\r\n");
-    let core = loaded_from(records, false, feed, None);
-    let screen = core.screen(&key(None)).unwrap();
-    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/android/native/app/src/test/resources/calendar-month.json"
-    );
-    if std::env::var_os("UPDATE_FIXTURES").is_some() {
-        std::fs::write(path, &json).unwrap();
+    let mut core = loaded_from(records, false, feed, None);
+    // The month, and the same days as 3 days (from the 14th) and Schedule (from today).
+    days(&mut core, Some("2026-12-14"), 3);
+    days(&mut core, None, 14);
+    let samples = [
+        (key(None), "calendar-month.json"),
+        (
+            ScreenKey::CalendarDays {
+                from: Some("2026-12-14".into()),
+                count: 3,
+            },
+            "calendar-days.json",
+        ),
+        (
+            ScreenKey::CalendarDays {
+                from: None,
+                count: 14,
+            },
+            "calendar-schedule.json",
+        ),
+    ];
+    for (k, file) in samples {
+        let screen = core.screen(&k).unwrap();
+        let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+        let path = format!(
+            "{}/../../apps/android/native/app/src/test/resources/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(&path, &json).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap_or_default(),
+            json,
+            "the native app's sample {file} is out of date: UPDATE_FIXTURES=1 cargo test"
+        );
     }
-    assert_eq!(
-        std::fs::read_to_string(path).unwrap_or_default(),
-        json,
-        "the native app's sample is out of date: UPDATE_FIXTURES=1 cargo test"
-    );
 }
 
 #[test]
@@ -599,4 +622,119 @@ fn the_settings_week_start_goes_before_the_shells() {
     assert_eq!(weekdays(Some("mon"), true), 1);
     assert_eq!(weekdays(Some("auto"), true), 0);
     assert_eq!(weekdays(None, false), 1);
+}
+
+fn days(core: &mut Core, from: Option<&str>, count: u8) -> CalendarDays {
+    let key = ScreenKey::CalendarDays {
+        from: from.map(str::to_owned),
+        count,
+    };
+    core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+    match core.screen(&key) {
+        Some(Screen::CalendarDays(d)) => (**d).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+// @feature:calendar.views
+#[test]
+fn a_run_of_days_has_spans_untimed_and_placed_blocks() {
+    let mut core = loaded(base(), false);
+    let d = days(&mut core, Some("2026-12-14"), 3);
+    assert_eq!(
+        (d.from.as_str(), d.prev.as_str(), d.next.as_str()),
+        ("2026-12-14", "2026-12-11", "2026-12-17")
+    );
+    let dates: Vec<&str> = d.days.iter().map(|x| x.date.as_str()).collect();
+    assert_eq!(dates, vec!["2026-12-14", "2026-12-15", "2026-12-16"]);
+    let tue = &d.days[1];
+    assert!(tue.today && (tue.day, tue.weekday) == (15, 2));
+    // The trip covers it whole; the month's chips, untimed first, are the same.
+    let keys = |v: &[MonthItem]| v.iter().map(|i| i.key.clone()).collect::<Vec<_>>();
+    assert_eq!(keys(&tue.spans), vec!["home/trip"]);
+    assert_eq!(
+        keys(&tue.untimed),
+        vec!["dl:soon", "high", "low", "done", "rep:week:2026-12-15"]
+    );
+    // Timed by start in Berlin: 07:00 for 30 min, the 09:00 task for its 30, lunch at noon.
+    let blocks: Vec<(&str, u16, u16, u8, u8)> = tue
+        .blocks
+        .iter()
+        .map(|b| (b.item.key.as_str(), b.start, b.end, b.column, b.columns))
+        .collect();
+    assert_eq!(
+        blocks,
+        vec![
+            ("home/early", 420, 450, 0, 1),
+            ("nine", 540, 570, 0, 1),
+            ("home/lunch", 720, 780, 0, 1),
+        ]
+    );
+    // One bar over the three days for the trip.
+    assert_eq!(d.bars.len(), 1);
+    assert_eq!(
+        (d.bars[0].start, d.bars[0].end, d.bars[0].cut_end),
+        (0, 2, false)
+    );
+
+    // Schedule: 14 days from today, a page is a week.
+    let s = days(&mut core, None, 14);
+    assert_eq!(s.days.len(), 14);
+    assert_eq!(
+        (s.from.as_str(), s.next.as_str(), s.prev.as_str()),
+        ("2026-12-15", "2026-12-22", "2026-12-08")
+    );
+    let trek: Vec<&str> = s
+        .days
+        .iter()
+        .filter(|x| x.spans.iter().any(|i| i.key == "span:trek"))
+        .map(|x| x.date.as_str())
+        .collect();
+    assert_eq!(trek, vec!["2026-12-21", "2026-12-22", "2026-12-23"]);
+}
+
+#[test]
+fn a_task_elsewhere_leaves_the_run_alone() {
+    let mut core = loaded(base(), false);
+    days(&mut core, Some("2026-12-28"), 3);
+    let run = ScreenKey::CalendarDays {
+        from: Some("2026-12-28".into()),
+        count: 3,
+    };
+    let mut read = |record: LocalRecord| {
+        let out = core.update(Event::Screens(screens::Event::Changed {
+            ids: vec![record.id.clone()],
+        }));
+        let [(id, StorageOp::GetMany { .. })] = storage(&out)[..] else {
+            panic!("{out:?}")
+        };
+        let out = core
+            .resolve(
+                id,
+                Answer::Many {
+                    records: vec![Some(record)],
+                },
+            )
+            .unwrap();
+        told(&out)
+    };
+    let mut far = task("far", "l", json!({ "start": day("2027-01-05") }));
+    far.rev = 2;
+    assert!(!read(far).contains(&run));
+    let mut near = task(
+        "near",
+        "l",
+        json!({ "start": { "date": "2026-12-29", "time": "10:15" } }),
+    );
+    near.rev = 2;
+    assert!(read(near).contains(&run));
+    // A time without a duration: a point at 10:15, beside nothing.
+    let d = days(&mut core, Some("2026-12-28"), 3);
+    let b = &d.days[1].blocks[0];
+    assert_eq!(
+        (b.item.key.as_str(), b.start, b.end, b.point),
+        ("near", 615, 615, true)
+    );
+    // The retreat covers the 28th whole and ends on the 29th: a span on both.
+    assert!(d.days[0].spans.iter().any(|i| i.key == "home/long"));
 }

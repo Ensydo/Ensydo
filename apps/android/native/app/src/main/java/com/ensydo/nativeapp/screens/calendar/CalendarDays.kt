@@ -1,0 +1,284 @@
+package com.ensydo.nativeapp.screens.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
+/** An hour of the time grid (the web's phone `HOUR`, 3 rem). */
+private val HOUR = 48.dp
+/** The hour labels' gutter. */
+private val GUTTER = 46.dp
+/** Room at the grid's right edge. */
+private val EDGE = 4.dp
+/** A chip's line in the all-day area. */
+private val CHIP = 15.dp
+private val LINE = 16.dp
+/** The most chip lines the all-day area shows before "+n". */
+private const val ALL_DAY_LINES = 3
+
+@Composable
+private fun locale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+
+/** An hour as the locale labels one on its own ("9 AM", "09"). */
+@Composable
+private fun hourLabel(hour: Int): String {
+    val locale = locale()
+    val f = remember(locale) {
+        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "j"), locale)
+    }
+    return LocalTime.of(hour, 0).format(f)
+}
+
+/** "9:00" or "09:00" as the locale writes times, for minutes from midnight. */
+@Composable
+private fun clock(minutes: Int): String {
+    val locale = locale()
+    val f = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    return LocalTime.of((minutes / 60) % 24, minutes % 60).format(f)
+}
+
+@Composable
+private fun weekdayName(weekday: Int): String =
+    DayOfWeek.of(if (weekday == 0) 7 else weekday).getDisplayName(java.time.format.TextStyle.SHORT, locale())
+
+/**
+ * Day and 3 days (the web's phone time grid): each day's name and number, an all-day area with the
+ * run's bars and each day's untimed chips, then 24 hours with the timed blocks where the core put
+ * them (start, end, column of columns). Only the drawing is done here.
+ */
+// @feature:calendar.views
+@Composable
+internal fun DaysGrid(model: CalendarDaysModel, bottom: Dp, now: () -> LocalTime, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    val line = c.border.copy(alpha = c.border.alpha * 0.8f)
+    val n = model.days.size.coerceAtLeast(1)
+    val density = LocalDensity.current
+    // The grid opens an hour and a half before now when today is shown (the web's), else at 7:00.
+    val opensAt = remember(model.from) {
+        if (model.days.any { it.today }) now().let { (it.hour * 60 + it.minute - 90).coerceAtLeast(0) } else 7 * 60
+    }
+    val scroll = rememberScrollState(with(density) { (HOUR * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
+    Column(modifier.fillMaxSize().testTag("calendar-days")) {
+        Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
+            for (day in model.days) DayHead(day, Modifier.weight(1f))
+        }
+        AllDay(model)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val col = (maxWidth - GUTTER - EDGE) / n
+            Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = bottom)) {
+                Box(Modifier.fillMaxWidth().height(HOUR * 24)) {
+                    for (h in 1 until 24) {
+                        Txt(
+                            hourLabel(h),
+                            Type.micro,
+                            c.mutedForeground,
+                            Modifier.width(GUTTER - 6.dp).offset(y = HOUR * h - 7.dp),
+                            align = TextAlign.End,
+                        )
+                    }
+                    Box(
+                        Modifier.padding(start = GUTTER, end = EDGE).fillMaxSize().drawBehind {
+                            val w = 1.dp.toPx()
+                            for (h in 1 until 24) {
+                                val y = HOUR.toPx() * h
+                                drawLine(line, Offset(0f, y), Offset(size.width, y), w)
+                            }
+                            for (i in 0 until n) {
+                                val x = col.toPx() * i + w / 2
+                                drawLine(line, Offset(x, 0f), Offset(x, size.height), w)
+                            }
+                        },
+                    ) {
+                        model.days.forEachIndexed { i, day ->
+                            for (b in day.blocks) Block(b, Modifier.offset(x = col * i).width(col))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayHead(day: DaysDay, modifier: Modifier) {
+    val c = LocalColors.current
+    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)
+        Box(
+            Modifier.size(26.dp).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Txt(day.day.toString(), Type.rowMedium, if (day.today) Color.White else c.foreground)
+        }
+    }
+}
+
+/** The bars over the run, then each day's untimed chips under them, [ALL_DAY_LINES] lines at most. */
+@Composable
+private fun AllDay(model: CalendarDaysModel) {
+    val c = LocalColors.current
+    val barLines = model.bars.maxOfOrNull { it.line + 1 } ?: 0
+    val most = model.days.maxOfOrNull { it.untimed.size } ?: 0
+    if (barLines == 0 && most == 0) return
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE, bottom = 4.dp).testTag("calendar-all-day")) {
+        val col = maxWidth / model.days.size.coerceAtLeast(1)
+        Row(Modifier.fillMaxWidth().padding(top = LINE * barLines)) {
+            for (day in model.days) {
+                val shown = if (day.untimed.size > ALL_DAY_LINES) ALL_DAY_LINES - 1 else day.untimed.size
+                Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP))
+                    val more = day.untimed.size - shown
+                    if (more > 0) Txt("+$more", Type.chip, c.mutedForeground, Modifier.padding(horizontal = 2.dp))
+                }
+            }
+        }
+        for (bar in model.bars) {
+            Bar(
+                bar,
+                Modifier
+                    .offset(x = col * bar.start + 1.dp, y = LINE * bar.line)
+                    .width(col * (bar.end - bar.start + 1) - 2.dp)
+                    .height(CHIP),
+            )
+        }
+    }
+}
+
+/** A timed block at its place in its day's column. */
+@Composable
+private fun Block(b: DayBlock, modifier: Modifier) {
+    val c = LocalColors.current
+    val minutes = if (b.point) 0 else (b.end - b.start)
+    val height = if (b.point) CHIP else maxOf(CHIP, HOUR * (minutes / 60f))
+    BoxWithConstraints(modifier) {
+        val w = maxWidth / b.columns.coerceAtLeast(1)
+        Pill(
+            b.item.title.ifEmpty { stringResource(R.string.untitled) },
+            lookOf(c, b.item),
+            b.item.done,
+            RoundedCornerShape(3.dp),
+            Modifier
+                .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
+                .width(w - 2.dp)
+                .height(height)
+                .testTag("calendar-block"),
+            align = if (b.point) Alignment.CenterStart else Alignment.TopStart,
+            inner = PaddingValues(horizontal = 4.dp, vertical = if (b.point) 0.dp else 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun Item(item: MonthItem, modifier: Modifier) {
+    val c = LocalColors.current
+    Pill(
+        item.title.ifEmpty { stringResource(R.string.untitled) },
+        lookOf(c, item),
+        item.done,
+        RoundedCornerShape(2.dp),
+        modifier.testTag("calendar-month-item"),
+    )
+}
+
+/**
+ * Schedule (the web's phone agenda, `agendaOf`): the run's days in order, each with what covers it
+ * whole, its untimed items, then its timed ones with their time. Rows in the core's order.
+ */
+// @feature:calendar.views
+@Composable
+internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    val locale = locale()
+    val heading = remember(locale) { DateTimeFormatter.ofPattern("EEEE, d MMMM", locale) }
+    LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(bottom = bottom)) {
+        for (day in model.days) {
+            item(key = day.date) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Txt(
+                        LocalDate.parse(day.date).format(heading).replaceFirstChar { it.titlecase(locale) },
+                        Type.section,
+                        if (day.today) c.today else c.foreground,
+                        Modifier.padding(bottom = 6.dp).testTag("calendar-schedule-day"),
+                    )
+                    val empty = day.spans.isEmpty() && day.untimed.isEmpty() && day.blocks.isEmpty()
+                    if (empty) Txt(stringResource(R.string.calendar_nothing), Type.meta, c.subtleForeground)
+                    Column {
+                        for (item in day.spans + day.untimed) AgendaRow(null, item)
+                        for (b in day.blocks) AgendaRow(clock(b.start), b.item)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A row of the agenda: its time, a strip in the item's colour (dashed items' and deadlines' in
+ * their ink), and its title, struck through when done.
+ */
+@Composable
+private fun AgendaRow(time: String?, item: MonthItem) {
+    val c = LocalColors.current
+    val look = lookOf(c, item)
+    val strip = if (look.fill.alpha > 0.5f) look.fill else look.ink
+    val ink = when (item.kind) {
+        ItemKind.Ghost -> c.mutedForeground
+        ItemKind.Deadline -> look.ink
+        else -> c.foreground
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag("calendar-schedule-row"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt(time.orEmpty(), Type.meta, c.mutedForeground, Modifier.width(72.dp))
+        Box(Modifier.width(3.dp).height(18.dp).background(strip, RoundedCornerShape(2.dp)))
+        Txt(
+            item.title.ifEmpty { stringResource(R.string.untitled) },
+            if (item.done) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row,
+            if (item.done) c.mutedForeground else ink,
+            Modifier.weight(1f).padding(start = 10.dp),
+        )
+    }
+}
