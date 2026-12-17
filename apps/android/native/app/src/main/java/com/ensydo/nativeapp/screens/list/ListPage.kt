@@ -89,6 +89,7 @@ import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -447,6 +448,21 @@ fun ListContent(
             }
         }
 
+        // The jump menu, 12 dp left of the bar's +, bottoms level (the web's): the list's sections, to the top, to the bottom.
+        // @feature:views.jump-menu
+        // (Phones only, as the web's; a board's columns aren't in it yet.)
+        if (model != null && !model.board && isPhone()) {
+            JumpMenu(
+                model,
+                folded,
+                listState,
+                inset = insetPx,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = Bar.edge + Bar.plus + 12.dp, bottom = Bar.bottom() + Bar.height + Bar.plusLift),
+            )
+        }
+
         // View options: the web's phone card, from the header's View button.
         val options = model?.options
         HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
@@ -693,7 +709,7 @@ internal fun coreRange(model: ListModel, folded: Set<String>, first: Int, last: 
 }
 
 /** Calls [on] with each part and the list index of its heading, as [list] lays the items out. */
-private fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> Unit) {
+internal fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> Unit) {
     var i = ITEMS_ABOVE + routinesAbove(model, folded)
     if (isEmpty(model)) i++
     for (part in model.parts) {
