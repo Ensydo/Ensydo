@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.LinkedTask
@@ -62,23 +64,33 @@ data class CardModel(
     val facts: CardFacts = CardFacts(),
     /** Its dates, for the When chip and picker. */
     val dates: WhenModel? = null,
-)
+    /** Its subtasks, open ones first, and how many of them are done. */
+    val subtasks: List<TaskRow> = emptyList(),
+    val subtaskProgress: Progress? = null,
+) {
+    companion object {
+        /** The core's task card. */
+        fun parse(json: JSONObject) = CardModel(
+            json.getJSONObject("row").getString("title"),
+            json.optString("body"),
+            json.optJSONArray("linked")?.let { a ->
+                List(a.length()) { i ->
+                    a.getJSONObject(i).let {
+                        LinkedTask(it.getString("code"), it.getString("id"), it.getString("title"), it.getBoolean("done"), it.optString("listId").ifEmpty { null })
+                    }
+                }
+            } ?: emptyList(),
+            CardFacts.parse(json),
+            WhenModel.parse(json),
+            json.optJSONArray("subtasks")?.let { a -> List(a.length()) { TaskRow.parse(a.getJSONObject(it)) } } ?: emptyList(),
+            json.optJSONObject("subtaskProgress")?.let { Progress(it.optInt("done"), it.optInt("total")) },
+        )
+    }
+}
 
 /** The card route's view model: the core's `{"screen":"task","id":…}`. */
 class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<CardModel>(screens, route.coreKey) {
-    override fun parse(json: JSONObject) = CardModel(
-        json.getJSONObject("row").getString("title"),
-        json.optString("body"),
-        json.optJSONArray("linked")?.let { a ->
-            List(a.length()) { i ->
-                a.getJSONObject(i).let {
-                    LinkedTask(it.getString("code"), it.getString("id"), it.getString("title"), it.getBoolean("done"), it.optString("listId").ifEmpty { null })
-                }
-            }
-        } ?: emptyList(),
-        CardFacts.parse(json),
-        WhenModel.parse(json),
-    )
+    override fun parse(json: JSONObject) = CardModel.parse(json)
 }
 
 /**

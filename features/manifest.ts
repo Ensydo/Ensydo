@@ -330,7 +330,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.row-meta-menus', title: 'Tap a row\'s date or tags to change them in place', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'tasks.selection', title: 'Select several tasks (Ctrl/Shift-click, long press) and act on all of them', web: 'done', android: 'done' },
   { id: 'tasks.someday', title: 'Park a task in Someday with no date', web: 'done', android: 'gap:YAFjltcK' },
-  { id: 'tasks.subtasks', title: 'Add subtasks under a task; the row shows progress', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'tasks.subtasks', title: 'Add subtasks under a task; the row shows progress', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.suggest-steps', title: 'Suggest steps for a task as faded draft subtasks', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'tasks.swipe-actions', title: 'Swipe a task row on touch to complete, select, delete, set dates, or open its menu', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'tasks.task-links', title: 'Links to other tasks show as chips and open the task', web: 'done', android: 'partial:AhwwSInz' },

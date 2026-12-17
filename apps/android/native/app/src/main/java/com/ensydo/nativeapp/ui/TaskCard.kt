@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -341,6 +342,13 @@ fun TaskCardOverlay(
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
     /** Opens with ⋯'s sheet shown (a screenshot of it). */
     startMore: Boolean = false,
+    /** Its subtasks from the core's task card, open ones first, and how many of them are done. */
+    subtasks: List<Task> = emptyList(),
+    subtaskProgress: Progress? = null,
+    /** A subtask's box: done or not. */
+    onSubtaskCheck: (Task, Boolean) -> Unit = { _, _ -> },
+    /** A subtask's title: its own card. */
+    onOpenSubtask: (Task) -> Unit = {},
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -584,6 +592,11 @@ fun TaskCardOverlay(
                     placeMenu = placeMenu,
                     onMoved = { send -> close(then = send) },
                     onMore = if (task == null) null else ({ moreOpen = true }),
+                    subtasks = if (isNew) emptyList() else subtasks,
+                    subtaskProgress = subtaskProgress,
+                    onSubtaskCheck = onSubtaskCheck,
+                    // Through the close, so its title and notes are saved first (the web's edit.flush()).
+                    onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
                 )
             },
         ) { ms, cons ->
@@ -696,6 +709,10 @@ private fun CardContent(
     onMoved: (send: () -> Unit) -> Unit = {},
     /** ⋯: the task's menu (null on a new task's card). */
     onMore: (() -> Unit)?,
+    subtasks: List<Task>,
+    subtaskProgress: Progress?,
+    onSubtaskCheck: (Task, Boolean) -> Unit,
+    onOpenSubtask: (Task) -> Unit,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -799,6 +816,8 @@ private fun CardContent(
                     modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
                 )
             }
+            // Its subtasks, 16 under the notes (the web's mt-4).
+            CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
             // (The web's chips sit 11.5 under the note.)
             Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
         }

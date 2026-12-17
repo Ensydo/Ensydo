@@ -314,6 +314,10 @@ fn card_notes_checklist_subtasks_comments_attachments() {
     assert_eq!(lines, [("one", false), ("two", true)]);
     let subs: Vec<_> = c.subtasks.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(subs, ["k1", "k0"]);
+    assert_eq!(
+        c.subtask_progress,
+        Some(ensydo_core::screens::row::Progress { done: 1, total: 2 })
+    );
     let said: Vec<_> = c.comments.iter().map(|m| m.body.as_str()).collect();
     assert_eq!(said, ["first", "second"]);
     assert_eq!(
@@ -866,4 +870,15 @@ fn card_says_who_its_assigned_to() {
         vec![],
     ));
     assert!(note.assignee.is_none());
+}
+
+#[test]
+fn a_notes_card_shows_no_subtasks() {
+    let v = card_view(
+        &json!({ "kind": "note" }),
+        vec![item("k1", "l", &json!({ "parent": "t", "order": "a1" }))],
+    );
+    let c = card(&v);
+    assert!(c.subtasks.is_empty());
+    assert_eq!(c.subtask_progress, None);
 }

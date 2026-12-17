@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task card's subtasks; the web's messages of the same name. -->
+<resources>
+    <string name="subtasks">Unteraufgaben</string>
+    <string name="subtasks_own">eigene Aufgaben, auch in %1$s</string>
+    <string name="mark_not_done">Als nicht erledigt markieren</string>
+</resources>
