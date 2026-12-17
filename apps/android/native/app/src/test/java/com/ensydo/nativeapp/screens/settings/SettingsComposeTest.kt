@@ -26,6 +26,10 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LocalRowDensity
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.bar.BarRow
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.pageTokens
@@ -298,5 +302,29 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(0, count("settings-accent"))
         assertEquals(LightColors.primary, primary)
+    }
+
+    /** Appearance › Bottom bar: one select per place over the core's choices; a pick goes to the bar's model. */
+    // @feature:settings.bottom-bar
+    @Test
+    fun theBottomBarPicksWhatEachPlaceOpens() {
+        val work = BarChoice("list-1", ChoiceKind.List, name = "Work")
+        val bar = BarModel(
+            BarModel.START.places,
+            (BarModel.START.places + work).map { BarRow(it, null, if (it == work) "lists" else "places", 0) },
+        )
+        val picked = mutableListOf<Pair<Int, String>>()
+        rule.setContent {
+            EnsydoTheme(Appearance()) {
+                SettingsContent(Appearance(), null, remember { Chrome() }, store::update, page = "appearance", bar = bar, onBarPick = { i, v -> picked += i to v })
+            }
+        }
+        rule.waitForIdle()
+        scrollTo("bar-slot-3")
+        rule.onNodeWithTag("bar-slot-1-value", useUnmergedTree = true).assertTextEquals("Today")
+        rule.onNodeWithTag("bar-slot-3").performClick()
+        rule.onNodeWithTag("bar-slot-3-list-1").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(3 to "list-1"), picked)
     }
 }

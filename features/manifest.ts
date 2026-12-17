@@ -240,7 +240,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.agents', title: 'External access: add agents, pair them with a code, rename, sign out, remove', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.animations', title: 'Turn animations on or off', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.api-keys', title: 'Create and revoke API keys', web: 'done', android: 'gap:FBi7xRUQ' },
-  { id: 'settings.bottom-bar', title: 'Choose what the phone bottom bar\'s four places open', web: 'done', android: 'gap:FBi7xRUQ' },
+  { id: 'settings.bottom-bar', title: 'Choose what the phone bottom bar\'s four places open', web: 'done', android: 'done' },
   { id: 'settings.density', title: 'Choose Compact, Normal or Roomy density', web: 'done', android: 'done' },
   { id: 'settings.diagnostics', title: 'Choose whether to send diagnostics and crash reports', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.formats', title: 'Choose time (12/24 h), date format and week start', web: 'done', android: 'done' },

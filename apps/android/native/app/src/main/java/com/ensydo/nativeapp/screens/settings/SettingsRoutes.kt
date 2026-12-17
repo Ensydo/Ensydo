@@ -58,6 +58,10 @@ fun RouteScope.settingsRoutes() {
             onDeleteLocal = { vm.logout() },
             // @feature:tags.settings
             tags = remember(vm) { TagSettingsActions(vm::renameTag, vm::removeTag, vm::colorTag) },
+            // @feature:settings.bottom-bar
+            // The bar's own (App.kt's, through RouteScope): a pick here moves the bar at once.
+            bar = barPlaces.state.collectAsState().value,
+            onBarPick = barPlaces::pick,
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others

@@ -130,4 +130,7 @@
     <string name="local_delete_title">Delete everything on this device?</string>
     <string name="local_delete_text">Your tasks, lists and settings go from this device, and you\'re signed out here. What\'s on the server stays there.</string>
     <string name="local_delete_action">Delete everything</string>
+    <string name="settings_bottom_bar">Bottom bar</string>
+    <string name="settings_bottom_bar_desc">What the bar’s four places open. Browse stays.</string>
+    <string name="settings_bar_slot">Place %1$d</string>
 </resources>
