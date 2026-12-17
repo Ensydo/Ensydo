@@ -1,0 +1,64 @@
+package com.ensydo.nativeapp.screens
+
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.Core
+
+/**
+ * The real core on the JVM for the timing tests (`-PrustLib=crates/target/debug` after
+ * `crates/dev/core-kotlin.sh`), over [records] kept in memory: it answers the storage requests a
+ * step makes, as the app's SQLite store would.
+ */
+class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
+    private val core = Core()
+
+    /** Starts the screens on 2026-12-15 at noon in Berlin, and loads [records]. */
+    fun start() = run(
+        screens("start").put("now", NOON).put("zone", "Europe/Berlin").put("me", "u1").put("inboxName", "Inbox")
+            .put("language", JSONObject().put("language", "en").put("dayFirst", true)),
+    )
+
+    /** Sends [event] and answers the storage requests that follow until none is left. */
+    fun run(event: JSONObject) {
+        var queue = JSONArray(core.update(event.toString(), ByteArray(0)).json)
+        while (queue.length() > 0) {
+            val next = JSONArray()
+            for (i in 0 until queue.length()) {
+                val req = queue.getJSONObject(i)
+                if (req.isNull("id")) continue
+                val effect = req.getJSONObject("effect")
+                val answer = when (if (effect.getString("effect") == "storage") effect.getString("op") else "") {
+                    "getMeta" -> JSONObject().put("answer", "meta").put("value", JSONObject.NULL)
+                    "all" -> JSONObject().put("answer", "records").put("records", JSONArray(records.values))
+                    "getMany" -> JSONObject().put("answer", "many")
+                        .put("records", JSONArray(effect.getJSONArray("ids").let { ids -> (0 until ids.length()).map { records[ids.getString(it)] ?: JSONObject.NULL } }))
+                    else -> JSONObject().put("answer", "failed").put("message", "not here")
+                }
+                val more = JSONArray(core.resolve(req.getInt("id").toUInt(), answer.toString(), ByteArray(0)).json)
+                for (j in 0 until more.length()) next.put(more.get(j))
+            }
+            queue = next
+        }
+    }
+
+    /** The model the core published for [key]. */
+    fun screen(key: String): String = requireNotNull(core.screen(key)) { "no model for $key" }
+
+    override fun close() = core.close()
+
+    companion object {
+        /** 2026-12-15 12:00 in Berlin. */
+        const val NOON = 1797332400000L
+
+        /** Whether the core's library is on the JVM's path (`-PrustLib`). */
+        val available: Boolean get() = System.getProperty("jna.library.path") != null
+
+        fun screens(event: String): JSONObject = JSONObject().put("feature", "screens").put("event", event)
+
+        /** A stored record of list [space], as the app's store gives them. */
+        fun record(id: String, fields: JSONObject, type: String = "item", rev: Long = 1, space: String = "l"): JSONObject = JSONObject()
+            .put("id", id).put("spaceId", space).put("keyId", "$space:1")
+            .put("payload", JSONObject().put("type", type).put("schema", 4).put("t", "0000000070000dev1").put("fields", fields))
+            .put("seq", 1).put("dirty", false).put("rev", rev).put("synced", JSONObject.NULL).put("pending", JSONObject.NULL)
+    }
+}

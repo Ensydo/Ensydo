@@ -399,6 +399,8 @@ pub(super) struct RowCache {
     /// The day and the user the rows are of.
     at: Option<(String, Option<String>)>,
     rows: BTreeMap<String, Row>,
+    /// Rows in a group about a day (Upcoming's days: [`task_row_on`]), with the day.
+    on_days: BTreeMap<String, (String, Row)>,
 }
 
 impl RowCache {
@@ -406,12 +408,14 @@ impl RowCache {
     pub(super) fn forget<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
         for id in ids {
             self.rows.remove(id);
+            self.on_days.remove(id);
         }
     }
 
     /// Forgets every row.
     pub(super) fn clear(&mut self) {
         self.rows.clear();
+        self.on_days.clear();
     }
 }
 
@@ -451,7 +455,12 @@ impl<'a> Rows<'a> {
 
     /// Task `t`'s row.
     pub(super) fn row(&self, t: &Obj) -> Row {
-        let make = || Arc::new(task_row(self.view, t, self.today, self.me));
+        self.row_on(t, None)
+    }
+
+    /// Task `t`'s row in a group about day `on` ([`task_row_on`]): kept apart from its plain row.
+    pub(super) fn row_on(&self, t: &Obj, on: Option<&str>) -> Row {
+        let make = || Arc::new(task_row_on(self.view, t, self.today, self.me, on));
         let (Some(cache), Some(id)) = (self.cache, t.get("id").and_then(Value::as_str)) else {
             return make();
         };
@@ -465,13 +474,28 @@ impl<'a> Rows<'a> {
             .is_none_or(|(day, me)| (day.as_str(), me.as_deref()) != at)
         {
             cache.rows.clear();
+            cache.on_days.clear();
             cache.at = Some((self.today.to_owned(), self.me.map(str::to_owned)));
         }
-        if let Some(row) = cache.rows.get(id) {
+        let kept = match on {
+            None => cache.rows.get(id),
+            Some(day) => cache
+                .on_days
+                .get(id)
+                .filter(|(d, _)| d == day)
+                .map(|(_, r)| r),
+        };
+        if let Some(row) = kept {
             return Arc::clone(row);
         }
         let row = make();
-        cache.rows.insert(id.to_owned(), Arc::clone(&row));
+        match on {
+            None => cache.rows.insert(id.to_owned(), Arc::clone(&row)),
+            Some(day) => cache
+                .on_days
+                .insert(id.to_owned(), (day.to_owned(), Arc::clone(&row)))
+                .map(|(_, r)| r),
+        };
         row
     }
 }

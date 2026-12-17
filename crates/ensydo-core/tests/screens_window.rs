@@ -1,4 +1,4 @@
-//! A long screen as the shell reads it (`screens/window.rs`): a list's or a view's head with
+//! A long screen as the shell reads it (`screens/window.rs`): a list's, a view's or Upcoming's head with
 //! `count` and the items of the window the shell draws, headings among the rows, in the order it
 //! draws them; `window` moves it and tells the screen changed.
 #![cfg(feature = "screens")]
@@ -75,6 +75,11 @@ fn shown(keys: &[ScreenKey]) -> Core {
 
 /// [`shown`], with `window` asked for each key before it's shown.
 fn shown_with(keys: &[ScreenKey], window: Option<(u32, u32)>) -> Core {
+    shown_of(keys, window, records())
+}
+
+/// [`shown_with`] over `records`.
+fn shown_of(keys: &[ScreenKey], window: Option<(u32, u32)>, records: Vec<LocalRecord>) -> Core {
     let mut core = Core::new();
     let out = core.update(Event::Screens(screens::Event::Start {
         now: NOON,
@@ -111,7 +116,7 @@ fn shown_with(keys: &[ScreenKey], window: Option<(u32, u32)>) -> Core {
         }
         core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
     }
-    core.resolve(id(&out, true), Answer::Records { records: records() })
+    core.resolve(id(&out, true), Answer::Records { records })
         .unwrap();
     core
 }
@@ -133,6 +138,11 @@ fn items(v: &Value) -> Vec<String> {
                 "task" => it["id"].clone(),
                 "head" => it.get("name").unwrap_or(&it["kind"]).clone(),
                 "group" if it["listName"].is_null() => it["key"]["kind"].clone(),
+                "day" => it
+                    .get("date")
+                    .filter(|d| !d.is_null())
+                    .unwrap_or(&it["kind"])
+                    .clone(),
                 "group" => it["listName"].clone(),
                 _ => it["count"].clone(),
             };
@@ -311,5 +321,95 @@ fn other_screens_read_whole() {
     assert!(
         out.iter()
             .all(|r| !matches!(r.effect, Effect::Screens { .. }))
+    );
+}
+
+/// Upcoming's tasks in list `l`: 3 pinned (from tomorrow), 40 tomorrow, 40 in four days, 20
+/// next month, and 5 completed ones that were due tomorrow.
+fn upcoming_records() -> Vec<LocalRecord> {
+    let mut out = vec![record(
+        "l",
+        "l",
+        "list",
+        &json!({ "name": "L", "order": "a" }),
+    )];
+    for n in 0..108 {
+        let date = match n {
+            0..43 => "2026-12-16",
+            43..83 => "2026-12-19",
+            83..103 => "2027-01-10",
+            _ => "2026-12-16",
+        };
+        out.push(record(
+            &format!("u{n:03}"),
+            "l",
+            "item",
+            &json!({ "kind": "task", "title": format!("Task {n}"), "order": format!("b{n:03}"),
+                     "start": { "date": date, "time": null },
+                     "pinnedAt": (n < 3).then(|| format!("2026-12-01T10:{n:02}:00.000Z")),
+                     "completedAt": (n >= 103).then_some("2026-12-10T10:00:00.000Z") }),
+        ));
+    }
+    out
+}
+
+#[test]
+fn upcoming_reads_by_windows_its_days_among_its_rows() {
+    let key = ScreenKey::Upcoming;
+    let mut core = shown_of(std::slice::from_ref(&key), None, upcoming_records());
+    // Until the shell asks for a window, the whole model.
+    let whole = json_of(&core, &key);
+    assert!(whole.get("items").is_none());
+    assert_eq!(whole["groups"].as_array().unwrap().len(), 3);
+
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 0,
+        to: 6,
+    }));
+    let v = json_of(&core, &key);
+    assert_eq!(v["screen"], "upcoming");
+    assert_eq!(v["today"], "2026-12-15");
+    for gone in ["pinned", "groups", "done"] {
+        assert!(v.get(gone).is_none(), "{gone}");
+    }
+    // Pinned, tomorrow, the 19th and later: 4 headings and 103 open rows; the done ones counted.
+    assert_eq!(v["count"].as_u64(), Some(107));
+    assert_eq!(v["doneCount"].as_u64(), Some(5));
+    assert_eq!(
+        items(&v),
+        [
+            "group pinned",
+            "task u000",
+            "task u001",
+            "task u002",
+            "day 2026-12-16",
+            "task u003"
+        ]
+    );
+    let parts = v["parts"].as_array().unwrap();
+    let summary: Vec<_> = parts
+        .iter()
+        .map(|p| (p["at"].as_u64().unwrap(), p["rows"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(summary, [(1, 3), (5, 40), (46, 40), (87, 20)]);
+    assert_eq!(
+        parts[1]["head"],
+        json!({ "day": { "kind": "day", "date": "2026-12-16", "days": 1 } })
+    );
+    assert_eq!(
+        parts[3]["head"],
+        json!({ "day": { "kind": "later", "date": null, "days": null } })
+    );
+
+    // Further down: the 19th's last rows and the later group's heading.
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 84,
+        to: 88,
+    }));
+    assert_eq!(
+        items(&json_of(&core, &key)),
+        ["task u081", "task u082", "day later", "task u083"]
     );
 }

@@ -78,6 +78,8 @@ import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardScreen
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.screens.StubScreen
+import com.ensydo.nativeapp.screens.upcoming.UpcomingScreen
+import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
 import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.list.ListViewModel
@@ -542,7 +544,13 @@ private fun Destination(
         )
         Route.Routines -> RoutinesScreen(viewModel { RoutinesViewModel(vm.screens) }, { id -> RoutineViewModel(vm.screens, id) }, ui)
         Route.Calendar -> CalendarScreen(viewModel { CalendarViewModel(vm.screens) })
-        Route.Upcoming, Route.Settings -> StubScreen(route, ui)
+        Route.Upcoming -> UpcomingScreen(
+            vm = viewModel { UpcomingViewModel(vm.screens) },
+            ui = ui,
+            onOpenTask = onOpenTask,
+            onCheck = { t, done -> vm.setDone(t.id, done, t.listId) },
+        )
+        Route.Settings -> StubScreen(route, ui)
         is Route.Card -> CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
     }
 }

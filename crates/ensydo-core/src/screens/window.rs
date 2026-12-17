@@ -8,7 +8,10 @@
 //!   its rows (`{"row":{…ListRow}}`);
 //! - a view: each group's heading (`{"group":{"key","listName"}}`) and rows
 //!   (`{"task":{…TaskRow}}`), then, with completed tasks in their section, its heading
-//!   (`{"done":{"count"}}`) and rows (`{"task":…}`).
+//!   (`{"done":{"count"}}`) and rows (`{"task":…}`);
+//! - Upcoming: its pinned tasks under a pinned group's heading, then each group's heading
+//!   (`{"day":{"kind","date","days"}}`) and rows (`{"task":…}`). Its completed tasks aren't
+//!   items (the web shows them only with the Completed chip): `doneCount` counts them.
 //!
 //! The head's `parts` say, for each part (a list's with its `key`), its heading, where its rows
 //! are among the items, how many and how many are open: the shell lays the whole screen out (folds, counts, the sticky heading) from them,
@@ -21,7 +24,11 @@ use super::Screen;
 use super::arrange::GroupKey;
 use super::list::{DoneMode, ListRow, ListScreen, PartHead};
 use super::row::{Row, TaskRow};
+use super::upcoming::{GroupKind, Upcoming};
 use super::views::ViewScreen;
+
+/// The pinned group's key, for Upcoming's pinned tasks' heading.
+static PINNED: GroupKey = GroupKey::Pinned;
 
 /// An item of a long screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,6 +42,15 @@ pub enum Item<'a> {
         key: &'a GroupKey,
         /// A list's group: the list's name.
         list_name: Option<&'a str>,
+    },
+    /// An Upcoming group's heading (`dueBucket`'s).
+    Day {
+        /// Which.
+        kind: GroupKind,
+        /// A day's date, `YYYY-MM-DD`.
+        date: Option<&'a str>,
+        /// A day's distance from today (1 is tomorrow).
+        days: Option<i64>,
     },
     /// The Completed section's heading.
     Done {
@@ -143,10 +159,31 @@ fn view_segments(v: &ViewScreen) -> Vec<Seg<'_>> {
     out
 }
 
+fn upcoming_segments(u: &Upcoming) -> Vec<Seg<'_>> {
+    let mut out = Vec::new();
+    if !u.pinned.is_empty() {
+        let head = Item::Group {
+            key: &PINNED,
+            list_name: None,
+        };
+        out.push(Seg::new(Some(head), Rows::Tasks(&u.pinned)));
+    }
+    for g in &u.groups {
+        let head = Item::Day {
+            kind: g.kind,
+            date: g.date.as_deref(),
+            days: g.days,
+        };
+        out.push(Seg::new(Some(head), Rows::Tasks(&g.rows)));
+    }
+    out
+}
+
 fn segments(screen: &Screen) -> Option<Vec<Seg<'_>>> {
     match screen {
         Screen::List(l) => Some(list_segments(l)),
         Screen::View(v) => Some(view_segments(v)),
+        Screen::Upcoming(u) => Some(upcoming_segments(u)),
         _ => None,
     }
 }
@@ -176,7 +213,10 @@ pub fn parts(screen: &Screen) -> Option<Vec<Part<'_>>> {
 /// Whether the shell reads `screen` by windows.
 #[must_use]
 pub const fn is_long(screen: &Screen) -> bool {
-    matches!(screen, Screen::List(_) | Screen::View(_))
+    matches!(
+        screen,
+        Screen::List(_) | Screen::View(_) | Screen::Upcoming(_)
+    )
 }
 
 /// The items of long screen `screen` in `from..to` (within its items), and how many it has;
@@ -248,6 +288,12 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             options: v.options.clone(),
             offers_done: v.offers_done,
         })),
+        Screen::Upcoming(u) => Screen::Upcoming(Box::new(Upcoming {
+            today: u.today.clone(),
+            pinned: Vec::new(),
+            groups: Vec::new(),
+            done: Vec::new(),
+        })),
         _ => return None,
     };
     let (count, items) = items(screen, from, to)?;
@@ -255,12 +301,13 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
     let done = match screen {
         Screen::List(l) => l.done.len(),
         Screen::View(v) => v.done.len(),
+        Screen::Upcoming(u) => u.done.len(),
         _ => 0,
     };
     Some((|| {
         let mut head = serde_json::to_value(head)?;
         if let Value::Object(o) = &mut head {
-            for all in ["rows", "groups", "done", "parts"] {
+            for all in ["rows", "groups", "done", "parts", "pinned"] {
                 o.remove(all);
             }
             o.insert("count".into(), count.into());
