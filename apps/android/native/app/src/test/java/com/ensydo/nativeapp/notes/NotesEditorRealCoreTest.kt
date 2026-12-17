@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
@@ -204,5 +205,27 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInput("!")
         settle(1)
         assertEquals("![the map](https://example.com/map.png) here!", heard.last().trimEnd())
+    }
+
+    // Ctrl+Z undoes the last step and Ctrl+Shift+Z or Ctrl+Y redoes it, as the web editor's UndoRedo does.
+    // @feature:tasks.description
+    @Test
+    fun ctrlZUndoesAndCtrlShiftZRedoes() {
+        show("milk")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(5))
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        settle(1)
+        assertEquals("milk!", heard.last().trimEnd())
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        settle(2)
+        assertEquals("milk", heard.last().trimEnd())
+        await { rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text.endsWith("milk") }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Z) } } }
+        settle(3)
+        assertEquals("milk!", heard.last().trimEnd())
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
+        settle(5)
+        assertEquals("milk!", heard.last().trimEnd())
     }
 }
