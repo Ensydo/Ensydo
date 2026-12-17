@@ -197,7 +197,9 @@ impl Core {
             Event::List(e) => list::update(&mut self.model, e, &mut fx),
             Event::Complete(e) => complete::update(&mut self.model, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Lists(e) => lists::update(&self.lists, &mut self.sync, e, &mut fx),
+            Event::Lists(e) => {
+                lists::update(&self.lists, &self.screens, &mut self.sync, e, &mut fx);
+            }
             Event::Sync(e) => sync::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Add(e) => add::update(&self.adds, &self.screens, &mut self.sync, e, &mut fx),

@@ -81,6 +81,24 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("\"Garden\" is back from the archive").assertExists()
     }
 
+    // The core's toast as it serializes it (crates/ensydo-core/tests/lists.rs), worded as the web's.
+    // @feature:lists.duplicate
+    @Test
+    fun aDuplicateSaysHowManyCameAlongAndWhatStayed() {
+        val json = """{"kind":"listDuplicated","of":"l1","count":2,"left":["done","assignees"]}"""
+        val t = UndoToast.parse(JSONObject("""{"undo":4,"toast":$json}"""), "lists")!!
+        assertEquals(UndoToast(4, "listDuplicated", 2, call = "lists", left = listOf("done", "assignees"), show = "l1"), t)
+        words(t)
+        rule.onNodeWithText("Copied 2 open tasks\nDone tasks and assignees stay in the original.").assertExists()
+    }
+
+    // @feature:lists.duplicate
+    @Test
+    fun aDuplicateThatLeftNothingSaysOnlyTheCount() {
+        words(parse("""{"kind":"listDuplicated","count":1,"left":[]}"""))
+        rule.onNodeWithText("Copied 1 open task").assertExists()
+    }
+
     // @feature:lists.delete
     @Test
     fun aDeletedListWithoutANameIsUntitled() {

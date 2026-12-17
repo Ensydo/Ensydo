@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,6 +64,26 @@ fun undoText(t: UndoToast): String? {
         )
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         "listTrashed" -> stringResource(R.string.toast_list_trashed, t.name.ifEmpty { stringResource(R.string.untitled) })
+        // How many open tasks came along; a second line for what stayed in the original (`list_duplicated_left`).
+        "listDuplicated" -> {
+            val copied = pluralStringResource(R.plurals.toast_list_duplicated, t.count, t.count)
+            val left = t.left.mapNotNull {
+                when (it) {
+                    "done" -> stringResource(R.string.list_left_done)
+                    "comments" -> stringResource(R.string.list_left_comments)
+                    "files" -> stringResource(R.string.list_left_files)
+                    "assignees" -> stringResource(R.string.list_left_assignees)
+                    else -> null
+                }
+            }
+            if (left.isEmpty()) {
+                copied
+            } else {
+                val locale = LocalConfiguration.current.locales[0]
+                val items = android.icu.text.ListFormatter.getInstance(locale).format(left).replaceFirstChar { it.titlecase(locale) }
+                copied + "\n" + stringResource(R.string.list_duplicated_left, items)
+            }
+        }
         "dated" -> stringResource(R.string.batch_date)
         // A drop in a sorted list that took its neighbour's date or priority.
         "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) } ?: stringResource(R.string.drop_no_date)

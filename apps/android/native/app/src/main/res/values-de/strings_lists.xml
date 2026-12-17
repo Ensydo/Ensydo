@@ -12,5 +12,16 @@
     <string name="toast_list_archived">„%1$s“ archiviert</string>
     <string name="toast_list_unarchived">„%1$s“ aus dem Archiv geholt</string>
     <string name="toast_list_trashed">„%1$s“ in den Papierkorb verschoben</string>
+    <string name="duplicate">Duplizieren</string>
+    <string name="list_copy_name">%1$s (Kopie)</string>
+    <plurals name="toast_list_duplicated">
+        <item quantity="one">%d offene Aufgabe kopiert</item>
+        <item quantity="other">%d offene Aufgaben kopiert</item>
+    </plurals>
+    <string name="list_duplicated_left">%1$s bleiben im Original.</string>
+    <string name="list_left_done">erledigte Aufgaben</string>
+    <string name="list_left_comments">Kommentare</string>
+    <string name="list_left_files">Dateien</string>
+    <string name="list_left_assignees">Zuweisungen</string>
     <string name="move_to">Verschieben nach</string>
 </resources>

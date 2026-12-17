@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::lists::{Event as ListsEvent, Toast, Undoable};
+use ensydo_core::features::lists::{Event as ListsEvent, Left, Toast, Undoable};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
@@ -794,6 +794,97 @@ fn undo_of_a_delete_brings_it_back() {
     );
     undo(&mut w, &u);
     assert!(w.fields("l1")["deletedAt"].is_null());
+}
+
+// @feature:lists.duplicate
+#[test]
+fn duplicate_puts_a_copy_with_the_open_tasks_below_the_list_and_undo_trashes_it() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "z9" })),
+        list("a1", &json!({ "name": "Work", "icon": "lucide:house" })),
+        list("a5", &json!({})),
+        list("a9", &json!({ "archivedAt": "2026-12-01T00:00:00.000Z" })),
+        item("t1", "a1", &json!({})),
+        item("t2", "a1", &json!({ "assignee": "u2" })),
+        item(
+            "t3",
+            "a1",
+            &json!({ "completedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+    ]);
+    let notes = w.lists(ListsEvent::Duplicate {
+        now: NOON,
+        id: "a1".into(),
+        name: "Work (copy)".into(),
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    assert_eq!(ids, vec![id.clone()]);
+    assert!(notes.contains(&SyncOp::PushSoon));
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Work (copy)");
+    assert_eq!(f["icon"], "lucide:house");
+    // Right below the list: between it and the next one.
+    let order = f["order"].as_str().unwrap();
+    assert!(order > "a1" && order < "a5", "{order}");
+    // The open tasks came along; the done one stayed, and so did the assignee.
+    let copied: Vec<_> = w
+        .records
+        .values()
+        .filter(|r| r.space_id == id && r.payload.as_ref().unwrap()["type"] == "item")
+        .collect();
+    assert_eq!(copied.len(), 2);
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::ListDuplicated {
+            of: "a1".into(),
+            count: 2,
+            left: vec![Left::Done, Left::Assignees],
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(&u.toast).unwrap(),
+        json!({ "kind": "listDuplicated", "of": "a1", "count": 2, "left": ["done", "assignees"] })
+    );
+    // Undo moves the copy to the trash; the original stays.
+    let (_, ids, error) = done(&undo(&mut w, &u));
+    assert_eq!((ids, error), (vec![id.clone()], None));
+    assert!(w.fields(&id)["deletedAt"].is_string());
+    assert!(w.fields("a1")["deletedAt"].is_null());
+}
+
+// @feature:lists.duplicate
+#[test]
+fn the_inboxs_copy_goes_after_the_last_list_and_a_list_not_shown_fails() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a3" })),
+        list("a1", &json!({})),
+        list("a5", &json!({})),
+        item("t1", "inbox", &json!({})),
+    ]);
+    let notes = w.lists(ListsEvent::Duplicate {
+        now: NOON,
+        id: "inbox".into(),
+        name: "Inbox (copy)".into(),
+    });
+    let (made, _, error) = done(&notes);
+    assert_eq!(error, None);
+    let f = w.fields(&made.unwrap());
+    assert_eq!(f["inbox"], Value::Null);
+    let order = f["order"].as_str().unwrap();
+    assert!(order > "a5", "{order}");
+
+    let notes = w.lists(ListsEvent::Duplicate {
+        now: NOON,
+        id: "nope".into(),
+        name: "x".into(),
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!((made, ids.is_empty()), (None, true));
+    assert!(error.is_some());
+    assert!(undoable(&notes).is_none());
 }
 
 #[test]

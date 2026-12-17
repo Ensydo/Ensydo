@@ -179,7 +179,7 @@ export const FEATURES: Feature[] = [
   // The notebook kind waits for Android's notebook look (notes.notebook).
   { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done' },
-  { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'done' },
   { id: 'lists.edit', title: 'Rename a list and change its icon, colour and description', web: 'done', android: 'done' },
   { id: 'lists.export', title: 'Export one list as JSON or CSV', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'lists.inbox', title: 'Inbox list for tasks without a list', web: 'done', android: 'done' },

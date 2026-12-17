@@ -49,9 +49,12 @@ sealed interface SyncNote {
     /** A lists addSection ended without an error; [id] is the section it made (opened for renaming). */
     @Immutable
     data class SectionAdded(val id: String) : SyncNote
-    /** A bulk action (`batch`) or a list's Archive or Delete (`lists`) ended with a toast that offers its Undo. */
+    /**
+     * A bulk action (`batch`) or a list's Archive, Delete or Duplicate (`lists`) ended with a toast
+     * that offers its Undo; [made]: the list a Duplicate made, which opens.
+     */
     @Immutable
-    data class Undoable(val toast: UndoToast) : SyncNote
+    data class Undoable(val toast: UndoToast, val made: String? = null) : SyncNote
 
     /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]). */
     @Immutable
@@ -403,9 +406,9 @@ class Driver(
                 call == "write" || call == "add" -> SyncNote.WriteDone
                 call == "sync" -> SyncNote.Synced
                 routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
-                // An Archive's or Delete's end offers its Undo; a Create's opens the list it made.
+                // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
                 call == "lists" -> op.getJSONObject("call").let { c ->
-                    UndoToast.parse(c.optJSONObject("undo"), call)?.let(SyncNote::Undoable)
+                    UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
                         ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
                         ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
                         ?: SyncNote.Ended(call, undid)
