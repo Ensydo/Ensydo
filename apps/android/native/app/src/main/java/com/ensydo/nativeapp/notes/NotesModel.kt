@@ -87,9 +87,24 @@ data class NoteRow(
  * table selects it, the next one deletes it): the core's `Caret`.
  */
 @Immutable
-data class NoteCaret(val path: List<Int>, val offset: Int, val stored: String?, val anchor: Int? = null, val table: Boolean = false) {
+data class NoteCaret(
+    val path: List<Int>,
+    val offset: Int,
+    val stored: String?,
+    val anchor: Int? = null,
+    val table: Boolean = false,
+    /** The anchor cell (`[row, column]`) of the range of table cells the core selected; the caret's cell is its head. */
+    val cells: List<Int>? = null,
+) {
     /** The path of the table selected whole, if one is. */
     val selectedTable: List<Int>? get() = if (table && path.isNotEmpty() && path.last() > 0) path.dropLast(1) + (path.last() - 1) else null
+}
+
+/** The range of table cells the core selected, as it says to draw it: the table and the rows and columns it spans. */
+@Immutable
+data class NoteCellRange(val table: List<Int>, val top: Int, val left: Int, val bottom: Int, val right: Int) {
+    /** Whether the cell at [row], [col] of [table] is in it. */
+    fun has(table: List<Int>, row: Int, col: Int) = table == this.table && row in top..bottom && col in left..right
 }
 
 /** A table cell: its place and the indexes of its rows (a cell can hold several blocks). */
@@ -147,6 +162,8 @@ data class NotesModel(
     val doc: String,
     val markdown: String,
     val seq: Int,
+    /** The range of table cells selected, as the core says to draw it. */
+    val cells: NoteCellRange? = null,
 ) {
     /** The rows grouped into lines and tables, worked out once with the model (off the main thread). */
     val blocks: List<NoteBlock> = noteBlocks(rows)
@@ -170,6 +187,9 @@ data class NotesModel(
                 doc = o.getJSONObject("doc").toString(),
                 markdown = o.getString("markdown"),
                 seq = seq,
+                cells = o.optJSONObject("cells")?.let {
+                    NoteCellRange(ints(it.getJSONArray("table")), it.getInt("top"), it.getInt("left"), it.getInt("bottom"), it.getInt("right"))
+                },
             )
         }
 
@@ -191,6 +211,7 @@ data class NotesModel(
                 o.optJSONArray("stored")?.toString(),
                 if (o.has("anchor")) o.getInt("anchor") else null,
                 o.optBoolean("table"),
+                o.optJSONArray("cells")?.let { ints(it) },
             )
 
         /** The rows of a `rows` array. */

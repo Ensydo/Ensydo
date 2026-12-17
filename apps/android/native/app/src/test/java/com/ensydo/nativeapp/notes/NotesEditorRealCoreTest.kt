@@ -10,6 +10,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -228,4 +229,67 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         settle(5)
         assertEquals("milk!", heard.last().trimEnd())
     }
+
+    /** Whether the table cell at [row], [col] is drawn selected. */
+    private fun cellSelected(row: Int, col: Int) =
+        rule.onAllNodes(hasTestTag("notes-cell-$row-$col") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+
+    // Shift and an arrow at a cell's edge select a range of cells, Ctrl+B makes all their text bold and
+    // Backspace empties them, as prosemirror-tables and the web's shortcuts do.
+    // @feature:tasks.description
+    @Test
+    fun shiftAndTheArrowsSelectCellsThatCtrlBAndBackspaceChange() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |\n| x | y |")
+        // At the table's own edge there is no cell that way: the key stays the field's.
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionUp) } }
+        rule.waitForIdle()
+        assertTrue(!cellSelected(0, 0))
+        val sel = rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+        assertTrue("the field extends its own selection: $sel", !sel.collapsed)
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionRight) } }
+        await { cellSelected(0, 0) && cellSelected(0, 1) }
+        assertTrue(!cellSelected(1, 0))
+        rule.onNodeWithTag("notes-row-1").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionDown) } }
+        await { cellSelected(1, 1) && cellSelected(1, 0) }
+        rule.onNodeWithTag("notes-row-3").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
+        // (Selecting changes nothing but the empty line the first edit adds below the table.)
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("**a**", "**b**"), listOf("---", "---"), listOf("**1**", "**2**"), listOf("x", "y")) }
+        rule.onNodeWithTag("notes-row-3").performKeyInput { pressKey(Key.Backspace) }
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("", ""), listOf("---", "---"), listOf("", ""), listOf("x", "y")) }
+        // The range stays, as on the web; an arrow leaves it.
+        assertTrue(cellSelected(0, 0))
+        rule.onNodeWithTag("notes-row-3").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !cellSelected(0, 0) }
+    }
+
+    // A mouse drag from one cell into another selects the cells between; Ctrl+X puts their text on the
+    // clipboard and empties them, as the web's editor does.
+    // @feature:tasks.description
+    @Test
+    fun aDragAcrossCellsSelectsThemAndCtrlXCutsThem() {
+        show("| a | b |\n| --- | --- |\n| 1 | 2 |")
+        val table = rule.onNodeWithTag("notes-table").fetchSemanticsNode().boundsInRoot
+        fun center(row: Int, col: Int) = rule.onNodeWithTag("notes-cell-$row-$col").fetchSemanticsNode().boundsInRoot.center - table.topLeft
+        rule.onNodeWithTag("notes-table").performMouseInput {
+            moveTo(center(1, 0))
+            press()
+            moveTo(center(1, 1))
+            release()
+        }
+        await { cellSelected(1, 0) && cellSelected(1, 1) }
+        assertTrue(!cellSelected(0, 0))
+        rule.onNodeWithTag("notes-row-3").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.X) } }
+        await { heard.lastOrNull()?.let { cells(it) } == listOf(listOf("a", "b"), listOf("---", "---"), listOf("", "")) }
+        val clip = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertEquals("1\n\n2", clip?.getItemAt(0)?.text?.toString())
+    }
+
+    /** A Markdown table's cells, row by row (a delimiter row's as `---`). */
+    private fun cells(markdown: String): List<List<String>> =
+        markdown.lines().filter { it.isNotBlank() }.map { row ->
+            row.trim().trim('|').split('|').map { c -> c.trim().let { if (it.isNotEmpty() && it.all { ch -> ch == '-' }) "---" else it } }
+        }
 }

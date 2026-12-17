@@ -342,4 +342,56 @@ class NotesEditorStateTest {
         settle()
         assertEquals("other", s.model.value?.rows?.single()?.text)
     }
+
+    // A range of table cells is the core's: its keys are made at its head (where the core's caret is),
+    // with the range's anchor, whatever field sent them; a copy reads it, a cut then empties it.
+    // @feature:tasks.description
+    @Test
+    fun aRangeOfCellsKeysGoToItsHeadAndACopyAndCutReadIt() {
+        val head = listOf(0, 1, 1, 0)
+        val core = FakeNotesCore(caretAfter = { head to 0 }, cellsAfter = { n -> if (n <= 2) listOf(0, 0) else null })
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0, 0, 0, 0), EditOp.SelectCells(CellDir.Right, 1))
+        settle()
+        assertEquals(NoteCellRange(listOf(0), 0, 0, 1, 1), s.model.value?.cells)
+        assertEquals(listOf(0, 0), s.model.value?.caret?.cells)
+        // Sent from the cell the range started in: made at its head, with its anchor.
+        s.send(listOf(0, 0, 0, 0), EditOp.ToggleMark("bold"))
+        settle()
+        val caret = org.json.JSONObject(core.calls.last().second)
+        assertEquals("[0,1,1,0]", caret.getJSONArray("path").toString())
+        assertEquals("[0,0]", caret.getJSONArray("cells").toString())
+        assertEquals("""{"op":"toggleMark","mark":"bold"}""", core.calls.last().third)
+        val copied = mutableListOf<String>()
+        s.copyCells(cut = true) { copied += it }
+        settle()
+        assertEquals(listOf("copied"), copied)
+        assertEquals("""{"op":"cut"}""", core.calls.last().third)
+        assertEquals("[0,0]", org.json.JSONObject(core.calls.last().second).getJSONArray("cells").toString())
+        assertNull(s.model.value?.cells)
+    }
+
+    // Putting the caret elsewhere drops the range: it isn't drawn, and Backspace is the text's again.
+    // @feature:tasks.description
+    @Test
+    fun aRangeOfCellsGoesWhenTheCaretIsPutElsewhere() {
+        val head = listOf(0, 1, 1, 0)
+        val core = FakeNotesCore(caretAfter = { head to 0 }, cellsAfter = { n -> if (n == 1) listOf(0, 0) else null })
+        val s = state(core = core)
+        settle()
+        s.send(listOf(0, 0, 0, 0), EditOp.SelectCells(CellDir.Right, 1))
+        settle()
+        assertNotNull(s.model.value?.cells)
+        s.dropCells()
+        settle()
+        assertNull(s.model.value?.cells)
+        assertNull(s.model.value?.caret?.cells)
+        s.send(head, EditOp.Backspace)
+        settle()
+        assertEquals(false, org.json.JSONObject(core.calls.last().second).has("cells"))
+        s.copyCells(cut = false) {}
+        settle()
+        assertEquals(emptyList<String>(), core.copies)
+    }
 }

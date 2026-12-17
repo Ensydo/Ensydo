@@ -7,7 +7,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -47,10 +55,23 @@ internal fun fitColumns(wanted: IntArray, floor: Int, available: Int): IntArray 
  * A table as the web's editor draws it (`.tableWrapper`, `th`, `td` in layout.css): a grid of cells
  * with borders, a tinted header, scrolling sideways in its own box when wider than the note.
  * [cell] draws what is in a cell (its lines, which are fields); the grid draws the cell's look.
- * [selected]: the table is selected whole (Backspace after it), its cells tinted as selected text.
+ * [selected]: the table is selected whole (Backspace after it), its cells tinted as selected text;
+ * [cells], the range of its cells the core selected, likewise. A drag from one cell into another
+ * (with a mouse, or a finger after a long press; a swipe scrolls) is [onDrag]'s, from the cell it
+ * started in to the one under it (`[row, column]` each), as `prosemirror-tables`' drag is the web's.
  */
 @Composable
-internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, selected: Boolean = false, cell: @Composable (NoteTableCell) -> Unit) {
+internal fun NoteTableGrid(
+    table: NoteTable,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    cells: NoteCellRange? = null,
+    onDrag: (List<Int>, List<Int>) -> Unit = { _, _ -> },
+    cell: @Composable (NoteTableCell) -> Unit,
+) {
+    // Where the columns and rows start, from the last layout: what a drag finds its cell by.
+    val grid = remember { GridLines() }
+    val drag by rememberUpdatedState(onDrag)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val viewport = constraints.maxWidth
         Box(
@@ -65,7 +86,44 @@ internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, sele
             Layout(
                 content = {
                     table.cells.forEach { c ->
-                        Box(Modifier.cellLook(c, table, selected).padding(horizontal = padX, vertical = padY)) { cell(c) }
+                        val inRange = cells?.has(table.path, c.row, c.col) == true
+                        Box(
+                            Modifier
+                                .testTag("notes-cell-${c.row}-${c.col}")
+                                .semantics { this.selected = selected || inRange }
+                                .cellLook(c, table, selected || inRange)
+                                .padding(horizontal = padX, vertical = padY),
+                        ) { cell(c) }
+                    }
+                },
+                modifier = Modifier.pointerInput(table.path) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val start = grid.cellAt(down.position.x, down.position.y) ?: return@awaitEachGesture
+                        val mouse = down.type == PointerType.Mouse || down.type == PointerType.Stylus
+                        var started = false
+                        // A finger holds still for a long press first; one that moves before it scrolls.
+                        var held = mouse
+                        var last: List<Int>? = null
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed || (!started && change.isConsumed)) break
+                            if (!held) {
+                                held = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                                if (!held && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                            }
+                            val here = grid.cellAt(change.position.x, change.position.y)
+                            if (!started && here != null && here != start) {
+                                if (!held) break
+                                started = true
+                            }
+                            if (!started) continue
+                            change.consume()
+                            if (here != null && here != last) {
+                                last = here
+                                drag(start, here)
+                            }
+                        }
                     }
                 },
             ) { measurables, _ ->
@@ -94,11 +152,26 @@ internal fun NoteTableGrid(table: NoteTable, modifier: Modifier = Modifier, sele
                     if (c.col !in 0 until cols || c.row !in 0 until rows) return@mapIndexedNotNull null
                     Triple(c, m.measure(Constraints.fixed(widths[c.col], heights[c.row])), i)
                 }
+                grid.xs = xs
+                grid.ys = ys
                 layout(xs[cols], ys[rows]) {
                     placeables.forEach { (c, p, _) -> p.place(xs[c.col], ys[c.row]) }
                 }
             }
         }
+    }
+}
+
+/** A grid's column and row starts (and its ends), as laid out last. */
+private class GridLines {
+    var xs = IntArray(0)
+    var ys = IntArray(0)
+
+    /** The cell at [x], [y] (`[row, column]`), null outside the grid. */
+    fun cellAt(x: Float, y: Float): List<Int>? {
+        val col = (0 until xs.size - 1).firstOrNull { x >= xs[it] && x < xs[it + 1] } ?: return null
+        val row = (0 until ys.size - 1).firstOrNull { y >= ys[it] && y < ys[it + 1] } ?: return null
+        return listOf(row, col)
     }
 }
 

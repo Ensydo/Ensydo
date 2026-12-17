@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.notes
 
 import org.json.JSONArray
 import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.markdownCopy
 import uniffi.ensydo_core_uniffi.markdownEdit
 import uniffi.ensydo_core_uniffi.markdownOpen
 import uniffi.ensydo_core_uniffi.titleLinks
@@ -16,7 +17,7 @@ interface NotesCore {
     /** A note's Markdown opened: `{"doc":…,"rows":[…]}`. */
     fun open(markdown: String): String
 
-    /** An edit of [doc] at [caret] (JSON, as the core's `Caret` and `Edit`): `{"doc","caret","rows","markdown"}`. */
+    /** An edit of [doc] at [caret] (JSON, as the core's `Caret` and `Edit`): `{"doc","caret","rows","markdown","cells"}`. */
     fun edit(doc: String, caret: String, edit: String): String
 
     /** A task title's links: `[{"from","to","text","url","task"?,"bare"}]` (the core's `title_links`). */
@@ -24,6 +25,9 @@ interface NotesCore {
 
     /** The title with its link [from]–[to] changed to [text] linking to [href], or to plain text without one. */
     fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String = title
+
+    /** The text a copy of the [caret]'s range of table cells puts on the clipboard; null without one. */
+    fun copy(doc: String, caret: String): String? = null
 }
 
 /** The real core (equal for one server, so a state made for it is kept); [server] is the address of the server the user is signed in to (the core finds the links to its tasks). */
@@ -33,17 +37,20 @@ data class UniffiNotesCore(private val server: String) : NotesCore {
     override fun titleLinks(title: String): String = titleLinks(title, server)
     override fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String =
         titleReplaceLink(title, from.toUInt(), to.toUInt(), text, href)
+    override fun copy(doc: String, caret: String): String? = markdownCopy(doc, caret)
 }
 
 /**
  * The core's JSON for a caret in the row at [path] (its [stored] marks, when the core gave some for
- * this row; [table] when the core said the table before it is selected whole).
+ * this row; [table] when the core said the table before it is selected whole; [cells], the anchor
+ * cell of the range of cells the core selected).
  */
-fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false): String = JSONObject().apply {
+fun caretJson(path: List<Int>, offset: Int, stored: String?, table: Boolean = false, cells: List<Int>? = null): String = JSONObject().apply {
     put("path", JSONArray(path))
     put("offset", offset)
     if (stored != null) put("stored", JSONArray(stored))
     if (table) put("table", true)
+    if (cells != null) put("cells", JSONArray(cells))
 }.toString()
 
 /** The core's JSON for an edit. */
@@ -59,5 +66,10 @@ fun EditOp.toJson(): String = JSONObject().apply {
         EditOp.ToggleCheck -> put("op", "toggleCheck")
         is EditOp.SetLink -> put("op", "setLink").put("from", op.from).put("to", op.to).put("text", op.text).put("href", op.href)
         is EditOp.Unlink -> put("op", "unlink").put("from", op.from).put("to", op.to)
+        is EditOp.SelectCells -> put("op", "selectCells").put("dir", op.dir.json)
+        is EditOp.DragCells -> put("op", "dragCells").put("table", JSONArray(op.table)).put("anchor", JSONArray(op.anchor)).put("head", JSONArray(op.head))
+        is EditOp.Arrow -> put("op", "arrow").put("dir", op.dir.json)
+        is EditOp.ToggleMark -> put("op", "toggleMark").put("mark", op.mark)
+        EditOp.Cut -> put("op", "cut")
     }
 }.toString()
