@@ -31,6 +31,7 @@ use super::list::{DoneMode, ListRow, ListScreen, PartHead};
 use super::row::{Row, TaskRow};
 use super::upcoming::{GroupKind, Upcoming};
 use super::views::ViewScreen;
+use crate::features::batch::DropDay;
 
 /// The pinned group's key, for Upcoming's pinned tasks' heading.
 static PINNED: GroupKey = GroupKey::Pinned;
@@ -56,6 +57,8 @@ pub enum Item<'a> {
         date: Option<&'a str>,
         /// A day's distance from today (1 is tomorrow).
         days: Option<i64>,
+        /// What a task let go on it gets (batch `dropDay`).
+        drop: Option<&'a DropDay>,
     },
     /// An area's list's heading, on the area's page ([`AreaPart`] without its rows).
     Sublist {
@@ -209,6 +212,7 @@ fn upcoming_segments(u: &Upcoming) -> Vec<Seg<'_>> {
             kind: g.kind,
             date: g.date.as_deref(),
             days: g.days,
+            drop: g.drop.as_ref(),
         };
         out.push(Seg::new(Some(head), Rows::Tasks(&g.rows)));
     }
@@ -340,6 +344,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             groups: Vec::new(),
             done: Vec::new(),
             events: u.events.clone(),
+            empty: u.empty.clone(),
         })),
         Screen::Area(a) => Screen::Area(Box::new(AreaScreen {
             lists: Vec::new(),

@@ -167,5 +167,84 @@
     ],
     "count": 6,
     "nextChangeAt": 1797336000000
-  }
+  },
+  "empty": [
+    {
+      "kind": "day",
+      "date": "2026-12-15",
+      "days": 0,
+      "drop": {
+        "on": "2026-12-15"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-16",
+      "days": 1,
+      "drop": {
+        "on": "2026-12-16"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-17",
+      "days": 2,
+      "drop": {
+        "on": "2026-12-17"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-18",
+      "days": 3,
+      "drop": {
+        "on": "2026-12-18"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-19",
+      "days": 4,
+      "drop": {
+        "on": "2026-12-19"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-20",
+      "days": 5,
+      "drop": {
+        "on": "2026-12-20"
+      },
+      "before": 0
+    },
+    {
+      "kind": "day",
+      "date": "2026-12-21",
+      "days": 6,
+      "drop": {
+        "on": "2026-12-21"
+      },
+      "before": 0
+    },
+    {
+      "kind": "later",
+      "date": null,
+      "days": null,
+      "drop": "later",
+      "before": 0
+    },
+    {
+      "kind": "none",
+      "date": null,
+      "days": null,
+      "drop": "none",
+      "before": 0
+    }
+  ]
 }

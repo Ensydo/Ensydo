@@ -22,7 +22,7 @@ use serde_json::Value;
 use super::list_patch::Patched;
 use super::row::{Row, Rows, days_between};
 use super::today::DateSort;
-use super::upcoming::{DayGroup, GroupKind, Upcoming, bucket, order};
+use super::upcoming::{DayGroup, GroupKind, Upcoming, bucket, drop_of, empty_groups, order};
 use super::views::ViewPicks;
 
 /// Patches `model` (laid out before the change) with the tasks a change touched, each as it was
@@ -67,7 +67,10 @@ pub(super) fn patch(
         .collect();
     let before = rows_of(model, &ids);
     match apply(model, &ids, &came, picks, rows, view, today) {
-        Some(()) => Patched::Done(before != rows_of(model, &ids)),
+        Some(()) => {
+            model.empty = empty_groups(&model.groups, !model.pinned.is_empty(), today);
+            Patched::Done(before != rows_of(model, &ids))
+        }
         None => Patched::Spoiled,
     }
 }
@@ -104,6 +107,7 @@ fn apply(
                 model.groups.insert(
                     gi,
                     DayGroup {
+                        drop: drop_of(kind, date.as_deref()),
                         kind,
                         date,
                         days,

@@ -12,6 +12,7 @@ fun RouteScope.upcomingRoutes() {
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            onDropDay = vm::dropDay,
         )
     }
 }

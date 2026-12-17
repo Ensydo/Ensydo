@@ -622,12 +622,12 @@ private fun LazyListScope.list(
 private val INDENT = 24.dp
 
 /** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
-private val DRAG_EDGE = 72.dp
-private val DRAG_SPEED = 16.dp
+internal val DRAG_EDGE = 72.dp
+internal val DRAG_SPEED = 16.dp
 
 /** The line where a lifted row would drop, centred on [y] (the list's offset space, read when drawn). */
 @Composable
-private fun DropLine(y: () -> Float) {
+internal fun DropLine(y: () -> Float) {
     val c = LocalColors.current
     Box(
         Modifier
