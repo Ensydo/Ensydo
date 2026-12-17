@@ -24,7 +24,7 @@ class RoutinesModelTest {
             """{"screen":"routines","by":"category","headed":false,"allHidden":false,"any":true,"hiddenCount":0,""" +
                 """"places":[],"categories":[],"kinds":[],"archived":[{"id":"o","name":"Old","icon":null,"color":null}],""" +
                 """"groups":[{"key":"","kind":{"type":"none"},"routines":[${card("a")}]},""" +
-                """{"key":"c1","kind":{"type":"category","id":"c1","name":"Health","icon":null,"color":"red"},""" +
+                """{"key":"c1","kind":{"type":"category","id":"c1","name":"Health","icon":null,"color":"red","up":false,"down":true},""" +
                 """"routines":[${card("b", "build", """{"say":"onDays","count":2,"days":[1,3,5]}""")},""" +
                 """${card("c", "chore", """{"say":"every","n":3,"unit":"day","afterDone":false,"onSchedule":true}""")},""" +
                 """${card("d", "avoid", """{"say":"atMostAmount","amount":30,"unit":"min","per":"day"}""")}]}],""" +
@@ -33,7 +33,7 @@ class RoutinesModelTest {
         val m = RoutinesModel.parse(json)
         assertEquals(listOf("", "c1"), m.groups.map { it.key })
         assertEquals(GroupHead.None, m.groups[0].head)
-        assertEquals(GroupHead.Category("Health", "red"), m.groups[1].head)
+        assertEquals(GroupHead.Category("Health", "red", "c1", up = false, down = true), m.groups[1].head)
         val a = m.groups[0].routines.single()
         assertEquals(14, a.recent.size)
         assertEquals(Progress(5.0, 20.0, "pages"), a.progress)

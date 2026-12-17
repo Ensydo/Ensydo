@@ -69,7 +69,9 @@ fun BoxScope.RoutineLayer(
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
-                is CheckinEnd.Toast, is CheckinEnd.Set, CheckinEnd.Failed -> toast = RoutineToast.Checkin(end)
+                is CheckinEnd.Toast, is CheckinEnd.Set, is CheckinEnd.CategoryDeleted, CheckinEnd.Failed -> toast = RoutineToast.Checkin(end)
+                // (the page opens its name: [RoutinesScreen])
+                is CheckinEnd.CategoryAdded -> {}
                 // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
                 is CheckinEnd.Moved -> {
                     if (openNow == end.id) onOpen(end.moved)
@@ -100,7 +102,8 @@ fun BoxScope.RoutineLayer(
                 when (t) {
                     is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
                     is CheckinEnd.Set -> vm.set(t.id, t.undo)
-                    is CheckinEnd.Ask, is CheckinEnd.Moved, CheckinEnd.Failed -> {}
+                    is CheckinEnd.CategoryDeleted -> vm.category(t.undo)
+                    is CheckinEnd.Ask, is CheckinEnd.Moved, is CheckinEnd.CategoryAdded, CheckinEnd.Failed -> {}
                 }
                 toast = null
             },
@@ -258,7 +261,7 @@ internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onG
 /**
  * The page's toasts (stock M3 `SnackbarHost`, one for the page, drawn over what's on top), [bottom]
  * above the box's bottom (the bar's or the sheet's): "Done by you" (Undo, Change), "Slip logged"
- * (Undo), the ⋯ menu's ""Read" archived" and ""Read" deleted" (Undo), a Move's ""Read" moved to
+ * (Undo), the ⋯ menu's ""Read" archived" and ""Read" deleted" (Undo), a category's "Category deleted; its routines stay" (Undo), a Move's ""Read" moved to
  * Home" or ""Read" is only yours again", a write the core refused ("Your last change wasn't
  * saved.", the web's `feedback.warn`), and Share's (who was invited, someone who couldn't be, where it moved).
  */
@@ -286,7 +289,7 @@ internal fun BoxScope.RoutineToastHost(
                     action = {
                         Row {
                             if (end is CheckinEnd.Toast && !end.slip) TextButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
-                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved) {
+                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded) {
                                 TextButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
                             }
                         }
@@ -314,8 +317,9 @@ private fun toastText(t: CheckinEnd): String = when (t) {
         if (list == null) stringResource(R.string.toast_habit_moved_me, name)
         else stringResource(R.string.toast_habit_moved, name, list.ifEmpty { stringResource(R.string.untitled) })
     }
+    is CheckinEnd.CategoryDeleted -> stringResource(R.string.toast_habit_category_deleted)
     CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
-    is CheckinEnd.Ask -> ""
+    is CheckinEnd.Ask, is CheckinEnd.CategoryAdded -> ""
 }
 
 

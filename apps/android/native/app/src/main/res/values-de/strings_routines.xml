@@ -217,4 +217,10 @@
     <string name="time_exact">Genau</string>
     <string name="time_set">%1$s setzen</string>
     <string name="time_ampm">Vormittag oder Nachmittag</string>
+    <!-- A routine category's heading on the Routines page (the web's SectionHeader there) and Add category -->
+    <string name="habit_add_category">Kategorie hinzufügen</string>
+    <string name="habit_category_name">Name der Kategorie</string>
+    <string name="habit_category_menu">Kategoriemenü</string>
+    <string name="habit_delete_category">Kategorie löschen</string>
+    <string name="toast_habit_category_deleted">Kategorie gelöscht; ihre Routinen bleiben</string>
 </resources>

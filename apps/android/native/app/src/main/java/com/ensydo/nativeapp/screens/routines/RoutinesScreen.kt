@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.HeadingNameField
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoColors
@@ -59,6 +60,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Flame
+import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
@@ -91,11 +93,16 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     var viewMenu by remember { mutableStateOf(false) }
     // Today as the page last said it, read at the tap (the lambdas stay the same between models).
     val today by rememberUpdatedState((state as? ScreenState.Ready)?.model?.today)
+    // @feature:habits.categories
+    // (the view model's: a name being typed stays through a rotation)
+    val categories = layer.categories
+    LaunchedEffect(layer) { layer.categoriesAdded.collect(categories::added) }
     Box(Modifier.fillMaxSize()) {
         RoutinesContent(
             state,
             ui,
             rememberLazyListState(),
+            categories = categories,
             onOpen = remember { { id: String -> open = id } },
             onDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.tableDay()) } },
             onCardDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.day()) } },
@@ -144,6 +151,8 @@ fun RoutinesContent(
     onView: (() -> Unit)? = null,
     /** The view switch's menu, anchored to the View button ([RoutinesViewMenu]). */
     viewMenu: (@Composable () -> Unit)? = null,
+    /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
+    categories: CategoryMenus? = null,
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -163,7 +172,7 @@ fun RoutinesContent(
             }
             when (state) {
                 ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
-                is ScreenState.Ready -> routines(state.model, c, grid, taps)
+                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories)
             }
         }
     }
@@ -203,6 +212,7 @@ private fun LazyListScope.routines(
     c: EnsydoColors,
     grid: CardGrid,
     taps: PageTaps,
+    categories: CategoryMenus?,
 ) {
     if (!model.any) {
         item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
@@ -217,7 +227,7 @@ private fun LazyListScope.routines(
     val columns = grid.columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
-        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c) }
+        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories) }
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
                 RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), onDay = { taps.onDay(r.id, it) }) { taps.onOpen(r.id) }
@@ -245,6 +255,10 @@ private fun LazyListScope.routines(
                 }
             }
         }
+    }
+    // Grouped by category (the routines without one come first, headless): Add category at the groups' end.
+    if (categories != null && model.groups.firstOrNull()?.head == GroupHead.None) {
+        item(key = "add-category", contentType = "add-category") { AddCategory(c, categories) }
     }
     if (model.archived.isNotEmpty()) {
         item(key = "archived", contentType = "group") { Archived(model.archived, c, taps.onOpen, taps.onRestore) }
@@ -283,9 +297,13 @@ private fun DaysHeader(days: List<DayHead>, c: EnsydoColors) {
     }
 }
 
-/** A group's heading (`SectionHeader`): its name, how many, and a line to the edge. */
+/**
+ * A group's heading (`SectionHeader`): its name, how many, and a line to the edge; a category's
+ * with its ⋯ ([CategoryMenuButton]) when [categories] are managed here, and its name typed in
+ * place while it's renamed.
+ */
 @Composable
-private fun GroupHeading(g: RoutineGroup, c: EnsydoColors) {
+private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryMenus?) {
     val name = when (val h = g.head) {
         is GroupHead.Category -> h.name.ifEmpty { stringResource(R.string.untitled) }
         is GroupHead.List -> h.name
@@ -294,15 +312,53 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors) {
         GroupHead.People -> stringResource(R.string.routines_shared_with_people)
         GroupHead.None -> ""
     }
+    val category = (g.head as? GroupHead.Category)?.takeIf { categories != null }
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 8.dp).testTag("routine-group"),
+        Modifier
+            .fillMaxWidth()
+            // (the ⋯'s target reaches to the edge's 16 dp)
+            .padding(start = 16.dp, end = if (category != null) 4.dp else 16.dp, top = if (category != null) 32.dp else 40.dp, bottom = if (category != null) 0.dp else 8.dp)
+            .testTag("routine-group"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt(name, RoutineType.heading, c.foreground)
+        if (category != null && categories != null && categories.renaming == category.id) {
+            // @feature:habits.categories
+            HeadingNameField(
+                categories.draft,
+                { categories.draft = it },
+                stringResource(R.string.habit_category_name),
+                "category-name-field",
+                RoutineType.heading,
+            ) { categories.renamed(category.id, it) }
+        } else {
+            Txt(name, RoutineType.heading, c.foreground)
+            Spacer(Modifier.width(6.dp))
+            Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f).height(1.dp).background(c.border))
+        }
+        if (category != null && categories != null) {
+            CategoryMenuButton(
+                category.id,
+                expanded = categories.open == category.id,
+                up = category.up,
+                down = category.down,
+                onOpen = { categories.open = category.id },
+                onDismiss = { categories.open = null },
+            ) { categories.pick(category.id, category.name, it) }
+        }
+    }
+}
+
+/** Add category, after the groups (`HabitsPage.svelte`'s `add-habit-category`): a quiet stock text button; the new one's name opens to type. */
+// @feature:habits.categories
+@Composable
+private fun AddCategory(c: EnsydoColors, categories: CategoryMenus) {
+    val name = stringResource(R.string.habit_category)
+    TextButton({ categories.add(name) }, Modifier.padding(horizontal = 8.dp, vertical = 8.dp).testTag("add-habit-category")) {
+        Ico(LucidePaths.Plus, c.mutedForeground, 16.dp)
         Spacer(Modifier.width(6.dp))
-        Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(c.border))
+        Txt(stringResource(R.string.habit_add_category), Type.row, c.mutedForeground)
     }
 }
 
@@ -427,7 +483,7 @@ internal val sampleRoutines = RoutinesModel(
         ),
         RoutineGroup(
             "health",
-            GroupHead.Category("Health", null),
+            GroupHead.Category("Health", null, "health"),
             listOf(
                 sampleRoutine("r", "Read", "build", "blue", 3.0, "done", "missed", "done", "done", "done", "open"),
                 sampleRoutine("m", "Morning run", "build", null, null, "none", "none", "done", "none", "done", "open"),

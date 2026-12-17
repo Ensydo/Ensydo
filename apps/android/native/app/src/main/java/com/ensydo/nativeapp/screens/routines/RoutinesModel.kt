@@ -135,7 +135,8 @@ sealed interface GroupHead {
     /** The routines without a category: no heading. */
     data object None : GroupHead
 
-    data class Category(val name: String, val color: String?) : GroupHead
+    /** One of the user's categories: [up] and [down] say whether it can move that way (not the first, not the last). */
+    data class Category(val name: String, val color: String?, val id: String = "", val up: Boolean = false, val down: Boolean = false) : GroupHead
 
     data object Shared : GroupHead
 
@@ -198,7 +199,7 @@ data class RoutinesModel(
         }
 
         private fun head(k: JSONObject): GroupHead = when (k.getString("type")) {
-            "category" -> GroupHead.Category(k.getString("name"), k.str("color"))
+            "category" -> GroupHead.Category(k.getString("name"), k.str("color"), k.getString("id"), k.optBoolean("up"), k.optBoolean("down"))
             "shared" -> GroupHead.Shared
             "mine" -> GroupHead.Mine
             "list" -> GroupHead.List(k.getString("name"))

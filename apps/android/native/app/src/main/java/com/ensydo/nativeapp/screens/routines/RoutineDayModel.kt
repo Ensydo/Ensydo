@@ -39,6 +39,12 @@ sealed interface CheckinEnd {
      */
     data class Moved(val id: String, val moved: String, val name: String, val listName: String?, val toast: Boolean) : CheckinEnd
 
+    /** Category [id] was added: its heading opens its name to type. */
+    data class CategoryAdded(val id: String) : CheckinEnd
+
+    /** "Category deleted; its routines stay", its Undo sending [undo]. */
+    data class CategoryDeleted(val undo: CategoryAct) : CheckinEnd
+
     companion object {
         /**
          * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`, `{"call":"routineMoved",…}`
@@ -48,6 +54,7 @@ sealed interface CheckinEnd {
             val c = JSONObject(call)
             if (c.has("error")) return Failed
             if (c.optString("call") == "routineSet") return set(c)
+            if (c.optString("call") == "routineCategory") return category(c)
             if (c.optString("call") == "routineMoved") {
                 val listName = if (c.isNull("listName")) null else c.getString("listName")
                 return Moved(c.getString("id"), c.getString("moved"), c.optString("name"), listName, c.optBoolean("toast"))
@@ -73,6 +80,13 @@ sealed interface CheckinEnd {
             }
         } catch (e: JSONException) {
             null
+        }
+
+        /** A category's write: Add's new id, Delete's toast; nothing for the rest. */
+        private fun category(c: JSONObject): CheckinEnd? {
+            c.optJSONObject("undo")?.let(CategoryAct::parse)?.let { return CategoryDeleted(it) }
+            val act = c.optJSONObject("act")?.let(CategoryAct::parse)
+            return if (act is CategoryAct.Add && !c.isNull("id")) CategoryAdded(c.getString("id")) else null
         }
 
         /** A ⋯ menu's write: its toast when it has an Undo. */
