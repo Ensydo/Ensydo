@@ -277,13 +277,15 @@ export const FEATURES: Feature[] = [
   { id: 'share.view-link', title: 'Create a view-only link with expiry that opens without an account', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'share.withdraw', title: 'Withdraw a pending invitation', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'gap:a1jkqT0O' },
-  { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'gap:a1jkqT0O' },
+  // Android says it in the account sheet; still missing: a notice outside it, and a shared list's owner at the storage limit (the core's `full` op).
+  { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'partial:a1jkqT0O' },
   { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'partial:a1jkqT0O' },
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'gap:a1jkqT0O' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done' },
   { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'gap:a1jkqT0O' },
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done' },
-  { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'gap:a1jkqT0O' },
+  // Android says it in the account sheet, with Update (the site's download); still missing: a prompt outside it, and what the web's serverRefused() does (it takes a new version that already waits first).
+  { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'partial:a1jkqT0O' },
   { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done' },
   { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'partial:wACw0oRv' },
   { id: 'tags.nested', title: 'Nest tags with a slash (work/meeting); opening work includes its children', web: 'done', android: 'done' },

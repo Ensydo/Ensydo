@@ -51,6 +51,12 @@ pub trait Shell {
     fn fill_random(&self, dest: &mut [u8]);
     /// `onStatus`
     fn on_status(&self, status: SyncStatus, error: Option<&str>);
+    /// `onStatus('error', err)` for a sync that failed with [`EngineError`]: by default its
+    /// message, as TS's `String(err)`. A shell that wants more of it (the server's code,
+    /// [`EngineError::http_code`]) overrides this.
+    fn on_failed(&self, error: &crate::sync::engine::EngineError) {
+        self.on_status(SyncStatus::Error, Some(&error.to_string()));
+    }
     /// `onReceived`
     fn on_received(&self, records: &[Received]);
     /// `onPaused`

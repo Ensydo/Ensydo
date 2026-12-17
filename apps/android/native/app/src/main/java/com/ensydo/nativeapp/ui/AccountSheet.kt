@@ -42,7 +42,9 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.CloudCheck
 import com.ensydo.nativeapp.ui.lucide.CloudOff
@@ -60,13 +62,20 @@ enum class SyncShown { Synced, Syncing, Offline, Error }
 
 /**
  * What the account sheet shows: the account, where its sync stands and the theme. Taken from the
- * app's state as it is ([of]); nothing here is worked out from the data.
+ * app's state as it is ([of]); nothing here is worked out from the data. [limit]: the server's
+ * limit the last sync ran into, or its refusal of this version (the app's `syncLimit`).
  */
 @Immutable
-data class AccountView(val email: String, val server: String, val sync: SyncShown, val theme: String) {
+data class AccountView(
+    val email: String,
+    val server: String,
+    val sync: SyncShown,
+    val theme: String,
+    val limit: SyncLimit? = null,
+) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
-        fun of(email: String, server: String, status: String, error: String?, theme: String) = AccountView(
+        fun of(email: String, server: String, status: String, error: String?, theme: String, limit: SyncLimit? = null) = AccountView(
             email,
             server.substringAfter("://").trimEnd('/'),
             when {
@@ -76,6 +85,7 @@ data class AccountView(val email: String, val server: String, val sync: SyncShow
                 else -> SyncShown.Synced
             },
             theme,
+            limit,
         )
     }
 }
@@ -89,6 +99,8 @@ class AccountActions(
     val onHelp: () -> Unit,
     val onSite: () -> Unit,
     val onLogout: () -> Unit,
+    /** Update, for a sync the server refused for this version; null: the site's download page ([openUpdate]). */
+    val onUpdate: (() -> Unit)? = null,
 )
 
 /**
@@ -112,15 +124,23 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                 if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground)
             }
         }
-        // Where its sync stands, and Sync now (the web's card).
-        val (head, detail) = when (view.sync) {
-            SyncShown.Synced -> R.string.account_synced_head to R.string.account_synced_detail
-            SyncShown.Syncing -> R.string.sync_syncing to R.string.account_syncing_detail
-            SyncShown.Offline -> R.string.sync_offline to R.string.account_offline_detail
-            SyncShown.Error -> R.string.account_error_head to R.string.account_error_detail
+        // Where its sync stands, and Sync now (the web's card). A limit says which, and that the
+        // changes stay here (the web's sync-limit banner, a problem's: its warning sign in red).
+        val (head, detail) = when (view.limit) {
+            SyncLimit.Storage -> R.string.sync_limit_storage to R.string.sync_limit_storage_detail
+            SyncLimit.Lists -> R.string.sync_limit_lists to R.string.sync_limit_lists_detail
+            SyncLimit.Writes -> R.string.sync_limit_writes to R.string.sync_limit_writes_detail
+            SyncLimit.Update -> R.string.sync_update to R.string.sync_update_detail
+            null -> when (view.sync) {
+                SyncShown.Synced -> R.string.account_synced_head to R.string.account_synced_detail
+                SyncShown.Syncing -> R.string.sync_syncing to R.string.account_syncing_detail
+                SyncShown.Offline -> R.string.sync_offline to R.string.account_offline_detail
+                SyncShown.Error -> R.string.account_error_head to R.string.account_error_detail
+            }
         }
         // @feature:sync.status
-        val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error
+        // @feature:sync.limits
+        val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error || view.limit != null
         val syncNow = stringResource(R.string.sync_now)
         if (!bad) {
             // All well: one quiet line with Sync now as an icon, inert while a sync runs.
@@ -155,21 +175,40 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                     .testTag("account-sync"),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SyncIcon(view.sync, 18.dp)
+                // A limit is a problem whatever the sync's state: the warning sign, while its retries run too.
+                SyncIcon(if (view.limit != null) SyncShown.Error else view.sync, 18.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Txt(stringResource(head), Type.meta.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.testTag("account-sync-text"))
-                    Txt(stringResource(detail), Type.xs, c.mutedForeground)
+                    // A limit's words are whole sentences: all of them, on as many lines as they take.
+                    val lines = if (view.limit != null) Int.MAX_VALUE else 1
+                    Txt(
+                        stringResource(head),
+                        Type.meta.copy(fontWeight = FontWeights.fontSemibold),
+                        c.foreground,
+                        Modifier.testTag("account-sync-text"),
+                        maxLines = lines,
+                    )
+                    Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = lines)
                     // The web's outline xs button: the page's fill and an outline on the red card.
+                    // Too old for the server: Update instead of Sync now, which can't get through
+                    // until the app is newer (the web's update-now.ts).
+                    // @feature:sync.update-required
+                    val update = view.limit == SyncLimit.Update
+                    val context = LocalContext.current
                     val shape = RoundedCornerShape(Radii.radiusControl)
                     PressBox(
-                        onClick = actions.onSync,
+                        onClick = if (update) actions.onUpdate ?: { openUpdate(context) } else actions.onSync,
                         modifier = Modifier.padding(top = 6.dp).heightIn(min = ControlsTouch.controlXs)
                             .border(1.dp, c.outline, shape)
-                            .testTag("account-sync-now"),
+                            .testTag(if (update) "sync-update" else "account-sync-now"),
                         shape = shape,
                         fill = c.background,
                     ) {
-                        Txt(syncNow, Type.xs.copy(fontWeight = FontWeights.fontMedium), c.foreground, Modifier.padding(horizontal = 10.dp))
+                        Txt(
+                            if (update) stringResource(R.string.update_app_short) else syncNow,
+                            Type.xs.copy(fontWeight = FontWeights.fontMedium),
+                            c.foreground,
+                            Modifier.padding(horizontal = 10.dp),
+                        )
                     }
                 }
             }
@@ -214,6 +253,13 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", ink = c.mutedForeground, onClick = actions.onLogout)
     }
 }
+
+/**
+ * Where a newer version of this app is. The native app has no store listing yet, so it's the
+ * site's Android download; once it has one, its store page goes first, as the Android app's
+ * `Installer.storePage` does (Play's app by package, resolved before it's opened).
+ */
+private fun openUpdate(context: android.content.Context) = openInBrowser(context, "${SITE}download/#android")
 
 /**
  * Where sync stands as an icon (the web's SyncIcon.svelte): a cloud with a check, arrows turning

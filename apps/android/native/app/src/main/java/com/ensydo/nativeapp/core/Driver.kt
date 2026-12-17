@@ -22,7 +22,8 @@ import uniffi.ensydo_core_uniffi.compute
 /** A notification of the sync engine's, parsed on the core's thread: nothing here is JSON. */
 sealed interface SyncNote {
     @Immutable
-    data class Status(val status: String, val error: String?) : SyncNote
+    /** [code]: the server's, when it refused the sync (`storage_full`, `update`, …). */
+    data class Status(val status: String, val error: String?, val code: String? = null) : SyncNote
 
     /** Records changed underneath. */
     data object Received : SyncNote
@@ -710,7 +711,7 @@ class Driver(
     companion object {
         /** A `sync` effect as the app reads it. */
         internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
-            "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
+            "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null }, op.optString("code").ifEmpty { null })
             "received" -> SyncNote.Received
             "done" -> {
                 val call = op.optJSONObject("call")?.optString("call").orEmpty()

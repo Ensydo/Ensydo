@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sync the server's limits held back, or one it refused for an old version (a1jkqT0O). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="sync_limit_storage">Your changes can\'t sync: your account has reached this server\'s storage limit.</string>
+    <string name="sync_limit_storage_detail">They stay on this device. Delete tasks or lists you no longer need to make room, or ask the server\'s admin.</string>
+    <string name="sync_limit_lists">Your new list can\'t sync: you\'ve reached this server\'s limit for lists.</string>
+    <string name="sync_limit_lists_detail">It stays on this device. Delete lists you no longer need to make room, or ask the server\'s admin.</string>
+    <string name="sync_limit_writes">Sync is paused for a few minutes: there were a lot of changes at once.</string>
+    <string name="sync_limit_writes_detail">Your changes are kept on this device and sync once the pause is over.</string>
+    <string name="sync_update">Update the app to keep syncing.</string>
+    <string name="sync_update_detail">Your changes are kept on this device and sync once the app is updated.</string>
+    <string name="update_app_short">Update</string>
+</resources>

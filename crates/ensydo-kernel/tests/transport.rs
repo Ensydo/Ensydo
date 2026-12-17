@@ -2,6 +2,7 @@
 //! `sync/transport.test.ts`, run the same code through the WASM shim).
 #![cfg(test)]
 
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::transport::{
     Body, FileRef, Method, TransportError, UPLOAD_PAUSE, UPLOAD_RETRIES, Upload, UploadStep,
     Uploads, copy_request, delete_request, encode_uri_component, failure, forget_request,
@@ -87,6 +88,32 @@ fn sync_requests_carry_the_protocol_in_tss_order() {
         wire_json(&req.body),
         json!({ "records": [], "tombstones": 3, "protocol": SYNC_PROTOCOL })
     );
+}
+
+/// What a sync failed with names the server's code where the server refused it, for the shells'
+/// limit and update notices (`syncLimitNotice(err.code)`).
+#[test]
+fn an_engine_error_names_the_servers_code() {
+    let refused = |status, body: &[u8]| EngineError::from(failure(status, body));
+    assert_eq!(
+        refused(413, br#"{"error":"storage_full"}"#).http_code(),
+        Some("storage_full")
+    );
+    assert_eq!(
+        refused(426, br#"{"error":"update"}"#).http_code(),
+        Some("update")
+    );
+    assert_eq!(refused(502, b"<html>").http_code(), None);
+    assert_eq!(
+        EngineError::Transport(TransportError::Http {
+            status: 413,
+            code: Some(String::new())
+        })
+        .http_code(),
+        None
+    );
+    assert_eq!(EngineError::from(net()).http_code(), None);
+    assert_eq!(EngineError::Locked.http_code(), None);
 }
 
 #[test]

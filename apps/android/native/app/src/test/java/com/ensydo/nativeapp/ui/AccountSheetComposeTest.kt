@@ -4,8 +4,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -20,6 +22,7 @@ class AccountSheetComposeTest : NotesComposeTest() {
         onHelp = { taps += "help" },
         onSite = { taps += "site" },
         onLogout = { taps += "logout" },
+        onUpdate = { taps += "update" },
     )
 
     // @feature:account.menu
@@ -51,9 +54,11 @@ class AccountSheetComposeTest : NotesComposeTest() {
 
     private fun str(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
-    private fun show(sync: SyncShown) = rule.setContent {
+    private fun show(sync: SyncShown, limit: SyncLimit? = null) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { AccountSheetBody(previewAccount.copy(sync = sync), actions) }
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
+                AccountSheetBody(previewAccount.copy(sync = sync, limit = limit), actions)
+            }
         }
     }
 
@@ -85,6 +90,36 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.account_error_head))
         rule.onNodeWithTag("account-sync-now").performClick()
         assertEquals(listOf("sync"), taps)
+    }
+
+    // @feature:sync.limits
+    @Test
+    fun aLimitSaysWhichAndThatChangesStay() {
+        show(SyncShown.Error, SyncLimit.Lists)
+        rule.onNodeWithTag("sync-icon-error").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_limit_lists))
+        rule.onNodeWithText(str(R.string.sync_limit_lists_detail)).assertExists()
+        rule.onNodeWithTag("sync-update").assertDoesNotExist()
+        rule.onNodeWithTag("account-sync-now").performClick()
+        assertEquals(listOf("sync"), taps)
+    }
+
+    // @feature:sync.limits
+    @Test
+    fun aLimitStaysInTheCardWhileARetryRuns() {
+        show(SyncShown.Syncing, SyncLimit.Storage)
+        rule.onNodeWithTag("sync-icon-error").assertExists()
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_limit_storage))
+    }
+
+    // @feature:sync.update-required
+    @Test
+    fun anOldVersionOffersUpdateInsteadOfSyncNow() {
+        show(SyncShown.Error, SyncLimit.Update)
+        rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_update))
+        rule.onNodeWithTag("account-sync-now").assertDoesNotExist()
+        rule.onNodeWithTag("sync-update").assertTextEquals(str(R.string.update_app_short)).performClick()
+        assertEquals(listOf("update"), taps)
     }
 
     // @feature:sync.status

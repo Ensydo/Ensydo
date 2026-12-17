@@ -1067,6 +1067,7 @@ fn a_failing_before_merge_fails_the_sync_and_merges_nothing() {
     assert!(w.notes.contains(&SyncOp::Status {
         status: "error".into(),
         error: Some("page closing".into()),
+        code: None,
     }));
     // The next sync brings the record again (the cursor didn't move) and merges it.
     w.incoming = vec![incoming("a", "A", &stamp, 1)];
@@ -1167,13 +1168,53 @@ fn the_servers_error_code_reaches_the_call() {
         w.done(),
         [(Call::Sync, Some("HTTP 413 storage_full".into()))]
     );
-    // No JSON body: the status alone.
+    // The status names the code too, for the shells' limit notice (`syncLimitNotice(err.code)`).
+    assert!(w.notes.contains(&SyncOp::Status {
+        status: "error".into(),
+        error: Some("HTTP 413 storage_full".into()),
+        code: Some("storage_full".into()),
+    }));
+    // No JSON body: the status alone, and no code.
+    w.notes.clear();
     w.refuse = Some((502, b"<html>Bad gateway</html>".to_vec()));
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
     assert_eq!(
         w.done().last(),
         Some(&(Call::Sync, Some("HTTP 502".into())))
+    );
+    assert!(w.notes.contains(&SyncOp::Status {
+        status: "error".into(),
+        error: Some("HTTP 502".into()),
+        code: None,
+    }));
+}
+
+/// A server that no longer syncs with this version (HTTP 426 `update`): the status says so, as
+/// a code, and its JSON leaves the code out when there's none.
+#[test]
+fn an_old_version_is_named_in_the_status() {
+    let mut w = World::new(SEED);
+    w.refuse = Some((426, br#"{"error":"update"}"#.to_vec()));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    let status = w
+        .notes
+        .iter()
+        .find(|n| matches!(n, SyncOp::Status { status, .. } if status == "error"))
+        .expect("an error status");
+    assert_eq!(
+        serde_json::to_value(status).unwrap(),
+        serde_json::json!({ "op": "status", "status": "error", "error": "HTTP 426 update", "code": "update" })
+    );
+    let idle = SyncOp::Status {
+        status: "idle".into(),
+        error: None,
+        code: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&idle).unwrap(),
+        serde_json::json!({ "op": "status", "status": "idle", "error": null })
     );
 }
 

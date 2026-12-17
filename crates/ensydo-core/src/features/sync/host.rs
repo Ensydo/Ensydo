@@ -15,6 +15,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
 
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_kernel::sync::open::{OpenJob, OpenResult};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -676,6 +677,16 @@ impl Shell for HostShell {
         self.bridge.tell(Effect::Sync(SyncOp::Status {
             status: status.to_owned(),
             error: error.map(str::to_owned),
+            code: None,
+        }));
+    }
+    /// A failed sync's status names the server's code too, for the apps' limit and update
+    /// notices (`syncLimitNotice(err.code)`).
+    fn on_failed(&self, error: &EngineError) {
+        self.bridge.tell(Effect::Sync(SyncOp::Status {
+            status: "error".to_owned(),
+            error: Some(error.to_string()),
+            code: error.http_code().map(str::to_owned),
         }));
     }
     /// What a merge in steps told part by part ([`HostStorage::modify_in_steps`]) isn't told
