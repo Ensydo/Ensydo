@@ -77,7 +77,22 @@ pub struct ListLook {
     /// `ListLook.layout`); else the list record's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<Layout>,
+    /// A board's column width chosen for this list on this device, in px (View options' Column
+    /// width, the web's `ListLook.columnWidth`); else `default_column_width`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_width: Option<u16>,
+    /// This device's column width for boards that chose none (the web's `ensydo:board-column-w`,
+    /// which Use for new lists sets); else [`COLUMN_WIDTH`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_column_width: Option<u16>,
 }
+
+/// A board column's width when nothing chose one (`board-column-width.ts` `COLUMN_WIDTH`), px.
+pub const COLUMN_WIDTH: u16 = 320;
+/// The narrowest a board's columns may be chosen (`MIN_COLUMN_WIDTH`), px.
+pub const MIN_COLUMN_WIDTH: u16 = 200;
+/// The widest (`MAX_COLUMN_WIDTH`), px.
+pub const MAX_COLUMN_WIDTH: u16 = 640;
 
 /// How a list is laid out (`presetOf` without the notebook): rows, or a board of columns
 /// ([`super::board`]).
@@ -109,6 +124,21 @@ impl ListLook {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The list's own column width, within its range (`board.svelte.ts` `#ownWidth`).
+    #[must_use]
+    pub fn own_column_width(&self) -> Option<u16> {
+        self.column_width
+            .map(|w| w.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH))
+    }
+
+    /// This device's column width for boards (the web's `prefs.boardColumnWidth`).
+    #[must_use]
+    pub fn device_column_width(&self) -> u16 {
+        self.default_column_width.map_or(COLUMN_WIDTH, |w| {
+            w.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+        })
     }
 }
 
@@ -142,10 +172,13 @@ pub enum ViewChange {
     BoardDone,
     /// Whether a board's tasks are cards.
     Cards,
+    /// A board's column width (its own, unlike this device's).
+    ColumnWidth,
 }
 
 /// What `config` chose unlike `defaults` (`model.svelte.ts` `changed`, without the width, the
-/// alignment, the cards' parts and the column width, which a phone doesn't have): sort counts
+/// alignment and the cards' parts, which a phone doesn't have, and the column width, which
+/// [`ListOptions::of_list`] adds from the look): sort counts
 /// when it differs or, unless manual, its direction does; unset lines are 2, unset
 /// descriptions and cards off, an unset Completed column shown.
 #[must_use]
@@ -214,6 +247,9 @@ pub struct ListOptions {
     /// What the list chose unlike this device's defaults for lists, in View options' order
     /// (their last line); empty: Same as your defaults. Empty outside a list.
     pub changed: Vec<ViewChange>,
+    /// A board's columns' width in px, as it applies (`board.svelte.ts` `columnWidth`): the
+    /// look's own, else this device's ([`ListLook::device_column_width`]).
+    pub column_width: u16,
 }
 
 /// The title lines View options offer (the web's `TITLE_LINES`): 0 is all of it.
@@ -250,22 +286,32 @@ impl ListOptions {
             view: config,
             reset: None,
             changed: Vec::new(),
+            column_width: COLUMN_WIDTH,
         }
     }
 
     /// A list's options: `config` as it applies, measured against the look's defaults, with
-    /// what Reset sets (the list record's own `view`: `record`).
+    /// what Reset sets (the list record's own `view`: `record`). A `board`'s own column width
+    /// counts as changed when it isn't this device's (`model.svelte.ts` `changed`).
     pub(super) fn of_list(
         config: ViewConfig,
         look: &ListLook,
         record: Option<ViewConfig>,
         done_mode: DoneMode,
         groupings: Vec<Grouping>,
+        board: bool,
     ) -> Self {
         let defaults = look.default_view.unwrap_or(ViewConfig::LIST);
+        let device = look.device_column_width();
+        let own = look.own_column_width();
+        let mut changed = view_changes(&config, &defaults);
+        if board && own.is_some_and(|w| w != device) {
+            changed.push(ViewChange::ColumnWidth);
+        }
         Self {
             reset: record.map(|_| defaults),
-            changed: view_changes(&config, &defaults),
+            changed,
+            column_width: own.unwrap_or(device),
             ..Self::of(config, done_mode, groupings, SORTINGS.to_vec())
         }
     }
@@ -724,6 +770,9 @@ pub(super) fn build_with(
         describe(groups.iter_mut().flat_map(|g| &mut g.rows), view);
         describe(parts.iter_mut().flat_map(|p| &mut p.rows), view);
     }
+    let layout = look
+        .layout
+        .unwrap_or_else(|| Layout::of_record(f.get("layout")));
     Some(ListScreen {
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
@@ -733,7 +782,14 @@ pub(super) fn build_with(
         color: text(f, "color").filter(|c| !c.is_empty()),
         archived: truthy(f.get("archivedAt")),
         trashed: truthy(f.get("deletedAt")),
-        options: ListOptions::of_list(config, look, record, done_mode, LIST_GROUPINGS.to_vec()),
+        options: ListOptions::of_list(
+            config,
+            look,
+            record,
+            done_mode,
+            LIST_GROUPINGS.to_vec(),
+            layout == Layout::Board,
+        ),
         sections,
         rows,
         groups,
@@ -742,9 +798,7 @@ pub(super) fn build_with(
         progress,
         parts,
         filters,
-        layout: look
-            .layout
-            .unwrap_or_else(|| Layout::of_record(f.get("layout"))),
+        layout,
     })
 }
 
