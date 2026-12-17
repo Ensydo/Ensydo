@@ -12,7 +12,8 @@ import org.json.JSONObject
 @Immutable
 sealed interface PartHead {
     data object Pinned : PartHead
-    data class Section(val id: String, val name: String) : PartHead
+    /** A section; [first] and [last] among the list's (the core's: its ⋯ moves it no further). */
+    data class Section(val id: String, val name: String, val first: Boolean = false, val last: Boolean = false) : PartHead
     data object Completed : PartHead
 
     /** A group of another grouping: the core's `GroupKey` (`kind` and its fields). */
@@ -146,7 +147,7 @@ data class ListModel(
         /** A part's heading (the core's `PartHead`); null: none. */
         private fun head(h: JSONObject?): PartHead? = when (h?.getString("kind")) {
             "pinned" -> PartHead.Pinned
-            "section" -> PartHead.Section(h.getString("id"), h.optString("name"))
+            "section" -> PartHead.Section(h.getString("id"), h.optString("name"), h.optBoolean("first"), h.optBoolean("last"))
             "completed" -> PartHead.Completed
             "group" -> groupHead(h.getJSONObject("key"))
             else -> null

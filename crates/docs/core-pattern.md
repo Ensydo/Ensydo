@@ -532,7 +532,11 @@ add's parser for nothing).
   sets what it's given of `name`, `icon` and `color` (`null` clears), Archive (`archived`) sets or clears
   `archivedAt`, Trash and Restore `deletedAt`. Its `Done` (`call: lists`) names the records
   written and the list Create `made`, which the shell opens. The list's screen carries its
-  `icon` and `color` for Edit list.
+  `icon` and `color` for Edit list. A section heading's ⋯ goes there too (`renameSection` with
+  `id` and `name`, trimmed, an empty or unchanged one writing nothing; `moveSection` with `id` and
+  `up`, which puts it between the next two of its list's live sections that way (in the view's
+  order, one without an `order` last), nothing for the first up or the last down, which the
+  list screen's section heads mark `first` and `last` so the ⋯ leaves those out; `deleteSection` to the trash, `deletedAt`, its tasks staying in the list, with the `sectionDeleted` toast whose Undo brings it back).
 - A reminder's buttons on a native notification go to the `reminder` feature
   (`{"feature":"reminder","event":"done"|"snooze"|"seen",…}`, `features/reminder.rs`), as the
   web's `native/queue.ts` applied what the Capacitor app queued: Done completes the task (a

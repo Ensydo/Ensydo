@@ -6,6 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -106,6 +111,7 @@ fun ListPageScreen(
     // The first content is on its way to the screen: the cold-start report waits for it.
     if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
     val folded by vm.folded.collectAsState()
+    val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection) }
     ListContent(
         state = state,
         folded = folded,
@@ -121,6 +127,7 @@ fun ListPageScreen(
         onToggleFold = vm::toggleFold,
         onView = vm::setView,
         onWindow = vm::window,
+        sections = sections,
     )
 }
 
@@ -141,8 +148,10 @@ fun ListContent(
     onToggleFold: (String) -> Unit,
     onView: (ViewConfig) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    sections: SectionActions? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
+    val menus = remember(sections) { sections?.let(::SectionMenus) }
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val inset = status + 58.dp
@@ -205,7 +214,7 @@ fun ListContent(
             val part = stuckPart
             if (part != null && model != null) {
                 Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                    PartHeading(model, part, folded, onToggleFold, onSetDone)
+                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus)
                 }
             }
         },
@@ -214,12 +223,19 @@ fun ListContent(
             item(key = "filters", contentType = "filters") {
                 FilterBar(model, onCycleDone, onReset)
             }
-            list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone)
+            list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus)
         }
     }
 
     EnsydoSheet(visible = ui.sheet == SheetKind.ViewOptions && model != null, onDismiss = { ui.sheet = null }) {
         if (model != null) ViewOptionsBody(model, onView)
+    }
+
+    // A section's ⋯ (wACw0oRv), from the model on screen: one that went (deleted elsewhere) closes it.
+    val open = menus?.open?.let { id -> model?.parts?.firstNotNullOfOrNull { (it.head as? PartHead.Section)?.takeIf { s -> s.id == id } } }
+    LaunchedEffect(menus?.open != null && open == null) { if (open == null) menus?.open = null }
+    EnsydoSheet(visible = open != null, onDismiss = { menus?.open = null }) {
+        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last) { menus.pick(open, it) }
     }
 }
 
@@ -232,6 +248,7 @@ private fun LazyListScope.list(
     onCheck: (TaskRow, Boolean) -> Unit,
     onToggleFold: (String) -> Unit,
     onSetDone: (DoneMode) -> Unit,
+    menus: SectionMenus?,
 ) {
     if (isEmpty(model)) {
         item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
@@ -242,7 +259,9 @@ private fun LazyListScope.list(
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
                 Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
-                    PartHeading(model, part, folded, onToggleFold, onSetDone, Modifier.testTag("section-" + part.key))
+                    // (the stuck copy over it is the one that edits)
+                    val stuck = stuckKey == part.key
+                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key), editable = !stuck)
                 }
             }
         }
@@ -362,17 +381,44 @@ private fun PartHeading(
     folded: Set<String>,
     onToggleFold: (String) -> Unit,
     onSetDone: (DoneMode) -> Unit,
+    menus: SectionMenus?,
     modifier: Modifier = Modifier,
+    editable: Boolean = true,
 ) {
     val head = part.head ?: return
     val key = foldKey(model, part)
     val isFolded = key != null && key in folded
+    val section = (head as? PartHead.Section)?.takeIf { menus != null }
+    val renaming = section != null && editable && menus?.renaming == section.id
     val tap: (() -> Unit)? = when {
+        renaming -> null
         key != null -> ({ onToggleFold(key) })
         head is PartHead.Completed -> ({ onSetDone(DoneMode.Off) })
         else -> null
     }
-    PartHeadingRow(head, part.open, isFolded, tap, modifier)
+    PartHeadingRow(
+        head, part.open, isFolded, tap, modifier,
+        title = if (renaming && section != null) ({ menus?.let { m -> SectionNameField(m) { m.renamed(section, it) } } }) else null,
+        end = if (section != null && menus != null) ({ SectionMenuButton(section.id) { menus.open = section.id } }) else null,
+    )
+}
+
+/** A section heading's ⋯ after its hairline: faint, the heading's quietest part (`SectionHeader.svelte`). */
+// @feature:sections.manage
+@Composable
+private fun SectionMenuButton(id: String, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.section_menu)
+    Box(
+        Modifier
+            .size(36.dp)
+            .tap(onClick = onClick)
+            .semantics { contentDescription = label }
+            .testTag("section-menu-$id"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(LucidePaths.Ellipsis, c.subtleForeground, 16.dp)
+    }
 }
 
 /**
@@ -381,7 +427,15 @@ private fun PartHeading(
  * hairline to the row's end. [onTap]: what tapping it does; null: nothing.
  */
 @Composable
-internal fun PartHeadingRow(head: PartHead, open: Int, folded: Boolean, onTap: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun PartHeadingRow(
+    head: PartHead,
+    open: Int,
+    folded: Boolean,
+    onTap: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    title: (@Composable RowScope.() -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
+) {
     val c = LocalColors.current
     val look = groupLook(head)
     val name = headingText(head)
@@ -399,6 +453,10 @@ internal fun PartHeadingRow(head: PartHead, open: Int, folded: Boolean, onTap: (
             Ico(look.icon, look.iconColor ?: c.foreground, 16.dp, fillAlpha = look.fill)
             Spacer(Modifier.width(6.dp))
         }
+        if (title != null) {
+            title()
+            return@Row
+        }
         Txt(name, Type.section, look.tone ?: c.foreground, if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier)
         if (hint != null) {
             Spacer(Modifier.width(6.dp))
@@ -412,6 +470,11 @@ internal fun PartHeadingRow(head: PartHead, open: Int, folded: Boolean, onTap: (
         }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).height(1.dp).background(c.border))
+        if (end != null) {
+            // (the web's me-1 and gap-1; its 36 px box ends at the row's edge)
+            Spacer(Modifier.width(8.dp))
+            end()
+        }
     }
 }
 
@@ -639,7 +702,7 @@ internal val sampleList = ListModel(
         ListPart("none", null, listOf(PartRow(t("n1", "Reply to the landlord"), 0)), 1),
         ListPart(
             "sec:s1",
-            PartHead.Section("s1", "This week"),
+            PartHead.Section("s1", "This week", first = true),
             listOf(
                 PartRow(t("a1", "Book the venue"), 0),
                 PartRow(t("a2", "Confirm the caterer"), 1),
@@ -648,7 +711,7 @@ internal val sampleList = ListModel(
             2,
         ),
         ListPart("sec:s2", PartHead.Section("s2", "Later"), listOf(PartRow(t("b1", "Plan the offsite"), 0)), 1),
-        ListPart("sec:s3", PartHead.Section("s3", "Someday"), emptyList(), 0),
+        ListPart("sec:s3", PartHead.Section("s3", "Someday", last = true), emptyList(), 0),
     ),
     doneCount = 3,
 )

@@ -700,7 +700,9 @@ fn parts_by_section_pinned_then_no_section_then_every_section_then_completed() {
         s.parts[4].head,
         Some(list::PartHead::Section {
             id: "s3".into(),
-            name: "Empty".into()
+            name: "Empty".into(),
+            first: false,
+            last: true,
         })
     );
     assert_eq!(s.parts[5].head, Some(list::PartHead::Completed));
@@ -708,7 +710,7 @@ fn parts_by_section_pinned_then_no_section_then_every_section_then_completed() {
     assert_eq!(json[1]["head"], Value::Null);
     assert_eq!(
         json[2]["head"],
-        json!({ "kind": "section", "id": "s1", "name": "One" })
+        json!({ "kind": "section", "id": "s1", "name": "One", "first": true, "last": false })
     );
     assert_eq!(json[5]["head"], json!({ "kind": "completed" }));
     // Shown inline, completed tasks aren't counted as open.

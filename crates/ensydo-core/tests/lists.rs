@@ -582,3 +582,203 @@ fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
         serde_json::from_value(json!({ "event": "undo", "now": 1, "undo": 3 })).unwrap();
     assert_eq!(undo, ListsEvent::Undo { now: 1, undo: 3 });
 }
+
+fn section(id: &str, list: &str, name: &str, order: &str) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: list.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": "section", "schema": 4, "t": "00000000100aadev1",
+                         "fields": { "name": name, "order": order } })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// A list with sections A, B and C, its screen shown.
+fn sectioned() -> (World, ScreenKey) {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        section("a", "l1", "A", "a0"),
+        section("b", "l1", "B", "a1"),
+        section("c", "l1", "C", "a2"),
+    ]);
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    (w, key)
+}
+
+fn names(w: &World, key: &ScreenKey) -> Vec<String> {
+    w.screen(key)["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+// @feature:sections.manage
+#[test]
+fn a_sections_rename_shows_on_the_list() {
+    let (mut w, key) = sectioned();
+    let (_, ids, error) = done(&w.lists(ListsEvent::RenameSection {
+        now: NOON,
+        id: "b".into(),
+        name: " Later ".into(),
+    }));
+    assert_eq!((ids, error), (vec!["b".to_owned()], None));
+    assert_eq!(names(&w, &key), ["A", "Later", "C"]);
+    let (_, ids, _) = done(&w.lists(ListsEvent::RenameSection {
+        now: NOON,
+        id: "b".into(),
+        name: "  ".into(),
+    }));
+    assert!(ids.is_empty());
+    let (_, ids, _) = done(&w.lists(ListsEvent::RenameSection {
+        now: NOON,
+        id: "b".into(),
+        name: "Later ".into(),
+    }));
+    assert!(ids.is_empty(), "the same name: no write");
+    assert_eq!(names(&w, &key), ["A", "Later", "C"]);
+}
+
+// @feature:sections.manage
+#[test]
+fn a_section_moves_up_and_down_between_its_neighbours() {
+    let (mut w, key) = sectioned();
+    w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "c".into(),
+        up: true,
+    });
+    assert_eq!(names(&w, &key), ["A", "C", "B"]);
+    w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "c".into(),
+        up: true,
+    });
+    assert_eq!(names(&w, &key), ["C", "A", "B"]);
+    w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "a".into(),
+        up: false,
+    });
+    assert_eq!(names(&w, &key), ["C", "B", "A"]);
+}
+
+#[test]
+fn the_first_section_doesnt_go_up_nor_the_last_down() {
+    let (mut w, key) = sectioned();
+    for (id, up) in [("a", true), ("c", false)] {
+        let notes = w.lists(ListsEvent::MoveSection {
+            now: NOON,
+            id: id.into(),
+            up,
+        });
+        let (_, ids, error) = done(&notes);
+        assert!(ids.is_empty() && error.is_none(), "{id} {ids:?} {error:?}");
+        assert!(!notes.contains(&SyncOp::PushSoon));
+    }
+    assert_eq!(names(&w, &key), ["A", "B", "C"]);
+}
+
+#[test]
+fn a_deleted_section_is_left_out_of_a_move() {
+    let (mut w, key) = sectioned();
+    w.lists(ListsEvent::DeleteSection {
+        now: NOON,
+        id: "b".into(),
+    });
+    w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "c".into(),
+        up: true,
+    });
+    assert_eq!(names(&w, &key), ["C", "A"]);
+}
+
+// @feature:sections.manage
+#[test]
+fn a_section_deleted_and_back() {
+    let (mut w, key) = sectioned();
+    let notes = w.lists(ListsEvent::DeleteSection {
+        now: NOON,
+        id: "b".into(),
+    });
+    let (_, ids, error) = done(&notes);
+    assert_eq!((ids, error), (vec!["b".to_owned()], None));
+    assert_eq!(w.fields("b")["deletedAt"], "2026-12-16T11:00:00.000Z");
+    assert_eq!(names(&w, &key), ["A", "C"]);
+    // Its toast's Undo brings it back, once.
+    let u = undoable(&notes).unwrap();
+    assert_eq!(u.toast, Toast::SectionDeleted);
+    let (_, ids, error) = done(&undo(&mut w, &u));
+    assert_eq!((ids, error), (vec!["b".to_owned()], None));
+    assert_eq!(names(&w, &key), ["A", "B", "C"]);
+    let (_, ids, _) = done(&undo(&mut w, &u));
+    assert!(ids.is_empty());
+}
+
+#[test]
+fn a_section_that_isnt_there_fails() {
+    let (mut w, _) = sectioned();
+    let (_, ids, error) = done(&w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "nope".into(),
+        up: true,
+    }));
+    assert!(ids.is_empty());
+    assert!(error.is_some());
+}
+
+#[test]
+fn a_section_without_an_order_comes_last_and_moves_up() {
+    let mut no_order = section("d", "l1", "D", "");
+    no_order.payload.as_mut().unwrap()["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("order");
+    let mut w = world(&[
+        list("l1", &json!({})),
+        section("a", "l1", "A", "a0"),
+        section("b", "l1", "B", "a1"),
+        no_order,
+    ]);
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    assert_eq!(names(&w, &key), ["A", "B", "D"]);
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveSection {
+        now: NOON,
+        id: "d".into(),
+        up: true,
+    }));
+    assert_eq!(error, None);
+    assert_eq!(names(&w, &key), ["A", "D", "B"]);
+}
+
+#[test]
+fn the_heads_say_which_section_is_first_and_last() {
+    let (w, key) = sectioned();
+    let heads: Vec<(bool, bool)> = w.screen(&key)["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["head"]["kind"] == "section")
+        .map(|p| (p["head"]["first"] == true, p["head"]["last"] == true))
+        .collect();
+    assert_eq!(heads, [(true, false), (false, false), (false, true)]);
+}
