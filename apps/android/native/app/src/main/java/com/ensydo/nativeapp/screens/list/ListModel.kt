@@ -23,10 +23,11 @@ sealed interface PartHead {
 /**
  * A row of a part: the task, how deep under its parent it sits. [placeholder]: a row of a long
  * list outside the window read so far (its task is blank); drawn as an empty row of the same
- * height until its window comes.
+ * height until its window comes. [description]: its description in one line, as the core cut
+ * it, while View options show descriptions and it has one.
  */
 @Immutable
-data class PartRow(val task: TaskRow, val depth: Int, val placeholder: Boolean = false)
+data class PartRow(val task: TaskRow, val depth: Int, val placeholder: Boolean = false, val description: String? = null)
 
 /**
  * A part's rows of a long list read by windows: [size] rows, of which those from [lo] are
@@ -57,6 +58,13 @@ class WindowRows(override val size: Int, private val lo: Int, private val read: 
 @Immutable
 data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow>, val open: Int, val at: Int = -1)
 
+/**
+ * View options as they apply (the core's `ListOptions`). [lines]: a title's lines, 0 for all;
+ * [notes]: rows show their description; [view]: all of it as a config (what a choice changes,
+ * and what Use for new lists keeps); [reset]: what Reset sets the look's view to, null to clear
+ * it; [changed]: what differs from this device's defaults, in View options' order (`sort`,
+ * `group`, `titleLines`, `description`, `boardDone`, `cards`), empty when nothing does.
+ */
 @Immutable
 data class ListOptions(
     val group: String,
@@ -65,6 +73,15 @@ data class ListOptions(
     val doneMode: DoneMode,
     val groupings: List<String>,
     val sortings: List<String>,
+    val lines: Int = 2,
+    /** The title lines offered, in order (0: all of it). */
+    val lineChoices: List<Int> = emptyList(),
+    /** The sort has a direction to choose: the order button shows. */
+    val dirApplies: Boolean = false,
+    val notes: Boolean = false,
+    val view: ViewConfig = ViewConfig(group, sort, dir),
+    val reset: ViewConfig? = null,
+    val changed: List<String> = emptyList(),
 )
 
 /**
@@ -97,13 +114,23 @@ data class ListModel(
         fun parse(json: JSONObject): ListModel {
             val id = json.getString("id")
             val o = json.getJSONObject("options")
+            val group = o.getString("group")
+            val sort = o.getString("sort")
+            val dir = o.getString("dir")
             val options = ListOptions(
-                group = o.getString("group"),
-                sort = o.getString("sort"),
-                dir = o.getString("dir"),
+                group = group,
+                sort = sort,
+                dir = dir,
                 doneMode = DoneMode.of(o.optString("doneMode")),
                 groupings = strings(o.optJSONArray("groupings")),
                 sortings = strings(o.optJSONArray("sortings")),
+                lines = o.optInt("lines", 2),
+                lineChoices = o.optJSONArray("lineChoices").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) } },
+                dirApplies = o.optBoolean("dirApplies"),
+                notes = o.optBoolean("notes"),
+                view = ViewConfig.fromJson(o.optJSONObject("view")) ?: ViewConfig(group, sort, dir),
+                reset = ViewConfig.fromJson(o.optJSONObject("reset")),
+                changed = strings(o.optJSONArray("changed")),
             )
             val linked = linkedTasks(json)
             if (json.has("items")) return windowed(json, id, options, linked)
@@ -170,7 +197,11 @@ data class ListModel(
             )
         }
 
-        private fun partRow(r: JSONObject, linked: Map<String, LinkedTask>) = PartRow(taskOf(r.getJSONObject("task"), linked), r.optInt("depth"))
+        private fun partRow(r: JSONObject, linked: Map<String, LinkedTask>) = PartRow(
+            taskOf(r.getJSONObject("task"), linked),
+            r.optInt("depth"),
+            description = r.optString("description").ifEmpty { null },
+        )
 
         private fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =
             (0 until a.length()).map { partRow(a.getJSONObject(it), linked) }

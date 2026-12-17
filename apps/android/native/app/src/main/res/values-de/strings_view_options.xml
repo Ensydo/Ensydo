@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's View options card: the web's messages of the same name. -->
+<resources>
+    <string name="view_order">Reihenfolge</string>
+    <string name="view_title_lines">Titelzeilen</string>
+    <string name="view_title_lines_all">Alle</string>
+    <string name="view_description">Beschreibung</string>
+    <string name="view_same_defaults">Wie deine Vorgaben</string>
+    <string name="view_changed">Geändert: %1$s</string>
+    <string name="view_reset">Zurücksetzen</string>
+    <string name="view_use_for_new">Für neue Listen nehmen</string>
+    <string name="board_done">Erledigt</string>
+    <string name="board_cards">Karten</string>
+</resources>

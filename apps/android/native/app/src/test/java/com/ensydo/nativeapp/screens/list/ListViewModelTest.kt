@@ -38,9 +38,12 @@ class ListViewModelTest {
         }
     }
 
-    private class Mem(var look: ListLook = ListLook(), var foldedKeys: Set<String> = emptySet()) : ListStore {
+    private class Mem(var look: ListLook = ListLook(), var foldedKeys: Set<String> = emptySet(), var defaults: ViewConfig? = null) : ListStore {
         override fun look(listId: String) = look
         override fun saveLook(listId: String, look: ListLook) { this.look = look }
+        override fun defaultView() = defaults
+        override val defaultViews = kotlinx.coroutines.flow.MutableSharedFlow<ViewConfig>(replay = 1)
+        override fun saveDefaultView(view: ViewConfig) { defaults = view; defaultViews.tryEmit(view) }
         override fun folded() = foldedKeys
         override fun saveFolded(keys: Set<String>) { foldedKeys = keys }
     }
@@ -91,6 +94,62 @@ class ListViewModelTest {
         wait { vm.look.value }
         vm.setView(ViewConfig("due", "due", "desc"))
         wait { if (store.look.view == ViewConfig("due", "due", "desc")) true else null }
+    }
+
+    // @feature:views.options
+    @Test
+    fun theDevicesDefaultsGoInTheKeyButNotInTheListsStoredLook() {
+        val defaults = ViewConfig("due", "due", "asc")
+        val screens = Fake()
+        val store = Mem(defaults = defaults)
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default)
+        wait { if (screens.watched.contains(listKey("l", ListLook(defaultView = defaults)))) true else null }
+        vm.setView(ViewConfig("none", "title", "asc", lines = 1))
+        wait { if (store.look.view == ViewConfig("none", "title", "asc", lines = 1)) true else null }
+        assertEquals(null, store.look.defaultView)
+        assertEquals(defaults, vm.look.value?.defaultView)
+    }
+
+    // @feature:views.options
+    @Test
+    fun useForNewListsKeepsTheAppliedViewAsTheDefaultsAndReKeys() {
+        val screens = Fake()
+        val store = Mem()
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default)
+        wait { vm.look.value }
+        val applied = ViewConfig("priority", "priority", "asc", lines = 0, notes = true)
+        vm.useForNewLists(applied)
+        wait { if (store.defaults == applied) true else null }
+        wait { if (screens.watched.contains(listKey("l", ListLook(defaultView = applied)))) true else null }
+        // The list's own look is left as it was.
+        assertEquals(null, vm.look.value?.view)
+    }
+
+    // @feature:views.options
+    @Test
+    fun useForNewListsOnAnotherListReKeysAListStillOpen() {
+        val screens = Fake()
+        val store = Mem()
+        val behind = ListViewModel(screens, "a", store, Dispatchers.Default)
+        wait { behind.look.value }
+        val front = ListViewModel(screens, "b", store, Dispatchers.Default)
+        wait { front.look.value }
+        val applied = ViewConfig("due", "due", "asc", lines = 1)
+        front.useForNewLists(applied)
+        wait { if (screens.watched.contains(listKey("a", ListLook(defaultView = applied)))) true else null }
+        assertEquals(applied, behind.look.value?.defaultView)
+    }
+
+    // @feature:views.options
+    @Test
+    fun resetSetsTheViewTheCoreSaidOrClearsIt() {
+        val store = Mem(ListLook(ViewConfig("none", "title", "desc", notes = true), showDone = true))
+        val vm = ListViewModel(Fake(), "l", store, Dispatchers.Default)
+        wait { vm.look.value }
+        vm.resetView(ViewConfig("section", "manual", "asc"))
+        wait { if (store.look.view == ViewConfig("section", "manual", "asc")) true else null }
+        vm.resetView(null)
+        wait { if (store.look == ListLook(showDone = true)) true else null }
     }
 
     // @feature:views.completed-toggle

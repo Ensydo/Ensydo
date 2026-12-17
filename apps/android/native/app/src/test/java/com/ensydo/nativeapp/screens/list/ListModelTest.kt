@@ -160,4 +160,44 @@ class ListModelTest {
         // Read whole: no items to read around.
         assertNull(coreRange(ListModel.parse(screen("section", part("none", null, listOf(row("a")), 1))), emptySet(), 0, 10))
     }
+
+    // @feature:views.options
+    @Test
+    fun readsTheViewOptionsAsTheyApplyAndHowTheyStandAgainstTheDefaults() {
+        val json = screen("section", part("none", null, listOf(row("n")), 1))
+        json.getJSONObject("options").put("lines", 0).put("notes", true)
+            .put("view", JSONObject("""{"group":"section","sort":"due","dir":"desc","lines":0,"notes":true}"""))
+            .put("reset", JSONObject("""{"group":"none","sort":"manual","dir":"asc"}"""))
+            .put("changed", org.json.JSONArray(listOf("sort", "titleLines", "description")))
+            .put("lineChoices", org.json.JSONArray(listOf(1, 2, 3, 4, 6, 0)))
+            .put("dirApplies", true)
+        val o = ListModel.parse(json).options
+        assertEquals(listOf(1, 2, 3, 4, 6, 0), o.lineChoices)
+        assertTrue(o.dirApplies)
+        assertEquals(0, o.lines)
+        assertTrue(o.notes)
+        assertEquals(ViewConfig("section", "due", "desc", lines = 0, notes = true), o.view)
+        assertEquals(ViewConfig("none", "manual", "asc"), o.reset)
+        assertEquals(listOf("sort", "titleLines", "description"), o.changed)
+    }
+
+    // @feature:views.options
+    @Test
+    fun withoutTheNewFieldsTheOptionsAreTheCoresDefaults() {
+        val o = ListModel.parse(screen("section")).options
+        assertEquals(2, o.lines)
+        assertTrue(!o.notes)
+        assertEquals(ViewConfig("section", "manual", "asc"), o.view)
+        assertNull(o.reset)
+        assertEquals(emptyList<String>(), o.changed)
+    }
+
+    // @feature:views.options
+    @Test
+    fun aRowCarriesItsDescriptionLineWhenTheCoreGivesOne() {
+        val described = row("d").dropLast(1) + ""","description":"Call first · then write"}"""
+        val m = ListModel.parse(screen("section", part("none", null, listOf(described, row("n")), 2)))
+        assertEquals("Call first · then write", m.parts[0].rows[0].description)
+        assertNull(m.parts[0].rows[1].description)
+    }
 }

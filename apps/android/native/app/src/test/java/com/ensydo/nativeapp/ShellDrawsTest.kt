@@ -74,6 +74,7 @@ private object Shell {
     /** JSON reads of a field's name that aren't a record's, and why. */
     private val readsAllowed = mapOf(
         "com/ensydo/nativeapp/core/Driver.kt" to "body", // an HTTP request's body in the core's effect
+        "com/ensydo/nativeapp/screens/list/ListLook.kt" to "done", // a view config's board Completed column, kept as the core wrote it
     )
 
     fun violations(path: String, source: String): List<String> {

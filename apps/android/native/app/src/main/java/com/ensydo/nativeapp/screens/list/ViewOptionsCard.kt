@@ -1,0 +1,335 @@
+package com.ensydo.nativeapp.screens.list
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ArrowDownAZ
+import com.ensydo.nativeapp.ui.lucide.ArrowDownWideNarrow
+import com.ensydo.nativeapp.ui.lucide.ArrowUpNarrowWide
+import com.ensydo.nativeapp.ui.lucide.Calendar
+import com.ensydo.nativeapp.ui.lucide.CalendarClock
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.FolderTree
+import com.ensydo.nativeapp.ui.lucide.GripVertical
+import com.ensydo.nativeapp.ui.lucide.History
+import com.ensydo.nativeapp.ui.lucide.Minus
+import com.ensydo.nativeapp.ui.lucide.Rows3
+import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.TextAlignStart
+import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.Radii
+
+/**
+ * A list's View options as the web's phone card (ViewSheet's ViewCardOptions, ViewOptions
+ * `inline`): Sort (with its direction once it isn't Manual), Group, then More: Title lines and
+ * the Description switch; last, how the list stands against this device's defaults, with Reset
+ * and Use for new lists. Everything shown is the core's [options]; a choice is the core's
+ * applied view with that one part changed ([onView]).
+ */
+// @feature:views.options
+@Composable
+internal fun ViewOptionsCard(
+    options: ListOptions,
+    onView: (ViewConfig) -> Unit,
+    onReset: (ViewConfig?) -> Unit,
+    onUseForNew: (ViewConfig) -> Unit,
+    moreOpen: Boolean = false,
+) {
+    val o = options
+    var more by remember { mutableStateOf(moreOpen) }
+    Column(Modifier.fillMaxWidth().testTag("view-card-options")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field(stringResource(R.string.view_sort)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // @feature:views.sort-group
+                    Pick(
+                        stringResource(R.string.view_sort),
+                        o.sortings,
+                        o.sort,
+                        "view-sort",
+                        { sortLabel(it) },
+                        ::sortIcon,
+                        Modifier.weight(1f),
+                    ) { onView(o.view.copy(sort = it)) }
+                    if (o.dirApplies) OrderButton(o) { onView(o.view.copy(dir = if (o.dir == "asc") "desc" else "asc")) }
+                }
+            }
+            if (o.groupings.isNotEmpty()) {
+                Field(stringResource(R.string.view_group)) {
+                    Pick(
+                        stringResource(R.string.view_group),
+                        o.groupings,
+                        o.group,
+                        "view-group",
+                        { groupLabel(it) },
+                        ::groupIcon,
+                    ) { onView(o.view.copy(group = it)) }
+                }
+            }
+            MoreToggle(more) { more = !more }
+            if (more) {
+                Field(stringResource(R.string.view_title_lines)) {
+                    val all = stringResource(R.string.view_title_lines_all)
+                    Choice(
+                        options = o.lineChoices.map { it.toString() },
+                        on = o.lines.toString(),
+                        tag = "view-title-lines",
+                        label = { if (it == "0") all else it },
+                    ) { onView(o.view.copy(lines = it.toInt())) }
+                }
+                DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
+            }
+        }
+        DefaultsLine(o, onReset, onUseForNew)
+    }
+}
+
+/** A small label over its control (the web's `text-xs font-medium` in the muted colour). */
+@Composable
+private fun Field(label: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt(label, labelStyle, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 2.dp))
+        content()
+    }
+}
+
+private val labelStyle: TextStyle = Type.xs.copy(fontWeight = FontWeights.fontMedium)
+
+/**
+ * One choice of many: a quiet field showing the choice (its icon, its name, ⌄) that opens a stock
+ * Material 3 menu of them, the one picked ticked (the web's select).
+ */
+@Composable
+private fun Pick(
+    label: String,
+    options: List<String>,
+    value: String,
+    tag: String,
+    text: @Composable (String) -> String,
+    icon: (String) -> List<String>,
+    modifier: Modifier = Modifier,
+    onPick: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        PressBox(
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth().height(FIELD_HEIGHT).semantics { contentDescription = label }.testTag(tag),
+            shape = RoundedCornerShape(EnsydoTokens.radius.control),
+            fill = c.fillQuiet,
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ico(icon(value), c.mutedForeground, 16.dp)
+                Txt(text(value), Type.row, c.foreground, Modifier.weight(1f))
+                Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
+            }
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(Radii.radiusXl),
+            containerColor = c.popover,
+            modifier = Modifier.testTag("$tag-menu"),
+        ) {
+            val colors = menuItemColors()
+            for (v in options) {
+                DropdownMenuItem(
+                    text = { Text(text(v), maxLines = 1) },
+                    leadingIcon = { Ico(icon(v), colors.leadingIconColor, 16.dp) },
+                    trailingIcon = if (v == value) ({ Ico(LucidePaths.Check, c.foreground, 16.dp) }) else null,
+                    onClick = {
+                        open = false
+                        if (v != value) onPick(v)
+                    },
+                    colors = colors,
+                    modifier = Modifier.testTag("$tag-$v"),
+                )
+            }
+        }
+    }
+}
+
+/** The sorting's direction, worded for it, turned round by a tap. */
+@Composable
+private fun OrderButton(o: ListOptions, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val asc = o.dir == "asc"
+    val words = dirLabel(o.sort, asc)
+    val label = stringResource(R.string.view_order) + ": " + words
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.height(FIELD_HEIGHT).semantics { contentDescription = label }.testTag("view-order"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        fill = c.fillQuiet,
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(if (asc) LucidePaths.ArrowUpNarrowWide else LucidePaths.ArrowDownWideNarrow, c.foreground, 16.dp)
+            Txt(words, Type.body, c.foreground)
+        }
+    }
+}
+
+/** More: folds out the rarer choices. */
+@Composable
+private fun MoreToggle(open: Boolean, onClick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(onClick = onClick, modifier = Modifier.heightIn(min = 24.dp).testTag("view-more"), shape = RoundedCornerShape(EnsydoTokens.radius.row)) {
+        Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(stringResource(R.string.more), labelStyle, c.mutedForeground)
+            Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp, modifier = Modifier.rotate(if (open) 180f else 0f))
+        }
+    }
+}
+
+/** Rows show their description's start: a stock Material 3 switch. */
+@Composable
+private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.view_description)
+    PressBox(
+        onClick = { onChange(!on) },
+        modifier = Modifier.fillMaxWidth().height(FIELD_HEIGHT),
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(LucidePaths.TextAlignStart, c.mutedForeground, 16.dp)
+            Txt(label, Type.row, c.foreground, Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag("view-description"))
+        }
+    }
+}
+
+/**
+ * How the list stands against this device's defaults for lists: the same, or what changed (the
+ * core's [ListOptions.changed], named) with Reset and Use for new lists.
+ */
+@Composable
+private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseForNew: (ViewConfig) -> Unit) {
+    val c = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 12.dp, end = 6.dp, bottom = 2.dp).testTag("view-defaults"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (o.changed.isEmpty()) {
+            Txt(stringResource(R.string.view_same_defaults), Type.xs, c.mutedForeground)
+            return@Row
+        }
+        val names = o.changed.mapNotNull { changeLabel(it) }.joinToString(", ")
+        Txt(stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, Modifier.weight(1f))
+        LineButton(stringResource(R.string.view_reset), c.foreground, "view-reset") { onReset(o.reset) }
+        LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
+    }
+}
+
+@Composable
+private fun LineButton(text: String, ink: Color, tag: String, onClick: () -> Unit) {
+    PressBox(onClick = onClick, modifier = Modifier.heightIn(min = 36.dp).testTag(tag), shape = RoundedCornerShape(EnsydoTokens.radius.row)) {
+        Txt(text, labelStyle, ink, Modifier.padding(horizontal = 6.dp))
+    }
+}
+
+/** A field's and the order button's height on a phone (the web's in-place menu: 44 px). */
+private val FIELD_HEIGHT = 44.dp
+
+private fun sortIcon(s: String): List<String> = when (s) {
+    "manual" -> LucidePaths.GripVertical
+    "due" -> LucidePaths.CalendarClock
+    "priority" -> LucidePaths.Flag
+    "title" -> LucidePaths.ArrowDownAZ
+    else -> LucidePaths.History
+}
+
+private fun groupIcon(g: String): List<String> = when (g) {
+    "section" -> LucidePaths.Rows3
+    "due" -> LucidePaths.Calendar
+    "priority" -> LucidePaths.Flag
+    "tag" -> LucidePaths.Tag
+    "list" -> LucidePaths.FolderTree
+    "changed" -> LucidePaths.History
+    else -> LucidePaths.Minus
+}
+
+/** A part the core says changed, as the web names it in its last line; null for one it doesn't name. */
+@Composable
+private fun changeLabel(change: String): String? = when (change) {
+    "sort" -> stringResource(R.string.view_sort)
+    "group" -> stringResource(R.string.view_group)
+    "titleLines" -> stringResource(R.string.view_title_lines)
+    "description" -> stringResource(R.string.view_description)
+    "boardDone" -> stringResource(R.string.board_done)
+    "cards" -> stringResource(R.string.board_cards)
+    else -> null
+}
+
+@Composable
+internal fun sortLabel(s: String): String = stringResource(
+    when (s) {
+        "manual" -> R.string.sort_manual_short
+        "due" -> R.string.sort_due
+        "priority" -> R.string.sort_priority
+        "title" -> R.string.sort_title
+        else -> R.string.sort_changed
+    },
+)
+
+@Composable
+internal fun dirLabel(sort: String, asc: Boolean): String = stringResource(
+    when (sort) {
+        "due" -> if (asc) R.string.dir_due_asc else R.string.dir_due_desc
+        "priority" -> if (asc) R.string.dir_priority_asc else R.string.dir_priority_desc
+        "title" -> if (asc) R.string.dir_title_asc else R.string.dir_title_desc
+        else -> if (asc) R.string.dir_changed_asc else R.string.dir_changed_desc
+    },
+)
+
+@Composable
+internal fun groupLabel(g: String): String = stringResource(
+    when (g) {
+        "section" -> R.string.group_section
+        "none" -> R.string.group_none
+        "due" -> R.string.group_due
+        "priority" -> R.string.group_priority
+        else -> R.string.group_tag
+    },
+)

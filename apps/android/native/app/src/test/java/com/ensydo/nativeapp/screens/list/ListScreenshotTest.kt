@@ -21,7 +21,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.SheetKind
+import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.screens.TitleLink
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,15 +34,16 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * A list at the phone's 412 dp, light and dark, against the recorded images in app/screenshots
  * (`./gradlew :app:recordRoborazziRelease` records them anew after a change on purpose): sections
- * (one empty, one folded), the filter bar with the Completed chip, and the View options sheet.
+ * (one empty, one folded), the filter bar with the Completed chip, the View options card (the
+ * web's phone card) and rows with their descriptions.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ListScreenshotTest {
-    private fun capture(name: String, model: ListModel = sampleList, folded: Set<String> = setOf("s2"), sheet: Boolean = false) =
+    private fun capture(name: String, model: ListModel = sampleList, folded: Set<String> = setOf("s2"), card: Boolean = false, more: Boolean = false) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme {
-                val ui = remember { Chrome().also { if (sheet) it.sheet = SheetKind.ViewOptions } }
+                val ui = remember { Chrome().also { if (card) it.headerMenu = HeaderMenu.View } }
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     ListContent(
                         ScreenState.Ready(model),
@@ -53,6 +54,7 @@ class ListScreenshotTest {
                         rememberLazyListState(),
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
+                        viewMoreOpen = more,
                     )
                 }
             }
@@ -103,10 +105,53 @@ class ListScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun doneSection() = capture("list-done-section-light", model = sampleDoneList, folded = emptySet())
 
+    // The View options card over the list, as it opens: the same as the defaults.
     // @feature:views.options
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun viewOptions() = capture("list-view-options-light", sheet = true)
+    fun viewOptions() = capture("list-view-options-light", card = true)
+
+    /** The list sorted by date, latest first, titles on one line, descriptions on: unlike the defaults. */
+    private val changedList = sampleList.copy(
+        options = sampleList.options.copy(
+            sort = "due",
+            dir = "desc",
+            dirApplies = true,
+            lines = 1,
+            notes = true,
+            view = ViewConfig("section", "due", "desc", lines = 1, notes = true),
+            changed = listOf("sort", "titleLines", "description"),
+        ),
+        parts = sampleList.parts.map { p ->
+            p.copy(
+                rows = p.rows.map { r ->
+                    when (r.task.id) {
+                        "n1" -> r.copy(task = r.task.copy(title = "Reply to the landlord about the heating, the window in the bedroom and the rent"), description = "Ask about the boiler · Photos of the window are in the shared album")
+                        "a1" -> r.copy(description = "Two rooms, one with a projector")
+                        else -> r
+                    }
+                },
+            )
+        },
+    )
+
+    // More open, with what changed from the defaults (Reset, Use for new lists), and the rows
+    // under it as the options say: one title line, the descriptions.
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun viewOptionsChanged() = capture("list-view-options-changed-light", model = changedList, card = true, more = true)
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun viewOptionsChangedDark() = capture("list-view-options-changed-dark", model = changedList, card = true, more = true)
+
+    // Rows with their descriptions and titles cut after one line, the card closed.
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun descriptions() = capture("list-descriptions-light", model = changedList)
 
     /** A section's ⋯ sheet (wACw0oRv), as the routine menu's: the page's scrim, the sheet at the bottom. */
     // @feature:sections.manage

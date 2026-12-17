@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A list's page over the core's list screen. The look (View options, the Completed chip) is kept
- * per list on the device ([ListStore], read once at the start and written on the side, both off
+ * per list on the device ([ListStore], read once at the start, the defaults for lists followed as they change, and written on the side, all off
  * the main thread) and travels in the screen's key: a new look is a new key, so the old one is
  * hidden and the new one shown while [state] keeps the last model until the core's next arrives.
  * The core lays the list out; this only picks the look and parses the model.
@@ -58,7 +58,12 @@ class ListViewModel(
     init {
         viewModelScope.launch(io) {
             _folded.value = store.folded()
-            _look.value = store.look(listId)
+            // This device's defaults for lists travel in every list's look (the core measures against them).
+            _look.value = store.look(listId).copy(defaultView = store.defaultView())
+        }
+        // Use for new lists on another list (this one kept open behind it) re-keys this one too.
+        viewModelScope.launch(io) {
+            store.defaultViews.collect { view -> _look.update { it?.copy(defaultView = view) } }
         }
         viewModelScope.launch(Dispatchers.Default) {
             look.filterNotNull().collectLatest { look ->
@@ -125,10 +130,10 @@ class ListViewModel(
         }
     }
 
-    /** Sets the look and keeps it on the device. */
+    /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
     fun setLook(next: ListLook) {
         _look.value = next
-        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null)) }
+        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null)) }
     }
 
     /** The Completed chip's next stop, from the stored look (so quick taps still go round). */
@@ -147,7 +152,7 @@ class ListViewModel(
         setLook(look.reset())
     }
 
-    /** The View options sheet's choice: the full config. */
+    /** A View options choice: the full config. */
     fun setView(view: ViewConfig) {
         val look = _look.value ?: return
         setLook(look.copy(view = view))
@@ -172,6 +177,19 @@ class ListViewModel(
         val look = _look.value ?: return
         val next = change(look.filter ?: ListFilter())
         setLook(look.copy(filter = next.takeIf { !it.isEmpty }))
+    }
+
+    /** View options' Reset: the look's view set to what the core said ([ListOptions.reset]), or cleared. */
+    fun resetView(reset: ViewConfig?) {
+        val look = _look.value ?: return
+        setLook(look.copy(view = reset))
+    }
+
+    /** Use for new lists: the options as they apply ([ListOptions.view]) become this device's defaults for lists. */
+    fun useForNewLists(view: ViewConfig) {
+        val look = _look.value ?: return
+        _look.value = look.copy(defaultView = view)
+        viewModelScope.launch(io) { store.saveDefaultView(view) }
     }
 
     fun toggleFold(key: String) {
