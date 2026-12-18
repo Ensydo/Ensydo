@@ -80,6 +80,7 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
@@ -444,6 +445,10 @@ fun ListContent(
                     } else {
                         list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces)
                     }
+                } else if (state is ScreenState.Loading) {
+                    // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
+                    // @feature:lists.loading
+                    item(key = "loading", contentType = "loading") { PageLoading() }
                 }
             }
         }

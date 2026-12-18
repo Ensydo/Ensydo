@@ -1,0 +1,29 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+
+/**
+ * A page still waiting for the core's first frame (SMWFkjgF): a stock M3 spinner where its rows
+ * will be. Never for a page that is really empty: that one has its frame. With animations off it
+ * stands still (a quarter ring), as an endless spin would never let the screen settle.
+ */
+@Composable
+fun PageLoading(modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    Box(modifier.fillMaxWidth().padding(top = 48.dp).testTag("page-loading"), contentAlignment = Alignment.TopCenter) {
+        if (LocalMotion.current.reduced) {
+            CircularProgressIndicator({ 0.25f }, Modifier.size(28.dp), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
+        } else {
+            CircularProgressIndicator(Modifier.size(28.dp), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
+        }
+    }
+}
