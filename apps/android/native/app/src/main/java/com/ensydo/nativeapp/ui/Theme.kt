@@ -411,7 +411,6 @@ object Type {
     // Sizes, weights and (where the CSS names one) line heights are generated; the other line heights and
     // the 17 / 16.5 sizes (the phone's section and card titles) are native-only.
     val title = s(TextSizes.text2xl, LineHeights.text2xl, FontWeight(650), -0.02f)
-    val pillTitle = s(TextSizes.text2xl, LineHeights.text2xl, FontWeights.fontSemibold, -0.02f)
     val section = s(17.sp, LineHeights.textBase, FontWeights.fontSemibold)
     val cardTitle = s(16.5.sp, 22.7.sp)
     val rowTitle = s(TextSizes.textBody, 22.sp)
