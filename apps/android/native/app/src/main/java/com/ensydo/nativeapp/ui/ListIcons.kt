@@ -2,7 +2,7 @@ package com.ensydo.nativeapp.ui
 
 // Generated from lucide-static 1.86 (ISC licence) icon-nodes.json: each icon's shapes as path data
 // on a 24 viewport. The icons the web bundles for lists (apps/web/src/lib/list-icons.ts
-// BUNDLED_ICONS); a list with any other icon shows `list` here.
+// BUNDLED_ICONS); any other icon is drawn from the whole set (`ListGlyph.Named`, `lucidePaths`).
 object ListIcons {
     val byName: Map<String, List<String>> = mapOf(
         "list" to listOf("M3 5h.01", "M3 12h.01", "M3 19h.01", "M8 5h13", "M8 12h13", "M8 19h13"),

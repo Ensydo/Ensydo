@@ -1,8 +1,6 @@
 package com.ensydo.nativeapp.screens.bins
 
 import com.ensydo.nativeapp.ui.ListGlyph
-import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.lucide.List
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,7 +22,7 @@ class BinModelTest {
         assertEquals(
             listOf(
                 BinList("l1", "Garden", ListGlyph.Emoji("🌱"), "green", 3, null),
-                BinList("l2", "", ListGlyph.Lucide(LucidePaths.List), null, 0, null),
+                BinList("l2", "", ListGlyph.Named("nope"), null, 0, null),
             ),
             m.lists,
         )

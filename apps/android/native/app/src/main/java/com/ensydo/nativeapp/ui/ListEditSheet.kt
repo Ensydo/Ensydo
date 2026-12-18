@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.lucide.List
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -170,7 +169,7 @@ value class Picked(val value: String?)
 private fun storedGlyph(stored: String?): ListGlyph? = when {
     stored == null -> null
     stored.startsWith("emoji:") -> ListGlyph.Emoji(stored.removePrefix("emoji:"))
-    else -> ListGlyph.Lucide(ListIcons.byName[stored.removePrefix("lucide:")] ?: LucidePaths.List)
+    else -> lucideGlyph(stored.removePrefix("lucide:"))
 }
 
 /** The tile's side: the name field's height. */

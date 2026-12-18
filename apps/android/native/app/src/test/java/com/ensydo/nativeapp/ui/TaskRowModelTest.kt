@@ -74,8 +74,8 @@ class TaskRowModelTest {
         assertEquals(ListGlyph.Lucide(ListIcons.byName.getValue("house")), glyph("""{"kind":"lucide","name":"house"}"""))
         assertEquals(ListGlyph.Emoji("🏕️"), glyph("""{"kind":"emoji","emoji":"🏕️"}"""))
         assertEquals(ListGlyph.Lucide(ListIcons.byName.getValue("eighth-notes")), glyph("""{"kind":"lucide","name":"music"}"""))
-        // Not carried here: the list icon.
-        assertEquals(ListGlyph.Lucide(LucidePaths.List), glyph("""{"kind":"lucide","name":"rocket"}"""))
+        // Not bundled: drawn from the whole set by name (`list` for a name Lucide doesn't know).
+        assertEquals(ListGlyph.Named("rocket"), glyph("""{"kind":"lucide","name":"rocket"}"""))
         assertEquals(ListGlyph.Lucide(LucidePaths.List), glyph("""{"kind":"lucide","name":"list"}"""))
     }
 }

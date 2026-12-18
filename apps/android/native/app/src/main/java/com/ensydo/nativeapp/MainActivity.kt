@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -32,8 +33,10 @@ import com.ensydo.nativeapp.ui.EnsydoApp
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.isDark
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +48,8 @@ class MainActivity : ComponentActivity() {
         val appearance = AppearanceStore.of(this)
         appearance.load()
         holdFirstFrame()
+        // Lucide's whole set, read off the main thread now, so a list's icon the app doesn't bundle draws at once.
+        lifecycleScope.launch { Icons.lucide(applicationContext) }
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent)
         // Settings › Language starts the activity again in the new language: the screens follow.

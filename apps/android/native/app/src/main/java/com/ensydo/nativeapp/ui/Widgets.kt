@@ -179,23 +179,36 @@ fun TaskBox(
     }
 }
 
-/** A list's icon: Lucide path data, or an emoji. */
+/** A list's icon: Lucide path data, a Lucide icon the app doesn't bundle (by name), or an emoji. */
 @Immutable
 sealed interface ListGlyph {
     data class Lucide(val paths: List<String>) : ListGlyph
+
+    /** One of Lucide's other icons (`bot`): drawn from the whole set ([lucidePaths]), as the web's ListIcon loads it. */
+    data class Named(val name: String) : ListGlyph
     data class Emoji(val emoji: String) : ListGlyph
 }
 
+/** The glyph of a Lucide icon by [name]: the bundled one ([ListIcons]), else [ListGlyph.Named]. */
+fun lucideGlyph(name: String): ListGlyph = ListIcons.byName[name]?.let { ListGlyph.Lucide(it) } ?: ListGlyph.Named(name)
+
+/**
+ * A Lucide icon's paths by [name], from the whole set (the icon chooser's asset, read off the main
+ * thread once): `list` until it's read, and for a name Lucide doesn't know (ListIcon.svelte's fallback).
+ */
+@Composable
+fun lucidePaths(name: String): List<String> = ListIcons.byName[name] ?: lucideSet()?.paths(name) ?: LucidePaths.List
+
 /**
  * The glyph of the core's list icon (`browse.rs` `ListIcon`: `{kind: lucide, name}` or
- * `{kind: emoji, emoji}`): an emoji, or the Lucide icon by name; one the app doesn't carry
- * ([ListIcons]) shows as `list`. Parse it off the main thread.
+ * `{kind: emoji, emoji}`): an emoji, or the Lucide icon by name ([lucideGlyph]: one the app
+ * doesn't bundle is drawn from the whole set). Parse it off the main thread.
  */
 fun listGlyph(icon: JSONObject): ListGlyph {
     if (icon.optString("kind") == "emoji") return ListGlyph.Emoji(icon.optString("emoji"))
     return when (val name = icon.optString("name")) {
         "inbox" -> ListGlyph.Lucide(LucidePaths.Inbox)
-        else -> ListGlyph.Lucide(ListIcons.byName[name] ?: LucidePaths.List)
+        else -> lucideGlyph(name)
     }
 }
 
@@ -219,6 +232,7 @@ fun ListMark(inbox: Boolean, color: String?, glyph: ListGlyph? = null, size: Dp 
 fun GlyphMark(glyph: ListGlyph, tint: Color, size: Dp = 20.dp, modifier: Modifier = Modifier) {
     when (glyph) {
         is ListGlyph.Lucide -> Ico(glyph.paths, tint, size, modifier = modifier)
+        is ListGlyph.Named -> Ico(lucidePaths(glyph.name), tint, size, modifier = modifier)
         is ListGlyph.Emoji -> Box(modifier.size(size), contentAlignment = Alignment.Center) {
             val sp = with(LocalDensity.current) { (size * 0.875f).toSp() }
             BasicText(glyph.emoji, style = TextStyle(fontSize = sp, lineHeight = sp, textAlign = TextAlign.Center))
