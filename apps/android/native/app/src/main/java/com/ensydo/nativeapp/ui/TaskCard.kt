@@ -897,6 +897,9 @@ private fun CardContent(
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(isNew) { if (isNew) focus.requestFocus() }
+    // The band's toggle turned the checklist on: its add field takes the focus (the keyboard opens).
+    var focusChecklist by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
     val full = geo.m > 0f
@@ -1000,7 +1003,13 @@ private fun CardContent(
                 )
             }
             // Its checklist, 16 under the notes (the web's heading's mt-4).
-            CardChecklistSection(checklist, onChecklist, bodyAlpha.padding(start = 2.dp, top = 16.dp))
+            CardChecklistSection(
+                checklist,
+                onChecklist,
+                bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                focusAdd = focusChecklist,
+                onFocused = { focusChecklist = false },
+            )
             // Its subtasks, 16 under the notes (the web's mt-4).
             CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
             // Its files, 16 under the subtasks (the web's TaskAttachments after them).
@@ -1074,7 +1083,12 @@ private fun CardContent(
                 WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
             }
             if (checklist.allowed && !isNew) {
-                ChecklistToggle(checklist.on, { onChecklist(ChecklistTap.Mode(it)) }, Modifier.padding(end = 8.dp))
+                ChecklistToggle(checklist.on, {
+                    // The line being typed is added first (its field's blur), before the mode changes (the web's order).
+                    focusManager.clearFocus()
+                    focusChecklist = it
+                    onChecklist(ChecklistTap.Mode(it))
+                }, Modifier.padding(end = 8.dp))
             }
             attachButton?.invoke()
             if (onMore != null) {
