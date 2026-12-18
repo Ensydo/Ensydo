@@ -98,6 +98,7 @@ fun listHead(name: String, glyph: ListGlyph?, color: String?): PageHead {
     val tint = if (color == null) c.foreground else c.tint(color)
     return when (val g = glyph ?: ListGlyph.Lucide(LucidePaths.List)) {
         is ListGlyph.Lucide -> PageHead(name, g.paths, tint)
+        is ListGlyph.Named -> PageHead(name, lucidePaths(g.name), tint)
         is ListGlyph.Emoji -> PageHead(name, LucidePaths.List, tint, g.emoji)
     }
 }

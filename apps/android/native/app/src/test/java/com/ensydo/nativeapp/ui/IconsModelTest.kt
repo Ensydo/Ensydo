@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import com.ensydo.nativeapp.ui.lucide.List
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -104,5 +105,15 @@ class IconsModelTest {
         // "heart" finds the faces before the hearts, as emoji-mart lists them.
         val hearts = emoji.search("heart").map { it.native }
         assertTrue(hearts.indexOf("😍") < hearts.indexOf("❤️"))
+    }
+
+    /** A list's icon the app doesn't bundle (Agents' `bot`, 3KkysFsI) isn't `list`: it's drawn from the whole set. */
+    @Test
+    fun aListsUnbundledIconIsDrawnFromTheWholeSet() {
+        val glyph = listGlyph(org.json.JSONObject("""{"kind":"lucide","name":"bot"}"""))
+        assertEquals(ListGlyph.Named("bot"), glyph)
+        val paths = runBlocking { Icons.lucide(context) }.paths("bot")
+        assertTrue("bot is in the set and not list", paths != null && paths != LucidePaths.List)
+        assertEquals(ListGlyph.Lucide(ListIcons.byName.getValue("house")), lucideGlyph("house"))
     }
 }
