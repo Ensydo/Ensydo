@@ -3,6 +3,7 @@ import type {
   AgentInfo,
   AgentsApi,
   ApiKeyInfo,
+  AgentKeysApi,
   ApiKeysApi,
   KeysResponse,
   MembersResponse,
@@ -244,6 +245,30 @@ export function apiKeysApi(client: Client): ApiKeysApi {
       const res = await call(client.api['api-keys'][':id'].$delete({ param: { id } }));
       const status: number = res.status;
       if (status !== 204 && status !== 404) throw new ApiError(`revoke api key: HTTP ${status}`);
+    },
+  };
+}
+
+/** The calls core's agent key flows (`agents.ts` `addAgentKey`, `agentKeys`) make. */
+export function agentKeysApi(client: Client): AgentKeysApi {
+  const keys = client.api.agents[':id'].keys;
+  return {
+    async list(agentId) {
+      const res = await call(keys.$get({ param: { id: agentId } }));
+      if (!res.ok) throw new ApiError(`agent keys: HTTP ${res.status}`);
+      return ((await res.json()) as { keys: ApiKeyInfo[] }).keys;
+    },
+    async create(agentId, key) {
+      const res = await call(keys.$post({ param: { id: agentId }, json: key }));
+      if (res.status === 409) throw new ApiError('too_many_api_keys');
+      if (!res.ok) throw new ApiError(`new agent key: HTTP ${res.status}`);
+    },
+    async revoke(agentId, keyId) {
+      const res = await call(
+        client.api.agents[':id'].keys[':key'].$delete({ param: { id: agentId, key: keyId } }),
+      );
+      const status: number = res.status;
+      if (status !== 204 && status !== 404) throw new ApiError(`revoke agent key: HTTP ${status}`);
     },
   };
 }

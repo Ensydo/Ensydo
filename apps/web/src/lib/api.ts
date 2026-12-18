@@ -27,6 +27,7 @@ import type {
 } from '@ensydo/core';
 import {
   accountApi,
+  agentKeysApi,
   agentsApi,
   groupsApi,
   apiKeysApi,
@@ -125,6 +126,9 @@ export const agents = agentsApi(client);
 
 /** The calls of core's API key flows (Settings → External access). */
 export const apiKeys = apiKeysApi(client);
+
+/** The calls of core's agent key flows (Settings → External access, an agent's keys). */
+export const agentKeys = agentKeysApi(client);
 
 let missing = false;
 /** Whether the last getMe found no Ensydo server here (404: the web build on a static host) */

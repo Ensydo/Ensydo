@@ -35,6 +35,14 @@ ensydo login https://app.ensydo.com --agent <code>
 
 The agent sees only the lists its owner adds it to, and joins them by itself.
 
+A code works once. For machines that start fresh each time (a cloud session, a CI job), make an
+**agent key** instead: in the app under the agent, or with `ensydo agent key <agent> [key name]`.
+Each machine logs in with it and gets a login of its own; revoking the key signs them all out:
+
+```sh
+ensydo login https://app.ensydo.com --key -   # the key from ENSYDO_API_KEY or stdin
+```
+
 **API keys** log in as you, for scripts: make one in the app (Settings → External access) or with
 `ensydo key add <name>`, then `ensydo login <server> --key <key>`. A key opens all your lists, so
 for an assistant use an agent instead. `--key -` takes it from `ENSYDO_API_KEY` or stdin, off the

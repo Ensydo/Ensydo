@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Sets up a cloud agent session: the ensydo CLI, its paired agent login (from ENSYDO_AGENT_STATE),
-# and /tmp/cloud-pr for landing PRs over REST. Run once: bash dev/cloud/init. Last line: ENSYDO READY or ENSYDO FAILED.
-# ensydo-cloud-init: makes the `ensydo` CLI ready in a cloud session (supervisor wake or worker).
+# Sets up a cloud agent session: the ensydo CLI, its agent login and /tmp/cloud-pr for landing PRs
+# over REST. Run once: bash dev/cloud/init. Never prints a key.
+# Last line: `ENSYDO READY: <whoami line>` (exit 0) or `ENSYDO FAILED: <why>` (1).
 #  1. no `ensydo` on PATH (the environment's setup script didn't install it): download the copy the
 #     latest release attaches (release.yml `cli` job) to ~/.local/bin
-#  2. not logged in and ENSYDO_AGENT_STATE is set: unpack it into the CLI's home. It is the agent
-#     Claude's paired login (session.json + the meta rows that unlock it; bin/ensydo-agent-state.mjs),
-#     made once with bin/ensydo-agent-pack; the CLI pulls the lists again:
-#     agents sign in only with a one-time 10-minute pairing code (Ensydo docs/decisions/agents-are-
-#     identities-owned-by-a-person-paired-by-a-one.md) and can't have API keys, so every fresh VM
-#     restores the same paired session (user, 2026-12-13: this now, reusable agent keys later).
-#  3. else, with ENSYDO_API_KEY: `ensydo login --key -`. Such a key acts as a whole person, so only
+#  2. not logged in and ENSYDO_AGENT_KEY is set: `ensydo login --key -` with it. An agent key
+#     (`ensydo_agent_…`, made in Settings → API keys & agents or with `ensydo agent key`) gives each
+#     session a login of its own as the agent, so sessions don't sign each other out.
+#     A login already in the CLI's home is kept; a key that fails stops here (no fallback below).
+#  3. else, with ENSYDO_AGENT_STATE (the older way): unpack that saved agent login into the CLI's
+#     home (ensydo-agent-state.mjs). Every session restoring it shares one login; prefer a key.
+#  4. else, with ENSYDO_API_KEY: `ensydo login --key -`. Such a key acts as a whole person, so only
 #     for a person's own scripts; adds a missing `ensydo_key_` prefix.
-# Never prints the key. Last line: `ENSYDO READY: <whoami line>` (exit 0) or `ENSYDO FAILED: <why>` (1).
 set -uo pipefail
 fail() { echo "ENSYDO FAILED: $*"; exit 1; }
 if ! command -v ensydo >/dev/null 2>&1; then
@@ -24,19 +23,27 @@ if ! command -v ensydo >/dev/null 2>&1; then
   ln -sf "$HOME/.local/bin/ensydo" /usr/local/bin/ensydo 2>/dev/null || true
 fi
 home=${ENSYDO_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/ensydo}
-if [ -n "${ENSYDO_AGENT_STATE:-}" ] && [ ! -f "$home/session.json" ]; then
+login_key() { # the key on stdin, never in argv or the environment of the CLI
+  out=$(printf '%s' "$1" | ENSYDO_API_KEY= ENSYDO_AGENT_KEY= ensydo login https://app.ensydo.com --key - 2>&1) ||
+    fail "login: $(echo "$out" | grep -v -i fingerprint | tail -n 2)"
+}
+if [ -n "${ENSYDO_AGENT_KEY:-}" ]; then
+  ensydo whoami >/dev/null 2>&1 || login_key "$ENSYDO_AGENT_KEY"
+elif [ -n "${ENSYDO_AGENT_STATE:-}" ] && [ ! -f "$home/session.json" ]; then
   err=$(node --no-warnings "$(dirname "$0")/ensydo-agent-state.mjs" restore "$home" 2>&1 </dev/null) ||
     fail "$err"
 fi
 if ! ensydo whoami >/dev/null 2>&1; then
-  if [ -n "${ENSYDO_AGENT_STATE:-}" ]; then
-    fail "the paired agent session in ENSYDO_AGENT_STATE no longer works (signed out?): pair again with bin/ensydo-agent-pack"
+  if [ -n "${ENSYDO_AGENT_KEY:-}" ]; then
+    fail "the agent key in ENSYDO_AGENT_KEY no longer works (revoked?): make a new one in Settings → API keys & agents"
   fi
-  [ -n "${ENSYDO_API_KEY:-}" ] || fail "neither ENSYDO_AGENT_STATE nor ENSYDO_API_KEY is set in the environment"
+  if [ -n "${ENSYDO_AGENT_STATE:-}" ]; then
+    fail "the saved agent login in ENSYDO_AGENT_STATE no longer works (signed out?): set ENSYDO_AGENT_KEY to an agent key instead (Settings → API keys & agents)"
+  fi
+  [ -n "${ENSYDO_API_KEY:-}" ] || fail "none of ENSYDO_AGENT_KEY, ENSYDO_AGENT_STATE or ENSYDO_API_KEY is set in the environment"
   key=$ENSYDO_API_KEY
   case "$key" in ensydo_key_*) ;; *) key="ensydo_key_$key";; esac
-  out=$(printf '%s' "$key" | ENSYDO_API_KEY= ensydo login https://app.ensydo.com --key - 2>&1) ||
-    fail "login: $(echo "$out" | grep -v -i fingerprint | tail -n 2)"
+  login_key "$key"
 fi
 install -m 755 "$(dirname "$0")/cloud-pr" /tmp/cloud-pr || fail "installing /tmp/cloud-pr"
 who=$(ensydo whoami 2>&1 | head -n 1) || fail "whoami: $who"

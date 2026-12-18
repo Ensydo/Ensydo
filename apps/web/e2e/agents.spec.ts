@@ -283,3 +283,65 @@ test('an agent on two machines signs out on one; an API key logs in as you until
     await ctx.close();
   }
 });
+
+// @feature:settings.agent-keys
+test("an agent's key logs each machine in as the agent until revoked (oWEeDNxJ)", async ({
+  browser,
+  baseURL,
+}) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const name = `e2e-agent-keys-${Date.now()}`;
+  await setUp(page, name, async (s) => s.open(await s.list('Private', { tasks: ['Only mine'] })));
+  await syncNow(page);
+  await account(page, 'Settings');
+  await settingsTab(page, 'API keys & agents');
+
+  const machines = [agentMachine(), agentMachine()];
+  try {
+    await page.getByRole('button', { name: 'Add an agent', exact: true }).click();
+    await page.getByLabel('Agent name').fill('Claude');
+    await page.getByLabel('Agent name').press('Enter');
+    await expect(page.getByTestId('agent-command')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    // Its keys open below the list: made once, shown once.
+    await page.getByTestId('agent').getByRole('button', { name: 'Keys' }).click();
+    const keys = page.getByTestId('agent-keys');
+    await expect(keys).toContainText('Keys for Claude');
+    await expect(keys).toContainText('No keys.');
+    await keys.getByRole('button', { name: 'Make a key' }).click();
+    await keys.getByLabel('Key name').fill('Cloud sessions');
+    await keys.getByRole('button', { name: 'Create' }).click();
+    const key = (await keys.getByTestId('api-key-command').textContent())!.trim();
+    expect(key).toMatch(/^ensydo_agent_[\w-]{43}$/);
+    await expect(keys.getByTestId('agent-key-login')).toHaveText(`ensydo login ${baseURL} --key -`);
+    await expect(keys.getByTestId('api-key')).toContainText('Cloud sessions');
+    // Not one of the account's own keys.
+    await expect(page.getByTestId('api-keys')).toContainText('No API keys.');
+    await keys.getByRole('button', { name: 'Done' }).click();
+
+    // Each machine gets a login of its own as the agent.
+    for (const box of machines) {
+      const login = await box.ensydo('login', baseURL!, '--key', key);
+      expect(login.err).toBe('');
+      expect(login.out).toMatch(`Logged in as Claude, an agent of ${emailOf(name)}`);
+    }
+    for (const box of machines) expect((await box.ensydo('lists')).err).toBe('');
+    // (Another section and back loads the agents and keys again.)
+    await settingsTab(page, 'Privacy');
+    await settingsTab(page, 'API keys & agents');
+    await expect(page.getByTestId('agent-connection')).toHaveCount(2);
+    await page.getByTestId('agent').getByRole('button', { name: 'Keys' }).click();
+    await expect(keys.getByTestId('api-key')).toContainText('last used');
+
+    // Revoking it signs both out.
+    await keys.getByTestId('api-key').getByRole('button', { name: 'Revoke' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
+    await expect(keys).toContainText('No keys.');
+    for (const box of machines) expect((await box.ensydo('lists')).err).toMatch(/Logged out/);
+  } finally {
+    for (const box of machines) box.done();
+    await ctx.close();
+  }
+});

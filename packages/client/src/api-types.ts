@@ -5366,6 +5366,77 @@ export type AppType = HonoBase<
               };
         };
       } & {
+        '/agents/:id/keys': {
+          $get:
+            | {
+                input: { param: { id: string } };
+                output: {
+                  keys: {
+                    id: string;
+                    name: { nonce: string; ciphertext: string };
+                    createdAt: string;
+                    lastUsedAt: string | null;
+                  }[];
+                };
+                outputFormat: 'json';
+                status: ContentfulStatusCode;
+              }
+            | {
+                input: { param: { id: string } };
+                output: { error: 'not_found' };
+                outputFormat: 'json';
+                status: 404;
+              };
+        };
+      } & {
+        '/agents/:id/keys': {
+          $post:
+            | {
+                input: {
+                  param: { id: string };
+                  json: {
+                    id: string;
+                    auth: string;
+                    sealed: { nonce: string; ciphertext: string };
+                    name: { nonce: string; ciphertext: string };
+                  };
+                };
+                output: { error: string };
+                outputFormat: 'json';
+                status: 404 | 409;
+              }
+            | {
+                input: {
+                  param: { id: string };
+                  json: {
+                    id: string;
+                    auth: string;
+                    sealed: { nonce: string; ciphertext: string };
+                    name: { nonce: string; ciphertext: string };
+                  };
+                };
+                output: { id: string };
+                outputFormat: 'json';
+                status: 201;
+              };
+        };
+      } & {
+        '/agents/:id/keys/:key': {
+          $delete:
+            | {
+                input: { param: { id: string; key: string } };
+                output: null;
+                outputFormat: 'body';
+                status: 204;
+              }
+            | {
+                input: { param: { id: string; key: string } };
+                output: { error: 'not_found' };
+                outputFormat: 'json';
+                status: 404;
+              };
+        };
+      } & {
         '/auth/agent': {
           $post:
             | {
