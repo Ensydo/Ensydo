@@ -134,7 +134,7 @@ val LocalRowSelection = compositionLocalOf { RowSelection() }
  * A page whose rows can be dragged into place (the web's touch drag, `drag.svelte.ts`): a row held
  * for the long-press timeout lifts ([start]) and follows the finger ([move], the finger's y in
  * root coordinates); let go after moving, it drops where the page shows ([end] with true); let go
- * still, it's selected instead, as the hold does elsewhere. [can] says which rows lift.
+ * still, it's selected instead, as every held row is. [can] says which rows lift.
  */
 class RowDrag(
     val can: (String) -> Boolean,
@@ -217,10 +217,10 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
  * moves over a full-row layer in the action's colour, 60 % until letting go would act, then 100 %.
  * Vertical moves scroll as usual; a touch that starts on the checkbox, or while a card is open,
  * isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
- * A touch held still for the long-press timeout selects the task (the web's touch long press,
- * `onhold`), with the long-press buzz; its up is swallowed too, so the card doesn't open. On a
- * page that takes drops ([LocalRowDrag]) the held row lifts instead and follows the finger; let
- * go still, it's selected.
+ * A touch held still for the long-press timeout buzzes; let go without moving, the task is
+ * selected (`onhold`), moved, it isn't (dZMelzwY: one rule for every row, never selected while the
+ * finger is down); its up is swallowed too, so the card doesn't open. On a page that takes drops
+ * ([LocalRowDrag]) the held row also lifts and follows the finger, and moved, it's a drag.
  * [inset] is how far the row is indented, which moves the checkbox's zone with it.
  */
 @Composable
@@ -300,7 +300,7 @@ fun SwipeRow(
                             awaitPointerEvent(PointerEventPass.Initial)
                         }
                         if (event == null) {
-                            // Held: the task is selected; the rest of this touch is the hold's (no swipe, no tap).
+                            // Held: the rest of this touch is the hold's (no swipe, no tap); a row that can be dragged lifts.
                             still = false
                             held = true
                             val d = drag.value
@@ -313,9 +313,10 @@ fun SwipeRow(
                                 lifted = true
                                 d.start(task.id)
                                 d.move(Offset(left + down.position.x, finger))
-                            } else {
-                                hold.value?.invoke(task.id)
                             }
+                            // One rule for every row (dZMelzwY), as the web's touch: the hold buzzes;
+                            // let go without moving, the task is selected; moved, it's a drag (a row
+                            // that can't be dragged: nothing). Never selected while the finger is on it.
                             buzz.performHapticFeedback(HapticFeedbackType.LongPress)
                             continue
                         }
@@ -339,7 +340,11 @@ fun SwipeRow(
                                 }
                                 continue
                             }
-                            if (!change.pressed) break
+                            if ((change.position - down.position).getDistance() > slop) dragged = true
+                            if (!change.pressed) {
+                                if (!dragged && !cancelled) hold.value?.invoke(task.id)
+                                break
+                            }
                             continue
                         }
                         if (ui.card != null) break
