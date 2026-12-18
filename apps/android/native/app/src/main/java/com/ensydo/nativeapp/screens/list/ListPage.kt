@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -301,6 +303,49 @@ fun ListContent(
     // A row dragged into place: the task and its part, the finger (root y) and the slot it would drop in.
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
     var slot by remember { mutableStateOf<DropSlot?>(null) }
+    // The lifted row's item (its key and height): the rows make room where it would drop. Its index
+    // and top are read from the layout each time (rows load or sync in during a drag), the last
+    // known ones kept while it's scrolled off.
+    var lifted by remember { mutableStateOf<Pair<Any, Int>?>(null) }
+    val liftedAt = remember { intArrayOf(0, 0) }
+    fun liftedPlace(): IntArray {
+        val key = lifted?.first
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { liftedAt[0] = it.index; liftedAt[1] = it.offset }
+        return liftedAt
+    }
+    // After a drop, the rows keep making room until the moved order arrives (the core answers a
+    // few frames later), then the shifts and the rows' placement animation stop in that same frame,
+    // so the rows don't glide back and then forward again (dZMelzwY).
+    var landing by remember { mutableStateOf<Any?>(null) }
+    val gap = remember {
+        val settled = derivedStateOf { landing != null && shownModel !== landing }
+        DropGap(
+            shifts = derivedStateOf {
+                val s = slot
+                val l = lifted
+                if (s == null || l == null || settled.value) {
+                    emptyMap()
+                } else {
+                    dropShifts(listState.layoutInfo.visibleItemsInfo.map { Shown(it.key, it.index, it.offset) }, liftedPlace()[0], l.second, s.y)
+                }
+            },
+            settled = settled,
+            landing = derivedStateOf { landing != null },
+        )
+    }
+    fun clearLift() {
+        slot = null
+        lifted = null
+        landing = null
+    }
+    LaunchedEffect(gap.settled.value, landing) {
+        if (gap.settled.value) {
+            clearLift()
+        } else if (landing != null) {
+            delay(DROP_ANSWER_MS) // No new order came (a drop where it was, or refused): glide back.
+            clearLift()
+        }
+    }
     var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     // Off the list: on the bar's Browse, or onto another list in Browse (tasks.move).
@@ -313,7 +358,8 @@ fun ListContent(
         val info = listState.layoutInfo
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
-        val next = nearestSlot(dropSlots(m, shownFolded, from, items), y)
+        val h = lifted?.second ?: 0
+        val next = nearestGap(dropSlots(m, shownFolded, from, items), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
@@ -329,6 +375,12 @@ fun ListContent(
                     val part = m?.parts?.firstOrNull { canDrag(m, it.key, id) }?.key
                     if (part != null) {
                         dragging = id to part
+                        landing = null
+                        lifted = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "$part/$id" }?.let {
+                            liftedAt[0] = it.index
+                            liftedAt[1] = it.offset
+                            it.key to it.size
+                        }
                         listDrop?.start(id)
                     }
                 },
@@ -347,10 +399,14 @@ fun ListContent(
                     val d = dragging
                     val s = slot
                     dragging = null
-                    slot = null
                     away = false
                     val moved = listDrop?.end(dropped && d != null) == true
-                    if (!moved && dropped && d != null && s != null) drop?.invoke(d.first, s)
+                    if (!moved && dropped && d != null && s != null) {
+                        landing = shownModel
+                        drop?.invoke(d.first, s)
+                    } else {
+                        clearLift()
+                    }
                 },
             )
         }
@@ -406,8 +462,7 @@ fun ListContent(
                             PartHeading(model, part, folded, onToggleFold, onSetDone, menus)
                         }
                     }
-                    // Where a lifted row would drop: a line between the rows.
-                    slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
+                    // (Where a lifted row would drop, the rows make room: [dropShifts].)
                 },
             ) {
                 if (model != null) {
@@ -444,7 +499,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces)
+                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -567,6 +622,7 @@ private fun LazyListScope.list(
     menus: SectionMenus?,
     routineTaps: RoutineTaps,
     faces: RoutineFaces,
+    gap: DropGap = DropGap(),
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
@@ -589,10 +645,10 @@ private fun LazyListScope.list(
     }
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
-        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("gap:" + part.key, gap).height(SECTION_GAP)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
+                Box(Modifier.dropShift("head:" + part.key, gap).graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
                     // (the stuck copy over it is the one that edits)
                     val stuck = stuckKey == part.key
                     PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key), editable = !stuck)
@@ -601,8 +657,9 @@ private fun LazyListScope.list(
         }
         if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
             // A row of a long list not read yet: its room, until its window comes.
+            val key = part.key + "/" + row.task.id
             if (row.placeholder) {
-                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
+                Spacer(Modifier.dropShift(key, gap).fillMaxWidth().height(ROW_HEIGHT))
                 return@items
             }
             SwipeRow(
@@ -610,7 +667,13 @@ private fun LazyListScope.list(
                 ui = ui,
                 onCheck = onCheck,
                 inset = INDENT * row.depth,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = null,
+                        placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
+                        fadeOutSpec = null,
+                    )
+                    .dropShift(key, gap),
             ) {
                 TaskRowView(
                     task = row.task,
@@ -625,11 +688,38 @@ private fun LazyListScope.list(
                 )
             }
         }
-        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.height(PINNED_GAP)) }
+        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).height(PINNED_GAP)) }
     }
 }
 
 private val INDENT = 24.dp
+
+/**
+ * Where a lifted row would drop (dZMelzwY): how far each item moves ([shifts]), whether the
+ * dropped order has just arrived ([settled]: the shifts end at once) and whether a drop is waiting
+ * for it ([landing]: the rows' placement doesn't animate, the shifts already showed the move).
+ */
+class DropGap(
+    val shifts: State<Map<Any, Int>> = mutableStateOf(emptyMap()),
+    val settled: State<Boolean> = mutableStateOf(false),
+    val landing: State<Boolean> = mutableStateOf(false),
+)
+
+/** How long a drop waits for its new order before the rows glide back. */
+private const val DROP_ANSWER_MS = 1000L
+
+/** Moves an item by its shift while a row is lifted, gliding (the rows making room, dZMelzwY). */
+@Composable
+private fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
+    // Only this item's own shift is read, so a change elsewhere doesn't recompose it.
+    val target by remember(key, gap) { derivedStateOf { (gap.shifts.value[key] ?: 0).toFloat() } }
+    val y = remember { Animatable(0f) }
+    val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
+    // The new order arrived: the shift ends in the frame the rows take their new places.
+    val snap = gap.settled.value
+    LaunchedEffect(target) { if (snap) y.snapTo(target) else y.animateTo(target, spec) }
+    return graphicsLayer { translationY = if (gap.settled.value) 0f else y.value }
+}
 
 /** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
 internal val DRAG_EDGE = 72.dp

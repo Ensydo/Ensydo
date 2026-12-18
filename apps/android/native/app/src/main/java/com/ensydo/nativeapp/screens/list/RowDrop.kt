@@ -72,3 +72,32 @@ fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<L
 
 /** The slot nearest to [y] (the finger, in the list's offset space). */
 fun nearestSlot(slots: List<DropSlot>, y: Int): DropSlot? = slots.minByOrNull { kotlin.math.abs(it.y - y) }
+
+/**
+ * The slot whose gap is nearest [y] while the rows make room (dZMelzwY): a slot below the lifted
+ * row (its top [originTop], height [h]) opens its gap above its line, one above it below its line,
+ * so each slot is measured at its gap's centre. That doesn't depend on the slot chosen, so it can't loop.
+ */
+fun nearestGap(slots: List<DropSlot>, y: Int, originTop: Int, h: Int): DropSlot? =
+    slots.minByOrNull { kotlin.math.abs((if (it.y > originTop) it.y - h / 2 else it.y + h / 2) - y) }
+
+/** A laid-out item of the list, by its place among all the items ([index]) and its top (item-offset space). */
+data class Shown(val key: Any, val index: Int, val top: Int)
+
+/**
+ * How far each shown item moves while a row is lifted (dZMelzwY), so the rows make room where it
+ * would drop instead of a line marking it: the items between where it was ([from], the lifted
+ * item's index, [h] its height) and the slot (its line at [slotY]) move by [h], up behind it when
+ * the slot is below, down when it's above. Items not in the map stay.
+ */
+fun dropShifts(items: List<Shown>, from: Int, h: Int, slotY: Int): Map<Any, Int> {
+    val to = items.firstOrNull { it.top >= slotY - 1 }?.index ?: ((items.lastOrNull()?.index ?: from) + 1)
+    return buildMap {
+        for (s in items) {
+            when (s.index) {
+                in (from + 1) until to -> put(s.key, -h)
+                in to until from -> put(s.key, h)
+            }
+        }
+    }
+}

@@ -19,6 +19,8 @@ import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.List
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +52,8 @@ class ListDragComposeTest : NotesComposeTest() {
     @Test
     fun aRowHeldAndMovedDownDropsIntoASectionBelow() {
         show()
+        rule.waitForIdle()
+        val headingWas = rule.onNodeWithTag("section-sec:s1").getUnclippedBoundsInRoot().top
         rule.onNodeWithTag("task-n1").performTouchInput {
             down(Offset(300f, 20f))
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
@@ -57,7 +61,10 @@ class ListDragComposeTest : NotesComposeTest() {
             moveBy(Offset(0f, 60f))
         }
         rule.waitForIdle()
-        rule.onNodeWithTag("drop-line").assertExists()
+        // The rows make room where it would drop (dZMelzwY): the heading it passed moves up into
+        // its place; no line.
+        rule.onNodeWithTag("drop-line").assertDoesNotExist()
+        assertTrue("the heading moved up behind it", rule.onNodeWithTag("section-sec:s1").getUnclippedBoundsInRoot().top < headingWas - 20.dp)
         rule.onNodeWithTag("task-n1").performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(1, drops.size)
