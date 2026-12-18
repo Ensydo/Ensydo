@@ -30,18 +30,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +78,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -122,7 +120,6 @@ fun RoutineEditor(
     onSave: (name: String, description: String) -> Unit,
     start: EditorPage = EditorPage.Main,
 ) {
-    val c = LocalColors.current
     // What's typed, from the draft the editor opened with.
     var name by rememberSaveable { mutableStateOf(model.draft.name) }
     var description by rememberSaveable { mutableStateOf(model.draft.description) }
@@ -133,27 +130,21 @@ fun RoutineEditor(
             .fillMaxWidth()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            // The main page's fields and button keep their own margins, as in the app's other sheets.
+            .padding(horizontal = if (page == EditorPage.Main) 0.dp else 16.dp)
+            .padding(bottom = 16.dp)
             .testTag("routine-editor"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (page) {
             EditorPage.Main -> {
-                Txt(
-                    stringResource(if (model.creating) R.string.habit_new else R.string.habit_edit),
-                    Type.sheetTitle,
-                    c.mutedForeground,
-                )
+                SheetTitle(stringResource(if (model.creating) R.string.habit_new else R.string.habit_edit))
                 Main(model, name, { name = it }, description, { description = it }, change) { page = it }
-                Button(
-                    onClick = { onSave(name, description) },
+                PrimaryButton(
+                    stringResource(if (model.creating) R.string.habit_create else R.string.action_save),
+                    "routine-editor-save",
                     enabled = name.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().testTag("routine-editor-save"),
-                    shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                ) {
-                    val label = stringResource(if (model.creating) R.string.habit_create else R.string.action_save)
-                    Txt(label, Type.row, if (name.isNotBlank()) c.onPrimary else c.mutedForeground)
-                }
+                ) { onSave(name, description) }
             }
             EditorPage.Often -> {
                 Back(stringResource(if (model.limit) R.string.routine_limit else R.string.routine_often)) { page = EditorPage.Main }
@@ -213,12 +204,14 @@ private fun ColumnScope.Main(
     val c = LocalColors.current
     val d = model.draft
     val ink = c.routineInk(d.color)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The icon's tile beside the name, as New list has them.
+    Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
         // The icon's tile: opens Icon and colour.
         val iconLabel = stringResource(R.string.icon_and_colour)
         val tile = RoundedCornerShape(EnsydoTokens.radius.tile)
         Box(
             Modifier
+                .padding(bottom = 5.dp)
                 .size(48.dp)
                 .clip(tile)
                 .background(ink.ink.copy(alpha = if (c.dark) 0.12f else 0.08f), tile)
@@ -227,23 +220,31 @@ private fun ColumnScope.Main(
                 .semantics { contentDescription = iconLabel },
             contentAlignment = Alignment.Center,
         ) { RoutineIcon(d.icon, ink.icon, 22.dp) }
-        OutlinedTextField(
-            value = name,
-            onValueChange = onName,
-            modifier = Modifier.weight(1f).testTag("routine-editor-name"),
-            label = { Txt(stringResource(R.string.name), Type.xs, c.mutedForeground) },
-            placeholder = { Txt(stringResource(R.string.habit_name_placeholder), Type.body, c.mutedForeground) },
-            singleLine = true,
+        SheetField(
+            stringResource(R.string.name),
+            name,
+            onName,
+            tag = "routine-editor-name",
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.habit_name_placeholder),
         )
     }
-    OutlinedTextField(
-        value = description,
+    SheetField(
+        stringResource(R.string.habit_description_field),
+        description,
         // One line, as the core saves it.
-        onValueChange = { onDescription(it.replace('\n', ' ').take(model.descriptionMax)) },
-        modifier = Modifier.fillMaxWidth().testTag("routine-editor-description"),
-        label = { Txt(stringResource(R.string.habit_description_field), Type.xs, c.mutedForeground) },
-        singleLine = true,
+        { onDescription(it.replace('\n', ' ').take(model.descriptionMax)) },
+        tag = "routine-editor-description",
+        ime = ImeAction.Done,
     )
+    // The rest keeps the page's margin (the fields have their own).
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Rest(model, change, open) }
+}
+
+@Composable
+private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open: (EditorPage) -> Unit) {
+    val c = LocalColors.current
+    val d = model.draft
     Choice(
         listOf("build", "avoid", "chore"),
         d.kind,
@@ -325,7 +326,7 @@ private fun PickRow(label: String, on: Boolean, tag: String, leading: @Composabl
                 if (on) Ico(LucidePaths.Check, c.primaryText, 16.dp)
             }
         },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+        contentPadding = ROW_INSET,
     )
 }
 
@@ -488,11 +489,17 @@ private fun Reminders(model: RoutineEditorModel, change: (EditorChange) -> Unit,
             enabled = model.canAddReminder,
             modifier = Modifier.fillMaxWidth().testTag("routine-editor-add-reminder"),
             leadingIcon = { Ico(LucidePaths.BellPlus, if (model.canAddReminder) c.primaryText else c.mutedForeground, 18.dp) },
-            contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            contentPadding = ROW_INSET,
         )
     }
     Txt(stringResource(R.string.habit_reminders_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 12.dp), maxLines = 3)
 }
+
+/** A page row's words start where the fields' labels do. */
+private val ROW_INSET = PaddingValues(horizontal = 4.dp)
+
+/** A label over chips or a choice, as the fields' labels sit. */
+private val LABEL = Modifier.padding(start = 4.dp)
 
 /** A row that opens a page: its label, what's picked, a chevron (stock M3 menu row). */
 @Composable
@@ -508,7 +515,7 @@ private fun PageRow(label: String, value: String, tag: String, onClick: () -> Un
                 Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
             }
         },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+        contentPadding = ROW_INSET,
     )
 }
 
@@ -536,7 +543,7 @@ private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 onClick = { change(EditorChanges.preset(p.id)) },
                 modifier = Modifier.fillMaxWidth().testTag("routine-editor-preset-${p.id}").semantics { selected = p.on },
                 trailingIcon = { if (p.on) Ico(LucidePaths.Check, c.primary, 16.dp) },
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+                contentPadding = ROW_INSET,
             )
         }
     }
@@ -552,7 +559,7 @@ private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 change(EditorChanges.unit(it))
             }
             if (model.fromChoice) {
-                Txt(stringResource(R.string.repeat_mode), Type.xs, c.mutedForeground)
+                Txt(stringResource(R.string.repeat_mode), Type.label, c.mutedForeground, LABEL)
                 Choice(listOf("schedule", "done"), d.from, "routine-editor-from", label = {
                     stringResource(if (it == "done") R.string.often_after_done else R.string.repeat_on_schedule)
                 }) { change(EditorChanges.from(it)) }
@@ -567,7 +574,7 @@ private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 "routine-editor-count",
             ) { change(EditorChanges.count(it)) }
             if (model.shape == "days") {
-                Txt(stringResource(R.string.repeat_on_these_days), Type.xs, c.mutedForeground)
+                Txt(stringResource(R.string.repeat_on_these_days), Type.label, c.mutedForeground, LABEL)
                 Days(model.days) { change(EditorChanges.day(it)) }
             } else {
                 Select(stringResource(R.string.often_per), listOf("day", "week", "month"), d.per, "routine-editor-per", { perLabel(it) }) {
@@ -584,7 +591,7 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     val c = LocalColors.current
     val d = model.draft
     Field(stringResource(R.string.amount_target), d.target, 1, model.maxTarget, "routine-editor-target") { change(EditorChanges.target(it)) }
-    Txt(stringResource(R.string.amount_unit), Type.xs, c.mutedForeground)
+    Txt(stringResource(R.string.amount_unit), Type.label, c.mutedForeground, LABEL)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         model.units.forEach { u ->
             Toggle(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u") { change(EditorChanges.amountUnit(u)) }
@@ -602,19 +609,17 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     Field(stringResource(R.string.amount_step), d.step, 1, model.maxStep, "routine-editor-step") { change(EditorChanges.step(it)) }
 }
 
-/** A button that's on or off: a unit, a weekday. */
+/** A chip that's on or off (stock M3 FilterChip): a unit, a weekday. */
 @Composable
 private fun Toggle(label: String, on: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalColors.current
-    val shape = RoundedCornerShape(EnsydoTokens.radius.control)
-    val m = modifier.testTag(tag).semantics { selected = on }
-    if (on) {
-        Button(onClick = onClick, modifier = m, shape = shape) { Txt(label, Type.row, c.onPrimary) }
-    } else {
-        OutlinedButton(onClick = onClick, modifier = m, shape = shape, colors = ButtonDefaults.outlinedButtonColors(contentColor = c.foreground)) {
-            Txt(label, Type.row, c.foreground)
-        }
-    }
+    FilterChip(
+        selected = on,
+        onClick = onClick,
+        label = { Txt(label, Type.row, if (on) c.foreground else c.mutedForeground) },
+        modifier = modifier.testTag(tag).semantics { selected = on },
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+    )
 }
 
 /** On days: a button a weekday, in the order the core gave. */
@@ -676,27 +681,26 @@ private fun TextField(
     onFocus: (Boolean) -> Unit = {},
     apply: () -> Unit,
 ) {
-    val c = LocalColors.current
     var focused by remember { mutableStateOf(false) }
     val applyNow by rememberUpdatedState(apply)
     val wasFocused by rememberUpdatedState(focused)
     // Back to the editor's page while typing: no focus change comes, so it applies here.
     DisposableEffect(Unit) { onDispose { if (wasFocused) applyNow() } }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValue,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(tag)
-            .onFocusChanged {
-                if (focused && !it.isFocused) apply()
-                focused = it.isFocused
-                onFocus(it.isFocused)
-            },
-        label = { Txt(label, Type.xs, c.mutedForeground) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { apply() }),
+    // The app's field (its label above, the quiet fill), the page's margin already around it.
+    SheetField(
+        label,
+        value,
+        onValue,
+        tag = tag,
+        keyboard = keyboard,
+        ime = ImeAction.Done,
+        inset = 0.dp,
+        modifier = Modifier.onFocusChanged {
+            if (focused && !it.hasFocus) apply()
+            focused = it.hasFocus
+            onFocus(it.hasFocus)
+        },
+        onDone = { apply() },
     )
 }
 

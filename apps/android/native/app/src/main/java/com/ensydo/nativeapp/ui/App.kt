@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.AppViewModel
@@ -1210,9 +1211,13 @@ internal fun SheetField(
     modifier: Modifier = Modifier,
     /** The keyboard's Done; null: the default (the keyboard closes). */
     onDone: (() -> Unit)? = null,
+    /** Its side margin: 0 in a sheet whose page already has one (the routine editor). */
+    inset: Dp = 16.dp,
+    /** Shown greyed while it's empty. */
+    placeholder: String? = null,
 ) {
     val c = LocalColors.current
-    Column(modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
+    Column(modifier.padding(horizontal = inset, vertical = 5.dp)) {
         Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
         BasicTextField(
             value = value,
@@ -1233,6 +1238,12 @@ internal fun SheetField(
                 .semantics { if (kind != null) contentType = kind }
                 .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                 .padding(horizontal = 12.dp, vertical = 11.dp),
+            decorationBox = { field ->
+                Box {
+                    if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
+                    field()
+                }
+            },
         )
     }
 }
