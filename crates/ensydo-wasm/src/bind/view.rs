@@ -416,6 +416,8 @@ pub struct ViewBuilder {
     shown: Shown,
     /// A build failed partway: the next makes every object anew, as the first does.
     broken: bool,
+    /// Records came in by `stage` since the last view: the next `update` builds.
+    staged: bool,
 }
 
 /// A callback of `options`, if it has one.
@@ -452,6 +454,7 @@ impl ViewBuilder {
             links_js: None,
             shown: Shown::default(),
             broken: false,
+            staged: false,
         }
     }
 
@@ -489,22 +492,46 @@ impl ViewBuilder {
     /// `update(changed, removed = [])`: the view after these records came or changed and those
     /// went.
     pub fn update(&mut self, changed: &JsValue, removed: &JsValue) -> Result<JsValue, JsValue> {
-        let removed = if removed.is_undefined() {
-            Vec::new()
-        } else {
-            items(removed)?
-                .iter()
-                .map(|id| id.as_string().unwrap_or_default())
-                .collect()
-        };
+        let removed = removed_ids(removed)?;
         self.apply(items(changed)?, removed)
     }
+
+    /// `stage(changed, removed = [])`: takes these records in without working out the view; the
+    /// next `update` does, once, for all that came in since (a big read in steps).
+    pub fn stage(&mut self, changed: &JsValue, removed: &JsValue) -> Result<(), JsValue> {
+        let removed = removed_ids(removed)?;
+        if self.take(items(changed)?, removed)? {
+            self.staged = true;
+        }
+        Ok(())
+    }
+}
+
+/// `removed = []`: the IDs.
+fn removed_ids(removed: &JsValue) -> Result<Vec<String>, JsValue> {
+    if removed.is_undefined() {
+        return Ok(Vec::new());
+    }
+    Ok(items(removed)?
+        .iter()
+        .map(|id| id.as_string().unwrap_or_default())
+        .collect())
 }
 
 impl ViewBuilder {
     /// `update`, on what it was handed.
     fn apply(&mut self, changed: Vec<JsValue>, removed: Vec<String>) -> Result<JsValue, JsValue> {
-        // Nothing new (the records as they were: jwrTKxzX): the same view.
+        // Nothing new (the records as they were: jwrTKxzX) and nothing staged: the same view.
+        let touched = self.take(changed, removed)? || self.staged;
+        match &self.view {
+            Some(view) if !touched => Ok(view.clone()),
+            _ => self.build(),
+        }
+    }
+
+    /// Takes the records in (the kernel keeps what changed until its next view); whether any
+    /// was new.
+    fn take(&mut self, changed: Vec<JsValue>, removed: Vec<String>) -> Result<bool, JsValue> {
         let mut touched = false;
         {
             let mut kernel = self.kernel.borrow_mut();
@@ -538,16 +565,14 @@ impl ViewBuilder {
                 }
             }
         }
-        match &self.view {
-            Some(view) if !touched => Ok(view.clone()),
-            _ => self.build(),
-        }
+        Ok(touched)
     }
 
     /// `ViewBuilder#build`: the kernel patches its view with what changed (`update`), and this
     /// makes new objects only for what its delta names; the rest keep theirs. So a change costs
     /// what it touches, not what the account holds (iwSTm6K1).
     fn build(&mut self) -> Result<JsValue, JsValue> {
+        self.staged = false;
         let built = self.patch();
         // (The kernel's delta is spent: the next makes everything anew rather than leave an
         // object of before.)

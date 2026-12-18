@@ -46,7 +46,7 @@ import {
 } from '#lib/first-rows.js';
 import { DexieStorage, keysOf, startCutoff } from '#lib/storage.js';
 import { OlderCounts } from './older-counts.svelte.js';
-import type { ReadReason, ReadSpanGate } from './read-span.js';
+import type { ColdBy, ReadReason, ReadSpanGate } from './read-span.js';
 import { spanSinkOn } from '#lib/telemetry-span.js';
 import { readLater, showLater } from './later-pass.js';
 import { inboxName } from '#lib/tasks.js';
@@ -67,6 +67,17 @@ const READ_DELAY_MS = 30;
 const LATER_PAUSE_MS = 1000;
 /** More changed records than this are read in steps (a pulled page; storage.getManyInSteps) */
 const READ_STEP_FROM = 100;
+/**
+ * Records taken into the view builder per step when thousands come at once (all older tasks, what
+ * the later pass read): its `stage`, the page's turn between steps, the view worked out once.
+ */
+const STAGE_STEP = 100;
+/** More records than this coming at once are taken in in steps (STAGE_STEP) */
+const STAGE_FROM = 1000;
+/** A step of taking records in goes on until it took this long (ms), then the page's turn */
+const STAGE_SLICE_MS = 8;
+/** An idle moment, or LATER_PAUSE_MS at the latest */
+const idleMoment = () => new Promise<void>((done) => whenIdle(done, LATER_PAUSE_MS));
 /** At most this long a read waits for the app's animations, in all */
 const MAX_MOTION_WAIT_MS = 500;
 /** A failed read of the local data is tried again after this, doubling up to the maximum */
@@ -163,8 +174,11 @@ export class LocalData {
     (spaceId) => this.#countOlder(spaceId),
     (err) => reportError('older tasks', err),
   );
-  /** Reads the cold tasks of a space (a list), or all of them, into the view. */
-  loadCold: (spaceId?: string) => Promise<void> = async () => {};
+  /**
+   * Reads the cold tasks of a space (a list), or all of them, into the view. `by`: what asked
+   * (the "data read" span says, the whole read being the costliest the app does).
+   */
+  loadCold: (spaceId?: string, by?: ColdBy) => Promise<void> = async () => {};
   /** Reads these records into the view, cold or not (a task to show, from a notification). */
   include: (ids: string[]) => Promise<void> = async () => {};
   /**
@@ -287,6 +301,28 @@ export class LocalData {
       const coldSpaces = new Set<string>();
       /** Asked for by loadCold, read with the next read: spaces, or '' for all */
       const coldWanted = new Set<string>();
+      /** What asked for them (the span's `cold_by`) */
+      let coldBy: ColdBy | undefined;
+      /** Ends the later read's idle wait at once: another read is asked for, or changes came */
+      let wake: (() => void) | null = null;
+      const interrupt = () => {
+        wake?.();
+        wake = null;
+      };
+      /**
+       * Takes `records` into the view builder a few hundred at a time (`stage`), `pause` between
+       * steps once one took STAGE_SLICE_MS: the view is worked out once, after (its `update`).
+       */
+      const stageInSteps = async (records: LocalRecord[], pause: () => Promise<void>) => {
+        let until = performance.now() + STAGE_SLICE_MS;
+        for (let at = 0; at < records.length && !stopped; at += STAGE_STEP) {
+          if (at && performance.now() >= until) {
+            await pause();
+            until = performance.now() + STAGE_SLICE_MS;
+          }
+          this.#builder.stage(records.slice(at, at + STAGE_STEP));
+        }
+      };
       /** A cold record (not in the view) changed: the counts of older tasks are asked again */
       let coldChanged = false;
       /** Asked for by include: in the view, cold or not */
@@ -374,6 +410,7 @@ export class LocalData {
         if (reading) {
           // Asked for (an edit wants to see what it did): right after this read.
           again = true;
+          interrupt();
           // (Of several asks, the one someone waits for most names it.)
           const reason = reasonOf(wanted, given);
           if (!whyAgain || reason === 'wanted' || (reason === 'awaited' && whyAgain !== 'wanted'))
@@ -406,13 +443,39 @@ export class LocalData {
               const removed: string[] = [];
               /** What the view builder gets: `changed`/`removed` with the edits under way on top */
               let forView: ForBuilder | null = null;
-              // What the later pass read: in, unless a read since had them (newer) or not.
-              const fromLater = laterReady && !whole;
+              // What the later pass read: in, unless a read since had them (newer) or not. Only
+              // in a read of its own: one that shows something else (an edit read back, older
+              // tasks) isn't held up by it; it goes on after.
+              const fromLater =
+                laterReady && !whole && !ids.length && !coldWanted.size && !includeComments.size;
+              if (laterReady && !whole && !fromLater) moreLater = true;
               const span = spanFor(fromLater ? 'later' : reason, pass - 1);
               if (span) span.whole = whole;
               if (fromLater) {
-                // A few at a time (showLater); the rest with the next read, after a pause.
-                changed.push(...showLater(laterRead, byId));
+                // All of it, a few hundred at a time taken into the view builder (stage), in
+                // idle moments between, then worked out and drawn once: before, a view of 500
+                // every second, ~20 on a big account, each ~120 ms on the Agents board. Up to a
+                // read asked for meanwhile (an edit's): the rest after it.
+                // (An edit meanwhile, showNow, works the view out with what's staged so far: the
+                // same work this read's own update would do, done earlier.) A sync that goes on
+                // and on keeps it waiting (only a read of its own takes it): it goes on once
+                // the sync is quiet.
+                const waitIdle = () =>
+                  Promise.race([idleMoment(), new Promise<void>((done) => (wake = done))]).then(
+                    () => void (wake = null),
+                  );
+                const idle = span ? span.pause(waitIdle, 'build') : waitIdle;
+                let until = performance.now() + STAGE_SLICE_MS;
+                for (;;) {
+                  const part = showLater(laterRead, byId, STAGE_STEP);
+                  for (const rec of part) changed.push(rec);
+                  if (!laterRead.size || again || later || stopped) break;
+                  this.#builder.stage(part);
+                  if (performance.now() >= until) {
+                    await idle();
+                    until = performance.now() + STAGE_SLICE_MS;
+                  }
+                }
                 span?.lap('merge');
                 if (laterRead.size) moreLater = true;
                 else {
@@ -431,13 +494,19 @@ export class LocalData {
               else for (const s of wanted) coldSpaces.add(s);
               // Everything read: the later ones too.
               if (whole && coldAll) laterAll = true;
+              // Thousands of records (all older tasks): opened and taken in in steps, the page's
+              // turn between them (they were one frame of ~1.8 s on the Agents board).
+              const step = span ? span.pause(pauseForPage) : pauseForPage;
+              const stageStep = span ? span.pause(pauseForPage, 'build') : pauseForPage;
+              if (wanted.length && span) span.coldBy = coldBy;
+              coldBy = undefined;
               if (whole) {
                 // (The early read has no cold ones: not when some are asked for already.)
                 const started = await early;
                 const r =
                   (started && !coldAll && !coldSpaces.size ? started : null) ??
                   (coldAll
-                    ? await storage.all()
+                    ? await storage.all(this.loaded ? step : undefined)
                     : [
                         ...(await readHot(storage, cutoff, !laterAll)),
                         ...(
@@ -546,25 +615,34 @@ export class LocalData {
                     ...(!wanted.length
                       ? []
                       : everything
-                        ? await storage.cold(cutoff)
-                        : (await Promise.all(wanted.map((s) => storage.cold(cutoff, s)))).flat()),
+                        ? await storage.cold(cutoff, undefined, step)
+                        : (
+                            await Promise.all(wanted.map((s) => storage.cold(cutoff, s, step)))
+                          ).flat()),
                     // Their comments and history, unless the later pass has read them all.
                     ...(laterAll || !wanted.length
                       ? []
                       : everything
-                        ? await storage.later()
-                        : (await Promise.all(wanted.map((s) => storage.later(s)))).flat()),
+                        ? await storage.later(undefined, step)
+                        : (await Promise.all(wanted.map((s) => storage.later(s, step)))).flat()),
                     ...(comments.length ? await storage.laterOf(comments) : []),
                   ];
                   if (everything) laterAll = true;
                   span?.read(got.length, comments.length);
+                  const fresh: LocalRecord[] = [];
                   for (const rec of got)
                     if (!byId.has(rec.id)) {
                       noteShown(rec.id);
                       byId.set(rec.id, rec);
                       changed.push(rec);
+                      fresh.push(rec);
                     }
                   span?.lap('merge');
+                  // (The view is worked out with the rest below, once.)
+                  if (fresh.length > STAGE_FROM) {
+                    await stageInSteps(fresh, stageStep);
+                    span?.lap('build');
+                  }
                 }
                 // What shows: the edits under way on top (those written before it began go).
                 forView = this.#overlay(() => this.#shown.read({ changed, removed }, byId, mark));
@@ -755,9 +833,10 @@ export class LocalData {
         });
         return edit;
       };
-      this.loadCold = async (spaceId = '') => {
+      this.loadCold = async (spaceId = '', by) => {
         if (coldAll || coldSpaces.has(spaceId)) return;
         coldWanted.add(spaceId);
+        coldBy ??= by;
         await read();
       };
       this.include = async (ids) => {
@@ -809,8 +888,10 @@ export class LocalData {
         }
         // Changes in one go (a sync's pages, typing) come together into one read; while a big
         // sync goes on, reads leave it most of the time (the view catches up every few pages).
-        if (reading) later = true;
-        else schedule();
+        if (reading) {
+          later = true;
+          interrupt();
+        } else schedule();
       };
       Dexie.on('storagemutated', changed);
       void read();

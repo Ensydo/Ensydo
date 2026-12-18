@@ -1,6 +1,8 @@
 import { tick } from 'svelte';
 import type { LocalRecord } from '@ensydo/core';
+import { telemetryPath } from '@ensydo/core/redact';
 import { spanSinkOn, traceSpan } from '#lib/telemetry-span.js';
+import { hiddenSince } from '#lib/visibility.js';
 
 /**
  * A "data read" span per read of the local data (LocalData's read loop) that took a frame or
@@ -20,12 +22,49 @@ import { spanSinkOn, traceSpan } from '#lib/telemetry-span.js';
 export type ReadReason =
   'boot' | 'storagemutated' | 'later' | 'awaited' | 'wanted' | 'retry' | 'bfcache';
 
+/**
+ * What asked for the cold tasks (LocalData.loadCold), when a read brings them: all of them is the
+ * costliest read there is (~21k records on a big account).
+ */
+export type ColdBy =
+  'search' | 'calendar' | 'older' | 'tag-rename' | 'tag-remove' | 'link' | 'done-view';
+
 /** Reads cheaper than this (ms of work, waits left out) aren't sent: most are a row or two */
 export const READ_SPAN_MIN_MS = 16;
 /** At most this many a minute, like long frames (telemetry-frames) */
 export const READ_SPANS_PER_MINUTE = 20;
 
 type Phase = 'idb' | 'held' | 'merge' | 'build';
+
+/**
+ * The reads under way and those of the last RECENT_MS (worth a span, sent or not): what a long
+ * frame or a slow input names as the work that ran in it (`readsDuring`, telemetry-frames). Long
+ * frames credit a read's work to Dexie's IndexedDB callback, which runs it: the read says what it
+ * was. A read is in from its start (one in steps runs for seconds), its pauses left out.
+ */
+const recent: { span: ReadSpan; end: number }[] = [];
+const RECENT_MS = 30_000;
+/** A read under way this long never ended (it failed): forgotten */
+const STUCK_MS = 120_000;
+const RECENT_MAX = 50;
+
+function forget(now: number) {
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const r = recent[i]!;
+    if (now - r.end > RECENT_MS || (r.end === Infinity && now - r.span.began > STUCK_MS))
+      recent.splice(i, 1);
+  }
+  while (recent.length > RECENT_MAX) recent.shift();
+}
+
+/** The reads that worked between `from` and `to` (performance.now() ms), costliest first */
+export function readsDuring(from: number, to: number, max = 3): string[] {
+  return recent
+    .filter((r) => r.span.workedDuring(from, Math.min(to, r.end)))
+    .sort((a, b) => b.span.work - a.span.work)
+    .slice(0, max)
+    .map((r) => r.span.label());
+}
 
 /** Where the time of one read went (ms) and what it read (counts) */
 export class ReadSpan {
@@ -53,6 +92,12 @@ export class ReadSpan {
   removed = 0;
   whole = false;
   viewChanged = false;
+  /** What asked for the cold tasks it read (loadCold) */
+  coldBy: ColdBy | undefined;
+  /** Times it gave the page its turn (a read in steps) */
+  steps = 0;
+  /** Its pauses (from, to): no work of its then */
+  readonly #pauses: [number, number][] = [];
   /** Records in the view after it */
   total = 0;
   readonly #opened: () => number;
@@ -112,11 +157,21 @@ export class ReadSpan {
     });
   }
 
-  /** `pause` (a paged read's wait for the page) as waiting, not as the database's time */
-  pause(pause: () => Promise<void>) {
+  /**
+   * `pause` (a stepped read's wait for the page) as waiting, not as work; the time before it went
+   * to `phase` (the database's: what opening records took of it is `decrypt`, as `read`).
+   */
+  pause(pause: () => Promise<void>, phase: Phase = 'idb') {
     return async () => {
-      this.lap('idb');
-      await pause();
+      if (phase === 'idb') this.read();
+      else this.lap(phase);
+      this.steps++;
+      const from = performance.now();
+      try {
+        await pause();
+      } finally {
+        this.#pauses.push([from, performance.now()]);
+      }
       this.lap('held');
     };
   }
@@ -169,9 +224,49 @@ export class ReadSpan {
     });
   }
 
+  /** Whether it worked between `from` and `to`: began before `to`, not paused all that time */
+  workedDuring(from: number, to: number): boolean {
+    if (this.began >= to || from >= to) return false;
+    let at = Math.max(from, this.began);
+    for (const [a, b] of this.#pauses) {
+      if (b <= at) continue;
+      if (a > at) return true;
+      at = b;
+      if (at >= to) return false;
+    }
+    return at < to;
+  }
+
+  /** In a word or two, for the long frames it ran in (`readsDuring`): counts and times only */
+  label(): string {
+    const r = Math.round;
+    const by = this.coldBy ? `/${this.coldBy}` : '';
+    const { idb, decrypt, build, render } = this.ms;
+    return (
+      `${this.reason}${by} ${r(this.work)}ms: ${this.records} read, ${this.changed} changed, ` +
+      `idb ${r(idb)} decrypt ${r(decrypt)} build ${r(build)} render ${r(render)}` +
+      (this.steps ? `, ${this.steps} steps` : '')
+    );
+  }
+
+  /** The page it was read for: where, how many rows and elements (counted when sent) */
+  page(): Record<string, number | string | boolean> {
+    const doc = globalThis.document;
+    if (!doc) return {};
+    return {
+      'url.path': telemetryPath(location.pathname),
+      'ensydo.page.rows': doc.querySelectorAll('main [data-task-id]').length,
+      'ensydo.page.elements': doc.getElementsByTagName('*').length,
+      'ensydo.page.board': !!doc.querySelector('main [data-testid=board]'),
+    };
+  }
+
   attributes(): Record<string, number | string | boolean> {
     const ms = (n: number) => Math.round(n * 10) / 10;
     return {
+      ...this.page(),
+      ...(this.coldBy ? { 'ensydo.read.cold_by': this.coldBy } : {}),
+      'ensydo.read.steps': this.steps,
       'ensydo.read.reason': this.reason,
       'ensydo.read.pass': this.pass,
       'ensydo.read.whole': this.whole,
@@ -209,11 +304,24 @@ export class ReadSpanGate {
 
   /** A span for this read, or null when nothing would be sent (diagnostics off) */
   start(reason: ReadReason, pass: number, opened: () => number): ReadSpan | null {
-    return spanSinkOn() ? new ReadSpan(reason, pass, opened) : null;
+    if (!spanSinkOn()) return null;
+    const span = new ReadSpan(reason, pass, opened);
+    forget(span.began);
+    recent.push({ span, end: Infinity });
+    return span;
   }
 
   send(span: ReadSpan, now = performance.now()) {
-    if (span.work < READ_SPAN_MIN_MS) return;
+    const kept = recent.find((r) => r.span === span);
+    // Out of sight or frozen meanwhile: its times include the freeze (12.6 s on Android phones)
+    const hidden = typeof document !== 'undefined' && hiddenSince(span.began);
+    if (span.work < READ_SPAN_MIN_MS || hidden) {
+      if (kept) recent.splice(recent.indexOf(kept), 1);
+      return;
+    }
+    if (kept) kept.end = now;
+    else recent.push({ span, end: now });
+    forget(now);
     if (now - this.#minute >= 60_000) {
       this.#minute = now;
       this.#sent = 0;

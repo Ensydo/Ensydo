@@ -3,6 +3,7 @@ import type { PullStats } from '@ensydo/core';
 import { telemetryPath } from '@ensydo/core/redact';
 import type { DesktopBridge, DesktopWindowMessage } from './native/desktop';
 import type { FrameGaps } from './telemetry-frames';
+import { hiddenSince } from './visibility';
 
 /**
  * What a long-open page is like over time (HZ2LTWiP; loaded with telemetry-otel.ts, only when
@@ -92,8 +93,12 @@ export function traceSession(
       attributes['ensydo.sync.pulls'] = p.pages;
       attributes['ensydo.sync.pulls_empty'] = p.empty;
       attributes['ensydo.sync.records'] = p.records;
-      attributes['ensydo.sync.apply_ms'] = Math.round(p.applyMs);
-      attributes['ensydo.sync.apply_max_ms'] = Math.round(p.applyMaxMs);
+      // Out of sight or frozen meanwhile: a merge the system froze counts the freeze (up to
+      // 860 s on Android phones), so no times then, only counts.
+      if (!hiddenMs && hiddenAt === null && !hiddenSince(from)) {
+        attributes['ensydo.sync.apply_ms'] = Math.round(p.applyMs);
+        attributes['ensydo.sync.apply_max_ms'] = Math.round(p.applyMaxMs);
+      }
       zeroPulled(p);
     }
     const g = sources.gaps;

@@ -91,18 +91,24 @@ describe('page sample (HZ2LTWiP)', () => {
       'ensydo.sync.pulls': 6,
       'ensydo.sync.pulls_empty': 5,
       'ensydo.sync.records': 12,
-      'ensydo.sync.apply_ms': 40,
-      'ensydo.sync.apply_max_ms': 32,
       'ensydo.frames.timed': 300,
       'ensydo.frames.over_50ms': 4,
       'ensydo.frames.over_100ms': 1,
       'url.path': '/l/:id',
     });
+    // Out of sight meanwhile: a merge frozen there would count the freeze, so no times.
+    expect(spans[0]!.attributes).not.toHaveProperty('ensydo.sync.apply_ms');
+    expect(spans[0]!.attributes).not.toHaveProperty('ensydo.sync.apply_max_ms');
     // Each sample counts its own 10 minutes.
     expect(engine.pulled).toEqual(zero());
     expect(gaps).toEqual({ frames: 0, over50: 0, over100: 0 });
+    Object.assign(engine.pulled, { applyMs: 40.4, applyMaxMs: 31.6 });
     await vi.advanceTimersByTimeAsync(SAMPLE_EVERY_MS);
-    expect(spans[1]!.attributes).toMatchObject({ 'ensydo.sync.pulls': 0 });
+    expect(spans[1]!.attributes).toMatchObject({
+      'ensydo.sync.pulls': 0,
+      'ensydo.sync.apply_ms': 40,
+      'ensydo.sync.apply_max_ms': 32,
+    });
     expect(spans[1]!.attributes['ensydo.frames.timed']).toBeUndefined();
     expect(spans[1]!.attributes['ensydo.sample.hidden_ms']).toBe(0);
 

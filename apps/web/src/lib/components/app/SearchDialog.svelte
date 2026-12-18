@@ -971,7 +971,7 @@
             data-testid="search-completed-too"
             onSelect={() => {
               loadingOlder = true;
-              void ws.data.loadCold().finally(() => (loadingOlder = false));
+              void ws.data.loadCold('', 'search').finally(() => (loadingOlder = false));
             }}
           >
             <CircleCheck class="size-4" />

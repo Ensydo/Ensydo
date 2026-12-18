@@ -2,6 +2,7 @@ import type { Attributes, Tracer } from '@opentelemetry/api';
 import { telemetryPath } from '@ensydo/core/redact';
 import { animationRate } from './animation-speed';
 import { motionRecord, type MotionRecord } from './motion-label';
+import { readsDuring } from './workspace/read-span';
 import { hiddenSince } from './visibility';
 
 /**
@@ -169,7 +170,12 @@ export function longFrameAttributes(frames: LongFrame[], prefix: string): Attrib
     }
   }
   scripts.sort((a, b) => b.duration - a.duration);
+  // The local data's reads that ran in them: their scripts name only Dexie's callback (read-span)
+  const reads = [
+    ...new Set(frames.flatMap((f) => readsDuring(f.startTime, f.startTime + f.duration))),
+  ].slice(0, 3);
   return {
+    ...(reads.length ? { [`${prefix}.reads`]: reads } : {}),
     [`${prefix}.count`]: frames.length,
     [`${prefix}.max_ms`]: Math.round(max),
     [`${prefix}.blocking_ms`]: Math.round(blocking),

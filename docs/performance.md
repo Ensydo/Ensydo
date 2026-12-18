@@ -186,7 +186,8 @@ as `ensydo-web` spans:
   browser tells (`ensydo.memory.heap_used_mb`/`heap_total_mb`/`heap_limit_mb`: Chromium, the
   Android WebView, Electron), what sync pulled (`ensydo.sync.pulls` = pages pulled, `pulls_empty`
   = those that brought nothing, `records`, `apply_ms`/`apply_max_ms` = storing and merging them,
-  without the waits for a motion; `SyncEngine.pulled`), and the frames timed after input above
+  without the waits for a motion; `SyncEngine.pulled`; no times when the page was out of sight or
+  frozen in that sample: a frozen merge counts the freeze), and the frames timed after input above
   (`ensydo.frames.timed`/`over_50ms`/`over_100ms`).
 - **Desktop app**: its main process tells the page its window's state (`apps/desktop/src/
 window-state.ts`): `ensydo.window.shown`/`focused`/`minimized` on `motion`, `long frame` and
@@ -337,3 +338,20 @@ it).
   `held_ms` (waiting for a motion or, in a paged read, for the page: not counted as work), `merge_ms`, `build_ms` (the view
   builder), `flip_measure_ms`, `show_ms` (setting the state), `render_ms` (to the next tick:
   Svelte drawing it), `flip_play_ms`, `work_ms` (all but `held_ms`).
+- `cold_by`: what asked for older tasks (completed before the cutoff), when the read brought them:
+  `search`, `calendar`, `older` (a list's "Show older"), `tag-rename`, `tag-remove`, `link` (a
+  link to a task not read yet), `done-view` (Completed, Won't do, Trash, Archive, a filter of done
+  tasks). All of them is the costliest read there is.
+- `steps`: how often a read in steps gave the page its turn (thousands of records are opened and
+  taken into the view builder a few hundred at a time; the later pass's records too, drawn once
+  at the end).
+- A read during which the page was out of sight or frozen isn't sent (its times include the
+  freeze).
+- The page it was read for, counted when sent: `url.path`, `ensydo.page.rows`,
+  `ensydo.page.elements`, `ensydo.page.board`.
+
+A long frame credits a read's work to Dexie's IndexedDB callback that runs it
+(`IDBRequest.onsuccess` in a chunk of Dexie's): the long frame's and the interaction's, gesture's
+and motion's `*.long_frames.reads` name the reads that worked in those frames instead (a read
+under way too, its pauses left out; costliest first, at most 3): `<reason>[/<cold_by>] <work>ms: <records> read, <changed> changed, idb …
+decrypt … build … render …[, <steps> steps]`.

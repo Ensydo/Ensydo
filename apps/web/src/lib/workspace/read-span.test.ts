@@ -2,7 +2,13 @@ import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LocalRecord } from '@ensydo/core';
 import { setSpanSink } from '#lib/telemetry-span.js';
-import { READ_SPAN_MIN_MS, READ_SPANS_PER_MINUTE, ReadSpan, ReadSpanGate } from './read-span.js';
+import {
+  READ_SPAN_MIN_MS,
+  READ_SPANS_PER_MINUTE,
+  ReadSpan,
+  ReadSpanGate,
+  readsDuring,
+} from './read-span.js';
 
 /** performance.now() as the test sets it */
 let clock = 0;
@@ -63,6 +69,21 @@ describe('ReadSpan', () => {
     span.read();
     expect(span.ms).toMatchObject({ idb: 6, held: 50 });
     expect(span.work).toBe(6);
+    expect(span.steps).toBe(1);
+  });
+
+  it('books the time before a pause to its phase: decrypt out of the database’s, or build', async () => {
+    const { open, opened } = setUp();
+    const span = new ReadSpan('wanted', 0, opened);
+    advance(10);
+    open(8);
+    await span.pause(async () => advance(30))();
+    expect(span.ms).toMatchObject({ idb: 2, decrypt: 8, held: 30 });
+    advance(12);
+    await span.pause(async () => advance(30), 'build')();
+    expect(span.ms).toMatchObject({ build: 12, held: 60 });
+    expect(span.steps).toBe(2);
+    expect(span.work).toBe(22);
   });
 
   it('sends counts, timings and the reason only: nothing of the records', () => {
@@ -79,9 +100,24 @@ describe('ReadSpan', () => {
       'ensydo.read.view_changed': false,
     });
     for (const [key, value] of Object.entries(attributes)) {
-      expect(key).toMatch(/^ensydo\.read\.[a-z_]+$/);
-      if (typeof value === 'string') expect(key).toBe('ensydo.read.reason');
+      expect(key).toMatch(
+        /^(ensydo\.read\.[a-z_]+|ensydo\.page\.(rows|elements|board)|url\.path)$/,
+      );
+      if (typeof value === 'string')
+        expect(['ensydo.read.reason', 'ensydo.read.cold_by', 'url.path']).toContain(key);
     }
+  });
+
+  it('says what asked for the older tasks it read, and how many steps it took', () => {
+    const { opened } = setUp();
+    const span = new ReadSpan('wanted', 0, opened);
+    expect(span.attributes()).not.toHaveProperty('ensydo.read.cold_by');
+    span.coldBy = 'search';
+    span.steps = 4;
+    expect(span.attributes()).toMatchObject({
+      'ensydo.read.cold_by': 'search',
+      'ensydo.read.steps': 4,
+    });
   });
 
   it('counts what came back as the view had it', () => {
@@ -139,6 +175,62 @@ describe('ReadSpan', () => {
     advance(5);
     await vi.waitFor(() => expect(sent).toEqual([span]));
     expect(span.ms).toMatchObject({ flipMeasure: 0, show: 3, render: 5, flipPlay: 0 });
+  });
+});
+
+describe('readsDuring', () => {
+  it('names the reads that ran in a time, costliest first, as counts and times', () => {
+    const { gate, opened } = setUp();
+    clock = 100_000;
+    const read = (reason: 'later' | 'wanted', ms: number, records: number) => {
+      const span = new ReadSpan(reason, 0, opened);
+      advance(ms);
+      span.read(records);
+      span.built(records, 0, 900, true);
+      gate.send(span);
+      return span;
+    };
+    read('later', 40, 250);
+    advance(500);
+    read('wanted', 1200, 21_000);
+    advance(10);
+    read('later', 5, 3); // too cheap: not kept
+    const all = readsDuring(100_000, clock);
+    expect(all).toHaveLength(2);
+    expect(all[0]).toMatch(/^wanted 1200ms: 21000 read, 21000 changed, idb 1200 /);
+    expect(all[1]).toMatch(/^later 40ms/);
+    // Only those that overlap
+    expect(readsDuring(100_045, 100_500)).toEqual([]);
+    expect(readsDuring(100_600, 100_700)).toHaveLength(1);
+    // Forgotten after half a minute
+    advance(31_000);
+    read('later', 20, 1);
+    expect(readsDuring(100_000, 101_800)).toEqual([]);
+  });
+});
+
+describe('readsDuring, a read under way', () => {
+  it('names a read in steps while it runs, not in its pauses, and drops a cheap one', async () => {
+    const { gate, opened } = setUp();
+    setSpanSink(() => {});
+    clock = 200_000;
+    const span = gate.start('later', 0, opened)!;
+    advance(50);
+    span.read(100);
+    expect(readsDuring(200_000, 200_050)).toEqual([expect.stringMatching(/^later 50ms/)]);
+    // Paused from 200,050 to 200,550: a long frame then wasn't its work.
+    await span.pause(async () => advance(500), 'build')();
+    expect(readsDuring(200_100, 200_500)).toEqual([]);
+    advance(20);
+    span.lap('build');
+    expect(readsDuring(200_400, 200_560)).toHaveLength(1);
+    gate.send(span);
+    expect(readsDuring(200_000, 300_000)).toEqual([expect.stringMatching(/^later 70ms.*1 steps$/)]);
+    const cheap = gate.start('wanted', 0, opened)!;
+    advance(5);
+    expect(readsDuring(clock - 5, clock)).toHaveLength(1);
+    gate.send(cheap);
+    expect(readsDuring(clock - 5, clock)).toEqual([]);
   });
 });
 
