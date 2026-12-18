@@ -179,6 +179,8 @@ class CardGeo(private val scope: CoroutineScope) {
     var body by mutableFloatStateOf(1f)
     var alpha by mutableFloatStateOf(1f)
     var phase by mutableStateOf(CardPhase.Opening)
+    /** Where the card rides back to on closing: its row now, which may have moved since it opened (dZMelzwY). */
+    var back by mutableStateOf<Rect?>(null)
 
     // Measured by the layout.
     var restH = 0f
@@ -495,11 +497,19 @@ fun TaskCardOverlay(
                     animate(geo.ty, geo.screenH + 40f * px, animationSpec = motion.tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
                     onDone(null)
                 }
-                row != null && task != null && geo.ty < 1f -> {
-                    // The ride back into the row: inOut for every track; the body fades 15 % → 55 %.
+                // Pulled down (a swipe-down close) a card from a row rides back into it too, from
+                // where it was let go, so it doesn't close onto an empty spot (dZMelzwY).
+                row != null && task != null && (geo.ty < 1f || req.origin is CardOrigin.Row) -> {
+                    // The ride back into the row (where it is now): inOut for every track; the body fades 15 % → 55 %.
+                    geo.back = row
+                    if (geo.ty != 0f) {
+                        launch { animate(geo.ty, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.ty = v } }
+                    }
                     animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
                         geo.ride = 1f - Ease.InOut.transform(k)
+                        // A row that moves on (the list sorted again after the edit) is followed.
+                        rowRect(task.id)?.let { geo.back = it }
                         geo.body = 1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f)
                     }
                     onDone(task.id)
@@ -559,6 +569,11 @@ fun TaskCardOverlay(
 
     fun flingOff(v: Float) {
         if (geo.phase == CardPhase.Closing) return
+        // Opened from a row that's still on screen: back into it, as a tap outside closes.
+        if (req.origin is CardOrigin.Row && task?.let { rowRect(it.id) }?.let { it.top > 0f && it.bottom < geo.screenH } == true) {
+            close()
+            return
+        }
         focus.clearFocus()
         commit()
         geo.phase = CardPhase.Closing
@@ -792,7 +807,7 @@ fun TaskCardOverlay(
                 Constraints.fixed((w - 2 * contentX).roundToInt(), contentHeight(cardRect, fullRect, contentTop, m).roundToInt().coerceAtLeast(1)),
             )
             val origin: Rect? = when (val o = req.origin) {
-                is CardOrigin.Row -> o.rect
+                is CardOrigin.Row -> geo.back ?: o.rect
                 is CardOrigin.Plus -> Rect(o.center.x - 30f * px, o.center.y - 30f * px, o.center.x + 30f * px, o.center.y + 30f * px)
                 CardOrigin.None -> null
             }
@@ -809,7 +824,7 @@ fun TaskCardOverlay(
             }
             val rise = if (req.origin == CardOrigin.None) 12f * px * (1f - ride) else 0f
             val ty = geo.ty + rise
-            val rideDy = if (rowOrigin != null && m <= 0f) ((rowOrigin.rect.top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride) else 0f
+            val rideDy = if (rowOrigin != null && m <= 0f) (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride) else 0f
             val surface = ms[0].measure(
                 Constraints.fixed(box.width.roundToInt().coerceAtLeast(1), box.height.roundToInt().coerceAtLeast(1)),
             )
