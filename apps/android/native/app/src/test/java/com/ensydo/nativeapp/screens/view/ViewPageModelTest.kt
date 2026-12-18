@@ -103,7 +103,8 @@ class ViewPageModelTest {
         )
         val model = ViewPageModel.parse(json)
         // 0 header, 1-7 the rows, 8 gap, 9 Completed's heading, 10-11 its rows.
-        assertEquals(listOf(9), headingIndices(model))
+        assertEquals(listOf(1, 9), partStarts(model).map { it.first })
+        assertEquals(listOf(9), partStarts(model).filter { it.second != null }.map { it.first })
         assertEquals(1..7, coreRange(model, 0, 7))
         assertEquals(7..10, coreRange(model, 7, 11))
         assertNull(coreRange(model, 0, 0))

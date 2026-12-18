@@ -4,4 +4,6 @@
     <string name="jump_menu">In dieser Liste springen</string>
     <string name="scroll_to_top">Nach oben scrollen</string>
     <string name="scroll_to_bottom">Nach unten scrollen</string>
+    <!-- The pill's section row (C3b), as TalkBack says it once the scroll settles -->
+    <string name="island_section">Abschnitt: %1$s. Doppeltippen für Abschnitte.</string>
 </resources>

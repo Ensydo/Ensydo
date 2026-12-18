@@ -90,6 +90,8 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
+import com.ensydo.nativeapp.ui.IslandSection
+import com.ensydo.nativeapp.ui.PILL_GROWN
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Bar
@@ -264,29 +266,16 @@ fun ListContent(
     val inset = status + 58.dp
     val shown = if (model != null) head.copy(title = model.name) else head
 
-    // The list items that are headings (for the sticky one): the page's header and the filter bar come first.
-    val headings = remember(model, folded) { model?.takeIf { !it.board }?.let { headingIndices(it, folded) }.orEmpty() }
     val insetPx = with(density) { inset.roundToPx() }
-    val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
-    fun stuckNow(): Stuck? {
-        val info = listState.layoutInfo
-        val visible = info.visibleItemsInfo
-        val first = visible.firstOrNull() ?: return null
-        return stuckHeading(
-            headings,
-            first.index,
-            { index ->
-                var offset: Int? = null
-                for (i in visible.indices) if (visible[i].index == index) { offset = visible[i].offset; break }
-                offset
-            },
-            insetPx,
-            heightPx,
-        )
+    // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's
+    // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
+    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
+    val currentKey by remember(starts, linePx) {
+        derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    // Only which heading sticks is read here; where it sits is read in the layer, so a push doesn't recompose the page.
-    val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
-    val stuckPart = stuckIndex?.let { i -> model?.let { m -> partAt(m, folded, i) } }
+    val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
+    var sectionsOpen by remember { mutableStateOf(false) }
 
     // A long list is read by windows: which of the core's items the rows on screen are, for the
     // view model to read around them (a walk over the parts, not the rows; on a scroll's frame).
@@ -455,14 +444,14 @@ fun ListContent(
                 listState,
                 Modifier.testTag(tag).onGloballyPositioned { listTop = it.positionInRoot().y },
                 onView = if (model != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
-                overlay = {
-                    val part = stuckPart
-                    if (part != null && model != null) {
-                        Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                            PartHeading(model, part, folded, onToggleFold, onSetDone, menus)
-                        }
+                section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
+                onSection = { sectionsOpen = true },
+                sectionMenu = model?.takeIf { !it.board }?.let { m ->
+                    {
+                        // Every heading the pill can name (Pinned, a grouped list's groups, sections, Completed).
+                        val sections = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
+                        SectionJumpMenu(sections, { k -> headingIndex(m, folded, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                     }
-                    // (Where a lifted row would drop, the rows make room: [dropShifts].)
                 },
             ) {
                 if (model != null) {
@@ -499,7 +488,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, stuckPart?.key, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap)
+                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -517,7 +506,7 @@ fun ListContent(
                 model,
                 folded,
                 listState,
-                inset = insetPx,
+                inset = linePx,
                 ui = ui,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -614,7 +603,6 @@ private fun LazyListScope.list(
     model: ListModel,
     folded: Set<String>,
     ui: Chrome,
-    stuckKey: String?,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onToggleFold: (String) -> Unit,
@@ -648,10 +636,8 @@ private fun LazyListScope.list(
         if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("gap:" + part.key, gap).height(SECTION_GAP)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(Modifier.dropShift("head:" + part.key, gap).graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
-                    // (the stuck copy over it is the one that edits)
-                    val stuck = stuckKey == part.key
-                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key), editable = !stuck)
+                Box(Modifier.dropShift("head:" + part.key, gap)) {
+                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
                 }
             }
         }
@@ -767,17 +753,15 @@ internal fun gapBefore(part: ListPart) = part.head != null
 
 internal fun gapAfter(part: ListPart) = part.head is PartHead.Pinned
 
-/** The list item index of each heading, in order (after the page's header and the filter bar). */
-internal fun headingIndices(model: ListModel, folded: Set<String>): List<Int> {
-    val out = ArrayList<Int>()
-    walk(model, folded) { part, index -> if (part.head != null) out.add(index) }
+/**
+ * Where each part starts among the list items, in order (its heading, or its first row without
+ * one; after the page's header and the filter bar), with its key while it has a heading: the
+ * section a list item is in (C3b) is the last start at or before it.
+ */
+internal fun partStarts(model: ListModel, folded: Set<String>): List<Pair<Int, String?>> {
+    val out = ArrayList<Pair<Int, String?>>()
+    walk(model, folded) { part, index -> out.add(index to part.key.takeIf { part.head != null }) }
     return out
-}
-
-private fun partAt(model: ListModel, folded: Set<String>, index: Int): ListPart? {
-    var found: ListPart? = null
-    walk(model, folded) { part, i -> if (part.head != null && i == index) found = part }
-    return found
 }
 
 private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }
@@ -991,6 +975,14 @@ internal fun HeadingRow(
     }
 }
 
+/** The pill's section row (C3b) for a part's heading: its name, icon and colour as the heading draws them ([tone]: a list's section's). */
+@Composable
+internal fun headIsland(key: String, head: PartHead, tone: Color? = null, lead: (@Composable () -> Unit)? = null): IslandSection {
+    val look = groupLook(head)
+    val name = headingText(head).ifEmpty { stringResource(R.string.untitled) }
+    return IslandSection(key, name, look.tone ?: tone ?: LocalColors.current.foreground, look.icon, look.iconColor, look.fill, lead)
+}
+
 /** A heading's icon and colours (group-look.ts `groupLook`). */
 private class GroupLook(val icon: List<String>? = null, val iconColor: Color? = null, val fill: Float = 0f, val tone: Color? = null)
 
@@ -1029,7 +1021,7 @@ private fun dayHint(head: PartHead.Group): String? {
 }
 
 @Composable
-private fun headingText(head: PartHead): String = when (head) {
+internal fun headingText(head: PartHead): String = when (head) {
     PartHead.Pinned -> stringResource(R.string.group_pinned)
     is PartHead.Section -> head.name
     PartHead.Completed -> stringResource(R.string.view_completed)
