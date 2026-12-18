@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The splash's background: the app's dark background (ui/tokens/Tokens.kt background) -->
+    <color name="splash_background">#252528</color>
+</resources>

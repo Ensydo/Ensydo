@@ -112,6 +112,8 @@ dependencies {
     // UniFFI's Kotlin bindings call the Rust library through JNA.
     implementation "net.java.dev.jna:jna:$jnaVersion@aar"
     implementation "androidx.activity:activity-compose:$activityComposeVersion"
+    // The start splash on every API level from 26 (res/values/themes.xml, MainActivity).
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.compose.ui:ui:$composeUiTestVersion"
     implementation "androidx.compose.foundation:foundation:$composeUiTestVersion"
     // Behaviour from the platform's components (ModalBottomSheet: drag, scrim, insets, predictive back), styled with Ensydo's tokens.

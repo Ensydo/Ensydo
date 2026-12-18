@@ -95,7 +95,7 @@ object Notices {
         val title = a.title.ifEmpty { c.getString(R.string.notif_untitled) }
         val id = notificationId(a.id)
         val b = Notification.Builder(c, if (a.habit) Alarms.ROUTINES_CHANNEL else Alarms.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(title)
             .setContentText(line(c, a))
             .setWhen(a.at)
@@ -132,7 +132,7 @@ object Notices {
         val style = Notification.InboxStyle()
         for (l in lines) style.addLine(l)
         val b = Notification.Builder(c, Alarms.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(title)
             .setContentText(lines.firstOrNull().orEmpty())
             .setStyle(style)
@@ -175,7 +175,7 @@ object Notices {
         val style = Notification.InboxStyle()
         for (n in names) style.addLine(n)
         val b = Notification.Builder(c, Alarms.ROUTINES_CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(c.resources.getQuantityString(R.plurals.notif_routines, group.size, group.size))
             .setContentText(names.joinToString(", "))
             .setSubText(c.getString(R.string.reminders_habit))
@@ -195,7 +195,7 @@ object Notices {
         b.setVisibility(Notification.VISIBILITY_PRIVATE)
         b.setPublicVersion(
             Notification.Builder(c, Alarms.CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+                .setSmallIcon(R.drawable.ic_stat_ensydo)
                 .setContentTitle(c.getString(text))
                 .build(),
         )
@@ -221,7 +221,7 @@ object Notices {
         if (!nm.areNotificationsEnabled()) return false
         channels(c)
         val n = Notification.Builder(c, Alarms.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(c.getString(R.string.notif_test_title))
             .setContentText(c.getString(R.string.notif_test_body))
             .setAutoCancel(true)

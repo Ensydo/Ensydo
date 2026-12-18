@@ -53,8 +53,8 @@ export type Target =
       note: string;
     }
   /** the colour mark as an Android vector drawable of `size` dp, framed like the adaptive icon's
-   *  foreground (vector.ts) */
-  | { kind: 'markVector'; out: string; size: number; note: string }
+   *  foreground (vector.ts), or at `zoom` instead of the foreground's */
+  | { kind: 'markVector'; out: string; size: number; zoom?: number; note: string }
   /** the README's lockup (LOCKUP): the cube and the name, drawn `scale` times LOCKUP.height high */
   | { kind: 'lockup'; out: string; theme: keyof typeof LOCKUP.themes; scale: number };
 
@@ -99,6 +99,12 @@ const DARK = '#1D1D20';
 /** Android's splash icon, in dp: the box the system draws it in (an icon without its own background)
  *  and the cube inside, the web splash's 4rem at the app's 17 px root font (routes/layout.css) */
 export const SPLASH = { box: 288, mark: 68 };
+
+/** The native app's splash icon (core-splashscreen, without an icon background): the 288 dp box,
+ *  and the zoom that makes the cube fill the 192 dp circle the system shows of it. At zoom 1 the
+ *  outline's farthest point is 86.49 dp from the box's centre (frame.ts's framing at 288 dp), so
+ *  1.11 puts it at 96.0 dp: the cube 189 × 192 dp, its top and bottom corners on the circle. */
+export const NATIVE_SPLASH = { box: 288, zoom: 1.11 };
 
 /** The watch's splash icon, in dp: the icon as scaled into the box the system draws (72 dp with an icon background colour), and
  *  the circle it shows of it (androidx core-splashscreen's values-watch: 90 and 60 dp) */
@@ -166,6 +172,22 @@ export const TARGETS: Target[] = [
     size: 108,
     fit: 'foreground',
     note: "Themed icon: the cube in one colour, the tick cut out; placed like the foreground's cube.",
+  },
+  // The native app's start splash (res/values/themes.xml, core-splashscreen on every API level):
+  // the cube as large as the circle the system shows, sharp at any density
+  {
+    kind: 'markVector',
+    out: nativeRes + 'drawable/splash_ensydo.xml',
+    size: NATIVE_SPLASH.box,
+    zoom: NATIVE_SPLASH.zoom,
+    note: 'The start splash: the cube filling the 192 dp circle the system shows of the 288 dp icon.',
+  },
+  {
+    kind: 'vector',
+    out: nativeRes + 'drawable/ic_stat_ensydo.xml',
+    size: 24,
+    fit: { glyph: 22 },
+    note: "Notification icon: the themed icon's glyph, white on transparent.",
   },
   // Android's start splash (res/values/styles.xml): the cube as large as the web app's own start
   // splash shows it (4rem, routes/layout.css #boot-shell), in the 288 dp the system draws a splash

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The start splash (androidx core-splashscreen, the same on every API level from 26): the cube
+         from drawable/splash_ensydo.xml (pnpm assets) filling the circle the system shows, on the
+         app's background (values-night: the dark one); then the app's own theme. -->
+    <style name="Theme.Ensydo.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_ensydo</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
+    </style>
+</resources>

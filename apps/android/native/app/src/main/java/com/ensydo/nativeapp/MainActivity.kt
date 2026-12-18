@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +41,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
+        // app's theme; it goes as the first frame draws (holdFirstFrame).
+        installSplashScreen()
         if (BuildConfig.DEBUG) strictMode()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
