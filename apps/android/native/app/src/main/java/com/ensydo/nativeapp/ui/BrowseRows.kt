@@ -1,5 +1,21 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ensydo.nativeapp.ui.lucide.ArrowUpDown
+import com.ensydo.nativeapp.ui.lucide.List
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -134,7 +150,10 @@ private val viewRows: BrowseRows = {
     val c = LocalColors.current
     // @feature:views.anytime
     // @feature:views.someday
+    // Kept out of Browse while it's not settled what to do with them (the web's HIDDEN_VIEWS,
+    // K1QQfQmn); each shows while it's the view shown (opened by its link).
     for (kind in Route.ViewKind.entries) {
+        if (view?.kind != kind) continue
         val head = viewHead(kind)
         BrowseRow(
             ui,
@@ -187,36 +206,56 @@ private val areaRows: BrowseRows = {
     }
 }
 
-/** New list, New area, the Archive and the Trash. */
+/** New ▾ (list, area) with Arrange, the Archive and the Trash. */
 private val toolRows: BrowseRows = {
     val c = LocalColors.current
-    // New list, as the web's sidebar ends with it.
+    // New ▾ (a list or an area, the web's New menu) and Arrange beside it, as the web's
+    // phone Browse ends its lists with them.
     // @feature:lists.create
+    // @feature:areas.manage
+    // @feature:views.phone-arrange
     if (browse != null) {
         Spacer(Modifier.height(8.dp))
-        BrowseRow(
-            ui,
-            "tool:new-list",
-            stringResource(R.string.new_list),
-            { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Plus), mono ?: c.mutedForeground) },
-            0,
-            false,
-        ) {
-            ui.barCard = null
-            ui.sheet = SheetKind.NewList
-        }
-        // New area, as the web's sidebar's New menu offers it.
-        // @feature:areas.manage
-        BrowseRow(
-            ui,
-            "tool:new-area",
-            stringResource(R.string.new_area),
-            { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Layers), mono ?: c.mutedForeground) },
-            0,
-            false,
-        ) {
-            ui.barCard = null
-            ui.sheet = SheetKind.NewArea
+        var newOpen by remember { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                BrowseRow(
+                    ui,
+                    "tool:new",
+                    stringResource(R.string.sidebar_new),
+                    { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Plus), mono ?: c.mutedForeground) },
+                    0,
+                    false,
+                    tag = "browse-new",
+                ) { newOpen = true }
+                DropdownMenu(newOpen, { newOpen = false }) {
+                    for ((label, icon, sheet) in listOf(
+                        Triple(R.string.new_menu_list, LucidePaths.List, SheetKind.NewList),
+                        Triple(R.string.new_menu_area, LucidePaths.Layers, SheetKind.NewArea),
+                    )) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { Ico(icon, c.mutedForeground, 18.dp) },
+                            onClick = {
+                                newOpen = false
+                                ui.barCard = null
+                                ui.sheet = sheet
+                            },
+                            modifier = Modifier.testTag(if (sheet == SheetKind.NewList) "new-list" else "new-area"),
+                        )
+                    }
+                }
+            }
+            val arrange = stringResource(R.string.places_arrange)
+            IconButton(
+                onClick = {
+                    ui.barCard = null
+                    ui.sheet = SheetKind.Arrange
+                },
+                modifier = Modifier.testTag("browse-arrange").semantics { contentDescription = arrange },
+            ) {
+                Ico(LucidePaths.ArrowUpDown, c.mutedForeground, 18.dp)
+            }
         }
         // The Archive and the Trash, as the web's tools and nav menu have them.
         // @feature:lists.archive

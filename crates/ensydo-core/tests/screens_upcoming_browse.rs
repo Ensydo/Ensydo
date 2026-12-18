@@ -634,3 +634,45 @@ fn places_carry_their_sections_in_order_for_move_to() {
         json!({ "id": "s2", "name": "Garden" })
     );
 }
+
+// Where Arrange may drag each list (area-drag's `mayGo`): the user's own anywhere but "Shared
+// with you" and the shared areas a drop into would ask about first (`asks`); their own in a shared
+// area that shares it, and someone else's shared through its area, stay; someone else's loose one
+// goes anywhere.
+// @feature:views.phone-arrange
+#[test]
+fn each_list_says_where_arrange_may_drag_it() {
+    let mut r = base();
+    r.push(area("theirs", "b0"));
+    r.push(area("club", "b1"));
+    let shared = |id: &str, order: &str, parent: &str| {
+        let fields = json!({ "name": id, "order": order, "parent": parent, "sharedParent": parent, "deletedAt": null });
+        rec(id, id, &payload("list", &fields))
+    };
+    r.push(shared("beds", "c0", "theirs"));
+    r.push(shared("books", "c1", "club"));
+    r.push(list("loose", "c2", false));
+    let spaces = spaces(&json!([
+        { "id": "theirs", "kind": "list", "role": "editor", "members": 2 },
+        { "id": "beds", "kind": "list", "role": "editor", "members": 2 },
+        { "id": "loose", "kind": "list", "role": "editor", "members": 2 },
+        { "id": "club", "kind": "list", "role": "owner", "members": 2 }
+    ]));
+    let b = browse::build_with(&view_of(r), &cx(), &spaces);
+    let reach = |id: &str| {
+        b.areas
+            .iter()
+            .flat_map(|a| &a.lists)
+            .find(|l| l.id == id)
+            .map(|l| (l.reach, l.asks.clone()))
+            .unwrap()
+    };
+    let (own, none) = (browse::Reach::Own, Vec::<String>::new());
+    assert_eq!(
+        reach("work"),
+        (own, vec!["theirs".to_owned(), "club".to_owned()])
+    );
+    assert_eq!(reach("books"), (browse::Reach::Stays, none.clone()));
+    assert_eq!(reach("beds"), (browse::Reach::Stays, none.clone()));
+    assert_eq!(reach("loose"), (browse::Reach::Others, none));
+}

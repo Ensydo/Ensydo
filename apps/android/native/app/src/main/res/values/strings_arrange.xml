@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_new">New</string>
+    <string name="new_menu_list">List</string>
+    <string name="new_menu_area">Area</string>
+    <string name="places_arrange">Arrange</string>
+    <string name="arrange_title">Arrange lists</string>
+    <string name="arrange_move">Move %1$s</string>
+</resources>

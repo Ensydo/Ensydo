@@ -54,6 +54,35 @@ pub struct Place {
     /// Its sections in their order, for Move to's second step (`MoveToMenu.svelte`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+    /// Where Arrange may drag it (area-drag's `mayGo`); always among its own area's lists.
+    #[serde(default, skip_serializing_if = "Reach::is_own")]
+    pub reach: Reach,
+    /// The areas shared with others it may not be dropped into yet: the move would change who
+    /// sees it, which the web asks first (AreaMoveDialog) and the shell doesn't.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<String>,
+}
+
+/// Where a list may be dragged to from its area (area-drag's `mayGo`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reach {
+    /// The user's own: into any area but "Shared with you".
+    #[default]
+    Own,
+    /// Someone else's, not shared through its area: into any area, "Shared with you" too.
+    Others,
+    /// It stays in its area: someone else's shared through it (its owner moves it out), or the
+    /// user's own shared through a shared area (moving it out asks first, AreaMoveDialog).
+    Stays,
+}
+
+impl Reach {
+    /// The user's own (left out of the JSON).
+    #[must_use]
+    pub fn is_own(&self) -> bool {
+        *self == Self::Own
+    }
 }
 
 /// A list's icon (`lists.ts` `listIcon`): a Lucide icon by name, or an emoji.
@@ -343,6 +372,8 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             icon_stored: stored("icon"),
             color: stored("color"),
             sections: fields.map(sections_of).unwrap_or_default(),
+            reach: Reach::Own,
+            asks: Vec::new(),
         }
     };
 
@@ -385,6 +416,12 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
         .map(|a| a.id.as_str())
         .filter(|id| mine(id))
         .collect();
+    // The live areas others are in: a drop there asks first (AreaMoveDialog).
+    let shared_areas: Vec<&str> = area_lists
+        .iter()
+        .filter(|a| a.is_area && !a.archived && !a.deleted && shared_in(spaces, &a.id))
+        .map(|a| a.id.as_str())
+        .collect();
     let areas = groups
         .iter()
         .map(|g| {
@@ -421,7 +458,22 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
                 lists: g
                     .lists
                     .iter()
-                    .filter_map(|(i, name)| area_lists.get(*i).map(|l| place(&l.id, name.clone())))
+                    .filter_map(|(i, name)| {
+                        area_lists.get(*i).map(|l| {
+                            let (reach, asks) = arrange_reach(
+                                view,
+                                spaces,
+                                &l.id,
+                                head.map(|a| a.id.as_str()),
+                                &shared_areas,
+                            );
+                            Place {
+                                reach,
+                                asks,
+                                ..place(&l.id, name.clone())
+                            }
+                        })
+                    })
                     .collect(),
             }
         })
@@ -456,6 +508,44 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
         )
         .to_owned(),
     }
+}
+
+/// Where Arrange may drag list `id`, shown in area `here` (area-drag's `mayGo`), and the shared
+/// areas a drop into would change who sees it ([`Place::asks`], as [`move_targets`] leaves out).
+fn arrange_reach(
+    view: &ViewData,
+    spaces: &[SpaceInfo],
+    id: &str,
+    here: Option<&str>,
+    shared_areas: &[&str],
+) -> (Reach, Vec<String>) {
+    let text = |key: &str| {
+        view.all_lists
+            .get(id)
+            .and_then(|l| l.fields.get(key))
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+    };
+    let (parent, shared_parent) = (text("parent"), text("sharedParent"));
+    if role_in(spaces, id) != SpaceRole::Owner {
+        // Someone else's shared through its area: its owner moves it out.
+        let reach = if shared_parent.is_some() {
+            Reach::Stays
+        } else {
+            Reach::Others
+        };
+        return (reach, Vec::new());
+    }
+    // Out of the shared area that shares it: every move asks first.
+    if shared_parent.is_some_and(|p| shared_in(spaces, p)) {
+        return (Reach::Stays, Vec::new());
+    }
+    let asks = shared_areas
+        .iter()
+        .filter(|to| Some(**to) != here && Some(**to) != parent && Some(**to) != shared_parent)
+        .map(|to| (*to).to_owned())
+        .collect();
+    (Reach::Own, asks)
 }
 
 /// The areas list `id`'s Move to area offers (`ListMenuItems.svelte` `areaChoices`), the one it

@@ -16,7 +16,7 @@ class BrowseModelTest {
     private val json = JSONObject(
         """{"inbox":{"id":"in","name":"Inbox","count":{"late":2,"today":1},"icon":{"kind":"lucide","name":"inbox"}},"smart":[{"view":"today","count":{"late":1,"today":3}},{"view":"upcoming","count":{"late":0,"today":0}}],"filters":[],"headings":true,""" +
             """"areas":[{"id":"w","name":"Work","shared":false,"lists":[{"id":"a","name":"Garden › Beds","count":{"late":0,"today":0},"icon":{"kind":"emoji","emoji":"🌱"},"color":"green"}]},""" +
-            """{"id":null,"name":null,"shared":true,"lists":[{"id":"s","name":"Groceries","count":{"late":1,"today":0}}]}]}""",
+            """{"id":null,"name":null,"shared":true,"lists":[{"id":"s","name":"Groceries","count":{"late":1,"today":0},"reach":"others"}]}]}""",
     )
 
     @Test
@@ -26,7 +26,7 @@ class BrowseModelTest {
         assertEquals(BrowsePlace("a", "Garden › Beds", 0, 0, ListGlyph.Emoji("🌱"), "green"), b.areas[0].lists.single())
         assertEquals(listOf("Work", null), b.areas.map { it.name })
         assertEquals(listOf(false, true), b.areas.map { it.shared })
-        assertEquals(BrowsePlace("s", "Groceries", 1, 0), b.areas[1].lists.single())
+        assertEquals(BrowsePlace("s", "Groceries", 1, 0, reach = Reach.Others), b.areas[1].lists.single())
         assertEquals(true, b.headings)
     }
 
@@ -35,6 +35,14 @@ class BrowseModelTest {
     fun readsTheSmartViewsWithTheirNumbersInTheCoresOrder() {
         val b = BrowseModel.parse(json)!!
         assertEquals(listOf(BrowseSmart("today", 1, 3), BrowseSmart("upcoming", 0, 0)), b.smart)
+    }
+
+    // Where Arrange may drag each list: the core's `reach`, the user's own when it's left out.
+    // @feature:views.phone-arrange
+    @Test
+    fun readsWhereEachListMayBeDragged() {
+        val b = BrowseModel.parse(json)!!
+        assertEquals(listOf(Reach.Own, Reach.Others), b.areas.map { it.lists.single().reach })
     }
 
     @Test

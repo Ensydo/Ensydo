@@ -78,6 +78,7 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.ui.account.EncryptedNote
@@ -140,7 +141,7 @@ enum class Place { Inbox, Today, Upcoming, Routines }
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
 enum class HeaderMenu { More, View }
 
-enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account }
+enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange }
 
 /**
  * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
@@ -829,6 +830,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 if (id != null) vm.editList(id, name, color, icon) else vm.createArea(name, color?.value, icon?.value, personal)
             }
         }
+
+        ArrangeSheet(ui.sheet == SheetKind.Arrange, state.browse, vm) { ui.sheet = null }
 
         // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
         // @feature:areas.manage
