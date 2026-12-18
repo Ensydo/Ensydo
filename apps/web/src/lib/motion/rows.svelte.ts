@@ -387,7 +387,35 @@ const lifts: {
 const liftedNow = new Set<HTMLElement>();
 
 /** Lays out the rows read for lifting (`liftOut`), all at once; lib/flip.ts calls it before it measures. */
+/**
+ * A row's way of going decided once all the rows going in this update are marked: Svelte asks for
+ * the deferred transition this returns in a microtask, all of them together (`taskMotion`). Or
+ * sooner, all of them, when something measures the layout without the rows going first
+ * (`flushLifts`: a block folding in the same update, `foldAround`).
+ */
+export function goingSoon(node: HTMLElement, decide: () => TransitionConfig) {
+  decisions.set(node, decide);
+  return (): TransitionConfig => {
+    decideGoing();
+    const config = decided.get(node) ?? { duration: 0 };
+    decided.delete(node);
+    return config;
+  };
+}
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not shown
+const decisions = new Map<HTMLElement, () => TransitionConfig>();
+const decided = new WeakMap<HTMLElement, TransitionConfig>();
+function decideGoing() {
+  for (const [node, decide] of decisions) {
+    decisions.delete(node);
+    // (Back before it was asked: Svelte took its outro back and made it interactive again.)
+    if (node.inert) decided.set(node, decide());
+  }
+}
+
 export function flushLifts() {
+  // (Rows going whose way isn't decided yet: read and queued with the others first.)
+  decideGoing();
   // Reads first (whether their parents are positioned), then the writes.
   const statics = lifts.map(
     ({ parent }) => !positionHolds.has(parent) && getComputedStyle(parent).position === 'static',

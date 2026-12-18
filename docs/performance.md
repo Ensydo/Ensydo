@@ -60,8 +60,10 @@ pnpm --filter @ensydo/core exec tsx dev/bench-derived.ts
 ```
 
 More scripts in `apps/web/dev/`: `scroll-check.ts` (a long list or board scrolled down and back at
-4× CPU, with layout counts from CDP), `hang-check.ts` (the phone drawer and the Archive's tabs) and
-`frames-check.ts` ([below](#animation-frames)).
+4× CPU, with layout counts from CDP), `hang-check.ts` (the phone drawer and the Archive's tabs),
+`click-check.ts` (desktop clicks that switch views: the tools, the sidebar's lists, a board's
+filter Reset; Event Timing, long frames and their forced layout, optionally a trace or CPU profile
+per click) and `frames-check.ts` ([below](#animation-frames)).
 
 The server checks the build's inline scripts at start (CSP): restart it after a new build. It
 also limits password logins (10 per email in 15 minutes, in memory): restart it after a few

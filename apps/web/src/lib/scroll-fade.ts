@@ -11,6 +11,7 @@ import { CURVES, REST } from '#lib/motion/runtime/plan.js';
 import { ownerOf, play, type Playing } from '#lib/motion/runtime/play.js';
 import { touchOnly } from '#lib/pointer.js';
 import { readThenWrite } from '#lib/frame-batch.js';
+import { remPx } from '#lib/root-style.js';
 /** Something that follows a sticky element has slid under it: it's really stuck. (What follows
  * may come after its wrapper.) */
 function slidUnder(s: HTMLElement, r: DOMRect, root: HTMLElement) {
@@ -34,7 +35,7 @@ export function holdFades(on: boolean) {
   if (!on) for (const update of waiting ?? []) update();
 }
 
-const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const rem = remPx;
 
 /**
  * A list of tasks: no fade at the top (it faded rows still being read). Once scrolled, an edge

@@ -17,10 +17,20 @@ import { play, type Playing } from '#lib/motion/runtime/play.js';
  */
 export const segmentGlide: Attachment<HTMLElement> = (el) => {
   const ON = ':scope > :is([aria-current="page"], [aria-checked="true"], [aria-selected="true"])';
-  // The thumb is positioned in the control and painted under every choice (z-index -1 in a
-  // stacking context of the control's own): neither changes the layout
-  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  // The thumb is painted under every choice (z-index -1 in a stacking context of the control's
+  // own): no change to the layout
   el.style.isolation = 'isolate';
+  /**
+   * …and positioned in the control, which is made a positioned box for it when the first glide
+   * starts: read as the control was attached, its style restyled the page while a new view was
+   * being built (~40 ms at 4× CPU as Calendar or Updates opened).
+   */
+  let placed = false;
+  const place = () => {
+    if (placed) return;
+    placed = true;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  };
 
   let current = el.querySelector<HTMLElement>(ON);
   let thumb: HTMLElement | null = null;
@@ -55,6 +65,7 @@ export const segmentGlide: Attachment<HTMLElement> = (el) => {
     current = next;
     if (!next || !prev?.isConnected || reducedMotion()) return end();
 
+    place();
     // Where the thumb starts: where it's seen now (mid-glide), else the old choice
     const from = (thumb ?? prev).getBoundingClientRect();
     const to = next.getBoundingClientRect();

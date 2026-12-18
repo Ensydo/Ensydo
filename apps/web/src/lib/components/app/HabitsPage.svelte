@@ -66,6 +66,7 @@
   import type { ComponentProps } from 'svelte';
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
+  import { remPx } from '#lib/root-style.js';
   /** (The dragged one's id, kept after the drop ends: TcKGcpAc) */
   const habitSource = overlaySource();
 
@@ -520,7 +521,7 @@
     ro.observe(el);
     return () => ro.disconnect();
   };
-  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const rem = remPx;
   /**
    * Year: the weeks each card's grid shows, from the page's width: the grid's columns (at least
    * 22rem, a 0.5rem gap) and a card's padding (0.75rem each side); 0 until the width is known
