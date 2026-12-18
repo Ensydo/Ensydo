@@ -23,21 +23,24 @@ use std::rc::Rc;
 
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::filters::NOBODY;
+use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::cmp_utf16;
 use ensydo_kernel::merge::Obj;
-use ensydo_kernel::order::order_between;
+use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::create_item;
+use ensydo_kernel::repo::items::{create_item, update_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
 use ensydo_kernel::sync::gate::Gate;
+use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
 use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{order_at_end, with_tag};
 use ensydo_kernel::view::{ListOut, Record, ViewData, ViewOptions, project};
 use ensydo_kernel::zone::Zone as _;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -78,7 +81,38 @@ pub enum Event {
         /// its tags and person (`forNew`). None: no filter, or none picked.
         #[serde(default)]
         filter: Option<Filter>,
+        /// What the new task's card holds besides its title (the web's draft, `submit`): its
+        /// notes and checklist. None: only its title (quick add).
+        #[serde(default)]
+        draft: Option<Draft>,
     },
+}
+
+/// A new task's card's notes and checklist (`NewTaskDraft.svelte` `submit`'s `body`,
+/// `checklistMode` and `checklist`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    /// Its notes (Markdown).
+    #[serde(default)]
+    pub body: String,
+    /// The checklist is on (`checklistMode`).
+    #[serde(default)]
+    pub checklist_mode: bool,
+    /// Its checklist's lines, in order; blank ones are left out (as `submit` leaves them).
+    #[serde(default)]
+    pub checklist: Vec<DraftLine>,
+}
+
+/// A line of a new task's checklist.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftLine {
+    /// What it says.
+    pub text: String,
+    /// Ticked: done when the task is added.
+    #[serde(default)]
+    pub done: bool,
 }
 
 /// What the page filter (`workspace/filter.svelte.ts` `TaskFilter`) has picked: what a task added
@@ -609,7 +643,7 @@ async fn stored_list(
             space_id: r.space_id,
             payload: r.payload,
         });
-    let watched = indexmap::IndexMap::new();
+    let watched = IndexMap::new();
     let view = project(
         hot,
         &ViewOptions {
@@ -625,6 +659,7 @@ async fn stored_list(
 async fn add(
     engine: Rc<Engine>,
     plan: Plan,
+    lines: Vec<DraftLine>,
     known: Option<ListEnd>,
     cx: Cx,
     now: f64,
@@ -647,9 +682,49 @@ async fn add(
     let mut values = task_values(&plan);
     values.insert("order".into(), json!(order));
     let values = with_reminder(values, &reminder);
-    create_item(engine.as_ref(), &plan.list_id, &values, None)
+    let id = create_item(engine.as_ref(), &plan.list_id, &values, None)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Then its checklist's lines, as `addTask` writes them (`updateChecklist`).
+    if !lines.is_empty() {
+        let orders = orders_between(None, None, lines.len()).map_err(|e| e.to_string())?;
+        let mut changes = IndexMap::new();
+        let stamp = iso_string(now).map_err(|e| e.to_string())?;
+        for (line, order) in lines.into_iter().zip(orders) {
+            let mut c = Obj::new();
+            c.insert("text".into(), json!(line.text));
+            c.insert(
+                "done".into(),
+                if line.done { json!(stamp) } else { Value::Null },
+            );
+            c.insert("order".into(), json!(order));
+            changes.insert(new_id(&mut ShellRandom(&engine.shell)), c);
+        }
+        update_checklist(engine.as_ref(), &id, &changes, now)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(id)
+}
+
+/// A new task's card's notes and checklist on its values (`submit`'s `body`, `checklistMode`);
+/// the checklist's lines, without the blank ones, to write once it's made (a note's too, as
+/// `addTask` writes them).
+fn with_draft(plan: &mut Plan, draft: Option<Draft>) -> Vec<DraftLine> {
+    let Some(d) = draft else { return Vec::new() };
+    plan.values.insert("body".into(), json!(d.body));
+    if !d.checklist_mode {
+        return Vec::new();
+    }
+    plan.values.insert("checklistMode".into(), json!(true));
+    d.checklist
+        .into_iter()
+        .map(|l| DraftLine {
+            text: one_line(&l.text),
+            done: l.done,
+        })
+        .filter(|l| !l.text.is_empty())
+        .collect()
 }
 
 /// Handles an [`Event`]: reads what's typed in the screens' context and starts the add on the
@@ -666,11 +741,12 @@ pub fn update(
         from,
         notebooks,
         filter,
+        draft,
     } = event;
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
     let planned = plan(view, &cx, &input, &from, &notebooks, filter.as_ref());
-    let plan = match planned {
+    let mut plan = match planned {
         Ok(p) => p,
         Err(e) => {
             fx.tell(Effect::Sync(SyncOp::Done {
@@ -680,6 +756,7 @@ pub fn update(
             return;
         }
     };
+    let lines = with_draft(&mut plan, draft);
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     let now = input.now as f64;
     let known = iso_string(now - COLD_DAYS * DAY_MS)
@@ -696,7 +773,7 @@ pub fn update(
             before.wait().await;
         }
         let done = match engine {
-            Some(engine) => add(engine, plan, known, cx, now, ends).await,
+            Some(engine) => add(engine, plan, lines, known, cx, now, ends).await,
             None => Err("the engine isn't open".to_owned()),
         };
         match done {

@@ -15,7 +15,9 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::add::{AddedFrom, AssigneePick, Event as AddEvent, Filter};
+use ensydo_core::features::add::{
+    AddedFrom, AssigneePick, Draft, DraftLine, Event as AddEvent, Filter,
+};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::quick_add::QuickAddInput;
 use ensydo_core::screens::{Event as ScreensEvent, Language};
@@ -239,6 +241,7 @@ impl World {
             from,
             notebooks,
             filter,
+            draft: None,
         }));
         self.settle();
         std::mem::take(&mut self.notes)
@@ -438,6 +441,7 @@ fn the_event_as_json() {
                     ("none".into(), AssigneePick::Out),
                 ]),
             }),
+            draft: None,
         })
     );
     let done = serde_json::to_value(SyncOp::Done {
@@ -508,6 +512,7 @@ fn two_adds_in_a_row(second: &str, second_is_note: bool) {
             from: AddedFrom::Today,
             notebooks: vec![],
             filter: None,
+            draft: None,
         }));
     }
     w.settle_from(true);
@@ -536,4 +541,66 @@ fn a_task_then_a_note_keep_their_order() {
 #[test]
 fn two_tasks_keep_their_order_whatever_is_answered_first() {
     two_adds_in_a_row("Buy bread", false);
+}
+
+/// A new task's card's notes and checklist are written with it (`submit`'s `body`,
+/// `checklistMode` and `checklist`): the checklist's lines in order, the blank ones left out
+/// (Xy5okTUc).
+#[test]
+fn a_cards_notes_and_checklist_come_along() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: "Shop".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        from: AddedFrom::Today,
+        notebooks: vec![],
+        filter: None,
+        draft: Some(Draft {
+            body: "For the weekend".into(),
+            checklist_mode: true,
+            checklist: ["Oat milk", "  ", "Bread"]
+                .into_iter()
+                .map(|t| DraftLine {
+                    text: t.into(),
+                    done: t == "Bread",
+                })
+                .collect(),
+        }),
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 1);
+    let payload = w.records[&ids[0]].payload.clone().unwrap();
+    let fields = &payload["fields"];
+    assert_eq!(fields["title"], "Shop");
+    assert_eq!(fields["body"], "For the weekend");
+    assert_eq!(fields["checklistMode"], true);
+    let mut lines: Vec<(String, String)> = fields["checklist"]
+        .as_object()
+        .unwrap_or_else(|| panic!("no checklist: {payload:?}"))
+        .values()
+        .map(|e| {
+            (
+                e["fields"]["order"].as_str().unwrap().to_owned(),
+                e["fields"]["text"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    lines.sort();
+    let texts: Vec<&str> = lines.iter().map(|(_, t)| t.as_str()).collect();
+    assert_eq!(texts, ["Oat milk", "Bread"]);
+    let done = |text: &str| {
+        fields["checklist"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find(|e| e["fields"]["text"] == text)
+            .is_some_and(|e| e["fields"]["done"].is_string())
+    };
+    assert!(!done("Oat milk") && done("Bread"), "a ticked line is done");
 }
