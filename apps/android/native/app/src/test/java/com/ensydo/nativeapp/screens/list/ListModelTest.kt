@@ -126,8 +126,8 @@ class ListModelTest {
             ),
         )
         // The page's header, the description and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
-        assertEquals(listOf(4, 8), headingIndices(m, emptySet()))
-        assertEquals(listOf(4, 6), headingIndices(m, setOf("s1")))
+        assertEquals(listOf(4 to "sec:s1", 8 to "sec:s2"), partStarts(m, emptySet()))
+        assertEquals(listOf(4 to "sec:s1", 6 to "sec:s2"), partStarts(m, setOf("s1")))
     }
 
     /** A long list read by windows: 1 pinned row, 2 loose, This week's 3, Empty; items 3 to 7 read. */

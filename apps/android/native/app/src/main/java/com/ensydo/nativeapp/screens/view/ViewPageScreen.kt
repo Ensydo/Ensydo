@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.screens.view
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,13 +32,19 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
-import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
-import com.ensydo.nativeapp.screens.list.stuckHeading
+import com.ensydo.nativeapp.screens.list.sectionAt
+import com.ensydo.nativeapp.screens.list.headIsland
+import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.SectionJumpMenu
+import com.ensydo.nativeapp.ui.PILL_GROWN
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -119,17 +123,14 @@ fun ViewPageContent(
     val model = (state as? ScreenState.Ready)?.model
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val insetPx = with(density) { (status + 58.dp).roundToPx() }
-    val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
-
-    val headings = remember(model) { model?.let(::headingIndices).orEmpty() }
-    fun stuckNow() = listState.layoutInfo.visibleItemsInfo.let { visible ->
-        val first = visible.firstOrNull() ?: return@let null
-        stuckHeading(headings, first.index, { i -> visible.firstOrNull { it.index == i }?.offset }, insetPx, heightPx)
+    // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
+    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val starts = remember(model) { model?.let(::partStarts).orEmpty() }
+    val currentKey by remember(starts, linePx) {
+        derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    // Only which heading sticks is read here; where it sits is read in the layer.
-    val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
-    val stuckPart = stuckIndex?.let { i -> model?.let { partAt(it, i) } }
+    val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
+    var sectionsOpen by remember { mutableStateOf(false) }
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -146,18 +147,17 @@ fun ViewPageContent(
         ui,
         listState,
         Modifier.testTag(tag),
-        overlay = {
-            val part = stuckPart
-            val h = part?.head
-            if (h != null) {
-                Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                    PartHeadingRow(h, folded = false, onTap = null)
-                }
+        section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
+        onSection = { sectionsOpen = true },
+        sectionMenu = model?.let { m ->
+            {
+                val sections = jumpSections(m)
+                SectionJumpMenu(sections, { k -> headingIndexOf(m, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
         // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) view(model, empty, ui, stuckPart?.key, onOpenTask, onCheck)
+        if (model != null) view(model, empty, ui, onOpenTask, onCheck)
     }
 }
 
@@ -165,7 +165,6 @@ private fun LazyListScope.view(
     model: ViewPageModel,
     empty: ViewEmpty,
     ui: Chrome,
-    stuckKey: String?,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
 ) {
@@ -175,9 +174,7 @@ private fun LazyListScope.view(
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
-                    PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
-                }
+                PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
             }
         }
         items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
@@ -217,18 +214,24 @@ private inline fun walk(model: ViewPageModel, on: (ListPart, Int) -> Unit) {
     }
 }
 
-/** The list item index of each heading, in order. */
-internal fun headingIndices(model: ViewPageModel): List<Int> {
-    val out = ArrayList<Int>()
-    walk(model) { part, i -> if (part.head != null) out.add(i) }
+/** Where each part starts among the list items, with its key while it has a heading (the section an item is in, C3b). */
+internal fun partStarts(model: ViewPageModel): List<Pair<Int, String?>> {
+    val out = ArrayList<Pair<Int, String?>>()
+    walk(model) { part, i -> out.add(i to part.key.takeIf { part.head != null }) }
     return out
 }
 
-private fun partAt(model: ViewPageModel, index: Int): ListPart? {
-    var found: ListPart? = null
-    walk(model) { part, i -> if (part.head != null && i == index) found = part }
+/** The list item of part [key]'s heading; null when it has none. */
+private fun headingIndexOf(model: ViewPageModel, key: String): Int? {
+    var found: Int? = null
+    walk(model) { part, i -> if (part.key == key && part.head != null) found = i }
     return found
 }
+
+/** The jump menu's rows for a view (C3b): its groups' headings, each with its open count. */
+@Composable
+private fun jumpSections(model: ViewPageModel): List<JumpSection> =
+    model.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
 
 /**
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as

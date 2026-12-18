@@ -118,8 +118,6 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     }
     if (seen == 0f) return
     val label = stringResource(R.string.jump_menu)
-    val untitled = stringResource(R.string.untitled)
-    val completed = stringResource(R.string.view_completed)
     // The section at the top when it opens: marked (the web's `here`).
     val here = if (open) {
         val top = listState.firstVisibleItemIndex
@@ -153,28 +151,60 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
             shape = RoundedCornerShape(Radii.radiusXl),
             modifier = Modifier.testTag("jump-menu"),
         ) {
-            for (s in sections) {
-                DropdownMenuItem(
-                    text = { Txt(s.name?.ifEmpty { untitled } ?: completed, if (s.key == here) Type.rowSemibold else Type.row, c.foreground) },
-                    trailingIcon = { Txt(s.count.toString(), Type.count, c.mutedForeground) },
-                    onClick = { headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false } },
-                    // Closer together than a menu's 48, as the web's entries; 44, the touch size.
-                    modifier = Modifier
-                        .height(44.dp)
-                        .testTag("jump-section-${s.key}")
-                        .semantics { selected = s.key == here }
-                        .then(if (s.key == here) Modifier.background(c.capsule) else Modifier),
-                    contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-                )
-            }
-            if (sections.isNotEmpty()) HorizontalDivider()
-            // Side by side, filling the width, icons only (the web's `jump-arrows`).
-            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { go(0) }
-                Arrow(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", listState.canScrollForward) {
-                    go(maxOf(0, listState.layoutInfo.totalItemsCount - 1))
-                }
-            }
+            JumpItems(sections, here, listState, { s -> headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false } }, { go(it) })
+        }
+    }
+}
+
+/**
+ * The jump menu dropped from the pill's section row (C3b, 3KkysFsI): the page's [sections] (a tap
+ * scrolls to [indexOf] its heading, [inset] under the top), [current] marked, then to the top and
+ * to the bottom, while [open].
+ */
+@Composable
+fun SectionJumpMenu(sections: List<JumpSection>, indexOf: (String) -> Int?, listState: LazyListState, inset: Int, current: String?, open: Boolean, onClose: () -> Unit) {
+    val motion = LocalMotion.current
+    val scope = rememberCoroutineScope()
+    fun go(index: Int, offset: Int = 0) {
+        onClose()
+        scope.launch { if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset) }
+    }
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onClose,
+        shape = RoundedCornerShape(Radii.radiusXl),
+        modifier = Modifier.testTag("island-section-menu"),
+    ) {
+        JumpItems(sections, current, listState, { s -> indexOf(s.key)?.let { go(it, -inset) } ?: onClose() }, { go(it) })
+    }
+}
+
+/** The jump menu's rows: the sections ([here] marked), then to the top and to the bottom. */
+@Composable
+private fun JumpItems(sections: List<JumpSection>, here: String?, listState: LazyListState, onSection: (JumpSection) -> Unit, onIndex: (Int) -> Unit) {
+    val c = LocalColors.current
+    val untitled = stringResource(R.string.untitled)
+    val completed = stringResource(R.string.view_completed)
+    for (s in sections) {
+        DropdownMenuItem(
+            text = { Txt(s.name?.ifEmpty { untitled } ?: completed, if (s.key == here) Type.rowSemibold else Type.row, c.foreground) },
+            trailingIcon = { Txt(s.count.toString(), Type.count, c.mutedForeground) },
+            onClick = { onSection(s) },
+            // Closer together than a menu's 48, as the web's entries; 44, the touch size.
+            modifier = Modifier
+                .height(44.dp)
+                .testTag("jump-section-${s.key}")
+                .semantics { selected = s.key == here }
+                .then(if (s.key == here) Modifier.background(c.capsule) else Modifier),
+            contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+        )
+    }
+    if (sections.isNotEmpty()) HorizontalDivider()
+    // Side by side, filling the width, icons only (the web's `jump-arrows`).
+    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { onIndex(0) }
+        Arrow(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", listState.canScrollForward) {
+            onIndex(maxOf(0, listState.layoutInfo.totalItemsCount - 1))
         }
     }
 }

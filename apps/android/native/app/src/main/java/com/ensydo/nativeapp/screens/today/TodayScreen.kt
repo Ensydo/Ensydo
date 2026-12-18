@@ -15,6 +15,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
 import com.ensydo.nativeapp.screens.list.HeadingRow
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.derivedStateOf
+import com.ensydo.nativeapp.ui.IslandSection
+import com.ensydo.nativeapp.ui.PILL_GROWN
+import com.ensydo.nativeapp.screens.list.SectionJumpMenu
+import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.headIsland
+import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.SECTION_GAP
@@ -162,7 +173,32 @@ fun TodayContent(
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
     // Who checked in to today's routines: each list's people, watched once per list.
     val faces = rememberRoutineFaces((state as? ScreenState.Ready)?.model?.routines.orEmpty(), routineTaps.screens)
-    Page(head, ui, listState, Modifier.testTag(Route.Today.tag)) {
+    // The section under the pill (C3b, 3KkysFsI): each heading's list item, and the part an item on
+    // screen is in from its key; only the section's key is read here, not every frame.
+    val model = (state as? ScreenState.Ready)?.model
+    val density = LocalDensity.current
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    // (Today's heading item holds the gap above it: its section starts a gap further down.)
+    val gapPx = with(density) { SECTION_GAP.roundToPx() }
+    val heads = remember(model, routinesFolded, now) { model?.let { todayHeadings(it, routinesFolded, now) }.orEmpty() }
+    val currentKey by remember(model, linePx, gapPx) {
+        derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
+    }
+    var sectionsOpen by remember { mutableStateOf(false) }
+    Page(
+        head,
+        ui,
+        listState,
+        Modifier.testTag(Route.Today.tag),
+        section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
+        onSection = { sectionsOpen = true },
+        sectionMenu = model?.let { m ->
+            {
+                SectionJumpMenu(todayJumpSections(m), { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
+            }
+        },
+    ) {
         when (state) {
             // Nothing until the core's first model: no spinner for the few ms it takes.
             ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
@@ -185,7 +221,7 @@ private fun LazyListScope.today(
     onFoldRoutines: () -> Unit,
 ) {
     // @feature:habits.today-strip
-    routineBlock("routines", model.routines, routinesFolded, routineTaps, faces) {
+    routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces) {
         RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
     }
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_today), stringResource(R.string.empty_today)) }
@@ -231,6 +267,80 @@ private fun SectionHead(group: TodayGroup) {
         }
     }
 }
+
+/** The section a list item of Today is in, from its [key]: Schedule, the routines, a group; null for the page's header. */
+internal fun todaySectionOf(model: TodayModel, key: Any): String? {
+    val k = key as? String ?: return null
+    return when {
+        k == "head:schedule" || k == "now" || k.startsWith("event:") -> SCHEDULE
+        k == "$ROUTINES:head" || k.startsWith("$ROUTINES/") -> ROUTINES
+        k.startsWith("head:") -> k.removePrefix("head:")
+        else -> model.groups.firstOrNull { k.startsWith(it.key + "/") }?.key
+    }
+}
+
+/** Each of Today's headings' list item, as [TodayContent] lays them out (for its sections' menu). */
+internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long): Map<String, Int> {
+    val out = HashMap<String, Int>()
+    var i = 1
+    val ev = model.events
+    if (ev.count > 0) {
+        out[SCHEDULE] = i
+        i += 1 + ev.chips.size + ev.rows.size + ev.rows.indices.count { nowBefore(ev.rows, it, now) }
+    }
+    if (model.routines.isNotEmpty()) {
+        out[ROUTINES] = i
+        i += 1 + if (routinesFolded) 0 else model.routines.size
+    }
+    if (model.empty) i++
+    for (g in model.groups) {
+        out[g.key] = i
+        i += 1 + g.rows.size
+    }
+    return out
+}
+
+/** Today's sections in its menu (C3b): the Schedule, the routines, then each group with its count. */
+@Composable
+private fun todayJumpSections(model: TodayModel): List<JumpSection> {
+    val out = ArrayList<JumpSection>()
+    if (model.events.count > 0) out.add(JumpSection(SCHEDULE, stringResource(R.string.schedule), model.events.count))
+    if (model.routines.isNotEmpty()) out.add(JumpSection(ROUTINES, stringResource(R.string.list_habits), model.routines.size))
+    for (g in model.groups) out.add(JumpSection(g.key, todayName(g), g.rows.size))
+    return out
+}
+
+@Composable
+private fun todayName(g: TodayGroup): String = when (g.section) {
+    TodaySection.Pinned -> stringResource(R.string.group_pinned)
+    TodaySection.Overdue -> stringResource(R.string.overdue)
+    TodaySection.Done -> stringResource(R.string.view_completed)
+    TodaySection.Evening -> stringResource(R.string.this_evening)
+    TodaySection.List -> g.name.orEmpty()
+}
+
+/** The pill's section row for Today's section [key], as its heading draws it. */
+@Composable
+private fun todayIsland(model: TodayModel, key: String): IslandSection? {
+    val c = LocalColors.current
+    return when (key) {
+        SCHEDULE -> IslandSection(key, stringResource(R.string.schedule), c.foreground, LucidePaths.CalendarDays, c.mutedForeground)
+        ROUTINES -> IslandSection(key, stringResource(R.string.list_habits), c.foreground, LucidePaths.Repeat, c.mutedForeground)
+        else -> {
+            val g = model.groups.firstOrNull { it.key == key } ?: return null
+            when (g.section) {
+                TodaySection.Pinned -> headIsland(key, PartHead.Pinned)
+                TodaySection.Overdue -> headIsland(key, PartHead.Group("overdue", null, 0, 0, null, null))
+                TodaySection.Done -> headIsland(key, PartHead.Completed)
+                TodaySection.Evening -> IslandSection(key, todayName(g), c.foreground, LucidePaths.Moon, c.mutedForeground)
+                TodaySection.List -> IslandSection(key, todayName(g), sectionTone(g.color, g.inbox) ?: c.foreground, lead = { ListMark(g.inbox, g.color, g.icon, size = 16.dp) })
+            }
+        }
+    }
+}
+
+private const val SCHEDULE = "schedule"
+private const val ROUTINES = "routines"
 
 /** The routines' heading: "Routines", folded by a tap, + for a new one of the user's own. */
 @Composable

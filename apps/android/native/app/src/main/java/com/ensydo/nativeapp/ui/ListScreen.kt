@@ -2,6 +2,17 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -155,8 +166,16 @@ fun Page(
     onView: (() -> Unit)? = null,
     /** A menu the View button opens, anchored to it (a `DropdownMenu` its caller keeps open). */
     viewMenu: (@Composable () -> Unit)? = null,
-    /** Drawn over the rows, under the header pill (a list's sticky section heading). */
+    /** Drawn over the rows, under the header pill (Upcoming's drop line). */
     overlay: @Composable BoxScope.() -> Unit = {},
+    /**
+     * The section under the pill (C3b, 3KkysFsI): while there is one the pill grows a row naming it,
+     * which opens [sectionMenu] ([onSection]); null folds the row away. Headings don't stick.
+     */
+    section: IslandSection? = null,
+    onSection: (() -> Unit)? = null,
+    /** The sections' menu, anchored to the pill's section row (a `DropdownMenu` its caller keeps open). */
+    sectionMenu: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -196,6 +215,20 @@ fun Page(
     // Read in composition only as on or off, so the page doesn't recompose on every frame.
     val pillShown by remember { derivedStateOf { pillFade > 0f } }
     val titleMoving by remember { derivedStateOf { pillT > 0f } }
+
+    // The pill's section row: the pill grows from 52 to 90 dp round it while a section is under
+    // the pill (read in layout and drawing only), the row fading in after it. The last section
+    // stays drawn while the row folds away.
+    val grown = pill && section != null
+    val pillHeight = animateDpAsState(if (grown) PILL_GROWN else PILL_HEIGHT, motion.tween(EnsydoTokens.duration.move, easing = Ease.InOut), label = "pillHeight")
+    val rowFade = animateFloatAsState(if (grown) 1f else 0f, motion.tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseInOut), label = "pillRow")
+    val kept = remember { mutableStateOf(section) }
+    SideEffect { if (section != null) kept.value = section }
+    val rowSection = section ?: kept.value
+    // TalkBack hears the section once the scroll settles, not on every change while it runs.
+    val settled = if (listState.isScrollInProgress) null else section
+    val said = remember { mutableStateOf(settled) }
+    SideEffect { if (settled != null || !grown) said.value = settled }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         LazyColumn(
@@ -253,7 +286,11 @@ fun Page(
                 Modifier
                     .padding(start = 12.dp, end = 12.dp, top = status + 6.dp)
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .layout { m, cs ->
+                        val h = pillHeight.value.roundToPx()
+                        val p = m.measure(cs.copy(minHeight = h, maxHeight = h))
+                        layout(p.width, h) { p.place(0, 0) }
+                    }
                     .graphicsLayer {
                         alpha = pillFade
                         val s = 0.94f + 0.06f * pillT
@@ -264,13 +301,29 @@ fun Page(
                         drawShadowLayers(c.shadowIsland, Offset.Zero, size, 26.dp.toPx())
                     }
                     .background(c.island, RoundedCornerShape(EnsydoTokens.radius.island))
+                    .clip(RoundedCornerShape(EnsydoTokens.radius.island))
                     .tap(role = null) { },
             ) {
+                if (rowSection != null) IslandSectionRow(rowSection, said.value.takeIf { grown }, { rowFade.value }, onSection.takeIf { grown }, sectionMenu)
                 Row(
-                    Modifier.fillMaxSize().padding(start = 20.dp, end = 4.dp).offset(y = 1.dp),
+                    Modifier.fillMaxWidth().height(PILL_HEIGHT).padding(start = 20.dp, end = 4.dp).offset(y = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Spacer(Modifier.weight(1f))
+                    if (titleSize.width == 0) {
+                        // Opened already scrolled: the header was never laid out, so there's no
+                        // title to move in; the pill draws its own, at its size.
+                        PageTitle(
+                            head,
+                            Modifier.weight(1f).graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                scaleX = PILL_TITLE_SCALE
+                                scaleY = PILL_TITLE_SCALE
+                            }.testTag("pill-title"),
+                            Modifier.clearAndSetSemantics { text = AnnotatedString(head.title) },
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
@@ -307,6 +360,69 @@ fun Page(
             )
             DisposableEffect(Unit) { onDispose { move.shown = false } }
         }
+    }
+}
+
+/** The pill's height, and its height with the section row (C3b). */
+internal val PILL_HEIGHT = 52.dp
+internal val PILL_GROWN = 90.dp
+
+/**
+ * The section the pill names (C3b): its [key], [name] in [tone], and its heading's icon ([icon] in
+ * [iconColor], [iconFill]) or [lead] in its place (a list's mark), as its heading draws them.
+ */
+@Immutable
+class IslandSection(
+    val key: String,
+    val name: String,
+    val tone: Color,
+    val icon: List<String>? = null,
+    val iconColor: Color? = null,
+    val iconFill: Float = 0f,
+    val lead: (@Composable () -> Unit)? = null,
+)
+
+/**
+ * The pill's second row (C3b): the section's icon and name in its colour and a small ▾, on the
+ * pill itself; the whole row (48 dp) opens the sections' menu. [said] is what TalkBack hears, a
+ * polite live region, once the scroll settles.
+ */
+@Composable
+private fun IslandSectionRow(section: IslandSection, said: IslandSection?, fade: () -> Float, onOpen: (() -> Unit)?, menu: (@Composable () -> Unit)?) {
+    val c = LocalColors.current
+    val spoken = said?.let { stringResource(R.string.island_section, it.name) }
+    Box(
+        Modifier
+            .padding(top = PILL_GROWN - 48.dp)
+            .fillMaxWidth()
+            .height(48.dp)
+            .graphicsLayer { alpha = fade() }
+            .testTag("island-section")
+            .then(if (onOpen != null) Modifier.tap(onClick = onOpen) else Modifier)
+            .clearAndSetSemantics {
+                if (spoken != null) {
+                    contentDescription = spoken
+                    liveRegion = LiveRegionMode.Polite
+                    if (onOpen != null) role = Role.Button
+                }
+            },
+    ) {
+        Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val lead = section.lead
+            if (lead != null) {
+                lead()
+                Spacer(Modifier.width(6.dp))
+            } else if (section.icon != null) {
+                Ico(section.icon, section.iconColor ?: section.tone, 16.dp, fillAlpha = section.iconFill)
+                Spacer(Modifier.width(6.dp))
+            }
+            Txt(section.name, Type.rowSemibold, section.tone, Modifier.weight(1f, fill = false).testTag("island-section-name"))
+            if (onOpen != null) {
+                Spacer(Modifier.width(4.dp))
+                Ico(LucidePaths.ChevronDown, c.subtleForeground, 14.dp)
+            }
+        }
+        menu?.invoke()
     }
 }
 
