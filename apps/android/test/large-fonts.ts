@@ -66,13 +66,14 @@ function check(what: string, ok: boolean, detail: unknown = '') {
 
 let server: ChildProcess | null = null;
 async function startServer() {
-  server = spawn('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'dev/e2e-server.ts'], {
+  server = spawn(join(REPO, 'dev/e2e-server.sh'), [], {
     cwd: REPO,
     env: { ...process.env, TEST_INSTANCE: String(INSTANCE) },
     stdio: ['ignore', 'ignore', 'inherit'],
     detached: true,
   });
-  for (let i = 0; i < 120; i++) {
+  // It builds the Rust server first (cargo, release): minutes on a cold build.
+  for (let i = 0; i < 900; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) return;
     } catch {

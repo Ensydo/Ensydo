@@ -1,6 +1,4 @@
-//! Pull, push and forget over the records table: a port of `apps/server/src/sync.ts` (with the
-//! parts of quotas.ts, spaces.ts `createLists`, sharing.ts, pending-shares.ts and groups.ts its
-//! queries are made of). The messages are `ensydo_types::protocol`'s; the routes are
+//! Pull, push and forget over the records table. The messages are `ensydo_types::protocol`'s; the routes are
 //! `routes/sync.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -47,8 +47,7 @@ fn too_many() -> ApiError {
     refused(StatusCode::TOO_MANY_REQUESTS, "too_many_attempts")
 }
 
-/// The rate limits of routes/auth.ts, by the same names and numbers (they share the counts with
-/// the TS server on the same database).
+/// The auth routes' rate limits, by name and number.
 struct Limits {
     throttle: LoginThrottle,
     ip_failures: LoginThrottle,

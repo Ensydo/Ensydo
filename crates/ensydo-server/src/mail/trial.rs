@@ -1,8 +1,7 @@
-//! The free trial's emails: `emailTrial` of `apps/server/src/mail.ts` (`TrialMail`, `TrialFacts`,
-//! `TRIAL_TEXTS`, `trialDay`, `priceLine`), with their en and de texts.
+//! The free trial's emails, with their en and de texts.
 //!
 //! `trial_mail` builds what is sent, `(subject, text, html)`, without sending; `send_trial` sends
-//! it. The output is byte for byte what the TS renders (`fixtures/trial-mails.json`).
+//! it. The output matches `fixtures/trial-mails.json` byte for byte.
 
 use ensydo_kernel::money::format_money;
 use url::Url;
@@ -383,7 +382,7 @@ mod tests {
         .unwrap()
     }
 
-    /// What TS renders for each case (`fixtures/trial-mails.json`), byte for byte.
+    /// What each case renders (`fixtures/trial-mails.json`), byte for byte.
     #[test]
     fn trial_mails_render_what_ts_renders() {
         let f: Fixture =

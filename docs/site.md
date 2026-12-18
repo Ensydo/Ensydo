@@ -98,8 +98,8 @@ and **the docs** (`/docs/`, Starlight, `src/content/docs/docs/`: self-hosting an
 page, for people who run a server) are split by audience, like Ghost's help and docs. Instructions
 go there, never on the marketing pages, which link to them.
 
-- A new server setting goes into `apps/server/src/env-reference.ts` (the Configuration page;
-  `test/env-reference.test.ts` fails without it). One only Ensydo's own servers use (paid sync,
+- A new server setting goes into `crates/ensydo-server/env-reference.ts` (the Configuration page;
+  the server's config tests, `src/config/tests.rs`, fail without it). One only Ensydo's own servers use (paid sync,
   the feedback inbox, the official app's App Links) goes into its `HOSTED_SETTINGS` instead, which
   the site doesn't show. The public docs name nothing of the
   hosted service's own setup (its hosting provider, staging, internal tools) in examples. **Why:**
@@ -121,7 +121,7 @@ go there, never on the marketing pages, which link to them.
   current state only (no dates, no history, no decision references; the history goes into
   [the decisions](decisions/)), plain explanation on top, exact below, diagrams as Mermaid blocks in the
   file (the Git host and the site draw them, the site in its theme).
-  `apps/server/test/crypto-doc.test.ts` fails when a key derivation context or domain string in
-  core isn't named there, so update text and diagrams with the code.
+  `crates/ensydo-server/ts-tests/crypto-doc.test.ts` fails when a key derivation context or domain string in
+  core or the server isn't named there, so update text and diagrams with the code.
 - `compose.example.yaml` and `.env.example` must keep `dev/selfhost-smoke.sh` (CI job `selfhost`)
   green and the quick start true.

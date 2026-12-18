@@ -18,7 +18,7 @@ platform), the steps to reproduce it, and what an attacker gains. A proof of con
   [docs/crypto-details.md](docs/crypto-details.md): anything that lets the server, its operator, or
   someone with the database read content, keys or passwords it shouldn't, forge or swap data
   without the clients noticing, or reach a shared list it wasn't given.
-- **The server** (`apps/server`): authentication, sessions, passkeys, sharing, invitations,
+- **The server** (`crates/ensydo-server`): authentication, sessions, passkeys, sharing, invitations,
   attachments, rate limits, anything that crosses accounts.
 - **The apps:** web (`apps/web`), Android and Wear OS (`apps/android`), desktop (`apps/desktop`),
   the browser extension (`apps/extension`), the CLI (`apps/cli`), and the shared code in

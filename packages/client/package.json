@@ -13,8 +13,5 @@
   "dependencies": {
     "@ensydo/core": "workspace:*",
     "hono": "^4.13.18"
-  },
-  "devDependencies": {
-    "@ensydo/server": "workspace:*"
   }
 }

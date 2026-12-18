@@ -70,8 +70,7 @@ pub enum TlsPlan {
 
 impl TlsPlan {
     /// postgres.js' choice for `ssl` (the URL's `sslmode`, else its `ssl`; `databaseTls` when
-    /// there's a CA, `DATABASE_CA`). `PGSSLMODE` isn't read (the TS server's settings don't name
-    /// it either).
+    /// there's a CA, `DATABASE_CA`). `PGSSLMODE` isn't read.
     #[must_use]
     pub fn of(mode: Option<&str>, has_ca: bool) -> Self {
         if has_ca {

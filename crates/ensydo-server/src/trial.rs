@@ -1,5 +1,4 @@
-//! The free trial of Ensydo Sync: `apps/server/src/trial.ts`
-//! (docs/decisions/the-sync-trial.md). A new account that starts syncing through the sync flow
+//! The free trial of Ensydo Sync (docs/decisions/the-sync-trial.md). A new account that starts syncing through the sync flow
 //! gets `TRIAL_DAYS` of free sync (a `trial` grant), once per email address. Its mails (welcome,
 //! three days before the end, the last day, the day before the server copy goes) and the
 //! deletion of the server copy `TRIAL_KEEP_DAYS` after a trial that ended without a plan are the

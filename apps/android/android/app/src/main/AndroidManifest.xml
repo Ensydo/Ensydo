@@ -49,8 +49,8 @@
             </intent-filter>
 
             <!-- The login in the browser comes back here: through the verified App Link from the
-                 default server (APP_LINK_CALLBACK in apps/server/src/app.ts), which only this app
-                 can receive, or through the scheme from self-hosted ones (APP_CALLBACK). -->
+                 default server (APP_LINK_CALLBACK in the server's routes/auth.rs), which only this
+                 app can receive, or through the scheme from self-hosted ones (APP_CALLBACK). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

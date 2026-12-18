@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, type BrowserContext } from '@playwright/test';
 import {
   appLoginSecret,
@@ -16,7 +15,7 @@ import {
   setUp,
   tasks,
   test,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 
 /**
@@ -25,19 +24,9 @@ import {
  * The app's side runs here in Node, as native/login.ts does it.
  */
 
-const instance = Number(process.env.TEST_INSTANCE ?? 0);
+// The link's host; the test takes only its path and token.
 const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: {
-      ...process.env,
-      // The link's host; the test takes only its path and token.
-      ENSYDO_APP_URL: 'http://127.0.0.1',
-      ENSYDO_DATA_KEY: E2E_DATA_KEY,
-      DATABASE_URL:
-        process.env.E2E_DATABASE_URL ??
-        `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-    },
-  }).toString();
+  serverCli(args, { env: { ENSYDO_APP_URL: 'http://127.0.0.1' } }).toString();
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 16; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';

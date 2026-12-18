@@ -1,4 +1,4 @@
-//! Groups (gpdH6hma): `apps/server/src/groups.ts` and `routes/groups.ts`. A named set of people
+//! Groups (gpdH6hma). A named set of people
 //! with one owner, to share lists with. No group key and no group-owned lists: sharing with a
 //! group invites each of its people as usual (their apps seal the keys), and the server notes the
 //! link (`space_groups`) and why each member is in a list (`space_members.direct`,

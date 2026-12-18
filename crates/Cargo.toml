@@ -115,7 +115,7 @@ httpdate = "1.0.3"
 # Request and response types axum is built on, for the middleware.
 http = "1.6.0"
 http-body-util = "0.1.5"
-# Structured logs and spans (the TS server's console lines and OpenTelemetry spans).
+# Structured logs and spans (console lines and OpenTelemetry spans).
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi", "json"] }
 # Calendars and pages the server fetches for the clients (calendar.rs, link_title.rs): brotli

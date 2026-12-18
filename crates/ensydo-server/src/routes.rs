@@ -1,5 +1,4 @@
-//! The API's routes, one module per TS route module (`apps/server/src/routes/*.ts`), added to
-//! the app by [`api`]. Each is added under its key in the policy table, which gives it its gate.
+//! The API's routes, one module per area, added to the app by [`api`]. Each is added under its key in the policy table, which gives it its gate.
 
 use std::sync::Arc;
 

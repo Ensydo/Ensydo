@@ -1,7 +1,7 @@
 //! WebAuthn ceremonies as `@simplewebauthn/server` 14 runs them for routes/passkeys.ts: the
 //! options for `navigator.credentials.create()` and `.get()`, and the checks of the answers.
 //!
-//! Only what the TS server uses: every ceremony requires user verification, registration asks for
+//! Only what the server uses: every ceremony requires user verification, registration asks for
 //! no attestation (`attestation: "none"`), and the keys are EdDSA (Ed25519), ES256 (P-256) and
 //! RS256. Known differences from the library (docs/decisions, the Rust server's WebAuthn row):
 //! attestation statements of formats other than `none` are accepted without verifying their
@@ -566,7 +566,7 @@ mod tests {
     const RP: &str = "app.example.test";
     const CHALLENGE: &str = "Y2hhbGxlbmdl";
 
-    /// A software authenticator, like apps/server/test/authenticator.ts.
+    /// A software authenticator.
     enum Key {
         P256(p256::ecdsa::SigningKey),
         Ed(ed25519_dalek::SigningKey),

@@ -1,6 +1,5 @@
-//! Login passwords, hashed with argon2id: a port of `apps/server/src/passwords.ts`. The hashes
-//! are PHC strings with node-argon2's defaults, so Node's hashes verify here and the other way
-//! round, and stronger parameters later still verify old hashes.
+//! Login passwords, hashed with argon2id. The hashes are PHC
+//! strings with node-argon2's defaults, so hashes made by earlier releases verify here, and stronger parameters later still verify old hashes.
 
 use argon2::password_hash::{PasswordHasher as _, PasswordVerifier as _};
 use argon2::{Algorithm, Argon2, Params, Version};

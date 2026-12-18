@@ -1,4 +1,4 @@
-//! One-time codes that prove an email address: a port of `apps/server/src/email-codes.ts`.
+//! One-time codes that prove an email address.
 //! 6 digits, mailed to the address, typed into the same screen that holds the password. A new
 //! code replaces the one before for the same purpose, address and account.
 

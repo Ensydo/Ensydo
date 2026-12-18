@@ -24,7 +24,7 @@ servers() {
   mkdir -p "$logs/files"
   common=(
     DATABASE_URL="$db_url"
-    # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, dev/compose.e2e.yaml)
+    # The e2e servers' fixed data key (dev/e2e-server.sh, dev/compose.e2e.yaml)
     ENSYDO_DATA_KEY=CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
     ENSYDO_FILES_DIR="$logs/files" ENSYDO_VAPID_SUBJECT=mailto:e2e@example.test
     ENSYDO_SMTP_HOST=127.0.0.1 ENSYDO_SMTP_PORT=1025 ENSYDO_SMTP_SECURITY=off
@@ -74,7 +74,7 @@ case "${1:-}" in
     (cd "$root/crates" && cargo build --locked --release -p ensydo-server)
     "$root/crates/ensydo-wasm/shim/build.sh" --app
     (cd "$root" && ENSYDO_CORE=rust pnpm --filter @ensydo/web build &&
-      node apps/server/src/precompress.ts apps/web/build)
+      node dev/precompress.ts apps/web/build)
     ;;
   up)
     command -v "$mailpit" >/dev/null || { echo "no mailpit: put it on PATH or set MAILPIT" >&2; exit 1; }

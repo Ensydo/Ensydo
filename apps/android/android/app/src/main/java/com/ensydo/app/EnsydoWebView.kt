@@ -14,12 +14,12 @@ import com.getcapacitor.CapacitorWebView
 
 /**
  * The app's WebView (res/layout/capacitor_bridge_layout_main.xml replaces Capacitor's): the page
- * runs at https://localhost, so autofill services were told the login form belongs to
- * "localhost" and offered nothing saved for app.ensydo.com on the web. This tells them the
- * server's domain instead ([AutofillDomain], set by the web code for the server it talks to).
- * Password managers believe a non-browser app's web domain only when the domain's
- * /.well-known/assetlinks.json names the app (`get_login_creds`, apps/server passkeys.ts), so a
- * server that doesn't vouch for this APK gets nothing from it.
+ * runs at https://localhost, so autofill services were told the login form belongs to "localhost"
+ * and offered nothing saved for app.ensydo.com on the web. This tells them the server's domain
+ * instead ([AutofillDomain], set by the web code for the server it talks to). Password managers
+ * believe a non-browser app's web domain only when the domain's /.well-known/assetlinks.json names
+ * the app (`get_login_creds`, the server's routes/passkeys.rs), so a server that doesn't vouch for
+ * this APK gets nothing from it.
  */
 class EnsydoWebView(context: Context, attrs: AttributeSet?) : CapacitorWebView(context, attrs) {
 

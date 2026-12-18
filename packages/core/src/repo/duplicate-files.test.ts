@@ -15,7 +15,7 @@ import { MemoryStorage } from '../sync/storage';
 import { HttpError, type FileTransport, type Transport } from '../sync/transport';
 
 /**
- * A file store that behaves like the server's (apps/server/src/files.ts): one row per
+ * A file store that behaves like the server's (crates/ensydo-server/src/files.rs): one row per
  * (space, id) with one item; copying onto a row that exists is a no-op; delete drops the row
  * and the stored file. `old`: a server from before copies under a new ID (it looks for the
  * source under the new ID: 404).

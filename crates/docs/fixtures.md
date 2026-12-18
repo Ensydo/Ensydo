@@ -36,14 +36,11 @@ The fixtures are written by TS, never by hand:
   schema's keys in its order) or BadShareError with valibot's first issue; `tests/sharing.rs` must
   give the same. After changing ShareMessageSchema or upgrading valibot:
   `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-share`, then `pnpm format`.
-- `ensydo-server/fixtures/route-policies.json`: `apps/server/test/rust-policy-fixture.test.ts`
-  checks it holds `ROUTE_POLICIES` (routes/policy.ts); the Rust server registers only routes it
-  names. After changing the policy table: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-policy` in
-  `apps/server`.
-- `ensydo-server/fixtures/mails.json`: `apps/server/test/rust-mail-fixture.test.ts` keeps what
-  the TS server's mails are (subject, text, HTML); the Rust templates must match byte for byte.
-  After changing a template or mail-html.ts: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-mail` in
-  `apps/server`.
+- `ensydo-server/fixtures/route-policies.json`: the route policy table itself (`policy.rs`); the
+  server registers only routes it names. A new route gets its line here, edited by hand.
+- `ensydo-server/fixtures/mails.json`: the mails as they are sent (subject, text, HTML), which
+  the templates must match byte for byte. A change to a template changes this file with it, by
+  hand, in the same commit.
 - `ensydo-kernel/fixtures/merge.fixture.json`: `packages/core/src/rust-merge-fixtures.test.ts` runs seeded
   random payloads through merge.ts (merge, normalize, setFields, keepMovedOn, mergeText,
   canonicalJson); `tests/merge.rs` must give the same `JSON.stringify`, key order included. After

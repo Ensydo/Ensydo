@@ -1,5 +1,4 @@
-//! The web app on the API's origin: the cases of `apps/server/test/static.test.ts` against the
-//! Rust server's `withStatic` port (`static_files.rs`, `Api::into_router_with`). No database is
+//! The web app on the API's origin (`static_files.rs`, `Api::into_router_with`). No database is
 //! needed: the pool never connects, and only routes that don't read it are asked.
 
 #![expect(

@@ -1,5 +1,5 @@
-//! Device tokens for password login (a "device cookie"): a port of
-//! `apps/server/src/login-devices.ts`. `<nonce>.<mac>`, the mac by the data key's lookup HMAC
+//! Device tokens for password login (a "device cookie"):
+//! `<nonce>.<mac>`, the mac by the data key's lookup HMAC
 //! over the address and nonce, so the server keeps no state. A token only says "this device
 //! knew the password once": it signs nobody in.
 

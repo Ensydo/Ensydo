@@ -22,9 +22,10 @@ export function resolveAsset(root: string, url: string): string | null {
 }
 
 /**
- * The Content-Security-Policy of the app's pages: like the web app's (apps/server/src/static.ts),
- * only the bundle's own scripts and index.html's inline ones (by hash) run. Unlike there, the API
- * is another origin, chosen by the user: fetches and images may go to any server.
+ * The Content-Security-Policy of the app's pages: like the web app's (the server's
+ * static_files.rs), only the bundle's own scripts and index.html's inline ones (by hash) run.
+ * Unlike there, the API is another origin, chosen by the user: fetches and images may go to any
+ * server.
  */
 export function contentSecurityPolicy(inlineHashes: string[]): string {
   return [

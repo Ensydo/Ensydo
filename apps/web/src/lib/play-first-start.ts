@@ -6,7 +6,7 @@ import type { PlayReferrer } from './play-invite';
  * boot loads this, after the start (app/boot.svelte.ts fromPlay), never a browser.
  */
 
-/** Handles are 32 random bytes, base64url (apps/server/src/join-handles.ts). */
+/** Handles are 32 random bytes, base64url (crates/ensydo-server/src/invitations.rs). */
 const HANDLE = /^[A-Za-z0-9_-]{43}$/;
 
 /**

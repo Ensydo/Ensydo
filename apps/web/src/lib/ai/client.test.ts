@@ -154,9 +154,12 @@ describe('where Ask may send', () => {
       expect(reachable(p.base, false), p.id).toBe(true);
   });
 
-  it('matches the web app’s Content-Security-Policy (apps/server/src/static.ts)', () => {
-    const src = readFileSync(new URL('../../../../server/src/static.ts', import.meta.url), 'utf8');
-    const listed = /AI_ORIGINS = \[([\s\S]*?)\]/.exec(src)![1]!.match(/'[^']+'/g)!;
+  it('matches the web app’s Content-Security-Policy (the server’s static_files.rs)', () => {
+    const src = readFileSync(
+      new URL('../../../../../crates/ensydo-server/src/static_files.rs', import.meta.url),
+      'utf8',
+    );
+    const listed = /AI_ORIGINS: \[&str; \d+\] = \[([\s\S]*?)\]/.exec(src)![1]!.match(/"[^"]+"/g)!;
     expect(listed.map((s) => s.slice(1, -1))).toEqual([...WEB_ORIGINS]);
   });
 

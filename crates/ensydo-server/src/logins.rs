@@ -1,8 +1,6 @@
 //! A password account's login as it changes: a new password (a change or a reset link), the same
 //! password on stronger parameters, the ways in a reset revokes, the reset links themselves, and
-//! the move to a new address. Ports of `apps/server/src/auth.ts` (`setPassword`,
-//! `strengthenPassword`, `revokeWaysIn`, `createPasswordReset` and the rest) and
-//! `email-change.ts`.
+//! the move to a new address.
 
 use ensydo_types::keys::{KdfParams, PutKeys};
 use serde::Serialize;

@@ -16,10 +16,10 @@ import { checkedLoginParams, PARAMS_BEFORE } from '@ensydo/core';
 import type { GroupsApi } from '@ensydo/core/groups';
 import type { GroupsResponse } from '@ensydo/core/protocol-groups';
 import { SYNC_PROTOCOL, type LoginParams, type PendingInviteResult } from '@ensydo/core/protocol';
-import type { AppType } from '@ensydo/server/app';
+import type { AppType } from './api-types';
 import { hc } from 'hono/client';
 
-/** Only the server's types are used (`import type`); none of its code ends up in a client. */
+/** The API's types (api-types.ts); no code of its own. */
 export type Client = ReturnType<typeof hc<AppType>>;
 
 /** The server's API as a typed client; `fetch` adds what the platform needs (token, timeout). */

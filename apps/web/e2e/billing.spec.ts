@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import {
   emailOf,
@@ -17,14 +16,14 @@ import {
   signUpWithCode,
   tasks,
   test,
-  E2E_DATA_KEY,
+  serverCli,
   emailHmacHex,
   trialHashHex,
 } from './helpers';
 
 /*
  * Paid sync (docs/decisions/ "Paid sync"), on the e2e server's second app with
- * BILLING=sandbox (apps/server/dev/e2e-server.ts: the port after the app's + 5; the Docker stack's
+ * BILLING=sandbox (dev/e2e-server.sh: the port after the app's + 5; the Docker stack's
  * ensydo-billing service, E2E_BILLING_URL), same database. The donate prompt on the plain one.
  */
 const instance = Number(process.env.TEST_INSTANCE ?? 0);
@@ -33,16 +32,7 @@ const BILLING =
   (process.env.E2E_BASE_URL ? '' : `http://127.0.0.1:${8795 + instance * 10}`);
 
 /** The server's admin command line, on the e2e database. */
-const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: {
-      ...process.env,
-      ENSYDO_DATA_KEY: E2E_DATA_KEY,
-      DATABASE_URL:
-        process.env.E2E_DATABASE_URL ??
-        `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-    },
-  });
+const cli = (...args: string[]) => serverCli([...args]);
 
 /**
  * The address had its free trial already (trial.ts trialEmailHash; e2e addresses need no more

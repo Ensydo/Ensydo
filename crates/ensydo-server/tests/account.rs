@@ -1,8 +1,8 @@
 //! The account's own routes end to end against a real database: agents and API keys (making
 //! them, pairing an agent and logging in with a key, what those sessions may do, the notice mail,
 //! signing out and removing), routes/me.ts' settings and routes/push.ts. The API suite
-//! (`apps/server/test/api/agents.test.ts`, `me.test.ts`, `push.test.ts`) checks the same against
-//! both servers.
+//! (`crates/ensydo-server/ts-tests/api`: `agents.test.ts`, `me.test.ts`, `push.test.ts`) checks the
+//! same through HTTP.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 //! People are made in the database with a session that just proved them (no password hashing).

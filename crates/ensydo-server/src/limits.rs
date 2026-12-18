@@ -1,6 +1,5 @@
-//! Counters for rate limits that all instances share: a port of `PgCounter` and `SharedLimiter`
-//! from `apps/server/src/limits.ts` (the addresses and networks are in `net`; the in-memory
-//! `MemoryCounter` isn't ported), and the in-memory `RateLimiter` of the limits that only count
+//! Counters for rate limits that all instances share: the Postgres counter and the shared
+//! limiter (the addresses and networks are in `net`), and the in-memory `RateLimiter` of the limits that only count
 //! in one process.
 
 use std::collections::BTreeMap;

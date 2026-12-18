@@ -12,7 +12,7 @@ import {
   signUpWithCode,
   syncNow,
   test,
-  E2E_DATA_KEY,
+  serverCli,
   emailHmacHex,
 } from './helpers';
 
@@ -36,10 +36,7 @@ const databaseUrl =
   `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`;
 
 /** The server's admin command line, on the e2e database (admin.spec.ts). */
-const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: { ...process.env, ENSYDO_DATA_KEY: E2E_DATA_KEY, DATABASE_URL: databaseUrl },
-  });
+const cli = (...args: string[]) => serverCli([...args]);
 
 /** Every session of `email` signed in an hour ago, as if the user had been on for a while. */
 function signedInLongAgo(email: string) {
@@ -53,7 +50,7 @@ function signedInLongAgo(email: string) {
     'pnpm',
     [
       '--filter',
-      '@ensydo/server',
+      '@ensydo/web',
       'exec',
       'node',
       '--input-type=module',

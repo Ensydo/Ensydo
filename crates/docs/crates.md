@@ -35,12 +35,12 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
   for the nonces; it answers reads on a second connection (`SqliteReader`), so they don't wait
   for a write ([why](core-pattern.md#a-big-pull-without-stale-screens)). The Android app takes it only into a developer build (`dev/core-android.sh`,
   `-PensydoNative`; apps/android/README.md), never a release.
-- `ensydo-server/`: the server in Rust (S1: config, migrations, the HTTP middleware and the route
-  policy, sign-up, login and `/api/me`, and the web app from `STATIC_DIR` on the API's origin
-  (`static_files.rs`, static.ts); the server the app image (`Dockerfile`) runs since RTiwfx33;
+- `ensydo-server/`: the server (config, migrations, the HTTP middleware and the route policy,
+  the routes, and the web app from `STATIC_DIR` on the API's origin (`static_files.rs`); the
+  server the app image (`Dockerfile`) runs since RTiwfx33;
   `ensydo-server/Dockerfile` is the image `.github/workflows/api.yml` runs the API suite against), on axum, tokio-postgres and deadpool
-  ([adr-002](adr-002-server-crates.md)). It runs `apps/server/migrations/` as they are (its
-  `build.rs` embeds them), reads the same env variables as `apps/server/src/config.ts`, and takes
+  ([adr-002](adr-002-server-crates.md)). It runs `ensydo-server/migrations/` (its `build.rs`
+  embeds them), reads the `ENSYDO_*` settings documented in `ensydo-server/env-reference.ts`, and takes
   each route's gate from `fixtures/route-policies.json`. Its tests need Postgres:
   `TEST_DATABASE_URL=postgres://…/<db> cargo test -p ensydo-server` (each test makes its own
   database; without the variable they're skipped).

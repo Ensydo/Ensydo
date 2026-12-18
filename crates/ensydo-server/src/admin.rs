@@ -1,6 +1,5 @@
-//! What the instance's admins see and change: invitations (`apps/server/src/invitations.ts`), the
-//! accounts' metadata, and the join requests of invite-only servers (pending-shares.ts
-//! `joinRequests`). Emails are stored sealed with the data key; invitations keep only their
+//! What the instance's admins see and change: invitations, the accounts' metadata, and the join
+//! requests of invite-only servers. Emails are stored sealed with the data key; invitations keep only their
 //! token's hash.
 
 use deadpool_postgres::GenericClient;

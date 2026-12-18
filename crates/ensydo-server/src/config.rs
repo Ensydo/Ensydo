@@ -1,5 +1,5 @@
-//! The server's settings, from the environment: a port of `apps/server/src/config.ts` (and
-//! `env.ts`, in `env`). The app's own variables carry `ENV_PREFIX` (`ENSYDO_APP_URL`); the code
+//! The server's settings, from the environment (their names are in
+//! `env`). The app's own variables carry `ENV_PREFIX` (`ENSYDO_APP_URL`); the code
 //! and the comments here use their bare names.
 //!
 //! Everything is a pure function over an [`Env`] map: `main` collects the process environment

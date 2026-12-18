@@ -44,7 +44,7 @@ services:
     environment:
       DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
       # The browser opens it on localhost (see E2E_FORWARD below).
-      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      # The e2e servers' fixed data key (dev/e2e-server.sh, e2e/helpers.ts E2E_DATA_KEY)
       ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
       ENSYDO_APP_URL: http://localhost:8080
       ENSYDO_FILES_DIR: /data/files
@@ -64,9 +64,9 @@ services:
       ENSYDO_CALENDAR_ALLOW_HOSTS: e2e
       ENSYDO_ANDROID_RELEASES: 'off'
       ENSYDO_TELEMETRY_DEFAULT: 'off'
-      # Takes the app's feedback itself (as dev/e2e-server.ts): feedback.spec sends and answers here
+      # Takes the app's feedback itself (as dev/e2e-server.sh): feedback.spec sends and answers here
       ENSYDO_FEEDBACK: 'on'
-      # Takes anonymous usage statistics (as dev/e2e-server.ts): usage-stats.spec asks and sends here
+      # Takes anonymous usage statistics (as dev/e2e-server.sh): usage-stats.spec asks and sends here
       ENSYDO_USAGE_STATS: 'on'
     depends_on:
       db:
@@ -80,7 +80,7 @@ services:
     cpus: ${SIDE_CPUS:-0}
     environment:
       DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
-      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      # The e2e servers' fixed data key (dev/e2e-server.sh, e2e/helpers.ts E2E_DATA_KEY)
       ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
       ENSYDO_APP_URL: http://localhost:8085
       ENSYDO_FILES_DIR: /data/files
@@ -115,7 +115,7 @@ services:
     cpus: ${SIDE_CPUS:-0}
     environment:
       DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
-      # The e2e servers' fixed data key (apps/server/dev/e2e-server.ts, e2e/app-handoff.spec.ts)
+      # The e2e servers' fixed data key (dev/e2e-server.sh, e2e/helpers.ts E2E_DATA_KEY)
       ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
       ENSYDO_APP_URL: http://localhost:8086
       ENSYDO_FILES_DIR: /data/files
@@ -160,6 +160,10 @@ services:
       E2E_INVITE_ONLY_URL: http://localhost:8086
       E2E_MAILPIT_URL: http://mailpit:8025
       E2E_DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo
+      # The app image's /ensydo-server, for the specs' admin commands (e2e/helpers.ts serverCli):
+      # CI copies it in (.github/actions/stack); by hand, `docker compose cp ensydo:/ensydo-server
+      # <tmp>` and `docker cp <tmp> e2e:/usr/local/bin/`.
+      E2E_SERVER_BIN: /usr/local/bin/ensydo-server
       E2E_FEED_HOST: e2e
       E2E_WORKERS: ${E2E_WORKERS:-2}
       CI: '1'

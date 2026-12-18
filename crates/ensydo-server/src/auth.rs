@@ -1,5 +1,4 @@
-//! Sessions: a port of the session part of `apps/server/src/auth.ts` and
-//! `session-cookie.ts`. A session is a random token the client holds (the web app's cookie, the
+//! Sessions. A session is a random token the client holds (the web app's cookie, the
 //! apps' and the CLI's `Bearer` header); the database keeps its SHA-256 only. Agents and API keys
 //! sign in to sessions too (`/auth/agent`, `/auth/key`): their sessions carry `agent_of` and
 //! `api_key_id`, which the gates read. Also the sign-up side: new sessions, password users and

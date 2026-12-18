@@ -6,7 +6,7 @@ How the app is built, as implemented on `main`: this page is the map, each area 
 
 ```
 ┌──────────── client (browser / PWA) ────────────┐        ┌──────── server ────────┐
-│ Svelte UI                                       │        │ Hono (Node)            │
+│ Svelte UI                                       │        │ Rust (axum)            │
 │   ↕ live queries                                │        │  - login (password, passkeys)
 │ local DB (IndexedDB, Dexie): records sealed     │  HTTPS │  - sessions            │
 │   ↕                                             │ ◀────▶ │  - key blob per user   │
@@ -20,16 +20,16 @@ The server can't read any content. It authenticates users, stores ciphertext and
 ## Repository layout
 
 ```
-apps/server     Hono API; also serves the built web app
 apps/web        SvelteKit SPA (adapter-static), Tailwind, shadcn-svelte
 apps/android    Android app: Capacitor shell around the web app's build, with Kotlin for reminders, widget, quick add, vault
 apps/desktop    desktop app (Electron): the web app's build at app://local, login through the system browser
 apps/extension  browser extension (web clipper): the web app's build plus a service worker
 apps/cli        `ensydo` command line client and MCP server, used by agents (Node, SQLite)
 apps/site       website (Astro): marketing pages, user guide (/guide/), docs (/docs/)
-packages/core   data model, crypto, HLC, merge, sync engine, account flows, protocol types (used by every client and the server)
-packages/client typed API client (hono/client, server types only) and its error handling, used by the web app and the CLI
+packages/core   data model, crypto, HLC, merge, sync engine, account flows, protocol types (used by every client)
+packages/client typed API client (hono/client on the API's types, `api-types.ts`) and its error handling, used by the web app and the CLI
 packages/release release tooling (release.yml's steps, CI's plan, dev/pr)
+crates          Rust workspace: the server (ensydo-server: the API; also serves the built web app), the kernel and its WASM (crates/AGENTS.md)
 ```
 
 ## Shared core and clients
@@ -41,7 +41,7 @@ packages/release release tooling (release.yml's steps, CI's plan, dev/pr)
 
 The account flows both clients share live in `packages/core/src/account.ts` behind a small `AccountApi` (keys, session key, identity, shares): creating and replacing the key blob (with its `rev` conflict handling), session-bound unlock, registering the identity, accepting shares. `packages/client` implements `AccountApi` on the typed Hono client. Sharing lists and lists inside shared lists work the same way (`nesting.ts` behind `SharingApi`: invites that take the lists inside along, nesting into a shared list, removing someone with key rotation in every list they were in). So do the operations on a task with its subtasks (`trashTree`, `moveTree`, `changeItem` in `repo/items.ts`) and what the clients show of the data: Today, Upcoming, search, tags, saved filters and a list's default order (`tasks.ts`, `tags.ts`, `filters.ts`, `dates.ts`). A rule that decides what happens to the data or which tasks show belongs in core, so the web app and the CLI can't drift apart; labels, i18n, colours and animation stay in the app. The web app's `App` (`apps/web/src/lib/app.svelte.ts`) holds the app's state, logout and account deletion, and is a facade over the modules in `src/lib/app/`: `Boot` (the launch link via the pure `routeLaunch`, the offline-first start, `checkSession`), `SyncLoop` (start/stop, syncs and the housekeeping after each sync as a list of jobs, [why](decisions/housekeeping-after-a-sync-is-a-list-of-jobs-that-fail-alone.md)), `LocalMode` (local mode, Start syncing, restores, folder backups), account, sharing, profiles, synced settings, launch requests and sync triggers.
 
-So the same core runs in the web app and PWA, a Capacitor Android app, a CLI and an MCP server. The server uses only its types and validation; it never decrypts anything. A fully native (Kotlin) app couldn't run it: that would mean porting core and checking the port against shared test vectors, or moving core to Rust.
+So the same core runs in the web app and PWA, a Capacitor Android app, a CLI and an MCP server. The server (Rust) mirrors only its protocol types (`crates/ensydo-types`); it never decrypts anything. A fully native (Kotlin) app couldn't run it: that would mean porting core and checking the port against shared test vectors, or moving core to Rust.
 
 ## What the server can and can't see
 

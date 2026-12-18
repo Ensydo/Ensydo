@@ -506,7 +506,7 @@ jobs:
           node packages/release/src/cli.ts pr-gates "$BASE" "$HEAD" --map e2e-coverage-map.json.gz "${flags[@]}"
 
   # Commit messages, the public-tree guard, pnpm check and the dependency audit. The unit and server
-  # tests run beside it (test-server, test-web, test-rest, test-coverage), each on its own runner:
+  # tests run beside it (test-rust-server, test-web, test-rest, test-coverage), each on its own runner:
   # one after the other in one job they took 12 minutes.
   check:
     needs: reuse
@@ -604,90 +604,10 @@ jobs:
           pnpm audit --prod --audit-level high
           pnpm audit --audit-level high --filter @ensydo/web --filter @ensydo/desktop
 
-  # The server's tests, in 2 shards (its files run one at a time on one database: 4 minutes in one
-  # job), each with its own Postgres and S3. A shard's coverage is part of the whole, so its floors
-  # are off here: each writes a vitest blob report, and `test-coverage` merges them and applies the
-  # floors.
-  test-server:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    container:
-      image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    services:
-      # The server tests create and migrate their own database (apps/server/test/global-setup.ts).
-      postgres:
-        image: ghcr.io/ensydo/mirror/docker.io/library/postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
-        env:
-          POSTGRES_USER: ensydo
-          POSTGRES_PASSWORD: ensydo
-          POSTGRES_DB: ensydo
-        options: --tmpfs /var/lib/postgresql/data
-      # A real S3 server for the bucket store's checks (apps/server/test/storage.test.ts).
-      s3:
-        image: ghcr.io/ensydo/mirror/ghcr.io/rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
-        env:
-          RUSTFS_ACCESS_KEY: ensydo-ci
-          RUSTFS_SECRET_KEY: ensydo-ci-secret
-    env:
-      TEST_ADMIN_DATABASE_URL: postgres://ensydo:ensydo@postgres:5432/ensydo
-      TEST_S3_ENDPOINT: http://s3:9000
-      TEST_S3_ACCESS_KEY_ID: ensydo-ci
-      TEST_S3_SECRET_ACCESS_KEY: ensydo-ci-secret
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up pnpm
-        id: pnpm
-        run: |
-          corepack enable
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the pnpm store
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # Service containers without a health check aren't waited for.
-      - name: Wait for Postgres and S3
-        run: |
-          for target in postgres:5432 s3:9000; do
-            for i in $(seq 61); do
-              [ "$i" = 61 ] && { echo "$target didn't come up"; exit 1; }
-              node -e "require('net').connect(process.argv[1].split(':')[1], process.argv[1].split(':')[0]).on('connect', () => process.exit(0)).on('error', () => process.exit(1))" "$target" && break
-              sleep 1
-            done
-          done
-
-      - name: Test
-        working-directory: apps/server
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          pnpm exec vitest run --shard="$SHARD/2" --reporter=default --reporter=blob --outputFile.blob="blob-report/$SHARD.json" \
-            --coverage --coverage.thresholds.lines=0 --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0
-
-      - name: Upload the blob report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: blob-server-${{ matrix.shard }}
-          path: apps/server/blob-report
-          retention-days: 1
-          overwrite: true
-
-  # The Rust server the image ships (RTiwfx33): its tests against Postgres, clippy, and cargo-deny
-  # (advisories, licenses, bans) on every run, like pnpm audit for the JS side. `rust-test` runs the
+  # The server the image ships (RTiwfx33, es3wHysd): its tests against Postgres, the TS tests that
+  # run against its binary (crates/ensydo-server/ts-tests: migration data, the CLI and MCP against a
+  # live server, the crypto docs), clippy, and cargo-deny (advisories, licenses, bans) on every run,
+  # like pnpm audit for the JS side. `rust-test` runs the
   # rest of the workspace's tests when crates/ changed; the nightly catches a new advisory against
   # an unchanged dependency.
   test-rust-server:
@@ -730,6 +650,22 @@ jobs:
 
       - name: Tests
         run: cargo test --locked -p ensydo-server
+
+      # The server's tests in TypeScript (crates/ensydo-server/ts-tests): the migrations keep
+      # every row (AGENTS.md, migration-data.test.ts), and the CLI against this server's binary.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: TS tests
+        env:
+          TEST_ADMIN_DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter "@ensydo/server-tests..."
+          cargo build --locked -p ensydo-server
+          ENSYDO_SERVER_BIN="$PWD/target/debug/ensydo-server" pnpm --filter @ensydo/server-tests test
 
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
@@ -810,7 +746,7 @@ jobs:
       - name: Tests
         run: cargo test --locked --workspace --exclude ensydo-server
 
-  # The web app's unit tests, in 2 shards (3 minutes in one job), like test-server's.
+  # The web app's unit tests, in 2 shards (3 minutes in one job).
   test-web:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
@@ -895,13 +831,13 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           pnpm --filter @ensydo/web exec sh -c 'pnpm i18n && svelte-kit sync'
-          pnpm -r --filter '!@ensydo/server' --filter '!@ensydo/web' test:coverage
+          pnpm -r --filter '!@ensydo/web' test:coverage
 
-  # The server's and the web app's coverage from their shards' blob reports, against their floors
-  # (`thresholds` in their vitest.config.ts).
+  # The web app's coverage from its shards' blob reports, against its floors (`thresholds` in its
+  # vitest.config.ts).
   test-coverage:
     # (Skipped with them: a reused run, only=android, a red shard.)
-    needs: [test-server, test-web]
+    needs: [test-web]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -926,13 +862,6 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Download the server's blob reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: blob-server-*
-          path: apps/server/blob-report
-          merge-multiple: true
-
       - name: Download the web app's blob reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -940,13 +869,7 @@ jobs:
           path: apps/web/blob-report
           merge-multiple: true
 
-      - name: Server coverage
-        working-directory: apps/server
-        run: |
-          pnpm exec vitest run --merge-reports=blob-report --coverage
-
       - name: Web coverage
-        if: ${{ !cancelled() }}
         working-directory: apps/web
         run: |
           pnpm i18n
@@ -1286,26 +1209,6 @@ jobs:
       - name: Self-hosting smoke test
         run: dev/selfhost-smoke.sh ensydo:ci
 
-      # The Rust switch (RTiwfx33): a database the TS server's image migrated starts under this
-      # run's image (the Rust server) without migrating, and under the TS image again (the
-      # rollback). The TS image from api.yml's cache, which main writes.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-
-      - name: Build the TS server's image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: apps/server/Dockerfile
-          load: true
-          tags: ensydo-ts:ci
-          cache-from: type=gha,scope=app-ts
-
-      - name: The switch from the TS server and back
-        run: dev/switch-check.sh ensydo-ts:ci ensydo:ci
-
   # The e2e specs the diff can break, or the whole suite (plan), on the image (dev/compose.e2e.yaml)
   # in shards: GitHub's runners have 4 CPUs and 16 GB each. The verdict is dev/gate.sh's (failed
   # tests again alone, the quarantine). Without the service worker unless
@@ -1433,7 +1336,7 @@ jobs:
           set -o pipefail
           crates/ensydo-wasm/shim/build.sh --app
           ENSYDO_CORE=rust pnpm --filter @ensydo/web build 2>&1 | tee web-build.log
-          node apps/server/src/precompress.ts apps/web/build
+          node dev/precompress.ts apps/web/build
 
       - name: The WASM's size
         run: |
@@ -1645,7 +1548,7 @@ jobs:
         with:
           driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
-      # From the cache api.yml's `rust` job writes on main.
+      # From the cache api.yml's `api` job writes on main.
       - name: Build the Rust server's image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -2238,7 +2141,6 @@ jobs:
       - reuse
       - plan
       - check
-      - test-server
       - test-rust-server
       - rust-lint
       - rust-test

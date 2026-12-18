@@ -268,7 +268,6 @@ function cRepo(head: string, spec = "test('x', () => {});"): Repo {
     toMap: (path) =>
       path.startsWith(`${W}src/`) ? Object.assign((l: number) => l, { path }) : undefined,
     importers: () => [],
-    serverFiles: [],
     sources: () => new Map(),
   };
 }

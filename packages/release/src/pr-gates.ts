@@ -41,11 +41,11 @@ const RUST_E2E_SEES = [
   /^apps\/web\/vite\.config\.ts$/,
 ];
 
-/** What the full Rust stack adds to `RUST_E2E_SEES`: the Rust server and the schema it runs. */
+/** What the full Rust stack adds to `RUST_E2E_SEES`: the server and the schema it runs (its
+ * migrations are in the crate). */
 const FULL_RUST_E2E_SEES = [
   ...RUST_E2E_SEES,
   /^crates\/ensydo-server\//,
-  /^apps\/server\/migrations\//,
   /^apps\/web\/e2e\/(dogfood|server-restart|sync-scenarios)\.spec\.ts$/,
 ];
 
@@ -65,17 +65,17 @@ export const SHIM_SEES = [
 
 /**
  * What the Rust workspace's fmt, clippy and tests (ci.yml `rust-lint`, `rust-test`) see: the
- * workspace, its docs too (a doc test can include them), and the server's migrations, which
+ * workspace, its docs too (a doc test can include them), and the server's migrations in it, which
  * ensydo-server's build embeds. Under `gate`, so the merge queue runs them on the group's commit:
  * two pull requests each green alone can't break the workspace's build on main.
  */
-export const RUST_SEES = [/^crates\//, /^apps\/server\/migrations\//];
+export const RUST_SEES = [/^crates\//];
 
 /**
  * What the native Android app's smoke run sees (native-app.yml, YAFjltcK): the app, the Capacitor
  * app's shared Kotlin it builds on, the crates (the core it binds, the Rust server it signs in to),
- * the CLI (its second device) with the packages it builds from and the dependencies, the server's
- * migrations and the Dockerfile whose last stage runs it, and the workflow itself. (`@ensydo/server` is only the client's types: not seen.)
+ * the CLI (its second device) with the packages it builds from and the dependencies, the
+ * Dockerfile whose last stage runs the server, and the workflow itself.
  */
 export const NATIVE_SEES = [
   /^apps\/android\/native\//,
@@ -84,7 +84,6 @@ export const NATIVE_SEES = [
   /^apps\/cli\//,
   /^packages\/(core|client)\//,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
-  /^apps\/server\/migrations\//,
   /^Dockerfile$/,
   /^\.github\/workflows\/native-app\.yml$/,
 ];
@@ -344,7 +343,6 @@ export function parseArgs(argv: string[]): {
 /** The parts every run has (besides plan): the checks, the unit and server tests, the images. */
 const ALWAYS_RUN = [
   'check',
-  'test-server',
   'test-rust-server',
   'test-web',
   'test-rest',

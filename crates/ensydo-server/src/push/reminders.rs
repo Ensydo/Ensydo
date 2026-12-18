@@ -1,5 +1,4 @@
-//! The reminder scheduler: a port of `sendDueReminders` and `startReminderScheduler` in
-//! `apps/server/src/push.ts` (with `pool.ts`' bounded concurrency). Due reminders are claimed
+//! The reminder scheduler, with bounded concurrency. Due reminders are claimed
 //! once, pushed to every device of their user and handed to the email sender.
 
 use std::collections::{BTreeMap, BTreeSet};

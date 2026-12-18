@@ -33,13 +33,13 @@
  * Needs: an emulator with root (google_apis images), Postgres for the e2e server (`pnpm db:up`).
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createHmac, hkdfSync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _android, type AndroidDevice } from '@playwright/test';
-import { leaseTestInstance } from '../../server/dev/test-lease';
-import { lookupEmail, parseDataKey } from '../../server/src/data-key';
+import { leaseTestInstance } from '../../../dev/test-lease';
 import { signup } from './signup';
 
 const { values: args } = parseArgs({
@@ -396,7 +396,7 @@ let stopping = false;
  * again, on the same database, so the run goes on (the phone's offline steps don't need it).
  */
 async function startServer(keepDb = false) {
-  server = spawn('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'dev/e2e-server.ts'], {
+  server = spawn(join(REPO, 'dev/e2e-server.sh'), [], {
     cwd: REPO,
     env: {
       ...process.env,
@@ -411,7 +411,8 @@ async function startServer(keepDb = false) {
     log(`the e2e server died (${signal ?? code}), starting it again`);
     startServer(true).catch((e) => log(`could not start it again: ${e}`));
   });
-  for (let i = 0; i < 120; i++) {
+  // It builds the Rust server first (cargo, release): minutes on a cold build.
+  for (let i = 0; i < 900; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) return;
     } catch {
@@ -715,12 +716,11 @@ async function main() {
 
   // 9. The phone's session revoked on the server: the next background run says so, once.
   // The server keeps no address in plain (the data key): ME's row by its lookup value, with the
-  // e2e server's key (apps/server/dev/e2e-server.ts).
-  const meHmac = parseDataKey(
+  // e2e server's key (dev/e2e-server.sh).
+  const meHmac = emailLookup(
     process.env.ENSYDO_DATA_KEY ?? 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=',
-  )
-    .lookup('email', lookupEmail(ME))
-    .toString('hex');
+    ME,
+  );
   psql(
     `delete from sessions where user_id = (select id from users where email_hmac = decode('${meHmac}', 'hex'))`,
   );
@@ -732,6 +732,20 @@ async function main() {
   const out = await waitFor((n) => n.tag === 'problem', 30_000);
   check('signed out on the server: the phone tells the user', !!out, JSON.stringify(out));
   void device;
+}
+
+/**
+ * An address's `users.email_hmac` (hex) under the data key `key` (base64): the key ID (1) and the
+ * HMAC-SHA-256 of `email\0<address>` with the key's HKDF-derived lookup key, as the server makes it
+ * (crates/ensydo-server/src/data_key.rs `lookup`).
+ */
+function emailLookup(key: string, email: string): string {
+  const secret = Buffer.from(key.trim().replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  const lookup = Buffer.from(
+    hkdfSync('sha256', secret, Buffer.alloc(0), 'ensydo data key\0lookup', 32),
+  );
+  const mac = createHmac('sha256', lookup).update(`email\0${email.trim().toLowerCase()}`).digest();
+  return Buffer.concat([Buffer.of(1), mac]).toString('hex');
 }
 
 /** Waits until the reminder log says the reminder for `at` was shown (a notification on screen may be an earlier one). */

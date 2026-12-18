@@ -13,7 +13,7 @@ test('privacy note: from the login screen, at sign-up and in Settings › Privac
   const dialog = page.getByTestId('privacy-dialog');
   await expect(dialog.getByRole('heading', { name: 'The server sees' })).toBeVisible();
   await expect(dialog.getByTestId('privacy-telemetry')).toHaveText('This server collects none.');
-  // The e2e server takes usage statistics (dev/e2e-server.ts), so the note says so, apart from
+  // The e2e server takes usage statistics (dev/e2e-server.sh), so the note says so, apart from
   // diagnostics (pYYOGHqD).
   await expect(dialog).toContainText('Anonymous usage statistics only if you say yes on a device');
   await expect(dialog).toContainText('Questions and requests go to whoever runs this server.');

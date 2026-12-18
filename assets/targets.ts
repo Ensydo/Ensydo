@@ -52,8 +52,6 @@ export type Target =
       fit: 'foreground' | { glyph: number };
       note: string;
     }
-  /** apps/server's mail icon: the PNG at `from` as base64 in a .ts module */
-  | { kind: 'mail'; out: string; from: string }
   /** the colour mark as an Android vector drawable of `size` dp, framed like the adaptive icon's
    *  foreground (vector.ts) */
   | { kind: 'markVector'; out: string; size: number; note: string }
@@ -126,8 +124,7 @@ export const TARGETS: Target[] = [
   { kind: 'png', out: web + 'icons/mark-64.png', from: 'mark', size: 64 },
   // The badge next to web push notifications on Android: one colour, the system tints it
   { kind: 'png', out: web + 'icons/badge-96.png', from: 'mono', size: 96 },
-  { kind: 'mail', out: 'apps/server/src/mail-icon.ts', from: web + 'icons/icon-192.png' },
-  // the Rust server's copy of the same mail icon (crates/ensydo-server/src/mail.rs)
+  // the server's mail icon (crates/ensydo-server/src/mail.rs)
   { kind: 'png', out: 'crates/ensydo-server/assets/mail-icon.png', from: 'mark', size: 192 },
   // The desktop app's .exe, installer and Flatpak: desktops show icons as shapes
   { kind: 'png', out: 'apps/desktop/icons/icon-512.png', from: 'mark', size: 512 },

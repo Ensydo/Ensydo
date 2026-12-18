@@ -19,13 +19,14 @@
  * `BENCH_SHIFTS=1`, each start's layout shifts (in the 4 s after `painted`) are logged with what moved.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { _android, type AndroidDevice } from '@playwright/test';
-import { leaseTestInstance } from '../../server/dev/test-lease';
+import { leaseTestInstance } from '../../../dev/test-lease';
 import { START_MARKS } from '../../web/src/lib/telemetry-start';
+import { mailedCode } from './signup';
 
 const { values: args, positionals: apks } = parseArgs({
   options: {
@@ -67,9 +68,8 @@ const cli = (...a: string[]) =>
     { encoding: 'utf8', env: { ...process.env, ENSYDO_HOME: home, ENSYDO_PASSWORD: PASSWORD } },
   ).trim();
 
-/** The CLI's sign-up, with the code from the e2e server's mail file */
+/** The CLI's sign-up, with the code the e2e server mailed (its Mailpit) */
 async function signup() {
-  const mails = join(tmpdir(), `ensydo-e2e-mail-${PORT}.jsonl`);
   const p = spawn(
     'pnpm',
     [
@@ -90,14 +90,7 @@ async function signup() {
   );
   const done = new Promise<number | null>((ok) => p.on('exit', ok));
   for (let i = 0; i < 120; i++) {
-    const code = existsSync(mails)
-      ? readFileSync(mails, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((l) => JSON.parse(l) as { to: string; subject: string })
-          .find((m) => m.to === ME)
-          ?.subject.match(/\d{6}/)?.[0]
-      : undefined;
+    const code = await mailedCode(PORT, ME);
     if (code) {
       p.stdin!.end(`${code}\n`);
       break;
@@ -109,13 +102,14 @@ async function signup() {
 
 let server: ChildProcess | null = null;
 async function startServer() {
-  server = spawn('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'dev/e2e-server.ts'], {
+  server = spawn(join(REPO, 'dev/e2e-server.sh'), [], {
     cwd: REPO,
     env: { ...process.env, TEST_INSTANCE: String(INSTANCE) },
     stdio: ['ignore', 'ignore', 'inherit'],
     detached: true,
   });
-  for (let i = 0; i < 120; i++) {
+  // It builds the Rust server first (cargo, release): minutes on a cold build.
+  for (let i = 0; i < 900; i++) {
     try {
       if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) return;
     } catch {

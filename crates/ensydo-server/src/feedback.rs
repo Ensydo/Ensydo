@@ -1,4 +1,4 @@
-//! In-app feedback: a port of `apps/server/src/feedback.ts` (migration 043, routes/feedback.rs).
+//! In-app feedback (migration 043, routes/feedback.rs).
 //! Threads people start from the app's Send feedback, and the team's replies. Anyone may send,
 //! signed in or not: the sender's device keeps a random reply key, the server its SHA-256, and
 //! only that key reads the thread's replies. Only admins and the agents they allow read the

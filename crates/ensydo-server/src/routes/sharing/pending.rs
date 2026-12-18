@@ -1,6 +1,6 @@
 //! Pending shares (docs/architecture.md, "Pending shares"): inviting someone to a list or a group
 //! by an email address with no account behind it yet (or one that isn't confirmed, or has no key
-//! yet). A port of the parts of `apps/server/src/pending-shares.ts` the sharing routes call.
+//! yet).
 //!
 //! Without user discovery (`discovery: false`; yHxA385P) the inviter learns nothing of the
 //! account until its owner accepted the request (`accepted_by`).

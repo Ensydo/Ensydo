@@ -17,7 +17,7 @@ let offered: Promise<AndroidApp> | null = null;
 /**
  * Whether and how this server offers the Android app: Google Play when it says so
  * (`AuthMethods.androidPlay`, vRcXnnYn), else its APK page while it has one (`/api/app/latest`,
- * apps/server/src/releases.ts). The web app links it then (Settings → Help, the invitation
+ * crates/ensydo-server/src/releases.rs). The web app links it then (Settings → Help, the invitation
  * screen, the banner). Never in the Android app or the extension. Asked once per page load.
  */
 export function androidApp(): Promise<AndroidApp> {

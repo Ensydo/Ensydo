@@ -13,7 +13,6 @@ COPY apps/android/package.json apps/android/
 COPY apps/cli/package.json apps/cli/
 COPY apps/desktop/package.json apps/desktop/
 COPY apps/extension/package.json apps/extension/
-COPY apps/server/package.json apps/server/
 COPY apps/site/package.json apps/site/
 COPY apps/web/package.json apps/web/
 COPY packages/client/package.json packages/client/

@@ -1,6 +1,6 @@
 //! Port of `packages/core/src/protocol-groups.ts`: the groups API's shapes (gpdH6hma;
-//! `apps/server/src/routes/groups.ts`), as [`crate::groups`] reads them. The request schemas
-//! (`NewGroupSchema`, `GroupNamesSchema`, …) are the server's and stay in TS; their limits are
+//! the server's `routes/sharing/groups.rs`), as [`crate::groups`] reads them. The request schemas
+//! (`NewGroupSchema`, `GroupNamesSchema`, …) are the server's; their limits are
 //! here.
 
 use crate::account::IncomingShare;

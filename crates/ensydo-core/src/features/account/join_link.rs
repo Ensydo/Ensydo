@@ -6,7 +6,7 @@
 use serde::Serialize;
 use url::Url;
 
-/// The app's scheme: its package (`ANDROID_PACKAGE` in `apps/server/src/config.ts`).
+/// The app's scheme: its package (`ANDROID_PACKAGE` in the server's `config.rs`).
 const SCHEME: &str = "com.ensydo.app";
 
 /// Hosts a link may name over plain http: only this machine.

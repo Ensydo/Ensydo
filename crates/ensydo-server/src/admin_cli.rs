@@ -1,5 +1,5 @@
-//! Admin commands, run next to the server (same DATABASE_URL): a port of
-//! `apps/server/src/admin-cli.ts` (and `cli.ts`, its entry), as `ensydo-server <command>`:
+//! Admin commands, run next to the server (same DATABASE_URL), as
+//! `ensydo-server <command>`:
 //!
 //! ```text
 //! ensydo-server set-password <email>    password from stdin

@@ -1,4 +1,4 @@
-//! Sharing lists: `apps/server/src/routes/sharing.ts` (identity, finding people, invitations,
+//! Sharing lists (identity, finding people, invitations,
 //! members and roles, handing a list on, pending shares and share requests). The work is in
 //! [`lists`] (sharing.ts) and [`pending`] (pending-shares.ts); devices hear of changes through
 //! [`super::changes`].
@@ -45,8 +45,7 @@ const HOUR_MS: i64 = 60 * 60_000;
 /// quotas.ts `DAY_MS`
 const DAY_MS: i64 = 24 * HOUR_MS;
 
-/// routes/sharing.ts' rate limits, by the same names and numbers (`DEFAULT_LIMITS`): they share
-/// the counts with the TS server on the same database.
+/// The sharing routes' rate limits, by name and number (`DEFAULT_LIMITS`).
 struct Limits {
     /// Invitation emails per invitee, from anyone.
     invite_mails: SharedLimiter,
@@ -615,7 +614,7 @@ pub(super) async fn rekeyed(
     let Some(seen) = query.get("seen").and_then(|s| checks::iso_timestamp(s)) else {
         return Err(ApiError::Invalid("seen: Invalid timestamp".into()));
     };
-    // postgres.js can't send an Invalid Date: the TS server answers 500.
+    // An Invalid Date: the API has always answered 500.
     let Some(seen) = seen else {
         return Err(ApiError::Internal("seen: Invalid Date".into()));
     };

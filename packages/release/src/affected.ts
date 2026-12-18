@@ -19,9 +19,6 @@
  *   the helpers using it, transitively); a change outside one, every spec importing the file.
  * - **Imports:** a spec (or helper) importing a changed file directly or through other non-app
  *   files (agents.spec drives apps/cli's source).
- * - **The server:** the routes a change is in (a route module: the route declared last before the
- *   line) or reaches (another module: the route modules importing it), then the specs whose pages
- *   called one (the map records each spec's API requests) or that use an e2e helper calling one.
  * - **Global CSS** (CSSsel, affected-css.ts): each stylesheet read as rules, base and head; a
  *   rule that changed (a declaration, its selector, added, removed or moved) selects the specs
  *   that ran a file naming what its selector needs (a class, a data- attribute or its value, an
@@ -39,8 +36,8 @@
  *   Safety net: ci.yml runs the whole suite every night on main, and every release runs it too.
  * - **The whole suite** for what the map can't place: dependencies and build or test setup
  *   (lockfile, package.json, vite/tsconfig, the page shell app.html, i18n setup, the e2e stack,
- *   the server's migrations and dev setup), server code no route module imports, service-worker
- *   code, and new routes.
+ *   the Rust server and its migrations, the e2e server's setup), service-worker code, and new
+ *   routes.
  *
  * Everything else (docs, unit tests, other apps, the release tooling) selects nothing.
  */
@@ -386,14 +383,9 @@ const EVERYTHING: [RegExp, string][] = [
     'the e2e stack',
   ],
   [SHIPPED_CRATES, 'the Rust server or kernel in the image'],
-  [
-    /^apps\/server\/(dev|migrations)\/|^apps\/server\/src\/.*(?<!\.ts)$/,
-    'the server’s setup or schema',
-  ],
+  [/^dev\/(test-lease|test-instance|precompress)\.ts$/, 'the e2e server’s setup'],
 ];
 
-const SERVER = /^apps\/server\/src\/.*\.ts$/;
-const ROUTES = /^apps\/server\/src\/routes\/.*\.ts$/;
 /** The web app's stylesheets: their rules say what they reach (affected-css.ts). */
 const CSS = /^apps\/web\/src\/.*\.css$/;
 const SHELL = 'apps/web/src/app.html';
@@ -405,43 +397,6 @@ const SHELL = 'apps/web/src/app.html';
  * their rules change.
  */
 export const CSS_BROAD = ['apps/web/e2e/phone-width.spec.ts', 'apps/web/e2e/islands.spec.ts'];
-
-type Route = { method: string; path: string; line: number };
-
-/** A Hono route module's routes (under /api): `.get('/path', …)`, the line each starts on. */
-export function routes(src: string): Route[] {
-  const out: Route[] = [];
-  for (const m of src.matchAll(/\.(get|post|put|delete|patch|all)\(\s*['"`](\/[^'"`]*)['"`]/g))
-    out.push({
-      method: m[1]!.toUpperCase(),
-      path: `/api${m[2] === '/' ? '' : m[2]}`,
-      line: src.slice(0, m.index).split('\n').length,
-    });
-  return out;
-}
-
-/** The routes a line of a route module is part of: the one declared last before it, or all. */
-export function routeAt(src: string, line: number): Route[] {
-  const all = routes(src);
-  const before = all.filter((r) => r.line <= line);
-  return before.length ? [before.at(-1)!] : all;
-}
-
-/** Whether a recorded request (`GET /api/spaces/:x/members`, its IDs as :x) is the route's. */
-export function requestMatches(route: { method: string; path: string }, request: string): boolean {
-  const [method, path = ''] = request.split(' ');
-  if (route.method !== 'ALL' && route.method !== method) return false;
-  const r = route.path.split('/');
-  const q = path.replace(/\/$/, '').split('/');
-  if (r.at(-1) === '*')
-    return (
-      q.length >= r.length - 1 &&
-      r.slice(0, -1).every((x, i) => x.startsWith(':') || q[i] === ':x' || x === q[i])
-    );
-  return (
-    r.length === q.length && r.every((x, i) => x.startsWith(':') || q[i] === ':x' || x === q[i])
-  );
-}
 
 /** What the map knows: the web app and the packages it bundles. Tests of them run nothing here. */
 const MAPPED = /^(apps\/web\/src|packages\/(core|client)\/src)\//;
@@ -466,8 +421,6 @@ export interface Repo {
    * written since the map. Undefined: the file isn't there at the map's commit.
    */
   toMap?: (path: string) => (((line: number) => number | null) & { path: string }) | undefined;
-  /** The server's modules at head (apps/server/src/…), for the routes a server change reaches. */
-  serverFiles?: string[];
   /** The app files at base that import `path` (for a file newer than the map). */
   importers?: (path: string) => string[];
   /**
@@ -647,7 +600,6 @@ export function select(changes: FileChange[], repo: Repo, map: CoverageMap | nul
     return f && toMap ? { f: new MapFile(map!, f), toMap } : undefined;
   };
 
-  const serverChanges: FileChange[] = [];
   const cssChanges: FileChange[] = [];
   /** Helper declarations changed (name → why), and helper files changed outside one. */
   const changedNames = new Map<string, string>();
@@ -749,10 +701,6 @@ export function select(changes: FileChange[], repo: Repo, map: CoverageMap | nul
     const whole = EVERYTHING.find(([re]) => re.test(path) || (c.oldPath && re.test(c.oldPath)));
     if (whole && !UNIT_TEST.test(path)) {
       everything(`${whole[1]}: ${path}`);
-      continue;
-    }
-    if (SERVER.test(path) && !UNIT_TEST.test(path)) {
-      serverChanges.push(c);
       continue;
     }
     if (path === 'apps/web/messages/en.json') {
@@ -965,65 +913,6 @@ export function select(changes: FileChange[], repo: Repo, map: CoverageMap | nul
         if (m === null) around(nearestBack(toMap, l), nearestOn(toMap, l), kind(baseKinds, l));
         else line(m, h.removed[l - h.oldStart], kind(baseKinds, l));
       }
-    }
-  }
-
-  // The server: the routes a change reaches, the specs whose pages (or helpers) call them.
-  if (serverChanges.length) {
-    if (!map) everything('no coverage map yet (it holds the requests)');
-    else {
-      const graph = new ImportGraph(repo);
-      const server = repo.serverFiles ?? [];
-      const modules = server.filter((f) => ROUTES.test(f));
-      const hit = new Map<string, string>(); // "METHOD path" → why
-      for (const c of serverChanges) {
-        const path = c.status === 'D' ? c.oldPath : c.path;
-        const name = posix.basename(path);
-        if (ROUTES.test(path)) {
-          const head = repo.read('head', c.path) ?? '';
-          const base = repo.read('base', c.oldPath) ?? '';
-          const lines = c.hunks.flatMap((h) => [
-            ...(h.oldLines ? range(h.oldStart, h.oldLines).map((l) => ['base', l] as const) : []),
-            ...(h.newLines ? range(h.newStart, h.newLines) : [h.newStart]).map(
-              (l) => ['head', l] as const,
-            ),
-          ]);
-          for (const [side, l] of lines)
-            for (const r of routeAt(side === 'base' ? base : head, l))
-              hit.set(`${r.method} ${r.path}`, `changes ${name}`);
-          continue;
-        }
-        const users = modules.filter((m) =>
-          graph.reaches(m, path, (p) => SERVER.test(p) && !ROUTES.test(p)),
-        );
-        if (!users.length) {
-          everything(`server code no route module imports: ${path}`);
-          continue;
-        }
-        for (const m of users)
-          for (const r of routes(repo.read('head', m) ?? ''))
-            hit.set(`${r.method} ${r.path}`, `${posix.basename(m)} uses ${name}`);
-      }
-      const calls = (route: string, req: string) => {
-        const [method, path] = route.split(' ') as [string, string];
-        return requestMatches({ method, path }, req);
-      };
-      for (const [spec, reqs] of Object.entries(map.requests))
-        for (const [route, why] of hit) {
-          const req = reqs.find((q) => calls(route, q));
-          if (req && headText.has(spec)) add(spec, `calls ${req} (${why})`);
-        }
-      // The helpers' own requests from Node (setUp's sign-up and keys): the specs using them.
-      for (const h of helpers)
-        for (const [n, body] of declarations(headText.get(h) ?? ''))
-          for (const m of body.matchAll(/['"`](\/api\/[^'"`$?]*)/g))
-            for (const [route, why] of hit)
-              if (
-                !changedNames.has(n) &&
-                /\.(get|post|put|delete|patch|fetch)\b/.test(body) &&
-                calls(route, `${route.split(' ')[0]} ${m[1]}`)
-              )
-                changedNames.set(n, `calls ${m[1]} (${why})`);
     }
   }
 

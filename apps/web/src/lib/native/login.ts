@@ -12,7 +12,7 @@ import { openExternal } from './external';
 import { apiFetch, isDesktop, isExtension, serverUrl, setServerUrl } from './platform';
 import { saveToken } from './vault';
 
-/** The login redirect into the app (APP_CALLBACK in apps/server/src/app.ts). */
+/** The login redirect into the app (APP_CALLBACK in the server's routes/auth.rs). */
 const CALLBACK = 'com.ensydo.app://auth';
 /**
  * The desktop app's: 127.0.0.1 at the port it listens on for this login (the server's
@@ -22,10 +22,10 @@ const CALLBACK = 'com.ensydo.app://auth';
 const LOOPBACK_CALLBACK = /^http:\/\/127\.0\.0\.1:\d{4,5}\/auth\?/;
 /**
  * The same as a verified App Link, on servers whose host the app verifies (APP_LINK_CALLBACK in
- * apps/server/src/app.ts, AndroidManifest.xml). The server picks which one.
+ * crates/ensydo-server/src/routes/auth.rs, AndroidManifest.xml). The server picks which one.
  */
 const LINK_CALLBACK = '/api/auth/app-callback';
-/** Where the extension's login ends, on the server (APP_DONE in apps/server/src/app.ts). */
+/** Where the extension's login ends, on the server (APP_DONE in its routes/auth.rs). */
 const EXTENSION_DONE = '/api/auth/app-done';
 /** The login in progress: `{ verifier, state }` (JSON). */
 const PENDING_KEY = 'ensydo:login-pending';

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 import {
   emailOf,
@@ -6,7 +5,7 @@ import {
   loginScreen,
   haveAccount,
   signUpWithCode,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 import {
   test,
@@ -335,21 +334,7 @@ test('one password: sign up, log in and unlock elsewhere, change it, set up afte
 
   // The admin resets A's password (forgotten): the login works, the recovery key unlocks once,
   // and from then on the new password unlocks again.
-  const instance = Number(process.env.TEST_INSTANCE ?? 0);
-  execFileSync(
-    'pnpm',
-    ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', 'set-password', email],
-    {
-      input: 'reset-password\n',
-      env: {
-        ...process.env,
-        ENSYDO_DATA_KEY: E2E_DATA_KEY,
-        DATABASE_URL:
-          process.env.E2E_DATABASE_URL ??
-          `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-      },
-    },
-  );
+  serverCli(['set-password', email], { input: 'reset-password\n' });
   const { ctx: ctxD, page: d } = await fresh();
   await logIn(d, 'reset-password');
   await expect(d.getByText('Your password was reset.')).toBeVisible(afterPassword);

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { leaseTestInstance } from '../server/dev/test-lease';
+import { leaseTestInstance } from '../../dev/test-lease';
 
 /**
  * `pnpm motion:check`: plays every motion lab scenario (src/lib/motion-lab) slowed down with real
@@ -9,7 +9,7 @@ import { leaseTestInstance } from '../server/dev/test-lease';
  * See docs/motion.md.
  */
 const external = process.env.MOTION_BASE_URL;
-// TEST_INSTANCE leased for this run, `auto` picks one (apps/server/dev/test-lease.ts).
+// TEST_INSTANCE leased for this run, `auto` picks one (dev/test-lease.ts).
 const port = 8797 + (external ? 0 : leaseTestInstance()) * 10;
 
 export default defineConfig({

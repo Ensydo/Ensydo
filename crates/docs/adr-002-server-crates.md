@@ -5,10 +5,11 @@ for the route groups that follow and get settled in their pull requests.
 
 ## Context
 
-`crates/ensydo-server` ports `apps/server` (Hono on Node, Postgres through postgres.js). It
-serves the same API over the same schema: `apps/server/migrations` are compiled in and run as
-they are, with the same `schema_migrations` table and checksums, so the switch needs no data
-migration. The black-box API suite (`apps/server/test/api`) is the bar.
+`crates/ensydo-server` is the server. It replaced the TypeScript server (Hono on Node, Postgres
+through postgres.js), which has since been removed, serving the same API over the same schema:
+the migrations (`crates/ensydo-server/migrations`) are compiled in and run with the same
+`schema_migrations` table and checksums. The black-box API suite
+(`crates/ensydo-server/ts-tests/api`) is the bar.
 
 The server isn't the core: it may do IO, so it may use the runtime and network crates
 `deny.toml` keeps out of the core (they're allowed only under `ensydo-server`, through its
@@ -49,9 +50,9 @@ AGPL-compatible licenses, no OpenSSL or libsodium bindings, data crypto from Rus
 - A route group that needs a crate from the _later_ rows adds it in its pull request, with the
   reason there and a line here.
 
-## Known differences from the TS server
+## Known differences from the TypeScript server it replaced
 
-Accepted for now; each is fixed when a route that meets it is ported:
+Where the server behaves differently from the TypeScript server before it ("TS" below):
 
 - Passkey registration: an attestation statement in a format other than `none` (`packed`, `tpm`,
   ...) is accepted without checking its certificates, where simplewebauthn verifies them. The

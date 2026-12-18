@@ -1,7 +1,7 @@
 //! Telling users' devices that something changed for them: the part of events.ts' `ChangeFeed`
 //! (`notify`, `notifyViewers`) the sharing, group, agent and view-link routes call, handed to
 //! the server's [`ChangeFeed`](crate::feed::ChangeFeed): it wakes this process's event streams at
-//! once and NOTIFYs `ensydo_changes` for the other processes (the TS server's too). Sleeping
+//! once and NOTIFYs `ensydo_changes` for the other processes. Sleeping
 //! phones get a wake push (`onChange`, the Waker in `crate::push::wake`).
 
 use uuid::Uuid;

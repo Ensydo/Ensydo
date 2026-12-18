@@ -1,5 +1,4 @@
-//! Reminder emails: a port of `emailReminders` in `apps/server/src/mail.ts`, with its texts and
-//! limits. One content-free email per user per call (the server can't read tasks), only to
+//! Reminder emails, with their texts and limits. One content-free email per user per call (the server can't read tasks), only to
 //! confirmed addresses, within an hourly and a daily limit shared by all instances.
 
 use std::collections::{BTreeMap, BTreeSet};

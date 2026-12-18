@@ -48,8 +48,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   run tests, so these jobs compare a Rust build with a Rust build. Since wiHwodtg the Android,
   desktop and extension apps ship the same build too (their builds set `ENSYDO_CORE=rust` on the
   WASM of `release.yml`'s `kernel` job, and `kernel-check.ts` fails one that isn't on it); the
-  desktop e2e runs on it (ci.yml's `kernel` job builds its WASM). The TS server's image
-  (`apps/server/Dockerfile`) stays buildable for a rollback (api.yml's TS job).
+  desktop e2e runs on it (ci.yml's `kernel` job builds its WASM).
 - **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
   `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving
   `rust-web`'s build, in the same stack and 8 shards, when what `e2e-rust` sees, the Rust server or

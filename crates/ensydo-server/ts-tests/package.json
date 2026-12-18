@@ -1,0 +1,20 @@
+{
+  "name": "@ensydo/server-tests",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "check": "tsgo -p .",
+    "test": "vitest run",
+    "test:api": "vitest run --config api/vitest.config.ts"
+  },
+  "devDependencies": {
+    "@ensydo/cli": "workspace:*",
+    "@ensydo/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@simplewebauthn/server": "^14.1.0",
+    "postgres": "^4.1.1",
+    "tsx": "^4.23.15"
+  }
+}

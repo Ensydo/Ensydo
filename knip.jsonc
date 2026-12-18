@@ -81,20 +81,24 @@
       // release.yml signs the Firefox add-on with `pnpm exec web-ext`.
       "ignoreDependencies": ["web-ext"],
     },
-    "apps/server": {
-      "entry": ["dev/*.ts"],
-    },
     "apps/web": {
       "entry": ["dev/*.ts", "scripts/*.mjs", "playwright.*.config.ts"],
       // svelte-check runs through dev/heavy (knip can't see it), the message-format plugin is
-      // loaded by project.inlang/settings.json, and the server package is what the e2e runs
-      // (playwright.config.ts: ../server/dev/e2e-server.ts, test-lease.ts).
-      "ignoreDependencies": ["svelte-check", "@inlang/plugin-message-format", "@ensydo/server"],
+      // loaded by project.inlang/settings.json, and postgres by the e2e helpers' `node -e`
+      // scripts on the e2e database (e2e/helpers.ts serverDb).
+      "ignoreDependencies": ["svelte-check", "@inlang/plugin-message-format", "postgres"],
       // typing-card.ts lost its caller: follow-up oD2j8FRX.
       "ignoreFiles": ["src/lib/typing-card.ts"],
     },
     "packages/core": {
       "entry": ["dev/*.ts"],
+    },
+    "crates/ensydo-server/ts-tests": {
+      // The API suite's own config (`test:api`) and its reporter.
+      "entry": ["api/vitest.config.ts", "api/reporter.ts", "api/setup.ts"],
+      // The CLI's source is imported by path (its dependencies come with it), tsx is spawned by
+      // test-lease.test.ts.
+      "ignoreDependencies": ["@ensydo/cli", "tsx"],
     },
   },
 }

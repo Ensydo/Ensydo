@@ -1,7 +1,5 @@
-//! The emails of sharing: `emailInvitation`, `emailShareJoin` and `emailShareNotice` of
-//! `apps/server/src/mail.ts` (`INVITE_TEXTS`,
-//! `GROUP_INVITE_TEXTS`, `WATCH_INVITE_TEXTS`, `SHARE_JOIN_TEXTS`, `GROUP_JOIN_TEXTS`,
-//! `SHARE_NOTICE_TEXTS`, `GROUP_NOTICE_TEXTS`), with their en and de texts.
+//! The emails of sharing (invitations, joins and notices, for lists, groups and watchers), with
+//! their en and de texts.
 //!
 //! `*_mail` builds what is sent, without sending; `send_*` sends it. Fixtures:
 //! `fixtures/mails.json` (`email_invitation …`, `email_share_join …`, `email_share_notice …`).

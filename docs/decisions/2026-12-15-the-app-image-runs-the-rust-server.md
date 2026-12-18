@@ -1,5 +1,7 @@
 # The app image runs the Rust server
 
+> **Superseded in part** by [The TypeScript server is removed](2026-12-18-the-typescript-server-is-removed.md): the TS server's rollback image, `dev/switch-check.sh` and the env-var scan of `apps/server/src` are gone.
+
 RTiwfx33 (phase 4 of the Rust rewrite, AOu9VEaB).
 
 - **The app image (`Dockerfile`) is the Rust stack:** `ensydo-server` serving the web app built with `ENSYDO_CORE=rust` (precompressed), on `gcr.io/distroless/static-debian13:nonroot`, port 8080, same settings as the TS server. No Node in it: the health check is `/ensydo-server health` and the admin commands are `/ensydo-server <command>` (`invite`, `new-epoch`, `migrate`, …, as `node dist/cli.js` took them).

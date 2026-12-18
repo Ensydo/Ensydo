@@ -208,17 +208,12 @@ export function gitRepo(git: Git, base: string, head: string, map: CoverageMap |
     .run('ls-tree', '-r', '--name-only', head, '--', 'apps/web/e2e')
     .split('\n')
     .filter((f) => /\.ts$/.test(f));
-  const serverFiles = git
-    .run('ls-tree', '-r', '--name-only', head, '--', 'apps/server/src')
-    .split('\n')
-    .filter((f) => f.endsWith('.ts'));
   return {
     read,
     e2eFiles,
     messages: { base: messages(base), head: messages(head) },
     toMap,
     importers,
-    serverFiles,
     sources: readSources,
   };
 }

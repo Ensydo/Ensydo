@@ -1,5 +1,4 @@
-//! Adding a device from an unlocked one: `apps/server/src/routes/links.ts` (device link v2,
-//! oy3ABmLw). The new device, signed in but locked, opens a link with a fresh X-Wing public key;
+//! Adding a device from an unlocked one (device link v2, oy3ABmLw). The new device, signed in but locked, opens a link with a fresh X-Wing public key;
 //! the unlocked device (same user) fetches the key, seals the master key to it and posts that;
 //! the new device fetches it once. The server only relays, in `handshakes` (kind `link`, data
 //! `{ key?, sealed? }`), so the devices may reach different server instances.

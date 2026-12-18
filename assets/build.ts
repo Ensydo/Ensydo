@@ -196,23 +196,9 @@ const vector = (t: Vector) => {
 `;
 };
 
-const mail = (from: string) => {
-  const b64 = readFileSync(join(repo, from)).toString('base64');
-  const lines = b64.match(/.{1,100}/g)!.map((l) => `  '${l}'`);
-  return `/**
- * The bare cube (${from}) for the HTML part of emails, sent inline as a CID attachment: it shows
- * without "load remote images", works on instances the recipient can't reach, and tells no server
- * that the email was opened. Written by assets/build.ts (pnpm assets).
- */
-export const MAIL_ICON_PNG =
-${lines.join(' +\n')};
-`;
-};
-
 const outputs: Record<string, string> = {};
 try {
-  // the mail icon is made from a PNG another target writes: everything else first
-  for (const t of [...TARGETS].sort((a, b) => +(a.kind === 'mail') - +(b.kind === 'mail'))) {
+  for (const t of TARGETS) {
     const data =
       t.kind === 'copy'
         ? readFileSync(join(here, t.from))
@@ -224,9 +210,7 @@ try {
               ? vector(t)
               : t.kind === 'markVector'
                 ? markVector(file('mark'), t.size, ZOOM.android, t.note)
-                : t.kind === 'lockup'
-                  ? await lockupPng(t)
-                  : mail(t.from);
+                : await lockupPng(t);
     write(t.out, data);
     outputs[t.out] = sha(data);
   }

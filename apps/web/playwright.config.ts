@@ -1,16 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
-import { leaseTestInstance } from '../server/dev/test-lease';
+import { leaseTestInstance } from '../../dev/test-lease';
 
 // E2E_BASE_URL runs the tests against an already running app (e.g. the Docker image, see
-// dev/compose.e2e.yaml). Otherwise the build is served locally by dev/e2e-server.ts.
+// dev/compose.e2e.yaml). Otherwise the build is served locally by dev/e2e-server.sh.
 const external = process.env.E2E_BASE_URL;
 // TEST_INSTANCE=n: ports moved by 10·n, leased for this run; `auto` picks a free n
-// (apps/server/dev/test-lease.ts). The workers and the e2e server inherit it.
+// (dev/test-lease.ts). The workers and the e2e server inherit it.
 const instance = external ? 0 : leaseTestInstance();
 if (external && process.env.TEST_INSTANCE === 'auto') {
   throw new Error('TEST_INSTANCE=auto picks a server instance; E2E_BASE_URL has one already');
 }
 const local = `http://127.0.0.1:${8790 + instance * 10}`;
+// The local servers' mail goes to dev/e2e-server.sh's Mailpit (e2e/helpers.ts `mailTo`).
+if (!external) process.env.E2E_MAILPIT_URL ??= `http://127.0.0.1:${8025 + instance * 10}`;
 /**
  * E2E_MOTION=1 (`pnpm test:e2e:motion`): the smoke specs below with motion on, the motion runtime's
  * self-checks failing a test (e2e/helpers.ts MOTION_FAILS). The rest of the suite runs without
@@ -74,11 +76,11 @@ export default defineConfig({
   webServer: external
     ? undefined
     : {
-        // Builds only when the sources changed since build/ was made (dev/build-cached.sh).
-        command:
-          '../../dev/build-cached.sh && pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts',
+        // Builds only when the sources changed since build/ was made (dev/build-cached.sh); the
+        // server's first release build takes minutes, then cargo has it.
+        command: '../../dev/build-cached.sh && ../../dev/e2e-server.sh',
         url: `${local}/api/health`,
-        timeout: 180_000,
+        timeout: 900_000,
         reuseExistingServer: false,
         stdout: 'pipe',
       },

@@ -1,5 +1,4 @@
-//! The web app on the API's origin: a port of `apps/server/src/static.ts` (`withStatic`, which
-//! the image runs when `STATIC_DIR` is set). The API's router answers `/api/*` and
+//! The web app on the API's origin (when `STATIC_DIR` is set, as in the image). The API's router answers `/api/*` and
 //! `/.well-known/assetlinks.json`; everything else comes from the build directory: the files
 //! (with the build's `.br` / `.gz` siblings for browsers that accept them), `index.html` for the
 //! client-side routes, and the security headers and the Content-Security-Policy around all of it.

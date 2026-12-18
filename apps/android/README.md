@@ -49,7 +49,7 @@ Each version's release (`vX.Y.Z`, `.github/workflows/release.yml`) carries the a
 
 Developers test with their own debug builds (`apps/android/test/build-debug.sh`); `apps/android/build.sh` makes signed release APKs (`ENSYDO_SIGNING`); phones get the version releases.
 
-**Through the Ensydo server** (`apps/server/src/releases.ts`): the repo may be private, so phones never ask it. The server reads the repo's releases (`ENSYDO_ANDROID_RELEASES`, its web URL, default: this repo's; `off` for none; `ENSYDO_ANDROID_RELEASES_TOKEN` for a private repo; cached 1 min, the old list for up to a day while the repo is down) and serves:
+**Through the Ensydo server** (`crates/ensydo-server/src/releases.rs`): the repo may be private, so phones never ask it. The server reads the repo's releases (`ENSYDO_ANDROID_RELEASES`, its web URL, default: this repo's; `off` for none; `ENSYDO_ANDROID_RELEASES_TOKEN` for a private repo; cached 1 min, the old list for up to a day while the repo is down) and serves:
 
 - `GET /api/app/releases`: the releases in the format of GitHub's release API (`tag_name`, `published_at`, `assets` with `browser_download_url`), assets pointing at the server, each named `android-<build>` (a version's release by its `ensydo-build` line; one without an APK yet is left out). The app's update check goes by that name. The app's updater reads this from its own server.
 - `GET /api/app/download/<tag>/<file>`: an asset, streamed from the repo; only assets that list names, so it reaches nothing else on GitHub. Nothing needs trusting the server: the APK is signed with the release key.

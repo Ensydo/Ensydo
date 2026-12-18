@@ -6,7 +6,7 @@
  * frames that showed an empty box where rows should be (blankFrames, iUmzdQDR).
  *
  *   pnpm --filter @ensydo/web build
- *   TEST_INSTANCE=9 TEST_KEEP_DB=1 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts
+ *   TEST_INSTANCE=9 TEST_KEEP_DB=1 dev/e2e-server.sh
  *   BOARD=1 SECTIONS=4 pnpm --filter @ensydo/cli exec tsx dev/seed.ts http://127.0.0.1:8880 board@example.test 900
  *   pnpm --filter @ensydo/web exec tsx dev/scroll-check.ts http://127.0.0.1:8880 board@example.test "Load 900"
  *

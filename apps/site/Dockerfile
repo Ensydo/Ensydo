@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --filter @ensydo/site
 COPY apps/site apps/site
 # The docs read these from outside apps/site: the encryption pages and the settings reference.
 COPY docs/crypto.md docs/crypto-details.md docs/
-COPY apps/server/src/env-reference.ts apps/server/src/
+COPY crates/ensydo-server/env-reference.ts crates/ensydo-server/
 COPY packages/core/src/forge.ts packages/core/src/
 # The CLI's command list (/docs/cli/commands/) and the changelog's sorting (/docs/changelog/). The
 # changelog's history is apps/site/src/generated/git-log.txt, which CI writes before this build

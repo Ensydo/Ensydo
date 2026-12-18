@@ -1,6 +1,4 @@
-//! Sharing lists between users of this instance: `apps/server/src/sharing.ts`, with the parts of
-//! groups.ts (`joinSpace`, `optOut`), accounts.ts (`rekeyed`) and spaces.ts (`membership`) it
-//! calls. The server stores public keys and passes list keys from one user to another, encrypted
+//! Sharing lists between users of this instance. The server stores public keys and passes list keys from one user to another, encrypted
 //! for the recipient; it decides who may do what but can't read what's passed.
 //!
 //! A refusal is an [`ApiError::Refused`] with sharing.ts' `ShareError` code and status; returned

@@ -1,7 +1,6 @@
 //! Billing end to end against a real database: the sandbox's checkout and webhooks, the free
 //! trial (its start, its mails and the deletion of its server copy), paused lists, how
-//! provider reports are applied, and Creem and Google Play against stand-ins for their APIs
-//! (`apps/server/test/billing.test.ts`, `billing-providers.test.ts`, `trial.test.ts`).
+//! provider reports are applied, and Creem and Google Play against stand-ins for their APIs.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 

@@ -1,4 +1,4 @@
-//! The server's own settings and their names: a port of `apps/server/src/env.ts`.
+//! The server's own settings and their names.
 
 use std::collections::BTreeMap;
 

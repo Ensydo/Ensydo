@@ -1,5 +1,5 @@
 //! What accounts still hold under todo's old crypto labels (task d5xdrCQS), for the admin CLI's
-//! `old-labels`: a port of `apps/server/src/old-labels.ts`. Read only.
+//! `old-labels`. Read only.
 
 use tokio_postgres::GenericClient;
 use uuid::Uuid;

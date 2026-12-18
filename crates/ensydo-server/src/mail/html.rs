@@ -1,8 +1,8 @@
-//! The HTML part of emails: a port of `apps/server/src/mail-html.ts` (`mailHtml`, `MailContent`).
+//! The HTML part of emails.
 //!
 //! One card in the app's look, built for email clients (tables, inline styles, no SVG), with the
 //! inline icon the sender attaches ([`MAIL_ICON_CID`]). Every value is escaped: names come from
-//! users. The output is byte for byte what the TS renders (`fixtures/mails.json`).
+//! users. The output matches `fixtures/mails.json` byte for byte.
 
 /// The Content-ID of the icon attachment the HTML part shows: `MAIL_ICON_CID`.
 pub const MAIL_ICON_CID: &str = "icon@ensydo";

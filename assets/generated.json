@@ -82,7 +82,6 @@
     "docs/readme/wordmark.light.png": "5afaa3d346d7915783761556f20f2c1f875fe420e45ef50cafc052b24e064c20",
     "docs/readme/wordmark.light@2x.png": "9271b218ca92a2b34162fe5b0d078fd1a631b15c7e962ba4398b03144e111415",
     "docs/readme/wordmark.dark.png": "a0a5a830a08f3ded38aee3c4b640cc983ebb2b8e865638037be64cefe05c1323",
-    "docs/readme/wordmark.dark@2x.png": "b12062a53f68fc2c8069384466dca0208accc3454f5c340c1167ff48de85b49c",
-    "apps/server/src/mail-icon.ts": "4303a01c47e345bf2e0939a1767b9c4c8a514d1781583521e2c99caf1efc2a8d"
+    "docs/readme/wordmark.dark@2x.png": "b12062a53f68fc2c8069384466dca0208accc3454f5c340c1167ff48de85b49c"
   }
 }

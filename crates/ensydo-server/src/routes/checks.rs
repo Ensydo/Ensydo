@@ -121,7 +121,7 @@ pub fn pick<'a>(value: &str, options: &[&'a str], what: &str) -> Result<&'a str,
         .ok_or_else(|| ApiError::Invalid(format!("{what}: Invalid option")))
 }
 
-/// An ISO time as the TS server reads one (`v.isoTimestamp()`, then `new Date`): `None` when valibot's `isoTimestamp`
+/// An ISO time as the API reads one (`v.isoTimestamp()`, then `new Date`): `None` when valibot's `isoTimestamp`
 /// refuses it (400), `Some(None)` when it passes but `new Date` makes it NaN (postgres.js
 /// then fails: 500), else `Some(Some(ms))`, the milliseconds since 1970 JS reads from it
 /// (a day past the month's end rolls over, fraction digits past the third are cut).

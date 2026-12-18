@@ -1,6 +1,5 @@
-//! The database: the pool, the migrations and the advisory-lock jobs. A port of
-//! `apps/server/src/db.ts` (postgres.js there, tokio-postgres and deadpool here), TLS included
-//! ([`tls`]).
+//! The database: the pool, the migrations and the advisory-lock jobs. On
+//! tokio-postgres and deadpool, TLS included ([`tls`]).
 
 use std::fmt::Write as _;
 use std::future::Future;
@@ -46,7 +45,7 @@ pub enum DbError {
 }
 
 /// SQL for a `timestamptz` column as JavaScript's `Date#toISOString` writes it (UTC,
-/// milliseconds, `Z`): what postgres.js' `Date`s become in the TS server's JSON.
+/// milliseconds, `Z`), as the API's JSON has them.
 #[must_use]
 pub fn iso(column: &str) -> String {
     format!("to_char({column} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")

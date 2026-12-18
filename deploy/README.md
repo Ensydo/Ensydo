@@ -1,6 +1,6 @@
 # Deployments
 
-A server runs a released image (see [Releases](#releases)). To run your own server, start from [`compose.example.yaml`](../compose.example.yaml) (its header; the guide is under `apps/site/src/content/docs/docs/self-hosting/`). The image is the Rust server (`Dockerfile`, distroless: the `/ensydo-server` binary and the web app, no Node or shell); admin commands run as `/ensydo-server <command>`. The TS server's image, `apps/server/Dockerfile`, stays buildable for a rollback until the switch is done.
+A server runs a released image (see [Releases](#releases)). To run your own server, start from [`compose.example.yaml`](../compose.example.yaml) (its header; the guide is under `apps/site/src/content/docs/docs/self-hosting/`). The image is the Rust server (`Dockerfile`, distroless: the `/ensydo-server` binary and the web app, no Node or shell); admin commands run as `/ensydo-server <command>`.
 
 ## Releases
 
@@ -22,13 +22,13 @@ The APK's release keystore is kept outside the repo (the releases sign with it f
 
 **A red build** (`attach` red, nothing published) is repaired with "Re-run failed jobs" on that run until the next run starts (it replaces the draft), or by the next run itself.
 
-The server serves these files to the apps and download pages (`apps/server/src/releases.ts`): `/api/app/latest` (the phone's newest APK, plus `linux`, `windows` and `wear`: the newest release that has each), and stable links `/api/app/latest.apk`, `/api/app/latest/linux`, `/api/app/latest/windows`, `/api/app/latest/wear` that redirect to the file. The watch APK is never offered as the phone's.
+The server serves these files to the apps and download pages (`crates/ensydo-server/src/releases.rs`): `/api/app/latest` (the phone's newest APK, plus `linux`, `windows` and `wear`: the newest release that has each), and stable links `/api/app/latest.apk`, `/api/app/latest/linux`, `/api/app/latest/windows`, `/api/app/latest/wear` that redirect to the file. The watch APK is never offered as the phone's.
 
 Each step's logic is a command of `packages/release` (TypeScript that Node 24 runs as it is: `node packages/release/src/gh-release.ts <command>`; `version`, `draft`, `attach`, `tag`, `publish`, `wear`, `extension`, `play-upload`), with unit tests and coverage floors like the other packages; the workflow only orders them and runs the build tools. `DRY=1` runs a step by hand against the real repo without writing anything (usage at the top of `src/gh-release.ts`).
 
-**Migrations stay compatible with the release before** (expand and contract). A deploy can have no downtime: the new container starts and migrates while the old one still serves, so for a while the previous release's code runs against the new schema (with several instances for longer). So one release only adds: new tables, new columns that are nullable or have a default, indexes built `CONCURRENTLY`. Dropping, renaming, or changing what a column means takes two releases: one whose code stops using it, then a later one that removes it. Starting several instances at once is safe: `migrate` takes an advisory lock (`apps/server/src/db.ts`), one instance migrates and the others wait and find nothing left.
+**Migrations stay compatible with the release before** (expand and contract). A deploy can have no downtime: the new container starts and migrates while the old one still serves, so for a while the previous release's code runs against the new schema (with several instances for longer). So one release only adds: new tables, new columns that are nullable or have a default, indexes built `CONCURRENTLY`. Dropping, renaming, or changing what a column means takes two releases: one whose code stops using it, then a later one that removes it. Starting several instances at once is safe: `migrate` takes an advisory lock (`crates/ensydo-server/src/db.rs`), one instance migrates and the others wait and find nothing left.
 
-**Migrations:** before moving a server to a release whose `apps/server/migrations/` changed since the version it runs, check them: an additive one that ran in the release's e2e suite can go; one that drops or rewrites data waits for a manual dump first. Pinning a release, after a run released `X.Y.Z`:
+**Migrations:** before moving a server to a release whose `crates/ensydo-server/migrations/` changed since the version it runs, check them: an additive one that ran in the release's e2e suite can go; one that drops or rewrites data waits for a manual dump first. Pinning a release, after a run released `X.Y.Z`:
 
 ```sh
 docker buildx imagetools inspect ghcr.io/<owner>/<repo>:0.7.0   # the digest
@@ -57,7 +57,7 @@ What devices bring back by themselves: records (tasks, lists, settings, key reco
 - **Text edited on two devices** that both hadn't synced it before the restore: there's no synced base after a restart, so the newer edit of a field wins instead of a three-way merge.
 - **Attachments no device has a copy of** stay unreachable (404) when they're missing from `FILES_DIR`: restore the attachments copy taken with the dump (step 2).
 
-The drill is `apps/server/test/sync-engine.test.ts` ("a database restored from a dump").
+`new-epoch` is tested in `crates/ensydo-server/tests/admin_cli.rs`; the whole drill has no automated test.
 
 ### Moving to another host
 

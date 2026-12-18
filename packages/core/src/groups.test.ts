@@ -29,9 +29,9 @@ import { World, type Person } from './test-world';
 import { randomUuid } from './uuid';
 
 /**
- * Groups on the client (gpdH6hma): names sealed per member, invitations that carry the lists
- * shared with the group, and keeping lists in step with the group's people. The server's group
- * rules are tested in apps/server (groups.test.ts); this one keeps just what the flows need.
+ * Groups on the client (gpdH6hma): names sealed per member, invitations that carry the lists shared
+ * with the group, and keeping lists in step with the group's people. The server's group rules are
+ * tested in crates/ensydo-server/tests/sharing.rs; this one keeps just what the flows need.
  */
 class Groups {
   groups = new Map<
