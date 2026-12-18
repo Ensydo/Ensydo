@@ -46,4 +46,11 @@ class SyncNoteTest {
     fun aCreateStillOpensItsList() {
         assertEquals(SyncNote.ListsDone("l2"), read("""{"op":"done","call":{"call":"lists","made":"l2","exported":null,"ids":["l2"],"undo":null,"undid":null},"error":null}"""))
     }
+
+    // An add's end carries the new task's id: a new task's card closes into its row (Xy5okTUc).
+    @Test
+    fun anAddCarriesTheNewTasksId() {
+        assertEquals(SyncNote.Added("n1"), read("""{"op":"done","call":{"call":"add","id":"n1"},"error":null}"""))
+        assertEquals(SyncNote.WriteDone, read("""{"op":"done","call":{"call":"add","id":null},"error":null}"""))
+    }
 }

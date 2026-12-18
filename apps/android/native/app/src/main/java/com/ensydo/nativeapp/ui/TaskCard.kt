@@ -118,11 +118,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where a card comes from: a row's box, the + (a new task), or nowhere (a search result). */
 sealed interface CardOrigin {
@@ -160,6 +163,9 @@ private const val TITLE_X = 42f
 
 /** How long typing in the notes pauses before they're written (the web's editor: 300 ms). */
 private const val NOTES_SAVE_DELAY_MS = 300L
+
+/** How long a confirmed new task's card waits for its id, then for its row, before it goes back into the + instead. */
+private const val ADDED_WAIT_MS = 250L
 
 enum class CardPhase { Opening, Rest, Drag, Full, Closing }
 
@@ -352,6 +358,11 @@ fun TaskCardOverlay(
     quickMarks: (suspend (text: String, kept: List<String>) -> List<QuickMark>)? = null,
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
     onSaveNew: ((title: String, kept: List<String>) -> Unit)? = null,
+    /**
+     * The id of the next task added (the core's add call's end): a new task's card, confirmed,
+     * closes into its row as an open one does (the web's FloatNewCards), when its row is on screen.
+     */
+    awaitAdded: (suspend () -> String?)? = null,
     onRename: (task: Task, title: String) -> Unit,
     /** The task's notes (Markdown) from the core's task card; null until it has them. A new task has none. */
     body: String? = null,
@@ -485,12 +496,35 @@ fun TaskCardOverlay(
     fun close(leaving: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         geo.stop()
+        // A new task confirmed from the +: its id is listened for before it's added, so the card
+        // can close into its row once that's on screen.
+        val adding = if (task == null && awaitAdded != null && !leaving && title.isNotBlank() && geo.m <= 0.01f && geo.ty < 1f) {
+            scope.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(ADDED_WAIT_MS) { awaitAdded() } }
+        } else {
+            null
+        }
         focus.clearFocus()
         commit()
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+            // Its row: there once the list has the task (a frame or two after the add) and between
+            // the app bar and the + (not under a bar), else the card goes back into the +.
+            val top = statusInsets.getTop(density) + 56f * px
+            val bottom = geo.screenH - (barBottom.value + 66f + 13f) * px
+            val added = adding?.await()
+            val addedRow = added?.let { id ->
+                withTimeoutOrNull(ADDED_WAIT_MS) {
+                    var r = rowRect(id)
+                    while (r == null || r.top < top || r.bottom > bottom) {
+                        delay(16)
+                        r = rowRect(id)
+                    }
+                    r
+                }
+            }
+            val rideTo = if (row != null && task != null) task.id else if (addedRow != null) added else null
             when {
                 geo.m > 0.01f -> {
                     // From full screen: slides down by its height + 40 on the `in` curve.
@@ -499,9 +533,9 @@ fun TaskCardOverlay(
                 }
                 // Pulled down (a swipe-down close) a card from a row rides back into it too, from
                 // where it was let go, so it doesn't close onto an empty spot (dZMelzwY).
-                row != null && task != null && (geo.ty < 1f || req.origin is CardOrigin.Row) -> {
+                rideTo != null && (addedRow != null || geo.ty < 1f || req.origin is CardOrigin.Row) -> {
                     // The ride back into the row (where it is now): inOut for every track; the body fades 15 % → 55 %.
-                    geo.back = row
+                    geo.back = row ?: addedRow!!
                     if (geo.ty != 0f) {
                         launch { animate(geo.ty, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.ty = v } }
                     }
@@ -509,10 +543,10 @@ fun TaskCardOverlay(
                         val k = 1f - t
                         geo.ride = 1f - Ease.InOut.transform(k)
                         // A row that moves on (the list sorted again after the edit) is followed.
-                        rowRect(task.id)?.let { geo.back = it }
+                        rowRect(rideTo)?.let { geo.back = it }
                         geo.body = 1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f)
                     }
-                    onDone(task.id)
+                    onDone(rideTo)
                 }
                 req.origin is CardOrigin.Plus && geo.ty < 1f && !leaving -> {
                     animate(geo.ride, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.ride = v }
@@ -656,9 +690,11 @@ fun TaskCardOverlay(
     val dragState = rememberDraggableState { d -> geo.drag(d) }
 
     // Title and box start on the row's: x offsets and scales the ride takes back to 1.
-    val rowOrigin = req.origin as? CardOrigin.Row
+    // A new task's card closes into its row once added ([geo.back]): from then on it rides as one opened from it.
+    val rowOrigin = (req.origin as? CardOrigin.Row) ?: geo.back?.takeIf { isNew }?.let { CardOrigin.Row(it) }
     val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + TITLE_X * px) } ?: 0f
     val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
+    val intoRow = rowOrigin != null
 
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
@@ -691,7 +727,7 @@ fun TaskCardOverlay(
                             )
                         }
                         drawRoundRect(c.taskCard.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))
-                        if (req.origin is CardOrigin.Plus) {
+                        if (req.origin is CardOrigin.Plus && !intoRow) {
                             // A copy of the +'s face fades as the window grows out of it.
                             val face = (1f - geo.ride * 2.5f).coerceIn(0f, 1f)
                             if (face > 0f) drawRoundRect(c.primary.copy(alpha = face), cornerRadius = CornerRadius(r))
@@ -806,7 +842,7 @@ fun TaskCardOverlay(
             val content = measured ?: ms[1].measure(
                 Constraints.fixed((w - 2 * contentX).roundToInt(), contentHeight(cardRect, fullRect, contentTop, m).roundToInt().coerceAtLeast(1)),
             )
-            val origin: Rect? = when (val o = req.origin) {
+            val origin: Rect? = if (intoRow && req.origin is CardOrigin.Plus) geo.back else when (val o = req.origin) {
                 is CardOrigin.Row -> geo.back ?: o.rect
                 is CardOrigin.Plus -> Rect(o.center.x - 30f * px, o.center.y - 30f * px, o.center.x + 30f * px, o.center.y + 30f * px)
                 CardOrigin.None -> null
@@ -818,7 +854,7 @@ fun TaskCardOverlay(
             }
             geo.radius = when {
                 m > 0f -> 18f * px * (1f - m)
-                req.origin is CardOrigin.Row -> lerpF(8f * px, 18f * px, ride)
+                intoRow -> lerpF(8f * px, 18f * px, ride)
                 req.origin is CardOrigin.Plus -> lerpF(30f * px, 18f * px, ride)
                 else -> 18f * px
             }
