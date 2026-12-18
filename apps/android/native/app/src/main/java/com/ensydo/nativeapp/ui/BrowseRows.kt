@@ -229,9 +229,11 @@ private val toolRows: BrowseRows = {
                     tag = "browse-new",
                 ) { newOpen = true }
                 DropdownMenu(newOpen, { newOpen = false }) {
+                    // The web's order: Area, then List (zmhqYSSn; its Filter waits for saved filters,
+                    // views.saved-filters).
                     for ((label, icon, sheet) in listOf(
-                        Triple(R.string.new_menu_list, LucidePaths.List, SheetKind.NewList),
                         Triple(R.string.new_menu_area, LucidePaths.Layers, SheetKind.NewArea),
+                        Triple(R.string.new_menu_list, LucidePaths.List, SheetKind.NewList),
                     )) {
                         DropdownMenuItem(
                             text = { Text(stringResource(label)) },
