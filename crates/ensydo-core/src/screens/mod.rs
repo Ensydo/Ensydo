@@ -40,6 +40,7 @@ pub mod calendar_page;
 pub mod calendars;
 pub mod colors;
 pub mod delete_account;
+mod held;
 mod kept;
 pub mod list;
 pub mod list_filter;
@@ -193,6 +194,13 @@ pub enum Event {
     },
     /// The form closed: its check is forgotten.
     ForgetCalendarCheck,
+    /// The task the card shows (`None`: the card closed): while it's open, a smart view keeps
+    /// it where it was even when it no longer belongs ([`held`], the web's `#held`).
+    CardTask {
+        /// The task's id.
+        #[serde(default)]
+        id: Option<String>,
+    },
 }
 
 /// A screen the shell can show.
@@ -801,6 +809,8 @@ pub struct Screens {
     stale: BTreeSet<String>,
     /// The shown screens and their models.
     shown: BTreeMap<ScreenKey, Screen>,
+    /// The task the card shows ([`Event::CardTask`]): kept in the smart views ([`held`]).
+    held: Option<String>,
     /// The people of the lists whose [`ScreenKey::Members`] is shown, and with Today shown, of
     /// the lists whose chores take turns ([`Screens::wanted_people`]).
     people: BTreeMap<String, PeopleSlot>,
@@ -1498,18 +1508,41 @@ impl Screens {
             .into_iter()
             .filter(|k| self.shown.contains_key(k))
             .collect();
+        let held_touched = touched.is_some_and(|t| {
+            self.held.as_deref().is_some_and(|h| {
+                t.tasks
+                    .iter()
+                    .any(|o| o.get("id").and_then(serde_json::Value::as_str) == Some(h))
+            })
+        });
         for key in keys {
-            if touched.is_some_and(|t| !self.concerns(&key, t)) {
+            // A change to the task held reaches the views holding it even once it no longer
+            // belongs there, and isn't patched in: worked out again, it's kept where it was.
+            let holds = held_touched && held::holds(&key);
+            if !holds && touched.is_some_and(|t| !self.concerns(&key, t)) {
                 continue;
             }
-            let patched = touched.map(|t| self.patch(&key, t));
+            let patched = touched.filter(|_| !holds).map(|t| self.patch(&key, t));
             if let Some(list_patch::Patched::Done(told)) = patched {
                 if told && !changed.contains(&key) {
                     changed.push(key);
                 }
                 continue;
             }
-            let next = self.compute(&key);
+            let mut next = self.compute(&key);
+            if let (Some(id), Some(cx)) = (&self.held, self.cx.as_ref().filter(|_| self.loaded)) {
+                let v = self.builder.view();
+                let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.rows);
+                held::apply(
+                    self.shown.get(&key),
+                    &mut next,
+                    id,
+                    v,
+                    &rows,
+                    &cx.today,
+                    cx.me.as_deref(),
+                );
+            }
             self.tally(&key);
             // (A patch that gave up may have left the model half done: told all the same.)
             if patched == Some(list_patch::Patched::Spoiled) || self.shown.get(&key) != Some(&next)
@@ -2088,6 +2121,16 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         Event::ForgetCalendarCheck => {
             if calendars::forget_check(&mut s.calendars) {
                 s.refresh(fx);
+            }
+        }
+        Event::CardTask { id } => {
+            if s.held != id {
+                // Closed (or another task): the one held leaves the views it no longer belongs in.
+                let left = s.held.is_some();
+                s.held = id;
+                if left {
+                    s.refresh(fx);
+                }
             }
         }
     }

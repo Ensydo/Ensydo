@@ -94,6 +94,12 @@ class ScreenHub : ScreenSource {
         driver?.send(event)
     }
 
+    /**
+     * The task the card shows (null: it closed): while it's open the smart views keep it where it
+     * was, even once it no longer belongs, as the web's (the core's `cardTask`, dZMelzwY).
+     */
+    fun cardTask(id: String?) = send { screens("cardTask").put("id", id ?: JSONObject.NULL) }
+
     private val ended = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
     override val checkins: Flow<String> = ended.asSharedFlow()
