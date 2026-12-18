@@ -2,7 +2,13 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -10,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -150,7 +158,9 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
                     text = { Txt(s.name?.ifEmpty { untitled } ?: completed, if (s.key == here) Type.rowSemibold else Type.row, c.foreground) },
                     trailingIcon = { Txt(s.count.toString(), Type.count, c.mutedForeground) },
                     onClick = { headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false } },
+                    // Closer together than a menu's 48, as the web's entries; 44, the touch size.
                     modifier = Modifier
+                        .height(44.dp)
                         .testTag("jump-section-${s.key}")
                         .semantics { selected = s.key == here }
                         .then(if (s.key == here) Modifier.background(c.capsule) else Modifier),
@@ -158,25 +168,29 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
                 )
             }
             if (sections.isNotEmpty()) HorizontalDivider()
-            Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { go(0) }
-            Arrow(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", listState.canScrollForward) {
-                go(maxOf(0, listState.layoutInfo.totalItemsCount - 1))
+            // Side by side, filling the width, icons only (the web's `jump-arrows`).
+            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { go(0) }
+                Arrow(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", listState.canScrollForward) {
+                    go(maxOf(0, listState.layoutInfo.totalItemsCount - 1))
+                }
             }
         }
     }
 }
 
-/** To the top or the bottom: greyed with nowhere to go. */
+/** To the top or the bottom, its icon only (named for screen readers): greyed with nowhere to go. */
 @Composable
-private fun Arrow(icon: List<String>, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val ink = if (enabled) c.foreground else c.mutedForeground
-    DropdownMenuItem(
-        text = { Txt(label, Type.row, ink) },
+private fun RowScope.Arrow(icon: List<String>, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { Ico(icon, ink, 18.dp) },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-    )
+        modifier = Modifier
+            .weight(1f)
+            .height(44.dp)
+            .semantics { contentDescription = label }
+            .testTag(tag),
+    ) {
+        Ico(icon, LocalContentColor.current, 16.dp)
+    }
 }
