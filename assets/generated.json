@@ -41,6 +41,8 @@
     "apps/android/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": "9de52e27376f13149ae49dc5a474cffb44cd3964e6a3d6322823988a5eebd484",
     "apps/android/native/app/src/main/res/drawable/ic_launcher_foreground_ensydo.xml": "06b79c8adda46929618a6a8396eb805cd62caa67d03a294efda1c7bc6a5de603",
     "apps/android/native/app/src/main/res/drawable/ic_launcher_monochrome_ensydo.xml": "d8b61c501de60593c71e2d77af82edfa5573d6e7fc5ba2bf1d331f160b1c98d8",
+    "apps/android/native/app/src/main/res/drawable/splash_ensydo.xml": "aa92aa463bf1f747426d03c7b923e4097a9f0821db73a302e1654426c23bff0b",
+    "apps/android/native/app/src/main/res/drawable/ic_stat_ensydo.xml": "83011daed89ced8947b54dfb5292b12cc25e3ffd1fc19be740fdb489f30e1ad8",
     "apps/android/android/app/src/main/res/drawable-mdpi/splash_ensydo.png": "a766d46aa941eeb21fcabac336d1fbf6b1fc8e1df0c6a2fa3976d58a2c0b7c8c",
     "apps/android/android/app/src/main/res/drawable-hdpi/splash_ensydo.png": "83e36a2565456f08742f5c7e86a33d23901a7245fb9a7d47cb47e1b737fe99a6",
     "apps/android/android/app/src/main/res/drawable-xhdpi/splash_ensydo.png": "f28e1117ea9dbc29abd8a022383575790bdc684752ab6d635290722fc0aaf0a5",

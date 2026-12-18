@@ -209,7 +209,7 @@ try {
             : t.kind === 'vector'
               ? vector(t)
               : t.kind === 'markVector'
-                ? markVector(file('mark'), t.size, ZOOM.android, t.note)
+                ? markVector(file('mark'), t.size, t.zoom ?? ZOOM.android, t.note)
                 : await lockupPng(t);
     write(t.out, data);
     outputs[t.out] = sha(data);
