@@ -239,7 +239,6 @@ test('calendars: add an ICS link in Settings, events in Today and Upcoming, deta
 
   await a.getByTestId('view').filter({ hasText: 'Today' }).click();
   const schedule = a.getByTestId('schedule');
-  await expect(schedule.getByTestId('schedule-heading')).toContainText('2');
   await expect(schedule.getByTestId('schedule-event')).toHaveText([
     /Offsite/,
     /Design review.*11:00.*11:30/,

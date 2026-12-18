@@ -6,8 +6,8 @@ import { clippedEdges, setLayout, setUp, test, touchAgain } from './helpers';
  * - a new task written in place fades the other rows back as an open task does (desktops; phones
  *   shade the page for both already),
  * - the band behind a list's or board's title is the page's own colour while nothing is under it,
- * - a section's count shows always, 0 too, a little quieter than muted text,
- * - the focus ring round a list in the sidebar isn't cut off at its left (with the counts: same
+ * - a section's heading shows no count (it's in the section's ⋯ menu, 3KkysFsI),
+ * - the focus ring round a list in the sidebar isn't cut off at its left (with the headings: same
  *   window and list, one sign-in).
  */
 
@@ -177,7 +177,7 @@ for (const theme of ['light', 'dark'] as const) {
     );
 
   test(
-    `desktop, ${theme}: a list's focus ring in the sidebar isn't cut off; a section's count shows always, 0 too, quieter than muted text`,
+    `desktop, ${theme}: a list's focus ring in the sidebar isn't cut off; a section's heading shows no count`,
     { tag: '@visual' },
     async ({ browser }) => {
       const ctx = await browser.newContext({
@@ -212,40 +212,12 @@ for (const theme of ['light', 'dark'] as const) {
       expect(off(left[0]!, ring), 'the ring drawn at its left edge').toBeLessThanOrEqual(8);
       await item.blur();
 
+      // No count in a section's heading, on a list or a board: it's in the section's ⋯ menu
+      // (3KkysFsI).
       for (const layout of ['List', 'Board'] as const) {
         if (layout === 'Board') await setLayout(a, 'Board');
-        const counts = a.getByTestId('section-count');
-        await expect(counts.first()).toBeVisible();
-        await a.mouse.move(1, 1);
-        // Backlog 1, Doing 1, Later 0 (a board's column of tasks without a section first),
-        // nothing hovered.
-        await expect(a.locator('main [data-testid=section-count]:visible')).toHaveText(
-          layout === 'List' ? ['1', '1', '0'] : ['1', '1', '1', '0'],
-          { useInnerText: true },
-        );
-        const zero = a.locator('main [data-testid=section-count]:visible').last();
-        // (On a board the last column can sit past the window's edge: the board scrolls sideways)
-        await zero.scrollIntoViewIfNeeded();
-        const box = (await zero.boundingBox())!;
-        expect(box.width, `${layout}: the 0 takes room`).toBeGreaterThan(3);
-        // Drawn (not faded out until hovered)…
-        const drawn = await ink(a, {
-          x: box.x - 1,
-          y: box.y,
-          width: box.width + 2,
-          height: box.height,
-        });
-        expect(drawn, `${layout}: the 0 drawn`).toBeGreaterThan(40);
-        // …a little quieter than the muted text: the muted colour at 70 %.
-        const { count, muted } = await zero.evaluate((el) => {
-          const probe = document.createElement('span');
-          probe.className = 'text-muted-foreground';
-          el.parentElement!.append(probe);
-          const muted = getComputedStyle(probe).color;
-          probe.remove();
-          return { count: getComputedStyle(el).color, muted };
-        });
-        expect(count, `${layout}: count's colour`).not.toBe(muted);
+        await expect(a.getByTestId('section-name').first()).toBeVisible();
+        await expect(a.locator('main [data-testid=section-count]')).toHaveCount(0);
       }
       await ctx.close();
     },

@@ -46,12 +46,13 @@ test("won't do: from the menus, apart in Completed and History, a repeating one 
   await expect(toast(a, 'Won’t do. Next:')).toBeVisible();
   await expect(tasks(a).filter({ hasText: 'Water plants' })).toHaveCount(1);
 
-  // Completed as a section: its count tells them apart, chips show one kind.
+  // Completed as a section: chips tell them apart and show one kind (its heading has no count
+  // since 3KkysFsI).
   const chip = a.getByTestId('done-filter-chip');
   await chip.click();
   await chip.click();
   const section = a.getByTestId('completed-section');
-  await expect(section.locator('h2')).toContainText('1 · 3 won’t do');
+  await expect(section.locator('h2')).toHaveText('Completed');
   const done = a.getByTestId('completed-list').getByTestId('task');
   await expect(done).toHaveCount(4);
   await section.getByTestId('completed-kinds').locator('[data-kind=wontdo]').click();

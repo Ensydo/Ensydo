@@ -383,10 +383,14 @@ test('habits: categories group them like sections (add, pick in the editor, fold
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(inMorning).toHaveText([/Read/, /Stretch/]);
 
-  // Folded: its habits hide, the count shows.
+  // Folded: its habits hide; the count is in its ⋯ menu, not its heading (3KkysFsI).
   await a.getByRole('button', { name: 'Show or hide Morning' }).click();
   await expect(a.getByTestId('habit')).toHaveCount(0);
-  await expect(heading).toContainText('2');
+  await expect(heading.getByTestId('section-count')).toHaveCount(0);
+  await heading.hover();
+  await heading.getByRole('button', { name: 'Category menu' }).click();
+  await expect(a.getByRole('menu').getByTestId('section-count')).toHaveText('2 routines');
+  await a.keyboard.press('Escape');
   await a.getByRole('button', { name: 'Show or hide Morning' }).click();
   await expect(a.getByTestId('habit')).toHaveCount(2);
 

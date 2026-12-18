@@ -113,12 +113,11 @@ test('board: columns per section, add in a column, drag between columns, complet
   await expect(newCard).toHaveCount(0);
   await expect(columns.nth(1).getByTestId('task-title')).toHaveText(['Write docs']);
   await expect(columns.nth(1).getByTestId('task-tags')).toHaveAttribute('aria-label', 'Tags: work');
-  // The column's count
-  const count = columns.nth(1).getByTestId('section-count');
-  await expect(count).toHaveText('1');
-  // It shows always, not only while the heading is hovered (tT9Stil8).
-  await a.mouse.move(0, 0);
-  await expect(count).toHaveCSS('opacity', '1');
+  // The column's count: not in its heading, an info line in its ⋯ menu (3KkysFsI).
+  await expect(columns.nth(1).getByTestId('section-count')).toHaveCount(0);
+  await columns.nth(1).getByRole('button', { name: 'Section menu' }).click();
+  await expect(a.getByRole('menu').getByTestId('section-count')).toHaveText('1 task');
+  await a.keyboard.press('Escape');
   // Escape throws a card away; a click outside adds what's typed; the header + and N open one in
   // the first column.
   await a.getByRole('button', { name: 'Add a task to Doing' }).click();

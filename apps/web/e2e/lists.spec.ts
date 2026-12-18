@@ -728,7 +728,8 @@ test('sidebar views: archive a list, completed, group and sort', async ({ browse
   await a.mouse.up();
   await expect(toast(a, 'Priority: High')).toBeVisible();
   await expect(a.getByTestId('group')).toHaveText([/^\s*High/, /^\s*Low/]);
-  await expect(a.getByTestId('group').first()).toHaveText(/High\s*2/);
+  // Both in High (no count in its heading now, 3KkysFsI): Low's one task is the last row.
+  await expect(tasks(a).getByTestId('task-title').last()).toHaveText('Low one');
   await toast(a, 'Priority: High').getByRole('button', { name: 'Undo' }).click();
   await expect(a.getByTestId('group')).toHaveText([/^\s*High/, /^\s*Low/, /^\s*No priority/]);
   // Sorted by title, descending, without groups.

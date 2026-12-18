@@ -11,7 +11,7 @@
      sideways under the sidebar draws it back to the same strip (html[data-redesign-under], lib/
      redesign-shell.svelte.ts), the pointer over it brings it back; the sheet widens to the strip.
    - Section headings and a notebook's column are written as the list's own text; a section's count
-     stands by its name.
+     is in its ⋯ menu.
    - The open list in the sidebar is a pill with a strong tint of its colour (see "The open list in
      the sidebar" below); the sidebar's icons are an even soft colour, its list names a step quieter;
      area headings are small capitals with their icon in the area's colour. */
@@ -783,12 +783,9 @@ html :is([data-list-pane], main) [data-section-heading] {
     background: color-mix(in oklab, currentColor 30%, var(--border));
   }
 }
-html :is([data-list-pane], main) [data-section-heading] [data-testid='section-count'] {
-  font-size: 0.75rem;
-}
 
 /* A list's heading reaches as far right as its rows' hover (wash and ⋯ hang 1.75rem beyond the
-   rows, TaskRow's HOVER_PART), so the rule, the count and the heading's ⋯ end where the rows' ⋯
+   rows, TaskRow's HOVER_PART), so the rule and the heading's ⋯ end where the rows' ⋯
    does. Not on touch: it has no hanging parts. */
 html:not([data-glass-phone]):not([data-pointer='touch'])
   :is([data-list-pane], main)
