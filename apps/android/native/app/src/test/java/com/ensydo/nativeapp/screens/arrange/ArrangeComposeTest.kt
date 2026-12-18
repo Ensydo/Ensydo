@@ -1,0 +1,66 @@
+package com.ensydo.nativeapp.screens.arrange
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.core.Movable
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Arrange's sheet: a list dragged by its grip sends the core's moveToArea; Done closes. */
+class ArrangeComposeTest : NotesComposeTest() {
+    private val browse = BrowseModel(
+        null,
+        listOf(
+            BrowseArea("home", "Home", false, listOf(BrowsePlace("garden", "Garden", 0, 0), BrowsePlace("chores", "Chores", 0, 0)), mine = true, movable = Movable(0, last = false)),
+            BrowseArea("work", "Work", false, listOf(BrowsePlace("plans", "Plans", 0, 0)), mine = true, movable = Movable(1, last = true)),
+        ),
+        headings = true,
+    )
+
+    // @feature:views.phone-arrange
+    @Test
+    fun aListDraggedByItsGripAboveAnotherSendsItsNewPlace() {
+        val moves = mutableListOf<ArrangeMove>()
+        var done = 0
+        rule.setContent { EnsydoTheme { ArrangeBody(browse, { moves += it }) { done++ } } }
+        rule.onNodeWithTag("arrange-grip-chores").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -height * 0.25f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf<ArrangeMove>(ArrangeMove.List("chores", "home", 0)), moves)
+        rule.onNodeWithTag("arrange-done").performClick()
+        assertEquals(1, done)
+    }
+
+    // Dragged across areas, a list and a heading keep their gestures as the rows reorder.
+    // @feature:views.phone-arrange
+    @Test
+    fun aListGoesIntoAnotherAreaAndAnAreaPastAnother() {
+        val moves = mutableListOf<ArrangeMove>()
+        rule.setContent { EnsydoTheme { ArrangeBody(browse, { moves += it }) {} } }
+        rule.onNodeWithTag("arrange-grip-garden").performTouchInput {
+            down(center)
+            repeat(9) { moveBy(Offset(0f, height * 0.25f)) }
+            up()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("arrange-area-grip-home").performTouchInput {
+            down(center)
+            repeat(24) { moveBy(Offset(0f, height * 0.25f)) }
+            up()
+        }
+        rule.waitForIdle()
+        // (Where among Work's lists depends on when the rows were laid out again.)
+        assertEquals(listOf("garden" to "work"), moves.filterIsInstance<ArrangeMove.List>().map { it.id to it.area })
+        assertEquals(listOf<ArrangeMove>(ArrangeMove.Area("home", 1)), moves.filterIsInstance<ArrangeMove.Area>())
+    }
+}

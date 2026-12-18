@@ -520,6 +520,8 @@ mod tests {
             icon_stored: None,
             color: None,
             sections: Vec::new(),
+            reach: browse::Reach::Own,
+            asks: Vec::new(),
         }
     }
 

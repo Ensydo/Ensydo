@@ -677,7 +677,11 @@ add's parser for nothing).
   Shared with you, loose lists go to the first own area no one else is in); its areas carry `mine`
   (Archive and Delete), `movable` (`at` among the user's own, `moveArea`'s count, and `last`),
   `iconStored` and `color` for Edit area, and `inside`, the names of the lists inside, deep, for the
-  question an area's Archive and Delete ask first. A `createArea`'s Done says `madeArea`. `archive` and `trash` take `withLists`: an area's lists go
+  question an area's Archive and Delete ask first; its lists carry `reach`, where Arrange may drag
+  each (area-drag's `mayGo`: `own`, left out, anywhere but Shared with you; `others` anywhere;
+  `stays` for a member's list shared through its area, or the user's own shared through a shared
+  area) and `asks`, the shared areas a drop into would change who sees it (AreaMoveDialog, which the
+  shell doesn't ask yet, so Arrange refuses them). A `createArea`'s Done says `madeArea`. `archive` and `trash` take `withLists`: an area's lists go
   along (`trash`: a list's lists inside, deep, and the toast's `inside`), else they leave the area
   first; an area taken out of the archive brings back its lists archived with it. Their Undo writes
   back each list's field; lists that left the area stay out, as on the web.

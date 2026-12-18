@@ -1,0 +1,292 @@
+package com.ensydo.nativeapp.screens.arrange
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.ListMark
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.GripVertical
+import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.Users
+import kotlinx.coroutines.delay
+
+/** How long a dropped order waits for the core's model to show it. */
+private const val SETTLE_MS = 1500L
+
+/**
+ * Phones' Arrange (Browse, beside New; the web's ArrangeSheet): the areas with their lists, each
+ * dragged by its grip: a list among its area's lists, into another area or onto an area's heading
+ * (where its reach lets it go); an area among the user's own. "Personal" before it's made, "Shared
+ * with you" and others' areas stay where they are. A drop sends [onMove]; Done closes it.
+ */
+// @feature:views.phone-arrange
+@Composable
+internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onDone: () -> Unit) {
+    val c = LocalColors.current
+    val drag = remember { ArrangeDrag() }
+    val groups = browse.areas
+    // Each row's span as laid out (not as dragged), by row key.
+    val spans = remember { mutableStateMapOf<String, Span>() }
+    var finger by remember { mutableFloatStateOf(0f) }
+    var grab by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(groups) { drag.settle(groups) }
+    // A drop the core didn't take (or took otherwise) shows the lists as they are after a moment.
+    LaunchedEffect(drag.lists, drag.areas, drag.dragging) {
+        if (drag.dragging != null || (drag.lists == null && drag.areas == null)) return@LaunchedEffect
+        delay(SETTLE_MS)
+        drag.settle(groups, force = true)
+    }
+    val scroll = rememberScrollState()
+    var view by remember { mutableStateOf<Span?>(null) }
+    // Held near the scroller's top or bottom edge, a drag scrolls it (as dnd-kit does on the web).
+    val edge = with(LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(drag.dragging) {
+        if (drag.dragging == null) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val v = view ?: continue
+            val by = when {
+                finger < v.top + edge -> -(v.top + edge - finger) / 4f
+                finger > v.bottom - edge -> (finger - (v.bottom - edge)) / 4f
+                else -> 0f
+            }
+            if (by != 0f && scroll.dispatchRawDelta(by) != 0f) drag.move(finger, groups, spans)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("arrange-sheet")) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(stringResource(R.string.arrange_title), Type.sheetTitle, c.foreground, Modifier.weight(1f))
+            TextButton(onClick = onDone, modifier = Modifier.testTag("arrange-done")) {
+                Txt(stringResource(R.string.action_done), Type.rowMedium, c.primaryText)
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { val y = it.positionInRoot().y; view = Span(y, y + it.size.height) }
+                .verticalScroll(scroll)
+                .padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
+            // One flat run of rows, so a list dragged into another area keeps its gesture.
+            for ((g, lists) in drag.shown(groups)) {
+                val lifted = drag.dragging == "h:${g.key}"
+                // The key outside the `if`, so a heading keeps its gesture when areas reorder.
+                key("h:${g.key}") {
+                    if (browse.headings) {
+                        Row(
+                            Modifier
+                                .rowSpan("h:${g.key}", spans)
+                                .lift(lifted) { finger - grab - (spans["h:${g.key}"]?.top ?: 0f) }
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .height(48.dp)
+                                .testTag("arrange-area-${g.key}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Spacer(Modifier.width(10.dp))
+                            Ico(if (g.shared) LucidePaths.Users else LucidePaths.Layers, c.mutedForeground, 20.dp)
+                            Spacer(Modifier.width(10.dp))
+                            val name = g.name?.ifEmpty { stringResource(R.string.untitled) }
+                                ?: stringResource(if (g.shared) R.string.area_shared_with_you else R.string.area_default)
+                            Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f))
+                            if (g.movable != null && g.id != null) {
+                                Grip(
+                                    name,
+                                    "arrange-area-grip-${g.key}",
+                                    onStart = { y, top ->
+                                        finger = y
+                                        grab = y - top
+                                        drag.startArea(g.key, groups)
+                                    },
+                                    onMove = { y ->
+                                        finger = y
+                                        drag.move(y, groups, spans)
+                                    },
+                                    onEnd = { drag.end(groups)?.let(onMove) },
+                                    onCancel = drag::cancel,
+                                    top = { spans["h:${g.key}"]?.top ?: 0f },
+                                )
+                            }
+                        }
+                    }
+                }
+                for (list in lists) {
+                    key("l:${list.id}") {
+                        val me = drag.dragging == "l:${list.id}"
+                        ListRow(
+                            list,
+                            browse.headings,
+                            Modifier
+                                .rowSpan("l:${list.id}", spans)
+                                .lift(me || lifted) {
+                                    if (me) finger - grab - (spans["l:${list.id}"]?.top ?: 0f) else finger - grab - (spans["h:${g.key}"]?.top ?: 0f)
+                                },
+                            onStart = { y, top ->
+                                finger = y
+                                grab = y - top
+                                drag.startList(list.id, groups)
+                            },
+                            onMove = { y ->
+                                finger = y
+                                drag.move(y, groups, spans)
+                            },
+                            onEnd = { drag.end(groups)?.let(onMove) },
+                            onCancel = drag::cancel,
+                            top = { spans["l:${list.id}"]?.top ?: 0f },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListRow(
+    list: BrowsePlace,
+    indent: Boolean,
+    modifier: Modifier,
+    onStart: (y: Float, top: Float) -> Unit,
+    onMove: (Float) -> Unit,
+    onEnd: () -> Unit,
+    onCancel: () -> Unit,
+    top: () -> Float,
+) {
+    val c = LocalColors.current
+    val name = list.name.ifEmpty { stringResource(R.string.untitled) }
+    Row(
+        modifier.fillMaxWidth().height(48.dp).padding(start = if (indent) 16.dp else 0.dp).testTag("arrange-list-${list.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(10.dp))
+        ListMark(false, list.color, list.icon)
+        Spacer(Modifier.width(10.dp))
+        Txt(name, Type.row, c.foreground, Modifier.weight(1f))
+        Grip(name, "arrange-grip-${list.id}", onStart, onMove, onEnd, onCancel, top)
+    }
+}
+
+/**
+ * A row's grip: only it drags (the rest scrolls the sheet); the finger's y in the root goes to
+ * [onStart] (with the row's top, [top]) and [onMove].
+ */
+@Composable
+private fun Grip(
+    name: String,
+    tag: String,
+    onStart: (y: Float, top: Float) -> Unit,
+    onMove: (Float) -> Unit,
+    onEnd: () -> Unit,
+    onCancel: () -> Unit,
+    top: () -> Float,
+) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.arrange_move, name)
+    val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // The gesture outlives recompositions: it calls the latest callbacks.
+    val start by rememberUpdatedState(onStart)
+    val moved by rememberUpdatedState(onMove)
+    val end by rememberUpdatedState(onEnd)
+    val cancel by rememberUpdatedState(onCancel)
+    val topNow by rememberUpdatedState(top)
+    Box(
+        Modifier
+            .size(44.dp)
+            .onGloballyPositioned { at[0] = it }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { p -> at[0]?.let { start(it.positionInRoot().y + p.y, topNow()) } },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        at[0]?.let { moved(it.positionInRoot().y + change.position.y) }
+                    },
+                    onDragEnd = { end() },
+                    onDragCancel = { cancel() },
+                )
+            }
+            .semantics { contentDescription = label }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(LucidePaths.GripVertical, c.mutedForeground, 20.dp)
+    }
+}
+
+/** Records the row's span as laid out (before any lift moves it). */
+private fun Modifier.rowSpan(key: String, spans: MutableMap<String, Span>): Modifier = onGloballyPositioned {
+    val y = it.positionInRoot().y
+    val span = Span(y, y + it.size.height)
+    if (spans[key] != span) spans[key] = span
+}
+
+/** A dragged row: drawn under the finger ([dy], read while drawing), over the others, on the card's fill. */
+@Composable
+private fun Modifier.lift(on: Boolean, dy: () -> Float): Modifier {
+    if (!on) return this
+    val c = LocalColors.current
+    return zIndex(1f)
+        .graphicsLayer { translationY = dy() }
+        .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.item))
+}
+
+/** Arrange in the app's sheet, while [visible] and Browse's model is there; a drop goes to the core. */
+@Composable
+internal fun ArrangeSheet(visible: Boolean, browse: BrowseModel?, vm: AppViewModel, onDismiss: () -> Unit) {
+    EnsydoSheet(visible = visible && browse != null, onDismiss = onDismiss) {
+        ArrangeBody(browse ?: return@EnsydoSheet, { m ->
+            when (m) {
+                is ArrangeMove.List -> vm.moveToArea(m.id, m.area, m.to)
+                is ArrangeMove.Area -> vm.moveArea(m.id, m.to)
+            }
+        }, onDismiss)
+    }
+}

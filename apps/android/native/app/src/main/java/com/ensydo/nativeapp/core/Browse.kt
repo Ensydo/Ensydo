@@ -23,7 +23,34 @@ data class BrowsePlace(
     val iconStored: String? = null,
     /** Its sections in order, for Move to's second step. */
     val sections: List<BrowseSection> = emptyList(),
+    /** Where Arrange may drag it from its area (the core's `reach`, area-drag's `mayGo`). */
+    val reach: Reach = Reach.Own,
+    /** The shared areas it may not be dropped into yet (the move would ask who sees it first). */
+    val asks: List<String> = emptyList(),
 )
+
+/** Where a list may be dragged to from its area; always among its own area's lists. */
+enum class Reach {
+    /** The user's own: into any area but "Shared with you". */
+    Own,
+
+    /** Someone else's, not shared through its area: into any area. */
+    Others,
+
+    /** Someone else's shared through its area: it stays there. */
+    Stays,
+    ;
+
+    /**
+     * It may go from area [from] into area [to]; never where a drop would ask who sees it ([asks]),
+     * nor someone else's into the unmade "Personal" (the core would put it back in Shared with you).
+     */
+    fun mayGo(from: BrowseArea, to: BrowseArea, asks: List<String>): Boolean = from === to || ((to.id == null || to.id !in asks) && when (this) {
+        Own -> !to.shared
+        Others -> to.id != null || to.shared
+        Stays -> false
+    })
+}
 
 /** A list's section, as Move to offers it. */
 @Immutable
@@ -114,6 +141,12 @@ data class BrowseModel(
                 p.text("color"),
                 p.text("iconStored"),
                 p.optJSONArray("sections")?.objects()?.map { BrowseSection(it.getString("id"), it.optString("name")) }.orEmpty(),
+                when (p.optString("reach")) {
+                    "others" -> Reach.Others
+                    "stays" -> Reach.Stays
+                    else -> Reach.Own
+                },
+                p.optJSONArray("asks")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )
         }
 

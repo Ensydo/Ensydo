@@ -1959,11 +1959,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("lists", "moveArea").put("now", at).put("id", id).put("to", to) }
     }
 
-    /** A list's Move to area: after the lists right inside [area] (the core's `moveToArea`). */
-    fun moveToArea(id: String, area: String) {
+    /**
+     * A list's Move to area: after the lists right inside [area] (the core's `moveToArea`); Arrange's
+     * drag gives [to], its index among the lists shown there now, and null [area] for no area.
+     */
+    fun moveToArea(id: String, area: String?, to: Int? = null) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("lists", "moveToArea").put("now", at).put("id", id).put("area", area) }
+        driver?.send {
+            event("lists", "moveToArea").put("now", at).put("id", id).put("area", area ?: JSONObject.NULL)
+                .put("to", to ?: JSONObject.NULL)
+        }
     }
 
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
