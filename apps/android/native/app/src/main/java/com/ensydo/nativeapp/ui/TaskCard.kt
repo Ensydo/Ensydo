@@ -45,6 +45,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
@@ -79,6 +81,9 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CheckLine
+import com.ensydo.nativeapp.DraftLine
+import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
@@ -357,7 +362,7 @@ fun TaskCardOverlay(
      */
     quickMarks: (suspend (text: String, kept: List<String>) -> List<QuickMark>)? = null,
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
-    onSaveNew: ((title: String, kept: List<String>) -> Unit)? = null,
+    onSaveNew: ((title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
     /**
      * The id of the next task added (the core's add call's end): a new task's card, confirmed,
      * closes into its row as an open one does (the web's FloatNewCards), when its row is on screen.
@@ -450,11 +455,20 @@ fun TaskCardOverlay(
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
     var title by remember { mutableStateOf(task?.title ?: "") }
     val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
+    // A new task's checklist, written on its card before it's added (the web's draft `lines`).
+    var draftMode by remember { mutableStateOf(false) }
+    // Its open lines and its ticked ones: a tick moves a line from one to the other.
+    val draftOpen = remember { mutableStateListOf<DraftLine>() }
+    val draftDone = remember { mutableStateListOf<DraftLine>() }
+    var draftCount by remember { mutableIntStateOf(0) }
+    // The notes editor's wait for what's typed in it to reach [latestBody] (it answers off the main thread).
+    val notesSettled = remember { arrayOfNulls<suspend () -> Unit>(1) }
 
     val ime = WindowInsets.ime
     val statusInsets = WindowInsets.statusBars
     val px = density.density
-    val edge = (if (isNew) 12f else 6f) * px
+    // The same card for a new task as for an open one (Xy5okTUc).
+    val edge = 6f * px
     val barBottom = Bar.bottom()
 
     // The notes are written once typing pauses (the web's editor waits 300 ms) and when the card
@@ -466,7 +480,7 @@ fun TaskCardOverlay(
     val shownBody = remember { arrayOfNulls<String>(1) }
     // What the editor holds now (the last typed, else the core's), for the checklist toggle to split or join.
     val latestBody = remember { arrayOfNulls<String>(1) }
-    if (body != null && body !in savedBodies && shownBody[0] != body) {
+    if (!isNew && body != null && body !in savedBodies && shownBody[0] != body) {
         shownBody[0] = body
         latestBody[0] = body
     }
@@ -489,7 +503,19 @@ fun TaskCardOverlay(
         flushBody()
         val t = title.trim()
         if (t.isEmpty()) return
-        if (task == null) onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty()) ?: onSave(t) else if (t != task.title) onRename(task, t)
+        if (task == null) {
+            // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
+            val draft = NewTaskDraft(latestBody[0] ?: "", draftMode, draftOpen + draftDone)
+            onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
+        } else if (t != task.title) {
+            onRename(task, t)
+        }
+    }
+
+    /** A new task's [commit], once its notes have caught up with what's typed in them. */
+    suspend fun addNew() {
+        notesSettled[0]?.invoke()
+        commit()
     }
 
     /** [leaving]: the task goes (Delete), so the card fades rather than riding back into its row. */
@@ -504,11 +530,13 @@ fun TaskCardOverlay(
             null
         }
         focus.clearFocus()
-        commit()
+        // A new task is added once its notes have caught up with the last keystroke ([addNew]).
+        if (task != null) commit()
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+            if (task == null) addNew()
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + (not under a bar), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -609,9 +637,11 @@ fun TaskCardOverlay(
             return
         }
         focus.clearFocus()
-        commit()
+        // A new task is added once its notes have caught up with the last keystroke ([addNew]).
+        if (task != null) commit()
         geo.phase = CardPhase.Closing
         scope.launch {
+            if (task == null) addNew()
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.enter, easing = Ease.Out)) { x, _ -> geo.veil = x } }
             val target = geo.screenH - geo.cardTop + 24f * px
             val ms = if (v > 0.01f) ((target - geo.ty) / v).toInt().coerceIn(100, 400) else 300
@@ -742,13 +772,15 @@ fun TaskCardOverlay(
                     inInbox = inInbox,
                     title = title,
                     onTitle = { title = it },
-                    body = if (isNew) null else shownBody[0],
+                    // A new task's notes start empty, as the web's draft's.
+                    body = if (isNew) "" else shownBody[0],
                     onBody = {
                         pendingBody = it
                         latestBody[0] = it
                     },
                     isNote = task?.kind == "note",
                     notesCore = notesCore,
+                    onNotesSettle = { notesSettled[0] = it },
                     links = cardLinks,
                     facts = if (isNew) CardFacts() else facts.copy(unread = facts.unread || hadUnread),
                     done = task?.done == true,
@@ -779,11 +811,22 @@ fun TaskCardOverlay(
                     onSubtaskCheck = onSubtaskCheck,
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
-                    checklist = if (isNew) CardChecklist() else checklist,
+                    checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = if (isNew) null else attachButton,
                     attachments = if (isNew) null else attachments,
                     onChecklist = { tap ->
-                        if (task != null) {
+                        if (task == null) {
+                            // A new task's: kept on the card until it's added (the web's draft).
+                            when (tap) {
+                                is ChecklistTap.Mode -> draftMode = tap.on
+                                is ChecklistTap.Add -> draftOpen += DraftLine("d${draftCount++}", tap.text.trim())
+                                is ChecklistTap.Tick -> {
+                                    val (from, to) = if (tap.done) draftOpen to draftDone else draftDone to draftOpen
+                                    val i = from.indexOfFirst { it.id == tap.line }
+                                    if (i >= 0) to += from.removeAt(i).copy(done = tap.done)
+                                }
+                            }
+                        } else {
                             if (tap is ChecklistTap.Mode) {
                                 // The notes as typed travel with the toggle, so the split or the join starts
                                 // from them (the web's edit.flush()), and the core's answer is shown, even
@@ -896,6 +939,7 @@ private fun CardContent(
     onBody: (String) -> Unit,
     isNote: Boolean,
     notesCore: NotesCore,
+    onNotesSettle: (suspend () -> Unit) -> Unit,
     links: NoteLinkContext,
     facts: CardFacts,
     done: Boolean,
@@ -1019,11 +1063,12 @@ private fun CardContent(
                     keep = keep,
                 )
             }
-            // The notes, under the title: not on a new task's card (it has no record yet).
+            // The notes, under the title (a new task's too: added with it).
             if (body != null) {
                 NotesEditor(
                     markdown = body,
                     onChange = onBody,
+                    onSettle = onNotesSettle,
                     core = notesCore,
                     links = links,
                     // Notes write their own; a task's notes are its description (the web's words for each).
@@ -1118,7 +1163,7 @@ private fun CardContent(
             if (dates != null) {
                 WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
             }
-            if (checklist.allowed && !isNew) {
+            if (checklist.allowed) {
                 ChecklistToggle(checklist.on, {
                     // The line being typed is added first (its field's blur), before the mode changes (the web's order).
                     focusManager.clearFocus()
@@ -1279,4 +1324,17 @@ private fun TitleField(
             )
         }
     }
+}
+
+/** A new task's checklist as its card shows it: its open lines, then its ticked ones. */
+private fun draftChecklist(on: Boolean, open: List<DraftLine>, done: List<DraftLine>): CardChecklist {
+    fun rows(lines: List<DraftLine>) = lines.map { CheckLine(it.id, it.text, it.done) }
+    val total = open.size + done.size
+    return CardChecklist(
+        open = rows(open),
+        done = rows(done),
+        on = on,
+        progress = if (total == 0) null else Progress(done.size, total),
+        allowed = true,
+    )
 }

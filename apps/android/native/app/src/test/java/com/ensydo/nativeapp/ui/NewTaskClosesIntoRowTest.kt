@@ -31,7 +31,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
                 inInbox = true,
                 rowRect = { id -> if (id == "n1" || id == "a") row else null },
                 onSave = {},
-                onSaveNew = { title, _ ->
+                onSaveNew = { title, _, _ ->
                     saved += title
                     ends.sent()
                     // The core's adds end in order, each with its new task's id.

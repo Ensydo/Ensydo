@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import com.ensydo.nativeapp.notes.await
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
@@ -69,7 +70,7 @@ class QuickMarksTest {
                             rowRect = { null },
                             onSave = { saved = it to emptyList() },
                             quickMarks = read,
-                            onSaveNew = { t, kept -> saved = t to kept },
+                            onSaveNew = { t, kept, _ -> saved = t to kept },
                             onRename = { _, _ -> },
                             onDone = { open = false },
                             onCheckOff = {},
@@ -96,7 +97,8 @@ class QuickMarksTest {
         compose.waitForIdle()
         assertEquals("lunch friday" to emptyList<String>(), reads.last())
         compose.onNodeWithTag("new-task-input").performImeAction()
-        compose.waitForIdle()
+        // Added once its notes have caught up (off the main thread, answered on it).
+        compose.await { saved != null }
         assertEquals("lunch friday" to emptyList<String>(), saved)
     }
 
@@ -112,7 +114,7 @@ class QuickMarksTest {
         // Read again without it; the card stays open, the title as typed.
         assertEquals("lunch friday" to listOf("friday"), reads.last())
         compose.onNodeWithTag("new-task-input").performImeAction()
-        compose.waitForIdle()
+        compose.await { saved != null }
         assertEquals("lunch friday" to listOf("friday"), saved)
     }
 
@@ -126,7 +128,8 @@ class QuickMarksTest {
         compose.onNodeWithTag("new-task-input").performTouchInput { click(Offset(box.center.x, box.center.y)) }
         compose.waitForIdle()
         compose.onNodeWithTag("new-task-input").performImeAction()
-        compose.waitForIdle()
+        // Added once its notes have caught up (off the main thread, answered on it).
+        compose.await { saved != null }
         assertEquals("lunch friday" to emptyList<String>(), saved)
     }
 
