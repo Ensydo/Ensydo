@@ -12,6 +12,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import {
   accountApi,
+  agentKeysApi,
   agentsApi,
   apiKeysApi,
   ApiError,
@@ -25,6 +26,7 @@ import {
 } from '@ensydo/client';
 import {
   ENV_PREFIX,
+  agentKeyAuth,
   agentPairingAuth,
   apiKeyAuth,
   bindDevice,
@@ -37,6 +39,8 @@ import {
   HttpError,
   KeysConflictError,
   NotPasswordAccountError,
+  fromBase64,
+  openAgentKey,
   openApiKey,
   openPairing,
   newLoginKeys,
@@ -63,6 +67,8 @@ import {
   WrongPassphraseError,
   type AccountApi,
   type AgentLoginResponse,
+  type AgentPairingPayload,
+  type AgentKeysApi,
   type AgentsApi,
   type ApiKeyLoginResponse,
   type ApiKeysApi,
@@ -144,6 +150,7 @@ export class Api {
   readonly account: AccountApi;
   readonly agents: AgentsApi;
   readonly apiKeys: ApiKeysApi;
+  readonly agentKeys: AgentKeysApi;
 
   constructor(
     readonly server: string,
@@ -154,6 +161,7 @@ export class Api {
     this.account = accountApi(this.client);
     this.agents = agentsApi(this.client);
     this.apiKeys = apiKeysApi(this.client);
+    this.agentKeys = agentKeysApi(this.client);
   }
 
   setToken(token: string) {
@@ -796,7 +804,77 @@ export async function loginAgent(
     await endSession();
     throw new CliError("The server's answer doesn't fit this code; not paired.");
   }
+  await keepAgentSession(env, server, api, token, userId, pairing, endSession, force, {
+    note: ' (with a new code: this one is used up)',
+  });
+  return { name: pairing.name, ownerEmail: pairing.owner.email };
+}
 
+/**
+ * Logs in as an agent with a key its owner made (Settings → API keys & agents, or `ensydo agent key`):
+ * reusable, each machine gets a session of its own (docs/decisions/agent-keys-let-each-session-
+ * sign-in-as-the-agent.md). The key opens the same payload a pairing code does.
+ */
+export async function loginAgentWithKey(
+  env: CliEnv,
+  server: string,
+  agentKey: string,
+  force = false,
+): Promise<{ name: string; ownerEmail: string | null }> {
+  server = server.replace(/\/+$/, '');
+  let auth: string;
+  try {
+    auth = await agentKeyAuth(agentKey);
+  } catch {
+    throw new CliError("That isn't an agent key. Copy it again from Settings → API keys & agents.");
+  }
+  const api = new Api(server, env.fetch);
+  const res = await call(api.client.api.auth.key.$post({ json: { auth } }));
+  if (res.status === 404)
+    throw new CliError(
+      "The server doesn't know this key (revoked?). Make a new one in Settings → API keys & agents.",
+    );
+  if (!res.ok) throw new CliError(`Login failed: HTTP ${res.status}`);
+  const { token, userId, keyId, sealed } = (await res.json()) as ApiKeyLoginResponse;
+  api.setToken(token);
+  const endSession = () => call(api.client.api.auth.logout.$post()).catch(() => {});
+  let pairing;
+  let me: Me;
+  try {
+    const payload = await openAgentKey(agentKey, userId, keyId, sealed);
+    pairing = { ...payload, key: await fromBase64(payload.masterKey) };
+    // The server refuses another key than the one the owner registered for this agent.
+    await api.account.putIdentity(await identityKeys(pairing.key));
+    me = await api.me();
+  } catch (err) {
+    await endSession();
+    if (err instanceof WrongApiKeyError || err instanceof ApiError)
+      throw new CliError("The server's answer doesn't fit this key; not logged in.");
+    throw err;
+  }
+  if (me.id !== userId || me.apiKey !== keyId || me.agentOf !== pairing.owner.id) {
+    await endSession();
+    throw new CliError("The server's answer doesn't fit this key; not logged in.");
+  }
+  await keepAgentSession(env, server, api, token, userId, pairing, endSession, force, {});
+  return { name: pairing.name, ownerEmail: pairing.owner.email };
+}
+
+/**
+ * After an agent's login (a code or a key): this machine's data for the agent, its owner pinned
+ * as a verified contact, its profile, and the session file.
+ */
+async function keepAgentSession(
+  env: CliEnv,
+  server: string,
+  api: Api,
+  token: string,
+  userId: string,
+  pairing: AgentPairingPayload & { key: Uint8Array },
+  endSession: () => Promise<unknown>,
+  force: boolean,
+  unsynced: { note?: string },
+): Promise<void> {
   mkdirSync(env.home, { recursive: true, mode: 0o700 });
   const release = await lock(env);
   try {
@@ -808,9 +886,7 @@ export async function loginAgent(
     }
     if (previous && (previous.userId !== userId || previous.server !== server)) {
       try {
-        await keepUnsynced(env, previous, force, {
-          note: ' (with a new code: this one is used up)',
-        });
+        await keepUnsynced(env, previous, force, unsynced);
       } catch (err) {
         await endSession();
         throw err;
@@ -851,7 +927,6 @@ export async function loginAgent(
   } finally {
     release();
   }
-  return { name: pairing.name, ownerEmail: pairing.owner.email };
 }
 
 /**

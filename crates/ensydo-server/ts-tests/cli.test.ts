@@ -1395,6 +1395,41 @@ describe('cli agents', () => {
     );
     expect(await box.json<{ name: string }[]>('lists')).toEqual([]);
   });
+
+  it('logs each machine in with an agent key of its own; revoking signs them all out (oWEeDNxJ)', async () => {
+    const carol = cli(`carol-${randomUUID()}@example.com`);
+    expect((await carol.ensydo('signup', app.url, carol.email)).code).toBe(0);
+    await carol.json('agent', 'add', 'Claude');
+    expect((await carol.ensydo('list', 'add', 'Work')).code).toBe(0);
+    expect((await carol.ensydo('share', 'work', 'claude')).code).toBe(0);
+    const made = await carol.ensydo('agent', 'key', 'claude', 'cloud');
+    expect(made.code).toBe(0);
+    const key = made.out.match(/^ {2}(ensydo_agent_\S+)$/m)?.[1];
+    expect(key).toBeTruthy();
+    // The key isn't in the login command (it'd be in ps and the shell's history).
+    expect(made.out).toContain(`ensydo login ${app.url} --key -`);
+    expect((await carol.ensydo('agent', 'key', 'nobody')).err).toMatch(/No agent "nobody"/);
+
+    const machines = [cli('unused'), cli('unused')];
+    for (const box of machines) {
+      box.given.apiKey = key! + '\n';
+      const res = await box.ensydo('login', app.url, '--key', '-');
+      expect(res.err).toBe('');
+      expect(res.out).toMatch(new RegExp(`Logged in as Claude, an agent of ${carol.email}`));
+      expect((await box.json<{ name: string }[]>('lists')).map((l) => l.name)).toEqual(['Work']);
+      expect((await box.ensydo('whoami')).out).toMatch(/^Claude \(an agent of /);
+    }
+    // Both stay signed in: each has a session of its own.
+    for (const box of machines) expect((await box.ensydo('sync')).code).toBe(0);
+
+    await sql`delete from api_keys where user_id = (
+      select id from users where owner_id = (
+        select id from users where email_hmac = ${emailLookup(carol.email)}))`;
+    for (const box of machines) expect((await box.ensydo('sync')).code).not.toBe(0);
+    const late = cli('unused');
+    late.given.apiKey = key!;
+    expect((await late.ensydo('login', app.url, '--key', '-')).err).toMatch(/revoked\?/);
+  });
 });
 
 describe('cli API keys', () => {

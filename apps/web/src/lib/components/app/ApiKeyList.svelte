@@ -6,7 +6,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import { API_KEY_NAME_MAX, type ApiKey } from '@ensydo/core';
-  import { apiKeys } from '#lib/api-keys.svelte.js';
+  import { AgentKeys, apiKeys, type KeyStore } from '#lib/api-keys.svelte.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -18,7 +18,18 @@
    * Settings → External access → API keys (docs/decisions.md): keys that sign in as the
    * user, for scripts. A new key is shown once; revoking signs out everything made with it. A new
    * key needs a fresh sign-in: asked before its name, so nothing typed is lost.
+   *
+   * With `keys` an agent's ([`AgentKeys`], under the agent in Settings → External access): each
+   * machine logs in with the key as the agent, with a login of its own.
    */
+  let {
+    keys = apiKeys,
+    agent,
+  }: {
+    keys?: KeyStore;
+    /** The agent whose keys these are (with `keys` its AgentKeys) */
+    agent?: { name: string };
+  } = $props();
   let error = $state<string | null>(null);
   let busy = $state(false);
   let adding = $state(false);
@@ -28,8 +39,11 @@
   let shown = $state<string | null>(null);
   let copied = $state(false);
 
-  const list = $derived(apiKeys.list);
-  const label = (k: ApiKey) => k.name || m.api_keys_unnamed();
+  const list = $derived(keys.list);
+  const agentName = $derived(agent ? agent.name || m.agents_unnamed() : '');
+  const label = (k: ApiKey) => k.name || (agent ? m.agent_keys_unnamed() : m.api_keys_unnamed());
+  /** For an agent's key: the command each machine runs (the key from its secrets) */
+  const login = $derived(keys instanceof AgentKeys ? keys.login() : null);
 
   async function run(fn: () => Promise<void>) {
     error = null;
@@ -41,7 +55,9 @@
         err instanceof ReauthCancelled
           ? m.reauth_cancelled()
           : err instanceof Error && err.message === 'too_many_api_keys'
-            ? m.api_keys_too_many()
+            ? agent
+              ? m.agent_keys_too_many()
+              : m.api_keys_too_many()
             : m.settings_offline();
     } finally {
       busy = false;
@@ -53,8 +69,8 @@
     const n = name.trim();
     if (!n) return;
     void run(async () => {
-      const key = await withReauth(() => apiKeys.add(n));
-      shown = apiKeys.command(key);
+      const key = await withReauth(() => keys.add(n));
+      shown = keys.command(key);
       copied = false;
       name = '';
       adding = false;
@@ -79,25 +95,25 @@
   }
 
   $effect(() => {
-    apiKeys.load().catch(() => {
-      error = m.api_keys_load_failed();
+    keys.load().catch(() => {
+      error = agent ? m.agent_keys_load_failed() : m.api_keys_load_failed();
     });
   });
 </script>
 
 <SettingsGroup
-  title={m.api_keys_title()}
-  desc={m.api_keys_desc()}
-  id="api-keys-title"
-  testid="api-keys"
-  note={app.me?.admin && app.me?.feedback ? m.api_keys_no_feedback() : undefined}
+  title={agent ? m.agent_keys_title({ name: agentName }) : m.api_keys_title()}
+  desc={agent ? m.agent_keys_desc({ name: agentName }) : m.api_keys_desc()}
+  id={agent ? 'agent-keys-title' : 'api-keys-title'}
+  testid={agent ? 'agent-keys' : 'api-keys'}
+  note={!agent && app.me?.admin && app.me?.feedback ? m.api_keys_no_feedback() : undefined}
 >
   {#if error}
     <SettingsRow><p class="text-destructive text-sm" role="alert">{error}</p></SettingsRow>
   {/if}
   {#if shown}
     <SettingsRow class="gap-2" testid="api-key-new">
-      <p class="text-sm">{m.api_keys_shown_once()}</p>
+      <p class="text-sm">{agent ? m.agent_keys_shown_once() : m.api_keys_shown_once()}</p>
       <div class="flex items-start gap-2">
         <code
           class="bg-muted min-w-0 flex-1 rounded px-2 py-1.5 font-mono text-xs break-all select-all"
@@ -107,7 +123,16 @@
           {#if copied}<Check />{:else}<Copy />{/if}
         </Button>
       </div>
-      <p class="text-muted-foreground text-xs">{m.api_keys_secret()}</p>
+      {#if login}
+        <p class="text-sm">{m.agent_keys_login()}</p>
+        <code
+          class="bg-muted rounded px-2 py-1.5 font-mono text-xs break-all select-all"
+          data-testid="agent-key-login">{login}</code
+        >
+      {/if}
+      <p class="text-muted-foreground text-xs">
+        {agent ? m.agent_keys_secret({ name: agentName }) : m.api_keys_secret()}
+      </p>
       <Button variant="outline" size="sm" class="self-end" onclick={() => (shown = null)}>
         {m.api_keys_done()}
       </Button>
@@ -145,7 +170,11 @@
         {/each}
       </ul>
     {:else}
-      <SettingsRow><p class="text-muted-foreground text-sm">{m.api_keys_none()}</p></SettingsRow>
+      <SettingsRow
+        ><p class="text-muted-foreground text-sm">
+          {agent ? m.agent_keys_none() : m.api_keys_none()}
+        </p></SettingsRow
+      >
     {/if}
   {:else if !error}
     <SettingsRow><p class="text-muted-foreground text-sm">{m.loading()}</p></SettingsRow>
@@ -154,7 +183,7 @@
     <SettingsRow>
       <form class="flex gap-2" onsubmit={add}>
         <Input
-          placeholder={m.api_keys_name_placeholder()}
+          placeholder={agent ? m.agent_keys_name_placeholder() : m.api_keys_name_placeholder()}
           aria-label={m.api_keys_name()}
           bind:value={name}
           maxlength={API_KEY_NAME_MAX}
@@ -166,7 +195,7 @@
     </SettingsRow>
   {:else if list}
     <SettingsAction disabled={busy} onclick={() => void startAdding()}>
-      {m.api_keys_add()}
+      {agent ? m.agent_keys_add() : m.api_keys_add()}
     </SettingsAction>
   {/if}
 </SettingsGroup>
@@ -191,7 +220,7 @@
         onclick={() => {
           const k = revoking;
           revoking = null;
-          if (k) void run(() => apiKeys.revoke(k.id));
+          if (k) void run(() => keys.revoke(k.id));
         }}
       >
         {m.api_keys_revoke()}

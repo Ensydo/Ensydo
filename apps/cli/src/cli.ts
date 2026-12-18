@@ -10,7 +10,9 @@ import {
   shortId as base62,
   activityPrefs,
   addAgent,
+  addAgentKey,
   addApiKey,
+  AGENT_KEY_PREFIX,
   apiKeys,
   connectAgent,
   deriveIdentity,
@@ -73,6 +75,7 @@ import {
   CliError,
   login,
   loginAgent,
+  loginAgentWithKey,
   loginWithKey,
   logout,
   sync,
@@ -352,6 +355,16 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
         // `--key -`: from ENSYDO_API_KEY or stdin, so the key stays out of ps and shell history.
         const key = flags.key === '-' ? (await env.apiKey?.())?.trim() : flags.key;
         if (!key) throw new CliError(`No API key: set ${ENV_PREFIX}API_KEY or pipe it to stdin`);
+        if (key.startsWith(AGENT_KEY_PREFIX)) {
+          const { name, ownerEmail } = await loginAgentWithKey(env, args[0]!, key, flags.force);
+          await withEngine(env, async (o) => {
+            out(
+              `Logged in as ${name}, an agent of ${ownerEmail ?? 'its owner'}, on ${o.session.server}.`,
+            );
+            out(`Key fingerprint: ${await fingerprint(await o.engine.shareIdentity())}`);
+          });
+          return;
+        }
         const me = await loginWithKey(env, args[0]!, key, flags.force);
         await withEngine(env, async (o) => {
           out(`Logged in as ${me.email ?? me.id} with an API key, on ${o.session.server}.`);
@@ -402,15 +415,13 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       });
     case 'agent': {
       const [action, ...rest] = args;
-      const name = rest.join(' ').trim();
-      if ((action !== 'add' && action !== 'connect') || !name)
-        throw new CliError('usage: ensydo agent add|connect <name>');
+      // `agent key <agent> [name]`: the agent is one argument (quoted if it has spaces).
+      const name = (action === 'key' ? (rest[0] ?? '') : rest.join(' ')).trim();
+      if ((action !== 'add' && action !== 'connect' && action !== 'key') || !name)
+        throw new CliError('usage: ensydo agent add|connect <name> | key <agent> [key name]');
       return withEngine(env, async (o) => {
         if (o.session.agent) throw new CliError("Agents don't have agents.");
-        let id: string;
-        if (action === 'add')
-          id = await freshSignIn(o, () => addAgent(o.engine, o.api.agents, name));
-        else {
+        const find = async () => {
           const found = (await agentList(o)).filter(
             (a) => a.name.toLowerCase() === name.toLowerCase() || idMatches(a.id, name),
           );
@@ -418,13 +429,24 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
             throw new CliError(
               found.length ? `"${name}" is more than one agent` : `No agent "${name}"`,
             );
-          id = found[0]!.id;
+          return found[0]!.id;
+        };
+        const owner = { id: o.session.userId, email: o.session.email };
+        if (action === 'key') {
+          const id = await find();
+          const { agentKey } = await freshSignIn(o, () =>
+            addAgentKey(o.engine, o.api.agentKeys, id, owner, rest.slice(1).join(' ')),
+          );
+          if (flags.json) return out({ id: base62(id), key: agentKey });
+          for (const line of newAgentKeyLines(o.session.server, agentKey)) out(line);
+          return;
         }
+        const id =
+          action === 'add'
+            ? await freshSignIn(o, () => addAgent(o.engine, o.api.agents, name))
+            : await find();
         const { code, expiresAt } = await freshSignIn(o, () =>
-          connectAgent(o.engine, o.api.agents, id, {
-            id: o.session.userId,
-            email: o.session.email,
-          }),
+          connectAgent(o.engine, o.api.agents, id, owner),
         );
         if (flags.json) return out({ id: base62(id), code, expiresAt });
         out(`On the agent's machine, within 10 minutes (once):`);
@@ -1031,6 +1053,15 @@ export function newApiKeyLines(server: string, apiKey: string): string[] {
     'Your new API key (shown only now; it opens all your lists, keep it secret):',
     `  ${apiKey}`,
     `Log in with it (the key from ${ENV_PREFIX}API_KEY or stdin):`,
+    `  ensydo login ${server} --key -`,
+  ];
+}
+
+export function newAgentKeyLines(server: string, agentKey: string): string[] {
+  return [
+    "The agent's new key (shown only now; it opens the agent's lists, keep it secret):",
+    `  ${agentKey}`,
+    `On each of the agent's machines (the key from ${ENV_PREFIX}API_KEY or stdin):`,
     `  ensydo login ${server} --key -`,
   ];
 }

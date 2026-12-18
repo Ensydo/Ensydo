@@ -37,7 +37,7 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       },
       {
         usage: ['login <server> --key <key>'],
-        text: `log in as yourself with an API key (Settings → External access; it opens all your lists); --key - takes it from ${ENV}API_KEY or stdin, off the command line`,
+        text: `log in as yourself with an API key (Settings → External access; it opens all your lists), or as an agent with an agent key (each machine gets a login of its own); --key - takes it from ${ENV}API_KEY or stdin, off the command line`,
       },
       {
         usage: ['signup <server> <email>'],
@@ -132,6 +132,10 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       {
         usage: ['agent connect <name>'],
         text: 'a new code (another machine, or after signing it out)',
+      },
+      {
+        usage: ['agent key <agent> [key name]'],
+        text: 'a reusable key for the agent, printed once: each machine logs in with it (login --key)',
       },
     ],
   },

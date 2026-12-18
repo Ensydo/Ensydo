@@ -235,6 +235,7 @@ export const FEATURES: Feature[] = [
   { id: 'sections.manage', title: 'Add, rename, move, collapse and delete sections; drag tasks between them', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'settings.about', title: 'About: version, website, guide, source code, rate, open-source licenses', web: 'done', android: 'done' },
   { id: 'settings.accent', title: 'Choose an accent colour that syncs across devices', web: 'done', android: 'done' },
+  { id: 'settings.agent-keys', title: 'Make and revoke an agent\'s keys: each machine logs in as the agent', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.agents', title: 'External access: add agents, pair them with a code, rename, sign out, remove', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.animations', title: 'Turn animations on or off', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.api-keys', title: 'Create and revoke API keys', web: 'done', android: 'gap:FBi7xRUQ' },

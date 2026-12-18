@@ -5,6 +5,8 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import { agents, type Agent } from '#lib/agents.svelte.js';
+  import { AgentKeys } from '#lib/api-keys.svelte.js';
+  import ApiKeyList from './ApiKeyList.svelte';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -37,6 +39,8 @@
   let copied = $state(false);
   /** Shown once an agent paired with the code on screen */
   let connected = $state<string | null>(null);
+  /** The agent whose keys are open below the list (reusable logins, oWEeDNxJ) */
+  let keysFor = $state<{ agent: Agent; keys: AgentKeys } | null>(null);
 
   const list = $derived(agents.list);
   /**
@@ -250,10 +254,20 @@
                 {/if}
               </div>
             </div>
-            <!-- Under the name on phones (beside it the row was cramped). -->
-            <div class="flex shrink-0 flex-wrap gap-2 ps-12 sm:ps-0">
+            <!-- Under the name on phones (beside it the row was cramped); wraps beside it past half the row. -->
+            <div class="flex shrink-0 flex-wrap gap-2 ps-12 sm:max-w-1/2 sm:justify-end sm:ps-0">
               <Button variant="outline" disabled={busy} onclick={() => connect(a)}>
                 {m.agents_connect()}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                aria-expanded={keysFor?.agent.id === a.id}
+                onclick={() =>
+                  (keysFor =
+                    keysFor?.agent.id === a.id ? null : { agent: a, keys: new AgentKeys(a.id) })}
+              >
+                {m.agents_keys()}
               </Button>
               <Button
                 variant="outline"
@@ -324,6 +338,11 @@
       </SettingsAction>
     {/if}
   </SettingsGroup>
+  {#if keysFor}
+    {#key keysFor.agent.id}
+      <ApiKeyList keys={keysFor.keys} agent={keysFor.agent} />
+    {/key}
+  {/if}
 {:else if !error}
   <p class="text-muted-foreground px-4 text-sm">{m.loading()}</p>
 {/if}
