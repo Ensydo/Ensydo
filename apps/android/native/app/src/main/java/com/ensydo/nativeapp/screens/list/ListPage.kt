@@ -423,6 +423,7 @@ fun ListContent(
                         if (b != null) item(key = "board", contentType = "board") {
                             BoardColumns(
                                 b,
+                                tone = sectionTone(model.color),
                                 showDone = model.options.doneMode != DoneMode.Off,
                                 ui = ui,
                                 onOpenTask = onOpenTask,
@@ -480,12 +481,16 @@ fun ListContent(
     }
 
     // A section's ⋯ (wACw0oRv), from the model on screen: one that went (deleted elsewhere) closes it.
-    val open = menus?.open?.let { id -> model?.parts?.firstNotNullOfOrNull { (it.head as? PartHead.Section)?.takeIf { s -> s.id == id } } }
+    val openPart = menus?.open?.let { id -> model?.parts?.firstOrNull { (it.head as? PartHead.Section)?.id == id } }
+    val open = openPart?.head as? PartHead.Section
     LaunchedEffect(menus?.open != null && open == null) { if (open == null) menus?.open = null }
     // A tablet's board drops its column's ⋯ down from the ⋯ itself (BoardView); else the sheet.
     val dropdown = model?.board == true && !isPhone()
     EnsydoSheet(visible = open != null && !dropdown, onDismiss = { menus?.open = null }) {
-        if (open != null && menus != null) SectionMenu(open.name, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
+        // How many: a board's column's own count (as its tablet dropdown shows), else the section's open tasks.
+        val count = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true }?.columns
+            ?.firstOrNull { (it.head as? PartHead.Section)?.id == open?.id }?.count ?: openPart?.open ?: 0
+        if (open != null && menus != null) SectionMenu(open.name, count, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
     }
 }
 
@@ -564,7 +569,6 @@ private fun LazyListScope.list(
         val add = routineTaps.add
         HeadingRow(
             stringResource(R.string.list_habits),
-            model.routines.size,
             routinesKey in folded,
             { onToggleFold(routinesKey) },
             Modifier.testTag("habits-heading"),
@@ -645,7 +649,7 @@ internal fun DropLine(y: () -> Float) {
 private val ROW_HEIGHT = 44.dp
 
 /** The room above a heading (the web's mt-5) and below the Pinned block (mb-4). */
-private val SECTION_GAP = 20.dp
+internal val SECTION_GAP = 20.dp
 private val PINNED_GAP = 16.dp
 
 /** The routines' block's fold key (`ListHabits.svelte` `habits:<list>`). */
@@ -750,7 +754,8 @@ private fun PartHeading(
         else -> null
     }
     PartHeadingRow(
-        head, part.open, isFolded, tap, modifier,
+        head, isFolded, tap, modifier,
+        tone = if (head is PartHead.Section) sectionTone(model.color) else null,
         title = if (renaming && section != null) ({ menus?.let { m -> SectionNameField(m) { m.renamed(section, it) } } }) else null,
         end = if (section != null && menus != null) ({ SectionMenuButton(section.id) { menus.open = section.id } }) else null,
     )
@@ -788,13 +793,12 @@ internal fun HeadingIconButton(
 
 /**
  * A heading's row (a list's section, a group of a list or of Upcoming): its icon, its name, a
- * day's date and distance, the count of its open tasks, a chevron while [folded], then a
- * hairline to the row's end. [onTap]: what tapping it does; null: nothing.
+ * day's date and distance, a chevron while [folded], then a hairline to the row's end (no count:
+ * a section's is in its ⋯). [onTap]: what tapping it does; null: nothing.
  */
 @Composable
 internal fun PartHeadingRow(
     head: PartHead,
-    open: Int,
     folded: Boolean,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -803,26 +807,37 @@ internal fun PartHeadingRow(
     background: Color = LocalColors.current.background,
     /** Drawn before the name in place of the heading's own icon (an area's list: its mark). */
     lead: (@Composable () -> Unit)? = null,
-    /** Whether [open] shows (an area's list with nothing open shows none). */
-    count: Boolean = true,
+    /** The name's colour for a section of a list (the list's own colour, [sectionTone]). */
+    tone: Color? = null,
 ) {
     val look = groupLook(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
     HeadingRow(
-        headingText(head), open, folded, onTap, modifier,
-        icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone, hint = hint,
-        title = title, end = end, background = background, lead = lead, showCount = count,
+        headingText(head), folded, onTap, modifier,
+        icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
+        title = title, end = end, background = background, lead = lead,
     )
 }
 
 /**
- * A heading's row as [PartHeadingRow] draws it, from its parts: [icon] and [name], a [hint], the
- * [count], a chevron while [folded], the hairline and [end]. Also the routines' block's heading.
+ * A list's sections' names in its colour (`SectionHeader.svelte`: `colorHeading(list.color)`);
+ * a by-list group's heading ([inbox]: Today's) the Inbox's colour without one (`text-inbox`);
+ * null (the foreground) otherwise, also for a colour the app doesn't know.
+ */
+@Composable
+internal fun sectionTone(color: String?, inbox: Boolean = false): Color? {
+    val c = LocalColors.current
+    return c.tone(color)?.fill ?: if (inbox) c.info else null
+}
+
+/**
+ * A heading's row as [PartHeadingRow] draws it, from its parts: [icon] and [name], a [hint], a
+ * chevron while [folded], the hairline (its bottom on the name's baseline, as the web's) and
+ * [end]. Also the routines' block's and Today's headings: every heading is this one.
  */
 @Composable
 internal fun HeadingRow(
     name: String,
-    count: Int,
     folded: Boolean,
     onTap: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -836,8 +851,6 @@ internal fun HeadingRow(
     background: Color = LocalColors.current.background,
     /** Drawn before the name in place of [icon] (an area's list: its mark). */
     lead: (@Composable () -> Unit)? = null,
-    /** Whether [count] shows. */
-    showCount: Boolean = true,
 ) {
     val c = LocalColors.current
     Row(
@@ -860,19 +873,21 @@ internal fun HeadingRow(
             title()
             return@Row
         }
-        Txt(name, Type.section, tone ?: c.foreground, if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier)
-        if (hint != null) {
-            Spacer(Modifier.width(6.dp))
-            Txt(hint, Type.xs, c.subtleForeground, Modifier.weight(1f, fill = false))
+        // The name, its hint and the hairline on one baseline: the line's bottom on the name's.
+        Row(Modifier.weight(1f)) {
+            Txt(name, Type.section, tone ?: c.foreground, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
+            if (hint != null) {
+                Spacer(Modifier.width(6.dp))
+                // Its own width (short: a date and a distance), so the line takes all the rest.
+                Txt(hint, Type.xs, c.subtleForeground, Modifier.alignByBaseline())
+            }
+            if (folded) {
+                Spacer(Modifier.width(4.dp))
+                Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp, modifier = Modifier.align(Alignment.CenterVertically))
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f).height(1.dp).alignBy { it.measuredHeight }.background(c.border).testTag("heading-line"))
         }
-        Spacer(Modifier.width(8.dp))
-        if (showCount) Txt(count.toString(), Type.xs, c.subtleForeground)
-        if (folded) {
-            Spacer(Modifier.width(4.dp))
-            Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(c.border))
         if (end != null) {
             // (the web's me-1 and gap-1; its 36 px box ends at the row's edge)
             Spacer(Modifier.width(8.dp))
@@ -959,6 +974,7 @@ private fun t(id: String, title: String, done: Boolean = false) = TaskRow(id, ti
 internal val sampleList = ListModel(
     id = "work",
     name = "Work",
+    color = "violet",
     canAddSection = true,
     options = ListOptions(
         group = "section",

@@ -151,7 +151,7 @@ fun ViewPageContent(
             val h = part?.head
             if (h != null) {
                 Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                    PartHeadingRow(h, part.open, folded = false, onTap = null)
+                    PartHeadingRow(h, folded = false, onTap = null)
                 }
             }
         },
@@ -176,7 +176,7 @@ private fun LazyListScope.view(
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
                 Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
-                    PartHeadingRow(h, part.open, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                    PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
                 }
             }
         }

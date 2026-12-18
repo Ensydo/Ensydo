@@ -176,7 +176,7 @@ class ListScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-                    SectionMenu("Later", first = false, last = false) {}
+                    SectionMenu("Later", count = 3, first = false, last = false) {}
                 }
             }
         }

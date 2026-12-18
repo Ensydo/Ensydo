@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::browse::ListIcon;
+use super::list::text;
 use super::routines::{self, RoutineRow};
 use super::row::{TaskRow, list_name, task_row_on};
 
@@ -28,6 +30,12 @@ pub struct ListGroup {
     pub list_id: String,
     /// Its name.
     pub name: String,
+    /// Its icon, for its heading (the web's TaskGroups: the list's icon in its colour).
+    pub icon: ListIcon,
+    /// Its colour as stored, `None` for none: the heading's tone (the web's `colorHeading`).
+    pub color: Option<String>,
+    /// It's the Inbox (its heading in the Inbox's colour when it has none of its own).
+    pub inbox: bool,
     /// Its tasks.
     pub rows: Vec<TaskRow>,
 }
@@ -320,9 +328,15 @@ pub(super) fn build_from(
                 .copied()
                 .filter(|t| t.get("listId").and_then(Value::as_str) == Some(id.as_str()))
                 .collect();
+            let fields = view.all_lists.get(id.as_str()).map(|l| &l.fields);
+            let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
+            let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
             (!of_list.is_empty()).then(|| ListGroup {
                 list_id: id.clone(),
                 name: list_name(view, id),
+                icon: ListIcon::of(stored("icon").as_deref(), inbox),
+                color: stored("color"),
+                inbox,
                 rows: rows(&of_list),
             })
         })

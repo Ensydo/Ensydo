@@ -8,6 +8,8 @@ import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,7 +77,16 @@ enum class TodaySection { Pinned, Overdue, List, Evening, Done }
 
 /** One of Today's sections: its kind, the list's name for [TodaySection.List], its rows. */
 @Immutable
-data class TodayGroup(val key: String, val section: TodaySection, val name: String?, val rows: List<TaskRow>)
+data class TodayGroup(
+    val key: String,
+    val section: TodaySection,
+    val name: String?,
+    val rows: List<TaskRow>,
+    /** A list's group: the list's icon, colour (as stored) and whether it's the Inbox, for its heading. */
+    val icon: ListGlyph? = null,
+    val color: String? = null,
+    val inbox: Boolean = false,
+)
 
 /**
  * Today as the core publishes it (crates/ensydo-core/src/screens/today.rs `Today`), in the order
@@ -103,16 +114,25 @@ data class TodayModel(
         fun parse(json: JSONObject): TodayModel {
             val linked = linkedTasks(json)
             val groups = buildList {
-                fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?) {
+                fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?, list: JSONObject? = null) {
                     val parsed = rows(rows, linked)
-                    if (parsed.isNotEmpty()) add(TodayGroup(key, section, name, parsed))
+                    if (parsed.isNotEmpty()) {
+                        add(
+                            TodayGroup(
+                                key, section, name, parsed,
+                                icon = list?.optJSONObject("icon")?.let(::listGlyph),
+                                color = list?.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
+                                inbox = list?.optBoolean("inbox") == true,
+                            ),
+                        )
+                    }
                 }
                 add("pinned", TodaySection.Pinned, null, json.optJSONArray("pinned"))
                 add("overdue", TodaySection.Overdue, null, json.optJSONArray("overdue"))
                 val lists = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until lists.length()) {
                     val g = lists.getJSONObject(i)
-                    add("list:" + g.getString("listId"), TodaySection.List, g.getString("name"), g.optJSONArray("rows"))
+                    add("list:" + g.getString("listId"), TodaySection.List, g.getString("name"), g.optJSONArray("rows"), g)
                 }
                 add("evening", TodaySection.Evening, null, json.optJSONArray("evening"))
                 add("done", TodaySection.Done, null, json.optJSONArray("done"))

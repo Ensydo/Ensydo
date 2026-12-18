@@ -110,6 +110,8 @@ data class ListModel(
     val count: Int = -1,
     /** It's the Inbox (no Edit, Archive or Delete). */
     val inbox: Boolean = false,
+    /** Its colour as stored (null: none): its sections' names take it (the web's `colorHeading`). */
+    val color: String? = null,
     /** It can get a new section (the core's `canAddSection`): a board column's ⋯ Add section left and right and its + Add section. */
     val canAddSection: Boolean = false,
     /** It's archived (its menu offers to take it out). */
@@ -146,7 +148,7 @@ data class ListModel(
             val done = json.optJSONArray("done")?.length() ?: 0
             return ListModel(
                 id, json.getString("name"), options, parts, done + json.optInt("doneSubtasks"),
-                inbox = json.optBoolean("inbox"), canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
+                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),
@@ -209,7 +211,7 @@ data class ListModel(
             return ListModel(
                 id, json.getString("name"), options, out,
                 json.optInt("doneCount") + json.optInt("doneSubtasks"), json.getInt("count"),
-                inbox = json.optBoolean("inbox"), canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
+                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),

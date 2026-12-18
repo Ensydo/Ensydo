@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -47,6 +48,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ArrowDown
 import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ArrowRight
+import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -141,7 +143,7 @@ sealed interface SectionPick {
  */
 // @feature:sections.manage
 @Composable
-fun SectionMenu(name: String, first: Boolean, last: Boolean, sideways: Boolean = false, adds: Boolean = false, onPick: (SectionPick) -> Unit) {
+fun SectionMenu(name: String, count: Int, first: Boolean, last: Boolean, sideways: Boolean = false, adds: Boolean = false, onPick: (SectionPick) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("section-menu-sheet")) {
         Txt(
@@ -150,7 +152,7 @@ fun SectionMenu(name: String, first: Boolean, last: Boolean, sideways: Boolean =
             c.foreground,
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
-        SectionMenuItems(first, last, sideways, adds, onPick)
+        SectionMenuItems(count, first, last, sideways, adds, onPick)
     }
 }
 
@@ -160,25 +162,34 @@ fun SectionMenu(name: String, first: Boolean, last: Boolean, sideways: Boolean =
  */
 // @feature:sections.manage
 @Composable
-fun SectionDropdown(expanded: Boolean, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onDismiss: () -> Unit, onPick: (SectionPick) -> Unit) {
+fun SectionDropdown(expanded: Boolean, count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onDismiss: () -> Unit, onPick: (SectionPick) -> Unit) {
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(Radii.radiusXl),
         modifier = Modifier.testTag("section-menu-dropdown"),
     ) {
-        SectionMenuItems(first, last, sideways, adds, onPick)
+        SectionMenuItems(count, first, last, sideways, adds, onPick)
     }
 }
 
 /**
- * A section's ⋯ choices (`SectionHeader.svelte` `menuItems`): Rename, Move up (not the first),
+ * A section's ⋯ choices (`SectionHeader.svelte` `menuItems`): how many open tasks it has, Rename, Move up (not the first),
  * Move down (not the last), or left and right for a board's column ([sideways]), then for a board's
  * column Add section left and right (`onaddbeside`), and Delete section.
  */
 @Composable
-private fun SectionMenuItems(first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit) {
+private fun SectionMenuItems(count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit) {
     val c = LocalColors.current
+    // How many open tasks it has: the count the heading no longer shows (3KkysFsI), first, as information.
+    DropdownMenuItem(
+        text = { Txt(pluralStringResource(R.plurals.task_count, count, count), Type.row, c.mutedForeground) },
+        onClick = {},
+        enabled = false,
+        modifier = Modifier.testTag("section-count"),
+        leadingIcon = { Ico(LucidePaths.ListChecks, c.mutedForeground, 18.dp) },
+        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+    )
     MenuItemRow(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
     if (!first) {
         // A board's column moves left and right (the web's `section_move_left`).

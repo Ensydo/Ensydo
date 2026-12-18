@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.screens.today
 
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.calendar.EventTime
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.List
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,6 +33,22 @@ class TodayModelTest {
         assertEquals(listOf(TaskRow("a", "Task a", false, "i", "L"), TaskRow("b", "Task b", false, "i", "L")), model.groups[1].rows)
         assertTrue(model.groups.last().rows.single().done)
         assertEquals(1L, model.nextDayAt)
+    }
+
+    /** A list's group carries the list's icon, colour and Inbox flag for its heading (today.rs `ListGroup`). */
+    @Test
+    fun aListsGroupReadsItsIconColourAndInbox() {
+        val json = JSONObject(
+            """{"today":"2026-12-16","pinned":[],"overdue":[],"evening":[],"done":[],"groups":[""" +
+                """{"listId":"a","name":"Agents","icon":{"kind":"lucide","name":"list"},"color":"violet","inbox":false,"rows":[${row("x", "a")}]},""" +
+                """{"listId":"i","name":"Inbox","icon":{"kind":"lucide","name":"inbox"},"color":null,"inbox":true,"rows":[${row("y", "i")}]}]}""",
+        )
+        val (agents, inbox) = TodayModel.parse(json).groups
+        assertEquals("violet", agents.color)
+        assertEquals(false, agents.inbox)
+        assertEquals(ListGlyph.Lucide(LucidePaths.List), agents.icon)
+        assertEquals(null, inbox.color)
+        assertTrue(inbox.inbox)
     }
 
     @Test
