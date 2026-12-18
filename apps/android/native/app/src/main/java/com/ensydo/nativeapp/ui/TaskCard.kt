@@ -660,7 +660,7 @@ fun TaskCardOverlay(
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
-                    Modifier.drawBehind {
+                    Modifier.testTag("card-surface").drawBehind {
                         val r = geo.radius
                         val shadow = when (req.origin) {
                             CardOrigin.None -> 1f - geo.m
@@ -782,12 +782,15 @@ fun TaskCardOverlay(
             // Growing to full screen the content (and its band) goes out to the screen's sides; its
             // insides keep the card's width and place (CardContent pads them, `sides`).
             val contentX = edge * (1f - m)
-            val content = measured ?: ms[1].measure(
-                Constraints.fixed((w - 2 * contentX).roundToInt(), lerpF(restH, fullBottom - contentTop, m).roundToInt().coerceAtLeast(1)),
-            )
-
             val cardRect = Rect(edge, top, w - edge, top + restH)
             val fullRect = Rect(0f, 0f, w, fullBottom)
+            // The content ends where the card's box ends at every step of the growth, so the band
+            // (the content's last row) stays on the card's bottom edge both ways (dZMelzwY); the
+            // body above it takes the rest. Lerping the content's height on its own left the band
+            // floating mid-card while the title's top moves faster than the box's.
+            val content = measured ?: ms[1].measure(
+                Constraints.fixed((w - 2 * contentX).roundToInt(), contentHeight(cardRect, fullRect, contentTop, m).roundToInt().coerceAtLeast(1)),
+            )
             val origin: Rect? = when (val o = req.origin) {
                 is CardOrigin.Row -> o.rect
                 is CardOrigin.Plus -> Rect(o.center.x - 30f * px, o.center.y - 30f * px, o.center.x + 30f * px, o.center.y + 30f * px)
@@ -1010,6 +1013,7 @@ private fun CardContent(
         val imeBottom = WindowInsets.ime
         Row(
             bodyAlpha
+                .testTag("card-band")
                 .fillMaxWidth()
                 .background(c.band)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
@@ -1087,6 +1091,10 @@ private fun CardContent(
         }
     }
 }
+
+/** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
+internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
+    lerpRect(card, full, m).bottom - contentTop
 
 /** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
 private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
