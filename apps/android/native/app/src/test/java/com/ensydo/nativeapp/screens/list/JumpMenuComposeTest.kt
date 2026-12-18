@@ -3,7 +3,9 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -65,5 +67,20 @@ class JumpMenuComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("jump-top").performClick()
         rule.waitForIdle()
         assertEquals(0, state.firstVisibleItemIndex)
+    }
+
+    // To the top and to the bottom side by side, filling the menu's width (the web's jump arrows).
+    // @feature:views.jump-menu
+    @Test
+    fun the_arrows_sit_side_by_side_across_the_menu() {
+        page()
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        val up = rule.onNodeWithTag("jump-top").getUnclippedBoundsInRoot()
+        val down = rule.onNodeWithTag("jump-bottom").getUnclippedBoundsInRoot()
+        val section = rule.onNodeWithTag("jump-section-sec:s3").getUnclippedBoundsInRoot()
+        assertEquals("on one line", up.top.value, down.top.value, 0.5f)
+        assertTrue("the way up first", up.right <= down.left)
+        assertTrue("together as wide as the entries", up.left <= section.left + 8f.dp && down.right >= section.right - 8f.dp)
     }
 }
