@@ -24,7 +24,6 @@ import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Inbox
-import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Rows3
@@ -119,7 +118,7 @@ fun placeGlyph(choice: BarChoice): ListGlyph = when (choice.kind) {
     )
     ChoiceKind.Tool -> ListGlyph.Lucide(if (choice.value == "calendar") LucidePaths.CalendarDays else LucidePaths.Repeat)
     ChoiceKind.List, ChoiceKind.Filter -> choice.icon ?: ListGlyph.Lucide(LucidePaths.List)
-    ChoiceKind.Area -> choice.icon ?: ListGlyph.Lucide(LucidePaths.Layers)
+    ChoiceKind.Area -> choice.icon ?: ListGlyph.Lucide(LucidePaths.List)
     ChoiceKind.Section -> ListGlyph.Lucide(LucidePaths.Rows3)
 }
 

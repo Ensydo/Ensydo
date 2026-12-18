@@ -46,6 +46,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.ui.AreaMark
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -133,7 +134,13 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.width(10.dp))
-                            Ico(if (g.shared) LucidePaths.Users else LucidePaths.Layers, c.mutedForeground, 20.dp)
+                            // An area's own mark, as in Browse (3KkysFsI); "Shared with you" and "Personal" have none.
+                            val icon = g.icon
+                            when {
+                                icon == null -> Ico(if (g.shared) LucidePaths.Users else LucidePaths.Layers, c.mutedForeground, 20.dp)
+                                g.legacy -> ListMark(false, g.color, icon)
+                                else -> AreaMark(g.color, icon)
+                            }
                             Spacer(Modifier.width(10.dp))
                             val name = g.name?.ifEmpty { stringResource(R.string.untitled) }
                                 ?: stringResource(if (g.shared) R.string.area_shared_with_you else R.string.area_default)

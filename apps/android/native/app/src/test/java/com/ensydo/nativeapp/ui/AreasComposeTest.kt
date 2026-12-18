@@ -1,6 +1,11 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ensydo.nativeapp.ui.lucide.List
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +55,22 @@ class AreasComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { AreaHeading("Home", "home") { opened++ } } }
         rule.onNodeWithTag("area-menu-home").performClick()
         assertEquals(1, opened)
+    }
+
+    // @feature:areas.manage
+    @Test
+    fun anAreasHeadingDrawsItsMarkAndALegacyGroupsItsListIcon() {
+        // 3KkysFsI: areas showed no icon. An area's on a square (AreaMark), a list heading a group as a list's.
+        var legacy by mutableStateOf(false)
+        rule.setContent {
+            EnsydoTheme { AreaHeading("Home", "home", icon = ListGlyph.Lucide(LucidePaths.List), color = "blue", legacy = legacy, onMenu = null) }
+        }
+        // (Inside the heading's button: the unmerged tree.)
+        fun marks() = rule.onAllNodes(hasTestTag("area-icon"), useUnmergedTree = true).fetchSemanticsNodes().size
+        assertEquals(1, marks())
+        legacy = true
+        rule.waitForIdle()
+        assertEquals(0, marks())
     }
 
     // @feature:areas.manage
