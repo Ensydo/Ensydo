@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { toBase64, utf8 } from './encoding';
 import {
   agentPairingAuth,
+  agentKeyAuth,
   apiKeyAuth,
   deriveIdentity,
   deriveKek,
@@ -18,10 +19,12 @@ import {
   memberRecordId,
   movedRecordId,
   newAgentPairing,
+  newAgentKey,
   newApiKey,
   occurrenceRecordId,
   open,
   openAgentPairing,
+  openAgentKey,
   openApiKey,
   openApiKeyName,
   openKeyLabelled,
@@ -208,6 +211,8 @@ async function deterministic() {
       agentPairingAuth: await agentPairingAuth('AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8'),
       apiKey: 'ensydo_key_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8',
       apiKeyAuth: await apiKeyAuth('ensydo_key_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8'),
+      agentKey: 'ensydo_agent_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8',
+      agentKeyAuth: await agentKeyAuth('ensydo_agent_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8'),
       ids: {
         derived: await derivedId('ensydo test', 'a:b'),
         moved: await movedRecordId('rec-1', 'under-1'),
@@ -244,6 +249,16 @@ async function sealed() {
     owner: { id: 'user-1', email: null, publicKey: 'cHVi' },
   });
   const api = await newApiKey('user-1', MK, 'CI');
+  const agentKey = await newAgentKey(
+    {
+      v: 1,
+      agentId: 'agent-1',
+      masterKey: await toBase64(MK),
+      name: 'Büro',
+      owner: { id: 'user-1', email: 'ann@example.com', publicKey: 'cHVi' },
+    },
+    'cloud',
+  );
   return {
     passphrase: {
       passphrase: 'pässwörd',
@@ -288,6 +303,7 @@ async function sealed() {
     oldSealedKey: await seal(bytes(32, 5), MK, utf8(`${OLD_LABELS.sealedKey}\0device:user-1`)),
     agentPairing: pairing,
     apiKey: { ...api, userId: 'user-1' },
+    agentKey: { ...agentKey, agentId: 'agent-1' },
   };
 }
 
@@ -313,6 +329,11 @@ async function checkSealed(x: Awaited<ReturnType<typeof sealed>>) {
     MK_HEX,
   );
   expect(await openApiKeyName(MK, x.apiKey.id, x.apiKey.name)).toBe('CI');
+  const ak = x.agentKey;
+  expect((await openAgentKey(ak.agentKey, 'agent-1', ak.id, ak.sealed)).owner.email).toBe(
+    'ann@example.com',
+  );
+  expect(await openApiKeyName(MK, ak.id, ak.name)).toBe('cloud');
   expect(await open(bytes(32), x.sealedKey, utf8('x'))).toBeUndefined();
 }
 

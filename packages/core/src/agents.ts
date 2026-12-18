@@ -4,14 +4,17 @@ import {
   deriveIdentity,
   deriveKemIdentity,
   generateKey,
+  newAgentKey,
   newAgentPairing,
+  openApiKeyName,
   openAgentPairing,
   type AgentPairingPayload,
   type SealedKey,
 } from './keys';
 import { setFields } from './merge';
 import { removeFromList, type Sharer } from './nesting';
-import type { AgentInfo } from './protocol';
+import { API_KEY_NAME_MAX, type ApiKey } from './api-keys';
+import type { AgentInfo, ApiKeyInfo } from './protocol';
 import { PAYLOAD_SCHEMA, type AgentPayload } from './schema';
 import type { SyncEngine } from './sync/engine';
 import { currentDate } from './host';
@@ -84,6 +87,27 @@ export async function forgetAgent(engine: SyncEngine, agentId: string): Promise<
   });
 }
 
+/** What a pairing or an agent key hands the agent: its key and name, and its owner's keys. */
+async function pairingPayload(
+  engine: SyncEngine,
+  agentId: string,
+  owner: { id: string; email: string | null },
+): Promise<AgentPairingPayload> {
+  const agent = await getAgent(engine, agentId);
+  if (!agent) throw new Error(`Unknown agent ${agentId}`);
+  return {
+    v: 1,
+    agentId,
+    masterKey: await toBase64(agent.masterKey),
+    name: agent.name,
+    owner: {
+      ...owner,
+      publicKey: (await engine.identity()).publicKey,
+      kemPublicKey: (await engine.kemIdentity()).kemPublicKey,
+    },
+  };
+}
+
 /**
  * A one-time code for the agent (see keys.ts `newAgentPairing`): `code` for the agent's machine,
  * `auth` and `sealed` for POST /api/agents/:id/pairing. Carries the owner's ID, email and public
@@ -94,19 +118,51 @@ export async function agentPairing(
   agentId: string,
   owner: { id: string; email: string | null },
 ): Promise<{ code: string; auth: string; sealed: SealedKey }> {
+  return newAgentPairing(await pairingPayload(engine, agentId, owner));
+}
+
+/** The server calls the agent key flows make (packages/client implements them). */
+export interface AgentKeysApi {
+  list(agentId: string): Promise<ApiKeyInfo[]>;
+  create(
+    agentId: string,
+    key: { id: string; auth: string; sealed: SealedKey; name: SealedKey },
+  ): Promise<void>;
+  revoke(agentId: string, keyId: string): Promise<void>;
+}
+
+/**
+ * Makes a key for the agent (docs/decisions/agent-keys-let-each-session-sign-in-as-the-agent.md):
+ * each machine it's used on logs in as the agent with a session of its own. It carries what a
+ * pairing does (keys.ts `newAgentKey`). Returns it (show it once: it can't be had again) and its ID.
+ */
+export async function addAgentKey(
+  engine: SyncEngine,
+  api: AgentKeysApi,
+  agentId: string,
+  owner: { id: string; email: string | null },
+  name: string,
+): Promise<{ id: string; agentKey: string }> {
+  const payload = await pairingPayload(engine, agentId, owner);
+  const { agentKey, ...key } = await newAgentKey(payload, name.trim().slice(0, API_KEY_NAME_MAX));
+  await api.create(agentId, key);
+  return { id: key.id, agentKey };
+}
+
+/** The agent's keys with their names (opened with its master key), oldest first. */
+export async function agentKeys(
+  engine: SyncEngine,
+  api: AgentKeysApi,
+  agentId: string,
+): Promise<ApiKey[]> {
   const agent = await getAgent(engine, agentId);
   if (!agent) throw new Error(`Unknown agent ${agentId}`);
-  return newAgentPairing({
-    v: 1,
-    agentId,
-    masterKey: await toBase64(agent.masterKey),
-    name: agent.name,
-    owner: {
-      ...owner,
-      publicKey: (await engine.identity()).publicKey,
-      kemPublicKey: (await engine.kemIdentity()).kemPublicKey,
-    },
-  });
+  return Promise.all(
+    (await api.list(agentId)).map(async (k) => ({
+      ...k,
+      name: await openApiKeyName(agent.masterKey, k.id, k.name),
+    })),
+  );
 }
 
 /**

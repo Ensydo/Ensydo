@@ -793,21 +793,19 @@ pub fn open_agent_pairing(
     let CodeKeys { key, .. } = agent_code_keys(code)?;
     let plain = open_sealed(key.as_slice(), sealed, &agent_pairing_aad(agent_id))
         .ok_or(KeyError::WrongAgentCode)?;
+    pairing_payload(&plain, agent_id).ok_or(KeyError::WrongAgentCode)
+}
+
+/// A pairing's payload for `agent_id` (`AgentPairingPayloadSchema`), or `None`.
+fn pairing_payload(plain: &[u8], agent_id: &str) -> Option<AgentPairingPayload> {
     // TextDecoder drops a BOM; `email` may be null but not missing (`v.nullable`).
-    let plain = plain.strip_prefix("\u{feff}".as_bytes()).unwrap_or(&plain);
-    let value: serde_json::Value =
-        serde_json::from_slice(plain).map_err(|_| KeyError::WrongAgentCode)?;
-    if value.pointer("/owner/email").is_none() {
-        return Err(KeyError::WrongAgentCode);
-    }
-    let payload: AgentPairingPayload =
-        serde_json::from_value(value).map_err(|_| KeyError::WrongAgentCode)?;
+    let plain = plain.strip_prefix("\u{feff}".as_bytes()).unwrap_or(plain);
+    let value: serde_json::Value = serde_json::from_slice(plain).ok()?;
+    value.pointer("/owner/email")?;
+    let payload: AgentPairingPayload = serde_json::from_value(value).ok()?;
     let valid =
         from_base64(&payload.master_key).is_ok() && payload.name.encode_utf16().count() <= 200;
-    if !valid || payload.agent_id != agent_id {
-        return Err(KeyError::WrongAgentCode);
-    }
-    Ok(payload)
+    (valid && payload.agent_id == agent_id).then_some(payload)
 }
 
 /// Secrets never show in `{:?}` (nothing logs keys).
@@ -951,6 +949,101 @@ pub fn open_api_key_name(master_key: &[u8], key_id: &str, sealed: &SealedKey) ->
     let plain = open_sealed(key.as_slice(), sealed, &api_key_name_aad(key_id))?;
     let plain = plain.strip_prefix("\u{feff}".as_bytes()).unwrap_or(&plain);
     Some(String::from_utf8_lossy(plain).into_owned())
+}
+
+/// `AGENT_KEY_PREFIX`.
+pub const AGENT_KEY_PREFIX: &str = "ensydo_agent_";
+
+/// `agentKeyKeys`.
+fn agent_key_keys(agent_key: &str) -> Result<CodeKeys, KeyError> {
+    let text = agent_key.trim_matches(is_js_space);
+    let rest = text
+        .strip_prefix(AGENT_KEY_PREFIX)
+        .ok_or(KeyError::WrongApiKey)?;
+    let secret = Zeroizing::new(from_base64_url(rest).map_err(|_| KeyError::WrongApiKey)?);
+    if secret.len() != KDF_KEY_BYTES {
+        return Err(KeyError::WrongApiKey);
+    }
+    code_keys(&secret, "ensyagky")
+}
+
+fn agent_key_aad(agent_id: &str, key_id: &str) -> Vec<u8> {
+    let mut aad = labelled("ensydo agent key v1", agent_id);
+    aad.push(0);
+    aad.extend_from_slice(key_id.as_bytes());
+    aad
+}
+
+/// What `newAgentKey` returns.
+#[derive(Clone)]
+pub struct NewAgentKey {
+    /// Shown once.
+    pub agent_key: String,
+    /// Its ID.
+    pub id: String,
+    /// For the server.
+    pub auth: String,
+    /// The pairing payload, sealed with the key's other half.
+    pub sealed: SealedKey,
+    /// The name, sealed with a key from the agent's master key.
+    pub name: SealedKey,
+}
+redacted_debug!(NewAgentKey);
+
+/// `newAgentKey`: an agent key carrying `payload` (as a pairing does), named `name`.
+///
+/// # Errors
+/// For a payload whose master key isn't 32 bytes of base64.
+pub fn new_agent_key(
+    rng: &mut impl Random,
+    payload: &AgentPairingPayload,
+    name: &str,
+) -> Result<NewAgentKey, KeyError> {
+    let id = new_id(rng);
+    let secret = Zeroizing::new(rng.array::<KDF_KEY_BYTES>());
+    let agent_key = format!("{AGENT_KEY_PREFIX}{}", to_base64_url(secret.as_slice()));
+    let CodeKeys { auth, key } = agent_key_keys(&agent_key)?;
+    let master_key = Zeroizing::new(from_base64(&payload.master_key)?);
+    let json =
+        Zeroizing::new(serde_json::to_vec(payload).map_err(|e| KeyError::Invalid(e.to_string()))?);
+    let sealed = seal(
+        rng,
+        key.as_slice(),
+        &json,
+        &agent_key_aad(&payload.agent_id, &id),
+    )?;
+    let name = seal_api_key_name(rng, &master_key, &id, name)?;
+    Ok(NewAgentKey {
+        agent_key,
+        id,
+        auth,
+        sealed,
+        name,
+    })
+}
+
+/// `agentKeyAuth`.
+///
+/// # Errors
+/// [`KeyError::WrongApiKey`] for a malformed key.
+pub fn agent_key_auth(agent_key: &str) -> Result<String, KeyError> {
+    Ok(agent_key_keys(agent_key)?.auth)
+}
+
+/// `openAgentKey`.
+///
+/// # Errors
+/// [`KeyError::WrongApiKey`] unless it was sealed with this key for `agent_id` and `key_id`.
+pub fn open_agent_key(
+    agent_key: &str,
+    agent_id: &str,
+    key_id: &str,
+    sealed: &SealedKey,
+) -> Result<AgentPairingPayload, KeyError> {
+    let CodeKeys { key, .. } = agent_key_keys(agent_key)?;
+    let plain = open_sealed(key.as_slice(), sealed, &agent_key_aad(agent_id, key_id))
+        .ok_or(KeyError::WrongApiKey)?;
+    pairing_payload(&plain, agent_id).ok_or(KeyError::WrongApiKey)
 }
 
 /// `sealKey`: a key sealed with another, bound to a context.

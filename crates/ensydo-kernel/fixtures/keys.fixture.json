@@ -165,6 +165,8 @@
     "agentPairingAuth": "YmmIBKRDNPCpB05W8rw0yb1G/YwdAYzYIODy5TsOxzU=",
     "apiKey": "ensydo_key_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
     "apiKeyAuth": "ue6CdSSNxsUNp966DdXoGD9tjiZa6G2jY4UqKBQnuIo=",
+    "agentKey": "ensydo_agent_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "agentKeyAuth": "1fp3YrXi5io9x3Eu6JzA1g27+duiLIkrfA79DJez+Cs=",
     "ids": {
       "derived": "b20dc345-f7f2-8174-9d61-c1bc5c80b63a",
       "moved": "b943f642-1a4a-897d-824a-062cb26d891a",
@@ -198,14 +200,14 @@
             "opslimit": 2,
             "memlimit": 65536
           },
-          "salt": "vkHfch1CUay38oJs4Vgwog==",
-          "nonce": "By7RQK7vmQcfunfek72W3IFessQw1JFN",
-          "ciphertext": "kCS8PvxlZvWsihr7OmRY/Bg8BhHqG9t2UD+MZUd4+jp1KMFvQOTl+s/30iCAu2Yp",
+          "salt": "GzZtESSkEK8Ft2+lH/CnGQ==",
+          "nonce": "v/TNCNmQcjM/dRUBh58Uhu6wgzlWva5U",
+          "ciphertext": "q5zJw+7XFXXKSyRuBP55bGu42s5UIv0B9K/ExAimjVQyA1XHK2c2KjHWspit4AVP",
           "labels": 2
         },
         "recovery": {
-          "nonce": "gGJedvl1QmefCceKjItYHpRwBQUxGxUi",
-          "ciphertext": "XCtHFYKhH4h6XlyW7mIS91TewLXZM7p+CgFPDIFADgRKT+eT6m0S3EEafeG+5B8P",
+          "nonce": "4A3ULm0ocmuIStxS/Srp21ag06V9Eu7K",
+          "ciphertext": "QFFkbz1SYGIBMrUjghqvne+0dKwV96y8EJvSHY5QVaZj7TxKsbli6iYrqX9DQznW",
           "labels": 2
         }
       },
@@ -218,12 +220,12 @@
             "memlimit": 65536
           },
           "salt": "BAsSGSAnLjU8Q0pRWF9mbQ==",
-          "nonce": "+je6CyC8pgqSsH1ndaL+JUPDw3ggoz8i",
-          "ciphertext": "+DRkicP4m9PFSowGrdnKVLFqJzlwtBaLatXwWT3/pc7nX63UwBz8l9ian1l981Sv"
+          "nonce": "e5wcQneDekq0GrH/5iSGMGarC603Zx26",
+          "ciphertext": "krFgSFVWgAQfhVWtozHGeQ/eaX87nYUMik/RHSH3ps3mseFRXaWoJw+8YAym+v5o"
         },
         "recovery": {
-          "nonce": "JPGmLuT8xfp1P8AUPTS2CJxZNzfnvr7Q",
-          "ciphertext": "jkhagu32EpNfiFTvGQMN5xEg9iqgxVIUwM7V78CbH3nNna/QlAIEUe4K9rUK1aut"
+          "nonce": "VFrCL/+53gMcUOuDsOzt4ifmFnKNaosH",
+          "ciphertext": "Qn+gXG9mp8Lq0sH5NIQdh/QSM4wi6ex4IYI3Mae0lh1j2SaGeuFoVt1dK4ZtP9p9"
         }
       }
     },
@@ -237,13 +239,13 @@
             "opslimit": 2,
             "memlimit": 65536
           },
-          "nonce": "Av6b4xGyKc1o20URQjSkM1OOZ+SxQ2TW",
-          "ciphertext": "YW2sc11/w6lg1OLFXZJ8c2QozgmVDHZElZEG0CiYkO5/XHdXTuEZL7ofI/JUvqQm",
+          "nonce": "5bYBivfGpwv+Z+6sb+X/BgztqEoFEPNn",
+          "ciphertext": "/xTm/EWv00aKsOqKt9L6zGPCXJmBi7ulRbv4qf8xOrKdlVSpWbFHrEqJyBy6/DAp",
           "labels": 2
         },
         "recovery": {
-          "nonce": "BSe/VIjOmeF/fjxTRo2Xqp7pbhhy9T8Y",
-          "ciphertext": "kzrInFKT2o/5cY7WUTLotdcptwHkE1pvhqEQkEQrVSioT90RDdEnSKNbNVBq6o03",
+          "nonce": "Tjj3RfbO5UGgmFp6ii1N0rZ0A3kgs7Yl",
+          "ciphertext": "KU2vt2wiGAV5NX2imdug3HLvai/jnYhbjRgJ6pYl65nEnMK5Q05kijENOZT9mRUW",
           "labels": 2
         }
       },
@@ -251,12 +253,12 @@
         "v": 2,
         "passphrase": {
           "login": true,
-          "nonce": "qu4dgjb74AHP4FLHuH+Ud6E9T2gy+Y8z",
-          "ciphertext": "HV2QjW2Jqq3YZOMpCds5swKEkYgEUvfn01HZ4pYFxbYBknAHe19n/dGO5FiawIWs"
+          "nonce": "aqAPatSbZ2v/CpyXMJYeiyshIh8Et++t",
+          "ciphertext": "MyrvLm8FVetOia9ct73rm3IP3wa/Fm7iUBf+CsGAO0dqFJof9tAUcUm6FhJ0ER5S"
         },
         "recovery": {
-          "nonce": "OpjcmqmyjfkQqeDF0EtdN/jykMfZGkwn",
-          "ciphertext": "fL2o70IHtNcHbIj4JhWOH9uRqBVNjJW7m962C0fNSkZwXKYcamB1DYwfBV6lHqhh",
+          "nonce": "2CrT/miIZnuJm+lvv1CffdNXVrPWqn00",
+          "ciphertext": "ZhDAZUEG35Kh+jKawMq2ErKAYSDW6tws7bt+GilPTbf7L8sA82J0k9uWmTtD0ccX",
           "labels": 2
         }
       }
@@ -264,44 +266,58 @@
     "passkey": {
       "credentialId": "cred-1",
       "slot": {
-        "nonce": "BmN3UaON4AqiwLB6BhhODKDgCBQQT3dW",
-        "ciphertext": "U6x3fKlVLTHM263uOxBQRt76bmIH9f3fchN3Z9lE18tz12Yb/wL7B39QBDDZt7KA",
+        "nonce": "pQBFfB/2zUNv1x3trXEGfXeRQOpLcMqW",
+        "ciphertext": "+bBZknCA/rCY0aUg6c/8N+A4GxACGtZDS/wzP3k29bKQQPjcxHsdDHI/dre5LmeB",
         "labels": 2
       },
       "old": {
-        "nonce": "uO8KoeYJRRJtq9AZKLlFI/UXjezHxEXi",
-        "ciphertext": "6QhTwP0O9LCIjBFCObu+rqKX3dKadnyCLe6wFFXe9P4XuQPe/bHPXqoehaEEVpMR"
+        "nonce": "h6QJS6jXdWLrWV3flY9K/cvAycZxUJsy",
+        "ciphertext": "AqvXqPosujhMfIxymF2aYyGIIE23e6n+Y/znAM3MyabSQEBAb+knaQ+ifaF5fx+9"
       }
     },
     "sealedKey": {
-      "nonce": "G5kfG+Q3Poj9x/DDscgrV/tnat2mllcZ",
-      "ciphertext": "I2dgF77JfAf8NoYyPLWpYZY/yR7boufA+3/kvOuww1KrMvSGO0m02OfPKuhksqHz"
+      "nonce": "onvN3EXq4QX47PS0bgW+TJlxWjptkN8z",
+      "ciphertext": "sm889jxuQxYS7QuQvN6DNlv7KqrKkBdbZZcIN9gkajKJFYMHRqhd5z2oP3r1qdSJ"
     },
     "oldSealedKey": {
-      "nonce": "YTsixRzxvQYATtqQycFKeHnDauvQUNVC",
-      "ciphertext": "7UXZLERAcOxaiHpFSrquzTYDBI3jcrXHlTbng+EbIZ69kK6Lq8zH9Ssr3Iod44Fc"
+      "nonce": "W9Fy1k/OCOidhI4hUC4j7k2xI6jWjGn/",
+      "ciphertext": "i/cYM8zGlQXMtV/sya6Jc2OAQnq6mUw3NN3N0k1DgxO9rMhC9fegY//7Jmm1Fcsa"
     },
     "agentPairing": {
-      "code": "O3PL6C4O18HdD-AjbNP1MWXGEmnYh7Pe1FNlfj08Sq4",
-      "auth": "tTEfFIl93XqFrcNVQT38J4ncrIxBvTgpmarDLPePvBM=",
+      "code": "odtLZSsDmbvg2Sd_92ySCXl9nF7ZFgTOiwjPs_OxVhI",
+      "auth": "tkznvxYNFFIZiwnBvy0Qde3L1HV0N7r15jTdYxCn3PA=",
       "sealed": {
-        "nonce": "AwCDz6OdqqZwTId7xCpWnuZjx7cT/Na2",
-        "ciphertext": "P1rBBKpvv2oMaUHg6jyJ0T4h1qauVryLlT/bM+fe8CBW9QAFE2gny+/iPrB5+FE6d3Y+KuKgjgMV9ziz87IoAjlE3DdrV3gB6Ne0L/frnn029MidSE6t/4x6pUv27QnS/13ReXjVVSu2I5c9A6/EBazjXpL9D01/5oPomsBFNJOdHAhqg2W844ojidlr7J1fLzxT/eeEJk8TdFZwNX1gEJfs1RpeR1NQC4TtcU0="
+        "nonce": "pSx4cWWP+0PS9MB3ADeH0+OLgzbkzJeB",
+        "ciphertext": "oPuwCiNSvCUPNuizro7vkMjNOULc0mI3ZaPhTaJuSs7kNVcOGmtlhovxWZp8GspfefQjPiIzeTHdz/Ah9ZdhHlV1CZejuaT2wGHxIKf3LKHQdDVgvuZ9VHphWDYX4VSdrELuZgGWI+uKcWnHvHnQvjpJN+LWblMKP9tVn0yuiP9B/+DHkPJ/DZ+0UEFM/FCb0BsWwEBp68+yeP+8OQTs8VzJK+271ikHHyjaPk4="
       }
     },
     "apiKey": {
-      "apiKey": "ensydo_key_6n5DJuuLa6zOtxhh8kWcE7yr94qr1gf7Fa0MI-SSE7g",
-      "id": "aa7f3a29-cdff-4566-ae7d-94da0f9fa709",
-      "auth": "nwlsB+cVSZSs6XsCvQPeP5vuC1R4/jGZiL6gp9ouqFI=",
+      "apiKey": "ensydo_key_3ND3Wr4NVwoi85t1muTRhUNx8R2l03IxF1Ouo06Zxd4",
+      "id": "bdb58c54-8849-4744-b85d-b6a44521e22f",
+      "auth": "fPGP8k/HsXrOupW4vN7TRT6o6nyOjr70KVoXhfbcQfs=",
       "sealed": {
-        "nonce": "+UlK+NzV3e+qzik5OtkkZr7taEBgow3D",
-        "ciphertext": "/vZ7TfkoSRrfHpWqOOq5i2iK3pzFj5XeWXf2U2rJ0PUoNpIGuwErgP3t2Jglu7DK"
+        "nonce": "MF5tdTE2JCtImHa8iMMCYcVuKVgSOTBp",
+        "ciphertext": "ZDxrhV4tB5wiuF1asgzHYvbEiANZP4xJCxpRA0SY4ujwDF76mPzBPoTDSkjndS1p"
       },
       "name": {
-        "nonce": "KIaYIAMoABlRiZURSp4QGSaV1nY5xe2K",
-        "ciphertext": "9jwLJJi+FlHVsJQNJFD1XO7M"
+        "nonce": "zGakdKV7E9cPO65SEXt0WsnJCqWR45ui",
+        "ciphertext": "pRZI9VdZ+/QE72NgPwxkxk9H"
       },
       "userId": "user-1"
+    },
+    "agentKey": {
+      "agentKey": "ensydo_agent_lD3oUPxEeH1-xhBEsyyYKsmtbCodNoOu4MbcAta4kHk",
+      "id": "caaef625-4b02-4113-b07b-1e9c6b7a5474",
+      "auth": "SrXB88g9bylpqq7FF+xoutEUsgtkFS9fmxeoq8q/2c0=",
+      "sealed": {
+        "nonce": "WknT1+Esp09ll9HuZA6797bpOr/b3sdY",
+        "ciphertext": "00uJfnb7YGmLdapNiSGcQ7+I7GuYp7/bh+AS9vw6+PH1HWVbMsO4I0zltoeJlUz5to+yGd2MhR4ahKBQYX5d8W3BqNzsFakTEjaPNT4GU1i1Z1Tt8K1/sY4rsEeJSyMYZsR9GxOdL8MZV/AlFuOeyL9xjPk0R4GD70+OCWu7OYgv3v1PZkkhy1qHwbTedOP/0JkUzBo++8dJAIos5ubS7pD6eyn/sO/jUcYb4htyQY7nJ+w2zTjovHCo"
+      },
+      "name": {
+        "nonce": "VRQ1Nzax9mdS7ERRZqfVXiPS5lTfCJ6S",
+        "ciphertext": "olFaEYcTl2yTsH/i5/YiGKc9iopU"
+      },
+      "agentId": "agent-1"
     }
   }
 }

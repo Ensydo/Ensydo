@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { joinList, receiveShares, ShareGoneError, type AccountApi } from './account';
 import { fromBase64, toBase64 } from './encoding';
 import {
+  addAgentKey,
+  agentKeys,
   agentPairing,
   forgetAgent,
+  type AgentKeysApi,
   getAgent,
   newAgentKeys,
   openPairing,
@@ -11,16 +14,21 @@ import {
 } from './agents';
 import { createList } from './repo';
 import {
+  agentKeyAuth,
   agentPairingAuth,
   deriveIdentity,
   deriveKemIdentity,
   generateKey,
+  newAgentKey,
   newAgentPairing,
+  openAgentKey,
   openAgentPairing,
+  openApiKeyName,
   WrongAgentCodeError,
+  WrongApiKeyError,
   type AgentPairingPayload,
 } from './keys';
-import type { IncomingShare, PushRequest, PushResponse } from './protocol';
+import type { ApiKeyInfo, IncomingShare, PushRequest, PushResponse } from './protocol';
 import { checkKey, getContact, sealSpaceKey, trustContact } from './sharing';
 import { SyncEngine } from './sync/engine';
 import { MemoryStorage } from './sync/storage';
@@ -92,6 +100,72 @@ describe('agent pairing codes', () => {
     ).rejects.toThrow(WrongAgentCodeError);
     for (const bad of ['', 'short', `${code}x`, code.replace(/./, '!')])
       await expect(agentPairingAuth(bad)).rejects.toThrow(WrongAgentCodeError);
+  });
+});
+
+describe('agent keys', () => {
+  it('give the server `auth`, carry the pairing and a name only the agent opens', async () => {
+    const masterKey = await generateKey();
+    const p = { ...(await payload()), masterKey: await toBase64(masterKey) };
+    const { agentKey, id, auth, sealed, name } = await newAgentKey(p, 'cloud');
+    expect(agentKey).toMatch(/^ensydo_agent_[\w-]{43}$/);
+    expect(await agentKeyAuth(agentKey)).toBe(auth);
+    expect(await agentKeyAuth(` ${agentKey}\n`)).toBe(auth);
+    expect(await openAgentKey(agentKey, AGENT, id, sealed)).toEqual(p);
+    expect(await openApiKeyName(masterKey, id, name)).toBe('cloud');
+    expect(await openApiKeyName(await generateKey(), id, name)).toBeNull();
+    expect(sealed.ciphertext).not.toContain('Claude');
+  });
+
+  it('only open with their key, for their agent and ID, unchanged', async () => {
+    const p = { ...(await payload()), masterKey: await toBase64(await generateKey()) };
+    const { agentKey, id, sealed } = await newAgentKey(p, '');
+    const other = await newAgentKey(p, '');
+    await expect(openAgentKey(other.agentKey, AGENT, id, sealed)).rejects.toThrow(WrongApiKeyError);
+    await expect(openAgentKey(agentKey, OTHER, id, sealed)).rejects.toThrow(WrongApiKeyError);
+    await expect(openAgentKey(agentKey, AGENT, other.id, sealed)).rejects.toThrow(WrongApiKeyError);
+    const bytes = await fromBase64(sealed.ciphertext);
+    bytes[0]! ^= 1;
+    await expect(
+      openAgentKey(agentKey, AGENT, id, { ...sealed, ciphertext: await toBase64(bytes) }),
+    ).rejects.toThrow(WrongApiKeyError);
+    const body = agentKey.slice('ensydo_agent_'.length);
+    for (const bad of ['', body, `ensydo_key_${body}`, `${agentKey}x`, 'ensydo_agent_short'])
+      await expect(agentKeyAuth(bad)).rejects.toThrow(WrongApiKeyError);
+  });
+
+  it("are made by the agent's owner and listed with their names", async () => {
+    const owner = await engineFor(OWNER);
+    const { masterKey } = await newAgentKeys();
+    await saveAgent(owner, AGENT, 'Claude', masterKey);
+    const kept: (ApiKeyInfo & { auth: string; sealed: unknown })[] = [];
+    const api: AgentKeysApi = {
+      list: async (agentId) => {
+        expect(agentId).toBe(AGENT);
+        return kept.map(({ id, name, createdAt, lastUsedAt }) => ({
+          id,
+          name,
+          createdAt,
+          lastUsedAt,
+        }));
+      },
+      create: async (agentId, key) => {
+        expect(agentId).toBe(AGENT);
+        kept.push({ ...key, createdAt: '2026-12-18T00:00:00.000Z', lastUsedAt: null });
+      },
+      revoke: async () => {},
+    };
+    const owned = { id: OWNER, email: 'ann@example.com' };
+    const { id, agentKey } = await addAgentKey(owner, api, AGENT, owned, `  ${'k'.repeat(120)} `);
+    expect(kept[0]!.auth).toBe(await agentKeyAuth(agentKey));
+    const opened = await openAgentKey(agentKey, AGENT, id, kept[0]!.sealed as never);
+    expect(await fromBase64(opened.masterKey)).toEqual(masterKey);
+    expect(opened.owner.publicKey).toBe((await owner.identity()).publicKey);
+    expect(await agentKeys(owner, api, AGENT)).toEqual([
+      { id, name: 'k'.repeat(100), createdAt: '2026-12-18T00:00:00.000Z', lastUsedAt: null },
+    ]);
+    await expect(addAgentKey(owner, api, OTHER, owned, 'x')).rejects.toThrow();
+    await expect(agentKeys(owner, api, OTHER)).rejects.toThrow();
   });
 });
 
