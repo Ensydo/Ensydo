@@ -90,7 +90,7 @@ impl JsApi {
         }
     }
 
-    async fn ask(&self, name: &str, args: &[&JsValue]) -> KResult<JsValue> {
+    pub(super) async fn ask(&self, name: &str, args: &[&JsValue]) -> KResult<JsValue> {
         ask(&self.thrown, &self.obj, name, args).await
     }
 

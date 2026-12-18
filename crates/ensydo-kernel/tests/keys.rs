@@ -224,6 +224,20 @@ fn derives_the_keys_ts_derives() {
         keys::api_key_auth(&s(&f["apiKey"]).replace("ensydo_key_", "todo_key_")),
         Err(KeyError::WrongApiKey)
     );
+    assert_eq!(
+        keys::agent_key_auth(s(&f["agentKey"])).unwrap(),
+        s(&f["agentKeyAuth"])
+    );
+    // An API key isn't an agent key, nor the other way round.
+    let body = s(&f["agentKey"]).replace("ensydo_agent_", "");
+    assert_eq!(
+        keys::agent_key_auth(&format!("ensydo_key_{body}")),
+        Err(KeyError::WrongApiKey)
+    );
+    assert_eq!(
+        keys::api_key_auth(s(&f["agentKey"])),
+        Err(KeyError::WrongApiKey)
+    );
 }
 
 #[test]
@@ -526,6 +540,28 @@ fn opens_what_ts_sealed() {
         keys::open_api_key_name(&bytes(32, 0), s(&api["id"]), &name),
         None
     );
+
+    let ak = &sealed["agentKey"];
+    let ak_sealed: SealedKey = serde_json::from_value(ak["sealed"].clone()).unwrap();
+    let ak_name: SealedKey = serde_json::from_value(ak["name"].clone()).unwrap();
+    assert_eq!(
+        keys::agent_key_auth(s(&ak["agentKey"])).unwrap(),
+        s(&ak["auth"])
+    );
+    let payload =
+        keys::open_agent_key(s(&ak["agentKey"]), "agent-1", s(&ak["id"]), &ak_sealed).unwrap();
+    assert_eq!(from_base64(&payload.master_key).unwrap(), mk);
+    assert_eq!(payload.owner.email.as_deref(), Some("ann@example.com"));
+    for (agent, id) in [("agent-2", s(&ak["id"])), ("agent-1", "other-id")] {
+        assert_eq!(
+            keys::open_agent_key(s(&ak["agentKey"]), agent, id, &ak_sealed),
+            Err(KeyError::WrongApiKey)
+        );
+    }
+    assert_eq!(
+        keys::open_api_key_name(&mk, s(&ak["id"]), &ak_name).as_deref(),
+        Some("cloud")
+    );
 }
 
 #[test]
@@ -612,6 +648,18 @@ fn what_rust_seals_opens_again() {
     assert_eq!(
         keys::open_api_key_name(mk.as_slice(), &api.id, &api.name).as_deref(),
         Some("name")
+    );
+
+    let ak = keys::new_agent_key(rng, &payload, "cloud").unwrap();
+    assert!(ak.agent_key.starts_with("ensydo_agent_"));
+    assert_eq!(keys::agent_key_auth(&ak.agent_key).unwrap(), ak.auth);
+    assert_eq!(
+        keys::open_agent_key(&ak.agent_key, "agent-9", &ak.id, &ak.sealed).unwrap(),
+        payload
+    );
+    assert_eq!(
+        keys::open_api_key_name(mk.as_slice(), &ak.id, &ak.name).as_deref(),
+        Some("cloud")
     );
 
     let sealed = keys::seal_key(rng, &bytes(32, 1), mk.as_slice(), "ctx").unwrap();

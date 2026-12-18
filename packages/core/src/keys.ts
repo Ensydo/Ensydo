@@ -756,6 +756,96 @@ export async function openApiKeyName(
   return plain ? new TextDecoder().decode(plain) : null;
 }
 
+/** What an agent key looks like: the prefix, then 32 random bytes as base64url. */
+export const AGENT_KEY_PREFIX = 'ensydo_agent_';
+
+/**
+ * An agent key's two keys (docs/crypto-details.md, "Agent keys"), like an API key's: `auth` (shown to the
+ * server, which keeps its hash) and `key` (seals the pairing payload; never sent).
+ */
+async function agentKeyKeys(agentKey: string): Promise<{ auth: string; key: Uint8Array }> {
+  const s = await sodium();
+  const text = agentKey.trim();
+  if (!text.startsWith(AGENT_KEY_PREFIX)) throw new WrongApiKeyError();
+  let secret: Uint8Array;
+  try {
+    secret = s.from_base64(
+      text.slice(AGENT_KEY_PREFIX.length),
+      s.base64_variants.URLSAFE_NO_PADDING,
+    );
+  } catch {
+    throw new WrongApiKeyError();
+  }
+  if (secret.length !== s.crypto_kdf_KEYBYTES) throw new WrongApiKeyError();
+  const auth = s.crypto_kdf_derive_from_key(32, 1, 'ensyagky', secret);
+  const key = s.crypto_kdf_derive_from_key(KEY_BYTES, 2, 'ensyagky', secret);
+  s.memzero(secret);
+  return { auth: await toBase64(auth), key };
+}
+
+const agentKeyAad = (agentId: string, keyId: string) =>
+  utf8(`ensydo agent key v1\0${agentId}\0${keyId}`);
+
+/**
+ * A new agent key: `agentKey` to show once, and for POST /api/agents/:id/keys its `id`, `auth`,
+ * the pairing payload sealed with the key's other half (bound to the agent and the key's ID), and
+ * the name sealed with the agent's master key (as an API key's name).
+ */
+export async function newAgentKey(
+  payload: AgentPairingPayload,
+  name: string,
+): Promise<{ agentKey: string; id: string; auth: string; sealed: SealedKey; name: SealedKey }> {
+  const s = await sodium();
+  const id = await newId();
+  const agentKey =
+    AGENT_KEY_PREFIX +
+    s.to_base64(randomBytes(s.crypto_kdf_KEYBYTES), s.base64_variants.URLSAFE_NO_PADDING);
+  const { auth, key } = await agentKeyKeys(agentKey);
+  const masterKey = await fromBase64(payload.masterKey);
+  try {
+    const sealed = await seal(key, utf8(JSON.stringify(payload)), agentKeyAad(payload.agentId, id));
+    return { agentKey, id, auth, sealed, name: await sealApiKeyName(masterKey, id, name) };
+  } finally {
+    s.memzero(key);
+    s.memzero(masterKey);
+  }
+}
+
+/** What an agent's machine shows the server for its key; throws WrongApiKeyError for a malformed one. */
+export async function agentKeyAuth(agentKey: string): Promise<string> {
+  const { auth, key } = await agentKeyKeys(agentKey);
+  (await sodium()).memzero(key);
+  return auth;
+}
+
+/**
+ * Opens the pairing payload the server handed out for an agent key. Throws WrongApiKeyError unless
+ * it was sealed with this key for `agentId` and `keyId` (what the server gave the session for).
+ */
+export async function openAgentKey(
+  agentKey: string,
+  agentId: string,
+  keyId: string,
+  sealed: SealedKey,
+): Promise<AgentPairingPayload> {
+  const { key } = await agentKeyKeys(agentKey);
+  try {
+    const plain = await open(key, sealed, agentKeyAad(agentId, keyId));
+    if (!plain) throw new WrongApiKeyError();
+    let json: unknown;
+    try {
+      json = JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      throw new WrongApiKeyError();
+    }
+    const payload = v.safeParse(AgentPairingPayloadSchema, json);
+    if (!payload.success || payload.output.agentId !== agentId) throw new WrongApiKeyError();
+    return payload.output;
+  } finally {
+    (await sodium()).memzero(key);
+  }
+}
+
 /** The record where a person keeps one of their agents (name and master key), one per agent. */
 export function agentRecordId(key: IdKeySource, agentId: string): Promise<string> {
   return personalId(key, 'ensydo agent record', agentId);

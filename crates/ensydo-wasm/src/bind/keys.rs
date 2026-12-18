@@ -373,6 +373,47 @@ pub fn open_agent_pairing(code: &str, agent_id: &str, sealed: JsValue) -> js_sys
     })())
 }
 
+/// `newAgentKey`
+#[wasm_bindgen(js_name = "keys__newAgentKey")]
+pub fn new_agent_key(payload: JsValue, name: &str) -> js_sys::Promise {
+    settled((|| {
+        let payload: k::AgentPairingPayload = from_js(payload)?;
+        let key = k::new_agent_key(&mut HostRandom, &payload, name).map_err(key_error)?;
+        object(&[
+            ("agentKey", key.agent_key.into()),
+            ("id", key.id.into()),
+            ("auth", key.auth.into()),
+            ("sealed", to_js(&key.sealed)?),
+            ("name", to_js(&key.name)?),
+        ])
+    })())
+}
+
+/// `agentKeyAuth`
+#[wasm_bindgen(js_name = "keys__agentKeyAuth")]
+pub fn agent_key_auth(agent_key: &str) -> js_sys::Promise {
+    settled(
+        k::agent_key_auth(agent_key)
+            .map(JsValue::from)
+            .map_err(key_error),
+    )
+}
+
+/// `openAgentKey`
+#[wasm_bindgen(js_name = "keys__openAgentKey")]
+pub fn open_agent_key(
+    agent_key: &str,
+    agent_id: &str,
+    key_id: &str,
+    sealed: JsValue,
+) -> js_sys::Promise {
+    settled((|| {
+        let sealed: SealedKey = from_js(sealed)?;
+        let payload = k::open_agent_key(agent_key, agent_id, key_id, &sealed).map_err(key_error)?;
+        to_js(&payload)
+    })())
+}
+
 /// `newApiKey`
 #[wasm_bindgen(js_name = "keys__newApiKey")]
 pub fn new_api_key(user_id: &str, master_key: &[u8], name: &str) -> js_sys::Promise {

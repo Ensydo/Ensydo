@@ -94,6 +94,63 @@ pub fn agent_pairing(engine: &SyncEngineJs, agent_id: String, owner: &JsValue) -
     })
 }
 
+/// `addAgentKey(engine, api, agentId, owner, name)`: `{ id, agentKey }`. `api` is the TS
+/// `AgentKeysApi`.
+#[wasm_bindgen(js_name = "agents__addAgentKey")]
+pub fn add_agent_key(
+    engine: &SyncEngineJs,
+    api: JsValue,
+    agent_id: String,
+    owner: &JsValue,
+    name: String,
+) -> js_sys::Promise {
+    let owner = owner_in(owner);
+    with_engine(engine, api, |e, api| async move {
+        let (id, email) = owner.map_err(|err| api.keep(err))?;
+        let key =
+            agents::new_key_for_agent(&mut HostRandom, &e, &agent_id, &id, email.as_deref(), &name)
+                .await?;
+        let sent = (|| {
+            object(&[
+                ("id", key.id.clone().into()),
+                ("auth", key.auth.clone().into()),
+                ("sealed", to_js(&key.sealed)?),
+                ("name", to_js(&key.name)?),
+            ])
+        })()
+        .map_err(|err| api.keep(err))?;
+        api.ask("create", &[&agent_id.into(), &sent]).await?;
+        object(&[("id", key.id.into()), ("agentKey", key.agent_key.into())])
+            .map_err(|err| api.keep(err))
+    })
+}
+
+/// `agentKeys(engine, api, agentId)`: the agent's keys with their names, oldest first.
+#[wasm_bindgen(js_name = "agents__agentKeys")]
+pub fn agent_keys(engine: &SyncEngineJs, api: JsValue, agent_id: String) -> js_sys::Promise {
+    with_engine(engine, api, |e, api| async move {
+        let listed = js_sys::Array::from(&api.ask("list", &[&agent_id.clone().into()]).await?);
+        let keys = listed
+            .iter()
+            .map(|k| -> Result<(String, SealedKey), JsValue> {
+                let id = get(&k, "id")?.as_string().unwrap_or_default();
+                Ok((id, from_js(get(&k, "name")?)?))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|err| api.keep(err))?;
+        let names = agents::agent_key_names(&e, &agent_id, &keys).await?;
+        let out = js_sys::Array::new();
+        for (k, name) in listed.iter().zip(names) {
+            // `{ ...k, name }`
+            let copy = js_sys::Object::assign(&js_sys::Object::new(), &k.into());
+            let name = name.map_or(JsValue::NULL, JsValue::from);
+            js_sys::Reflect::set(&copy, &"name".into(), &name).map_err(|err| api.keep(err))?;
+            out.push(&copy);
+        }
+        Ok(out.into())
+    })
+}
+
 /// `openPairing(code, agentId, sealed)`: the payload and `key`.
 #[wasm_bindgen(js_name = "agents__openPairing")]
 pub fn open_pairing(code: String, agent_id: String, sealed: JsValue) -> js_sys::Promise {

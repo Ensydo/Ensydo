@@ -7,10 +7,12 @@
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
+use crate::api_keys::api_key_name;
 use crate::encoding::{from_base64, to_base64};
 use crate::keys::{
-    AgentOwner, AgentPairing, AgentPairingPayload, KeyError, SealedKey, derive_identity,
-    generate_key, new_agent_pairing, open_agent_pairing, record_ids,
+    AgentOwner, AgentPairing, AgentPairingPayload, KeyError, NewAgentKey, SealedKey,
+    derive_identity, generate_key, new_agent_key, new_agent_pairing, open_agent_pairing,
+    open_api_key_name, record_ids,
 };
 use crate::merge::{Obj, set_fields};
 use crate::nesting::{NestedList, RemoveError, Sharer, remove_from_list};
@@ -167,24 +169,18 @@ pub async fn forget_agent<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await
 }
 
-/// `agentPairing(engine, agentId, owner)`: a one-time code for the agent (`keys.ts`
-/// `newAgentPairing`): `code` for the agent's machine, `auth` and `sealed` for POST
-/// /api/agents/:id/pairing. Carries the owner's ID, email and public keys, so the agent pins its
-/// owner.
-///
-/// # Errors
-/// The engine's; `Unknown agent …`.
-pub async fn agent_pairing<St: StorageAdapter, T: Transport, Sh: Shell>(
-    rng: &mut impl Random,
+/// What a pairing or an agent key hands the agent (`pairingPayload`): its key and name, and its
+/// owner's ID, email and public keys, so the agent pins its owner.
+async fn pairing_payload<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     agent_id: &str,
     owner_id: &str,
     owner_email: Option<&str>,
-) -> Result<AgentPairing> {
+) -> Result<AgentPairingPayload> {
     let Some(agent) = get_agent(engine, agent_id).await? else {
         return Err(fail(format!("Unknown agent {agent_id}")));
     };
-    let pairing = AgentPairingPayload {
+    Ok(AgentPairingPayload {
         v: Default::default(),
         agent_id: agent_id.to_owned(),
         master_key: to_base64(&agent.master_key),
@@ -195,11 +191,65 @@ pub async fn agent_pairing<St: StorageAdapter, T: Transport, Sh: Shell>(
             public_key: engine.identity()?.public_key,
             kem_public_key: Some(engine.kem_identity()?.public_key),
         },
-    };
+    })
+}
+
+/// `agentPairing(engine, agentId, owner)`: a one-time code for the agent (`keys.ts`
+/// `newAgentPairing`): `code` for the agent's machine, `auth` and `sealed` for POST
+/// /api/agents/:id/pairing.
+///
+/// # Errors
+/// The engine's; `Unknown agent …`.
+pub async fn agent_pairing<St: StorageAdapter, T: Transport, Sh: Shell>(
+    rng: &mut impl Random,
+    engine: &SyncEngine<St, T, Sh>,
+    agent_id: &str,
+    owner_id: &str,
+    owner_email: Option<&str>,
+) -> Result<AgentPairing> {
+    let pairing = pairing_payload(engine, agent_id, owner_id, owner_email).await?;
     let out = new_agent_pairing(rng, &pairing);
     // The key's base64 is wiped with the payload.
     drop(Zeroizing::new(pairing.master_key));
     Ok(out?)
+}
+
+/// The key `addAgentKey` makes (`keys.ts` `newAgentKey`), its name cut as an API key's
+/// (`API_KEY_NAME_MAX`): `agent_key` to show once, the rest for POST /api/agents/:id/keys.
+///
+/// # Errors
+/// The engine's; `Unknown agent …`.
+pub async fn new_key_for_agent<St: StorageAdapter, T: Transport, Sh: Shell>(
+    rng: &mut impl Random,
+    engine: &SyncEngine<St, T, Sh>,
+    agent_id: &str,
+    owner_id: &str,
+    owner_email: Option<&str>,
+    name: &str,
+) -> Result<NewAgentKey> {
+    let payload = pairing_payload(engine, agent_id, owner_id, owner_email).await?;
+    let out = new_agent_key(rng, &payload, &api_key_name(name));
+    drop(Zeroizing::new(payload.master_key));
+    Ok(out?)
+}
+
+/// The names of the agent's keys (`agentKeys`), each opened with the agent's master key, or
+/// `None` where one doesn't open. `keys`: each key's ID and sealed name.
+///
+/// # Errors
+/// The engine's; `Unknown agent …`.
+pub async fn agent_key_names<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    agent_id: &str,
+    keys: &[(String, SealedKey)],
+) -> Result<Vec<Option<String>>> {
+    let Some(agent) = get_agent(engine, agent_id).await? else {
+        return Err(fail(format!("Unknown agent {agent_id}")));
+    };
+    Ok(keys
+        .iter()
+        .map(|(id, sealed)| open_api_key_name(&agent.master_key, id, sealed))
+        .collect())
 }
 
 /// `openPairing(code, agentId, sealed)`: opens a pairing on the agent's machine, with the master
