@@ -28,14 +28,14 @@ import org.robolectric.annotation.GraphicsMode
 
 /** The core's task card as the When chip and picker read it (`crates/ensydo-core/src/screens/task.rs`). */
 internal val sampleCard = """{
-  "row":{"id":"t1","title":"Send it","done":false,"start":{"date":"2026-12-17","time":null,"days":0,"word":"today"},
-    "deadline":{"date":"2026-12-19","time":"17:00","days":2,"word":"weekday"},"someday":false,"repeats":true,"reminds":false},
+  "row":{"id":"t1","title":"Send it","done":false,"start":{"date":"2015-12-17","time":null,"days":0,"word":"today"},
+    "deadline":{"date":"2015-12-19","time":"17:00","days":2,"word":"weekday"},"someday":false,"repeats":true,"reminds":false},
   "body":"","when":{"day":"today","tone":"now"},
-  "picker":{"start":{"date":"2026-12-17","time":null},"draft":false,
-    "quick":[{"kind":"today","date":"2026-12-17","on":true,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
-      {"kind":"tomorrow","date":"2026-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
-    "deadlineQuick":[{"kind":"today","date":"2026-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2026-12-18","on":false,"note":"weekday"},
-      {"kind":"friday","date":"2026-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":"dayMonth"}],
+  "picker":{"start":{"date":"2015-12-17","time":null},"draft":false,
+    "quick":[{"kind":"today","date":"2015-12-17","on":true,"note":null},{"kind":"evening","date":"2015-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2015-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":null}],
+    "deadlineQuick":[{"kind":"today","date":"2015-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2015-12-18","on":false,"note":"weekday"},
+      {"kind":"friday","date":"2015-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":"dayMonth"}],
     "countdown":2,"week":[1,2,3,4,5,6,0],"repeat":null}
 }"""
 
@@ -43,22 +43,22 @@ internal val sampleCard = """{
 internal val emptyCard = """{
   "row":{"id":"t2","title":"Plain","done":false,"start":null,"deadline":null,"someday":false,"repeats":false,"reminds":false},
   "body":"","when":{"day":null,"tone":null},
-  "picker":{"start":{"date":"2026-12-17","time":null},"draft":true,
-    "quick":[{"kind":"today","date":"2026-12-17","on":true,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
-      {"kind":"tomorrow","date":"2026-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
-    "deadlineQuick":[{"kind":"today","date":"2026-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2026-12-18","on":false,"note":"weekday"},
-      {"kind":"friday","date":"2026-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":"dayMonth"}],
+  "picker":{"start":{"date":"2015-12-17","time":null},"draft":true,
+    "quick":[{"kind":"today","date":"2015-12-17","on":true,"note":null},{"kind":"evening","date":"2015-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2015-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":null}],
+    "deadlineQuick":[{"kind":"today","date":"2015-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2015-12-18","on":false,"note":"weekday"},
+      {"kind":"friday","date":"2015-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":"dayMonth"}],
     "countdown":null,"week":[1,2,3,4,5,6,0],"repeat":null}
 }"""
 
 /** A task repeating every 2 weeks on Monday and Wednesday, 3 times more. */
 internal val repeatCard = """{
-  "row":{"id":"t3","title":"Water the plants","done":false,"start":{"date":"2026-12-16","time":null,"days":-1,"word":"weekday"},
+  "row":{"id":"t3","title":"Water the plants","done":false,"start":{"date":"2015-12-16","time":null,"days":-1,"word":"weekday"},
     "deadline":null,"someday":false,"repeats":true,"reminds":false},
-  "body":"","when":{"day":null,"tone":"late"},"next":["2026-12-28","2026-12-30"],
-  "picker":{"start":{"date":"2026-12-16","time":null},"draft":false,
-    "quick":[{"kind":"today","date":"2026-12-17","on":false,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
-      {"kind":"tomorrow","date":"2026-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
+  "body":"","when":{"day":null,"tone":"late"},"next":["2015-12-28","2015-12-30"],
+  "picker":{"start":{"date":"2015-12-16","time":null},"draft":false,
+    "quick":[{"kind":"today","date":"2015-12-17","on":false,"note":null},{"kind":"evening","date":"2015-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2015-12-18","on":false,"note":null},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":null}],
     "deadlineQuick":[],"countdown":null,"week":[1,2,3,4,5,6,0],
     "repeat":{"unit":"week","freq":"weekly","interval":2,"workdays":false,"days":[1,3],"monthDay":16,"last":false,
       "fromDone":false,"end":"count","until":null,"untilDay":null,"ownDays":[1,3],"left":3,"paused":false,"nextLine":"dates"}}
@@ -66,29 +66,29 @@ internal val repeatCard = """{
 
 /** A task at 10:00 tomorrow with two reminders, and an all-day deadline with one (the core's card). */
 internal val reminderCard = """{
-  "row":{"id":"t4","title":"Call the bank","done":false,"start":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},
-    "deadline":{"date":"2026-12-24","time":null,"days":7,"word":"date"},"someday":false,"repeats":false,"reminds":true},
+  "row":{"id":"t4","title":"Call the bank","done":false,"start":{"date":"2015-12-18","time":"10:00","days":1,"word":"tomorrow"},
+    "deadline":{"date":"2015-12-24","time":null,"days":7,"word":"date"},"someday":false,"repeats":false,"reminds":true},
   "body":"","when":{"day":"tomorrow","tone":null},
   "reminders":[
-    {"minutes":-15,"at":1797584400000,"fires":{"date":"2026-12-18","time":"09:45","days":1,"word":"tomorrow"},"word":{"kind":"before","amount":15,"unit":"minute","time":null}},
-    {"minutes":0,"at":1797585300000,"fires":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},"word":{"kind":"onTime","amount":0,"unit":"minute","time":null}}],
+    {"minutes":-15,"at":1797584400000,"fires":{"date":"2015-12-18","time":"09:45","days":1,"word":"tomorrow"},"word":{"kind":"before","amount":15,"unit":"minute","time":null}},
+    {"minutes":0,"at":1797585300000,"fires":{"date":"2015-12-18","time":"10:00","days":1,"word":"tomorrow"},"word":{"kind":"onTime","amount":0,"unit":"minute","time":null}}],
   "deadlineReminders":[
-    {"minutes":-900,"at":1798095600000,"fires":{"date":"2026-12-23","time":"09:00","days":6,"word":"weekday"},"word":{"kind":"daysBefore","amount":1,"unit":"day","time":"09:00"}}],
+    {"minutes":-900,"at":1798095600000,"fires":{"date":"2015-12-23","time":"09:00","days":6,"word":"weekday"},"word":{"kind":"daysBefore","amount":1,"unit":"day","time":"09:00"}}],
   "reminderChoices":{"chips":[0,-5,-15,-30,-60,-120,-1440],"tonight":false,"full":false,
-    "due":{"date":"2026-12-18","time":"10:00","days":1,"word":"tomorrow"},"on":[true,false,true,false,false,false,false],
+    "due":{"date":"2015-12-18","time":"10:00","days":1,"word":"tomorrow"},"on":[true,false,true,false,false,false,false],
     "words":[{"kind":"onTime","amount":0,"unit":"minute","time":null},{"kind":"before","amount":5,"unit":"minute","time":null},
       {"kind":"before","amount":15,"unit":"minute","time":null},{"kind":"before","amount":30,"unit":"minute","time":null},
       {"kind":"before","amount":1,"unit":"hour","time":null},{"kind":"before","amount":2,"unit":"hour","time":null},
       {"kind":"before","amount":1,"unit":"day","time":null}]},
   "deadlineReminderChoices":{"chips":[540,-900,-2340,-9540],"tonight":false,"full":false,
-    "due":{"date":"2026-12-24","time":null,"days":7,"word":"date"},"on":[false,true,false,false],
+    "due":{"date":"2015-12-24","time":null,"days":7,"word":"date"},"on":[false,true,false,false],
     "words":[{"kind":"sameDay","amount":0,"unit":"day","time":"09:00"},{"kind":"daysBefore","amount":1,"unit":"day","time":"09:00"},
       {"kind":"daysBefore","amount":2,"unit":"day","time":"09:00"},{"kind":"daysBefore","amount":1,"unit":"week","time":"09:00"}]},
-  "picker":{"start":{"date":"2026-12-18","time":"10:00"},"draft":false,
-    "quick":[{"kind":"today","date":"2026-12-17","on":false,"note":null},{"kind":"evening","date":"2026-12-17","on":false,"note":null},
-      {"kind":"tomorrow","date":"2026-12-18","on":true,"note":null},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":null}],
-    "deadlineQuick":[{"kind":"today","date":"2026-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2026-12-18","on":false,"note":"weekday"},
-      {"kind":"friday","date":"2026-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2026-12-21","on":false,"note":"dayMonth"}],
+  "picker":{"start":{"date":"2015-12-18","time":"10:00"},"draft":false,
+    "quick":[{"kind":"today","date":"2015-12-17","on":false,"note":null},{"kind":"evening","date":"2015-12-17","on":false,"note":null},
+      {"kind":"tomorrow","date":"2015-12-18","on":true,"note":null},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":null}],
+    "deadlineQuick":[{"kind":"today","date":"2015-12-17","on":false,"note":"weekday"},{"kind":"tomorrow","date":"2015-12-18","on":false,"note":"weekday"},
+      {"kind":"friday","date":"2015-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":"dayMonth"}],
     "countdown":null,"week":[1,2,3,4,5,6,0],"repeat":null}
 }"""
 
@@ -122,7 +122,7 @@ class WhenTest {
     /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
     private val otherAnswer = """{"timed":true,"days":[0,1,2,3,4,5,6,7,14],"units":[1,60,1440,10080],"most":60,
         "amount":30,"minutes":-30,"word":{"kind":"before","amount":30,"unit":"minute","time":null},
-        "fires":{"date":"2026-12-18","time":"09:30","days":1,"word":"tomorrow"},"canAdd":true}"""
+        "fires":{"date":"2015-12-18","time":"09:30","days":1,"word":"tomorrow"},"canAdd":true}"""
 
     @Test
     fun readsTheOtherReminder() {
@@ -130,7 +130,7 @@ class WhenTest {
         assertEquals(true, o.timed)
         assertEquals(listOf(1, 60, 1440, 10080), o.units)
         assertEquals(-30L, o.minutes)
-        assertEquals(DateFact("2026-12-18", "09:30", 1, "tomorrow"), o.fires)
+        assertEquals(DateFact("2015-12-18", "09:30", 1, "tomorrow"), o.fires)
         assertEquals(ReminderWord("before", 30, "minute", null), o.word)
     }
 
@@ -172,14 +172,14 @@ class WhenTest {
     @Test
     fun readsTheCoresCard() {
         val m = WhenModel.parse(JSONObject(sampleCard))
-        assertEquals(DateFact("2026-12-17", null, 0, "today"), m.start)
-        assertEquals(DateFact("2026-12-19", "17:00", 2, "weekday"), m.deadline)
-        assertEquals(Due("2026-12-19", "17:00"), m.deadlineDue)
-        assertEquals(Due("2026-12-17", null), m.pickerStart)
+        assertEquals(DateFact("2015-12-17", null, 0, "today"), m.start)
+        assertEquals(DateFact("2015-12-19", "17:00", 2, "weekday"), m.deadline)
+        assertEquals(Due("2015-12-19", "17:00"), m.deadlineDue)
+        assertEquals(Due("2015-12-17", null), m.pickerStart)
         assertEquals("now", m.tone)
         assertEquals(2, m.countdown)
         assertEquals(listOf("today", "evening", "tomorrow", "nextWeek"), m.quick.map { it.kind })
-        assertEquals(QuickDay("friday", "2026-12-25", false, "dayMonth"), m.deadlineQuick[2])
+        assertEquals(QuickDay("friday", "2015-12-25", false, "dayMonth"), m.deadlineQuick[2])
         assertEquals(true, m.repeats)
         assertEquals(true, m.any)
 
@@ -193,8 +193,8 @@ class WhenTest {
     @Test
     fun eachTapIsTheCoresWhenEvent() {
         fun json(e: WhenEdit) = JSONObject().also(e::into).toString()
-        assertEquals("""{"edit":"start","date":"2026-12-24"}""", json(WhenEdit.Start("2026-12-24")))
-        assertEquals("""{"edit":"quick","date":"2026-12-17","evening":true}""", json(WhenEdit.Quick("2026-12-17", true)))
+        assertEquals("""{"edit":"start","date":"2015-12-24"}""", json(WhenEdit.Start("2015-12-24")))
+        assertEquals("""{"edit":"quick","date":"2015-12-17","evening":true}""", json(WhenEdit.Quick("2015-12-17", true)))
         assertEquals("""{"edit":"time","which":"deadline","time":"17:00"}""", json(WhenEdit.Time(true, "17:00")))
         assertEquals("""{"edit":"time","which":"start","time":null}""", json(WhenEdit.Time(false, null)))
         assertEquals("""{"edit":"deadline","date":null}""", json(WhenEdit.Deadline(null)))
@@ -203,7 +203,7 @@ class WhenTest {
         assertEquals("""{"edit":"repeat","change":{"edit":"unit","unit":"none"}}""", json(WhenEdit.Repeat(RepeatChange.Unit("none"))))
         assertEquals("""{"edit":"repeat","change":{"edit":"fromDone","on":true}}""", json(WhenEdit.Repeat(RepeatChange.FromDone(true))))
         assertEquals("""{"edit":"repeat","change":{"edit":"end","end":"date"}}""", json(WhenEdit.Repeat(RepeatChange.End("date"))))
-        assertEquals("""{"edit":"repeat","change":{"edit":"until","date":"2027-01-31"}}""", json(WhenEdit.Repeat(RepeatChange.Until("2027-01-31"))))
+        assertEquals("""{"edit":"repeat","change":{"edit":"until","date":"2016-01-31"}}""", json(WhenEdit.Repeat(RepeatChange.Until("2016-01-31"))))
         assertEquals("""{"edit":"repeat","change":{"edit":"left","count":7}}""", json(WhenEdit.Repeat(RepeatChange.Left(7))))
         assertEquals("""{"edit":"repeat","change":{"edit":"paused","on":true}}""", json(WhenEdit.Repeat(RepeatChange.Paused(true))))
         assertEquals("""{"edit":"repeat","change":{"edit":"daily","workdays":true}}""", json(WhenEdit.Repeat(RepeatChange.Daily(true))))
@@ -217,13 +217,13 @@ class WhenTest {
     fun readsTheReminders() {
         val m = WhenModel.parse(JSONObject(reminderCard))
         assertEquals(listOf(-15L, 0L), m.reminders.set.map { it.minutes })
-        assertEquals(DateFact("2026-12-18", "09:45", 1, "tomorrow"), m.reminders.set[0].fires)
+        assertEquals(DateFact("2015-12-18", "09:45", 1, "tomorrow"), m.reminders.set[0].fires)
         assertEquals(ReminderWord("before", 15, "minute", null), m.reminders.set[0].word)
         assertEquals(7, m.reminders.chips.size)
         assertEquals(ReminderChip(-60, ReminderWord("before", 1, "hour", null), false), m.reminders.chips[4])
         assertEquals(listOf(true, false, true), m.reminders.chips.take(3).map { it.on })
         assertEquals(ReminderWord("daysBefore", 1, "week", "09:00"), m.deadlineReminders.chips[3].word)
-        assertEquals(DateFact("2026-12-24", null, 7, "date"), m.deadlineReminders.due)
+        assertEquals(DateFact("2015-12-24", null, 7, "date"), m.deadlineReminders.due)
         // A card without them has none.
         assertEquals(Reminders(), WhenModel.parse(JSONObject(sampleCard)).reminders)
     }
@@ -265,7 +265,7 @@ class WhenTest {
     // @feature:reminders.set
     @Test
     fun withoutAStartTheReminderTileIsOff() {
-        show(sampleCard.replace(""""picker":{"start":{"date":"2026-12-17","time":null}""", """"picker":{"start":null"""))
+        show(sampleCard.replace(""""picker":{"start":{"date":"2015-12-17","time":null}""", """"picker":{"start":null"""))
         compose.onNodeWithTag("tile-reminder").performClick()
         compose.onNodeWithTag("pick-today").assertIsDisplayed()
     }
@@ -281,7 +281,7 @@ class WhenTest {
         assertEquals(3, r.left)
         assertEquals(null, r.until)
         assertEquals(listOf(1, 3), r.ownDays)
-        assertEquals(listOf("2026-12-28", "2026-12-30"), m.next)
+        assertEquals(listOf("2015-12-28", "2015-12-30"), m.next)
         assertEquals(listOf(1, 2, 3, 4, 5, 6, 0), m.week)
         assertEquals(null, WhenModel.parse(JSONObject(sampleCard)).repeat)
     }
@@ -341,7 +341,7 @@ class WhenTest {
         show(emptyCard)
         compose.onNodeWithTag("pick-tomorrow").performClick()
         compose.onNodeWithTag("pick-evening").performClick()
-        assertEquals(listOf(WhenEdit.Quick("2026-12-18", false), WhenEdit.Quick("2026-12-17", true)), sent)
+        assertEquals(listOf(WhenEdit.Quick("2015-12-18", false), WhenEdit.Quick("2015-12-17", true)), sent)
         // Nothing set yet: nothing to clear.
         assertEquals(0, compose.onAllNodesWithTagCount("when-clear"))
     }
@@ -365,7 +365,7 @@ class WhenTest {
         compose.onNodeWithTag("tile-deadline").performClick()
         compose.onNodeWithTag("deadline-words").assertIsDisplayed()
         compose.onNodeWithTag("deadline-friday").performClick()
-        assertEquals(WhenEdit.Deadline("2026-12-25"), sent.last())
+        assertEquals(WhenEdit.Deadline("2015-12-25"), sent.last())
         compose.onNodeWithTag("remove-deadline").performClick()
         assertEquals(WhenEdit.Deadline(null), sent.last())
         // Removing it goes back to Wann.
@@ -376,7 +376,7 @@ class WhenTest {
     @Test
     fun theWhenChipOpensThePicker() {
         var opened = 0
-        val facts = CardFacts(whenChip = WhenChip(start = DateFact("2026-12-16", null, 1, "tomorrow")))
+        val facts = CardFacts(whenChip = WhenChip(start = DateFact("2015-12-16", null, 1, "tomorrow")))
         compose.setContent { EnsydoTheme { CardChips(facts, onWhen = { opened++ }) } }
         compose.onNodeWithTag("when-chip").performClick()
         assertEquals(1, opened)
