@@ -481,6 +481,117 @@ fn in_today(core: &Core) -> Vec<String> {
         .collect()
 }
 
+/// Reads `record` changed, as another writer of the store left it.
+fn change(core: &mut Core, record: LocalRecord) -> Vec<Request> {
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec![record.id.clone()],
+    }));
+    let [(id, _)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        id,
+        Answer::Many {
+            records: vec![Some(record)],
+        },
+    )
+    .unwrap()
+}
+
+/// The task open in the card stays in Today when it no longer belongs, up to date, until the
+/// card closes (dZMelzwY, the web's `#held`); a completed one leaves at once.
+#[test]
+fn the_task_in_the_card_stays_in_today_until_the_card_closes() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Today,
+    }));
+    assert_eq!(in_today(&core), ["a"]);
+    core.update(ev(screens::Event::CardTask {
+        id: Some("a".into()),
+    }));
+    // Moved to tomorrow while the card is open: still there, with its new title.
+    change(&mut core, task_on("a", "Call Bo", "2026-12-16", 2));
+    assert_eq!(in_today(&core), ["a"]);
+    let Some(Screen::Today(t)) = core.screen(&ScreenKey::Today) else {
+        panic!("no Today")
+    };
+    let row = t
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .chain(&t.overdue)
+        .next();
+    assert_eq!(row.map(|r| r.title.as_str()), Some("Call Bo"));
+    // The card closes: it leaves.
+    let out = core.update(ev(screens::Event::CardTask { id: None }));
+    assert!(told(&out).contains(&ScreenKey::Today));
+    assert!(in_today(&core).is_empty());
+
+    // Completed while the card is open: not held.
+    change(&mut core, task_on("a", "Call Bo", "2026-12-15", 3));
+    assert_eq!(in_today(&core), ["a"]);
+    core.update(ev(screens::Event::CardTask {
+        id: Some("a".into()),
+    }));
+    let done = record(
+        "a",
+        "l1",
+        json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "title": "Call Bo", "order": "a0", "completedAt": NOON,
+                            "start": { "date": "2026-12-16", "time": null } } }),
+        4,
+    );
+    change(&mut core, done);
+    assert!(in_today(&core).is_empty());
+}
+
+/// The ids Upcoming shows, in its order, and the title of `id` there.
+fn in_upcoming(core: &Core, id: &str) -> (Vec<String>, Option<String>) {
+    let Some(Screen::Upcoming(u)) = core.screen(&ScreenKey::Upcoming) else {
+        panic!("no Upcoming")
+    };
+    let rows: Vec<_> = u
+        .pinned
+        .iter()
+        .chain(u.groups.iter().flat_map(|g| &g.rows))
+        .collect();
+    let title = rows.iter().find(|r| r.id == id).map(|r| r.title.clone());
+    (rows.iter().map(|r| r.id.clone()).collect(), title)
+}
+
+/// A held task changed again once it no longer belongs (dZMelzwY): Upcoming, which works out
+/// only the changes that concern it, still shows it up to date, and lets it go when it's done.
+#[test]
+fn a_held_task_changed_again_stays_up_to_date_in_upcoming_and_leaves_when_done() {
+    let mut core = loaded();
+    change(&mut core, task_on("a", "Call", "2026-12-17", 2));
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Upcoming,
+    }));
+    assert_eq!(in_upcoming(&core, "a").0, ["a"]);
+    core.update(ev(screens::Event::CardTask {
+        id: Some("a".into()),
+    }));
+    let undated = |title: &str, done: Option<i64>, rev| {
+        record(
+            "a",
+            "l1",
+            json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "title": title, "order": "a0", "completedAt": done } }),
+            rev,
+        )
+    };
+    // Its date taken off: held. Renamed after that: still there, with the new title.
+    change(&mut core, undated("Call", None, 3));
+    assert_eq!(in_upcoming(&core, "a").0, ["a"]);
+    change(&mut core, undated("Call Bo", None, 4));
+    assert_eq!(in_upcoming(&core, "a").1.as_deref(), Some("Call Bo"));
+    // Done: it leaves while the card is still open.
+    change(&mut core, undated("Call Bo", Some(NOON), 5));
+    assert!(in_upcoming(&core, "a").0.is_empty());
+}
+
 /// Today keeps each list's picks until its tasks change (iwSTm6K1): a task moved off today
 /// leaves, the next day's come with the day, and every record read again (as after a sync)
 /// applies what moved and drops what's gone.
