@@ -112,9 +112,12 @@ fun NotesEditor(
     placeholder: String? = null,
     /** Its first line takes the focus once it's drawn (opened to be written in). */
     autofocus: Boolean = false,
+    /** Given the wait for the edits typed so far to reach [onChange] ([NotesEditorState.settled]). */
+    onSettle: ((suspend () -> Unit) -> Unit)? = null,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
+    if (onSettle != null) LaunchedEffect(state) { onSettle(state::settled) }
     DisposableEffect(state) { onDispose { state.close() } }
     LaunchedEffect(markdown) { state.reload(markdown) }
     val model by state.model.collectAsState()

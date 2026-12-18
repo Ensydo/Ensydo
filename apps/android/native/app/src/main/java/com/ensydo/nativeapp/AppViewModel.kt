@@ -1737,7 +1737,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
      * asks for a push. Added from the open list; the Inbox when none is open.
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList()) {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null) {
         if (title.isBlank() || unlockedAs == null) return
         // Where it's added from, as the web's quick add: the list on screen, Today (the Inbox,
         // starting today), Upcoming (the Inbox, from tomorrow), Someday (the Inbox, put off), a
@@ -1764,6 +1764,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 else -> JSONObject().put("from", "other")
             }
             JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from).put("notebooks", JSONArray())
+                .apply { if (draft != null) put("draft", draft.json()) }
         }
     }
 

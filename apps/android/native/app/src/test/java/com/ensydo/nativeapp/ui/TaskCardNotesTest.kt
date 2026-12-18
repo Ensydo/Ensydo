@@ -100,10 +100,12 @@ class TaskCardNotesTest : NotesComposeTest() {
 
     // @feature:tasks.description
     @Test
-    fun aNewTasksCardHasNoEditor() {
+    fun aNewTasksCardHasTheEditorToo() {
+        // The same card as an open task's (Xy5okTUc): its notes start empty, whatever's given.
         show(null, "ignored")
-        await { count("new-task-input") > 0 }
-        assertEquals(0, count("notes-editor"))
+        await { count("notes-row-0") > 0 }
+        assertEquals(1, count("notes-editor"))
+        assertEquals("", text("notes-row-0").removePrefix(SENTINEL.toString()))
     }
 
     // A saved Markdown echoes back from the core's task screen late, after more typing than the editor remembers.

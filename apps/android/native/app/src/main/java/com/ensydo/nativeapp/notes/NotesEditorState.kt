@@ -6,7 +6,9 @@ import android.os.SystemClock
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -258,6 +260,20 @@ class NotesEditorState(
     }
 
     /** Stops the thread. */
+    /**
+     * Waits until the edits sent so far have been answered and published ([onChange] called for
+     * them): a new task's card reads its notes as typed when it's added. At once once closed.
+     */
+    suspend fun settled() {
+        suspendCancellableCoroutine { c ->
+            try {
+                executor.execute { main { if (c.isActive) c.resume(Unit) } }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                c.resume(Unit)
+            }
+        }
+    }
+
     fun close() {
         executor.shutdown()
     }

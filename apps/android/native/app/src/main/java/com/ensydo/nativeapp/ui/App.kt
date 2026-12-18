@@ -669,7 +669,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     rowRect = { id -> ui.rowBounds[id] },
                     onSave = { title -> vm.addTask(title, req.section, req.at) },
                     quickMarks = vm::quickMarks,
-                    onSaveNew = { title, kept -> vm.addTask(title, req.section, req.at, kept) },
+                    onSaveNew = { title, kept, draft -> vm.addTask(title, req.section, req.at, kept, draft) },
                     awaitAdded = { vm.addEnds.next() },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
