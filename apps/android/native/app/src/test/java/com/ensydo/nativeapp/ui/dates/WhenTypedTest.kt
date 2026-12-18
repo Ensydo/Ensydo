@@ -30,11 +30,11 @@ import org.robolectric.annotation.Config
  */
 // @feature:tasks.date-picker-type
 class WhenTypedTest : NotesComposeTest() {
-    /** The core's reading of "every fri 3pm {next fri}" on Thursday 2026-12-17. */
-    private val readingJson = """{"someday":false,"start":{"date":"2026-12-18","time":"15:00","days":1,"word":"tomorrow"},
+    /** The core's reading of "every fri 3pm {next fri}" on Thursday 2015-12-17. */
+    private val readingJson = """{"someday":false,"start":{"date":"2015-12-18","time":"15:00","days":1,"word":"tomorrow"},
       "evening":false,"repeat":{"unit":"week","freq":"weekly","interval":1,"workdays":false,"days":[5],"monthDay":18,"last":false,
       "fromDone":false,"end":"never","until":null,"untilDay":null,"ownDays":[5],"left":null,"paused":false,"nextLine":"dates"},
-      "deadline":{"date":"2026-12-25","time":null,"days":8,"word":"date"},"left":null}"""
+      "deadline":{"date":"2015-12-25","time":null,"days":8,"word":"date"},"left":null}"""
 
     private val somedayJson = """{"someday":true,"start":null,"evening":false,"repeat":null,"deadline":null,"left":null}"""
 
@@ -69,9 +69,9 @@ class WhenTypedTest : NotesComposeTest() {
     @Test
     fun readsTheCoresReading() {
         val r = WhenReading.parse(readingJson)!!
-        assertEquals(DateFact("2026-12-18", "15:00", 1, "tomorrow"), r.start)
+        assertEquals(DateFact("2015-12-18", "15:00", 1, "tomorrow"), r.start)
         assertEquals("weekly", r.repeat?.freq)
-        assertEquals(DateFact("2026-12-25", null, 8, "date"), r.deadline)
+        assertEquals(DateFact("2015-12-25", null, 8, "date"), r.deadline)
         assertEquals(false, r.someday)
         assertNull(r.left)
         assertNull(WhenReading.parse("null"))
