@@ -690,6 +690,7 @@
             menu: m.habit_category_menu(),
             remove: m.habit_delete_category(),
             add: (name) => m.habit_add_to_category({ name }),
+            count: (count) => m.habit_count({ count }),
           }}
           ontoggle={() => toggle(c)}
           onrename={(name) => void run((e) => updateHabitCategory(e, c.id, { name }))}

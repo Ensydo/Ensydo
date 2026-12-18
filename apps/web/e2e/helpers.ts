@@ -524,7 +524,7 @@ export const tasks = (page: Page) => page.locator(TASK_ROWS);
 
 /**
  * The day heading a row sits under (a grouped view: rows don't repeat their group's day as a chip).
- * The heading's own day, without its faint date or count.
+ * The heading's own day, without its faint date.
  */
 export const dayHeading = (row: Locator) =>
   row.evaluate((el) => {

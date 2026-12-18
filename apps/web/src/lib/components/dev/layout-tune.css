@@ -7,7 +7,7 @@
    - Sheets: flat opaque sheets side by side (navigation, list), one hairline each, on a desk a
      step darker (light) or the page itself (dark); boards scroll inside the list sheet.
    Both: the open task's panel is the one lifted sheet, with the brand's fold at its top-right;
-   section headings run a hairline after their name and count, on the text's baseline; search
+   section headings run a hairline after their name, on the text's baseline; search
    sits in the sidebar on the app icon's line. */
 
 /* The mockups' greys (fresh-looks mockup, round 2): a hairline, the sheets, the fold's back */
@@ -82,7 +82,7 @@ html[data-islands][data-tune-layout]:not([data-glass-phone])
 
 /* ================================================================== Section headings */
 
-/* Name, count, then a hairline to the row's end, standing on the name's baseline; the heading's
+/* Name, then a hairline to the row's end, standing on the name's baseline; the heading's
    ⋯ and + (shown on hover) after it */
 html[data-tune-layout] [data-section-heading]:has(> h2 > [data-section-toggle]) > h2 {
   align-self: baseline;

@@ -2384,6 +2384,21 @@
   "habit_category_name": "Name der Kategorie",
   "habit_category_menu": "Kategoriemenü",
   "habit_delete_category": "Kategorie löschen",
+  "habit_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} Routine",
+        "countPlural=other": "{count} Routinen"
+      }
+    }
+  ],
   "habit_add_to_category": "Routine zu {name} hinzufügen",
   "toast_habit_category_deleted": "Kategorie gelöscht; ihre Routinen bleiben",
   "habits_empty": "Noch keine Routinen. Routinen sind Dinge, die du regelmäßig tun willst: Du hakst sie hier oder unter Heute ab und siehst deine Serien.",

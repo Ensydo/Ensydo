@@ -2384,6 +2384,21 @@
   "habit_category_name": "Category name",
   "habit_category_menu": "Category menu",
   "habit_delete_category": "Delete category",
+  "habit_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} routine",
+        "countPlural=other": "{count} routines"
+      }
+    }
+  ],
   "habit_add_to_category": "Add a routine to {name}",
   "toast_habit_category_deleted": "Category deleted; its routines stay",
   "habits_empty": "No routines yet. Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.",

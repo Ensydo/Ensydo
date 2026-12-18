@@ -312,7 +312,6 @@ export const KNOBS = {
     ['text', 'Text colour'],
     ['muted', 'Grey'],
   ]),
-  sectionCount: toggle('headings', 'Section count'),
   sectionRule: choice('headings', 'Section line', [
     ['none', 'None (ships)'],
     ['line', 'Hairline under'],
@@ -807,7 +806,6 @@ export function lookCss(input: Look, d: Device, fontBase = '/lab-fonts/'): strin
     rule(`${ON} [data-section-toggle]`, [
       `color: ${sc === 'text' ? 'var(--foreground)' : ink(62)}`,
     ]);
-  if (v('sectionCount') === false) hide(`${ON} [data-testid=section-count]`);
   rule(`${ON} [data-section-heading]`, [has('sectionGap') && `margin-top: ${px(v('sectionGap'))}`]);
   if (v('sectionRule') === 'line')
     // (A background line, not ::after: the glass removes sticky headings' ::after)
@@ -1090,7 +1088,6 @@ export const PRESETS: Preset[] = [
       sectionSize: 12,
       sectionColour: 'muted',
       sectionRule: 'line',
-      sectionCount: false,
       showAddRow: false,
     },
   },
@@ -1144,7 +1141,6 @@ export const PRESETS: Preset[] = [
       titleLine: 1.45,
       metaInk: 50,
       showAddRow: false,
-      sectionCount: false,
     },
   },
   {
@@ -1168,7 +1164,6 @@ export const PRESETS: Preset[] = [
       titleSize: 15,
       placing: 'below',
       showAddRow: false,
-      sectionCount: false,
       sectionGap: 28,
     },
   },

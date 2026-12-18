@@ -60,7 +60,10 @@
     label?: string;
     /** The heading in red (overdue) */
     warn?: boolean;
-    /** Open tasks in it (Completed: "12 · 2 won't do") */
+    /**
+     * Open tasks in it (Completed: "12 · 2 won't do"): not in the heading (3KkysFsI), an info line
+     * in a section's ⋯ menu; headings without one show none.
+     */
     count: number | string;
     collapsed: boolean;
     renaming?: boolean;
@@ -107,7 +110,14 @@
      * the room */
     tight?: boolean;
     /** Its words for something other than a list's section (a habit category) */
-    labels?: { name: string; menu: string; remove: string; add: (name: string) => string };
+    labels?: {
+      name: string;
+      menu: string;
+      remove: string;
+      add: (name: string) => string;
+      /** The count's line in the ⋯ menu (default: "N tasks") */
+      count?: (count: number) => string;
+    };
     /** A button of the group's own, right after its name (Today's Overdue: Reschedule) */
     action?: Snippet;
     /** Its test id, for a heading that isn't a group's (Today's Schedule and Habits) */
@@ -133,16 +143,11 @@
             : '',
   );
 
-  /**
-   * The count, on the name's baseline: always, 0 too, a little quieter than the muted text around
-   * it (tT9Stil8).
-   */
-  const countClass = 'text-subtle-foreground text-xs font-normal tabular-nums';
   /** A section's name a pixel larger than the rows, its line
    * as high as before (headings with and without ⋯ stay level) */
   const nameSize = 'text-[calc(1rem+1px)]/6';
   /**
-   * A hairline after the name and count, to the row's end, its bottom on their baseline (the
+   * A hairline after the name, to the row's end, its bottom on their baseline (the
    * name's row lines its parts up on it). Not the heading's own
    * ::after: the glass removes that from sticky headings.
    */
@@ -191,6 +196,15 @@
 
 {#snippet menuItems(kind: MenuKind)}
   {@const P = menuParts(kind)}
+  <!-- The section's task count: an info line, not in the heading (3KkysFsI) -->
+  <P.Label
+    ><span data-testid="section-count"
+      >{typeof count === 'number'
+        ? (labels?.count?.(count) ?? m.task_count({ count }))
+        : count}</span
+    ></P.Label
+  >
+  <P.Separator />
   <P.Item onSelect={() => (renaming = true)}>
     <Pencil />
     {m.rename_section()}
@@ -294,12 +308,9 @@
           data-testid={section ? 'section-name' : undefined}>{label}</span
         >
         {@render faint()}
-        <!-- On a board, the count right next to the name -->
-        <span class={countClass} data-testid="section-count">{count}</span>
       </h2>
     {:else}
-      <!-- The name and count, then the hairline to the row's end: ⋯ and + after it (by the
-           count at the end since the hairline). -->
+      <!-- The name, then the hairline to the row's end: ⋯ and + after it. -->
       <h2 class="flex min-w-0 flex-1">
         <button
           type="button"
@@ -320,7 +331,7 @@
           onclick={ontoggle}
         >
           <!-- Desktop: hanging left of the heading, shown on hover (or folded); the name lines up
-               with the tasks' checkboxes. Touch: after the count, and only while folded (below),
+               with the tasks' checkboxes. Touch: after the name, and only while folded (below),
                so the name lines up with them there too. -->
           <ChevronRight
             class="text-muted-foreground size-4 shrink-0 self-center motion-chevron absolute -left-5 pointer-coarse:hidden {ghost
@@ -340,7 +351,6 @@
             data-testid={section ? 'section-name' : undefined}>{label}</span
           >
           {@render faint()}
-          <span class={countClass} data-testid="section-count">{count}</span>
           {#if collapsed && !ghost}<ChevronRight
               class="text-muted-foreground size-3.5 shrink-0 self-center pointer-fine:hidden"
             />{/if}
