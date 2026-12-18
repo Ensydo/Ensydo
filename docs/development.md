@@ -13,16 +13,18 @@ typescript-eslint don't support 7 yet.
 ## pnpm dev, preview, build
 
 - `pnpm db:up`: start the dev Postgres container (`dev/db.sh`).
-- `pnpm dev`: Postgres, the API server (tsx watch, env from `apps/server/.env.development`,
-  overridden by `apps/server/.env`) and Vite together. Sign up with any email and password (no
+- `pnpm dev`: Postgres, the API server (`dev/api.sh`: the Rust server through `cargo run`, env
+  from `crates/ensydo-server/.env.development`, overridden by `crates/ensydo-server/.env`) and
+  Vite together. Sign up with any email and password (no
   code needed: dev has no SMTP). Dev uses the `ensydo_dev` database at http://localhost:5173 (set `ENSYDO_APP_URL` in your
   environment to the address you open it at, e.g. a LAN address for a phone).
 - `pnpm preview`: like `pnpm dev`, but port 5173 serves the production build (`vite preview`), so
   the service worker, offline mode and PWA install can be tested.
-- `pnpm build`: SPA into `apps/web/build`, server bundle into `apps/server/dist`.
-- The API runs migrations at startup: `pnpm dev` (`tsx watch`) applies a new migration file to
-  `ensydo_dev` as soon as it's saved; a release applies it to a server's database when the new
-  version starts.
+- `pnpm build`: SPA into `apps/web/build` (the server: `cargo build -p ensydo-server` in
+  `crates/`).
+- The API runs migrations at startup (`crates/ensydo-server/migrations/`, built into the binary):
+  `pnpm dev` applies a new migration file to `ensydo_dev` when it next starts the server; a
+  release applies it to a server's database when the new version starts.
 
 SvelteKit 3 notes: the Kit config lives in `apps/web/vite.config.ts` (no `svelte.config.js`), and
 `$lib` is replaced by the `#lib` subpath import. shadcn-svelte components are added with
@@ -58,20 +60,23 @@ Types (tsgo, svelte-check), ESLint, Prettier. `pnpm format` fixes formatting.
 
 ## Unit tests
 
-`pnpm test`: unit and integration tests (Vitest). Server tests need Postgres running.
+`pnpm test`: unit and integration tests (Vitest). Server tests need Postgres running. The
+server's own tests are Rust: `cargo test -p ensydo-server` in `crates/` (the integration tests
+need Postgres); its TypeScript tests (`@ensydo/server-tests`, `crates/ensydo-server/ts-tests/`:
+the migrations' data and the CLI against the server's binary, built first) run with
+`pnpm --filter @ensydo/server-tests test`.
 `pnpm test:coverage` is the same with the coverage floors (what CI runs).
-In CI they run beside `pnpm check`, not after it (ci.yml): the server's and the web app's in two
-shards each (`test-server`, `test-web`), every other package's in `test-rest`. A shard's coverage
-is only part of the whole, so the shards write vitest blob reports and `test-coverage` merges them
-and applies the floors.
+In CI they run beside `pnpm check`, not after it (ci.yml): the server's in `test-rust-server`
+(`cargo test`, clippy, the TS tests, cargo-deny), the web app's in two shards (`test-web`), every
+other package's in `test-rest`. A shard's coverage is only part of the whole, so the shards write
+vitest blob reports and `test-coverage` merges them and applies the floors.
 
 - In the web app they run Svelte's server build, where `$effect`s don't run. A `*.client.test.ts`
   file runs the client build (vitest project `client`), for a rune module's effects
   (`$effect.root`, `flushSync`; e.g. `task-detail/edit-buffer.svelte.client.test.ts`).
 - **Coverage floors:** the `thresholds` in each package's `vitest.config.ts`. Raise them to a whole
-  point below what `test:coverage` prints (server runs vary a little; in CI, the server's and the
-  web app's totals are in `test-coverage`, not the shards) when you've added tests. The
-  goal is 90 % for `packages/core` and `apps/server`.
+  point below what `test:coverage` prints (in CI, the web app's totals are in `test-coverage`,
+  not the shards) when you've added tests. The goal is 90 % for `packages/core`.
   The web app's UI is covered mostly by e2e, so its floor counts the unit-test coverage of `.ts`
   modules only and is low (most of the rest needs a real DOM: drag, motion, navigation).
 - **Property tests** (`*.property.test.ts`, [fast-check](https://fast-check.dev), u6vvre0Z):
@@ -84,32 +89,32 @@ and applies the floors.
   `FUZZ_SEED=<seed> FUZZ_PATH=<path>`, fix, and add the case as an example to the file's own
   tests. Shapes a property leaves out for now say why and link their task. Whole sync runs have
   their own simulation (`packages/core/src/sync/simulation.test.ts`, nightly `sync-sim.yaml`).
-- **Migrations keep the data:** `apps/server/test/migration-data.test.ts` seeds real-shaped rows
+- **Migrations keep the data:** `crates/ensydo-server/ts-tests/migration-data.test.ts` seeds real-shaped rows
   at version N-1, applies N and checks that every row and column value is still there, for every
   migration. A migration that adds a table or column also adds rows/values to its `SEED` (the
   coverage test fails otherwise); one that rewrites data on purpose asserts the result in
   `CHECKS`. Never add to `ACCEPTED_LOSS` (v0 resets only).
-- **Every API route declares who may call it** in `apps/server/src/routes/policy.ts` (public with
-  a reason, signed in, a person, an admin, the feedback readers; recent sign-in; a list's member
-  or owner, the caller's own thing, a share's recipient). `apps/server/test/route-policy.test.ts`
-  calls every route as every kind of caller (anonymous, a person, a stale session, an agent, an
-  API key, an admin, a feedback reader, a cookie from another site) and every scoped route as
-  owner, member and stranger, and fails on a route without a policy, on a scoped route without a
-  scenario, and on any answer the policy doesn't allow (RtOuA4pZ).
-- **The black-box API suite** (`apps/server/test/api/`, uDAhEGfh): the server's HTTP API seen
+- **Every API route declares who may call it** in `crates/ensydo-server/fixtures/route-policies.json`
+  (public with a reason, signed in, a person, an admin, the feedback readers; recent sign-in; a
+  list's member or owner, the caller's own thing, a share's recipient). The server reads it
+  (`src/policy.rs`): a route can only be added with a key that's in the table, and its gate comes
+  from there (RtOuA4pZ).
+- **The black-box API suite** (`crates/ensydo-server/ts-tests/api/`, uDAhEGfh): the server's HTTP API seen
   only from outside, against a base URL (`API_BASE_URL`): auth and passkeys, sync push, pull and
   events, sharing, attachments, billing webhooks, the `426` for old builds. It needs a running
   stack, so `pnpm test` leaves it out; `.github/workflows/api.yml` runs it against the image with
-  `pnpm --filter @ensydo/server test:api` and prints the pass share and the routes no test calls.
-  The same suite is the bar for the Rust server: api.yml's `rust` job runs it on
-  `crates/ensydo-server`'s image and fails on a red test, as the TS job does
-  ([how to run it](../apps/server/test/api/README.md)).
+  `pnpm --filter @ensydo/server-tests test:api`, prints the pass share and the routes no test
+  calls, and fails on a red test
+  ([how to run it](../crates/ensydo-server/ts-tests/api/README.md)).
 
 ## e2e tests
 
 `pnpm test:e2e`: Playwright end-to-end tests. It builds the web app (only when its sources changed
 since `build/` was made: `dev/build-cached.sh`, `BUILD_FORCE=1` builds anyway) and serves it with
-`apps/server/dev/e2e-server.ts` (fresh `ensydo_e2e` database, server on 8790).
+`dev/e2e-server.sh` (fresh `ensydo_e2e` database, Mailpit, the Rust server's release build on
+8790, with paid sync on 8795 and invite-only sign-up on 8796; needs `mailpit` on the PATH). The
+specs run the admin CLI as that binary (`ensydo-server <command>`, `serverCli` in
+`e2e/helpers.ts`).
 Use the `pnpm` scripts, not `npx playwright test`.
 
 - 2 workers by default (`E2E_WORKERS`; CI picks what the runner's memory and CPUs allow, `dev/runner-cpus.sh`). The whole
@@ -125,11 +130,11 @@ Use the `pnpm` scripts, not `npx playwright test`.
 - Playwright is patched (`patches/playwright-core`) to re-check every 100 ms at most instead of
   backing off to 500 ms.
 - Parallel sessions run tests with `TEST_INSTANCE=auto` (or `=<n>`): own test databases, ports
-  moved by 10·n (`apps/server/dev/test-instance.ts`). The run's first process (the vitest or
-  Playwright config, or `dev/e2e-server.ts` on its own) leases the instance with a `flock` on
+  moved by 10·n (`dev/test-instance.ts`). The run's first process (the vitest or
+  Playwright config) leases the instance with a `flock` on
   `~/.cache/ensydo-test-instances/<n>.lock` until it exits; a second run on a leased n stops at
   once, naming the holder. `auto` takes the first free n from 11 and
-  prints it (`apps/server/dev/test-lease.ts`).
+  prints it (`dev/test-lease.ts`).
 - Builds, `svelte-check`, ESLint and the Playwright scripts go through `dev/heavy`: on a machine
   with a `heavy` job queue on PATH it queues them by memory, elsewhere it just runs the command.
 
@@ -278,8 +283,9 @@ red, and a release won't go out with it.
 Ensydo is AGPL-3.0-only, so everything that ships with it must be compatible:
 `packages/release/src/licenses-check.ts` (the end of `pnpm check`, `pnpm licenses:check` alone)
 reads the licenses of the web, desktop and extension builds' packages (dev dependencies included:
-the builds bundle them), the server's, the CLI's and the shared packages' production dependencies,
-and the Android app's native libraries (`apps/android/licenses.json`). Permissive licenses, MPL-2.0
+the builds bundle them), the CLI's and the shared packages' production dependencies, and the
+Android app's native libraries (`apps/android/licenses.json`). The Rust server's crates are
+cargo-deny's (`crates/deny.toml`). Permissive licenses, MPL-2.0
 and GPL-3.0-or-later pass; an `OR` passes when one side does. Anything else (GPL-2.0-only, SSPL,
 "non-commercial", no license) fails the check: replace the package. A package whose metadata names
 no license gets it in `KNOWN`, after reading its license file.

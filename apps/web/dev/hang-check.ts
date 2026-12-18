@@ -6,7 +6,7 @@
  * the compositor).
  *
  *   pnpm --filter @ensydo/web build
- *   TEST_INSTANCE=9 TEST_KEEP_DB=1 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts
+ *   TEST_INSTANCE=9 TEST_KEEP_DB=1 dev/e2e-server.sh
  *   LISTS=25 pnpm --filter @ensydo/cli exec tsx dev/seed.ts http://127.0.0.1:8880 hang@example.test 700
  *   pnpm --filter @ensydo/web exec tsx dev/hang-check.ts http://127.0.0.1:8880 hang@example.test
  *

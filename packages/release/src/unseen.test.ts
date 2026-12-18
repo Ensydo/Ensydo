@@ -209,9 +209,10 @@ describe('UNSEEN', () => {
           unseen.some((re) => re.test(f)),
           `${check}: ${f}`,
         ).toBe(false);
-    expect(sees('e2e', 'apps/server/src/x.ts')).toBe(true);
-    expect(sees('visual', 'apps/server/src/x.ts')).toBe(true);
-    expect(sees('motion', 'apps/server/src/x.ts')).toBe(false);
+    expect(sees('e2e', 'crates/ensydo-server/src/x.rs')).toBe(true);
+    expect(sees('visual', 'crates/ensydo-server/src/x.rs')).toBe(true);
+    expect(sees('motion', 'crates/ensydo-server/src/x.rs')).toBe(false);
+    expect(sees('e2e', 'crates/ensydo-server/ts-tests/cli.test.ts')).toBe(false);
     expect(sees('e2e', 'apps/cli/src/x.ts')).toBe(true);
     expect(sees('e2e', 'apps/web/e2e/x.spec.ts')).toBe(true);
     expect(sees('visual', 'apps/web/e2e/x.spec.ts')).toBe(false);

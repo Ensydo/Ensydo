@@ -23,12 +23,12 @@ logging or reading them, and only for calendars the user agreed to
   A new link set in an app clears the flag again; in a browser only an agreed calendar's link can
   be changed. Web builds from before the flag ignore it and still fetch through the server.
 
-- **Server** (`apps/server/src/calendar.ts`, `routes/calendar.ts`): `POST /api/calendar/fetch`
+- **Server** (`crates/ensydo-server/src/calendar.rs`, `routes/calendar.rs`): `POST /api/calendar/fetch`
   `{ url, etag?, lastModified? }` → `{ status: 200 | 304, body, etag, lastModified }`, or
   `{ error, upstreamStatus }` with 400 (`invalid_url`, `blocked`) or 422 (`unreachable`,
   `timeout`, `too_large`, `too_many_redirects`, `upstream`), never 5xx (clients read that as our
   server being down). http(s) only, `webcal://` is https, credentials in the link become Basic
-  auth. Loopback, private, link-local, CGNAT, multicast and reserved addresses (`outbound.ts`, shared with push endpoints) are refused, checked
+  auth. Loopback, private, link-local, CGNAT, multicast and reserved addresses (`outbound.rs`, shared with push endpoints) are refused, checked
   at connect time for every address a name resolves to (so DNS rebinding can't get round it), for
   each redirect (at most 5) and without pooled connections; `ENSYDO_CALENDAR_ALLOW_HOSTS` lets named LAN
   hosts through. At most 10 MB after decompression, 20 s, 4 at once and 600 an hour per user.

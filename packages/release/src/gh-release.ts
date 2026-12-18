@@ -17,7 +17,7 @@
  *                              Outputs release, sha, version, tag, build.
  *   draft <sha> <tag>          the release as a draft, with its text (`ensydo-build: <n>` at the end:
  *                              the server offers its APK to phones by it,
- *                              apps/server/src/releases.ts); nobody sees it until `publish`.
+ *                              crates/ensydo-server/src/releases.rs); nobody sees it until `publish`.
  *                              Deletes the drafts of runs that never published theirs
  *   attach <sha> <tag> <file>… the files onto the release or the commit's draft (one of the same
  *                              name is replaced)
@@ -29,7 +29,7 @@
  *   extension <sha>            apps/extension's builds as the rolling pre-release `extension`
  *   native <sha> <dir>         the native Android app's signed files in <dir> as the rolling
  *                              pre-release `native` (never on the version release: servers offer
- *                              phones its first APK, apps/server/src/releases.ts)
+ *                              phones its first APK, crates/ensydo-server/src/releases.rs)
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
  *   play-native <tag> <dir>    the native Android app's signed bundle in <dir> onto its own Play
  *                              app's internal track (play.ts uploadNative)
@@ -502,7 +502,7 @@ const NATIVE_FILE = /^ensydo-native-(\d+(?:\.\d+)*)-([0-9a-f]{7})(\.apk|\.aab|-m
 /**
  * The rolling pre-release `native`: the native Android app's APK, bundle and R8 mapping of the
  * newest version, and only those (the files of an older version go). Never on the version release:
- * servers offer phones the first .apk of `vX.Y.Z` (apps/server/src/releases.ts), which must stay
+ * servers offer phones the first .apk of `vX.Y.Z` (crates/ensydo-server/src/releases.rs), which must stay
  * the Capacitor app's. Deployed servers skip it: it is a pre-release and its tag is neither
  * `vX.Y.Z` nor `android-N`.
  */

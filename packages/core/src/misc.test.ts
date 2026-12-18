@@ -58,7 +58,7 @@ describe('order', () => {
 });
 
 describe('appLoginSecret', () => {
-  // The server's side (SHA-256 of the secret) is tested in apps/server/test/auth.test.ts.
+  // The server's side (SHA-256 of the secret) is tested in crates/ensydo-server/src/auth.rs.
   it('gives a fresh secret and a hash, both base64url without padding', async () => {
     const { appLoginSecret } = await import('./ids');
     const a = await appLoginSecret();

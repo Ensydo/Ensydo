@@ -1,6 +1,6 @@
 //! push/wake.rs end to end against a real database: whom a change wakes and when, what happens
-//! to a subscription the push service says is gone (apps/server/test/wake.test.ts, 'wakes'), and
-//! what the real sender does without a network (wake-senders.test.ts).
+//! to a subscription the push service says is gone, and what the real
+//! sender does without a network.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 //! The debounce is a real one, long enough for a slow machine's database round trips (1.5 s):

@@ -7,10 +7,5 @@ dev/public-check.allow
 
 # Private address ranges that the server refuses to fetch from, and the tests that prove it
 # (any 192.168/16 address would do).
-apps/server/src/limits.ts : 192.168.0.0
-apps/server/src/outbound.ts : 192.168.0.0
-apps/server/test/calendar.test.ts : 192.168.7.25
-apps/server/test/link-title.test.ts : 192.168.7.25
-apps/server/test/push.test.ts : 192.168.7.25
 crates/ensydo-server/src/outbound.rs : 192.168.7.25
 crates/ensydo-server/tests/fetch.rs : 192.168.7.25

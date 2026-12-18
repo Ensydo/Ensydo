@@ -4,7 +4,7 @@
  * the `interaction …`, `scroll …` and `drag …` ones (telemetry-interactions.ts).
  *
  *   pnpm --filter @ensydo/web build
- *   TEST_INSTANCE=9 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts
+ *   TEST_INSTANCE=9 dev/e2e-server.sh
  *   pnpm --filter @ensydo/web exec tsx dev/frames-check.ts http://127.0.0.1:8880
  *
  * The test server collects no telemetry: the page is told it does, and its exports are read here.

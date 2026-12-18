@@ -2,7 +2,7 @@
  * Whether a release builds the Wear OS watch app (GJqATrva), in release.yml's `android` job. The
  * watch APK (`ensydo-<version>-<short>-wear.apk`) is attached only when the watch's code changed
  * since the newest release that has one, so a watch isn't asked to update for every phone
- * release. The server offers the newest release that has one (apps/server/src/releases.ts, `wear`;
+ * release. The server offers the newest release that has one (crates/ensydo-server/src/releases.rs, `wear`;
  * `/api/app/latest/wear`). Releases are never deleted, so that download stays.
  *
  * Google Play (cr66aKDC): the same step also builds the watch's App Bundle

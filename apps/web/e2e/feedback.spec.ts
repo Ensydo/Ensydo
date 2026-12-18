@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 import {
   emailOf,
@@ -8,25 +7,15 @@ import {
   settingsTab,
   setUp,
   test,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 
 // In-app feedback (ouzTWmji): someone without an account sends feedback, offline first (it waits
 // in the outbox), the server's admin answers it in Admin › Feedback and marks it
 // fixed, and the sender sees the reply in Settings › Feedback, with a dot until read.
 
-const instance = Number(process.env.TEST_INSTANCE ?? 0);
 /** The server's admin command line, on the e2e database (as admin.spec does). */
-const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: {
-      ...process.env,
-      ENSYDO_DATA_KEY: E2E_DATA_KEY,
-      DATABASE_URL:
-        process.env.E2E_DATABASE_URL ??
-        `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-    },
-  });
+const cli = (...args: string[]) => serverCli([...args]);
 
 /** Desktop: the account menu at the top of the sidebar */
 const accountMenu = (page: Page) => page.getByTestId('sidebar-account').click();

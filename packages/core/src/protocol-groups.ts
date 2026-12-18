@@ -9,8 +9,8 @@ import {
 } from './protocol';
 
 /**
- * The groups API's shapes (gpdH6hma; apps/server/src/routes/groups.ts): apart from protocol.ts,
- * so the app's start doesn't carry their schemas while groups are behind their flag.
+ * The groups API's shapes (gpdH6hma; crates/ensydo-server/src/routes/sharing/groups.rs): apart from
+ * protocol.ts, so the app's start doesn't carry their schemas while groups are behind their flag.
  */
 
 /** Longest sealed group name (base64; `{ groupId, name }` sealed for one member). */

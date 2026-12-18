@@ -989,17 +989,16 @@ async function hasMemberRecords(engine: SyncEngine, id: string) {
 /**
  * After the owner this user's devices know left the list without handing it over (they deleted
  * their account: the pull names another owner, and they aren't among its members any more), the
- * server handed it to a member who stays (apps/server accounts.ts): that one is the owner from now
- * on if it's this user, or someone the list itself names with the key the server gives for them
- * (members.ts), whose new key versions are then taken. Not from the pull's `deleted`: the server
- * forgets who left once the heir made a new key (HS7FANsw), maybe before this device syncs. A
- * server that lied could only move the list to one of its real members, whose new keys go only
- * to the people the list names; it can't plant a key or a member (JdDcIzYx). The owner who left
- * stays as `prior` (not `next`, which a handover and the new owner's keys change), so a new key
- * version from them (they never left: the server lied) still counts and makes them the owner
- * again while the list names them (account.ts fromListOwner). Account deletion
- * ends that: the heir's device marks them gone before its first key version (markGone). Whether
- * it noted one.
+ * server handed it to a member who stays (crates/ensydo-server/src/accounts.rs): that one is the
+ * owner from now on if it's this user, or someone the list itself names with the key the server
+ * gives for them (members.ts), whose new key versions are then taken. Not from the pull's
+ * `deleted`: the server forgets who left once the heir made a new key (HS7FANsw), maybe before this
+ * device syncs. A server that lied could only move the list to one of its real members, whose new
+ * keys go only to the people the list names; it can't plant a key or a member (JdDcIzYx). The owner
+ * who left stays as `prior` (not `next`, which a handover and the new owner's keys change), so a
+ * new key version from them (they never left: the server lied) still counts and makes them the
+ * owner again while the list names them (account.ts fromListOwner). Account deletion ends that: the
+ * heir's device marks them gone before its first key version (markGone). Whether it noted one.
  */
 async function followHeir(s: Sharer, space: SpaceInfo, owner: ListOwner): Promise<boolean> {
   const { engine } = s;

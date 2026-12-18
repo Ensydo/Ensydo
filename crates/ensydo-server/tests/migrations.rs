@@ -1,5 +1,4 @@
-//! Integration tests for `ensydo_server::db` (ports of `apps/server/test/migrations.test.ts`),
-//! against a real Postgres. They need `TEST_DATABASE_URL`, a URL of a database the tests may
+//! Integration tests for `ensydo_server::db`, against a real Postgres. They need `TEST_DATABASE_URL`, a URL of a database the tests may
 //! create and drop other databases from (e.g. `postgres://ensydo:dev@localhost:5432/ensydo_rs`).
 //! When it is unset, every test returns early and passes without doing anything.
 

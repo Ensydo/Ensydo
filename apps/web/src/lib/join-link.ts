@@ -23,7 +23,7 @@ export function appServer(url: string): string | null {
   return null;
 }
 
-/** The app's package (ANDROID_PACKAGE in apps/server/src/config.ts). */
+/** The app's package (ANDROID_PACKAGE in crates/ensydo-server/src/config.rs). */
 const PACKAGE = 'com.ensydo.app';
 
 /**

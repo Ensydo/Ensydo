@@ -1,7 +1,6 @@
 # syntax=ghcr.io/ensydo/mirror/docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The app's image: the Rust server (crates/ensydo-server) serving the web app built on the Rust
-# kernel (ENSYDO_CORE=rust, the WASM shim), distroless, no Node (RTiwfx33). The TS server's image,
-# kept buildable for a rollback until the switch is done, is apps/server/Dockerfile.
+# kernel (ENSYDO_CORE=rust, the WASM shim), distroless, no Node (RTiwfx33).
 
 # rust-toolchain.toml's compiler, on musl: a static binary for distroless/static. Bump it with that
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
@@ -29,9 +28,8 @@ RUN --mount=type=cache,id=ensydo-wasm-registry,target=/usr/local/cargo/registry,
     --mount=type=cache,id=ensydo-wasm-target,target=/src/crates/target \
     crates/ensydo-wasm/shim/build.sh --app && cp -r crates/target/shim-pkg /shim-pkg
 
-# The server; build.rs embeds the migrations from apps/server/migrations.
+# The server; build.rs embeds its migrations (crates/ensydo-server/migrations).
 FROM toolchain AS server
-COPY apps/server/migrations apps/server/migrations
 COPY crates crates
 WORKDIR /src/crates
 # The workspace's release profile is the WASM's (size first, panic=abort); the server wants speed
@@ -58,17 +56,15 @@ COPY patches patches/
 COPY apps/android/package.json apps/android/
 COPY apps/cli/package.json apps/cli/
 COPY apps/extension/package.json apps/extension/
-COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/client/package.json packages/client/
 COPY packages/core/package.json packages/core/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
-COPY dev/heavy dev/
+COPY dev/heavy dev/precompress.ts dev/
 COPY apps/android/licenses.json apps/android/
 COPY --exclude=**/*.test.ts packages/core packages/core/
 COPY --exclude=**/*.test.ts packages/client packages/client/
-COPY --exclude=**/*.test.ts --exclude=test apps/server apps/server/
 COPY --exclude=**/*.test.ts --exclude=e2e* --exclude=playwright*.config.ts apps/web apps/web/
 # The shim's Vite plugin and loaders (apps/web/vite.config.ts `rustCore`), and the WASM.
 COPY --exclude=**/*.test.ts crates/ensydo-wasm/shim crates/ensydo-wasm/shim/
@@ -84,7 +80,7 @@ RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce ENSYDO_CORE=rust 
 # Brotli and gzip copies of the web app's files, which the server sends to browsers that take
 # them (~4 MB of scripts and the WASM on the first load → ~2.5 MB). Here, not in `pnpm build`: the
 # Android app and the extension bundle the same build and would only carry the copies along.
-RUN node apps/server/src/precompress.ts apps/web/build
+RUN node dev/precompress.ts apps/web/build
 
 # What the image takes from the server's and the web app's builds, alone. CI builds each on a
 # runner of its own and hands them to the image's build as named contexts (ci.yml `image-server`,

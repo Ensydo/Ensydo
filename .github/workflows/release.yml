@@ -622,8 +622,8 @@ jobs:
   # Rust come with the runner image (as in native-app.yml). Nothing on the release's path waits for
   # it: `android-native-sign` signs its files, and `native-publish` puts them on the
   # rolling pre-release `native`, never on the version release (servers offer phones the first
-  # .apk of that, which must stay the Capacitor app's: apps/server/src/releases.ts). Arm and x86_64
-  # only: the phones and the emulator. No caches either, and Gradle's dependencies as in `android`:
+  # .apk of that, which must stay the Capacitor app's: crates/ensydo-server/src/releases.rs). Arm
+  # and x86_64 only: the phones and the emulator. No caches either, and Gradle's dependencies as in `android`:
   # pinned (gradle/verification-metadata.xml), Maven Central's through Google's copy first.
   android-native:
     needs: [version]

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import {
@@ -14,7 +13,7 @@ import {
   tasks,
   skipPasskeyStep,
   signUpWithCode,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 
 // Passkeys need a host name as RP ID: the e2e server accepts them on localhost (not 127.0.0.1),
@@ -209,21 +208,7 @@ test('after the admin set a new password, a passkey unlocks and the new password
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  const instance = Number(process.env.TEST_INSTANCE ?? 0);
-  execFileSync(
-    'pnpm',
-    ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', 'set-password', email],
-    {
-      input: 'admin-password\n',
-      env: {
-        ...process.env,
-        ENSYDO_DATA_KEY: E2E_DATA_KEY,
-        DATABASE_URL:
-          process.env.E2E_DATABASE_URL ??
-          `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-      },
-    },
-  );
+  serverCli(['set-password', email], { input: 'admin-password\n' });
   // The session ended with the new password; logged in with it, the recovery key is asked.
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: false });
   await page.reload();

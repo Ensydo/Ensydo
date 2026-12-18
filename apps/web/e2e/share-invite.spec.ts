@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
 import {
   emailOf,
@@ -15,7 +14,7 @@ import {
   syncNow,
   test,
   toast,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 import { expectNotCredential } from './not-credential';
 
@@ -26,16 +25,7 @@ import { expectNotCredential } from './not-credential';
  */
 
 const instance = Number(process.env.TEST_INSTANCE ?? 0);
-const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: {
-      ...process.env,
-      ENSYDO_DATA_KEY: E2E_DATA_KEY,
-      DATABASE_URL:
-        process.env.E2E_DATABASE_URL ??
-        `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-    },
-  });
+const cli = (...args: string[]) => serverCli([...args]);
 
 async function listNamed(page: Page, name: string) {
   await newList(page);
@@ -138,7 +128,7 @@ test('withdraw an invitation that waits for someone to join', async ({ page }) =
 
 /**
  * The e2e server's third app: invite-only password sign-up, same database
- * (apps/server/dev/e2e-server.ts: the app's port + 6; the Docker stack's ensydo-invite service).
+ * (dev/e2e-server.sh: the app's port + 6; the Docker stack's ensydo-invite service).
  */
 const INVITE_ONLY =
   process.env.E2E_INVITE_ONLY_URL ??

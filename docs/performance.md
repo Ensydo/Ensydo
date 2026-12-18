@@ -42,11 +42,9 @@ names the budget and every round's numbers (`perf …`).
 ```sh
 # A server that keeps its data between restarts (TEST_KEEP_DB), on test instance 9
 pnpm --filter @ensydo/web build
-TEST_INSTANCE=9 TEST_KEEP_DB=1 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts
+TEST_INSTANCE=9 TEST_KEEP_DB=1 dev/e2e-server.sh
 # An account with N tasks (signs up, writes them, pushes them; LISTS=n, SECTIONS=n, BOARD=1 shape it)
 pnpm --filter @ensydo/cli exec tsx dev/seed.ts http://127.0.0.1:8880 l10k@example.test 10000
-# What the server stores per user
-pnpm --filter @ensydo/server exec tsx dev/bench-db.ts postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e_9
 # The web app: first sync, memory, storage, opening the list, reload, the page filter
 pnpm --filter @ensydo/web exec tsx dev/bench.ts http://127.0.0.1:8880 l10k@example.test "Load 10000"
 # Where the time goes when the list opens (build with `vite build --minify false` first);
@@ -119,35 +117,6 @@ commit with `vite build --sourcemap`, or take the release's own chunk from its i
 (`docker create ensydo:<version>`, `docker cp` the chunk out of
 `/app/public/_app/immutable/chunks/`) and read the code at that offset. The web app's
 `service.version` is its build time in ms.
-
-## Concurrent users and shared lists
-
-`apps/server/dev/load.ts` against the e2e server. The clients skip all crypto and push random
-bytes, so this is the server's and Postgres's limit, not the apps'.
-
-```sh
-TEST_INSTANCE=19 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts   # fresh database
-# Every user pushes one record and pulls, nonstop
-pnpm --filter @ensydo/server exec tsx dev/load.ts http://127.0.0.1:8980 users 100 20
-# All members edit the same 50 tasks and listen on /api/sync/events
-pnpm --filter @ensydo/server exec tsx dev/load.ts http://127.0.0.1:8980 shared 30 20
-```
-
-What it showed:
-
-- **The ceiling is one Node process: about 2,000 sync requests a second.** At saturation its main
-  thread is at 100 % of a core while Postgres uses about 1.6 cores. Past that, more users only add
-  latency (they queue), nothing fails. A real user edits a few times a minute, so one process
-  serves thousands of active users. For more: several server processes behind the proxy (the SSE
-  feed goes across processes through Postgres `LISTEN/NOTIFY`; the rest of the per-process state is
-  in [the server's architecture](architecture/server.md#deployment)).
-- **Conflicts are handled as designed:** a stale `base_seq` gets the current version back, and a
-  real client merges per field and pushes again. 100 members on 50 tasks lose nothing; it costs a
-  round trip for about 13 % of the edits.
-- **Fan-out grows with members squared:** every push wakes every member's other devices (one
-  `sync` event per change, coalesced per stream), and each of them pulls. Lists with a hundred
-  members writing at once would need events coalesced over ~250 ms, or the changed space and seq
-  in the event so idle devices can skip the pull. Event delivery stays in single-digit ms.
 
 ## Animation frames
 
@@ -296,7 +265,7 @@ one plugin thread, and MainActivity warms the key up while the WebView loads: a 
 # `phone app` (CPU 4× slower, 30 ms per request, no service worker: about the Android app, whose
 # files come from the APK through Capacitor at ~30 ms each) and `desktop web`
 pnpm --filter @ensydo/web build
-TEST_INSTANCE=13 pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts
+TEST_INSTANCE=13 dev/e2e-server.sh
 cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c dev/start-bench.config.ts
 # -g "long list": 1280×800, motion on, a list of 160 tasks in 4 sections plus 2,500 records,
 # started at the list and at a task near its end (/t/…)

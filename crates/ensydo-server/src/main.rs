@@ -1,4 +1,4 @@
-//! The Ensydo server in Rust (`ensydo-server`): a port of `apps/server/src/main.ts`. Reads the
+//! The Ensydo server (`ensydo-server`). Reads the
 //! `ENSYDO_*` settings, migrates the database (or checks it's migrated, MIGRATE_ON_START=false),
 //! checks the data key against it and serves the API, and the web app from `STATIC_DIR`: the
 //! server the app image (the repo's `Dockerfile`) runs. With arguments it runs an admin command instead (`ensydo-server
@@ -67,7 +67,7 @@ async fn main() -> ExitCode {
     }
 }
 
-/// `ensydo-server <command> …`: an admin command (`node dist/cli.js` of the TS server), its
+/// `ensydo-server <command> …`: an admin command its
 /// output on stdout, a refusal on stderr with exit code 1. Warnings (a changed migration) go to
 /// stderr through the log.
 #[expect(

@@ -48,13 +48,13 @@ Merging is fast and cheap; releases to https://app.ensydo.com are gated. A pull 
 
 - Servers (https://app.ensydo.com and self-hosted ones) run released images, made from version tags ([deploy/README.md](deploy/README.md#releases)). Their data is what matters: change it only through migrations, and take a dump before a risky one.
 - `main` must always be releasable: a release ships main's newest commit whose CI passed, so nothing lands half done, behind a broken migration or with a red check.
-- **Compatibility between our own apps may break** (an old Android build or CLI may need an update), but **data on a server must never be lost**: migrate formats, don't drop data. A migration comes with its rows in `apps/server/test/migration-data.test.ts` ([how](docs/development.md#unit-tests)).
+- **Compatibility between our own apps may break** (an old Android build or CLI may need an update), but **data on a server must never be lost**: migrate formats, don't drop data. A migration comes with its rows in `crates/ensydo-server/ts-tests/migration-data.test.ts` ([how](docs/development.md#unit-tests)).
 - The server must never receive plaintext content or keys, and must never need them to work. If a feature seems to need server-side access to content, stop and discuss it first.
 - Never log decrypted content or keys, on the client or the server.
 - **The app must be useful without a sync server:** some users won't pay for sync. Don't make features depend on an account or a server; sync is an add-on. Backups and moving to a new phone must work without one too.
 - **The app always works offline,** on the web and in the Android app, cold starts included: it opens unlocked with the local data while the server's checks (`/api/me`, the session) run in the background. Nothing may make the first screen, unlocking or editing wait for a server's answer, or expire offline; revoking a session takes effect at the device's next online check (`docs/crypto.md`, the device copy).
-- **Crypto only through established libraries, never our own:** libsodium for the data, the `argon2` package for login passwords, Node's `crypto` only for plain primitives (random bytes, SHA-256, AES-GCM for session keys). No hand-written encodings or schemes around them.
-- All client crypto goes through `packages/core` (libsodium). No ad-hoc crypto in the apps. The server only hashes session tokens and login keys (derived from the password on the client, `deriveLoginKeys`; `apps/server/src/passwords.ts`) and encrypts session local keys at rest (`apps/server/src/auth.ts`).
+- **Crypto only through established libraries, never our own:** libsodium for the data, the RustCrypto crates on the server (`argon2` for login passwords; `getrandom`, `sha2`, `aes-gcm` and the like only for plain primitives: random bytes, SHA-256, AES-GCM for session keys). No hand-written encodings or schemes around them.
+- All client crypto goes through `packages/core` (libsodium). No ad-hoc crypto in the apps. The server only hashes session tokens and login keys (derived from the password on the client, `deriveLoginKeys`; `crates/ensydo-server/src/passwords.rs`) and encrypts session local keys at rest (`crates/ensydo-server/src/auth.rs`).
 - Sync merges per field using HLC timestamps. Writes use the `base_seq` check. Don't add server-side merging.
 
 ## UI conventions
@@ -73,7 +73,7 @@ Merging is fast and cheap; releases to https://app.ensydo.com are gated. A pull 
 
 ## Stack
 
-pnpm monorepo, TypeScript. Server: Hono on Node, Postgres (`postgres.js`, plain SQL migrations). Web: SvelteKit SPA, Tailwind, shadcn-svelte, Dexie. Auth: email + password, where the password also unlocks (Bitwarden-style), and passkeys.
+pnpm monorepo, TypeScript. Server: Rust (`crates/ensydo-server`: axum, Postgres through `tokio-postgres`, plain SQL migrations). Web: SvelteKit SPA, Tailwind, shadcn-svelte, Dexie. Auth: email + password, where the password also unlocks (Bitwarden-style), and passkeys.
 
 SvelteKit 3: the Kit config lives in `apps/web/vite.config.ts` (no `svelte.config.js`), and `$lib` is replaced by the `#lib` subpath import.
 
@@ -81,7 +81,7 @@ SvelteKit 3: the Kit config lives in `apps/web/vite.config.ts` (no `svelte.confi
 
 The details of each command, the dev ports and the patched dependencies are in [docs/development.md](docs/development.md).
 
-- **Parallel sessions:** work in a git worktree each, and run tests with `TEST_INSTANCE=auto` (own test databases, ports moved by 10·n; it prints the n it took) so runs don't collide. A run leases its instance with a `flock` until it exits: an explicit `TEST_INSTANCE=<n>` that another run holds stops at once with that run's PID and cwd (`apps/server/dev/test-lease.ts`). Server vitest runs without `TEST_INSTANCE` lease instance 0.
+- **Parallel sessions:** work in a git worktree each, and run tests with `TEST_INSTANCE=auto` (own test databases, ports moved by 10·n; it prints the n it took) so runs don't collide. A run leases its instance with a `flock` until it exits: an explicit `TEST_INSTANCE=<n>` that another run holds stops at once with that run's PID and cwd (`dev/test-lease.ts`). The server's TS tests (`@ensydo/server-tests`) run without `TEST_INSTANCE` lease instance 0.
 - `pnpm install`, `pnpm dev` (everything together at http://localhost:5173, sign up with any email and password), `pnpm preview` (the same on the production build), `pnpm build`.
 - `pnpm check`: types (tsgo, svelte-check), ESLint, Prettier; `pnpm format` fixes formatting. ESLint lints only the files changed against `origin/main`, CI the whole repo: run `pnpm lint` before landing a change to shared types or exports.
 - Two ratchets: `pnpm check` ends with knip (`pnpm knip`, `knip.jsonc`): no unused files or dependencies, and the counts of unused exports and types pinned in `packages/release/src/knip.ts` (fewer: lower the pin; a script run by hand or from a workflow is an `entry` in `knip.jsonc`). The image build (`START_BUDGET=enforce` in the Dockerfile) fails when what every start loads is over `apps/web/start-budget.json` gzipped (`dev/start-budget.ts`); it only goes down, and raising it needs the reason in its `why` and in the commit. Two branches that each raise it don't conflict for you: dev/pr's rebase merges the file itself, main's `kb` plus the branch's own growth and its `why` entry appended (`packages/release/src/budget-merge.ts`).
@@ -91,7 +91,7 @@ The details of each command, the dev ports and the patched dependencies are in [
 - `pnpm test:e2e`: Playwright end-to-end tests. Use the `pnpm` scripts, not `npx playwright test`. The app runs without motion there; a test's starting data comes from its `seed` callback; click only what the test checks.
 - `pnpm motion:check` ([docs/motion.md](docs/motion.md#the-workflow)) and `pnpm screenshots` (in `apps/web`: every main screen, desktop and phone, light and dark, ~2 min).
 - Builds, `svelte-check`, ESLint and the Playwright scripts are memory-hungry: start them in the background, not with a short timeout (`dev/heavy` runs them through a local job queue when one is installed).
-- **Migrations run at startup:** `pnpm dev` applies a new migration file to `ensydo_dev` as soon as it's saved, and **the next release applies it to every server's database.**
+- **Migrations run at startup:** `pnpm dev` applies a new migration file (`crates/ensydo-server/migrations/`) to `ensydo_dev` when it next starts the server, and **the next release applies it to every server's database.**
 - **Migrations work with the previous release's code (expand and contract):** a deploy can have no downtime, so the old version keeps serving requests against the new schema while the new one starts, and with several instances for longer. One release may add (new tables; new columns nullable or with a default; indexes `CONCURRENTLY`); it never drops, renames or changes the meaning of a column or table the previous release uses. To remove or rename: first a release whose code no longer uses it, then a later release that drops it. Several instances may start at once: migrations run under an advisory lock, one migrates and the others wait ([details](deploy/README.md#releases), "Migrations").
 - **Dependency CVEs:** CI fails on a high or critical advisory in a shipped dependency (`pnpm audit`), so a release can't ship it. Fix it by upgrading; waive it (a GHSA ID in `pnpm-workspace.yaml` with why and a task link) only when it can't affect us ([details](docs/development.md#dependency-cves)).
 - **Licenses:** every production dependency must be compatible with AGPL-3.0-only; `pnpm check` (`pnpm licenses:check` alone) fails on anything else ([details](docs/development.md#dependency-licenses)).

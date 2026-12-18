@@ -1,8 +1,8 @@
 /**
  * Fetching an external calendar's ICS file on the device itself (T4DvURTL): the desktop app's main
  * process (Node) and the Android app (native HTTP) aren't held back by CORS, so their calendars
- * never pass through our server. The server's fetch (apps/server/src/calendar.ts) has the same
- * limits and error codes; its private-address blocklist protects the server only, so it isn't
+ * never pass through our server. The server's fetch (crates/ensydo-server/src/calendar.rs) has the
+ * same limits and error codes; its private-address blocklist protects the server only, so it isn't
  * here: a calendar on the user's own network works in the apps.
  *
  * The HTTP itself is the platform's (`CalendarTransport`); this has what's the same everywhere:

@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - assets
+  - crates/ensydo-server/ts-tests
 allowBuilds:
   esbuild: true
   # Loads its prebuilt binary at runtime (node-gyp-build); the install script would only compile

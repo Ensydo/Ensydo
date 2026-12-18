@@ -13,7 +13,7 @@
  * Nothing in a referrer is secret beyond a handle that works once.
  */
 
-/** The app's package (ANDROID_PACKAGE in apps/server/src/config.ts). */
+/** The app's package (ANDROID_PACKAGE in crates/ensydo-server/src/config.rs). */
 const PACKAGE = 'com.ensydo.app';
 
 /** Ensydo's Play listing */

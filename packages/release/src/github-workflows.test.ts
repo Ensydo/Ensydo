@@ -241,7 +241,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
   });
 
   // ZybIBs80: the Rust kernel's web e2e and the Rust server's API suite fail like the TS ones.
-  it('the Rust parity checks gate: e2e-rust judges its reruns, the Rust API suite fails its job', () => {
+  it('the Rust parity checks gate: e2e-rust judges its reruns, the API suite fails its job', () => {
     const job = (code: string, name: string) =>
       jobsOf(code.replace(/^\s*#.*$/gm, '')).find((j) => j.startsWith(`  ${name}:`)) ?? '';
     const rust = job(read('ci.yml'), 'e2e-rust');
@@ -249,7 +249,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(rust).toMatch(/cli\.ts gate /);
     expect(rust).toMatch(/^ {8}if: github\.event_name == 'pull_request'$/m);
     expect(rust).not.toMatch(/continue-on-error/);
-    const api = job(read('api.yml'), 'rust');
+    const api = job(read('api.yml'), 'api');
     expect(api).toMatch(/test:api/);
     expect(api).not.toMatch(/continue-on-error/);
   });
@@ -279,7 +279,6 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     for (const name of [
       'plan',
       'check',
-      'test-server',
       'test-web',
       'test-rest',
       'site',
@@ -321,25 +320,25 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     }
   });
 
-  // xyA6HA0a: the server's and the web app's tests run in shards with their floors off; their
+  // xyA6HA0a: the web app's tests run in shards with their floors off; their
   // floors apply to the merged reports, so a floor in vitest.config.ts that the shards don't turn
   // off would fail every shard, and one test-coverage doesn't merge would go unchecked.
   it('sharded unit tests keep their coverage floors, on the merged reports', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
     const merge = job('test-coverage');
-    expect(merge).toMatch(/^ {4}needs: \[test-server, test-web\]$/m);
+    expect(merge).toMatch(/^ {4}needs: \[test-web\]$/m);
     // No `if:`: it skips with a red shard (gate counts that as red), never runs past one.
     expect(merge).not.toMatch(/^ {4}if:/m);
     // The test jobs restore check's pnpm store (warmed on main under that key), in its container.
     const key = (j: string) => /^ {10}key: (pnpm-.*)$/m.exec(job(j))?.[1];
     const image = (j: string) => /^ {6}image: (node:.*)$/m.exec(job(j))?.[1];
-    for (const j of ['test-server', 'test-web', 'test-rest', 'test-coverage']) {
+    for (const j of ['test-web', 'test-rest', 'test-coverage']) {
       expect(key(j), j).toBe(key('check'));
       expect(image(j), j).toBe(image('check'));
       expect(job(j), j).toMatch(/uses: actions\/cache\/restore@/);
     }
-    for (const app of ['server', 'web']) {
+    for (const app of ['web']) {
       const config = readFileSync(
         new URL(`../../../apps/${app}/vitest.config.ts`, import.meta.url),
         'utf8',

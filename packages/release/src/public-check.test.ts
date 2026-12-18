@@ -25,7 +25,7 @@ describe('public-check', () => {
   const allow = parseAllow(
     [
       '# a test fixture of private ranges',
-      'apps/server/src/limits.ts : 192.168.0.0',
+      'crates/ensydo-server/src/limits.rs : 192.168.0.0',
       '# the whole file',
       'deploy/**',
     ].join('\n'),
@@ -33,7 +33,7 @@ describe('public-check', () => {
 
   it('reads entries with and without a text, skipping comments', () => {
     expect(allow).toEqual([
-      { glob: 'apps/server/src/limits.ts', text: '192.168.0.0', line: 2 },
+      { glob: 'crates/ensydo-server/src/limits.rs', text: '192.168.0.0', line: 2 },
       { glob: 'deploy/**', text: '', line: 4 },
     ]);
     expect(() => parseAllow('a b')).toThrow(/no spaces/);
@@ -50,8 +50,8 @@ describe('public-check', () => {
   it('reports what no entry allows, with the pattern it hit', () => {
     const { hits, unused } = check(
       [
-        "apps/server/src/limits.ts:179:  ['192.168.0.0', 16],",
-        'apps/server/src/limits.ts:200:  // a host at 192.168.9.25',
+        "crates/ensydo-server/src/limits.rs:179:  ['192.168.0.0', 16],",
+        'crates/ensydo-server/src/limits.rs:200:  // a host at 192.168.9.25',
         'deploy/compose.yaml:3:# runs on RUNNER-ONE',
         'apps/web/src/x.ts:9:// built on buildbox',
         'docs/a.md:1:a heavy list', // not a pattern: grep's other matches are ignored
@@ -63,7 +63,7 @@ describe('public-check', () => {
     );
     expect(hits).toEqual([
       {
-        path: 'apps/server/src/limits.ts',
+        path: 'crates/ensydo-server/src/limits.rs',
         line: 200,
         text: '// a host at <LAN address>',
         pattern: 'LAN address',

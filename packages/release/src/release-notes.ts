@@ -2,7 +2,7 @@
  * A version's text on GitHub (61hozKcS), for the people who read it: where to get the apps and how
  * to install them first, then what changed for them; the internal changes folded away under it, and
  * last, folded too, the lines meant for tools (`ensydo-build: <n>`, which the server and Play read,
- * apps/server/src/releases.ts and play.ts).
+ * crates/ensydo-server/src/releases.rs and play.ts).
  */
 import {
   breaking,

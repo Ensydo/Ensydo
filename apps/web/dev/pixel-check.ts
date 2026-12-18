@@ -5,7 +5,7 @@
  * still but lands a pixel off for a frame is the jitter a 1x screen shows and a phone hides.
  *
  *   pnpm --filter @ensydo/web exec vite dev     (or any dev server; WEB_PORT moves it from 5173)
- *   pnpm --filter @ensydo/server exec tsx ../web/dev/pixel-check.ts http://127.0.0.1:5173
+ *   pnpm --filter @ensydo/web exec tsx dev/pixel-check.ts http://127.0.0.1:5173
  *
  * Runs the motion lab's stage (no server, demo data) with its animations slowed down (SPEED,
  * 0.2: the app's own animation speed, so its timers wait along; the browser's clock can't be

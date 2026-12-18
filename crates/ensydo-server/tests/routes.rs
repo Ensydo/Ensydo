@@ -1,5 +1,5 @@
 //! The ported routes, end to end against a real database: sign-up with a mailed code, login,
-//! `/api/me` and logout, as the API suite's setup (`apps/server/test/api/client.ts`) uses them.
+//! `/api/me` and logout, as the API suite's setup (`crates/ensydo-server/ts-tests/api/client.ts`) uses them.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/http.rs); without it every test passes doing nothing.
 //! Each password hash takes seconds in a debug build: the tests hash as few as they can.
@@ -281,7 +281,7 @@ with_db!(sign_up_log_in_and_out, async |url: String| {
         .await;
     assert_eq!(a.status, StatusCode::BAD_REQUEST);
 
-    // /api/me, in the TS server's key order; the first account is the admin.
+    // /api/me, in its usual key order; the first account is the admin.
     let a = w
         .call("GET", "/api/me", None, &[("cookie", cookie.clone())])
         .await;

@@ -2,7 +2,7 @@
  * Where Ask's model runs (plan RDDu4kBq, cNWkU9Bm): never on an Ensydo server. A home computer
  * (Ollama, LM Studio: this one or another on the network), or a cloud API with the user's own key
  * (the named ones, or "Other", any OpenAI-compatible server: only in the apps, since the web
- * app's Content-Security-Policy names the hosts it may reach, apps/server/src/static.ts).
+ * app's Content-Security-Policy names the hosts it may reach, the server's static_files.rs).
  */
 export type ProviderId = 'anthropic' | 'openai' | 'mistral' | 'ollama' | 'lmstudio' | 'other';
 

@@ -60,7 +60,7 @@ export function problems(lines: string[], pins = PINS): string[] {
 
 if (import.meta.main) {
   const run = spawnSync('pnpm', ['exec', 'knip', '--no-progress', '--reporter', 'json'], {
-    // knip loads apps/server's vitest config, which leases a test instance: not for reading it
+    // knip loads the server tests' vitest config, which leases a test instance: not for reading it
     // (a test run holding instance 0 made it throw, and every server test looked unused)
     env: { ...process.env, ENSYDO_TEST_LEASE: 'none' },
     encoding: 'utf8',

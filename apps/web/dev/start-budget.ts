@@ -64,7 +64,7 @@ if (import.meta.main) {
   ) as Budget;
   const { manifest, nodeOf } = built();
   const { js, css } = startFiles(manifest, nodeOf);
-  // As the server sends them (apps/server/src/precompress.ts: best gzip).
+  // As the server sends them (dev/precompress.ts: best gzip).
   const bytes = [...js, ...css].reduce(
     (sum, f) =>
       sum + gzipSync(readFileSync(join(out, f)), { level: constants.Z_BEST_COMPRESSION }).length,

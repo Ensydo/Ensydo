@@ -38,14 +38,14 @@ describe('pr-gates (bCYc3fwG)', () => {
 
   it('the affected specs, as Playwright filters from apps/web', () => {
     const p = plan(
-      ['apps/server/src/routes/x.ts'],
+      ['apps/cli/src/x.ts'],
       sel(['apps/web/e2e/b.spec.ts', 'apps/web/e2e/a.spec.ts']),
       none,
     );
     expect(p.e2e).toBe('some');
     expect(p.e2eSpecs).toEqual(['e2e/a.spec.ts', 'e2e/b.spec.ts']);
     expect(p.shards).toEqual([1]);
-    // The server isn't something motion:check sees (every e2e-motion spec answers /api itself).
+    // The CLI isn't something motion:check sees.
     expect(p.motion.run).toBe(false);
   });
 
@@ -107,13 +107,13 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(native('packages/core/src/sync.ts')).toBe(true);
     expect(native('packages/client/src/index.ts')).toBe(true);
     expect(native('pnpm-lock.yaml')).toBe(true);
-    expect(native('apps/server/migrations/018_x.sql')).toBe(true);
+    expect(native('crates/ensydo-server/migrations/018_x.sql')).toBe(true);
     expect(native('Dockerfile')).toBe(true);
     expect(native('.github/workflows/native-app.yml')).toBe(true);
     expect(native('.github/workflows/ci.yml')).toBe(true);
     expect(native('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
     expect(
-      native('apps/android/android/app/src/x.kt', 'apps/web/src/lib/x.ts', 'apps/server/src/x.ts'),
+      native('apps/android/android/app/src/x.kt', 'apps/web/src/lib/x.ts', 'apps/site/src/x.ts'),
     ).toBe(false);
     expect(plan(['apps/android/native/x.kt'], sel([]), none, { push: true }).native).toBe(false);
     expect(outputs(plan(['apps/cli/src/x.ts'], sel([]), none)).native).toBe('true');
@@ -138,7 +138,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(rust('crates/ensydo-server/src/main.rs')).toBe(true);
     expect(rust('crates/Cargo.lock')).toBe(true);
     expect(rust('crates/docs/core-pattern.md')).toBe(true);
-    expect(rust('apps/server/migrations/0042_x.sql')).toBe(true);
+    expect(rust('crates/ensydo-server/migrations/0042_x.sql')).toBe(true);
     expect(rust('.github/workflows/ci.yml')).toBe(true);
     expect(rust('apps/web/src/lib/x.ts', 'packages/core/src/keys.ts')).toBe(false);
     expect(plan(['docs/x.md'], sel([]), none, { full: true }).rust).toBe(true);
@@ -192,12 +192,11 @@ describe('pr-gates (bCYc3fwG)', () => {
     const full = (f: string) => plan([f], sel([]), none).fullRustE2e;
     expect(full('crates/ensydo-kernel/src/merge.rs')).toBe(true);
     expect(full('crates/ensydo-server/src/main.rs')).toBe(true);
-    expect(full('apps/server/migrations/065_x.sql')).toBe(true);
+    expect(full('crates/ensydo-server/migrations/065_x.sql')).toBe(true);
     expect(full('apps/web/e2e/dogfood.spec.ts')).toBe(true);
     expect(full('apps/web/e2e/sync-scenarios.spec.ts')).toBe(true);
     expect(full('apps/web/e2e/server-restart.spec.ts')).toBe(true);
     expect(full('.github/workflows/ci.yml')).toBe(true);
-    expect(full('apps/server/src/app.ts')).toBe(false);
     expect(full('apps/web/src/lib/x.ts')).toBe(false);
     expect(full('crates/ensydo-core/src/lib.rs')).toBe(false);
     expect(plan([], sel([]), none, { full: true }).fullRustE2e).toBe(true);
@@ -222,7 +221,7 @@ describe('pr-gates (bCYc3fwG)', () => {
   });
 
   it('outputs: strings the workflow reads, shards as JSON for its matrix', () => {
-    const o = outputs(plan(['apps/server/src/x.ts'], sel(['apps/web/e2e/a.spec.ts']), none));
+    const o = outputs(plan(['apps/cli/src/x.ts'], sel(['apps/web/e2e/a.spec.ts']), none));
     expect(o).toMatchObject({
       e2e: 'some',
       e2e_specs: 'e2e/a.spec.ts',
@@ -284,7 +283,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(verdict({ plan: skip, check: ok, image: ok })).toEqual(['plan: skipped']);
     // xyA6HA0a: the tests left check for jobs of their own; they must run too (test-coverage
     // skips when a shard is red, which must not read as green).
-    const tests = { 'test-server': ok, 'test-web': ok, 'test-rest': ok, 'test-coverage': ok };
+    const tests = { 'test-rust-server': ok, 'test-web': ok, 'test-rest': ok, 'test-coverage': ok };
     expect(verdict({ plan: ok, check: ok, image: ok, ...tests })).toEqual([]);
     expect(
       verdict({
@@ -292,10 +291,10 @@ describe('pr-gates (bCYc3fwG)', () => {
         check: ok,
         image: ok,
         ...tests,
-        'test-server': { result: 'failure' },
+        'test-rust-server': { result: 'failure' },
         'test-coverage': skip,
       }),
-    ).toEqual(['test-server: failure', 'test-coverage: skipped']);
+    ).toEqual(['test-rust-server: failure', 'test-coverage: skipped']);
   });
 
   it("gate's verdict in a merge group its pull request's run already passed (krdx8s1t)", () => {

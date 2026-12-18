@@ -29,16 +29,12 @@ import {
   type PullResponse,
 } from '@ensydo/core';
 import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
-import { randomInt } from 'node:crypto';
+import { createHmac, hkdfSync, randomInt } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { lookupEmail, parseDataKey } from '../../server/src/data-key';
 import { KEPT_RULES } from '../src/lib/motion/runtime/self-check';
 import { recordCoverage, writeCoverage } from './coverage';
 import { claimName, runClaims } from './names';
 import { seeding, type Seeder } from './seed';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * E2E_NOW=2026-12-31T20:00 runs the tests as if it were then, for the edges of the calendar (a
@@ -50,23 +46,66 @@ const shift = process.env.E2E_NOW ? new Date(process.env.E2E_NOW).getTime() - Da
 
 /** Whether E2E_NOW shifts the clock: a test that pins its own (`clock.install`) skips then */
 
-/** The e2e server's data key (apps/server/dev/e2e-server.ts, dev/compose.e2e.yaml), which the
- * server's admin CLI (`src/cli.ts`) needs too. */
+/** The e2e server's data key (dev/e2e-server.sh, dev/compose.e2e.yaml), which the server's
+ * admin CLI (`serverCli`) needs too. */
 export const E2E_DATA_KEY =
   process.env.ENSYDO_DATA_KEY ?? 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=';
+
+/** The e2e database (dev/e2e-server.sh's; the Docker stack's is E2E_DATABASE_URL). */
+export function e2eDatabaseUrl(): string {
+  const instance = Number(process.env.TEST_INSTANCE ?? 0);
+  return (
+    process.env.E2E_DATABASE_URL ??
+    `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`
+  );
+}
+
+/**
+ * The server's admin command line (`ensydo-server <command>`, crates/ensydo-server admin_cli.rs)
+ * on the e2e database: the binary at E2E_SERVER_BIN (the Docker stack copies the app image's into
+ * the e2e container, .github/actions/stack), else the one dev/e2e-server.sh builds and runs.
+ */
+export function serverCli(
+  args: string[],
+  opts: { input?: string; env?: Record<string, string> } = {},
+): Buffer {
+  const bin =
+    process.env.E2E_SERVER_BIN ??
+    new URL('../../../crates/target/release/ensydo-server', import.meta.url).pathname;
+  return execFileSync(bin, args, {
+    ...(opts.input === undefined ? {} : { input: opts.input }),
+    env: {
+      ...process.env,
+      ENSYDO_DATA_KEY: E2E_DATA_KEY,
+      DATABASE_URL: e2eDatabaseUrl(),
+      ...opts.env,
+    },
+  });
+}
+/**
+ * A lookup value under the e2e data key, in hex (crates/ensydo-server data_key.rs `lookup`): the
+ * key's ID, then an HMAC-SHA256 of `domain\0value` under the key's HKDF `lookup` subkey. Addresses
+ * go in lower case and trimmed.
+ */
+function lookupHex(domain: string, email: string): string {
+  const secret = Buffer.from(E2E_DATA_KEY.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  const key = Buffer.from(
+    hkdfSync('sha256', secret, Buffer.alloc(0), 'ensydo data key\0lookup', 32),
+  );
+  const mac = createHmac('sha256', key).update(`${domain}\0${email.trim().toLowerCase()}`);
+  return Buffer.concat([Buffer.of(1), mac.digest()]).toString('hex');
+}
 /**
  * An address's `users.email_hmac` on the e2e server (hex), for serverDb's `decode($1, 'hex')`: the
  * server keeps no address in plain (data key, 052).
  */
-export const emailHmacHex = (email: string) =>
-  parseDataKey(E2E_DATA_KEY).lookup('email', lookupEmail(email)).toString('hex');
+export const emailHmacHex = (email: string) => lookupHex('email', email);
 /**
- * What `trial_emails.email_hash` holds for an address that had its trial (trial.ts trialEmailHash):
- * the keyed form; the server converts the old unkeyed one only at start (052). For the tests'
+ * What `trial_emails.email_hash` holds for an address that had its trial (trial.rs
+ * `trial_email_hash`): the keyed form; the server converts the old unkeyed one only at start (052). For the tests'
  * addresses (no `+tag`, no Gmail) the normalised address is the lower-cased one.
  */
-export const trialHashHex = (email: string) =>
-  parseDataKey(E2E_DATA_KEY).lookup('trial', lookupEmail(email)).toString('hex');
+export const trialHashHex = (email: string) => lookupHex('trial', email);
 export const shifted = shift !== 0;
 
 /** Now, as the pages see it (E2E_NOW) */
@@ -1939,71 +1978,50 @@ export async function closeWhenPanel(page: Page) {
   await expect(page.locator('[data-due-panel]')).toHaveCount(0);
 }
 
-/**
- * The text of the newest email to `to` that contains `text`, waiting for it. Against the Docker
- * image (dev/compose.e2e.yaml) the emails go to Mailpit (E2E_MAILPIT_URL); the local e2e server
- * writes them to a file, one JSON line each.
- */
+/** Mailpit's web API, where the servers' emails go (dev/e2e-server.sh, dev/compose.e2e.yaml). */
+const mailpit = () => {
+  const url = process.env.E2E_MAILPIT_URL;
+  if (!url)
+    throw new Error('no E2E_MAILPIT_URL (playwright.config.ts sets it for the local stack)');
+  return url;
+};
+
+/** The text of the newest email to `to` that contains `text`, waiting for it (Mailpit). */
 export async function mailTo(to: string, text: string): Promise<string> {
-  const mailpit = process.env.E2E_MAILPIT_URL;
-  const instance = Number(process.env.TEST_INSTANCE ?? 0);
-  const file = join(tmpdir(), `ensydo-e2e-mail-${8790 + 10 * instance}.jsonl`);
   let body = '';
   await expect(async () => {
-    if (mailpit) {
-      const query = encodeURIComponent(`to:"${to}"`);
-      const list = (await (await fetch(`${mailpit}/api/v1/search?query=${query}`)).json()) as {
-        messages: { ID: string }[];
+    const query = encodeURIComponent(`to:"${to}"`);
+    const list = (await (await fetch(`${mailpit()}/api/v1/search?query=${query}`)).json()) as {
+      messages: { ID: string }[];
+    };
+    // Newest first.
+    for (const { ID } of list.messages) {
+      const mail = (await (await fetch(`${mailpit()}/api/v1/message/${ID}`)).json()) as {
+        Text: string;
       };
-      // Newest first.
-      for (const { ID } of list.messages) {
-        const mail = (await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json()) as {
-          Text: string;
-        };
-        if (mail.Text.includes(text)) {
-          body = mail.Text;
-          return;
-        }
+      if (mail.Text.includes(text)) {
+        body = mail.Text;
+        return;
       }
-      throw new Error(`no email to ${to} with ${text} yet`);
     }
-    const mails = readFileSync(file, 'utf8')
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as { to: string; text: string });
-    body = mails.findLast((mail) => mail.to === to && mail.text.includes(text))!.text;
+    throw new Error(`no email to ${to} with ${text} yet`);
   }).toPass();
   return body;
 }
 
 /** The texts of the emails to `to` so far, oldest first (mailTo's places). */
 async function mailsTo(to: string): Promise<string[]> {
-  const mailpit = process.env.E2E_MAILPIT_URL;
-  if (mailpit) {
-    const query = encodeURIComponent(`to:"${to}"`);
-    const list = (await (await fetch(`${mailpit}/api/v1/search?query=${query}`)).json()) as {
-      messages: { ID: string }[];
-    };
-    const texts: string[] = [];
-    // Newest first there.
-    for (const { ID } of list.messages.toReversed())
-      texts.push(
-        ((await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json()) as { Text: string }).Text,
-      );
-    return texts;
-  }
-  const instance = Number(process.env.TEST_INSTANCE ?? 0);
-  const file = join(tmpdir(), `ensydo-e2e-mail-${8790 + 10 * instance}.jsonl`);
-  let lines: string[];
-  try {
-    lines = readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
-  return lines
-    .map((l) => JSON.parse(l) as { to: string; text: string })
-    .filter((mail) => mail.to === to)
-    .map((mail) => mail.text);
+  const query = encodeURIComponent(`to:"${to}"`);
+  const list = (await (await fetch(`${mailpit()}/api/v1/search?query=${query}`)).json()) as {
+    messages: { ID: string }[];
+  };
+  const texts: string[] = [];
+  // Newest first there.
+  for (const { ID } of list.messages.toReversed())
+    texts.push(
+      ((await (await fetch(`${mailpit()}/api/v1/message/${ID}`)).json()) as { Text: string }).Text,
+    );
+  return texts;
 }
 
 /** The first email to `to` after the `before` ones mailsTo had, waiting for it. */
@@ -2161,7 +2179,7 @@ export function serverDb(query: string, ...params: string[]): Record<string, unk
     [
       '--silent',
       '--filter',
-      '@ensydo/server',
+      '@ensydo/web',
       'exec',
       'node',
       '--input-type=module',

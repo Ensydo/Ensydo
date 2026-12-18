@@ -58,4 +58,9 @@ runs:
         rm images.tar.gz
         # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
         $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
+        # The server's admin command line for the specs (e2e/helpers.ts serverCli, E2E_SERVER_BIN):
+        # the app image's own binary, static, into the test container.
+        # shellcheck disable=SC2086
+        $COMPOSE cp ensydo:/ensydo-server "$RUNNER_TEMP/ensydo-server"
+        docker cp "$RUNNER_TEMP/ensydo-server" e2e:/usr/local/bin/ensydo-server
         df -h / | sed -n 2p

@@ -238,7 +238,7 @@ const t = pick(lang, {
 });
 const words = (id: string) => t.platforms[id]!;
 
-/** What the server says about its newest APK and desktop apps (apps/server/src/routes/releases.ts) */
+/** What the server says about its newest APK and desktop apps (its routes/releases.rs) */
 async function appReleases(): Promise<{
   apk: Latest | null;
   linux: Latest | null;

@@ -6,7 +6,7 @@
  * dev/account.ts), photographed at 2× and laid out in a drawn browser window next to a caption.
  * Like dev/smoke.ts:
  *
- *   TEST_INSTANCE=n pnpm --filter @ensydo/server exec tsx dev/e2e-server.ts   # API on 8790 + 10·n
+ *   TEST_INSTANCE=n dev/e2e-server.sh   # API on 8790 + 10·n
  *   ENSYDO_DEFAULT_SERVER=http://127.0.0.1:<port> pnpm --filter @ensydo/extension build
  *   SERVER=http://127.0.0.1:<port> pnpm --filter @ensydo/extension exec tsx dev/store-shots.ts
  */

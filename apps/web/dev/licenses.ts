@@ -1,11 +1,11 @@
 /**
- * The open-source packages the app, its server, the Android app and the browser extension are
- * made of, with their licenses, for Settings → About (`/licenses.json`). The web app's are what
- * its client build actually bundles (each module from node_modules, by its package), so build
- * tools and code that's left out don't show; the server's, the extension's and the Android app's
- * npm packages are their production dependencies. The Android app's native libraries come from
- * `apps/android/licenses.json`, which Gradle writes (`writeLicenses`, run by its build.sh).
- * Workspace packages (ours) are left out.
+ * The open-source packages the app, the Android app and the browser extension are made of, with
+ * their licenses, for Settings → About (`/licenses.json`). The web app's are what its client build
+ * actually bundles (each module from node_modules, by its package), so build tools and code that's
+ * left out don't show; the extension's and the Android app's npm packages are their production
+ * dependencies. The Android app's native libraries come from `apps/android/licenses.json`, which
+ * Gradle writes (`writeLicenses`, run by its build.sh). Workspace packages (ours) are left out.
+ * The server's Rust crates (crates/ensydo-server) aren't listed.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** Where a package ships */
-export type Part = 'app' | 'server' | 'android' | 'extension';
+export type Part = 'app' | 'android' | 'extension';
 
 export interface Package {
   name: string;
@@ -192,7 +192,6 @@ export function collect(roots: Partial<Record<Part, Iterable<string>>>): License
 /** Everything but the web app's client: what the other parts ship */
 function others(): Partial<Record<Part, string[]>> {
   return {
-    server: pnpmRoots('@ensydo/server'),
     android: pnpmRoots('@ensydo/android'),
     extension: pnpmRoots('@ensydo/extension'),
   };

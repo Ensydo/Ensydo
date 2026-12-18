@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` or a per-signal `OTEL_EXPORTER_OTLP_{TRACES,LOGS,METRICS}_ENDPOINT` is set (`apps/server/src/telemetry.ts`; the per-signal ones are full URLs, as the OTel spec has them, for backends with a host per signal; a signal with neither isn't sent, also not a client's). Point them at any OTLP/HTTP collector or backend; `OTEL_EXPORTER_OTLP_HEADERS` carries its token, `OTEL_SERVICE_NAME` names the server (default `ensydo`). Then the server
+Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` or a per-signal `OTEL_EXPORTER_OTLP_{TRACES,LOGS,METRICS}_ENDPOINT` is set (`crates/ensydo-server/src/otel.rs`; the per-signal ones are full URLs, as the OTel spec has them, for backends with a host per signal; a signal with neither isn't sent, also not a client's). Point them at any OTLP/HTTP collector or backend; `OTEL_EXPORTER_OTLP_HEADERS` carries its token, `OTEL_SERVICE_NAME` names the server (default `ensydo`). Then the server
 sends over OTLP/HTTP: a span per API request (`@hono/otel`, with `user.id`), the console as logs
 (within the request's trace), HTTP and host metrics. Clients load the OpenTelemetry web SDK only
 when `GET /api/me` says `telemetry: { available, on }` (`apps/web/src/lib/telemetry.ts`, lazy
@@ -13,7 +13,7 @@ which needs a login and forwards the body to that signal's endpoint with the ser
 token never reaches a client. Any account can turn telemetry on, so the server only forwards what
 the web app sends: every resource must say `service.name = ensydo-web` (else 400), loses other
 `service.*` attributes and gets the sender's `user.id`, within 60 requests and 2 MB per user per
-minute (`routes/client.ts` `clientOtlp`). Errors keep going through `/api/client-errors` into the server's log
+minute (`telemetry.rs` `client_otlp`). Errors keep going through `/api/client-errors` into the server's log
 (`client error:` / `client warn:`): uncaught errors, unhandled rejections, `reportError` calls and
 everything written with `console.warn`/`console.error`, each distinct message once per page load. Problems
 that throw nothing go the same way through `reportProblem` (`client warn:`, with the stack of the
@@ -46,8 +46,9 @@ timings and versions are fine, IDs only as below. Enforced by core's `telemetryP
 queries, `/tag/<name>` as `/tag/-`, other sites (calendar feeds, images in descriptions) as their
 origin only, in the web app's span processor (`telemetry-scrub.ts`) and the server's; the server
 also redacts exceptions and takes emails out of its log lines. Canary tests type a marker into
-what a task can hold and check it never reaches the exporter (`telemetry-scrub.test.ts`,
-`apps/server/test/telemetry-canary.test.ts`): a new attribute or log line must keep them green.
+what a task can hold and check it never reaches the exporter (`telemetry-scrub.test.ts`; the
+server's redaction: `crates/ensydo-server/tests/otel.rs`): a new attribute or log line must keep
+them green.
 
 **No person–list pairs** (so a leaked log shows nothing about who is in which list, or
 was): spans and the web app's metrics carry `user.id`, so their paths carry no IDs. Core's
@@ -58,7 +59,7 @@ capital: device links, passkeys) with `:id`, so routes still group (`/l/:id/t/:i
 in the web app's span processor and on its metrics' `url.path`, in the server's span processor on
 `url.full`, `url.path`, `http.url`, `http.target` and `http.route` (core's `URL_ATTRIBUTES`;
 `@hono/otel`'s span names and `http.route` are route patterns already), and once more on the
-server over clients' OTLP before it forwards it (`clientOtlp`: older app builds still send
+server over clients' OTLP before it forwards it (`client_otlp`: older app builds still send
 codes). The server's log lines go out with UUIDs and paths' codes as `<id>` (core's `redactIds`: a
 Postgres error's details can name a list and a user together); `docker logs` keep them. Layout
 shift targets (the largest source's, and every source's in `ensydo.shift.moved`) send record IDs
@@ -84,7 +85,7 @@ through offers.ts); Settings → Privacy & security has the switch. A yes makes 
 `noteUsage(event)` (`lib/usage-note.ts`, tiny; the rest loads only after a yes) with one of core's
 `USAGE_EVENTS`; after a sync the app sends the unsent days to `POST /api/usage` at most hourly:
 `{ device, platform, days: [{ day, events }] }`, strictly validated, at most 8 days back
-(`routes/usage.ts`). The server reads no session for it, keeps no IP address or user agent and no
+(`routes/usage.rs`). The server reads no session for it, keeps no IP address or user agent and no
 span of it (`honourOptOut`), stores rows `(day, device, event, platform)` in `usage_events` and
 deletes them after 30 days (`usage.ts`, an hourly sweep). The device ID never meets the account.
 

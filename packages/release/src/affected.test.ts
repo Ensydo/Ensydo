@@ -12,9 +12,6 @@ import {
   matches,
   messageKeys,
   parseDiff,
-  requestMatches,
-  routeAt,
-  routes,
   sections,
   select,
   specStrings,
@@ -188,35 +185,6 @@ await page.getByText('close').click();`;
   });
 });
 
-describe('routes', () => {
-  const src = `new Hono()
-  .get('/me', a)
-  .post(
-    '/spaces/:id/shares',
-    b,
-  )
-  .all('/files/*', c);`;
-  it('reads a route module’s routes and which one a line is in', () => {
-    expect(routes(src)).toEqual([
-      { method: 'GET', path: '/api/me', line: 2 },
-      { method: 'POST', path: '/api/spaces/:id/shares', line: 3 },
-      { method: 'ALL', path: '/api/files/*', line: 7 },
-    ]);
-    expect(routeAt(src, 5).map((r) => r.path)).toEqual(['/api/spaces/:id/shares']);
-    expect(routeAt(src, 1)).toHaveLength(3);
-  });
-  it('matches recorded requests, their IDs as :x', () => {
-    const r = { method: 'POST', path: '/api/spaces/:id/shares' };
-    expect(requestMatches(r, 'POST /api/spaces/:x/shares')).toBe(true);
-    expect(requestMatches(r, 'GET /api/spaces/:x/shares')).toBe(false);
-    expect(requestMatches(r, 'POST /api/spaces/:x')).toBe(false);
-    expect(requestMatches({ method: 'GET', path: '/api/v1/x' }, 'GET /api/:x/x')).toBe(true);
-    expect(requestMatches({ method: 'ALL', path: '/api/files/*' }, 'PUT /api/files/:x/:x')).toBe(
-      true,
-    );
-  });
-});
-
 describe('inertLines', () => {
   it('finds blank lines, comments, imports of names and types', () => {
     const src = [
@@ -349,19 +317,6 @@ const files: Record<string, string> = {
   [`${W}e2e/seed.ts`]: `import { y } from 'y';\nexport const seed = y;`,
   'apps/cli/src/cli.ts': `import { a } from './a';\nexport const run = () => a;`,
   'apps/cli/src/a.ts': `export const a = 1;`,
-  'apps/server/src/routes/sharing.ts': `import { a } from '../sharing.ts';
-import type { T } from '../mail.ts';
-export const r = new Hono()
-  .get('/spaces/:id/members', async (c) => {
-    return a(c);
-  })
-  .post(
-    '/shares/:id/accept',
-    async (c) => c.body(null),
-  );`,
-  'apps/server/src/routes/keys.ts': `export const k = new Hono().put('/keys', async (c) => c.body(null));`,
-  'apps/server/src/sharing.ts': `export const a = 1;`,
-  'apps/server/src/mail.ts': `export type T = 1;`,
 };
 
 function repo(over: Partial<Repo> = {}): Repo {
@@ -377,7 +332,6 @@ function repo(over: Partial<Repo> = {}): Repo {
         ? Object.assign((l: number) => (path.endsWith('b.ts') && l === 5 ? null : l), { path })
         : undefined,
     importers: () => [],
-    serverFiles: Object.keys(files).filter((f) => f.startsWith('apps/server/src/')),
     ...over,
   };
 }
@@ -411,7 +365,10 @@ describe('select', () => {
       `${W}src/app.html`,
       // A stylesheet without the app's sources to place its rules (CSSsel)
       `${W}src/routes/layout.css`,
-      'apps/server/src/sync.ts',
+      'crates/ensydo-server/src/sync.rs',
+      'crates/ensydo-server/migrations/0001_x.sql',
+      'dev/e2e-server.sh',
+      'dev/test-lease.ts',
       'dev/compose.e2e.yaml',
       'dev/test-image.sh',
     ])
@@ -660,37 +617,6 @@ describe('select', () => {
     expect(picked(diff('apps/cli/src/a.ts', '@@ -1 +1 @@', '-a', '+b')).specs).toEqual([
       'three.spec.ts',
     ]);
-  });
-
-  it('picks the specs calling a changed route, by the route a line is in', () => {
-    // routes/sharing.ts line 5 is in GET /spaces/:id/members (one.spec's pages call it), line 9
-    // in POST /shares/:id/accept (two.spec).
-    expect(
-      picked(diff('apps/server/src/routes/sharing.ts', '@@ -5 +5 @@', '-a', '+b')).specs,
-    ).toEqual(['one.spec.ts']);
-    expect(
-      picked(diff('apps/server/src/routes/sharing.ts', '@@ -9 +9 @@', '-a', '+b')).specs,
-    ).toEqual(['two.spec.ts']);
-    // Above the first route: all of the module's.
-    expect(
-      picked(diff('apps/server/src/routes/sharing.ts', '@@ -1 +1 @@', '-a', '+b')).specs,
-    ).toEqual(['one.spec.ts', 'two.spec.ts']);
-  });
-
-  it('follows another server module to the route modules importing it (not by type)', () => {
-    expect(picked(diff('apps/server/src/sharing.ts', '@@ -1 +1 @@', '-a', '+b')).specs).toEqual([
-      'one.spec.ts',
-      'two.spec.ts',
-    ]);
-    expect(picked(diff('apps/server/src/mail.ts', '@@ -1 +1 @@', '-a', '+b')).all).toEqual([
-      'server code no route module imports: apps/server/src/mail.ts',
-    ]);
-  });
-
-  it('counts a helper’s own requests from Node for the specs using it', () => {
-    expect(picked(diff('apps/server/src/routes/keys.ts', '@@ -1 +1 @@', '-a', '+b')).specs).toEqual(
-      ['three.spec.ts'],
-    );
   });
 
   it('says what to run', () => {

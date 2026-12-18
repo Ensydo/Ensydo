@@ -5,7 +5,7 @@ description: How Ensydo encrypts everything on the devices, and what the server 
 
 <!-- The overview of Ensydo's cryptography; crypto-details.md has it exactly. The docs site (apps/site)
 shows this file as /docs/encryption/ and that one as /docs/encryption/details/;
-apps/server/test/crypto-doc.test.ts checks the two name every crypto string core uses; keep
+crates/ensydo-server/ts-tests/crypto-doc.test.ts checks the two name every crypto string core and the server use; keep
 them in step with the code. The diagrams are Mermaid, here in the file: Git hosts draw them, and so does
 the site, in its theme. -->
 

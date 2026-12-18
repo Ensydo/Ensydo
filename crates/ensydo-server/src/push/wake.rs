@@ -588,7 +588,7 @@ impl Waker {
     /// runs.
     async fn deliver(&self, t: &WakeTarget, urgency: Urgency) {
         let Some(send) = &self.send else { return };
-        // telemetry.ts' attribute names, so traces from both servers read alike.
+        // telemetry.ts' attribute names, so traces read as they did.
         let span = tracing::info_span!(
             "wake",
             ensydo.wake.transport = t.transport.as_str(),

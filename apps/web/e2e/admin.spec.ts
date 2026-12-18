@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import {
   emailOf,
@@ -10,24 +9,12 @@ import {
   settingsTab,
   setUp,
   test,
-  E2E_DATA_KEY,
+  serverCli,
 } from './helpers';
 import { expectNotCredential } from './not-credential';
 
-const instance = Number(process.env.TEST_INSTANCE ?? 0);
-
 /** The server's admin command line, on the e2e database. */
-const cli = (...args: string[]) =>
-  execFileSync('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'src/cli.ts', ...args], {
-    env: {
-      ...process.env,
-      ENSYDO_DATA_KEY: E2E_DATA_KEY,
-      // Against the Docker image: its database (dev/compose.e2e.yaml).
-      DATABASE_URL:
-        process.env.E2E_DATABASE_URL ??
-        `postgres://ensydo:ensydo@127.0.0.1:55432/ensydo_e2e${instance ? `_${instance}` : ''}`,
-    },
-  });
+const cli = (...args: string[]) => serverCli([...args]);
 
 // @feature:account.sign-up-invite-only
 test('an invitee picks their own address: proven with a code, the invitation is used', async ({

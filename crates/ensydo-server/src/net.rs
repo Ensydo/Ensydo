@@ -1,6 +1,5 @@
-//! Client addresses and trusted networks: a port of the network part of
-//! `apps/server/src/limits.ts` (`parseNetworks`, `PRIVATE_NETWORKS`, `inNetworks`, `limitKey`,
-//! `wideKey`, `clientIp`, `proxyOnly`'s loopback). Rate limits count per client address, and
+//! Client addresses and trusted networks: the network part of the rate limits.
+//! Rate limits count per client address, and
 //! `X-Forwarded-For` is only believed from a trusted proxy.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# dev/build-cached.sh: `pnpm build` (apps/web/build, apps/server/dist), but only when its sources
-# changed since those were built. The local e2e webServer runs it (apps/web/playwright.config.ts):
+# dev/build-cached.sh: `pnpm build` (apps/web/build), but only when its sources changed since it
+# was built. The local e2e webServer runs it (apps/web/playwright.config.ts):
 # without it, every spec run would rebuild the whole app (a heavy step, dev/heavy), also
 # when nothing had changed (mTZYarbv).
 #
@@ -26,13 +26,11 @@ hash=$(
 # WEB_OUT (a build somewhere else, relative to apps/web) isn't tracked: it always builds.
 [ -n "${WEB_OUT:-}" ] && exec pnpm build
 web=apps/web/build/.source-hash
-server=apps/server/dist/.source-hash
-if [ -z "${BUILD_FORCE:-}" ] && [ "$(cat "$web" 2>/dev/null)" = "$hash" ] && [ "$(cat "$server" 2>/dev/null)" = "$hash" ]; then
-  echo "build-cached: build/ and dist/ are up to date (sources $hash), not building"
+if [ -z "${BUILD_FORCE:-}" ] && [ "$(cat "$web" 2>/dev/null)" = "$hash" ]; then
+  echo "build-cached: build/ is up to date (sources $hash), not building"
   exit 0
 fi
 echo "build-cached: sources changed (or no build yet), building"
 [ -n "${BUILD_CHECK:-}" ] && exit 1
 pnpm build
 echo "$hash" > "$web"
-echo "$hash" > "$server"

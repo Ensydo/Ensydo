@@ -11,9 +11,10 @@
 
   /**
    * The Android app's download page, to send people to (and where the app's update toast opens):
-   * the newest APK this server runs the code of, from `/api/app/latest` (apps/server/src/
-   * releases.ts), with a QR code for when it's opened on a computer. On a server whose app is on
-   * Google Play (vRcXnnYn) the Play listing instead, no APK. Like /support, it doesn't start the app.
+   * the newest APK this server runs the code of, from `/api/app/latest`
+   * (crates/ensydo-server/src/releases.rs), with a QR code for when it's opened on a computer. On a
+   * server whose app is on Google Play (vRcXnnYn) the Play listing instead, no APK. Like /support,
+   * it doesn't start the app.
    */
   interface Latest {
     tag: string;

@@ -1,10 +1,8 @@
-//! The API app and its middleware: a port of `apps/server/src/app.ts` (the middleware chain and
-//! `/api/health`), `origin.ts` (`sameOriginWrites`, `knownHosts`), `body-limit.ts`, the gates of
-//! `routes/context.ts` (`requireUser`, `requireHuman`, `requireRecentAuth`) and `routes/admin.ts`
-//! (`requireAdmin`), and `limits.ts`'s `proxyOnly`.
+//! The API app and its middleware: the middleware chain and `/api/health`, same-origin writes and
+//! known hosts, the body limit, the gates (user, human, recent auth, admin) and proxy-only routes.
 //!
 //! Every route is added with [`Api::route`] under its key in the policy table (`GET /api/me`),
-//! which picks its gate: a route can't be added without a policy, or with another gate than TS's.
+//! which picks its gate: a route can't be added without a policy.
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

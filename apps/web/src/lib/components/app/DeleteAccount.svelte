@@ -16,7 +16,7 @@
    * list this user owns (handed to a member, the one in it longest by default, or deleted: the
    * server refuses unless each is decided on; 7Pck1ZTq), then
    * the password (or passphrase) and a typed word. The server deletes the rest
-   * (apps/server/src/accounts.ts); this device forgets everything, as on logout.
+   * (crates/ensydo-server/src/accounts.rs); this device forgets everything, as on logout.
    */
   const { data } = getWorkspace();
   let editing = $state(false);

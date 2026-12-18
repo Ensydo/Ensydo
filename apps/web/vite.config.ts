@@ -157,7 +157,7 @@ export default defineConfig({
     },
   },
   // Dev runs on Vite's usual port 5173 on every interface (`WEB_PORT` moves it); preview on the
-  // same port, so the API's ENSYDO_APP_URL (apps/server/.env.development) fits both.
+  // same port, so the API's ENSYDO_APP_URL (crates/ensydo-server/.env.development) fits both.
   // The HMR client uses the page's own host and port.
   server: devServer,
   // `vite preview` serves the production build (with the service worker) the same way.

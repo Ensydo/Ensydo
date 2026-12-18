@@ -1,4 +1,4 @@
-//! The server's data key (`ENSYDO_DATA_KEY`): a port of `apps/server/src/data-key.ts`.
+//! The server's data key (`ENSYDO_DATA_KEY`).
 //!
 //! What the server must know about people but shouldn't keep in plain (email addresses, login
 //! IDs, two-step secrets) is stored sealed with it, and found again by a keyed hash (HMAC), so a

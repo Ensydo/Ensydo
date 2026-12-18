@@ -145,7 +145,7 @@ impl Plan {
     /// The resource every signal carries.
     fn resource(&self) -> Resource {
         // Not `Resource::builder()`: its detectors read OTEL_RESOURCE_ATTRIBUTES and the like,
-        // which the TS server's `resourceFromAttributes` doesn't.
+        // which the server's resource leaves out.
         Resource::builder_empty()
             .with_attributes([
                 KeyValue::new("service.name", self.service_name.clone()),

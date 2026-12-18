@@ -7,10 +7,11 @@ import { ANDROID_NOT_WEBVIEW } from './motion-gating.ts';
 /**
  * The Rust workspace's parts in the app's image (RTiwfx33): the server (ensydo-server) and the
  * web app's kernel (ensydo-wasm and the crates it builds), with the workspace's lockfile and
- * toolchain; not their Rust tests or docs. affected.ts runs the whole e2e suite on them.
+ * toolchain; not their tests (Rust, and the server's TypeScript ones in ts-tests/) or docs.
+ * affected.ts runs the whole e2e suite on them.
  */
 export const SHIPPED_CRATES =
-  /^crates\/(Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|.*\.md$))/;
+  /^crates\/(Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|ts-tests\/|.*\.md$))/;
 
 /** Repo paths no check sees: other apps, the release tooling, docs, unit tests (UNSEEN). */
 const UNSEEN_BY_ALL = [
@@ -29,7 +30,7 @@ const UNSEEN_BY_ALL = [
   // The Rust workspace's parts the app's image doesn't hold (rust.yml checks them): the image is
   // the Rust server and the web on the Rust kernel (RTiwfx33, SHIPPED_CRATES), the rest isn't.
   // Not its build output (target/, gitignored, so in no diff): the CLI reads the kernel from there.
-  /^crates\/(?!target\/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|.*\.md$))/,
+  /^crates\/(?!target\/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|ts-tests\/|.*\.md$))/,
   // The native start spike (MAUZHD3D): a project of its own, android-startspike.yml runs it.
   /^apps\/android\/startspike\//,
   // The native app (YAFjltcK): a build of its own, native-app.yml runs it.
@@ -44,7 +45,6 @@ const UNSEEN_BY_ALL = [
   /\.test\.ts$/,
   // The samples behind the Rust types' fixtures: only rust-fixtures.test.ts reads them.
   /^packages\/core\/src\/rust-fixtures\//,
-  /^apps\/server\/test\//,
 ];
 const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
 /** The Android app: no browser check plays it (visual sees its WebView-facing part, ANDROID_NOT_WEBVIEW). */
@@ -89,10 +89,7 @@ export const UNSEEN: Record<string, RegExp[]> = {
     E2E_SPECS,
     SCREENSHOTS,
     MARKETING,
-    // (Not dev/test-lease.ts: the Playwright configs lease their TEST_INSTANCE with it; not
-    // src/data-key.ts: e2e/helpers.ts works out addresses' lookup values with it.)
     /^apps\/cli\//,
-    /^apps\/server\/(?!src\/data-key\.ts$|dev\/test-lease\.ts$)/,
     /^crates\/ensydo-server\//,
   ],
 };

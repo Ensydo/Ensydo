@@ -1,9 +1,9 @@
 ---
 // One group of the environment variable reference, from the server's own list
-// (apps/server/src/env-reference.ts), which a server test keeps complete. The page writes the group
-// headings itself, so they show up in "On this page".
+// (crates/ensydo-server/env-reference.ts), which the server's config tests keep complete. The page
+// writes the group headings itself, so they show up in "On this page".
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { ENV_REFERENCE } from '../../../server/src/env-reference';
+import { ENV_REFERENCE } from '../../../../crates/ensydo-server/env-reference';
 
 interface Props {
   group: string;

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# dev/build-sources.sh: the files `pnpm build` (apps/web/build, apps/server/dist) reads, as git
-# pathspecs: the app's packages, the lockfile and patches, the workspace package.json files the
-# install and Settings › About's licenses (apps/web/dev/licenses.ts) read, and dev/heavy, which
-# apps/web's build runs; not the tests (e2e specs, Playwright configs, unit tests).
+# dev/build-sources.sh: the files `pnpm build` (apps/web/build) reads, as git pathspecs: the
+# app's packages, the lockfile and patches, the workspace package.json files the install and
+# Settings › About's licenses (apps/web/dev/licenses.ts) read, dev/heavy, which apps/web's build
+# runs, and dev/precompress.ts, which the image runs on the build; not the tests (e2e specs,
+# Playwright configs, unit tests).
 # Sourced by dev/build-cached.sh (its hash). Run on its own, it prints the newest commit of HEAD
 # that changed one of them, which CI passes as the build's VERSION (ci.yml `image`): a commit
 # that changed none of them builds the same layers again, which come from the registry cache.
@@ -11,10 +12,10 @@
 # Its COPY lines before `pnpm build` are these;
 # packages/release src/build-sources.test.ts holds the two to each other.
 BUILD_SOURCES=(
-  apps/web apps/server packages/core packages/client crates/ensydo-wasm/shim
+  apps/web packages/core packages/client crates/ensydo-wasm/shim
   apps/android/package.json apps/android/licenses.json apps/cli/package.json apps/extension/package.json
   package.json pnpm-lock.yaml pnpm-workspace.yaml patches tsconfig.base.json dev/heavy
-  ':!apps/web/e2e*' ':!apps/web/playwright*.config.ts' ':!*.test.ts' ':!apps/server/test'
+  dev/precompress.ts ':!apps/web/e2e*' ':!apps/web/playwright*.config.ts' ':!*.test.ts'
 )
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail

@@ -1,4 +1,4 @@
-//! Embeds `apps/server/migrations/*.sql` into the binary (`db::MIGRATIONS`), so the server needs
+//! Embeds `migrations/*.sql` into the binary (`db::MIGRATIONS`), so the server needs
 //! no migrations directory at run time (db.ts reads it from disk with `readdir`).
 #![expect(
     clippy::disallowed_methods,
@@ -20,7 +20,7 @@ fn is_migration(name: &str) -> bool {
 
 /// The generated module's text.
 fn generate(manifest_dir: &str) -> Result<String, Box<dyn Error>> {
-    let dir = PathBuf::from(manifest_dir).join("../../apps/server/migrations");
+    let dir = PathBuf::from(manifest_dir).join("migrations");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut names = Vec::new();
     for entry in std::fs::read_dir(&dir)? {
@@ -32,7 +32,7 @@ fn generate(manifest_dir: &str) -> Result<String, Box<dyn Error>> {
     // JS `.sort()` compares UTF-16 code units; for ASCII names that is byte order.
     names.sort();
     let mut out = String::from(
-        "/// Every migration file, `(name, text)`, in order: `apps/server/migrations/*.sql` as db.ts\n\
+        "/// Every migration file, `(name, text)`, in order: `migrations/*.sql` as db.ts\n\
          /// reads them, embedded at build time.\n\
          pub static MIGRATIONS: &[(&str, &str)] = &[\n",
     );

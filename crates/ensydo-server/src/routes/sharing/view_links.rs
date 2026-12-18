@@ -1,4 +1,4 @@
-//! A list's live read-only link: `apps/server/src/view-links.ts` and `routes/view-links.ts`. One
+//! A list's live read-only link. One
 //! per list, made, changed and deleted by its owner. The server keeps the token's SHA-256 and the
 //! blob the owner's device sealed; it never sees the secret that opens the blob (the link's
 //! fragment). Anyone with the token reads the list's ciphertexts through it, nothing else, and

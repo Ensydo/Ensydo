@@ -1017,8 +1017,8 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
 
 /**
  * A one-time handle for an invitation, for the Google Play link's referrer (lib/play-invite.ts;
- * apps/server/src/join-handles.ts). Null when the server makes none (the link no longer works,
- * no Play, too many asked).
+ * crates/ensydo-server/src/invitations.rs). Null when the server makes none (the link no longer
+ * works, no Play, too many asked).
  */
 export async function joinHandle(token: string): Promise<string | null> {
   const res = await call(client.api.auth.invitation.handle.$post({ json: { token } }));

@@ -3,7 +3,7 @@
  * phone"): what comes after it depends on the device it's on.
  */
 
-/** The app's package (ANDROID_PACKAGE in apps/server/src/config.ts, as join-link.ts) */
+/** The app's package (ANDROID_PACKAGE in crates/ensydo-server/src/config.rs, as join-link.ts) */
 const PACKAGE = 'com.ensydo.app';
 
 /**

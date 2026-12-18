@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-// The agent's side is the real CLI, in-process (like apps/server/test/cli.test.ts).
+// The agent's side is the real CLI, in-process (like crates/ensydo-server/ts-tests/cli.test.ts).
 import { run } from '../../cli/src/cli';
 import {
   emailOf,

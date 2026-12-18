@@ -1,6 +1,5 @@
-//! The emails the Rust server sends, with their en and de texts: `emailCode`, `emailHaveAccount`,
-//! `emailSignInAdded`, `emailNewFeedback`, `emailFeedbackReply` and `emailJoinInvitation` of
-//! `apps/server/src/mail.ts`.
+//! The server's emails, with their en and de texts: codes, "you have an account", a sign-in
+//! added, new feedback, a feedback reply and join invitations.
 //!
 //! `*_mail` builds what is sent, `(subject, text, html)`, without sending; `send_*` sends it.
 

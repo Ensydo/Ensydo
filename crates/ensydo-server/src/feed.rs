@@ -1,5 +1,4 @@
-//! Tells a user's other devices to pull right away: a port of `apps/server/src/events.ts`'s
-//! `ChangeFeed`. Open apps hear it through their event stream (GET /api/sync/events). Once
+//! Tells a user's other devices to pull right away. Open apps hear it through their event stream (GET /api/sync/events). Once
 //! [`ChangeFeed::listen`] runs, changes also go to the other server processes on the same
 //! database through Postgres LISTEN/NOTIFY, so a stream held by another instance (a TS one too:
 //! the channel and messages are the same) hears them, and so do ended sessions.

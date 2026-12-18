@@ -49,7 +49,7 @@ function db(query: string, ...params: string[]): Record<string, unknown>[] {
     [
       '--silent',
       '--filter',
-      '@ensydo/server',
+      '@ensydo/web',
       'exec',
       'node',
       '--input-type=module',

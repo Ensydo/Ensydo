@@ -1,6 +1,5 @@
-//! The reminder scheduler and reminder emails against a real database: a port of the scheduler,
-//! email, burst, concurrency, lateness and stop cases of `apps/server/test/push.test.ts` (the
-//! HTTP routes are in tests/account.rs).
+//! The reminder scheduler and reminder emails against a real database: the scheduler, email,
+//! burst, concurrency, lateness and stop cases (the HTTP routes are in tests/account.rs).
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
 

@@ -26,8 +26,6 @@ on:
       # core-web drives the core against packages/core's MemoryStorage (ci.yml's `shim` runs the
       # core's tests on the kernel).
       - 'packages/core/src/**'
-      # ensydo-server compiles the server's migrations in.
-      - 'apps/server/migrations/**'
       # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
       - 'packages/client/**'
@@ -41,8 +39,6 @@ on:
       # core-web drives the core against packages/core's MemoryStorage (ci.yml's `shim` runs the
       # core's tests on the kernel).
       - 'packages/core/src/**'
-      # ensydo-server compiles the server's migrations in.
-      - 'apps/server/migrations/**'
       # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
       - 'packages/client/**'

@@ -15,8 +15,8 @@ You're welcome to build, run and change Ensydo for yourself under the [AGPL-3.0]
 
 ## Building and testing
 
-You need Node 24, pnpm (through corepack: `corepack enable`) and Docker (for Postgres and the
-end-to-end tests).
+You need Node 24, pnpm (through corepack: `corepack enable`), Rust (rustup; the server) and Docker (for Postgres and the
+end-to-end tests), and [Mailpit](https://mailpit.axllent.org) on the PATH for the end-to-end tests.
 
 ```sh
 git clone https://github.com/Ensydo/Ensydo.git && cd Ensydo
@@ -25,7 +25,7 @@ pnpm dev              # Postgres, the API server and the web app at http://local
 pnpm check            # types, lint, formatting, unused code, dependency licenses
 pnpm test             # unit and integration tests (the server's need `pnpm db:up`)
 pnpm test:e2e         # Playwright end-to-end tests of the web app
-pnpm build            # the web app into apps/web/build, the server into apps/server/dist
+pnpm build            # the web app into apps/web/build (the server: cargo build in crates/)
 ```
 
 Sign up in the dev app with any email and password: dev sends no mail. Each app has its own

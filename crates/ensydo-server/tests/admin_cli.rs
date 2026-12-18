@@ -1,8 +1,5 @@
-//! The admin CLI (`ensydo-server <command>`, admin_cli.rs) against a real database: ports of the
-//! admin CLI's cases in `apps/server/test/accounts.test.ts` ("cli.js", "cli.js delete-user"),
-//! `billing.test.ts` ("cli.js set-plan"), `data-key.test.ts` ("the admin CLI", "stops the admin
-//! CLI with another key") and `old-labels.test.ts` ("cli.js old-labels"), and the other
-//! commands' outputs and refusals.
+//! The admin CLI (`ensydo-server <command>`, admin_cli.rs) against a real database: deleting users,
+//! setting plans, the data key check, old labels, and the other commands' outputs and refusals.
 //!
 //! Needs `TEST_DATABASE_URL` (as tests/migrations.rs); without it every test that needs a
 //! database passes doing nothing. The commands run in-process (`run_cli`); one test starts the

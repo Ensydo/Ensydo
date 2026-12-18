@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
-import { leaseTestInstance } from '../../server/dev/test-lease';
+import { leaseTestInstance } from '../../../dev/test-lease';
 import { START_MARKS } from '../src/lib/telemetry-start';
 
 const { values: args, positionals: builds } = parseArgs({
@@ -75,9 +75,24 @@ const cli = (...a: string[]) =>
     { encoding: 'utf8', env: cliEnv },
   ).trim();
 
-/** The CLI's sign-up, with the code from the e2e server's mail file */
+/**
+ * The newest sign-up code the e2e server mailed to ME, if any: from its Mailpit (dev/e2e-server.sh:
+ * the web API on 8025 + 10·n), or E2E_MAILPIT_URL.
+ */
+async function mailedCode(): Promise<string | undefined> {
+  const mailpit = process.env.E2E_MAILPIT_URL ?? `http://127.0.0.1:${8025 + INSTANCE * 10}`;
+  try {
+    const res = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${ME}"`)}`);
+    const list = (await res.json()) as { messages: { Subject: string }[] };
+    // Newest first.
+    return list.messages.map((m) => /^(\d{6}) /.exec(m.Subject)?.[1]).find(Boolean);
+  } catch {
+    return undefined; // Mailpit not up yet
+  }
+}
+
+/** The CLI's sign-up, with the code the e2e server mailed (its Mailpit) */
 async function signup() {
-  const mails = join(tmpdir(), `ensydo-e2e-mail-${PORT}.jsonl`);
   const p = spawn(
     'pnpm',
     ['--silent', '-C', join(REPO, 'apps/cli'), 'exec', 'tsx', 'src/main.ts', 'signup', BASE, ME],
@@ -85,14 +100,7 @@ async function signup() {
   );
   const done = new Promise<number | null>((ok) => p.on('exit', ok));
   for (let i = 0; i < 120; i++) {
-    const code = existsSync(mails)
-      ? readFileSync(mails, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((l) => JSON.parse(l) as { to: string; subject: string })
-          .find((m) => m.to === ME)
-          ?.subject.match(/\d{6}/)?.[0]
-      : undefined;
+    const code = await mailedCode();
     if (code) {
       p.stdin!.end(`${code}\n`);
       break;
@@ -104,7 +112,7 @@ async function signup() {
 
 let server: ChildProcess | null = null;
 async function startServer(keep: boolean) {
-  server = spawn('pnpm', ['--filter', '@ensydo/server', 'exec', 'tsx', 'dev/e2e-server.ts'], {
+  server = spawn(join(REPO, 'dev/e2e-server.sh'), [], {
     cwd: REPO,
     env: {
       ...process.env,
@@ -114,7 +122,8 @@ async function startServer(keep: boolean) {
     stdio: ['ignore', 'ignore', 'inherit'],
     detached: true,
   });
-  for (let i = 0; i < 120; i++) {
+  // It builds the Rust server first (cargo, release): minutes on a cold build.
+  for (let i = 0; i < 900; i++) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;
     } catch {

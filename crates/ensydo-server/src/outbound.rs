@@ -1,5 +1,5 @@
-//! Requests the server makes to other servers: a port of `apps/server/src/outbound.ts`, plus the
-//! HTTP client itself (Node's `https`/`fetch` in TS). Hyper's client on rustls with `ring` and
+//! Requests the server makes to other servers, and the HTTP client
+//! itself. Hyper's client on rustls with `ring` and
 //! the system's CA certificates; no OpenSSL.
 //!
 //! Requests to addresses users give the server (calendar links, link titles, Web Push and

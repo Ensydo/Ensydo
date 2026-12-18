@@ -136,9 +136,7 @@ function main(): number {
     });
   const deps = [
     ...['apps/web', 'apps/desktop', 'apps/extension'].flatMap((d) => fromPnpm(list(d, false), d)),
-    ...['apps/server', 'apps/cli', 'packages/core', 'packages/client'].flatMap((d) =>
-      fromPnpm(list(d, true), d),
-    ),
+    ...['apps/cli', 'packages/core', 'packages/client'].flatMap((d) => fromPnpm(list(d, true), d)),
     ...fromAndroid(readFileSync(join(root, 'apps/android/licenses.json'), 'utf8')),
   ];
   const bad = incompatible(deps);

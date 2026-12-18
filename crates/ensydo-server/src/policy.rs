@@ -1,8 +1,6 @@
-//! Who may call each API route: `apps/server/src/routes/policy.ts` (RtOuA4pZ), read from
-//! `fixtures/route-policies.json`, which `apps/server/test/rust-policy-fixture.test.ts` keeps
-//! equal to TS's `ROUTE_POLICIES`. A route can only be added to the Rust app with a key that's in
-//! the table ([`crate::http::Api::route`]), and the gate it gets comes from there, so the two
-//! servers can't gate a route differently.
+//! Who may call each API route (RtOuA4pZ), read from `fixtures/route-policies.json`. A route can
+//! only be added to the app with a key that's in the table ([`crate::http::Api::route`]), and the
+//! gate it gets comes from there.
 
 use std::collections::BTreeMap;
 
