@@ -138,12 +138,9 @@ private fun SublistHeading(part: AreaPart, onOpenList: (String) -> Unit, modifie
     val c = LocalColors.current
     PartHeadingRow(
         PartHead.Section(part.id, part.name.ifEmpty { stringResource(R.string.untitled) }),
-        part.open,
         folded = false,
         onTap = { onOpenList(part.id) },
         modifier = modifier,
-        // No count for a list with nothing open, as the web's (`top.length || ''`).
-        count = part.open > 0,
         end = { Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp) },
         lead = { ListMark(false, part.color, part.icon, size = 16.dp) },
     )

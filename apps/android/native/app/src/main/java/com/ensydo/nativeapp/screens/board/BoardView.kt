@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -122,6 +123,8 @@ fun BoardColumns(
     onAddSection: ((name: String) -> Unit)? = null,
     columnWidth: Int? = null,
     routineTaps: RoutineTaps = RoutineTaps(),
+    /** The columns' names' colour: the list's ([com.ensydo.nativeapp.screens.list.sectionTone]); null: the foreground. */
+    tone: Color? = null,
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -219,7 +222,7 @@ fun BoardColumns(
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
                     Shown.Routines -> RoutinesColumn(board, routineTaps, faces, Modifier.width(width))
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width))
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
                         col.done?.let { DoneColumn(it, ui, onOpenTask, onCheck, Modifier.fillMaxWidth().weight(1f)) }
@@ -305,6 +308,7 @@ private fun TasksColumn(
     menus: SectionMenus?,
     adds: Boolean,
     modifier: Modifier,
+    tone: Color?,
 ) {
     val c = LocalColors.current
     val list = remember(column.key) { drag.lists.getOrPut(column.key) { LazyListState() } }
@@ -318,9 +322,10 @@ private fun TasksColumn(
             // @feature:board.columns
             val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
             PartHeadingRow(
-                head, column.count, folded = false, onTap = null,
+                head, folded = false, onTap = null,
+                tone = tone.takeIf { head is PartHead.Section },
                 title = if (section != null && menus?.renaming == section.id) ({ SectionNameField(menus) { menus.renamed(section, it) } }) else null,
-                end = if (section != null && menus != null) ({ ColumnMenu(section, menus, adds) }) else null,
+                end = if (section != null && menus != null) ({ ColumnMenu(section, column.count, menus, adds) }) else null,
                 background = if (cards) c.cardsColumn else c.background,
             )
             LazyColumn(
@@ -355,7 +360,6 @@ private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineF
             val add = taps.add
             HeadingRow(
                 stringResource(R.string.list_habits),
-                board.routines.size,
                 folded = false,
                 onTap = null,
                 modifier = Modifier.testTag("habits-heading"),
@@ -380,13 +384,14 @@ private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineF
  */
 // @feature:board.columns
 @Composable
-private fun ColumnMenu(section: PartHead.Section, menus: SectionMenus, adds: Boolean) {
+private fun ColumnMenu(section: PartHead.Section, count: Int, menus: SectionMenus, adds: Boolean) {
     val phone = isPhone()
     Box {
         SectionMenuButton(section.id) { menus.open = section.id }
         if (!phone) {
             SectionDropdown(
                 expanded = menus.open == section.id,
+                count = count,
                 first = section.first,
                 last = section.last,
                 sideways = true,
@@ -447,7 +452,7 @@ private fun AddSection(onAdd: (name: String) -> Unit) {
 private fun DoneColumn(tasks: List<TaskRow>, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit, modifier: Modifier) {
     val c = LocalColors.current
     Column(modifier.fillMaxHeight().testTag("column-done")) {
-        PartHeadingRow(PartHead.Completed, tasks.size, folded = false, onTap = null, background = c.background)
+        PartHeadingRow(PartHead.Completed, folded = false, onTap = null, background = c.background)
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomRoom())) {
             items(tasks, key = { it.id }, contentType = { "done" }) { t ->
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)

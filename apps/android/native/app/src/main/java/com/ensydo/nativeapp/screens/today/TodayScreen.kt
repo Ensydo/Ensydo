@@ -2,16 +2,30 @@ package com.ensydo.nativeapp.screens.today
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
+import com.ensydo.nativeapp.screens.list.HeadingRow
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartHeadingRow
+import com.ensydo.nativeapp.screens.list.SECTION_GAP
+import com.ensydo.nativeapp.screens.list.sectionTone
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.ListMark
+import com.ensydo.nativeapp.ui.lucide.Star
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.Moon
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineLayer
@@ -172,7 +186,7 @@ private fun LazyListScope.today(
 ) {
     // @feature:habits.today-strip
     routineBlock("routines", model.routines, routinesFolded, routineTaps, faces) {
-        RoutinesHead(model.routines.size, routinesFolded, onFoldRoutines, routineTaps.add)
+        RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
     }
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_today), stringResource(R.string.empty_today)) }
     for (group in model.groups) {
@@ -190,69 +204,46 @@ private fun LazyListScope.today(
     }
 }
 
-@Composable
-private fun SectionHead(group: TodayGroup) {
-    val title = when (group.section) {
-        TodaySection.Pinned -> stringResource(R.string.group_pinned)
-        TodaySection.Overdue -> stringResource(R.string.overdue)
-        TodaySection.List -> group.name.orEmpty()
-        TodaySection.Evening -> stringResource(R.string.this_evening)
-        TodaySection.Done -> stringResource(R.string.view_completed)
-    }
-    TodayHeading(title, "section-" + group.key)
-}
-
 /**
- * A heading of Today (the web's: the routines' the same as the tasks' groups below it): its
- * [title]; with a [count], how many and a chevron while [folded]; [onTap] (folding it) and an [end]
- * (the routines' +).
+ * A heading of Today: the same as a list's sections' ([HeadingRow], the web's `SectionHeader` in
+ * TaskGroups): Pinned, Overdue and Completed as a list's groups, a list's in its icon and colour,
+ * This evening with its moon. A gap above it, as above a list's sections.
  */
 @Composable
-private fun TodayHeading(
-    title: String,
-    tag: String,
-    count: Int? = null,
-    folded: Boolean = false,
-    onTap: (() -> Unit)? = null,
-    end: (@Composable () -> Unit)? = null,
-) {
+private fun SectionHead(group: TodayGroup) {
     val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
-            // An end's 36 dp target takes the room above and below the words.
-            .padding(start = 20.dp, end = if (end != null) 12.dp else 20.dp, top = if (end != null) 6.dp else 16.dp, bottom = if (end != null) 0.dp else 4.dp)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Txt(title, Type.rowSemibold, c.mutedForeground)
-        if (count != null) {
-            Spacer(Modifier.width(6.dp))
-            Txt(count.toString(), Type.xs, c.subtleForeground)
-        }
-        if (folded) {
-            Spacer(Modifier.width(4.dp))
-            Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
-        }
-        if (end != null) {
-            Spacer(Modifier.weight(1f))
-            end()
+    val tag = Modifier.testTag("section-" + group.key)
+    Column {
+        Spacer(Modifier.height(SECTION_GAP))
+        when (group.section) {
+            TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
+            TodaySection.Overdue -> PartHeadingRow(PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag)
+            TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = null, modifier = tag)
+            TodaySection.Evening -> HeadingRow(
+                stringResource(R.string.this_evening), folded = false, onTap = null, modifier = tag,
+                icon = LucidePaths.Moon, iconColor = c.mutedForeground,
+            )
+            TodaySection.List -> HeadingRow(
+                group.name.orEmpty(), folded = false, onTap = null, modifier = tag,
+                tone = sectionTone(group.color, group.inbox),
+                lead = { ListMark(group.inbox, group.color, group.icon, size = 16.dp) },
+            )
         }
     }
 }
 
-/** The routines' heading: "Routines", how many, folded by a tap, + for a new one of the user's own. */
+/** The routines' heading: "Routines", folded by a tap, + for a new one of the user's own. */
 @Composable
-private fun RoutinesHead(count: Int, folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?) {
+private fun RoutinesHead(folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?) {
     val c = LocalColors.current
     val label = stringResource(R.string.habit_new)
-    TodayHeading(
+    HeadingRow(
         stringResource(R.string.list_habits),
-        "habits-heading",
-        count,
         folded,
         onFold,
+        Modifier.testTag("habits-heading"),
+        icon = LucidePaths.Repeat,
+        iconColor = c.mutedForeground,
         end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, label, "list-habits-add", c.mutedForeground, a) } },
     )
 }
@@ -264,7 +255,12 @@ private fun RoutinesHead(count: Int, folded: Boolean, onFold: () -> Unit, add: (
 // @feature:calendars.events-in-today
 private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit) {
     if (events.count == 0) return
-    item(key = "head:schedule", contentType = "head") { TodayHeading(stringResource(R.string.schedule), "section-schedule") }
+    item(key = "head:schedule", contentType = "head") {
+        HeadingRow(
+            stringResource(R.string.schedule), folded = false, onTap = null, modifier = Modifier.testTag("section-schedule"),
+            icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
+        )
+    }
     items(events.chips, key = { "event:" + it.key }, contentType = { "event" }) { EventRowView(it, onOpen) }
     events.rows.forEachIndexed { i, e ->
         if (nowBefore(events.rows, i, now)) {
@@ -285,8 +281,17 @@ internal val sampleToday = TodayModel(
             TodaySection.List,
             "Inbox",
             listOf(TaskRow("t1", "Call the dentist", false, "inbox"), TaskRow("t2", "Water the plants", false, "inbox")),
+            icon = ListGlyph.Lucide(LucidePaths.Inbox),
+            inbox = true,
         ),
-        TodayGroup("list:work", TodaySection.List, "Work", listOf(TaskRow("t3", "Review the release notes", false, "work"))),
+        TodayGroup(
+            "list:work",
+            TodaySection.List,
+            "Work",
+            listOf(TaskRow("t3", "Review the release notes", false, "work")),
+            icon = ListGlyph.Lucide(LucidePaths.Star),
+            color = "violet",
+        ),
         TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox"))),
         TodayGroup("done", TodaySection.Done, null, listOf(TaskRow("d1", "Morning run", true, "inbox"))),
     ),

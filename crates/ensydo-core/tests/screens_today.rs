@@ -3,6 +3,7 @@
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
 use ensydo_core::screens::Cx;
+use ensydo_core::screens::browse::ListIcon;
 use ensydo_core::screens::row::TaskRow;
 use ensydo_core::screens::today::{Today, build};
 use ensydo_core::screens::zone::Tz;
@@ -268,4 +269,32 @@ fn tasks_of_lists_that_are_not_shown_stay_out() {
     let t = today_of(r);
     assert_eq!(t.groups.len(), 1);
     assert_eq!(titles(&t.groups[0].rows), ["shown"]);
+}
+
+#[test]
+fn a_lists_group_carries_its_icon_and_colour_for_its_heading() {
+    let mut r = base();
+    let mut fields =
+        json!({ "name": "Agents", "order": "a2", "icon": "lucide:bot", "color": "violet" });
+    fields["inbox"] = json!(false);
+    r.push(rec(
+        "agents",
+        "agents",
+        &json!({ "type": "list", "schema": 4, "t": "00000000100aa", "fields": fields }),
+    ));
+    r.push(task("a1", "agents", &json!({ "start": day(TODAY) })));
+    r.push(task("i1", "inbox", &json!({ "start": day(TODAY) })));
+    let t = today_of(r);
+    let agents = t.groups.iter().find(|g| g.list_id == "agents").unwrap();
+    assert_eq!(agents.icon, ListIcon::Lucide { name: "bot".into() });
+    assert_eq!(agents.color.as_deref(), Some("violet"));
+    let inbox = t.groups.iter().find(|g| g.list_id == "inbox").unwrap();
+    assert_eq!(
+        inbox.icon,
+        ListIcon::Lucide {
+            name: "inbox".into()
+        }
+    );
+    assert_eq!(inbox.color, None);
+    assert!(inbox.inbox && !agents.inbox);
 }
