@@ -246,6 +246,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** The ends of [addTask]'s adds, each with its new task's id: a new task's card closes into its row. */
+    val addEnds = AddEnds()
+
     private val _undo = MutableStateFlow<UndoToast?>(null)
 
     /** The last bulk action's toast with its Undo, while it's up (the core's `Undoable`). */
@@ -1113,6 +1116,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     // Records changed underneath: the core's screens follow them.
                     SyncNote.Received, SyncNote.WriteDone -> Unit
+                    is SyncNote.Added -> addEnds.ended(note.id)
                     SyncNote.PushSoon -> {
                         pushSoon?.cancel()
                         pushSoon = viewModelScope.launch {
@@ -1123,6 +1127,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
+                        if (note.call == "add") addEnds.ended(null)
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
                             _undo.value = it
@@ -1740,6 +1745,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val route = nav.current
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         val at = now()
+        addEnds.sent()
         driver?.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", false)
             val from = when {

@@ -31,6 +31,10 @@ sealed interface SyncNote {
     /** A write or an add finished. */
     data object WriteDone : SyncNote
 
+    /** An add finished with a new task: its id (the core's `Call::Add`). */
+    @Immutable
+    data class Added(val id: String) : SyncNote
+
     data object PushSoon : SyncNote
 
     /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content. */
@@ -723,7 +727,8 @@ class Driver(
                     // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                     error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
                     error != null -> SyncNote.Failed(call, error, undid)
-                    call == "write" || call == "add" -> SyncNote.WriteDone
+                    call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
+                    call == "write" -> SyncNote.WriteDone
                     call == "sync" -> SyncNote.Synced
                     routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
                     // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
@@ -776,7 +781,8 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // An Export's every end names it: one that failed says so.
             error != null && call == "lists" && op.getJSONObject("call").optString("export").isNotEmpty() -> SyncNote.ExportFailed
             error != null -> SyncNote.Failed(call, error, undid)
-            call == "write" || call == "add" -> SyncNote.WriteDone
+            call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
+            call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
             routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
             // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both;
