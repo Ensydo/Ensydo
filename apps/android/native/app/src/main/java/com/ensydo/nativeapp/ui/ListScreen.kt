@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,18 +45,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp as lerpOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.UiState
@@ -66,6 +75,7 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Settings2
+import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlin.math.hypot
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -157,20 +167,36 @@ fun Page(
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) { ui.listDragging = dragged }
 
+    // The header's title (icon and name), where it is in the page, and where it was when the
+    // pill came: in the pill it's the same title, moved and shrunk into it (shared-element style).
+    val move = remember { TitleMove() }
+    var titleAt by remember { mutableStateOf(Offset.Zero) }
+    var titleSize by remember { mutableStateOf(IntSize.Zero) }
+
     // The header pill: on past 10 dp of scroll, off again under 3 dp.
     var pill by remember { mutableStateOf(false) }
+    val pillTState = animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
     LaunchedEffect(listState) {
         val on = with(density) { 10.dp.toPx() }
         val off = with(density) { 3.dp.toPx() }
         snapshotFlow { if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset }
             .collect { y ->
-                if (!pill && y > on) pill = true else if (pill && y < off) pill = false
+                if (!pill && y > on || pill && y < off) {
+                    // The title moves on from where it's drawn now (also when the pill turns back
+                    // halfway), or from the header's place in this frame.
+                    move.flipT = pillTState.value
+                    move.flipAt = if (move.shown) move.drawn else move.header() ?: titleAt
+                    pill = !pill
+                }
             }
     }
-    val pillT by animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
+    val pillT by pillTState
     val pillFade by animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseInOut), label = "pillFade")
+    // Read in composition only as on or off, so the page doesn't recompose on every frame.
+    val pillShown by remember { derivedStateOf { pillFade > 0f } }
+    val titleMoving by remember { derivedStateOf { pillT > 0f } }
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("tasks"),
@@ -183,16 +209,19 @@ fun Page(
                         .padding(start = 16.dp, end = 4.dp, top = 12.dp + status),
                 ) {
                     Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f).graphicsLayer { alpha = 1f - pillT },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.CenterStart) {
-                                GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Txt(head.title, Type.title, c.foreground, Modifier.testTag("list-title"))
-                        }
+                        PageTitle(
+                            head,
+                            Modifier
+                                .weight(1f)
+                                .onGloballyPositioned {
+                                    move.title = it
+                                    move.header()?.let { at -> titleAt = at }
+                                    titleSize = it.size
+                                }
+                                // The pill's title (below) is this one while the pill shows.
+                                .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
+                            Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) text = AnnotatedString(head.title) },
+                        )
                         if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", if (pill) null else viewMenu, onView)
                         HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
                     }
@@ -218,7 +247,7 @@ fun Page(
         overlay()
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
-        if (pillFade > 0f) {
+        if (pillShown) {
             Box(
                 Modifier
                     .padding(start = 12.dp, end = 12.dp, top = status + 6.dp)
@@ -240,17 +269,77 @@ fun Page(
                     Modifier.fillMaxSize().padding(start = 20.dp, end = 4.dp).offset(y = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Txt(
-                        head.title,
-                        Type.pillTitle,
-                        c.foreground,
-                        Modifier.weight(1f).graphicsLayer { translationX = 24.dp.toPx() * (1f - pillT) },
-                    )
+                    Spacer(Modifier.weight(1f))
                     if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
         }
+
+        // The title in the pill: the header's own icon and name, moving from where they were in
+        // the header to 20 dp inside the pill's start, and shrinking to the pill's size.
+        if (titleMoving && titleSize.width > 0) {
+            PageTitle(
+                head,
+                Modifier
+                    .width(with(density) { titleSize.width.toDp() })
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        val s = lerp(1f, PILL_TITLE_SCALE, pillT)
+                        scaleX = s
+                        scaleY = s
+                        val inPill = Offset((12 + 20).dp.toPx(), status.toPx() + 6.dp.toPx() + (52.dp.toPx() - titleSize.height * PILL_TITLE_SCALE) / 2f + 1.dp.toPx())
+                        // From where it was when the pill turned (at flipT) to the pill, or back to
+                        // the header's place (followed live: the list is at its top then).
+                        val at = if (pill) {
+                            lerpOffset(move.flipAt, inPill, if (move.flipT >= 1f) 1f else ((pillT - move.flipT) / (1f - move.flipT)).coerceIn(0f, 1f))
+                        } else {
+                            lerpOffset(titleAt, move.flipAt, if (move.flipT <= 0f) 0f else (pillT / move.flipT).coerceIn(0f, 1f))
+                        }
+                        translationX = at.x
+                        translationY = at.y
+                        move.drawn = at
+                        move.shown = true
+                    }
+                    .testTag("pill-title"),
+                Modifier.clearAndSetSemantics { if (pill) text = AnnotatedString(head.title) },
+            )
+            DisposableEffect(Unit) { onDispose { move.shown = false } }
+        }
+    }
+}
+
+/** Where the page's title is while it moves between the header and the pill (not state: read when the pill turns). */
+private class TitleMove {
+    var page: LayoutCoordinates? = null
+    var title: LayoutCoordinates? = null
+    /** Whether the moving title is drawn, and where (relative to the page) */
+    var shown = false
+    var drawn = Offset.Zero
+    /** Where it was, and the pill's progress, when the pill last turned on or off */
+    var flipAt = Offset.Zero
+    var flipT = 0f
+
+    /** The header's title relative to the page, in this frame; null when it isn't laid out. */
+    fun header(): Offset? {
+        val p = page ?: return null
+        val t = title?.takeIf { it.isAttached } ?: return null
+        return if (p.isAttached) p.localPositionOf(t, Offset.Zero) else null
+    }
+}
+
+/** The title in the pill: a size smaller than the page's (text-xl of text-2xl). */
+private val PILL_TITLE_SCALE = TextSizes.textXl.value / TextSizes.text2xl.value
+
+/** A page's title: its icon in its colour and its name, in the header and (moved) in the pill. */
+@Composable
+private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.CenterStart) {
+            GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Txt(head.title, Type.title, LocalColors.current.foreground, nameModifier)
     }
 }
 
