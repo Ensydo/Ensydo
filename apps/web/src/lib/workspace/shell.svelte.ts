@@ -6,6 +6,7 @@ import { islandsLayout } from '#lib/islands-layout.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 import { newestNote } from '#lib/arrange.js';
 import { NOTEBOOK_COLUMN_REM, notebookColumn } from '#lib/islands.js';
+import { remPx } from '#lib/root-style.js';
 import { untrack } from 'svelte';
 import { assistant } from '#lib/assistant/state.svelte.js';
 import { assistantFlag } from '#lib/dev-flags.svelte.js';
@@ -40,7 +41,6 @@ function clampDetail(width: number, pane: number) {
 }
 /** 20rem: grows with the text size (320 px at 16 px), so its fields keep their lines */
 const minDetail = () => Math.round(20 * remPx());
-const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /** How the screen is laid out: phone or desktop, where the open task's details show. */
 export class Shell {

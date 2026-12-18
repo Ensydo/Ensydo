@@ -1,6 +1,7 @@
 /**
  * A row's own transitions (`taskMotion`): where the row motions start. Split out of motion.svelte.ts, which re-exports what the app uses.
  */
+import type { TransitionConfig } from 'svelte/transition';
 import { MOTION, reducedMotion } from './tokens';
 import {
   unlift,
@@ -13,6 +14,7 @@ import {
   dataChangedAt,
   coverOut,
   hideAway,
+  goingSoon,
 } from './rows.svelte';
 import { drawn } from './measure.svelte';
 
@@ -54,6 +56,16 @@ export function taskMotion(
     (node as HTMLElement).dataset.near = '';
     return { duration: 0 };
   }
+  // Going: decided once every row going in this update has been marked (deferred, Svelte calls it
+  // in a microtask, all of them together). Svelte makes each one inert just before asking its
+  // transition, so a row read right away restyled the page once per row: ~10 ms each at 4× CPU,
+  // most of a board's Reset that folded its Completed column (~500 ms for 40 cards). (Decided
+  // sooner if something measures the rows lifted out first: a block folding, `goingSoon`.)
+  return goingSoon(node as HTMLElement, () => going(node as HTMLElement, id));
+}
+
+/** A row going (`taskMotion`): covered where it is, or out of the layout at once out of sight */
+function going(node: HTMLElement, id: string): TransitionConfig {
   // (Its new row glides over from here.)
   if (regrouped(id)) return { duration: 0 };
   const folds = foldsNow();
@@ -61,10 +73,10 @@ export function taskMotion(
   const r = node.getBoundingClientRect();
   // Out of sight: out of the layout at once, not left in it while the rows in sight go.
   if (!r.height || r.bottom < 0 || r.top > innerHeight) {
-    hideAway(node as HTMLElement);
+    hideAway(node);
     return { duration: 0 };
   }
-  return coverOut(node as HTMLElement, folds ? 'row-group-cover' : 'row-cover');
+  return coverOut(node, folds ? 'row-group-cover' : 'row-cover');
 }
 
 /**

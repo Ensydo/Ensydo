@@ -1,3 +1,5 @@
+import { rootNumber } from './root-style';
+
 /** Rows on the first screen where it can't be measured (screenRows) */
 export const FIRST_ROWS = 25;
 /** Rows past those that fit (screenRows), for rows a pixel shorter than reckoned */
@@ -18,8 +20,9 @@ export function firstRowsFor(height: number, row: number): number {
 export function screenRows(): number {
   if (typeof window === 'undefined') return FIRST_ROWS;
   if (screenCache) return screenCache;
-  const style = getComputedStyle(document.documentElement);
-  const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+  // (Kept by root-style.ts: read in a click that switches views, the root's style restyled the
+  // whole old page before the new one was built.)
+  const px = (name: string) => rootNumber(name) || 0;
   const rows = firstRowsFor(
     innerHeight,
     px('--row-line') + px('--task-row-pt') + px('--task-row-pb'),
