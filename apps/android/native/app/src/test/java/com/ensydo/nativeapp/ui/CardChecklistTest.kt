@@ -7,6 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
@@ -65,7 +69,10 @@ class CardChecklistTest {
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
-    private fun show(checklist: CardChecklist = on) = compose.setContent {
+    private var shown by mutableStateOf(on)
+
+    private fun show(checklist: CardChecklist = on, answer: Boolean = false) = compose.setContent {
+        shown = checklist
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 TaskCardOverlay(
@@ -80,8 +87,12 @@ class CardChecklistTest {
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
-                    checklist = checklist,
-                    onChecklist = { t, tap -> heard += "${t.id}:$tap" },
+                    checklist = if (answer) shown else checklist,
+                    onChecklist = { t, tap ->
+                        heard += "${t.id}:$tap"
+                        // As the core answers the toggle: the checklist on, no lines yet.
+                        if (answer && tap is ChecklistTap.Mode) shown = shown.copy(on = tap.on)
+                    },
                 )
             }
         }
@@ -125,6 +136,43 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-toggle").performClick()
         compose.waitForIdle()
         assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
+    }
+
+    // Turning the checklist on opens the keyboard on its add field (Xy5okTUc).
+    // @feature:tasks.checklist-mode
+    @Test
+    fun turningItOnFocusesTheAddField() {
+        show(CardChecklist(allowed = true), answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-toggle").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-add").assertIsFocused()
+    }
+
+    // A line typed but not entered is kept when the card's ✓ closes it, as the web adds it on blur (Xy5okTUc).
+    // @feature:tasks.checklist
+    @Test
+    fun theCardsCheckKeepsALineStillBeingTyped() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Butter")
+        compose.onNodeWithTag("new-task-save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Add(text=Butter)"), heard)
+    }
+
+    // A line still being typed is added before the toggle turns the checklist off, as the web's blur does (Xy5okTUc).
+    // @feature:tasks.checklist-mode
+    @Test
+    fun turningItOffKeepsALineStillBeingTypedFirst() {
+        show(answer = true)
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Butter")
+        compose.onNodeWithTag("checklist-toggle").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Add(text=Butter)", "t1:Mode(on=false, body=)"), heard)
     }
 
     // @feature:tasks.checklist-mode

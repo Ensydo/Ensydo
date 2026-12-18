@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -84,13 +89,35 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
  */
 // @feature:tasks.checklist
 @Composable
-fun CardChecklistSection(checklist: CardChecklist, onTap: (ChecklistTap) -> Unit, modifier: Modifier = Modifier) {
+fun CardChecklistSection(
+    checklist: CardChecklist,
+    onTap: (ChecklistTap) -> Unit,
+    modifier: Modifier = Modifier,
+    /** The checklist was just turned on: its add field takes the focus, so the keyboard opens on it. */
+    focusAdd: Boolean = false,
+    onFocused: () -> Unit = {},
+) {
     if (!checklist.on || !checklist.allowed) return
     val c = LocalColors.current
     val open = checklist.open
     val done = checklist.done
     var doneOpen by rememberSaveable { mutableStateOf(true) }
-    var typed by rememberSaveable { mutableStateOf("") }
+    // Not saved across a rotation: the blur as the old screen goes has added it already.
+    var typed by remember { mutableStateOf("") }
+    val addFocus = remember { FocusRequester() }
+    LaunchedEffect(focusAdd) {
+        if (focusAdd) {
+            runCatching { addFocus.requestFocus() }
+            onFocused()
+        }
+    }
+    // The line typed below is added on Enter and when the field loses the focus, as the web's
+    // `addTyped` on blur: the card's ✓, Back or the veil clear the focus first, so it's kept.
+    fun addTyped() {
+        val t = typed.trim()
+        typed = ""
+        if (t.isNotEmpty()) onTap(ChecklistTap.Add(t))
+    }
     Column(modifier.fillMaxWidth().testTag("checklist")) {
         BasicText(
             buildAnnotatedString {
@@ -116,11 +143,14 @@ fun CardChecklistSection(checklist: CardChecklist, onTap: (ChecklistTap) -> Unit
                 textStyle = Type.row.copy(color = c.foreground),
                 cursorBrush = SolidColor(c.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = {
-                    if (typed.isNotBlank()) onTap(ChecklistTap.Add(typed))
-                    typed = ""
-                }),
-                modifier = Modifier.weight(1f).padding(vertical = 9.dp).testTag("checklist-add").semantics { contentDescription = add },
+                keyboardActions = KeyboardActions(onNext = { addTyped() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 9.dp)
+                    .focusRequester(addFocus)
+                    .onFocusChanged { if (!it.isFocused) addTyped() }
+                    .testTag("checklist-add")
+                    .semantics { contentDescription = add },
                 decorationBox = { inner ->
                     Box {
                         if (typed.isEmpty()) Txt(add, Type.row, c.mutedForeground)
