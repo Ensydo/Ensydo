@@ -22,7 +22,7 @@
     data-testid="show-older"
     onclick={() => {
       loading = true;
-      void data.loadCold(spaceId).finally(() => (loading = false));
+      void data.loadCold(spaceId, 'older').finally(() => (loading = false));
     }}
   >
     <ChevronDown class="size-4" />{m.done_show_older({ count })}

@@ -135,7 +135,7 @@ export function calendarPage(
   // Days from before the cold cutoff show tasks completed then: read those in (data.svelte.ts).
   $effect(() => {
     if (days[0] && days[0] < startCutoff.slice(0, 10) && !data.coldAll)
-      untrack(() => void data.loadCold());
+      untrack(() => void data.loadCold('', 'calendar'));
   });
   const first = $derived(days[0]!);
   const end = $derived(addDays(days.at(-1)!, 1));

@@ -328,6 +328,32 @@ describe('ViewBuilder', () => {
     expect(builder.update([{ ...records[0]! }])).not.toBe(view);
   });
 
+  it.each(SEEDS.slice(0, 10))(
+    'takes records in by steps (stage), the view worked out once after, as at once (seed %i)',
+    (seed) => {
+      const r = random(seed);
+      const builder = new ViewBuilder();
+      const all = [
+        ...new Map(
+          Array.from({ length: 80 }, () => randomRecord(r)).map((x) => [x.id, x]),
+        ).values(),
+      ];
+      const first = builder.reset(all.slice(0, 20));
+      const rest = all.slice(20);
+      for (let at = 0; at < rest.length; at += 7) builder.stage(rest.slice(at, at + 7));
+      // Not worked out yet: the view is the one before.
+      expect(builder.view).toBe(first);
+      // What was staged makes the next update a new view, even with nothing more in it.
+      const view = builder.update([]);
+      expect(view).not.toBe(first);
+      expect(plain(view)).toEqual(plain(project(all)));
+      expect(builder.update([])).toBe(view);
+      // Staging what it has as it is changes nothing.
+      builder.stage(all.slice(0, 5));
+      expect(builder.update([])).toBe(view);
+    },
+  );
+
   // One test per seed (RSeX3XHy), like the one below.
   it.each(SEEDS)(
     'kept up change by change, shows what a view built at once does (seed %i)',

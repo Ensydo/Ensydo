@@ -662,7 +662,7 @@ export class ListActions {
     const engine = this.#engine;
     const key = tagKey(name);
     // Tasks completed long ago too: the view hasn't read them.
-    await this.#ws.data.loadCold();
+    await this.#ws.data.loadCold('', 'tag-remove');
     const had = [...this.#view.tasks.values()].filter(
       (t) => !t.deletedAt && t.tags.some((x) => tagKey(x) === key),
     );
@@ -700,7 +700,7 @@ export class ListActions {
     if (!to || to === from) return;
     const engine = this.#engine;
     // Tasks completed long ago too: the view hasn't read them, and they kept the old name.
-    await this.#ws.data.loadCold();
+    await this.#ws.data.loadCold('', 'tag-rename');
     const updates: { id: string; changes: { tags: string[] } }[] = [];
     const before: { id: string; changes: { tags: string[] } }[] = [];
     for (const t of this.#view.tasks.values()) {

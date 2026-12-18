@@ -345,7 +345,7 @@ export class Navigation {
         const offline = app.sync === 'offline' || app.sync === 'error';
         // Maybe a task completed long ago (cold, not read at start): read those in first.
         const cold = ws.data.loaded && !ws.data.coldAll;
-        if (cold) untrack(() => void ws.data.loadCold());
+        if (cold) untrack(() => void ws.data.loadCold('', 'link'));
         this.#pending = !ws.data.loaded || cold || (!app.syncedOnce && !offline);
         if (this.#pending || offline) return;
       } else this.#pending = false;

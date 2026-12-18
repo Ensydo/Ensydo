@@ -78,7 +78,7 @@ export class Workspace {
         current === 'archive' ||
         (!!savedFilter && (savedFilter.rules.status ?? 'open') !== 'open');
       if (wanted && this.data.loaded && !this.data.coldAll)
-        untrack(() => void this.data.loadCold());
+        untrack(() => void this.data.loadCold('', 'done-view'));
     });
     // Rows glide to a new place within the view shown; not across views, nor while dragging.
     const view = () => `${this.nav.current}|${this.nav.look?.layout ?? ''}`;

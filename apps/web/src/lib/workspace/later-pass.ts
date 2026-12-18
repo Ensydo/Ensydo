@@ -52,19 +52,16 @@ export async function readLater(o: LaterPass): Promise<number | null> {
   return o.live() ? ids.length : null;
 }
 
-/** Records of the later pass shown per read of the view: thousands at once are a long frame */
-export const LATER_SHOWN = 500;
-
 /**
  * Moves up to `max` records the later pass read (`read`) into the view (`view`), leaving out the
  * ones the view has already (a read since had them). Returns those that went in; what's left in
- * `read` waits for the next read (a0A0osC8: ~10k history chunks and comments on a phone were
- * one 150–300 ms frame).
+ * `read` goes in the next step (data.svelte.ts takes them in in steps, the view drawn once:
+ * a0A0osC8, ~10k history chunks and comments on a phone were one 150–300 ms frame).
  */
 export function showLater(
   read: Map<string, LocalRecord>,
   view: Map<string, LocalRecord>,
-  max = LATER_SHOWN,
+  max: number,
 ): LocalRecord[] {
   const shown: LocalRecord[] = [];
   for (const [id, rec] of read) {

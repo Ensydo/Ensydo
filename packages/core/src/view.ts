@@ -521,6 +521,8 @@ const PATCH_LIMIT = 64;
 export class ViewBuilder {
   readonly #inboxName: () => string;
   #view: View | null = null;
+  /** Records taken in by `stage`, not in a view yet */
+  #staged = false;
 
   // The records, and what each kind of them says
   readonly #records = new Map<string, LocalRecord>();
@@ -649,6 +651,7 @@ export class ViewBuilder {
   /** (6p0xZrPZ) The lists this user only watches changed: the view after it. */
   watchedChanged(): View {
     this.#dirty.habits = true;
+    this.#staged = false;
     this.#view = this.#build();
     return this.#view;
   }
@@ -670,6 +673,25 @@ export class ViewBuilder {
   update(changed: Iterable<LocalRecord>, removed: Iterable<string> = []): View {
     // Nothing new (the records as they were, as storage hands back unchanged ones: jwrTKxzX): the
     // same View, so nothing that shows it works anything out again.
+    const touched = this.#apply(changed, removed) || this.#staged;
+    if (!touched && this.#view) return this.#view;
+    this.#staged = false;
+    this.#view = this.#build();
+    return this.#view;
+  }
+
+  /**
+   * Takes records in as `update` does, without working out the view: the next `update` does, for
+   * all of them. Thousands of records (older tasks asked for, the comments and history read after
+   * start) go in a few hundred at a time, the page's turn between them, and the view is worked
+   * out and drawn once (the Agents board: 20 views of 500 records each, ~120 ms apiece).
+   */
+  stage(changed: Iterable<LocalRecord>, removed: Iterable<string> = []) {
+    if (this.#apply(changed, removed)) this.#staged = true;
+  }
+
+  /** Records in and out of the builder's parts; whether any changed */
+  #apply(changed: Iterable<LocalRecord>, removed: Iterable<string>): boolean {
     let touched = false;
     for (const id of removed) {
       const old = this.#records.get(id);
@@ -691,9 +713,7 @@ export class ViewBuilder {
         this.#dirty.reminders = true;
       } else if (this.#reminderRecords.delete(r.id)) this.#dirty.reminders = true;
     }
-    if (!touched && this.#view) return this.#view;
-    this.#view = this.#build();
-    return this.#view;
+    return touched;
   }
 
   // Taking a record's part in, or out

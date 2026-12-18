@@ -409,6 +409,27 @@ export class DexieStorage implements StorageAdapter {
   private readAll(s: Sealer, rows: StoredRecord[]): LocalRecord[] {
     return this.opening(() => rows.map((r) => this.read(s, r)));
   }
+  /**
+   * `readAll` in steps of READ_STEP, with `pause` between them once a slice took MODIFY_SLICE_MS:
+   * opening thousands at once (all older tasks: ~20k records, 0.8 s on a desktop) is a long frame.
+   */
+  private async readAllInSteps(
+    s: Sealer,
+    rows: StoredRecord[],
+    pause?: () => Promise<void>,
+  ): Promise<LocalRecord[]> {
+    if (!pause || rows.length <= READ_STEP) return this.readAll(s, rows);
+    const out: LocalRecord[] = [];
+    let until = performance.now() + MODIFY_SLICE_MS;
+    for (let at = 0; at < rows.length; at += READ_STEP) {
+      if (at && performance.now() >= until) {
+        await pause();
+        until = performance.now() + MODIFY_SLICE_MS;
+      }
+      for (const r of this.readAll(s, rows.slice(at, at + READ_STEP))) out.push(r);
+    }
+    return out;
+  }
   private readSome(
     s: Sealer,
     rows: (StoredRecord | undefined)[],
@@ -471,9 +492,10 @@ export class DexieStorage implements StorageAdapter {
     }
     return out;
   }
-  async all() {
+  /** `pause`: opened in steps, the page's turn between them (readAllInSteps) */
+  async all(pause?: () => Promise<void>) {
     const s = this.keys.now() ?? (await this.keys.get());
-    return this.readAll(s, await this.db.records.toArray());
+    return this.readAllInSteps(s, await this.db.records.toArray(), pause);
   }
   async hot(cutoff: string, defer = false) {
     const began = performance.now();
@@ -571,12 +593,13 @@ export class DexieStorage implements StorageAdapter {
    * What `hot(…, true)` may have left out: the records read after the first screen (core's
    * isLater) that carry their marker, of one space or all. The comments of hot tasks too.
    */
-  async later(spaceId?: string) {
+  async later(spaceId?: string, pause?: () => Promise<void>) {
     const s = await this.sealer();
     const rows = await this.db.records.where(LATER).equals(1).toArray();
-    return this.readAll(
+    return this.readAllInSteps(
       s,
       spaceId === undefined ? rows : rows.filter((r) => r.spaceId === spaceId),
+      pause,
     );
   }
   /** The IDs of those (`later`), to read them a few at a time (getMany) */
@@ -620,10 +643,12 @@ export class DexieStorage implements StorageAdapter {
     );
     return [...sealed, ...plain];
   }
-  async cold(cutoff: string, spaceId?: string) {
+  /** `pause`: opened in steps, the page's turn between them (readAllInSteps) */
+  async cold(cutoff: string, spaceId?: string, pause?: () => Promise<void>) {
     const s = await this.sealer();
     // The indexes hold any string; what counts is isCold (an item's).
-    return this.readAll(s, await this.maybeCold(cutoff, spaceId)).filter((r) => isCold(r, cutoff));
+    const rows = await this.maybeCold(cutoff, spaceId);
+    return (await this.readAllInSteps(s, rows, pause)).filter((r) => isCold(r, cutoff));
   }
   async coldCount(cutoff: string, spaceId?: string) {
     const day = completionDay(cutoff);

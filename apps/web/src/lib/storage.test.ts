@@ -1369,3 +1369,60 @@ describe('change events of big writes (a0A0osC8)', () => {
     db.close();
   });
 });
+
+describe('older tasks read in steps (the Agents board, 21k records in one frame)', () => {
+  it('opens cold, later and all records in steps, the page’s turn between, as at once', async () => {
+    const now = Date.now();
+    const db = new EnsydoDb(`cold-steps-${Math.random()}`);
+    const storage = new DexieStorage(db);
+    const ago = (days: number) => new Date(now - days * DAY_MS).toISOString();
+    const records = Array.from(
+      { length: 300 },
+      (_, i) =>
+        ({
+          id: `t${String(i).padStart(3, '0')}`,
+          spaceId: i % 2 ? 'S' : 'T',
+          keyId: 'S:1',
+          payload: {
+            type: 'item',
+            schema: 4,
+            ts: {},
+            fields: { title: `Task ${i}`, order: 'a0', completedAt: i % 3 ? ago(70) : null },
+          },
+          seq: 3,
+          dirty: false,
+          rev: 1,
+          synced: null,
+          pending: null,
+        }) as unknown as LocalRecord,
+    );
+    await storage.modify(
+      records.map((r) => r.id),
+      (_, id) => records.find((r) => r.id === id),
+    );
+    const cutoff = coldCutoff(now);
+    const ids = (rs: LocalRecord[]) => rs.map((r) => r.id).sort();
+    const atOnce = {
+      cold: ids(await storage.cold(cutoff)),
+      coldT: ids(await storage.cold(cutoff, 'T')),
+      all: ids(await storage.all()),
+    };
+    expect(atOnce.cold).toHaveLength(200);
+    // Every call of the clock a millisecond on: a step of 50 is over the slice.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1));
+    let pauses = 0;
+    const pause = async () => void pauses++;
+    try {
+      expect(ids(await storage.cold(cutoff, undefined, pause))).toEqual(atOnce.cold);
+      expect(pauses).toBeGreaterThan(0);
+      const before = pauses;
+      expect(ids(await storage.cold(cutoff, 'T', pause))).toEqual(atOnce.coldT);
+      expect(ids(await storage.all(pause))).toEqual(atOnce.all);
+      expect(pauses).toBeGreaterThan(before);
+    } finally {
+      vi.restoreAllMocks();
+      db.close();
+    }
+  });
+});
