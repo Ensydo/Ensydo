@@ -24,6 +24,7 @@ use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::{db, routes};
+use ensydo_types::protocol::SYNC_PROTOCOL;
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -641,7 +642,7 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
 
     let token_a = "0".repeat(32);
     let upload = json!({
-        "protocol": 5,
+        "protocol": SYNC_PROTOCOL,
         "reminders": [{ "token": token_a, "fire_at": "2099-01-01T10:00:00+02:00" }],
         "events": [{ "token": "e".repeat(32), "fire_at": "2099-01-02T00:00:00Z" }],
     });
@@ -663,13 +664,13 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(protocol, Some(5));
+    assert_eq!(protocol.map(u32::try_from), Some(Ok(SYNC_PROTOCOL)));
     // Without events, the event slot stays.
     let a = w
         .call(
             "PUT",
             "/api/reminders",
-            Some(json!({ "protocol": 5, "reminders": [] })),
+            Some(json!({ "protocol": SYNC_PROTOCOL, "reminders": [] })),
             &token,
         )
         .await;
