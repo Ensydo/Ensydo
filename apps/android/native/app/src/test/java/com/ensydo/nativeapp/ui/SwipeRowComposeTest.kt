@@ -198,6 +198,25 @@ class SwipeRowComposeTest : NotesComposeTest() {
         assertTrue(checked.isEmpty())
     }
 
+    // One rule for every row (dZMelzwY): selected only when let go without moving, never while the
+    // finger is still on it; a hold that moves on selects nothing (here no drag takes it).
+    // @feature:tasks.selection
+    @Test
+    fun a_long_press_selects_only_when_let_go_without_moving() {
+        show(RowSelection(toggle = { picked += "toggle:$it" }, hold = { picked += it }))
+        rule.onNodeWithTag("task-t1").performTouchInput { down(Offset(300f, 20f)) }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertTrue("not selected while held", picked.isEmpty())
+        rule.onNodeWithTag("task-t1").performTouchInput {
+            moveBy(Offset(0f, 80f))
+            up()
+        }
+        rule.waitForIdle()
+        assertTrue("moved after the hold: nothing selected", picked.isEmpty())
+        assertEquals(0, opened)
+    }
+
     // @feature:tasks.selection
     @Test
     fun a_tap_still_opens_the_task() {
