@@ -1,5 +1,7 @@
 # Agents are identities owned by a person, paired by a one-time code
 
+> **Superseded in part** by [Agent keys let each session sign in as the agent](agent-keys-let-each-session-sign-in-as-the-agent.md): an agent can also log in with a reusable key its owner makes.
+
 - **An agent is a `users` row with `owner_id` set** (the person it belongs to): no email, no password, no passkeys, no key blob. It has what every user has for sharing: a personal space, a master key of its own and the identity key pair derived from it (`user_keys`), so it's added to lists exactly like a person, through the existing end-to-end sharing.
   **Why:** a second paid seat with its own email and password isn't an option once accounts cost money; but attribution (comments and edits under the agent's name), assigning tasks to it, and list-by-list access are what an agent needs. Reusing users, spaces and shares keeps every permission check as it is.
 - **The person's client makes the agent's master key**, registers the agent's public key (`POST /api/agents`) and keeps the key in an `agent` record in the person's personal space (`{ agentId, name, key }`, encrypted with the person's MK like a key record).

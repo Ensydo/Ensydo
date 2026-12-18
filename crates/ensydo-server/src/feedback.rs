@@ -81,7 +81,8 @@ pub enum Access {
     Drafts,
 }
 
-/// `feedbackAccess`: an admin, or an agent of one that was allowed; never an API key's session.
+/// `feedbackAccess`: an admin, or an agent of one that was allowed (paired or with an agent key);
+/// never a person's API key's session.
 ///
 /// # Errors
 /// The database fails.
@@ -90,7 +91,7 @@ pub async fn access(
     user: &User,
     api_key: Option<Uuid>,
 ) -> Result<Option<Access>, ApiError> {
-    if api_key.is_some() {
+    if api_key.is_some() && user.agent_of.is_none() {
         return Ok(None);
     }
     if user.admin && user.agent_of.is_none() {

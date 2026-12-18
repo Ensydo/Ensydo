@@ -348,6 +348,19 @@
     "access": "human",
     "scope": "own"
   },
+  "GET /api/agents/:id/keys": {
+    "access": "human",
+    "scope": "own"
+  },
+  "POST /api/agents/:id/keys": {
+    "access": "human",
+    "recent": true,
+    "scope": "own"
+  },
+  "DELETE /api/agents/:id/keys/:key": {
+    "access": "human",
+    "scope": "own"
+  },
   "GET /api/api-keys": {
     "access": "human"
   },

@@ -475,6 +475,258 @@ with_db!(api_keys_log_in_and_are_revoked, async |url: String| {
     );
 });
 
+with_db!(
+    agent_keys_sign_the_agent_in_and_are_revoked,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, token) = w.person("ann@example.com").await;
+        let (_, bob) = w.person("bob@example.com").await;
+        let agent = w
+            .call(
+                "POST",
+                "/api/agents",
+                Some(json!({ "publicKey": key32('a'), "kemPublicKey": kem() })),
+                &token,
+            )
+            .await
+            .json()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let keys = format!("/api/agents/{agent}/keys");
+        let sealed = json!({ "nonce": "AAAA", "ciphertext": "AAAAAA==" });
+        let name = json!({ "nonce": "BBBB", "ciphertext": "BBBB" });
+        let key = |n: u128, c: char| json!({ "id": Uuid::from_u128(n).to_string(), "auth": key32(c), "sealed": sealed, "name": name });
+        let id = Uuid::from_u128(1).to_string();
+
+        // Only its owner, as themselves and recently, makes one.
+        let other = w.call("POST", &keys, Some(key(1, 'k')), &bob).await;
+        assert_eq!(other.status, StatusCode::NOT_FOUND, "{}", other.body);
+        assert_eq!(
+            w.call("GET", &keys, None, &bob).await.status,
+            StatusCode::NOT_FOUND
+        );
+        let db = w.pool.get().await.unwrap();
+        let stale = create_session(&**db, ann, None, false, None, false)
+            .await
+            .unwrap();
+        let old = w.call("POST", &keys, Some(key(1, 'k')), &stale).await;
+        assert_eq!(
+            (old.status, old.body.as_str()),
+            (StatusCode::FORBIDDEN, r#"{"error":"reauth_required"}"#)
+        );
+        let made = w.call("POST", &keys, Some(key(1, 'k')), &token).await;
+        assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        assert_eq!(made.json(), json!({ "id": id }));
+        let mails = w.mails_to("ann@example.com", 1).await;
+        assert_eq!(mails.len(), 1);
+        assert!(
+            mails[0]
+                .1
+                .contains("An API key was added to your Ensydo account"),
+            "{}",
+            mails[0].1
+        );
+        // Not one of the owner's own keys.
+        assert_eq!(
+            w.call("GET", "/api/api-keys", None, &token).await.json(),
+            json!({ "keys": [] })
+        );
+        let list = w.call("GET", &keys, None, &token).await;
+        assert_eq!(list.cache.as_deref(), Some("no-store"));
+        let listed = &list.json()["keys"][0];
+        assert_eq!(listed["id"], id.as_str());
+        assert_eq!(listed["name"], name);
+        assert_eq!(listed["lastUsedAt"], Value::Null);
+
+        // Each login is a session of the agent's own.
+        let mut tokens = Vec::new();
+        for _ in 0..2 {
+            let a = w
+                .call(
+                    "POST",
+                    "/api/auth/key",
+                    Some(json!({ "auth": key32('k') })),
+                    "",
+                )
+                .await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            let got = a.json();
+            assert_eq!(got["userId"], agent.as_str());
+            assert_eq!(got["keyId"], id.as_str());
+            assert_eq!(got["sealed"], sealed);
+            tokens.push(got["token"].as_str().unwrap().to_owned());
+        }
+        let (one, two) = (tokens[0].clone(), tokens[1].clone());
+        assert_ne!(one, two);
+        let me = w.call("GET", "/api/me", None, &one).await.json();
+        assert_eq!(me["agentOf"], ann.to_string().as_str());
+        assert_eq!(me["apiKey"], id.as_str());
+        assert_eq!(
+            w.call("GET", "/api/me", None, &two).await.status,
+            StatusCode::OK
+        );
+        // A key's sessions don't manage keys or agents.
+        for path in [keys.as_str(), "/api/api-keys", "/api/agents"] {
+            let refused = w.call("GET", path, None, &one).await;
+            assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}");
+        }
+        let listed = w.call("GET", &keys, None, &token).await.json();
+        assert!(listed["keys"][0]["lastUsedAt"].is_string());
+
+        // Revoked: its sessions end, and it logs in no more.
+        let path = format!("{keys}/{id}");
+        assert_eq!(
+            w.call("DELETE", &path, None, &bob).await.status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            w.call("DELETE", &path, None, &token).await.status,
+            StatusCode::NO_CONTENT
+        );
+        for t in [&one, &two] {
+            assert_eq!(
+                w.call("GET", "/api/me", None, t).await.status,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let again = w
+            .call(
+                "POST",
+                "/api/auth/key",
+                Some(json!({ "auth": key32('k') })),
+                "",
+            )
+            .await;
+        assert_eq!(
+            (again.status, again.body.as_str()),
+            (StatusCode::NOT_FOUND, r#"{"error":"invalid_key"}"#)
+        );
+        assert_eq!(
+            w.call("DELETE", &path, None, &token).await.status,
+            StatusCode::NOT_FOUND
+        );
+
+        // At most 10 per agent.
+        for n in 0..10 {
+            let c = char::from(b'a' + u8::try_from(n).unwrap());
+            let made = w.call("POST", &keys, Some(key(10 + n, c)), &token).await;
+            assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        }
+        let over = w.call("POST", &keys, Some(key(99, 'z')), &token).await;
+        assert_eq!(
+            (over.status, over.body.as_str()),
+            (StatusCode::CONFLICT, r#"{"error":"too_many_api_keys"}"#)
+        );
+
+        // "Sign out everywhere" revokes them all, with their sessions.
+        let session = w
+            .call(
+                "POST",
+                "/api/auth/key",
+                Some(json!({ "auth": key32('a') })),
+                "",
+            )
+            .await
+            .json()["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            w.call(
+                "DELETE",
+                &format!("/api/agents/{agent}/sessions"),
+                None,
+                &token
+            )
+            .await
+            .status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            w.call("GET", "/api/me", None, &session).await.status,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            w.call("GET", &keys, None, &token).await.json(),
+            json!({ "keys": [] })
+        );
+
+        // So does a password reset's revoking every way in.
+        let made = w.call("POST", &keys, Some(key(50, 'r')), &token).await;
+        assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        let revoked = ensydo_server::logins::revoke_ways_in(&**db, ann, None)
+            .await
+            .unwrap();
+        assert_eq!(revoked.agents, 1);
+        let left = db
+            .query(
+                "select 1 from api_keys where user_id = $1",
+                &[&Uuid::parse_str(&agent).unwrap()],
+            )
+            .await
+            .unwrap();
+        assert!(left.is_empty());
+    }
+);
+
+with_db!(
+    an_agent_key_keeps_the_feedback_its_admin_allowed,
+    async |url: String| {
+        let w = world_with(&url, &[("ENSYDO_FEEDBACK", "true")]);
+        let (ann, token) = w.person("ann@example.com").await;
+        let db = w.pool.get().await.unwrap();
+        db.execute("update users set role = 'admin' where id = $1", &[&ann])
+            .await
+            .unwrap();
+        let agent = w
+            .call(
+                "POST",
+                "/api/agents",
+                Some(json!({ "publicKey": key32('a'), "kemPublicKey": kem() })),
+                &token,
+            )
+            .await
+            .json()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let allow = format!("/api/agents/{agent}/feedback");
+        let on = w
+            .call("PUT", &allow, Some(json!({ "on": true })), &token)
+            .await;
+        assert_eq!(on.status, StatusCode::NO_CONTENT, "{}", on.body);
+        let sealed = json!({ "nonce": "AAAA", "ciphertext": "AAAAAA==" });
+        let key = |id: u128, c: char| json!({ "id": Uuid::from_u128(id).to_string(), "auth": key32(c), "sealed": sealed, "name": sealed });
+        let path = format!("/api/agents/{agent}/keys");
+        let made = w.call("POST", &path, Some(key(1, 'g')), &token).await;
+        assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        let made = w
+            .call("POST", "/api/api-keys", Some(key(2, 'p')), &token)
+            .await;
+        assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        let me_with = |c: char| {
+            let w = &w;
+            async move {
+                let login = w
+                    .call(
+                        "POST",
+                        "/api/auth/key",
+                        Some(json!({ "auth": key32(c) })),
+                        "",
+                    )
+                    .await
+                    .json();
+                let token = login["token"].as_str().unwrap().to_owned();
+                w.call("GET", "/api/me", None, &token).await.json()
+            }
+        };
+        // The agent reads it with a key as after a pairing; the admin's own API key never does.
+        assert!(me_with('g').await["feedback"].is_object());
+        assert!(me_with('p').await.get("feedback").is_none());
+    }
+);
+
 with_db!(the_profile_space_and_settings, async |url: String| {
     let w = world(&url);
     let (ann, token) = w.person("ann@example.com").await;
