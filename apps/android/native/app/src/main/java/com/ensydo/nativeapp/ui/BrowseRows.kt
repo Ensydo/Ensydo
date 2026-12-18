@@ -191,6 +191,9 @@ private val areaRows: BrowseRows = {
                             menus.open = id
                         }
                     },
+                    icon = area.icon,
+                    color = area.color,
+                    legacy = area.legacy,
                 )
             } else {
                 Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))

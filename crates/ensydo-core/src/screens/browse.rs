@@ -179,6 +179,13 @@ pub struct AreaEntry {
     /// Its colour as stored, for Edit area to start from; `None` for none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Its icon, for its heading (the web's ListIcon of the area); `None` for "Shared with you"
+    /// and "Personal", which have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ListIcon>,
+    /// A plain list heading the group (nesting from before areas, the kernel's `legacy`): its
+    /// icon drawn as a list's, not on an area's square.
+    pub legacy: bool,
     /// The names of the lists inside it, theirs and so on (`sublistsDeep`), for the question its
     /// Archive and Delete ask first (AreaArchiveDialog, TrashListDialog); empty: no question.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -445,6 +452,8 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
                 shared: g.key == ensydo_kernel::areas::SHARED_WITH_YOU,
                 icon_stored: look("icon"),
                 color: look("color"),
+                icon: head.map(|_| ListIcon::of(look("icon").as_deref(), false)),
+                legacy: g.legacy,
                 inside: head
                     .map(|a| {
                         sublists_deep(&nested, &a.id)

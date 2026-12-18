@@ -110,7 +110,7 @@ class AreaMenus(val actions: AreaActions) {
  */
 // @feature:areas.manage
 @Composable
-fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, onMenu: (() -> Unit)?) {
+fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, onMenu: (() -> Unit)?) {
     val c = LocalColors.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PressBox(
@@ -121,6 +121,12 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(Modifier.padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Its icon (3KkysFsI: areas showed none), as the web's: an area's on a square in its
+                // colour (AreaMark), a list heading a group (legacy nesting) as a list's.
+                if (icon != null) {
+                    if (legacy) ListMark(false, color, icon, size = 16.dp) else AreaMark(color, icon)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Txt(name, Type.label, if (current) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(4.dp))
                 Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)

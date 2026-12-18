@@ -3,6 +3,9 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.ui.tokens.Radii
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -225,6 +228,23 @@ fun ListMark(inbox: Boolean, color: String?, glyph: ListGlyph? = null, size: Dp 
         else -> c.tint(color)
     }
     GlyphMark(glyph ?: ListGlyph.Lucide(if (inbox) LucidePaths.Inbox else LucidePaths.List), tint, size)
+}
+
+/**
+ * An area's mark (the web's AreaIcon): its icon on a square in its colour, the icon in the colour on
+ * that fill; with no colour the square is the foreground at 80 % and the icon the page's colour.
+ */
+@Composable
+fun AreaMark(color: String?, glyph: ListGlyph?, size: Dp = 20.dp) {
+    val c = LocalColors.current
+    val tone = c.tone(color)
+    Box(
+        Modifier.size(size).background(tone?.fill ?: c.foreground.copy(alpha = 0.8f), RoundedCornerShape(Radii.radiusSm))
+            .testTag("area-icon"),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlyphMark(glyph ?: ListGlyph.Lucide(LucidePaths.List), tone?.on ?: c.background, size * 0.6f)
+    }
 }
 
 /** Draws a [ListGlyph] in [size]: the icon in [tint], or the emoji at the size's text size. */

@@ -12,6 +12,10 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.lucide.Star
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.LucidePaths
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -28,8 +32,13 @@ class ArrangeScreenshotTest {
                 "home", "Home", false,
                 listOf(BrowsePlace("garden", "Garden", 0, 0, color = "green"), BrowsePlace("chores", "Chores", 0, 0, color = "orange")),
                 mine = true, movable = Movable(0, last = false),
+                color = "green", icon = ListGlyph.Lucide(LucidePaths.Star),
             ),
-            BrowseArea("work", "Work", false, listOf(BrowsePlace("plans", "Plans", 0, 0, color = "blue")), mine = true, movable = Movable(1, last = true)),
+            // Its icon on a square (AreaMark), the default's without a colour.
+            BrowseArea(
+                "work", "Work", false, listOf(BrowsePlace("plans", "Plans", 0, 0, color = "blue")),
+                mine = true, movable = Movable(1, last = true), icon = ListGlyph.Lucide(LucidePaths.List),
+            ),
             BrowseArea(null, null, true, listOf(BrowsePlace("club", "Book club", 0, 0))),
         ),
         headings = true,

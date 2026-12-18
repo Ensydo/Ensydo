@@ -369,8 +369,34 @@ fn lists_without_an_area_are_in_a_personal_one() {
         (None, None)
     );
     assert!(!b.areas[0].shared);
+    // No icon on "Personal": it's no area (3KkysFsI).
+    assert_eq!(b.areas[0].icon, None);
     let names: Vec<_> = b.areas[0].lists.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(names, ["work", "home"]);
+}
+
+#[test]
+fn a_plain_list_heading_a_group_is_marked_legacy() {
+    // Nesting from before areas: a list's sublists group under it (3KkysFsI: its icon is drawn
+    // as a list's, an area's on a square).
+    let mut r = base();
+    r.push(list("home", "a2", false));
+    r.push(in_area("garden", "b1", "home"));
+    r.push(area("club", "a3"));
+    let b = browse_of(r);
+    let home = b
+        .areas
+        .iter()
+        .find(|a| a.id.as_deref() == Some("home"))
+        .unwrap();
+    assert!(home.legacy);
+    assert!(home.icon.is_some());
+    let club = b
+        .areas
+        .iter()
+        .find(|a| a.id.as_deref() == Some("club"))
+        .unwrap();
+    assert!(!club.legacy);
 }
 
 #[test]
@@ -424,6 +450,19 @@ fn an_area_carries_its_looks_and_its_lists_inside() {
         (None, None)
     );
     assert!(club.inside.is_empty());
+    // Its icon for its heading in Browse (3KkysFsI): its own, else the default.
+    assert_eq!(
+        home.icon,
+        Some(ListIcon::Lucide {
+            name: "house".into()
+        })
+    );
+    assert_eq!(
+        club.icon,
+        Some(ListIcon::Lucide {
+            name: "list".into()
+        })
+    );
 }
 
 fn spaces(v: &Value) -> Vec<SpaceInfo> {

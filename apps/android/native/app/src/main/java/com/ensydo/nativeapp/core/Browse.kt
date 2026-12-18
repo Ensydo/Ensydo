@@ -73,6 +73,10 @@ data class BrowseArea(
     val inside: List<String> = emptyList(),
     val mine: Boolean = false,
     val movable: Movable? = null,
+    /** Its icon for its heading (the core's, its own or the default); null for "Shared with you" and "Personal". */
+    val icon: ListGlyph? = null,
+    /** A plain list heading the group (nesting from before areas): its icon drawn as a list's, not on a square. */
+    val legacy: Boolean = false,
 )
 
 /** An area's place among the user's own areas (the core's `moveArea` `to` is [at] ± 1). */
@@ -118,6 +122,8 @@ data class BrowseModel(
                     lists = a.getJSONArray("lists").objects().map(::place),
                     iconStored = a.text("iconStored"),
                     color = a.text("color"),
+                    icon = a.optJSONObject("icon")?.let(::listGlyph),
+                    legacy = a.optBoolean("legacy"),
                     inside = a.optJSONArray("inside")?.let { n -> (0 until n.length()).map(n::getString) }.orEmpty(),
                     mine = a.optBoolean("mine"),
                     movable = a.optJSONObject("movable")?.let { m -> Movable(m.getInt("at"), m.optBoolean("last")) },
