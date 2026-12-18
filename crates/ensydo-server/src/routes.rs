@@ -11,6 +11,7 @@ use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError};
 
 mod admin;
+mod agent_keys;
 mod agents;
 mod api_keys;
 mod auth;
@@ -107,6 +108,9 @@ fn agent_routes(api: Api) -> Result<Api, BuildError> {
         .route_with_limit("PUT /api/agents/:id/feedback", 1024, agents::feedback)?
         .route_with_limit("POST /api/agents/:id/pairing", 8192, agents::open_pairing)?
         .route("DELETE /api/agents/:id/pairing", agents::close_pairing)?
+        .route("GET /api/agents/:id/keys", agent_keys::list)?
+        .route_with_limit("POST /api/agents/:id/keys", 8192, agent_keys::create)?
+        .route("DELETE /api/agents/:id/keys/:key", agent_keys::delete)?
         .route_with_limit("POST /api/auth/agent", 1024, agents::login)?
         .route("GET /api/api-keys", api_keys::list)?
         .route_with_limit("POST /api/api-keys", 8192, api_keys::create)?

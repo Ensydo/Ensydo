@@ -52,7 +52,7 @@ fn refused(status: StatusCode, code: &'static str) -> ApiError {
     ApiError::refused(status, code)
 }
 
-fn not_found() -> ApiError {
+pub(super) fn not_found() -> ApiError {
     refused(StatusCode::NOT_FOUND, "not_found")
 }
 
@@ -183,7 +183,7 @@ pub(super) mod schema {
 }
 
 /// Whether `agent` is an agent of `owner`'s (agents.ts `isAgentOf`).
-async fn is_agent_of(
+pub(super) async fn is_agent_of(
     db: &tokio_postgres::Client,
     agent: Uuid,
     owner: Uuid,
@@ -403,6 +403,9 @@ async fn sign_out(
     }
     match session {
         None => {
+            // Its keys too (and their sessions with them), so no machine signs in again with one.
+            db.execute("delete from api_keys where user_id = $1", &[&agent])
+                .await?;
             db.execute("delete from sessions where user_id = $1", &[&agent])
                 .await?;
         }
@@ -421,8 +424,8 @@ async fn sign_out(
     Ok(no_content())
 }
 
-/// DELETE /api/agents/:id/sessions: signs the agent out everywhere; it needs a new code to
-/// work again.
+/// DELETE /api/agents/:id/sessions: signs the agent out everywhere and revokes its keys; it
+/// needs a new code or key to work again.
 pub(super) async fn sign_out_all(
     State(state): State<AppRef>,
     caller: Caller,

@@ -20,30 +20,14 @@ use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, cookies, no_content};
 use crate::passwords::{self, ARGON2_SLOTS, LoginCheck, LoginThrottle};
 
-/// feedback.ts `feedbackAccess`: admins, and agents their admin let draft feedback. Never an
-/// API key's session.
+/// feedback.ts `feedbackAccess` ([`crate::feedback::access`]): admins, and agents their admin
+/// let draft feedback. Never a person's API key's session.
 async fn feedback_access(
-    db: &tokio_postgres::Client,
+    db: &impl deadpool_postgres::GenericClient,
     user: &User,
     api_key: Option<Uuid>,
 ) -> Result<bool, ApiError> {
-    if api_key.is_some() {
-        return Ok(false);
-    }
-    if user.admin && user.agent_of.is_none() {
-        return Ok(true);
-    }
-    if user.agent_of.is_none() {
-        return Ok(false);
-    }
-    Ok(db
-        .query_opt(
-            "select 1 from users a join users o on o.id = a.owner_id
-             where a.id = $1 and a.feedback_drafts and o.role = 'admin' and o.blocked_at is null",
-            &[&user.id],
-        )
-        .await?
-        .is_some())
+    Ok(crate::feedback::access(db, user, api_key).await?.is_some())
 }
 
 /// The signed-in account. `?locale=` (the app's language, sent with every start) becomes the

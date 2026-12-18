@@ -157,8 +157,8 @@ impl Revoked {
     }
 }
 
-/// After a password reset: every API key (with its sessions), every agent's sessions and open
-/// pairing codes, every passkey but `keep` (kept only if it signed in within a reset link's
+/// After a password reset: every API key (with its sessions), every agent's sessions, keys and
+/// open pairing codes, every passkey but `keep` (kept only if it signed in within a reset link's
 /// lifetime), and the user's own sessions: `revokeWaysIn` with `passkeys: { keep }`.
 ///
 /// # Errors
@@ -192,6 +192,9 @@ async fn revoke(
     let row = db
         .query_one(
             "with keys as (delete from api_keys where user_id = $1 returning id),
+             agent_keys as (
+               delete from api_keys where user_id in (select id from users where owner_id = $1)
+               returning user_id),
              signed_out as (
                delete from sessions where user_id in (select id from users where owner_id = $1)
                returning user_id),
@@ -205,7 +208,8 @@ async fn revoke(
              own as (delete from sessions where user_id = $1 returning id)
              select (select count(*) from keys)::int as api_keys,
                (select count(*) from (select user_id from signed_out
-                  union select agent_id from codes) a)::int as agents,
+                  union select agent_id from codes
+                  union select user_id from agent_keys) a)::int as agents,
                (select count(*) from passkeys)::int as passkeys",
             &[&user_id, &keep, &RESET_TTL_MS, &passkeys],
         )

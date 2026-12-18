@@ -31,20 +31,19 @@ fn refused(status: StatusCode, code: &'static str) -> ApiError {
     ApiError::refused(status, code)
 }
 
-fn no_store_json(status: StatusCode, body: Value) -> Response {
+pub(super) fn no_store_json(status: StatusCode, body: Value) -> Response {
     let mut res = (status, Json(body)).into_response();
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
 }
 
-/// GET /api/api-keys: the person's keys; last used is the later of its last login and its
-/// sessions' last request: `listApiKeys`.
-pub(super) async fn list(
-    State(state): State<AppRef>,
-    caller: Caller,
-) -> Result<Response, ApiError> {
-    let db = state.pool.get().await?;
+/// The keys of `user` (a person, or an agent of theirs), oldest first; last used is the later of
+/// its last login and its sessions' last request: `listApiKeys`.
+pub(super) async fn keys_of(
+    db: &tokio_postgres::Client,
+    user: Uuid,
+) -> Result<Vec<Value>, ApiError> {
     let sql = format!(
         "select k.id, k.name, {created} as created_at, {used} as last_used_at
          from api_keys k where k.user_id = $1 order by k.created_at",
@@ -52,8 +51,7 @@ pub(super) async fn list(
         used = iso("greatest(k.last_used_at, (
                select max(s.last_seen_at) from sessions s where s.api_key_id = k.id))"),
     );
-    let keys = db
-        .query(&sql, &[&caller.session.user.id])
+    db.query(&sql, &[&user])
         .await?
         .iter()
         .map(|r| -> Result<Value, ApiError> {
@@ -64,7 +62,16 @@ pub(super) async fn list(
                 "lastUsedAt": r.try_get::<_, Option<String>>("last_used_at")?,
             }))
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+/// GET /api/api-keys: the person's keys ([`keys_of`]).
+pub(super) async fn list(
+    State(state): State<AppRef>,
+    caller: Caller,
+) -> Result<Response, ApiError> {
+    let db = state.pool.get().await?;
+    let keys = keys_of(&db, caller.session.user.id).await?;
     Ok(no_store_json(StatusCode::OK, json!({ "keys": keys })))
 }
 
@@ -76,22 +83,23 @@ pub(super) struct CreateBody {
     name: schema::Sealed,
 }
 
-/// POST /api/api-keys: keeps a new key (`createApiKey`). 409 `conflict` when the id is taken,
-/// 409 `too_many_api_keys` past [`MAX_API_KEYS`].
-pub(super) async fn create(
-    State(state): State<AppRef>,
-    caller: Caller,
-    client: ClientInfo,
-    JsonBody(body): JsonBody<CreateBody>,
+/// Keeps a new key for `user` (a person, or an agent of theirs) and emails `notify` about it:
+/// `createApiKey`. 409 `conflict` when the id is taken, 409 `too_many_api_keys` past
+/// [`MAX_API_KEYS`] keys of `user`.
+pub(super) async fn add_key(
+    state: &AppRef,
+    user: Uuid,
+    notify: Uuid,
+    client: &ClientInfo,
+    body: &CreateBody,
 ) -> Result<Response, ApiError> {
     let id = checks::body_uuid(&body.id, "id")?;
     schema::key32(&body.auth, "auth")?;
     body.sealed.check(4096, "sealed")?;
     body.name.check(1024, "name")?;
-    let user = caller.session.user.id;
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
-    // One at a time per person, so two requests at once can't both pass the limit.
+    // One at a time per user, so two requests at once can't both pass the limit.
     tx.execute("select 1 from users where id = $1 for update", &[&user])
         .await?;
     let n: i64 = tx
@@ -122,8 +130,19 @@ pub(super) async fn create(
     if added.is_empty() {
         return Err(refused(StatusCode::CONFLICT, "conflict"));
     }
-    sign_in_added(&state, user, Added::ApiKey, client.user_agent.as_deref());
+    sign_in_added(state, notify, Added::ApiKey, client.user_agent.as_deref());
     Ok((StatusCode::CREATED, Json(json!({ "id": id.to_string() }))).into_response())
+}
+
+/// POST /api/api-keys: keeps a new key of the person's ([`add_key`]).
+pub(super) async fn create(
+    State(state): State<AppRef>,
+    caller: Caller,
+    client: ClientInfo,
+    JsonBody(body): JsonBody<CreateBody>,
+) -> Result<Response, ApiError> {
+    let user = caller.session.user.id;
+    add_key(&state, user, user, &client, &body).await
 }
 
 /// DELETE /api/api-keys/:id: revokes the key; it and every session made with it end at once.
