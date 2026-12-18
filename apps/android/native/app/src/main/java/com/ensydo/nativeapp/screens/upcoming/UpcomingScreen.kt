@@ -44,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,13 +57,17 @@ import com.ensydo.nativeapp.screens.calendar.EventSheet
 import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
 import com.ensydo.nativeapp.screens.calendar.heldEvent
 import com.ensydo.nativeapp.screens.calendar.minuteClock
-import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
-import com.ensydo.nativeapp.screens.list.stuckHeading
+import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.SectionJumpMenu
+import com.ensydo.nativeapp.screens.list.headIsland
+import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.screens.list.sectionAt
+import com.ensydo.nativeapp.ui.PILL_GROWN
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -99,8 +102,7 @@ fun UpcomingScreen(
 /**
  * Upcoming's page for a state: stateless, so previews and the screenshot test draw it from a fixed
  * model. Each group is the list's heading (overdue in red, a day with its date and how far off it
- * is, later, no date) over its rows; the heading on top sticks under the header pill, as a
- * list's. The rows of a window not read yet are placeholders of a row's height. Above them, the
+ * is, later, no date) over its rows; the pill names the group under it, as a list's (C3b). The rows of a window not read yet are placeholders of a row's height. Above them, the
  * calendars' events of the week under Schedule (the web's `ScheduleBlock` with seven days), by
  * day; the "now" line among today's moves with the clock (read in today's item only; [now] fixes
  * it, for the screenshots), a tap on one opens it ([onOpenEvent]).
@@ -128,16 +130,14 @@ fun UpcomingContent(
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val insetPx = with(density) { (status + 58.dp).roundToPx() }
-    val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
-
-    val headings = remember(model) { model?.let(::headingIndices).orEmpty() }
-    fun stuckNow() = listState.layoutInfo.visibleItemsInfo.let { visible ->
-        val first = visible.firstOrNull() ?: return@let null
-        stuckHeading(headings, first.index, { i -> visible.firstOrNull { it.index == i }?.offset }, insetPx, heightPx)
+    // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
+    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val starts = remember(model) { model?.let(::headStarts).orEmpty() }
+    val currentKey by remember(starts, linePx) {
+        derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    // Only which heading sticks is read here; where it sits is read in the layer.
-    val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
-    val stuckPart = stuckIndex?.let { i -> model?.let { partAt(it, i) } }
+    val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
+    var sectionsOpen by remember { mutableStateOf(false) }
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -235,14 +235,15 @@ fun UpcomingContent(
             ui,
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { listTop = it.positionInRoot().y },
-            overlay = {
-                val part = stuckPart
-                val h = part?.head
-                if (h != null) {
-                    Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                        PartHeadingRow(h, folded = false, onTap = null)
-                    }
+            section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
+            onSection = { sectionsOpen = true },
+            sectionMenu = {
+                model?.let { m ->
+                    val sections = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
+                    SectionJumpMenu(sections, { k -> starts.firstOrNull { it.second == k }?.first }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                 }
+            },
+            overlay = {
                 // Where a lifted row would drop: a line under the day's heading.
                 slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
             },
@@ -250,7 +251,7 @@ fun UpcomingContent(
             // Nothing until the core's first model: no spinner for the few ms it takes.
             if (model != null) {
                 schedule(model.events, now, onOpenEvent)
-                upcoming(model, ui, stuckPart?.key, onOpenTask, onCheck)
+                upcoming(model, ui, onOpenTask, onCheck)
             }
         }
     }
@@ -310,7 +311,6 @@ private val DAY_GAP = 8.dp
 private fun LazyListScope.upcoming(
     model: UpcomingModel,
     ui: Chrome,
-    stuckKey: String?,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
 ) {
@@ -320,9 +320,7 @@ private fun LazyListScope.upcoming(
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(Modifier.graphicsLayer { alpha = if (stuckKey == part.key) 0f else 1f }) {
-                    PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
-                }
+                PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
             }
         }
         items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
@@ -362,17 +360,11 @@ private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit) {
     }
 }
 
-/** The list item index of each heading, in order. */
-internal fun headingIndices(model: UpcomingModel): List<Int> {
-    val out = ArrayList<Int>()
-    walk(model) { part, i -> if (part.head != null) out.add(i) }
+/** Each heading's list item index and its part's key, in order: where each section starts. */
+internal fun headStarts(model: UpcomingModel): List<Pair<Int, String>> {
+    val out = ArrayList<Pair<Int, String>>()
+    walk(model) { part, i -> if (part.head != null) out.add(i to part.key) }
     return out
-}
-
-private fun partAt(model: UpcomingModel, index: Int): ListPart? {
-    var found: ListPart? = null
-    walk(model) { part, i -> if (part.head != null && i == index) found = part }
-    return found
 }
 
 /**

@@ -52,7 +52,7 @@ class AreaModelTest {
     fun coreRangeMapsTheRowsOnScreenToTheCoresItems() {
         val model = AreaModel.parse(JSONObject(areaWindow(from = 0, ids = listOf("c1", "c2", "c3", "g0"))))
         // Items on screen: 0 header, 1 gap, 2 Chores, 3–5 its rows, 6 gap, 7 Garden, 8 its row.
-        assertEquals(listOf(2, 7), headingIndices(model))
+        assertEquals(listOf(2, 7), headStarts(model).map { it.first })
         assertEquals(1..3, coreRange(model, 0, 5))
         assertEquals(3..5, coreRange(model, 5, 8))
         assertNull(coreRange(model, 0, 2))

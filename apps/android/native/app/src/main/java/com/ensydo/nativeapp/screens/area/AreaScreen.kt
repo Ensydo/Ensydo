@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.screens.area
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -19,11 +18,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,11 +33,14 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
-import com.ensydo.nativeapp.screens.list.stuckHeading
+import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.SectionJumpMenu
+import com.ensydo.nativeapp.screens.list.sectionAt
+import com.ensydo.nativeapp.ui.IslandSection
+import com.ensydo.nativeapp.ui.PILL_GROWN
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
@@ -74,7 +77,7 @@ fun AreaScreen(
 /**
  * An area's page (the web's `SublistSections`): each of its lists as a heading with the list's
  * mark, name and open count, which opens the list, over its open tasks, subtasks indented under
- * them; the heading on top sticks under the header pill, as a list's. The rows of a window not
+ * them; the pill names the list under it, as a list's sections (C3b). The rows of a window not
  * read yet are placeholders of a row's height. Stateless, for previews and screenshots.
  */
 @Composable
@@ -91,17 +94,14 @@ fun AreaContent(
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val insetPx = with(density) { (status + 58.dp).roundToPx() }
-    val heightPx = with(density) { HEAD_HEIGHT.roundToPx() }
-
-    val headings = remember(model) { model?.let(::headingIndices).orEmpty() }
-    fun stuckNow() = listState.layoutInfo.visibleItemsInfo.let { visible ->
-        val first = visible.firstOrNull() ?: return@let null
-        stuckHeading(headings, first.index, { i -> visible.firstOrNull { it.index == i }?.offset }, insetPx, heightPx)
+    // The list under the pill names itself there (C3b, 3KkysFsI): only its id is read here.
+    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val starts = remember(model) { model?.let(::headStarts).orEmpty() }
+    val currentId by remember(starts, linePx) {
+        derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
-    // Only which heading sticks is read here; where it sits is read in the layer.
-    val stuckIndex by remember(headings, insetPx, heightPx) { derivedStateOf { stuckNow()?.index } }
-    val stuckPart = stuckIndex?.let { i -> model?.let { partAt(it, i) } }
+    val currentPart = currentId?.let { id -> model?.lists?.firstOrNull { it.id == id } }
+    var sectionsOpen by remember { mutableStateOf(false) }
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -118,17 +118,18 @@ fun AreaContent(
         ui,
         listState,
         Modifier.testTag(Route.Area.TAG),
-        overlay = {
-            val part = stuckPart
-            if (part != null) {
-                Box(Modifier.fillMaxWidth().graphicsLayer { translationY = (stuckNow()?.y ?: insetPx).toFloat() }) {
-                    SublistHeading(part, onOpenList)
-                }
+        section = currentPart?.let { p -> sublistIsland(p) },
+        onSection = { sectionsOpen = true },
+        sectionMenu = {
+            model?.let { m ->
+                val untitled = stringResource(R.string.untitled)
+                val sections = m.lists.map { p -> JumpSection(p.id, p.name.ifEmpty { untitled }, p.open) }
+                SectionJumpMenu(sections, { id -> starts.firstOrNull { it.second == id }?.first }, listState, linePx, currentId, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
         // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) area(model, ui, stuckPart?.id, onOpenList, onOpenTask, onCheck)
+        if (model != null) area(model, ui, onOpenList, onOpenTask, onCheck)
     }
 }
 
@@ -146,10 +147,18 @@ private fun SublistHeading(part: AreaPart, onOpenList: (String) -> Unit, modifie
     )
 }
 
+/** A list in the pill: its mark and name (C3b). */
+@Composable
+private fun sublistIsland(part: AreaPart): IslandSection = IslandSection(
+    part.id,
+    part.name.ifEmpty { stringResource(R.string.untitled) },
+    LocalColors.current.foreground,
+    lead = { ListMark(false, part.color, part.icon, size = 16.dp) },
+)
+
 private fun LazyListScope.area(
     model: AreaModel,
     ui: Chrome,
-    stuckId: String?,
     onOpenList: (String) -> Unit,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
@@ -160,9 +169,7 @@ private fun LazyListScope.area(
     for (part in model.lists) {
         item(key = "gap:" + part.id, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
         item(key = "head:" + part.id, contentType = "head") {
-            Box(Modifier.graphicsLayer { alpha = if (stuckId == part.id) 0f else 1f }) {
-                SublistHeading(part, onOpenList, Modifier.testTag("area-list-" + part.id))
-            }
+            SublistHeading(part, onOpenList, Modifier.testTag("area-list-" + part.id))
         }
         items(part.rows, key = { part.id + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
             // A row not read yet: its room, until its window comes.
@@ -209,17 +216,11 @@ private inline fun walk(model: AreaModel, on: (AreaPart, Int) -> Unit) {
     }
 }
 
-/** The list item index of each heading, in order. */
-internal fun headingIndices(model: AreaModel): List<Int> {
-    val out = ArrayList<Int>()
-    walk(model) { _, i -> out.add(i) }
+/** Each list heading's item index and the list's id, in order: where each section starts. */
+internal fun headStarts(model: AreaModel): List<Pair<Int, String>> {
+    val out = ArrayList<Pair<Int, String>>()
+    walk(model) { part, i -> out.add(i to part.id) }
     return out
-}
-
-private fun partAt(model: AreaModel, index: Int): AreaPart? {
-    var found: AreaPart? = null
-    walk(model) { part, i -> if (i == index) found = part }
-    return found
 }
 
 /**

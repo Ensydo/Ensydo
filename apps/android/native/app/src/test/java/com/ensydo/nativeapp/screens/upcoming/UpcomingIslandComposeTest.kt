@@ -1,0 +1,78 @@
+package com.ensydo.nativeapp.screens.upcoming
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.PILL_GROWN
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Upcoming names the group under the pill there (C3b, 3KkysFsI): not the week's Schedule above the
+ * groups, each group past it, and the row's menu jumps back to one.
+ */
+class UpcomingIslandComposeTest : NotesComposeTest() {
+    private lateinit var state: LazyListState
+    private val event = """{"key":"home/l","calendarId":"home","title":"Lunch","color":"green","free":false,"joinUrl":null,""" +
+        """"allDay":false,"startMs":10,"endMs":20,"startDate":null,"lastDate":null,"beganBefore":false,"endsAfter":false,""" +
+        """"past":false,"time":{"kind":"between","start":720,"end":780}}"""
+    private val model = UpcomingModel.parse(
+        JSONObject(
+            """{"screen":"upcoming","today":"2026-12-16","count":30,"doneCount":0,"from":0,""" +
+                """"events":{"days":[{"date":"2026-12-16","days":0,"chips":[],"rows":[$event]}],"count":1,"nextChangeAt":20},""" +
+                """"parts":[{"head":{"group":{"key":{"kind":"pinned"},"listName":null}},"at":0,"rows":10,"open":10},""" +
+                """{"head":{"day":{"kind":"later","date":null,"days":null}},"at":10,"rows":20,"open":20}],"items":[]}""",
+        ),
+    )
+
+    private fun page() = rule.setContent {
+        EnsydoTheme {
+            state = rememberLazyListState()
+            UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, state, {}, { _, _ -> }, now = 0L)
+        }
+    }
+
+    /** Item [index]'s top just above the grown pill's bottom. */
+    private fun scrollTo(index: Int) {
+        val line = with(rule.density) { (6.dp + PILL_GROWN).roundToPx() }
+        rule.runOnIdle { runBlocking { state.scrollToItem(index, -(line - 2)) } }
+        rule.waitForIdle()
+    }
+
+    /** What the pill's row says, null when it's folded away. */
+    private fun said(): String? =
+        rule.onAllNodes(hasTestTag("island-section"), useUnmergedTree = true).fetchSemanticsNodes()
+            .firstNotNullOfOrNull { n -> n.config.firstOrNull { it.key.name == "ContentDescription" }?.value?.toString() }
+
+    // @feature:views.jump-menu
+    @Test
+    fun the_pill_names_the_group_under_it_not_the_schedule_and_jumps_back() {
+        page()
+        rule.waitForIdle()
+        val (pinned, later) = headStarts(model).map { it.first }
+        // The Schedule's day, above the groups: no group.
+        scrollTo(pinned - 2)
+        assertEquals(null, said())
+        scrollTo(pinned + 1)
+        assertEquals(true, said()?.contains("Pinned"))
+        scrollTo(later + 3)
+        assertEquals(false, said()?.contains("Pinned") ?: true)
+        val laterSaid = said()
+        // The row's menu: back to Pinned, its heading under the pill.
+        rule.onNodeWithTag("island-section", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("jump-section-${model.parts[0].key}", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(true, said()?.contains("Pinned"))
+        assertEquals(true, laterSaid != null)
+    }
+}

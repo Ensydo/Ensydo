@@ -75,7 +75,7 @@ class UpcomingModelTest {
         )
         val model = UpcomingModel.parse(json)
         // 0 header, 1 gap, 2 pinned heading, 3-4 its rows, 5 gap, 6 later's heading, 7-12 its rows.
-        assertEquals(listOf(2, 6), headingIndices(model))
+        assertEquals(listOf(2, 6), headStarts(model).map { it.first })
         assertEquals(1..2, coreRange(model, 0, 4))
         assertEquals(2..5, coreRange(model, 4, 8))
         assertNull(coreRange(model, 0, 2))
@@ -121,7 +121,7 @@ class UpcomingModelTest {
         assertEquals(20L, model.events.nextChangeAt)
         assertEquals(2, model.events.count)
         // 0 header, 1 Schedule's heading, 2-3 its days, 4 gap, 5 pinned heading, 6-7 its rows.
-        assertEquals(listOf(5), headingIndices(model))
+        assertEquals(listOf(5), headStarts(model).map { it.first })
         assertEquals(1..2, coreRange(model, 0, 7))
     }
 
