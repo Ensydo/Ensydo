@@ -1097,6 +1097,7 @@
   "list_notes_placeholder": "Beschreibung hinzufügen",
   "list_notes": "Beschreibung",
   "sections_nav": "Abschnitte",
+  "island_section": "Abschnitt: {name}",
   "section_name": "Name des Abschnitts",
   "section_menu": "Abschnittsmenü",
   "rename_section": "Umbenennen",

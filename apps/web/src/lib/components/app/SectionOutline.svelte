@@ -5,6 +5,7 @@
   import { listChrome } from '#lib/list-chrome.svelte.js';
   import { OUTLINE, outlineForm, sectionInView, shortName } from '#lib/section-outline.js';
   import { viewInset } from '#lib/glass.js';
+  import { THRESHOLD } from '#lib/islands.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 
   /**
@@ -34,6 +35,12 @@
   const LINE = 24;
   /** Room left above a section's heading after a jump (px) */
   const ABOVE = 8;
+  /**
+   * Phones: the pill's row naming the section (islands.css --island-section-h, C3b): a section
+   * counts once its heading is under that, and a jump leaves its heading below it.
+   */
+  const ROW = $derived(phone ? 40 : 0);
+  const line = $derived(phone ? ROW + ABOVE + 2 : LINE);
 
   let anchor = $state<HTMLElement>();
   /** The margin beside the list: from the pane's edge to where the list's content starts (px) */
@@ -134,8 +141,12 @@
       return top === undefined ? [] : [{ id: s.id, top: top - from }];
     });
     const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-    current = target ?? sectionInView(tops, LINE, { atEnd, half: box.height / 2 });
-    past = (tops[0]?.top ?? 0) < 0;
+    current = target ?? sectionInView(tops, line, { atEnd, half: box.height / 2 });
+    // (On a phone, only once the pill is there: a list that starts with a section has its heading
+    // under the pill's line at rest, where the header has no pill yet: lib/islands.ts.)
+    past = phone
+      ? scroller.scrollTop > THRESHOLD && (tops[0]?.top ?? 0) < line
+      : (tops[0]?.top ?? 0) < 0;
     const to = box.bottom;
     offscreen = sections.some((s) => {
       const g = groupOf(s.id);
@@ -189,6 +200,7 @@
           list.getBoundingClientRect().top -
           viewInset(list) +
           list.scrollTop -
+          ROW -
           ABOVE,
       );
     // Past the rows built so far (right after the list opened): all of them first (7wryKdl6).

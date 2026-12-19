@@ -32,6 +32,8 @@
   import { tips } from '#lib/tips.svelte.js';
   import { colorBg, colorHeading, colorText, VIEW_COLOURS } from '#lib/lists.js';
   import { listChrome } from '#lib/list-chrome.svelte.js';
+  import { play, settle } from '#lib/motion/runtime/play.js';
+  import { CURVES, REST, shut } from '#lib/motion/runtime/plan.js';
   import { shortName } from '#lib/section-outline.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { hasLink } from '#lib/view-link.js';
@@ -88,6 +90,80 @@
       ? listChrome.sections.find((s) => s.id === listChrome.current)
       : undefined,
   );
+  /**
+   * Phones: the section under the pill, in a row of its own that grows the pill down (C3b,
+   * 3KkysFsI; the Android app's `IslandSection`): its name and ▾, a menu of them all to jump to.
+   * The row is there while the list has sections, shown while one is under the pill.
+   */
+  const phoneSections = $derived(
+    phone && !!list && !board && listChrome.sections.length > 0 && !!listChrome.jump,
+  );
+  const phoneHere = $derived(
+    phoneSections && listChrome.past
+      ? listChrome.sections.find((s) => s.id === listChrome.current)
+      : undefined,
+  );
+  /** The last section shown: the row keeps its name while it folds away. */
+  let phoneKept = $state<{ id: string; name: string }>();
+  $effect(() => {
+    if (phoneHere) phoneKept = phoneHere;
+  });
+  let sectionRow = $state<HTMLElement>();
+  let rowShown = false;
+  let rowList: string | undefined;
+  // Uncovered from the pill's edge down as a section comes under it, covered back up as none is
+  // (one clip on the row; nothing is laid out per frame: docs/motion.md).
+  $effect(() => {
+    const on = !!phoneHere;
+    const el = sectionRow;
+    if (!el) {
+      rowShown = false;
+      return;
+    }
+    // (Another list: its own section at once, not the last one's folding away under its title.)
+    const switched = rowList !== list?.id;
+    rowList = list?.id;
+    if (on === rowShown && !switched) return;
+    rowShown = on;
+    untrack(() => {
+      if (switched) phoneKept = phoneHere;
+      el.toggleAttribute('data-on', true);
+      if (switched || reducedMotion()) {
+        // (Cleared of what a leave held, so a row switched on without motion is seen.)
+        settle(el);
+        el.toggleAttribute('data-on', on);
+        return;
+      }
+      const closed = {
+        ...REST,
+        opacity: 0,
+        clip: { top: 0, right: 0, bottom: shut(el.offsetHeight), left: 0, r: 0 },
+      };
+      const p = play(el, {
+        key: 'island-section',
+        kind: on ? 'enter' : 'leave',
+        from: on ? closed : REST,
+        to: on ? REST : closed,
+        duration: MOTION.move,
+        delay: 0,
+        curve: CURVES.inOut,
+      });
+      if (!on)
+        p.finished.then(
+          () => {
+            if (!rowShown) el.removeAttribute('data-on');
+          },
+          () => {},
+        );
+    });
+  });
+  /** What a screen reader hears once the section under the pill settles (not every one passed). */
+  let sectionSaid = $state('');
+  $effect(() => {
+    const name = phoneHere?.name;
+    const id = setTimeout(() => (sectionSaid = name ? m.island_section({ name }) : ''), 600);
+    return () => clearTimeout(id);
+  });
   const sectionColour = $derived((list?.color && colorHeading(list.color)) || 'text-foreground');
   /** A list's or a view's filter chips out of sight while anything is chosen: what's chosen,
    *  here. (Views have their chips in the scroller too since the islands, BOuZt1bm.) */
@@ -372,6 +448,36 @@
   {/each}
 {/snippet}
 
+{#snippet phoneSectionMenu(at: { id: string; name: string })}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          variant="ghost"
+          size="sm"
+          class="max-w-full min-w-0 justify-start gap-1"
+          aria-label={`${m.island_section({ name: shortName(at.name || m.untitled()) })}, ${m.sections_nav()}`}
+          data-testid="island-section"
+        >
+          <span class={['truncate font-semibold', sectionColour]}
+            >{shortName(at.name || m.untitled())}</span
+          >
+          <ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
+        </Button>
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content
+      align="start"
+      sideOffset={4}
+      class="min-w-44"
+      data-testid="island-section-menu"
+    >
+      {@render sectionItems(at)}
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+{/snippet}
+
 {#snippet sectionMenu(at: { id: string; name: string })}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
@@ -594,6 +700,17 @@
       {#if here}{@render sectionMenu(here)}{/if}
     </div>
   </div>
+  {#if phoneSections}
+    <!-- Phones: the section under the pill, the pill grown down round it (islands.css). -->
+    <div bind:this={sectionRow} data-islands-section>
+      <div data-islands-section-surface aria-hidden="true"></div>
+      <div data-islands-section-row>
+        {#if phoneHere ?? phoneKept}{@render phoneSectionMenu((phoneHere ?? phoneKept)!)}{/if}
+      </div>
+      <span class="sr-only" aria-live="polite" data-testid="island-section-said">{sectionSaid}</span
+      >
+    </div>
+  {/if}
   {#if chosen}{@render chosenFilters()}{/if}
   {#if adds && !phone}
     <!-- What to add (ZNVk2Z9r): a task or a note (a board: in its first column; a list: its card
