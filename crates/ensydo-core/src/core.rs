@@ -379,6 +379,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// A new task's card before it's added (`screens::draft_card`): its picks after a tap, and
+    /// the card that shows them.
+    #[must_use]
+    pub fn draft_card(
+        &self,
+        input: screens::draft_card::DraftInput,
+    ) -> screens::draft_card::DraftCard {
+        self.screens.draft_card(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The routine editor for `input` (`screens::routine_editor`): a routine's draft, or a draft
     /// changed, and what its rows show.
     #[must_use]

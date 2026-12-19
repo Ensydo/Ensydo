@@ -71,12 +71,39 @@ pub fn build(
         .filter(|(_, t)| !truthy(t.get("deletedAt")))
         .collect();
     let sets: Vec<Vec<&str>> = tasks.iter().map(|(_, t)| tags_of(t)).collect();
+    let ids = tasks.iter().map(|(id, _)| (*id).clone()).collect();
+    sheet(ids, &sets, fields, known, query, first, many)
+}
+
+/// The tag sheet of a new task's card (`draft`: the tags picked on it so far): as one task's.
+#[must_use]
+pub fn build_draft(
+    fields: Option<&Obj>,
+    known: &[TagRow],
+    draft: &[String],
+    query: &str,
+    first: Option<&[String]>,
+) -> TagPicker {
+    let sets = vec![draft.iter().map(String::as_str).collect()];
+    sheet(Vec::new(), &sets, fields, known, query, first, false)
+}
+
+/// The sheet for the tag sets `sets` (one per task) of tasks `ids`.
+fn sheet(
+    ids: Vec<String>,
+    sets: &[Vec<&str>],
+    fields: Option<&Obj>,
+    known: &[TagRow],
+    query: &str,
+    first: Option<&[String]>,
+    many: bool,
+) -> TagPicker {
     let total = sets.len();
     // One task (a card's) with no room left takes no other tag; the selection's adds to those
     // with room.
     let full = !many && sets.first().is_some_and(|s| s.len() >= MAX_TAGS);
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for set in &sets {
+    for set in sets {
         let keys: BTreeSet<String> = set.iter().map(|t| tag_key(t)).collect();
         for k in keys {
             *counts.entry(k).or_default() += 1;
@@ -133,7 +160,7 @@ pub fn build(
         });
     }
     TagPicker {
-        ids: tasks.iter().map(|(id, _)| (*id).clone()).collect(),
+        ids,
         first,
         rows,
         typed,

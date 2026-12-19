@@ -1958,7 +1958,7 @@ async fn move_back(
 
 /// A task's tags after a Tag (`ontag`), `None` when they stay as they are: added unless it has
 /// it already or has `MAX_TAGS`, or removed in any spelling.
-fn tagged(task: &Obj, tag: &str, add: bool) -> Option<Vec<String>> {
+pub(crate) fn tagged(task: &Obj, tag: &str, add: bool) -> Option<Vec<String>> {
     let tags: Vec<String> = task
         .get("tags")
         .and_then(Value::as_array)

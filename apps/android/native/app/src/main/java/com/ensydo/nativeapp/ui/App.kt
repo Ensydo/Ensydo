@@ -641,6 +641,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
                     ?: if (route == Route.Inbox || route is Route.List) state.spaceId else state.inboxId
                 val card = rememberCard(vm, req.task?.id)
+                // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
+                // on the app's scope, so taps still queued when ✓ closes the card are answered first.
+                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at), scope) else null }
+                DisposableEffect(picks) { onDispose { picks?.close() } }
                 val body = card?.body
                 // The When picker over the card, and the page it opened on.
                 var whenPage by remember { mutableStateOf<WhenPage?>(null) }
@@ -668,14 +672,23 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
                     onSave = { title -> vm.addTask(title, req.section, req.at) },
-                    quickMarks = vm::quickMarks,
-                    onSaveNew = { title, kept, draft -> vm.addTask(title, req.section, req.at, kept, draft) },
+                    quickMarks = { text, kept ->
+                        picks?.retitle(text, kept)
+                        vm.quickMarks(text, kept)
+                    },
+                    onSaveNew = { title, kept, draft ->
+                        if (picks == null) {
+                            vm.addTask(title, req.section, req.at, kept, draft)
+                        } else {
+                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled())) }
+                        }
+                    },
                     awaitAdded = { vm.addEnds.next() },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     notesCore = notesCore,
                     links = links,
-                    facts = card?.facts ?: req.task?.let(CardFacts::of) ?: CardFacts(),
+                    facts = card?.facts ?: req.task?.let(CardFacts::of) ?: picks?.card?.facts ?: CardFacts(),
                     // The card has closed (its title kept): a task its notes link to opens in the card itself, from the core's task screen (with its list), else as its route.
                     onOpenTask = { id ->
                         val linked = card?.linked?.firstOrNull { it.id == id }
@@ -694,7 +707,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         }
                     },
                     onUncheck = { id -> vm.setDone(id, false) },
-                    dates = card?.dates,
+                    dates = card?.dates ?: picks?.card?.dates,
                     onWhen = { whenPage = it },
                     // An existing task's place opens Move to (a new one goes where quick add puts it).
                     placeMenu = req.task?.let { task ->
@@ -715,6 +728,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
+                    onDraftPriority = picks?.let { it::priority },
                     onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
@@ -769,6 +783,27 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onTags = { cardTags = true },
                     onAssignee = if (cardPeople?.takeIf { it.list == cardList }?.canAssign == true) ({ cardAssign = true }) else null,
                 )
+                // A new task's: its picks (no id yet).
+                if (picks != null) {
+                    TagSheet(
+                        screens = vm.screens,
+                        ids = emptyList(),
+                        visible = cardTags,
+                        onDismiss = { cardTags = false },
+                        onPick = picks::tag,
+                        draft = picks.card?.facts?.tags.orEmpty(),
+                    )
+                    if (cardList != null) {
+                        MemberPicker(
+                            screens = vm.screens,
+                            list = cardList,
+                            visible = cardAssign,
+                            onDismiss = { cardAssign = false },
+                            onAssign = picks::assign,
+                            current = picks.card?.facts?.assignee?.id,
+                        )
+                    }
+                }
                 req.task?.let { t ->
                     val ids = listOf(t.id)
                     TagSheet(
@@ -790,10 +825,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     }
                 }
                 WhenSheet(
-                    model = card?.dates,
+                    model = card?.dates ?: picks?.card?.dates,
                     visible = whenPage != null,
                     first = whenPage ?: WhenPage.Main,
-                    onEdit = { edit -> req.task?.id?.let { vm.editWhen(it, edit) } },
+                    onEdit = { edit -> req.task?.id?.let { vm.editWhen(it, edit) } ?: picks?.editWhen(edit) },
                     onDismiss = { whenPage = null },
                     read = vm::readWhen,
                     other = vm::reminderOther,

@@ -144,3 +144,21 @@ fn the_selection_adds_to_those_with_room() {
     let p = tag_picker::build(&v, None, &tag_rows(&v, None), &ids, "x", None, true);
     assert!(p.can_create);
 }
+
+/// A new task's card (no task yet): its picked tags are on, the ones in use offered (Xy5okTUc).
+#[test]
+fn a_new_tasks_card_has_the_sheet_of_its_picked_tags() {
+    let v = view(vec![]);
+    let picked = vec!["home".to_owned()];
+    let p = tag_picker::build_draft(None, &tag_rows(&v, None), &picked, "", None);
+    assert!(p.ids.is_empty());
+    assert_eq!(p.first, picked);
+    let on = |tag: &str| {
+        p.rows
+            .iter()
+            .find(|r| r.tag.eq_ignore_ascii_case(tag))
+            .map(|r| r.on)
+    };
+    assert_eq!(on("home"), Some(true));
+    assert_eq!(on("errand"), Some(false));
+}

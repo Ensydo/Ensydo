@@ -56,12 +56,14 @@ fun TagSheet(
     onPick: (tag: String, add: Boolean) -> Unit,
     /** The selection's (the bulk bar): a full task is skipped, not the tag held back. */
     many: Boolean = false,
+    /** A new task's card's (no [ids]): the tags picked on it so far. */
+    draft: List<String>? = null,
 ) {
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         var query by remember { mutableStateOf("") }
         // The tags on when it opened, from the core's first model: they stay on top.
         var first by remember { mutableStateOf<List<String>?>(null) }
-        val key = remember(ids, query, first, many) { TagSheetModel.key(ids, query, first, many) }
+        val key = remember(ids, query, first, many, draft) { TagSheetModel.key(ids, query, first, many, draft) }
         val model by rememberCoreScreen(screens, key, "tagPicker", TagSheetModel::parse)
         val m = model
         LaunchedEffect(m) { if (m != null && first == null) first = m.first }

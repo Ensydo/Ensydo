@@ -570,6 +570,7 @@ fn a_cards_notes_and_checklist_come_along() {
                     done: t == "Bread",
                 })
                 .collect(),
+            ..Draft::default()
         }),
     }));
     w.settle_from(true);
@@ -603,4 +604,81 @@ fn a_cards_notes_and_checklist_come_along() {
             .is_some_and(|e| e["fields"]["done"].is_string())
     };
     assert!(!done("Oat milk") && done("Bread"), "a ticked line is done");
+}
+
+/// What was picked on a new task's card goes over what the title's marks say (`shown`): the
+/// picked date for "tomorrow", the picked priority, the assignee; the picked tags with the
+/// title's (Xy5okTUc).
+#[test]
+fn a_cards_picks_come_along_over_the_titles_marks() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let picks = serde_json::json!({
+        "start": { "date": "2031-03-04", "time": null },
+        "someday": false,
+        "evening": true,
+        "repeat": { "freq": "weekly", "interval": 1 },
+        "deadline": { "date": "2031-03-09", "time": null },
+        "tags": ["work"],
+        "priority": 3,
+        "assignee": "someone",
+    });
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: "Shop tomorrow #home".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        from: AddedFrom::Today,
+        notebooks: vec![],
+        filter: None,
+        draft: Some(Draft {
+            picks: picks.as_object().unwrap().clone(),
+            ..Draft::default()
+        }),
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 1);
+    let fields = w.records[&ids[0]].payload.clone().unwrap()["fields"].clone();
+    assert_eq!(fields["title"], "Shop");
+    assert_eq!(
+        fields["start"]["date"], "2031-03-04",
+        "the picked date, not tomorrow"
+    );
+    assert_eq!(fields["evening"], true);
+    assert_ne!(fields["someday"], true);
+    assert_eq!(fields["repeat"]["freq"], "weekly");
+    assert_eq!(fields["deadline"]["date"], "2031-03-09");
+    assert_eq!(fields["tags"], serde_json::json!(["work", "home"]));
+    assert_eq!(fields["priority"], 3);
+    assert_eq!(fields["assignee"], "someone");
+}
+
+/// Without picks the title's marks are what the task gets, as quick add's.
+#[test]
+fn a_card_without_picks_takes_the_titles_marks() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: "Shop #home".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        from: AddedFrom::Today,
+        notebooks: vec![],
+        filter: None,
+        draft: Some(Draft::default()),
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    let fields = w.records[&ids[0]].payload.clone().unwrap()["fields"].clone();
+    assert_eq!(fields["tags"], serde_json::json!(["home"]));
+    assert!(
+        fields["priority"].as_i64().unwrap_or(0) == 0,
+        "no priority picked"
+    );
 }
