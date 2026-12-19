@@ -341,6 +341,24 @@ class Driver(
     }
 
     /**
+     * A new task's card before it's added for [input] (`ensydo_core::screens::draft_card`): its
+     * picks after a tap and the card that shows them, worked out on the core's thread. Never on
+     * the main thread.
+     */
+    fun draftCard(input: String): String? {
+        OffMain.check("core.draftCard")
+        if (closed) return null
+        return try {
+            core.draftCard(input)
+        } catch (e: CoreException) {
+            Log.w(TAG, "the draft card couldn't be read: ${e::class.simpleName}")
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    /**
      * The routine editor for [input] (`ensydo_core::screens::routine_editor`), worked out on the
      * core's thread; null for a routine that isn't there. Never on the main thread.
      */

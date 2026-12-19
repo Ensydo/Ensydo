@@ -393,6 +393,8 @@ fun TaskCardOverlay(
     onTags: (() -> Unit)? = null,
     /** Sets its priority, 0 (none) to 3 (high): its chip and ⋯ → Priority open the picker. */
     onPriority: ((task: Task, priority: Int) -> Unit)? = null,
+    /** A new task's priority picked on its card (its chip and ⋯ → Priority, as a task's): kept with its other picks until ✓. */
+    onDraftPriority: ((priority: Int) -> Unit)? = null,
     /** Turns it into a note ([toNote]) or back into a task (⋯, an open one only, as on the web). */
     onConvert: ((task: Task, toNote: Boolean) -> Unit)? = null,
     /** Duplicates it with its subtasks (⋯): the card closes onto the original, the copy right below it. */
@@ -405,7 +407,7 @@ fun TaskCardOverlay(
     moreEntries: List<CardMenuEntry> = emptyList(),
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
     startFull: Boolean = false,
-    /** Its dates from the core's task card (the When chip); null for a new task or until the core has them. */
+    /** Its dates from the core's task card (the When chip), a new task's from its draft card ([DraftPicks]); null until the core has them. */
     dates: WhenModel? = null,
     /** A tap on a date button: the picker opens on this page. */
     onWhen: (WhenPage) -> Unit = {},
@@ -592,7 +594,15 @@ fun TaskCardOverlay(
     var moreOpen by remember { mutableStateOf(startMore) }
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
-    val menu = if (task == null || !moreOpen) emptyList() else buildList {
+    val canPriority = if (task == null) onDraftPriority != null else onPriority != null
+    // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
+    // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
+    val draftMenu = if (task != null) emptyList() else buildList {
+        if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
+        if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
+        if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag) { priorityOpen = true })
+    }
+    val menu = if (!moreOpen) emptyList() else if (task == null) draftMenu else buildList {
         add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
                 if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
@@ -680,8 +690,10 @@ fun TaskCardOverlay(
         onDismiss = { moreOpen = false },
     )
     // @feature:tasks.priority
-    val priorities = if (task == null || onPriority == null || !priorityOpen) emptyList() else listOf(3, 2, 1, 0).map { p ->
-        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) { onPriority(task, p) }
+    val priorities = if (!canPriority || !priorityOpen) emptyList() else listOf(3, 2, 1, 0).map { p ->
+        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) {
+            if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
+        }
     }
     CardMoreSheet(
         visible = priorityOpen && geo.phase != CardPhase.Closing,
@@ -782,7 +794,7 @@ fun TaskCardOverlay(
                     notesCore = notesCore,
                     onNotesSettle = { notesSettled[0] = it },
                     links = cardLinks,
-                    facts = if (isNew) CardFacts() else facts.copy(unread = facts.unread || hadUnread),
+                    facts = if (isNew) facts else facts.copy(unread = facts.unread || hadUnread),
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     titleDx = titleDx,
@@ -797,15 +809,15 @@ fun TaskCardOverlay(
                         }
                     },
                     onSave = { close() },
-                    dates = if (isNew) null else dates,
+                    dates = dates,
                     onWhen = onWhen,
-                    onTags = if (isNew) null else onTags,
-                    onAssignee = if (isNew) null else onAssignee,
-                    onPriorityChip = if (isNew || onPriority == null) null else ({ priorityOpen = true }),
+                    onTags = onTags,
+                    onAssignee = onAssignee,
+                    onPriorityChip = if (!canPriority) null else ({ priorityOpen = true }),
                     keep = keep,
                     placeMenu = placeMenu,
                     onMoved = { send -> close(then = send) },
-                    onMore = if (task == null) null else ({ moreOpen = true }),
+                    onMore = if (task == null && draftMenu.isEmpty()) null else ({ moreOpen = true }),
                     subtasks = if (isNew) emptyList() else subtasks,
                     subtaskProgress = subtaskProgress,
                     onSubtaskCheck = onSubtaskCheck,

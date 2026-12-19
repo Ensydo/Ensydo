@@ -40,6 +40,7 @@ pub mod calendar_page;
 pub mod calendars;
 pub mod colors;
 pub mod delete_account;
+pub mod draft_card;
 mod held;
 mod kept;
 pub mod list;
@@ -419,6 +420,9 @@ pub enum ScreenKey {
         /// held back (`TagSheet`'s `many`).
         #[serde(default)]
         many: bool,
+        /// A new task's card's (no `ids`): the tags picked on it so far ([`draft_card`]).
+        #[serde(default)]
+        draft: Option<Vec<String>>,
     },
 }
 
@@ -1063,6 +1067,13 @@ impl Screens {
         reminder_other::other(&self.cx_at(input.now), input)
     }
 
+    /// A new task's card before it's added (`draft_card`): its picks after a tap, and the card
+    /// that shows them, in the started context.
+    #[must_use]
+    pub fn draft_card(&self, input: draft_card::DraftInput) -> draft_card::DraftCard {
+        draft_card::build(self.view(), &self.cx_at(input.now), input)
+    }
+
     /// The routine editor for `input` (`routine_editor`), in the started context; none for a
     /// routine that isn't there or that the user only watches.
     #[must_use]
@@ -1345,10 +1356,20 @@ impl Screens {
                 query,
                 first,
                 many,
+                draft,
             } => {
                 let known = std::rc::Rc::clone(self.tags.borrow_mut().get_or_insert_with(|| {
                     std::rc::Rc::new(settings::tag_rows(v, self.settings_fields()))
                 }));
+                if let Some(draft) = draft {
+                    return Screen::TagPicker(Box::new(tag_picker::build_draft(
+                        self.settings_fields(),
+                        &known,
+                        draft,
+                        query,
+                        first.as_deref(),
+                    )));
+                }
                 Screen::TagPicker(Box::new(tag_picker::build(
                     v,
                     self.settings_fields(),

@@ -53,9 +53,10 @@ data class TagSheetModel(
         }
 
         /** The core's key for [ids]' sheet ([many]: the selection's) with [query] typed and [first] on top (null: just opened). */
-        fun key(ids: List<String>, query: String, first: List<String>?, many: Boolean): String =
+        fun key(ids: List<String>, query: String, first: List<String>?, many: Boolean, draft: List<String>? = null): String =
             JSONObject().put("screen", "tagPicker").put("ids", JSONArray(ids)).put("query", query).put("many", many)
-                .apply { if (first != null) put("first", JSONArray(first)) }.toString()
+                .apply { if (first != null) put("first", JSONArray(first)) }
+                .apply { if (draft != null) put("draft", JSONArray(draft)) }.toString()
 
         private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
     }

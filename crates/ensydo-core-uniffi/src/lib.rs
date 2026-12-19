@@ -390,6 +390,19 @@ impl Core {
         serde_json::to_string(&other).map_err(|e| encode(&e))
     }
 
+    /// A new task's card before it's added (`{"fields":…,"list":…,"now":…,"edit":…}`;
+    /// `ensydo_core::screens::draft_card`): its picks after a tap, and the card that shows them.
+    /// A tap's rate: no storage, no requests; worked out on the core's thread.
+    ///
+    /// # Errors
+    /// When the input isn't one, or the core is poisoned.
+    pub fn draft_card(&self, input: &str) -> Result<String, CoreError> {
+        let input: ensydo_core::screens::draft_card::DraftInput =
+            serde_json::from_str(input).map_err(|e| decode(&e))?;
+        let card = self.call(move |core| core.draft_card(input))?;
+        serde_json::to_string(&card).map_err(|e| encode(&e))
+    }
+
     /// The routine editor as JSON, for its input as JSON (`{"op":"start","id":…,"now":…}` or
     /// `{"op":"change","draft":…,"change":…}`; `ensydo_core::screens::routine_editor`); `None` for
     /// a routine that isn't there or that the user only watches. A tap's rate: no storage, no

@@ -102,6 +102,10 @@ pub struct Draft {
     /// Its checklist's lines, in order; blank ones are left out (as `submit` leaves them).
     #[serde(default)]
     pub checklist: Vec<DraftLine>,
+    /// What was picked on the card by hand (`screens::draft_card`'s `fields`): its dates, tags,
+    /// priority and assignee, over what the title's marks say (`shown`).
+    #[serde(default)]
+    pub picks: Obj,
 }
 
 /// A line of a new task's checklist.
@@ -707,11 +711,62 @@ async fn add(
     Ok(id)
 }
 
+/// What was picked on a new task's card on its values, as `NewTaskDraft.svelte`'s `shown` has
+/// them: a picked date (or Someday) for the title's, with its repeat, This Evening and reminders;
+/// a picked deadline for the title's; a picked priority and assignee; the picked tags with the
+/// title's.
+fn with_picks(plan: &mut Plan, picks: &Obj) {
+    let picked = |k: &str| picks.get(k).cloned();
+    let when = ["start", "someday", "evening", "repeat", "reminders"];
+    if when.iter().any(|k| picks.contains_key(*k)) {
+        let start = picked("start").unwrap_or(Value::Null);
+        plan.someday = start.is_null() && picked("someday").is_some_and(|v| truthy(&v));
+        if !start.is_null() && picked("evening").is_some_and(|v| truthy(&v)) {
+            plan.values.insert("evening".into(), json!(true));
+        } else {
+            plan.values.shift_remove("evening");
+        }
+        plan.values.insert("start".into(), start);
+        plan.values
+            .insert("repeat".into(), picked("repeat").unwrap_or(Value::Null));
+        plan.values
+            .insert("reminders".into(), picked("reminders").unwrap_or(json!([])));
+    }
+    if picks.contains_key("deadline") {
+        plan.values
+            .insert("deadline".into(), picked("deadline").unwrap_or(Value::Null));
+        plan.values.insert(
+            "deadlineReminders".into(),
+            picked("deadlineReminders").unwrap_or(json!([])),
+        );
+    }
+    for k in ["priority", "assignee"] {
+        if let Some(v) = picked(k) {
+            plan.values.insert(k.into(), v);
+        }
+    }
+    if let Some(Value::Array(tags)) = picks.get("tags") {
+        let mut all: Vec<String> = tags
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let marks = plan.values.get("tags").and_then(Value::as_array);
+        for t in marks.into_iter().flatten().filter_map(Value::as_str) {
+            if let Some(with) = with_tag(&all, t) {
+                all = with;
+            }
+        }
+        plan.values.insert("tags".into(), json!(all));
+    }
+}
+
 /// A new task's card's notes and checklist on its values (`submit`'s `body`, `checklistMode`);
 /// the checklist's lines, without the blank ones, to write once it's made (a note's too, as
 /// `addTask` writes them).
 fn with_draft(plan: &mut Plan, draft: Option<Draft>) -> Vec<DraftLine> {
     let Some(d) = draft else { return Vec::new() };
+    with_picks(plan, &d.picks);
     plan.values.insert("body".into(), json!(d.body));
     if !d.checklist_mode {
         return Vec::new();

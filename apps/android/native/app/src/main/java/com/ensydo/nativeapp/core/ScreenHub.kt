@@ -39,6 +39,12 @@ interface ScreenSource {
      * JSON; null for a routine that isn't there, or without a core. Never on the main thread.
      */
     fun routineEditor(input: String): String? = null
+
+    /**
+     * A new task's card before it's added for [input] (`{"fields":…,"list":…,"now":…,"edit":…}`),
+     * as the core's JSON; null without a core. Never on the main thread.
+     */
+    fun draftCard(input: String): String? = null
 }
 
 /**
@@ -89,6 +95,8 @@ class ScreenHub : ScreenSource {
     override fun read(key: String): String? = driver?.screen(key)
 
     override fun routineEditor(input: String): String? = driver?.routineEditor(input)
+
+    override fun draftCard(input: String): String? = driver?.draftCard(input)
 
     override fun send(event: () -> JSONObject) {
         driver?.send(event)

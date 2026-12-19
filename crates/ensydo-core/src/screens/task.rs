@@ -999,7 +999,13 @@ fn days_between(a: &str, b: &str) -> i64 {
 /// Without a start the repeat's next dates count from today (`nextLine`'s default).
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
-    let t = view.tasks.get(id)?;
+    view.tasks.get(id).map(|t| card_of(view, cx, id, t))
+}
+
+/// The card of task `t` (as the view has it), under id `id`: [`build`]'s, and a new task's card
+/// before it's added ([`super::draft_card`]), whose `id` is in no view.
+#[must_use]
+pub fn card_of(view: &ViewData, cx: &Cx, id: &str, t: &Obj) -> TaskCard {
     let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
     let repeat = t.get("repeat").filter(|v| truthy(Some(v))).cloned();
     let start_date = t
@@ -1082,7 +1088,7 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
             .and_then(|a| a.get(i))
             .and_then(Value::as_object)
     };
-    Some(TaskCard {
+    TaskCard {
         wont_do,
         wont_do_asks: wont_do
             && !truthy(t.get("completedAt"))
@@ -1180,5 +1186,5 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
             .and_then(|p| view.tasks.get(p))
             .and_then(|p| text(p, "title")),
         parent,
-    })
+    }
 }
