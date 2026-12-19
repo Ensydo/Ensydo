@@ -169,7 +169,12 @@ test("phone: scrolled into a section, the header's pill shows the list's title, 
         return r.width > 1 && getComputedStyle(el).visibility !== 'hidden';
       }),
       section: await header.getByTestId('header-section').count(),
-      sectionText: (await header.innerText()).includes(section),
+      // (In the pill's title row: the row under it names the section on purpose, 3KkysFsI.)
+      sectionText: await header.evaluate((h, s) => {
+        const c = h.cloneNode(true) as HTMLElement;
+        c.querySelector('[data-islands-section]')?.remove();
+        return (c.textContent ?? '').includes(s);
+      }, section),
     };
     await a.context().close();
     return got;

@@ -1475,6 +1475,18 @@ const STAGED: Scenario[] = [
     viewport,
     sequence: ['scroll-down', 'to-top'],
   })),
+  // Phones: scrolled into a section, the pill grows a row naming it (C3b, 3KkysFsI), uncovered
+  // from the pill's lower edge down; back at the top it's covered back up as the pill goes.
+  {
+    id: 'phone-section-pill',
+    title: 'Section in the header pill (phone)',
+    note: 'Scrolled past a section’s heading, the pill grows a row under the title naming the section (its ▾ opens a menu of them): the row is uncovered from the pill’s lower edge down, no height animates; back at the top it’s covered back up as the pill fades (3KkysFsI).',
+    list: 'Launch plan',
+    task: 'Build the sync API',
+    other: 'Pick a name',
+    viewport: 'phone',
+    sequence: ['scroll-down', 'to-top'],
+  },
   // History's tabs: scrolled, the header's pill takes them in (phones under its row, desktops in
   // it), back at the top it fades out round them as they go back under the header.
   ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
@@ -2861,7 +2873,8 @@ export const SMOKE: Record<string, readonly string[]> = {
   sheets: ['list-habit', 'phone-header-menu'],
   'the phone bar and its cards': ['phone-menus', 'phone-card-bar', 'phone-batch-bar'],
   undo: ['phone-undo'],
-  'islands and panes': ['panel-snap', 'pane'],
+  // (phone-section-pill: the pill's section row, a surface none of the others plays; 3KkysFsI)
+  'islands and panes': ['panel-snap', 'pane', 'phone-section-pill'],
   'list switching': ['list-switch', 'phone-list-switch'],
   calendar: ['calendar-plan', 'phone-calendar-plan'],
   habits: ['habits', 'habit-drag', 'phone-habit-drag', 'phone-list-habit'],

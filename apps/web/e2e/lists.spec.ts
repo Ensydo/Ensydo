@@ -1782,6 +1782,112 @@ for (const [form, viewport, details] of [
     await ctx.close();
   });
 
+// @feature:views.jump-menu
+test('on a phone the pill grows a row naming the section under it, a menu to jump (3KkysFsI)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true });
+  const a = await ctx.newPage();
+  const sections = ['Backlog', 'Todo', 'Doing'];
+  await setUp(a, `e2e-island-section-${Date.now()}`, async (s) =>
+    s.open(
+      await s.list('Project', {
+        sections,
+        tasks: [
+          'Loose end',
+          ...sections.flatMap((section) =>
+            Array.from({ length: 30 }, (_, n) => ({ title: `${section} ${n + 1}`, section })),
+          ),
+        ],
+      }),
+    ),
+  );
+  const list = a.locator('main .overflow-y-auto').filter({ has: a.getByTestId('task').first() });
+  const row = a.locator('main header [data-islands-section]');
+  const button = a.getByTestId('island-section');
+  await expect(a.getByTestId('task').first()).toBeVisible();
+  // At the top: no section under the pill, the row folded away.
+  await expect(row).toBeHidden();
+  const top = (name: string) =>
+    a
+      .getByTestId('section-name')
+      .filter({ hasText: name })
+      .evaluate((el) => {
+        const list = el.closest('.overflow-y-auto')!;
+        const view =
+          list.getBoundingClientRect().top +
+          (parseFloat(getComputedStyle(list).scrollPaddingTop) || 0);
+        return Math.round(el.getBoundingClientRect().top - view);
+      });
+  // Into Doing: the row names it, under the pill's title, inside the screen.
+  // (Again until it holds: a long list may still be laying out its rows below.)
+  await expect
+    .poll(async () => {
+      const at = await top('Doing');
+      if (at > -60 || at < -120) await list.evaluate((el, by) => el.scrollBy(0, by), at + 80);
+      return at;
+    })
+    .toBeLessThanOrEqual(-60);
+  await expect(button).toBeVisible();
+  await expect(button).toContainText('Doing');
+  const [title, name] = await Promise.all([
+    a.locator('main header [data-page-title]').boundingBox(),
+    button.boundingBox(),
+  ]);
+  expect(name!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+  // Its menu: every section; one picked, the list goes there, its heading below the row.
+  await button.click();
+  await expect(a.getByTestId('island-section-menu').getByRole('menuitem')).toHaveText(sections);
+  await a.getByRole('menuitem', { name: 'Todo' }).click();
+  await expect(button).toContainText('Todo');
+  // (Where the list came to rest: Todo's heading just below the row, not hidden under it.)
+  const below = () =>
+    Promise.all([
+      row.boundingBox(),
+      a.getByTestId('section-name').filter({ hasText: 'Todo' }).boundingBox(),
+    ]).then(([r, h]) => Math.round(h!.y - (r!.y + r!.height)));
+  let last = NaN;
+  await expect
+    .poll(async () => {
+      const now = await below();
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  expect(last).toBeGreaterThanOrEqual(-1);
+  expect(last).toBeLessThan(40);
+  // Back at the top, it folds away.
+  await list.evaluate((el) => (el.scrollTop = 0));
+  await expect(row).toBeHidden();
+  await ctx.close();
+  // A list that starts with a section: at rest there's no pill yet, so no row either.
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true });
+  const b = await ctx2.newPage();
+  await setUp(b, `e2e-island-section-first-${Date.now()}`, async (s) =>
+    s.open(
+      await s.list('Sprint', {
+        sections,
+        tasks: sections.flatMap((section) =>
+          Array.from({ length: 12 }, (_, n) => ({ title: `${section} ${n + 1}`, section })),
+        ),
+      }),
+    ),
+  );
+  await expect(b.getByTestId('task').first()).toBeVisible();
+  await expect(b.locator('main header [data-islands-section]')).toBeHidden();
+  await ctx2.close();
+  // On a desktop the header keeps its "Title › Section ▾": no row.
+  const wide = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const d = await wide.newPage();
+  await setUp(d, `e2e-island-section-wide-${Date.now()}`, async (s) =>
+    s.open(await s.list('Project', { sections, tasks: ['Loose end'] })),
+  );
+  await expect(d.getByTestId('task').first()).toBeVisible();
+  await expect(d.getByTestId('island-section')).toHaveCount(0);
+  await wide.close();
+});
+
 test('a new section comes into view, in a long list and on a board', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 520 } });
   const a = await ctx.newPage();

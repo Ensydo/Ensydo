@@ -472,6 +472,7 @@ export function wearIslands(doc: Document): () => void {
     '--ih-dy',
     '--ih-dx',
     '--ih-nw',
+    '--ih-nx',
     '--ih-s',
     '--ih-tx',
   ];
@@ -717,10 +718,15 @@ export function wearIslands(doc: Document): () => void {
     header: HTMLElement,
     phone: boolean,
   ): { x: number; y: number; w: number; h: number } | undefined => {
-    // (Not what wraps onto a line of its own: Today's date, a board's description.)
+    // (Not what wraps onto a line of its own: Today's date, a board's description; nor the
+    // section's row under the pill on phones.)
     const kids = [...header.children].filter(
       (c): c is HTMLElement =>
-        c instanceof win.HTMLElement && c.offsetWidth > 0 && !c.classList.contains('basis-full'),
+        c instanceof win.HTMLElement &&
+        c.offsetWidth > 0 &&
+        !c.classList.contains('basis-full') &&
+        // (Phones: the section's row under the pill's, placed by islands.css)
+        !c.hasAttribute('data-islands-section'),
     );
     const titleBlock = kids.find((k) => k.querySelector('h1'));
     const h1 = titleBlock?.querySelector<HTMLElement>('h1');
@@ -757,10 +763,18 @@ export function wearIslands(doc: Document): () => void {
       const end = titleBlock.offsetLeft + titleBlock.offsetWidth + tx;
       const at = titleBlock.offsetLeft + dx + (inner.offsetLeft - titleBlock.offsetLeft) * scale;
       put(header, '--ih-nw', px((end - at) / scale));
+      // Where the name starts in the pill: the section's row under it lines up there (C3b). (Its
+      // offset from the title block's own when that's its offsetParent, as it is.)
+      const nameIn =
+        inner.offsetParent === titleBlock
+          ? inner.offsetLeft
+          : inner.offsetLeft - titleBlock.offsetLeft;
+      put(header, '--ih-nx', px(titleBlock.offsetLeft + dx + nameIn * scale));
       put(header, '--ih-s', String(Math.round(scale * 1000) / 1000));
       put(header, '--ih-tx', px(tx));
     } else {
       put(header, '--ih-nw', null);
+      put(header, '--ih-nx', null);
       put(header, '--ih-s', null);
       put(header, '--ih-tx', null);
     }

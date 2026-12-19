@@ -471,6 +471,59 @@ html[data-islands][data-islands-scrolled] [data-list-pane] > [data-page-top] > h
 html[data-islands][data-glass-phone] {
   --island-pill-r: 26px;
 }
+/* Phones: the section under the pill (C3b, 3KkysFsI; PageHeader's [data-islands-section]): a row
+   of its own under the title's, the pill grown down round it. Its own surface, the pill's material,
+   tucked under the pill's lower edge by its radius so the two read as one; uncovered from there
+   down as a section comes under the pill (a clip, PageHeader), covered back up as none is. Placed
+   as the pill is (--ih-*) and held against the header's move as the pill is. */
+html[data-islands] [data-islands-section] {
+  display: none;
+}
+html[data-islands][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  > [data-islands-section] {
+  --island-section-h: 40px;
+  /* (The ghost button's own inline padding and border, before its text) */
+  --island-section-pad: 11px;
+  display: block;
+  position: absolute;
+  left: var(--ih-x, 0px);
+  top: calc(var(--ih-y, 8px) + var(--ih-h, 52px) - var(--island-pill-r));
+  width: var(--ih-w, 100%);
+  height: calc(var(--island-pill-r) + var(--island-section-h));
+  translate: 0 calc(-1 * var(--ih-dy, 0px));
+  z-index: -1;
+  visibility: hidden;
+}
+html[data-islands][data-glass-phone]
+  [data-list-pane]
+  > [data-page-top]
+  > header
+  > [data-islands-section][data-on] {
+  visibility: visible;
+}
+/* (Its top shadow and the rim's top highlight cut at its own top, inside the pill: the pill's
+   sides and its lower part carry it.) */
+html[data-islands] [data-islands-section-surface] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 var(--island-pill-r) var(--island-pill-r);
+  background: var(--island-bg);
+  box-shadow: var(--island-rim), var(--island-shadow);
+  clip-path: inset(1px -40px -40px -40px);
+}
+/* The name and ▾ in the lower part, the name lined up with the title's (lib/islands.ts --ih-nx,
+   less the button's own padding). */
+html[data-islands] [data-islands-section-row] {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--island-section-h);
+  display: flex;
+  align-items: center;
+  padding-inline: calc(var(--ih-nx, 52px) - var(--ih-x, 0px) - var(--island-section-pad)) 10px;
+}
 /* Updates' and History's tabs (MainPane's [data-islands-tabs]): once scrolled, the header's pill
    takes them in, one glass pill (mockup and /dev lab): phones right under
    its row, desktops in it, right of the title. Their move and the pill round them: lib/islands.ts

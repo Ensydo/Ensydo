@@ -1097,6 +1097,7 @@
   "list_notes_placeholder": "Add description",
   "list_notes": "List description",
   "sections_nav": "Sections",
+  "island_section": "Section: {name}",
   "section_name": "Section name",
   "section_menu": "Section menu",
   "rename_section": "Rename",
