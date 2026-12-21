@@ -466,6 +466,11 @@
           // (A transform would leave a tall sheet's top off the screen: it ends shorter on it.)
           "a sheet's bottom standing on the app's keyboard as it slides over the page",
         );
+      // (On the keyboard's clock: it moves from when it says it does, not from this frame's
+      // commit, a frame or more later; started then, the keyboard covered the sheet's bottom as
+      // it came, eZLsZ4zG. Never after this frame's time, which `at`, read later in it, can be:
+      // a start ahead of it shows nothing, the sheet at its end, for that frame.)
+      if (lift) lift.startTime = Math.min(m!.at, Number(document.timeline.currentTime ?? m!.at));
       clearTimeout(revealTimer);
       revealTimer = window.setTimeout(reveal, ms);
     });
