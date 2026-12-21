@@ -335,6 +335,12 @@ impl StorageAdapter for HostStorage {
         })
         .await
     }
+    async fn tagged(&self, tag: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::Tagged {
+            tag: tag.to_owned(),
+        })
+        .await
+    }
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
         self.records(StorageOp::Dirty).await
     }

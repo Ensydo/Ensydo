@@ -100,6 +100,14 @@ pub enum StorageOp {
         /// The parents' ids.
         parents: Vec<String>,
     },
+    /// The items tagged `tag` or a tag inside it (`work` finds `Work/meeting`), in any spelling;
+    /// a superset is fine (the core checks each one's tags), so a store without a tag index may
+    /// answer every record (zQK6zDIE: a tag's rename or removal reads only its tasks). Answer:
+    /// [`Answer::Records`].
+    Tagged {
+        /// The tag.
+        tag: String,
+    },
     /// Records with local changes and a payload (`dirty`). Answer: [`Answer::Records`].
     Dirty,
     /// Records with a server version waiting (`pending`). Answer: [`Answer::Records`].
@@ -200,7 +208,8 @@ pub struct CachedCalendar {
 
 impl StorageOp {
     /// Whether the op only reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`,
-    /// `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second connection.
+    /// `Tagged`, `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second
+    /// connection.
     #[must_use]
     pub const fn is_read(&self) -> bool {
         match self {
@@ -209,6 +218,7 @@ impl StorageOp {
             | Self::All
             | Self::ListRecords
             | Self::ChildrenOf { .. }
+            | Self::Tagged { .. }
             | Self::Dirty
             | Self::Pending
             | Self::GetMeta { .. }

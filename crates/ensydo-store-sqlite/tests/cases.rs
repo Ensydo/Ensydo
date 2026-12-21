@@ -632,7 +632,7 @@ fn keeps_content_sealed_and_fails_what_doesnt_open() {
         ..record(
             "a",
             "L",
-            item(json!({ "title": "Buy oat milk", "parent": "task-1" })),
+            item(json!({ "title": "Buy oat milk", "parent": "task-1", "tags": ["Errands/Shop"] })),
         )
     };
     let s = file(path);
@@ -644,7 +644,15 @@ fn keeps_content_sealed_and_fails_what_doesnt_open() {
     let db = rusqlite::Connection::open(path).unwrap();
     let mut bytes = std::fs::read(path).unwrap();
     bytes.extend(std::fs::read(format!("{path}-wal")).unwrap_or_default());
-    for plain in ["Buy oat milk", "task-1", "server bytes", "a queued title"] {
+    for plain in [
+        "Buy oat milk",
+        "task-1",
+        "server bytes",
+        "a queued title",
+        "errands",
+        "Errands",
+        "shop",
+    ] {
         let at = bytes
             .windows(plain.len())
             .position(|w| w == plain.as_bytes());
@@ -905,6 +913,65 @@ fn keeps_calendar_files_sealed_and_apart_from_the_records() {
         s.answer(StorageOp::Calendars),
         Answer::Calendars { calendars: vec![] }
     );
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The tag index (zQK6zDIE): a tag finds the items tagged with it or a tag inside it, in any
+/// spelling, and no others; a change or removal moves them; a file from before the index gets
+/// it on open.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn finds_items_by_their_tags() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-tags-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let path = path.to_str().unwrap();
+    let tagged = |id: &str, tags: Value| record(id, "L", item(json!({ "tags": tags })));
+    let s = file(path);
+    store(
+        &s,
+        &[
+            record("L", "L", Some(json!({ "name": "L" }))),
+            tagged("a", json!(["Work"])),
+            tagged("b", json!(["work/Meeting", "home"])),
+            tagged("c", json!(["Workshop"])),
+            tagged("d", json!([])),
+        ],
+    );
+    let found = |s: &SqliteStore, tag: &str| -> Vec<String> {
+        let mut ids: Vec<String> = s.tagged(tag).unwrap().into_iter().map(|r| r.id).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(found(&s, "work"), ["a", "b"]);
+    assert_eq!(found(&s, "WORK/meeting"), ["b"]);
+    assert_eq!(found(&s, "Home"), ["b"]);
+    assert_eq!(found(&s, "nothing"), Vec::<String>::new());
+    // A change moves it; a removal drops it.
+    store(&s, &[tagged("a", json!(["Home"]))]);
+    s.remove(&strings(&["b"])).unwrap();
+    assert_eq!(found(&s, "work"), Vec::<String>::new());
+    assert_eq!(found(&s, "home"), ["a"]);
+    // As the core asks.
+    let Answer::Records { records } = s.answer(StorageOp::Tagged { tag: "home".into() }) else {
+        unreachable!()
+    };
+    assert_eq!(ids(&records), ["a"]);
+    drop(s);
+
+    // A file from before the index: every record until it's built, on the next open.
+    let db = rusqlite::Connection::open(path).unwrap();
+    db.execute_batch("drop trigger records_untag; drop table record_tags;")
+        .unwrap();
+    drop(db);
+    let s = file(path);
+    assert_eq!(found(&s, "home"), ["a"]);
+    assert_eq!(found(&s, "workshop"), ["c"]);
     drop(s);
     std::fs::remove_dir_all(&dir).unwrap();
 }

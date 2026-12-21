@@ -169,7 +169,7 @@ impl Shell {
             records: self.records.iter().filter(|r| f(r)).cloned().collect(),
         };
         match op {
-            StorageOp::All => all(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } => all(&|_| true),
             StorageOp::BySpace { space_id } => all(&|r| r.space_id == *space_id),
             StorageOp::GetMany { ids } => Answer::Many {
                 records: ids
