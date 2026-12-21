@@ -26,6 +26,9 @@ dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_director
 # crates' sources under CARGO_HOME, the bindings' absolute #[path]s): relative ones instead.
 remap="--remap-path-prefix=$(cd .. && pwd)=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
 [ -n "$app" ] && export RUSTFLAGS="${RUSTFLAGS:-} $remap"
-CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm
+# The tests' build adds the panic probe (Cargo.toml `panic-probe`); what ships never has it.
+features=panic-probe
+[ -n "$app" ] && features=
+CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm --features "$features"
 # shellcheck disable=SC2086 # $app is a list of flags on purpose
 wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"

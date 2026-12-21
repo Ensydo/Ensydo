@@ -13,7 +13,8 @@ There's no TypeScript core and no build-time swap
   `crates/target/shim-pkg/`. It needs `wasm-bindgen-cli` at the version `Cargo.lock` pins
   (`build.sh` says which; on Linux `dev/wasm-bindgen-install.sh ~/.cargo/bin` installs it).
   `--app` leaves out the name section (about 40% of the file): what ships takes it, the kernel's
-  tests don't (a panic's stack then names the functions).
+  tests don't (a panic's stack then names the functions). The tests' build also has the
+  `panic-probe` feature (`panicProbe`, a panic on purpose); what ships never does.
 - **The package** (`packages/kernel`): its entry points (`src/index.ts`, `protocol.ts`, …) are
   written by `dev/gen.ts` from the declarations in `src/types/` (the API, typed) and the exports of
   this build's glue. Each export is the kernel's (`port('<module>.ts', '<export>')` from
@@ -58,6 +59,26 @@ There's no TypeScript core and no build-time swap
   object.
 - `ensydo-wasm` is a binding crate, but `forbid(unsafe_code)` holds for it too: what wasm-bindgen
   generates passes the lint.
+
+## Panics
+
+The guardrails keep panics out of the crates (`guardrails.md`); this is what happens when one
+gets through anyway. The two bindings differ, because the workspace's release profile has
+`panic = "abort"` (for the WASM's size):
+
+- **The web (WASM): a trap.** Rust's panic handler aborts, which in WASM is `unreachable`. JS
+  gets a `WebAssembly.RuntimeError` thrown from the call, which the caller catches like any
+  other error (the browser's runtime logs the export's name first, `runtime-browser.ts`
+  `threw`). The page lives on and the instance stays loaded: later calls answer. What the trap
+  cut short isn't undone (a lock held, a buffer half filled, the shadow stack it used), so a
+  call that reaches that state again can fail too; reloading the page starts a fresh instance.
+  `packages/kernel/test/panic.test.ts` checks it on the tests' build.
+- **Android (UniFFI): an exception.** `crates/dev/core-android.sh` builds the release profile
+  with `panic = "unwind"`, and `ensydo-core-uniffi` refuses to compile for Android otherwise. A
+  panic on the core's thread ends that thread, and every call after it returns
+  `CoreError::Poisoned` (Kotlin's `CoreException.Poisoned`); a panic in an exported call itself
+  is caught by UniFFI's scaffolding and thrown in Kotlin as `InternalException`
+  (`ensydo-core-uniffi/src/panic_boundary.rs` checks both and the store's lock).
 
 ## Module lists
 

@@ -15,3 +15,13 @@ mod bind;
 mod convert;
 mod hlc;
 mod host;
+
+/// A panic on purpose, for @ensydo/kernel's test of what a panic does on the web
+/// (packages/kernel/test/panic.test.ts): with the release profile's `panic = "abort"` it traps,
+/// and JS gets a `WebAssembly.RuntimeError`. Only in the tests' build (`panic-probe`).
+#[cfg(feature = "panic-probe")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = "panicProbe")]
+#[expect(clippy::panic, reason = "a panic is what it probes")]
+pub fn panic_probe(message: &str) {
+    panic!("{message}")
+}
