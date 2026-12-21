@@ -41,6 +41,7 @@
   import { backEntry, openAfterClose } from '#lib/back.svelte.js';
   import { letGoSpeed, settleSheet, sheetRises, track, type DragSamples } from '#lib/sheet.js';
   import { highlight, queryWords } from '#lib/search-hits.js';
+  import { forgetSearch } from '#lib/search-warm.js';
   import type { Component } from 'svelte';
   import Hash from '@lucide/svelte/icons/hash';
   import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -407,10 +408,13 @@
     setTimeout(() => document.removeEventListener('mousedown', swallow, { capture: true }), 600);
   }
 
+  // (Gone, a lock or a sign-out: what search kept of the tasks goes too)
+  $effect(() => forgetSearch);
   function close(byBack = false) {
     if (!open) return;
     gone = false;
     open = false;
+    forgetSearch();
     engaged = false;
     query = '';
     filters = [];
@@ -994,13 +998,20 @@
       sub: why.kind === 'title' ? where + score : `${where}: ${why.text}${score}`,
     };
   };
+  /** The shown lists' IDs */
+  const shownLists = $derived(new Set(view.lists.map((l) => l.id)));
+  /**
+   * The tasks search looks in: the same array for every letter typed, so the kernel reads them
+   * once and not again per letter (eZLsZ4zG: at 10 000 tasks that was most of a letter's time)
+   */
+  const searchable = $derived(
+    [...view.tasks.values()].filter((t) => !t.deletedAt && shownLists.has(t.listId)),
+  );
   /** The tasks the words find, and those related by meaning they don't (n232y15P) */
   const tasks = $derived.by<{ found: Hit[]; near: Hit[] }>(() => {
     if (!typed) return { found: [], near: [] };
-    const shown = new Set(view.lists.map((l) => l.id));
-    const all = [...view.tasks.values()].filter((t) => !t.deletedAt && shown.has(t.listId));
     const fits = (t: Task) => !tasksOnly || passesFilters(t, filters);
-    const hits = (text.trim() ? searchTasks(all, text).tasks : all).filter(fits);
+    const hits = (text.trim() ? searchTasks(searchable, text).tasks : searchable).filter(fits);
     const found = [
       ...hits.filter((t) => !t.completedAt),
       ...hits.filter((t) => t.completedAt),
@@ -1010,7 +1021,7 @@
           text,
           found.map((t) => t.id),
           (id) => view.tasks.get(id),
-          (t) => !t.deletedAt && shown.has(t.listId) && fits(t),
+          (t) => !t.deletedAt && shownLists.has(t.listId) && fits(t),
           tasksOnly ? 10 : 5,
         )
       : [];
