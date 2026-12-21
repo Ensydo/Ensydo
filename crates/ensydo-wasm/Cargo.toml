@@ -23,5 +23,11 @@ tsify.workspace = true
 wasm-bindgen.workspace = true
 zeroize.workspace = true
 
+[features]
+# A panic on purpose (`panicProbe`), for @ensydo/kernel's test of what a panic does on the web
+# (packages/kernel/test/panic.test.ts). Only the tests' build has it (shim/build.sh without --app),
+# never what ships.
+panic-probe = []
+
 [lints]
 workspace = true

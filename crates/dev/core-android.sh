@@ -33,6 +33,10 @@ fi
 rm -rf "$out" && mkdir -p "$out/jniLibs"
 targets=()
 for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
+# The release profile unwinds here: the workspace's `panic = "abort"` is for the WASM's size, and
+# on Android a panic must become a Kotlin exception, not end the app (ensydo-core-uniffi's
+# panic_boundary.rs; its lib.rs refuses an Android build that aborts).
+export CARGO_PROFILE_RELEASE_PANIC=unwind
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
 cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
 

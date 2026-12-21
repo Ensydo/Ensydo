@@ -25,6 +25,15 @@ pub use storage_key::{KeyError, new_storage_key};
 
 uniffi::setup_scaffolding!();
 
+// A panic must unwind across the boundary to Kotlin, where it becomes an exception
+// (panic_boundary.rs); with `panic = "abort"`, the workspace's release profile (for the WASM's
+// size), it would end the app. crates/dev/core-android.sh builds with the release profile
+// unwinding; any other Android build of this crate must too.
+#[cfg(all(target_os = "android", panic = "abort"))]
+compile_error!(
+    "the Android core must unwind on a panic (CARGO_PROFILE_RELEASE_PANIC=unwind, as crates/dev/core-android.sh sets): with panic = \"abort\" a bug in the core ends the app instead of throwing a Kotlin exception"
+);
+
 /// A refused call, as a Kotlin exception with a subclass per case, so a shell can follow the
 /// driver contract (crates/docs/core-pattern.md) without reading messages.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -665,6 +674,9 @@ fn storage_op(json: &str, bytes: &[u8]) -> Result<ensydo_core::StorageOp, StoreE
         }),
     }
 }
+
+#[cfg(test)]
+mod panic_boundary;
 
 #[cfg(test)]
 mod tests {
