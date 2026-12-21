@@ -399,6 +399,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   addApiKey: { pending: 'FBi7xRUQ', feature: 'settings.api-keys' },
   addAttachment: { pending: 'F5Jo95EE', feature: 'attachments.add' },
   alignSubtaskSections: { bookkeeping: 'after a sync: subtasks follow their task into its section' },
+  changeChecklist: { core: ['checklist::Add', 'checklist::Tick', 'checklist::Edit', 'checklist::Move', 'checklist::Delete', 'checklist::Restore'] },
   changeItem: { pending: 'hkuvXXNi', feature: 'tasks.open-details' },
   checkInOnce: { pending: 'cF33YnGC', feature: 'habits.check-in' },
   checkKey: { bookkeeping: 'pins a contact\'s key the first time it is seen (docs/crypto.md)' },

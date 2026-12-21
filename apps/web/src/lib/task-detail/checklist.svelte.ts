@@ -1,6 +1,6 @@
 import { m } from '#lib/i18n.js';
 import { tick } from 'svelte';
-import { newId, ordersBetween, type ChecklistValues } from '@ensydo/kernel';
+import { newId, ordersBetween, type ChecklistChange, type ChecklistValues } from '@ensydo/kernel';
 import { joinChecklist, splitChecklist, withChanges } from '#lib/checklist.js';
 import { undoable } from '#lib/undo.js';
 import type { DetailProps } from './props.js';
@@ -88,11 +88,14 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
 
   function deleteLine(item: { id: string }) {
     const id = p.task.id;
+    const line = item.id;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
-    editLines(id, { [item.id]: { deletedAt: new Date().toISOString() } });
-    undoable(m.toast_checklist_deleted(), () => editLines(id, { [item.id]: { deletedAt: null } }), {
-      short: m.undo_item_deleted(),
-    });
+    changeLine(id, { op: 'delete', line }, { [line]: { deletedAt: new Date().toISOString() } });
+    undoable(
+      m.toast_checklist_deleted(),
+      () => changeLine(id, { op: 'restore', line }, { [line]: { deletedAt: null } }),
+      { short: m.undo_item_deleted() },
+    );
   }
 
   /**
@@ -103,11 +106,27 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     id: '',
     changes: {},
   };
-  function editLines(id: string, changes: Record<string, Partial<ChecklistValues>>) {
+  function note(id: string, changes: Record<string, Partial<ChecklistValues>>) {
     if (unseen.id !== id) unseen = { id, changes: {} };
     for (const [line, c] of Object.entries(changes))
       unseen.changes[line] = { ...unseen.changes[line], ...c };
+  }
+  function editLines(id: string, changes: Record<string, Partial<ChecklistValues>>) {
+    note(id, changes);
     p.onchecklist(id, changes);
+  }
+  /**
+   * One change to a line: the core's Event for a saved task (DR-2), the lines it changes for a
+   * draft's; either way kept as not seen yet, as `editLines` does.
+   */
+  function changeLine(
+    id: string,
+    change: ChecklistChange,
+    lines: Record<string, Partial<ChecklistValues>>,
+  ) {
+    if (!p.onchecklistchange) return editLines(id, lines);
+    note(id, lines);
+    p.onchecklistchange(id, change);
   }
   // What the view shows is the view's again (its newer remote edits win).
   $effect(() => {
@@ -130,6 +149,7 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     toggleChecklist,
     deleteLine,
     editLines,
+    changeLine,
   };
 }
 

@@ -13,7 +13,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { move as moveIds } from '@dnd-kit/helpers';
   import { DragDropProvider } from '@dnd-kit/svelte';
-  import { newId, orderBetween, type ChecklistValues } from '@ensydo/kernel';
+  import { newId, orderBetween, type ChecklistChange, type ChecklistValues } from '@ensydo/kernel';
   import type { ChecklistItem } from '#lib/checklist.js';
   import { reorder } from '#lib/tasks.js';
   import ChecklistRow from './ChecklistRow.svelte';
@@ -31,10 +31,16 @@
     /** Open lines first, each by order (Task.checklist) */
     items: ChecklistItem[];
     /**
-     * Changes lines by ID; a new line comes with its order. For the task they were changed in,
-     * also when the write comes later (a tick's pause, typing's), after another task is shown.
+     * One change to a line: the core's (`checklist` Events, DR-2), and what it does to the lines
+     * by ID (a new line with its order), for a draft's lines and what's shown before the view
+     * has it. For the task they were changed in, also when the write comes later (a tick's
+     * pause, typing's), after another task is shown.
      */
-    onchange: (taskId: string, changes: Record<string, Partial<ChecklistValues>>) => void;
+    onchange: (
+      taskId: string,
+      change: ChecklistChange,
+      lines: Record<string, Partial<ChecklistValues>>,
+    ) => void;
     /** The red x: the caller deletes it and offers Undo. */
     ondelete: (item: ChecklistItem) => void;
   } = $props();
@@ -66,7 +72,11 @@
     const id = taskId;
     const write = () => {
       markLine(item.id);
-      onchange(id, { [item.id]: { done: d ? new Date().toISOString() : null } });
+      onchange(
+        id,
+        { op: 'tick', line: item.id, done: d },
+        { [item.id]: { done: d ? new Date().toISOString() : null } },
+      );
     };
     if (reducedMotion()) return write();
     ticked.set(item.id, d);
@@ -120,14 +130,18 @@
     const next = open[i + 1]?.order ?? null;
     const order = orderBetween(before, next && next > (before ?? '') ? next : null);
     added = [...added, { id, text, done: null, order }];
-    onchange(task, { [id]: { text, order } });
+    onchange(
+      task,
+      { op: 'add', text, after: after?.id ?? null, line: id },
+      { [id]: { text, order } },
+    );
     return id;
   }
 
   /** Saves a line's text, to the task it's typed in (read as the typing starts: ChecklistRow). */
   function textOf(line: string) {
     const task = taskId;
-    return (text: string) => onchange(task, { [line]: { text } });
+    return (text: string) => onchange(task, { op: 'edit', line, text }, { [line]: { text } });
   }
 
   /** The line typed below: added on Enter, and when leaving it (it's kept, like a line's edit). */
@@ -138,7 +152,11 @@
   }
 
   function removeLine(item: ChecklistItem) {
-    onchange(taskId, { [item.id]: { deletedAt: new Date().toISOString() } });
+    onchange(
+      taskId,
+      { op: 'delete', line: item.id },
+      { [item.id]: { deletedAt: new Date().toISOString() } },
+    );
   }
 </script>
 
@@ -169,9 +187,15 @@
         dragIds = null;
         return;
       }
-      const updates = reorder(open, id, dragIds.indexOf(id));
+      const to = dragIds.indexOf(id);
+      const updates = reorder(open, id, to);
       if (updates.length === 0) dragIds = null;
-      else onchange(taskId, Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])));
+      else
+        onchange(
+          taskId,
+          { op: 'move', line: id, to },
+          Object.fromEntries(updates.map((u) => [u.id, { order: u.order }])),
+        );
     }}
   >
     <ul class="flex flex-col">

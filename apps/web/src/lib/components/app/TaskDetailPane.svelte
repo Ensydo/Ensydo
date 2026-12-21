@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { updateChecklist } from '@ensydo/kernel';
+  import { changeChecklist, updateChecklist } from '@ensydo/kernel';
   import { prefs } from '#lib/prefs.svelte.js';
   import type { Task } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -55,6 +55,7 @@
   onopen={(id) => (sel.selectedId = id)}
   ontogglesubtask={(t, d) => act.toggle(t, d)}
   onchecklist={(id, c) => data.edit(() => updateChecklist(data.engine(), id, c))}
+  onchecklistchange={(id, c) => data.edit(() => changeChecklist(data.engine(), id, c))}
   onpin={() => act.pin(task)}
   onskip={() => act.skip(task)}
   onclose={peek

@@ -134,6 +134,10 @@ export const canonicalJson: typeof types.canonicalJson = /* @__PURE__ */ port(
   'canonical.ts',
   'canonicalJson',
 );
+export const changeChecklist: typeof types.changeChecklist = /* @__PURE__ */ port(
+  'repo/checklist.ts',
+  'changeChecklist',
+);
 export const changeItem: typeof types.changeItem = /* @__PURE__ */ port(
   'repo/items.ts',
   'changeItem',

@@ -168,7 +168,7 @@
         <ChecklistEditor
           taskId={p.task.id}
           items={p.task.checklist}
-          onchange={checklist.editLines}
+          onchange={checklist.changeLine}
           ondelete={checklist.deleteLine}
         />
       </div>

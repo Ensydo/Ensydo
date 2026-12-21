@@ -25,9 +25,10 @@ use crate::view::checklist_items;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Change {
-    /// A new line saying `text` (trimmed; nothing when empty), right after the open line `after`,
-    /// or after all the lines when none (or it's gone). `line`: its ID, when the shell picked one
-    /// to show it at once (the web focuses it); none: a new one.
+    /// A new line saying `text` (trimmed), right after the open line `after`, or after all the
+    /// lines when none (or it's gone). `line`: its ID, when the shell picked one to show it at
+    /// once and type into (the web's Enter on a line); none: a new one, and nothing when `text`
+    /// is empty.
     Add {
         /// What it says.
         text: String,
@@ -150,7 +151,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
         Change::Add { text, after, line } => {
             let text = text.trim();
             let note = stored.get("kind").and_then(Value::as_str) == Some("note");
-            if text.is_empty() || note || !truthy(stored.get("checklistMode")) {
+            if (text.is_empty() && line.is_none()) || note || !truthy(stored.get("checklistMode")) {
                 return Ok(None);
             }
             let open: Vec<&Obj> = lines.iter().filter(|l| !truthy(l.get("done"))).collect();

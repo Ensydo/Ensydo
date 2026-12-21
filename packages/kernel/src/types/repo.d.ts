@@ -89,6 +89,7 @@ export {
   deleteHabitCategory,
 } from './repo/habits';
 export { type CalendarValues, createCalendar, updateCalendar } from './repo/calendars';
+export { type ChecklistChange, changeChecklist } from './repo/checklist';
 export { type FilterValues, createFilter, updateFilter } from './repo/filters';
 export {
   markRead,
