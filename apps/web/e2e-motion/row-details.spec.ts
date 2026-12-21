@@ -78,6 +78,7 @@ const rowWidth = (page: Page) =>
  * The titles below were picked for a 712 px paragraph (the full layout's row at 1280 px, the
  * centred layout's at 1090 px with a 264 px sidebar; BOuZt1bm): the dark desktop case sizes its
  * window until its rows are that wide, whatever the sidebar's width (it was made wider once).
+ * Picked again for 16 px text on desktops (from 17 px, 99a5a59f; eZLsZ4zG).
  */
 const PICKED = 712;
 
