@@ -4,7 +4,7 @@
  * (the field held the letter until it was done). Done in idle moments, a few ms at a time, after
  * the view changes and when search opens; a later call takes over from an earlier one.
  */
-import { prepareSearch, type Searchable } from '@ensydo/kernel';
+import { prepareSearch, searchTasks, type Searchable } from '@ensydo/kernel';
 import { INPUT_EVENTS } from './input-events';
 
 /**
@@ -85,4 +85,13 @@ export function prepareSearchIdle(
 ): void {
   cancelLast();
   cancelLast = inIdlePieces(tasks, prepareSearch);
+}
+
+/**
+ * Lets go of the tasks search keeps between letters (the kernel keeps the last array searched,
+ * with each task's folded text: eZLsZ4zG): called as search closes, so no task's text outlives
+ * the search (a lock, a sign-out) until the next one.
+ */
+export function forgetSearch(): void {
+  searchTasks([], '');
 }

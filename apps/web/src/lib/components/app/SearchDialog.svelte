@@ -74,7 +74,7 @@
     type HitSource,
     type TaskHit,
   } from '#lib/search-query.js';
-  import { prepareSearchIdle } from '#lib/search-warm.js';
+  import { forgetSearch, prepareSearchIdle } from '#lib/search-warm.js';
   import { askFlag } from '#lib/dev-flags.svelte.js';
   import AskIcon from '@lucide/svelte/icons/message-circle-question-mark';
   import { openAsk } from '#lib/ai/ask-ui.svelte.js';
@@ -427,10 +427,13 @@
   // desktop, the sheet needs telling). In the Android app only once the sheet is in (onopened):
   // the keyboard comes with the focus there, and its resize mid-slide froze the slide.
   const focusLater = $derived(phone && keyboardOnFocus);
+  // (Gone, a lock or a sign-out: what search kept of the tasks goes too)
+  $effect(() => forgetSearch);
   const focusField = () => input?.focus({ preventScroll: true });
   $effect(() => {
     if (!open) {
       cancelShow();
+      untrack(forgetSearch);
       query = '';
       shown = next = '';
       typedFrom = '';
