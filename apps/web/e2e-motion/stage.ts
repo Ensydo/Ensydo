@@ -81,8 +81,25 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
     page,
     phone,
     /** How `action` is done on the screen now (where to tap, which key), or null if it can't be */
-    gesture: (action: MotionAction) =>
-      page.evaluate((a) => window.motionStage!.gesture(a), action) as Promise<Gesture | null>,
+    gesture: async (action: MotionAction) => {
+      // Back only once what opened has its entry (as e2e's `afterBack`, helpers.ts): a new task's
+      // card pushes its own a frame after it shows (`data-pushing`, back.svelte.ts). Asked before
+      // that, there was no entry to go Back to: close-back was skipped, the card stayed open and
+      // the next + was under it (motion-cost phone-new on CI, VZbYkqFI).
+      if (action === 'close-back')
+        await page.waitForFunction(
+          () =>
+            !document.querySelector(
+              'html[data-backing], html[data-linking], html[data-stepping], html[data-writing], html[data-pushing]',
+            ),
+          null,
+          { polling: 'raf', timeout: 10_000 },
+        );
+      return page.evaluate(
+        (a) => window.motionStage!.gesture(a),
+        action,
+      ) as Promise<Gesture | null>;
+    },
     /** Does `action` with real input (mouse, touch, keys, Back) */
     async act(action: MotionAction) {
       const g = await stage.gesture(action);
