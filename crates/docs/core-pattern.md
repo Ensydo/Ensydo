@@ -369,6 +369,16 @@ add's parser for nothing).
   (a notification); the shell reads each with `Core::screen(key)` (the native binding's
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
+- Where a screen lives: each screen's model and its working out in its own `screens/<name>.rs`;
+  `screens/mod.rs` is their registry (`ScreenKey`, `Screen`, `Event`, which model a key is worked
+  out to and which changes concern it), the rest beside it (`state.rs`: reading records and
+  working shown screens out again; `update.rs`: the events and answers; `cx.rs`: the context;
+  `people.rs`: whose people a screen shows). A new screen touches its own file and the registry.
+- The readers a shell calls directly with JSON (quick add's preview, the When picker's reading
+  and "Other…" reminder, a new task's card, the routine editor) are declared once in
+  `screens/readers.rs` (`screen_readers!`): `ensydo-core-uniffi` makes its `Core` methods from it,
+  and its `readers` test writes and checks the Android app's `core/CoreReaders.kt` (the
+  `Driver`'s calls and the `ScreenSource`'s). A new reader is a `Core` method and an entry there.
 - A long screen (a list, Anytime, Someday, a saved filter, Upcoming, an area's page, Today, Notes; `screens/window.rs`) is published by
   its window once the shell asked for one with `Window { key, from, to }` (which moves it and
   tells the screen changed; until then, and for other screens, the whole model): the model

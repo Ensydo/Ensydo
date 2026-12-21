@@ -141,6 +141,9 @@ describe('pr-gates (bCYc3fwG)', () => {
     const rust = (...changed: string[]) => plan(changed, sel([]), none).rust;
     expect(rust('crates/ensydo-core/tests/batch.rs')).toBe(true);
     expect(rust('crates/ensydo-server/src/main.rs')).toBe(true);
+    expect(
+      rust('apps/android/native/app/src/main/java/com/ensydo/nativeapp/core/CoreReaders.kt'),
+    ).toBe(true);
     expect(rust('crates/Cargo.lock')).toBe(true);
     expect(rust('crates/docs/core-pattern.md')).toBe(true);
     expect(rust('crates/ensydo-server/migrations/0042_x.sql')).toBe(true);

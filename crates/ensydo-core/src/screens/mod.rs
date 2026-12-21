@@ -51,6 +51,7 @@ pub mod members;
 pub mod notes;
 mod people;
 pub mod quick_add;
+pub mod readers;
 pub mod reminder_other;
 pub mod reminders;
 pub mod routine_day;

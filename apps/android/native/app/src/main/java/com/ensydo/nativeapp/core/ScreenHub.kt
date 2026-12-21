@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * watches its key while it's on, reads the model the core published for it, and sends events.
  * [ScreenHub] is the app's; a preview or a test passes a fake.
  */
-interface ScreenSource {
+interface ScreenSource : ScreenReaders {
     /**
      * Shows [key] (a screen key's JSON, `{"screen":"today"}`) while the returned handle is open:
      * the core keeps its model up to date, and [onChange] runs each time it changed, and once at
@@ -33,18 +33,6 @@ interface ScreenSource {
 
     /** Sections a lists `addSection` made (the core's `added`): the list page opens one for renaming; null: a lists call ended without one (failed, or wrote nothing). */
     val sectionsAdded: Flow<String?> get() = emptyFlow()
-
-    /**
-     * The routine editor for [input] (`{"op":"start",…}` or `{"op":"change",…}`), as the core's
-     * JSON; null for a routine that isn't there, or without a core. Never on the main thread.
-     */
-    fun routineEditor(input: String): String? = null
-
-    /**
-     * A new task's card before it's added for [input] (`{"fields":…,"list":…,"now":…,"edit":…}`),
-     * as the core's JSON; null without a core. Never on the main thread.
-     */
-    fun draftCard(input: String): String? = null
 }
 
 /**
@@ -94,9 +82,7 @@ class ScreenHub : ScreenSource {
 
     override fun read(key: String): String? = driver?.screen(key)
 
-    override fun routineEditor(input: String): String? = driver?.routineEditor(input)
-
-    override fun draftCard(input: String): String? = driver?.draftCard(input)
+    override val readers: CoreReaders? get() = driver
 
     override fun send(event: () -> JSONObject) {
         driver?.send(event)

@@ -48,9 +48,13 @@ export const KERNEL_TESTS_SEE = [
  * What the Rust workspace's fmt, clippy and tests (ci.yml `rust-lint`, `rust-test`) see: the
  * workspace, its docs too (a doc test can include them), and the server's migrations in it, which
  * ensydo-server's build embeds. Under `gate`, so the merge queue runs them on the group's commit:
- * two pull requests each green alone can't break the workspace's build on main.
+ * two pull requests each green alone can't break the workspace's build on main. Also the Android
+ * app's `CoreReaders.kt`, which ensydo-core-uniffi's `readers` test makes and checks.
  */
-export const RUST_SEES = [/^crates\//];
+export const RUST_SEES = [
+  /^crates\//,
+  /^apps\/android\/native\/app\/src\/main\/java\/com\/ensydo\/nativeapp\/core\/CoreReaders\.kt$/,
+];
 
 /**
  * What the native Android app's jobs see (native-app.yml, YAFjltcK): what they build from, derived

@@ -347,106 +347,74 @@ impl Core {
             .map_err(|_| CoreError::Poisoned)?
             .whole_reads)
     }
-
-    /// Quick add's preview as JSON, for what's typed as JSON (`{"text":…,"ignored":[],"now":…,
-    /// "note":false}`; `ensydo_core::screens::quick_add`). Keystroke rate: no storage, no
-    /// requests. Worked out on the caller's thread from the published view, without waiting for a
-    /// call that is running.
-    ///
-    /// # Errors
-    /// When the input isn't one, or the core is poisoned.
-    pub fn quick_add(&self, input: &str) -> Result<String, CoreError> {
-        let input: ensydo_core::screens::quick_add::QuickAddInput =
-            serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let source = self
-            .published
-            .read()
-            .map_err(|_| CoreError::Poisoned)?
-            .quick
-            .clone();
-        let preview = match source {
-            Some(source) => source.preview(&input),
-            None => self.call(move |core| core.quick_add(&input))?,
-        };
-        serde_json::to_string(&preview).map_err(|e| encode(&e))
-    }
-
-    /// What a date typed into the When picker reads as, as JSON (`null` while it isn't all date),
-    /// for what's typed as JSON (`{"text":…,"now":…}`; `ensydo_core::screens::when_text`).
-    /// Keystroke rate, like [`Self::quick_add`]: worked out on the caller's thread from the
-    /// published context, without waiting for a call that is running.
-    ///
-    /// # Errors
-    /// When the input isn't one, or the core is poisoned.
-    pub fn when_text(&self, input: &str) -> Result<String, CoreError> {
-        let input: ensydo_core::screens::when_text::WhenTextInput =
-            serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let source = self
-            .published
-            .read()
-            .map_err(|_| CoreError::Poisoned)?
-            .quick
-            .clone();
-        let reading = match source {
-            Some(source) => source.when_text(&input),
-            None => self.call(move |core| core.when_text(&input))?,
-        };
-        serde_json::to_string(&reading).map_err(|e| encode(&e))
-    }
-
-    /// The When picker's "Other…" reminder as JSON, for its input as JSON (`{"date":…,"time":…,
-    /// "wheel":{…},"set":[…],"now":…}`; `ensydo_core::screens::reminder_other`): the wheel's
-    /// columns, the offset it stands for, when that fires and whether it may be added. A wheel's
-    /// rate, like [`Self::when_text`]: worked out on the caller's thread from the published
-    /// context.
-    ///
-    /// # Errors
-    /// When the input isn't one, or the core is poisoned.
-    pub fn reminder_other(&self, input: &str) -> Result<String, CoreError> {
-        let input: ensydo_core::screens::reminder_other::OtherInput =
-            serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let source = self
-            .published
-            .read()
-            .map_err(|_| CoreError::Poisoned)?
-            .quick
-            .clone();
-        let other = match source {
-            Some(source) => source.reminder_other(&input),
-            None => self.call(move |core| core.reminder_other(&input))?,
-        };
-        serde_json::to_string(&other).map_err(|e| encode(&e))
-    }
-
-    /// A new task's card before it's added (`{"fields":…,"list":…,"now":…,"edit":…}`;
-    /// `ensydo_core::screens::draft_card`): its picks after a tap, and the card that shows them.
-    /// A tap's rate: no storage, no requests; worked out on the core's thread.
-    ///
-    /// # Errors
-    /// When the input isn't one, or the core is poisoned.
-    pub fn draft_card(&self, input: &str) -> Result<String, CoreError> {
-        let input: ensydo_core::screens::draft_card::DraftInput =
-            serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let card = self.call(move |core| core.draft_card(input))?;
-        serde_json::to_string(&card).map_err(|e| encode(&e))
-    }
-
-    /// The routine editor as JSON, for its input as JSON (`{"op":"start","id":…,"now":…}` or
-    /// `{"op":"change","draft":…,"change":…}`; `ensydo_core::screens::routine_editor`); `None` for
-    /// a routine that isn't there or that the user only watches. A tap's rate: no storage, no
-    /// requests; worked out on the core's thread.
-    ///
-    /// # Errors
-    /// When the input isn't one, or the core is poisoned.
-    pub fn routine_editor(&self, input: &str) -> Result<Option<String>, CoreError> {
-        let input: ensydo_core::screens::routine_editor::EditorInput =
-            serde_json::from_str(input).map_err(|e| decode(&e))?;
-        let editor = self.call(move |core| core.routine_editor(input))?;
-        editor
-            .map(|e| serde_json::to_string(&e).map_err(|e| encode(&e)))
-            .transpose()
-    }
 }
+
+/// The `Core` methods of the screens' readers ([`ensydo_core::screens::readers`]), made from
+/// their one declaration: the input as JSON in, the reader's answer as JSON out.
+macro_rules! core_readers {
+    (
+        published { $( $(#[doc = $pdoc:literal])* fn $pname:ident($pin:ty) via $via:ident, $pfailed:literal; )* }
+        core { $( $(#[doc = $cdoc:literal])* fn $cname:ident($cin:ty), $cfailed:literal; )* }
+        core_maybe { $( $(#[doc = $mdoc:literal])* fn $mname:ident($min:ty), $mfailed:literal; )* }
+    ) => {
+        #[uniffi::export]
+        impl Core {
+            $(
+                $(#[doc = $pdoc])*
+                ///
+                /// Worked out on the caller's thread from the published context, without waiting
+                /// for a call that is running.
+                ///
+                /// # Errors
+                /// When the input isn't one, or the core is poisoned.
+                pub fn $pname(&self, input: &str) -> Result<String, CoreError> {
+                    let input: $pin = serde_json::from_str(input).map_err(|e| decode(&e))?;
+                    let source = self
+                        .published
+                        .read()
+                        .map_err(|_| CoreError::Poisoned)?
+                        .quick
+                        .clone();
+                    let answer = match source {
+                        Some(source) => source.$via(&input),
+                        None => self.call(move |core| core.$pname(&input))?,
+                    };
+                    serde_json::to_string(&answer).map_err(|e| encode(&e))
+                }
+            )*
+            $(
+                $(#[doc = $cdoc])*
+                ///
+                /// A tap's rate; worked out on the core's thread.
+                ///
+                /// # Errors
+                /// When the input isn't one, or the core is poisoned.
+                pub fn $cname(&self, input: &str) -> Result<String, CoreError> {
+                    let input: $cin = serde_json::from_str(input).map_err(|e| decode(&e))?;
+                    let answer = self.call(move |core| core.$cname(input))?;
+                    serde_json::to_string(&answer).map_err(|e| encode(&e))
+                }
+            )*
+            $(
+                $(#[doc = $mdoc])*
+                ///
+                /// A tap's rate; worked out on the core's thread.
+                ///
+                /// # Errors
+                /// When the input isn't one, or the core is poisoned.
+                pub fn $mname(&self, input: &str) -> Result<Option<String>, CoreError> {
+                    let input: $min = serde_json::from_str(input).map_err(|e| decode(&e))?;
+                    let answer = self.call(move |core| core.$mname(input))?;
+                    answer
+                        .map(|a| serde_json::to_string(&a).map_err(|e| encode(&e)))
+                        .transpose()
+                }
+            )*
+        }
+    };
+}
+
+ensydo_core::screen_readers!(core_readers);
 
 /// Runs a computation the core asked for (`{"effect":"compute","op":…}`, JSON and bytes, as the
 /// core sent it): its answer out, ready for `Core.resolve` under the request's id. Argon2id takes
