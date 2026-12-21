@@ -582,6 +582,26 @@ pub fn update_checklist(
     }))
 }
 
+/// `changeChecklist(engine, id, change, now = currentTime())`: one change to task `id`'s
+/// checklist (`repo/checklist.rs`, the kernel half of the core's `checklist` Events, DR-2); the
+/// line it wrote, or null when there was nothing to do.
+#[wasm_bindgen(js_name = "repo_checklist__changeChecklist")]
+pub fn change_checklist(
+    engine: &SyncEngineJs,
+    id: String,
+    change: JsValue,
+    now: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let change: repo::checklist::Change = crate::convert::from_js(change)?;
+    let now = time_ms(now);
+    Ok(run(engine, |e| async move {
+        let line = repo::checklist::change(&e, &id, &change, now)
+            .await
+            .map_err(on(&e))?;
+        Ok(line.map_or(JsValue::NULL, |l| JsValue::from_str(&l)))
+    }))
+}
+
 /// `deleteItem(engine, id)`
 #[wasm_bindgen(js_name = "repo_items__deleteItem")]
 pub fn delete_item(engine: &SyncEngineJs, id: String) -> js_sys::Promise {

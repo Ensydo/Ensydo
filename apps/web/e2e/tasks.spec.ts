@@ -494,7 +494,7 @@ test(
 );
 
 // @feature:tasks.checklist @feature:tasks.checklist-mode
-test('checklist mode: from the description, add, reorder, check, delete with Undo, back; off right after typing keeps every line, and on again brings them back', async ({
+test('checklist mode: from the description, add, edit, reorder, check, delete with Undo, back; off right after typing keeps every line, and on again brings them back', async ({
   browser,
 }) => {
   const ctx = await browser.newContext();
@@ -570,12 +570,16 @@ test('checklist mode: from the description, add, reorder, check, delete with Und
     await a.reload();
     await tasks(a).filter({ hasText: 'Shopping' }).getByTestId('task-title').click();
     await expect.poll(texts).toEqual(['bread', 'butter', 'milk', 'eggs']);
+    // A line's text is edited where it is (the core's checklist Edit, gohxtBNy).
+    await items.first().getByLabel('Checklist item').fill('rye bread');
+    await items.first().getByLabel('Checklist item').blur();
+    await expect.poll(texts).toEqual(['rye bread', 'butter', 'milk', 'eggs']);
     await detail.getByTestId('checklist-toggle').click();
     await expect(detail.getByLabel('Description').locator('> p').first()).toHaveText(
       'At the market',
     );
     const lines = detail.locator('.tiptap li[data-checked]');
-    await expect(lines.locator('> div')).toHaveText(['bread', 'butter', 'milk', 'eggs']);
+    await expect(lines.locator('> div')).toHaveText(['rye bread', 'butter', 'milk', 'eggs']);
     expect(
       await lines.evaluateAll((els) => els.map((e) => e.getAttribute('data-checked'))),
     ).toEqual(['false', 'false', 'true', 'true']);

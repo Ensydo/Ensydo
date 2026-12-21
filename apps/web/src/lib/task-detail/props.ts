@@ -1,4 +1,4 @@
-import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
+import type { ChecklistChange, ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 import type { Span } from '#lib/quickadd.js';
 import type { List, Task } from '#lib/tasks.js';
 
@@ -33,6 +33,11 @@ export type TaskDetailProps = {
   ) => void;
   /** Changes checklist lines of the task with this ID */
   onchecklist: (id: string, changes: Record<string, Partial<ChecklistValues>>) => void;
+  /**
+   * One change to a line of a saved task's checklist, as the core's `checklist` Events (DR-2);
+   * none: the lines change through `onchecklist` (a draft's).
+   */
+  onchecklistchange?: (id: string, change: ChecklistChange) => void;
   ontoggle: (done: boolean) => void;
   ondelete: () => void;
   /** To another list or another section of its own, into a section (null: none) when picked from a menu */
