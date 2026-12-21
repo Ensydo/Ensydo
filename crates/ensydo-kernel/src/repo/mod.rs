@@ -11,6 +11,7 @@
 
 pub mod attachments;
 pub mod calendars;
+pub mod checklist;
 pub mod comments;
 pub mod complete;
 pub mod drafts;

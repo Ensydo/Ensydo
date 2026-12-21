@@ -1,7 +1,7 @@
 //! A task's checklist from its card (`features::checklist`, 6y2Ot1Oc) on a core whose engine a
 //! [`World`] answers like a store: turning the notes into a checklist takes their checkbox lines
-//! out as lines, turning it back puts the lines at the end of the notes and deletes them, and a
-//! line's box ticks it.
+//! out as lines, turning it back puts the lines at the end of the notes and deletes them, a
+//! line's box ticks it, and a line is edited, moved, deleted and restored (gohxtBNy).
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -422,6 +422,7 @@ fn add_puts_a_line_after_the_others() {
         now: NOON,
         id: "t1".into(),
         text: text.into(),
+        after: None,
     };
     // Not a checklist yet: nothing.
     assert!(wrote(&w.checklist(add("eggs"))).is_empty());
@@ -452,4 +453,131 @@ fn the_notes_as_typed_are_what_is_split() {
     assert_eq!(wrote(&w.checklist(on)), vec!["t1".to_owned()]);
     assert_eq!(w.fields("t1")["body"], "Shop");
     assert_eq!(lines(&w), vec![("milk".into(), false)]);
+}
+
+/// A checklist of `texts` (open lines) on task t1, and their IDs in order.
+fn three(texts: &str) -> (World, Vec<String>) {
+    let mut w = world(&json!({ "body": texts }));
+    w.checklist(ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+    });
+    let ids = line_ids(&w);
+    (w, ids)
+}
+
+/// The IDs of the task's lines that aren't deleted, open ones first, each by order (as shown).
+fn line_ids(w: &World) -> Vec<String> {
+    let f = w.fields("t1");
+    let mut l: Vec<(bool, String, String)> = f["checklist"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, e)| e["fields"]["deletedAt"].is_null())
+        .map(|(id, e)| {
+            let l = &e["fields"];
+            (
+                !l["done"].is_null(),
+                l["order"].as_str().unwrap().to_owned(),
+                id.clone(),
+            )
+        })
+        .collect();
+    l.sort();
+    l.into_iter().map(|(_, _, id)| id).collect()
+}
+
+fn texts(w: &World) -> Vec<String> {
+    lines(w).into_iter().map(|(t, _)| t).collect()
+}
+
+// @feature:tasks.checklist
+#[test]
+fn a_tap_on_a_line_edits_its_text() {
+    let (mut w, ids) = three("- [ ] milk\n- [ ] eggs");
+    let edit = |line: &str, text: &str| ChecklistEvent::Edit {
+        now: NOON,
+        id: "t1".into(),
+        line: line.into(),
+        text: text.into(),
+    };
+    assert_eq!(
+        wrote(&w.checklist(edit(&ids[0], "oat milk"))),
+        vec!["t1".to_owned()]
+    );
+    assert_eq!(texts(&w), vec!["oat milk", "eggs"]);
+    // A pasted line break is a space: a line stays one line.
+    w.checklist(edit(&ids[1], "brown\neggs"));
+    assert_eq!(texts(&w), vec!["oat milk", "brown eggs"]);
+    // The same text, or a line that isn't there: nothing.
+    assert!(wrote(&w.checklist(edit(&ids[0], "oat milk"))).is_empty());
+    assert!(wrote(&w.checklist(edit("nope", "x"))).is_empty());
+}
+
+// @feature:tasks.checklist
+#[test]
+fn a_drag_moves_a_line_and_the_core_works_out_its_order() {
+    let (mut w, ids) = three("- [ ] a\n- [ ] b\n- [ ] c\n- [x] done");
+    let mv = |line: &str, to: usize| ChecklistEvent::Move {
+        now: NOON,
+        id: "t1".into(),
+        line: line.into(),
+        to,
+    };
+    assert_eq!(wrote(&w.checklist(mv(&ids[2], 0))), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w)[..3], ["c", "a", "b"]);
+    w.checklist(mv(&ids[0], 2));
+    assert_eq!(texts(&w)[..3], ["c", "b", "a"]);
+    // Past the end: the last open line, still above the done ones.
+    w.checklist(mv(&ids[2], 9));
+    assert_eq!(texts(&w), vec!["b", "a", "c", "done"]);
+    // Where it is already, a done line, or one that isn't there: nothing.
+    assert!(wrote(&w.checklist(mv(&ids[1], 0))).is_empty());
+    assert!(wrote(&w.checklist(mv(&ids[3], 0))).is_empty());
+    assert!(wrote(&w.checklist(mv("nope", 0))).is_empty());
+    // Back and forth many times between the same two lines: the orders stay apart.
+    for i in 0..40 {
+        w.checklist(mv(&ids[usize::from(i % 2 == 0)], 1));
+    }
+    assert_eq!(texts(&w).len(), 4);
+}
+
+// @feature:tasks.checklist
+#[test]
+fn delete_takes_a_line_away_and_restore_puts_it_back_in_its_place() {
+    let (mut w, ids) = three("- [ ] a\n- [ ] b\n- [ ] c");
+    let delete = ChecklistEvent::Delete {
+        now: NOON,
+        id: "t1".into(),
+        line: ids[1].clone(),
+    };
+    let restore = ChecklistEvent::Restore {
+        now: NOON + 1000,
+        id: "t1".into(),
+        line: ids[1].clone(),
+    };
+    assert_eq!(wrote(&w.checklist(delete.clone())), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w), vec!["a", "c"]);
+    // Twice: nothing more.
+    assert!(wrote(&w.checklist(delete)).is_empty());
+    assert_eq!(wrote(&w.checklist(restore.clone())), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w), vec!["a", "b", "c"]);
+    // A line that isn't deleted isn't restored.
+    assert!(wrote(&w.checklist(restore)).is_empty());
+}
+
+// @feature:tasks.checklist
+#[test]
+fn add_after_a_line_puts_the_new_one_right_below_it() {
+    let (mut w, ids) = three("- [ ] a\n- [ ] c");
+    let add = ChecklistEvent::Add {
+        now: NOON,
+        id: "t1".into(),
+        text: "b".into(),
+        after: Some(ids[0].clone()),
+    };
+    assert_eq!(wrote(&w.checklist(add)), vec!["t1".to_owned()]);
+    assert_eq!(texts(&w), vec!["a", "b", "c"]);
 }
