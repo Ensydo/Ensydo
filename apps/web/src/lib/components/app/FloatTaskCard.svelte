@@ -1124,10 +1124,15 @@
    * pixel draws its text a device pixel off where the same text at rest is, once it's kept
    * (closing: `keep`; the card's whole content stepped a device pixel down as it set off at 1.5x,
    * and its title rode that pixel low, card-title-jump). Whole CSS px at 1x, as before.
+   * A place on a half device px is drawn on the one below it: the browser lays out on 64ths of a
+   * device px, and its rects come back as 32-bit floats, a hair either side of that grid, so `v`
+   * goes onto the grid first. A row's baseline at 233.2 px (1.25x, 291.5 device px) read
+   * 233.1999998, rounded to the pixel above, and the row's twin rode a device px above the
+   * row's letters and stepped down to them as the close ended (title-path, path-desktop-two).
    */
   function devicePx(v: number) {
     const dpr = devicePixelRatio || 1;
-    return Math.round(v * dpr) / dpr;
+    return Math.round(Math.round(v * dpr * 64) / 64) / dpr;
   }
   /** The card layout at `top` (viewport px): as tall as what it holds, up to the room there is */
   function restAt(top: number) {
