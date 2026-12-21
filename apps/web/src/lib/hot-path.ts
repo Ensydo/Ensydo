@@ -1,6 +1,6 @@
 /**
  * The hot-path guard (9Ro5GapB): says when a builder that walks every task (`coldPath` in
- * @ensydo/core: link codes, …) runs inside an interaction's window, from its input (a tap, a click,
+ * @ensydo/kernel: link codes, …) runs inside an interaction's window, from its input (a tap, a click,
  * a key, Back) to the first frame drawn after it, where it delays what the user is waiting to see
  * (docs/development.md#a-tap-does-only-its-first-frame, rule 2). Each one logs `[hot-path] <name> ran
  * in <interaction>` with its stack and is kept in `window.__hotPathReports`.

@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/habits.ts`: habits (shared with a list's members or the
+//! Port of the TS core's `repo/habits.ts`: habits (shared with a list's members or the
 //! user's own), this user's parts of them (habitPrefs), their check-ins (one habitLog per user
 //! and year) and the habit categories. The host's clock (`currentTime()`) is handed in as `now`
 //! where the TS reads it. Tests: `sync/engine.test.ts`, `sync/trash-mark.test.ts` and

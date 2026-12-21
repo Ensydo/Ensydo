@@ -1,5 +1,5 @@
 //! `forge.ts`: where Ensydo's code and releases live (GitHub), and the URLs built from it.
-//! Tests: `packages/core/src/forge.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/forge.test.ts`.
 
 /// `forge.ts` `REPO`: the repo's web page on GitHub.
 pub const REPO: &str = "https://github.com/Ensydo/Ensydo";

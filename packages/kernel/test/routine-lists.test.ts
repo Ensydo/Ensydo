@@ -14,7 +14,7 @@ import {
   updateList,
 } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 import { project } from '@ensydo/kernel';
 

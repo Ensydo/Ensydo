@@ -1,5 +1,5 @@
 /** Passkeys (black box): registering, signing in on the web and in the apps, the unlock slot. */
-import type { PasskeyInfo, PasskeyLoginResponse } from '@ensydo/core/protocol';
+import type { PasskeyInfo, PasskeyLoginResponse } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { TestAuthenticator } from '../authenticator';
 import { BASE, Client, loggedIn, SESSION_COOKIE } from './client';

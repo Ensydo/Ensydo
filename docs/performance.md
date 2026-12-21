@@ -53,8 +53,8 @@ pnpm --filter @ensydo/web exec tsx dev/profile.ts http://127.0.0.1:8880 l10k@exa
 # The long list rendered in chunks: jumps through it, opens a task far down, a Shift range
 pnpm --filter @ensydo/web exec tsx dev/window-check.ts http://127.0.0.1:8880 l10k@example.test "Load 10000"
 # The view and what's derived from it, in Node, per change
-pnpm --filter @ensydo/core exec tsx dev/bench-view.ts
-pnpm --filter @ensydo/core exec tsx dev/bench-derived.ts
+pnpm --filter @ensydo/kernel exec tsx dev/bench-view.ts
+pnpm --filter @ensydo/kernel exec tsx dev/bench-derived.ts
 ```
 
 More scripts in `apps/web/dev/`: `scroll-check.ts` (a long list or board scrolled down and back at

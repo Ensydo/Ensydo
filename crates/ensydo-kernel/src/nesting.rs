@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/nesting.ts`, its sharing flows: sharing lists, and lists inside
+//! Port of the TS core's `nesting.ts`, its sharing flows: sharing lists, and lists inside
 //! lists (docs/decisions.md). Where a user puts a list is their own (a placement record in their
 //! personal space), except inside a shared list: a shared parent shares all its content, so lists
 //! inside it are shared with its members too, and the nesting (the list's own `parent` field) is

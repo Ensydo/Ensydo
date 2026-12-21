@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/comments.ts`: comments on a task, with their files
+//! Port of the TS core's `repo/comments.ts`: comments on a task, with their files
 //! ([`create_comment_with_files`]). Tests: `sync/engine.test.ts` and `attachments.test.ts` on the
 //! shim.
 

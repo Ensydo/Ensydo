@@ -8,7 +8,7 @@ import { encryptJson } from '@ensydo/kernel';
 import { inboxIdOf } from '@ensydo/kernel';
 import { createItem, createList } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 
 const generations: [string, (mk: Uint8Array, input: string) => Promise<string>][] = [

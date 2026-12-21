@@ -3,7 +3,7 @@ import { generateKey } from '@ensydo/kernel';
 import { setFields } from '@ensydo/kernel';
 import { PAYLOAD_SCHEMA } from '@ensydo/kernel';
 import type { ItemPayload } from '../../src/types/schema';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { openRecords } from '@ensydo/kernel';
 import { MemoryStorage } from '@ensydo/kernel';
 import type { LocalRecord } from '../../src/types/sync/storage';

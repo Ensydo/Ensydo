@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/shown.ts`: what a local edit will store, worked out on the
+//! Port of the TS core's `repo/shown.ts`: what a local edit will store, worked out on the
 //! records a client has in memory, with the same pure steps the writes take (`changedBy`,
 //! `splitEnd`, `normalize`). Tests: `shown.test.ts` on the shim.
 

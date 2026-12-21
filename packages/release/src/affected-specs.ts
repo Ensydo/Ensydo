@@ -91,7 +91,7 @@ const DIFF = [
 
 /** What a CSS change can reach: the web app's sources and stylesheets, the bundled packages. */
 const SOURCES =
-  /^(apps\/web\/src\/.*\.(svelte|ts|js|css)|apps\/web\/src\/app\.html|packages\/(core|client)\/src\/.*\.ts)$/;
+  /^(apps\/web\/src\/.*\.(svelte|ts|js|css)|apps\/web\/src\/app\.html|packages\/(kernel|client)\/src\/.*\.ts)$/;
 
 /** Files at a revision, read in one `git cat-file --batch`. */
 export function readAll(git: Git, rev: string, paths: string[]): Map<string, string> {
@@ -220,7 +220,7 @@ export function gitRepo(git: Git, base: string, head: string, map: CoverageMap |
 
 const E2E = /^apps\/web\/e2e\//;
 const APP =
-  /^(apps\/web\/src|apps\/web\/messages|packages\/(core|client)\/src|apps\/server\/src)\//;
+  /^(apps\/web\/src|apps\/web\/messages|packages\/(kernel|client)\/src|apps\/server\/src)\//;
 
 /**
  * The recall check for one commit (iycdHf3G): when it changes app code and existing specs

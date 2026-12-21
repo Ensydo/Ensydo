@@ -1,5 +1,5 @@
 //! account.rs against what account.ts sealed and set up (`fixtures/account.fixture.json`, written
-//! by `packages/core/src/rust-account-fixtures.test.ts`), from the same counter for random bytes.
+//! by `packages/kernel/test/rust-account-fixtures.test.ts`), from the same counter for random bytes.
 #![cfg(test)]
 
 use core::cell::RefCell;

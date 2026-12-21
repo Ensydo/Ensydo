@@ -1,6 +1,6 @@
 //! The Routines page and a routine's details (`apps/web` `HabitsPage.svelte`, `HabitCard.svelte`,
 //! `HabitDetail.svelte`, `HabitHistory.svelte`; `routine-groups.ts`; `workspace/habits.svelte.ts`
-//! `HabitUi`'s filters; `routine-view.ts`; `packages/core` `routines.ts` `routineStats` and
+//! `HabitUi`'s filters; `routine-view.ts`; the TS core's `routines.ts` `routineStats` and
 //! `habits.ts` `habitStats`).
 //!
 //! Facts only, as Today's routines ([`super::routines`]): progress, streaks, due days, whose turn

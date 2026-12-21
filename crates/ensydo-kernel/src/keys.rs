@@ -1,6 +1,6 @@
 //! `keys.ts`: the master key's slots (passphrase, login password, recovery key, passkeys), agent
 //! pairing codes, API keys, sealed keys, the sharing identity, reminder tokens and derived record
-//! IDs. Fixtures: `fixtures/keys.fixture.json` (written by `packages/core/src/rust-kernel-fixtures.test.ts`);
+//! IDs. Fixtures: `fixtures/keys.fixture.json` (written by `packages/kernel/test/rust-kernel-fixtures.test.ts`);
 //! the TS tests are `keys.test.ts`.
 //!
 //! The post-quantum parts keys.ts loads and forwards to (X-Wing: device links, `sealForUser`,

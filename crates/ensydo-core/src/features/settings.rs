@@ -1,5 +1,5 @@
 //! The user's synced settings from the native apps' Settings screen (`settings.svelte.ts`
-//! `setSynced`, which calls `packages/core/src/repo/settings.ts` `updateSettings`).
+//! `setSynced`, which calls the TS core's `repo/settings.ts` `updateSettings`).
 //!
 //! The fields are merged into the settings record ([`update_settings`]), which is made on the
 //! first change; nothing is checked beyond the change being an object, as on the web.

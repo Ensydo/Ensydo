@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 pub type Env = BTreeMap<String, String>;
 
 /// The prefix of the app's own variables (`ENSYDO_APP_URL`): `ENV_PREFIX` in
-/// `packages/core/src/app-env.ts`.
+/// `packages/kernel/src/data/app-env.ts`.
 pub const ENV_PREFIX: &str = "ENSYDO_";
 
 /// The server's own settings, set as `ENV_PREFIX` + name; the code reads them by the bare name:

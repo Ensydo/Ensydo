@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/trash.ts`: purging trashed lists and tasks, and what expired
+//! Port of the TS core's `repo/trash.ts`: purging trashed lists and tasks, and what expired
 //! in the trash. Tests: `sync/engine.test.ts` on the shim.
 
 use std::collections::BTreeMap;

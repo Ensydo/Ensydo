@@ -4,7 +4,7 @@
 //! behaviour, not byte for byte. ical.js's part is ported in `ics` (the reader), `recur` (RRULE)
 //! and `vtimezone` (a feed's own zones); the host's zones come from the shell ([`ZoneHost`]: `Intl`
 //! on the web), so no zone data is bundled. Fixtures: `fixtures/calendar.fixture.json`
-//! (`packages/core/src/rust-calendar-fixtures.test.ts`, what ical.js gives in Berlin and New York).
+//! (`packages/kernel/test/rust-calendar-fixtures.test.ts`, what ical.js gives in Berlin and New York).
 
 mod details;
 mod ics;

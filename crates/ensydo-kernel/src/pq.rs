@@ -2,7 +2,7 @@
 //! pair (ML-KEM-768 + X25519; RustCrypto's `x-wing`, the draft @noble/post-quantum 0.7.1's
 //! `ml_kem768_x25519` implements), share box v2 (list and profile keys to another user) and
 //! device link v2 (the master key to a new device). Fixtures: `fixtures/pq.fixture.json` (written
-//! by `packages/core/src/rust-pq-fixtures.test.ts`); the TS tests are `keys.test.ts`.
+//! by `packages/kernel/test/rust-pq-fixtures.test.ts`); the TS tests are `keys.test.ts`.
 //!
 //! The KEM's encapsulation randomness comes in through [`Random`] like every other random byte
 //! (TS: noble's own `randomBytes`), first its 64 bytes, then the nonce. The base64 variants are

@@ -1,5 +1,5 @@
 //! The bits of the routes' valibot schemas the Rust routes check by hand (routes/context.ts and
-//! @ensydo/core's protocol): what a body field must look like, and the message for one that
+//! @ensydo/kernel's protocol): what a body field must look like, and the message for one that
 //! doesn't.
 
 use ensydo_types::keys::PutKeys;

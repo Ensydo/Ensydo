@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/backup.ts`, the backup's format (docs/architecture.md,
+//! Port of the TS core's `backup.ts`, the backup's format (docs/architecture.md,
 //! "Backups"): a zip of what the server would hold for the user, with
 //!
 //! - `backup.json`: the format, when it was made, the user and space IDs with their kind and the

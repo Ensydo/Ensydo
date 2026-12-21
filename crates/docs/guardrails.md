@@ -9,9 +9,9 @@ From `crates/`: `dev/fmt.sh` (rustfmt on every file, [why](wasm-shim.md#module-l
 `cargo deny check` (install: `cargo install --locked cargo-deny`), `dev/wasm-size.sh`,
 `dev/guardrails.sh`. CI runs them all. ci.yml runs rustfmt, clippy and the tests (`rust-lint`,
 `rust-test`) when `crates/` or the migrations change, `test-rust-server` (the shipped server's
-clippy, tests and `cargo deny`) on every run, and the shim (below), all under `gate`, so the merge
-queue runs them on the group's commit too. The rest (the WASM budget, the guardrails, the CLI on
-the kernel, the core's web and Kotlin shells) is `.github/workflows/rust.yml`'s, on pull requests
+clippy, tests and `cargo deny`) on every run, and `kernel-tests` (@ensydo/kernel's tests on the
+kernel's WASM), all under `gate`, so the merge queue runs them on the group's commit too. The rest
+(the WASM budget, the guardrails, the core's web and Kotlin shells) is `.github/workflows/rust.yml`'s, on pull requests
 that touch `crates/` or the workflow. It isn't a required check (a path-filtered one can't be):
 read it before a pull request merges, as Android unit's.
 

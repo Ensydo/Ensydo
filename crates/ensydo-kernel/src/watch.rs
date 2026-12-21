@@ -1,5 +1,5 @@
-//! `watch.ts`: lists people may only watch (6p0xZrPZ). Tests: `packages/core/src/watch.test.ts`
-//! (on the shim).
+//! `watch.ts`: lists people may only watch (6p0xZrPZ). Tests: `packages/kernel/test/watch.test.ts`
+//!.
 
 use serde_json::{Map, Value};
 

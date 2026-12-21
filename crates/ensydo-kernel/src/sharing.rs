@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sharing.ts`: contacts (trust on first use of a user's public keys,
+//! Port of the TS core's `sharing.ts`: contacts (trust on first use of a user's public keys,
 //! the post-quantum one pinned next to the X25519 one), a list's keys sealed to a user and opened
 //! from one ([`crate::pq`]'s share boxes), the key records they're kept in, placements and the
 //! user's profile. Tests: `sharing.test.ts`, `sync/kem-pin.test.ts`, `members.test.ts` on the

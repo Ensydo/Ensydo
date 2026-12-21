@@ -20,7 +20,7 @@ import java.util.zip.InflaterInputStream
 
 /**
  * Fetching an external calendar's ICS file for the core's `calendar` effect (`CalendarOp::Fetch`,
- * crates/ensydo-core/src/screens/calendars.rs), exactly as `packages/core/src/calendar-fetch.ts`
+ * crates/ensydo-core/src/screens/calendars.rs), exactly as `packages/kernel/src/shell/calendar-fetch.ts`
  * `fetchCalendarWith` does: the link's form, the headers, `user:pass@` as Basic auth, the kept
  * copy's validators, redirects followed one at a time (5 at most, each link checked again),
  * 10 MB after decompression and 20 s for the whole fetch, and the same error codes. No

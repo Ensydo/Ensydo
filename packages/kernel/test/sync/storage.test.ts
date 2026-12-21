@@ -6,7 +6,7 @@ import {
   checkColdReads,
   checkQuickAddReads,
   checkRemoveUnchanged,
-} from '@ensydo/test-support/storage-cases';
+} from '../../../test-support/src/storage-cases';
 
 describe('MemoryStorage', () => {
   it('reads cold records apart', () => checkColdReads(new MemoryStorage()));

@@ -58,18 +58,16 @@ COPY apps/cli/package.json apps/cli/
 COPY apps/extension/package.json apps/extension/
 COPY apps/web/package.json apps/web/
 COPY packages/client/package.json packages/client/
-COPY packages/core/package.json packages/core/
 COPY packages/kernel/package.json packages/kernel/
+COPY packages/test-support/package.json packages/test-support/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY dev/heavy dev/precompress.ts dev/
 COPY apps/android/licenses.json apps/android/
-COPY --exclude=**/*.test.ts packages/core packages/core/
 COPY --exclude=**/*.test.ts packages/client packages/client/
 COPY --exclude=**/*.test.ts packages/kernel packages/kernel/
 COPY --exclude=**/*.test.ts --exclude=e2e* --exclude=playwright*.config.ts apps/web apps/web/
-# The shim's Vite plugin and loaders (apps/web/vite.config.ts `rustCore`), and the WASM.
-COPY --exclude=**/*.test.ts crates/ensydo-wasm/shim crates/ensydo-wasm/shim/
+# The kernel's WASM, which @ensydo/kernel loads (packages/kernel/src/runtime-browser.ts).
 COPY --from=wasm /shim-pkg crates/target/shim-pkg/
 # The commit the build is from, shown in Settings. CI passes the newest commit that changed the
 # build's sources (dev/build-sources.sh), so a commit that changed none of them gets the cached
@@ -110,7 +108,7 @@ ARG VERSION=dev
 ARG COMMIT=
 # The commit count on main (/api/version; /api/app/latest offers no APK newer than this).
 ARG BUILD=0
-# ENSYDO_: the app's prefix (ENV_PREFIX in packages/core).
+# ENSYDO_: the app's prefix (ENV_PREFIX in packages/kernel src/data/app-env.ts).
 ENV ENSYDO_VERSION=${COMMIT:-$VERSION} \
     ENSYDO_BUILD=$BUILD \
     ENSYDO_STATIC_DIR=/app/public \

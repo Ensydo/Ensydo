@@ -12,7 +12,7 @@
 # Its COPY lines before `pnpm build` are these;
 # packages/release src/build-sources.test.ts holds the two to each other.
 BUILD_SOURCES=(
-  apps/web packages/core packages/client packages/kernel crates/ensydo-wasm/shim
+  apps/web packages/client packages/kernel packages/test-support/package.json
   apps/android/package.json apps/android/licenses.json apps/cli/package.json
   apps/extension/package.json
   package.json pnpm-lock.yaml pnpm-workspace.yaml patches tsconfig.base.json dev/heavy

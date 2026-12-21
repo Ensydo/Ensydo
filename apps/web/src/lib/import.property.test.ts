@@ -4,9 +4,9 @@
  * every task's title and notes as they were; pasted text of any shape makes well-formed tasks;
  * and a file that isn't one is refused with the importer's own error, never a crash. The examples
  * are in ticktick.test.ts, vtodo.test.ts, google-tasks.test.ts and pasted.test.ts.
- * Runs: @ensydo/core/fuzz.
+ * Runs: @ensydo/test-support/fuzz.
  */
-import { fuzz } from '@ensydo/core/fuzz';
+import { fuzz } from '@ensydo/test-support/fuzz';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { NotGoogleTasksError, parseGoogleTasks } from './google-tasks';

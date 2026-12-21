@@ -10,7 +10,7 @@ import {
   type MembersResponse,
   type PullResponse,
   type PushResponse,
-} from '@ensydo/core/protocol';
+} from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { Client, kemKeyFor } from './client';
 import { user as newUser } from './spaces';

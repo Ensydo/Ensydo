@@ -24,7 +24,7 @@ import {
   updateFilter,
 } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
-import { FakeServer } from '@ensydo/test-support/fake-server';
+import { FakeServer } from '../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 import { HttpError } from '@ensydo/kernel';
 import type { FileRef, FileTransport, Transport } from '../src/types/sync/transport';

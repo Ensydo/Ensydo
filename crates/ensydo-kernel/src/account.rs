@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/account.ts`: the account flows the clients share. The key blob
+//! Port of the TS core's `account.ts`: the account flows the clients share. The key blob
 //! (a password account's keys, set up on first use), the session-bound unlock (the master key
 //! sealed on the device with the session's local key, and the device copy of that key), the
 //! user's identity and the shares waiting on the server (`receiveShares`: new key versions,

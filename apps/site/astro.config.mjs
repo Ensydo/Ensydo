@@ -8,7 +8,7 @@ import { defineConfig } from 'astro/config';
 import remarkCryptoLinks from './src/plugins/remark-crypto-links.mjs';
 import remarkMermaid from './src/plugins/remark-mermaid.mjs';
 import remarkTableCode from './src/plugins/remark-table-code.mjs';
-import { repoFile } from '../../packages/core/src/forge.ts';
+import { repoFile } from './src/forge.ts';
 
 export default defineConfig({
   site: 'https://app.ensydo.com',

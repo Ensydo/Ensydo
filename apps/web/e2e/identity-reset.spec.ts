@@ -106,8 +106,14 @@ test('after the identity reset a shared list keeps working, and its next key rea
   const engines: SyncEngine[] = [];
   for (const [i, page] of pages.entries()) {
     const e = await nodeDevice(page.request, baseURL!, ids[i]!, masterKey, (e) => {
-      e.identity = async () => old;
-      e.identityEpoch = async () => 1;
+      // The kernel's engine's test hooks (ensydo-wasm `bind/sync.rs`): the key and the generation
+      // (1, none named) of an app from before the reset.
+      const given = e as unknown as {
+        giveIdentity(keys: { publicKey: string; secretKey: Uint8Array }): void;
+        giveIdentityEpoch(epoch: number): void;
+      };
+      given.giveIdentity(old);
+      given.giveIdentityEpoch(1);
     });
     await registerIdentity(accountApi(nodeClient(page.request, baseURL!)), e);
     engines.push(e);

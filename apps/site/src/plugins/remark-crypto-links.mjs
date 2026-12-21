@@ -1,7 +1,7 @@
 // docs/crypto.md and docs/crypto-details.md link to each other and to the other docs as files (so
 // the links work in the repo); on the site they're /docs/encryption/ and /docs/encryption/details/,
 // and the other docs are only in the repo, so their links go to the source (`docs`: the repo's docs/
-// folder on main, packages/core/src/forge.ts `repoFile('docs/')`).
+// folder on main, apps/site/src/forge.ts `repoFile('docs/')`).
 import { visit } from 'unist-util-visit';
 
 const PAGES = {

@@ -14,7 +14,7 @@ COPY apps/site apps/site
 # The docs read these from outside apps/site: the encryption pages and the settings reference.
 COPY docs/crypto.md docs/crypto-details.md docs/
 COPY crates/ensydo-server/env-reference.ts crates/ensydo-server/
-COPY packages/core/src/forge.ts packages/core/src/
+COPY packages/kernel/src/data/forge.ts packages/kernel/src/data/
 # The CLI's command list (/docs/cli/commands/) and the changelog's sorting (/docs/changelog/). The
 # changelog's history is apps/site/src/generated/git-log.txt, which CI writes before this build
 # (apps/site/dev/git-log.sh; there's no .git in here).

@@ -2,7 +2,7 @@
 //! `crypto_secretstream_xchacha20poly1305` ([`secretstream`]) in 64 KiB chunks, the last one
 //! tagged final so a cut-off file doesn't decrypt. The key stays in the item's attachment entry.
 //! Fixtures: `fixtures/files.fixture.json` `files` and `broken` (written by
-//! `packages/core/src/rust-files-fixtures.test.ts`).
+//! `packages/kernel/test/rust-files-fixtures.test.ts`).
 
 use zeroize::Zeroizing;
 

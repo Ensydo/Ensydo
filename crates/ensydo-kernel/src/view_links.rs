@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/view-links.ts`: live read-only links to a list
+//! Port of the TS core's `view-links.ts`: live read-only links to a list
 //! (docs/architecture/sharing.md, "Links"; docs/crypto-details.md, "Links"). The owner's device
 //! makes three random values: the link's ID, a token (in the link's path; the server keeps only
 //! its hash) and a 32-byte secret (in the link's fragment, which never reaches the server). It

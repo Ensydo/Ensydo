@@ -1,4 +1,4 @@
-//! Port of the backup part of `packages/core/src/sync/engine.ts`: [`SyncEngine::backup_records`]
+//! Port of the backup part of the TS core's `sync/engine.ts`: [`SyncEngine::backup_records`]
 //! (every record encrypted as the server stores it), [`SyncEngine::restore_backup`] (merging a
 //! backup's records into this device's data, another user's included) and what it moves
 //! (`renameRecord`, `moveRecord`, `ownCopy`, `ownLists`, `backupOwnLists`).

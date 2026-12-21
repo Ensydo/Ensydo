@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/filters.ts`: saved filters, records of the personal space.
+//! Port of the TS core's `repo/filters.ts`: saved filters, records of the personal space.
 //! Tests: `sync/engine.test.ts` on the shim.
 
 use serde_json::json;

@@ -1,7 +1,7 @@
 //! `habits.ts`: habits' check-ins and statistics, and a habit resolved from its records
 //! (`resolveHabit`). Dates are local calendar dates (`YYYY-MM-DD`), compared as strings; the day
 //! arithmetic is on UTC midnights (`Date.UTC`), with no zone in it.
-//! Tests: `packages/core/src/habits.test.ts`, `view.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/habits.test.ts`, `view.test.ts`.
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value};

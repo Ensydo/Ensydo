@@ -13,7 +13,7 @@
 # - The screenshots (every main screen, clippedEdges, axe-core) when something they see changed;
 #   motion:check's push set (the smoke scenarios and conformance specs, or one surface's
 #   scenarios); the Android emulator's checks (dev/android-smoke.sh) when what it sees changed;
-#   the core's tests on the Rust kernel (`shim`) when the core or the crates it builds changed;
+#   @ensydo/kernel's tests (`kernel-tests`) when the kernel package or the crates it builds changed;
 #   the Rust workspace's fmt, clippy and tests (`rust-lint`, `rust-test`) when crates/ or the
 #   migrations changed;
 #   the native Android app's emulator smoke (`native`, native-app.yml) when what it sees changed;
@@ -395,7 +395,7 @@ jobs:
       motion_specs: ${{ steps.p.outputs.motion_specs }}
       android: ${{ steps.p.outputs.android }}
       native: ${{ steps.p.outputs.native }}
-      shim: ${{ steps.p.outputs.shim }}
+      kernel_tests: ${{ steps.p.outputs.kernel_tests }}
       rust: ${{ steps.p.outputs.rust }}
       tokens: ${{ steps.p.outputs.tokens }}
       timings: ${{ steps.timings.outputs.found }}
@@ -616,7 +616,7 @@ jobs:
   # rest of the workspace's tests when crates/ changed; the nightly catches a new advisory against
   # an unchanged dependency.
   test-rust-server:
-    needs: reuse
+    needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -662,6 +662,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+
+      # Their client is @ensydo/kernel, on the kernel's WASM.
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       - name: TS tests
         env:
@@ -795,7 +802,6 @@ jobs:
         working-directory: apps/web
         env:
           SHARD: ${{ matrix.shard }}
-          ENSYDO_KERNEL_TEST: required
         run: |
           pnpm i18n
           pnpm exec svelte-kit sync
@@ -847,8 +853,6 @@ jobs:
 
       # Some read the web app's files (packages/release's motion gating its tsconfig), some the
       # checkout's git (same-tree.test.ts): the container's user doesn't own it.
-      # (Not ENSYDO_KERNEL_TEST=required: the CLI's sqlite.test.ts runs the bundle it builds, which
-      # embeds only crates/dev/cli-kernel.sh's kernel.)
       - name: Test
         run: |
           git config --global --add safe.directory "$PWD"
@@ -1172,13 +1176,20 @@ jobs:
   # built once for every job that starts the stack (.github/actions/stack) instead of in each of
   # them, and passed on as an artifact. Its build cache is written on main only (as the image's).
   test-image:
-    needs: plan
+    needs: [plan, kernel]
     if: (needs.plan.outputs.e2e != 'none' || needs.plan.outputs.screenshots == 'true' || needs.plan.outputs.motion == 'true' || needs.plan.outputs.nightly == 'true') && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The kernel's WASM, which the specs load (dev/e2e.Dockerfile's `kernel` context).
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -1192,6 +1203,7 @@ jobs:
         with:
           context: .
           file: dev/e2e.Dockerfile
+          build-contexts: kernel=crates/target/shim-pkg
           tags: ensydo-e2e-runner
           outputs: type=docker,dest=test-image.tar
           cache-from: type=gha,scope=e2e
@@ -1316,8 +1328,8 @@ jobs:
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
-  # The Rust kernel's WASM the clients' web app runs on (crates/ensydo-wasm/shim/build.sh --app,
-  # ENSYDO_CORE=rust; wiHwodtg), for the desktop app's build below, whose container has no Rust.
+  # The Rust kernel's WASM the clients run on (crates/ensydo-wasm/shim/build.sh --app; wiHwodtg),
+  # for the jobs below that build or test them, whose containers have no Rust.
   kernel:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
@@ -1327,7 +1339,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The `shim` job's cache: the same build.
+      # The `kernel-tests` job's cache: the same build.
       - name: Cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -1539,13 +1551,12 @@ jobs:
     if: needs.plan.outputs.native == 'true' && inputs.only != 'android'
     uses: ./.github/workflows/native-app.yml
 
-  # packages/core's tests on the Rust kernel through the WASM shim (crates/docs/wasm-shim.md):
-  # every test the core passes as TS must pass on Rust too, unless its file is in
-  # not-kernel/, so the kernel can't fall behind the core before the switch. The pass share goes
-  # into the summary.
-  shim:
+  # @ensydo/kernel's tests (packages/kernel/test, test-support's) on a build of the Rust kernel
+  # with its function names (a panic's stack shows them), and that its entry points match
+  # ensydo-wasm's exports (packages/kernel/dev/gen.ts).
+  kernel-tests:
     needs: plan
-    if: needs.plan.outputs.shim == 'true' && inputs.only != 'android'
+    if: needs.plan.outputs.kernel_tests == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1569,11 +1580,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-shim-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-shim-
+          key: pnpm-kernel-tests-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-kernel-tests-
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core --filter @ensydo/kernel
+        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/kernel --filter @ensydo/test-support
 
       - name: Save the pnpm store
         if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
@@ -1591,27 +1602,18 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The version Cargo.lock pins (wasm-bindgen's CLI and crate must match).
-      - name: Install wasm-bindgen-cli
+      - name: Build the kernel
         working-directory: crates
-        run: |
-          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
-
-      - name: Every core test on Rust
         env:
           RUSTFLAGS: -D warnings
-        run: node crates/ensydo-wasm/shim/pass-share.ts
+        run: |
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          ensydo-wasm/shim/build.sh
 
-      - name: The shim's own tests
-        run: pnpm exec vitest run --root crates/ensydo-wasm/shim
-
-      # @ensydo/kernel (docs/decisions/2026-12-21-no-typescript-core.md): its entry points match
-      # the core's exports and ensydo-wasm's (packages/kernel/dev/gen.ts), and run on this build.
-      - name: The kernel package
-        env:
-          ENSYDO_KERNEL_TEST: required
+      - name: The kernel's tests
         run: |
           node packages/kernel/dev/gen.ts --check
-          pnpm --filter @ensydo/kernel test
+          pnpm --filter @ensydo/kernel --filter @ensydo/test-support test
 
       # A change to a large account costs what it costs in a small one (iwSTm6K1): the same
       # changes to the kernel's view at 2,000 and 20,000 tasks touch the same entries, in about
@@ -1765,7 +1767,7 @@ jobs:
       - motion
       - android
       - native
-      - shim
+      - kernel-tests
     # (Not on a dispatch of only=android: the always-on parts it skipped would make it red.)
     if: ${{ always() && inputs.only != 'android' }}
     runs-on: ubuntu-latest

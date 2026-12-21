@@ -3,7 +3,7 @@
  * routes/push.ts).
  */
 import { randomBytes } from 'node:crypto';
-import { SYNC_PROTOCOL } from '@ensydo/core/protocol';
+import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { Client } from './client';
 import { user } from './spaces';

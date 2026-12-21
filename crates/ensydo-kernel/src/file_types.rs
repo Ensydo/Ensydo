@@ -1,5 +1,5 @@
 //! `file-types.ts`: a file's MIME type by its name's ending, for files stored without one.
-//! Tests: `packages/core/src/file-types.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/file-types.test.ts`.
 
 /// `file-types.ts` `TYPES`: endings (lower case) and their MIME types.
 const TYPES: &[(&str, &str)] = &[

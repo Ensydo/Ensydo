@@ -42,7 +42,7 @@ const files = checkout ? git('ls-files') : unignored();
 const tracked = new Set(files);
 const code = files.filter((f) => /\.(ts|mts|js|mjs|svelte)$/.test(f));
 
-/** Workspace packages by name (`@ensydo/core` → packages/core). */
+/** Workspace packages by name (`@ensydo/kernel` → packages/kernel). */
 const packages = new Map(
   files
     .filter((f) => /^(apps|packages)\/[^/]+\/package\.json$/.test(f))
@@ -97,20 +97,13 @@ const sees = (check: string, path: string) => !UNSEEN[check]!.some((re) => re.te
  */
 const LAB_LIST = 'apps/web/src/lib/dev-labs.ts';
 
-/**
- * The web's build on the Rust kernel (vite.config.ts, ENSYDO_CORE=rust): only that build loads the
- * WASM shim, which the browser checks never run; the Rust e2e jobs see it (pr-gates.ts
- * RUST_E2E_SEES).
- */
-const RUST_CORE = { file: 'apps/web/vite.config.ts', path: 'crates/ensydo-wasm/shim/plugin.ts' };
-
 /** Where the browser checks' specs live: a `/dev/<lab>` they name is a lab they may open. */
 const SPEC_PLACES = /^apps\/web\/(e2e[^/]*\/|playwright[^/]*\.ts$)/;
 
 describe('UNSEEN', () => {
   it('reads the repo (the scan below has something to check)', () => {
     expect(code.length).toBeGreaterThan(500);
-    expect(packages.get('@ensydo/core')).toBe('packages/core');
+    expect(packages.get('@ensydo/kernel')).toBe('packages/kernel');
     // The parsing itself: what the scan must find, and what it must leave.
     const deps = dependencies('apps/web/e2e/agents.spec.ts').map((d) => d.path);
     expect(deps.some((p) => p.startsWith('apps/cli/src/'))).toBe(true);
@@ -128,11 +121,7 @@ describe('UNSEEN', () => {
       const bad: string[] = [];
       for (const file of code.filter((f) => sees(check, f)))
         for (const { spec, path } of dependencies(file))
-          if (
-            !sees(check, path) &&
-            path !== LAB_LIST &&
-            !(file === RUST_CORE.file && path === RUST_CORE.path)
-          )
+          if (!sees(check, path) && path !== LAB_LIST)
             bad.push(`${file} imports '${spec}' (${path})`);
       expect(bad, `add these to what ${check} sees (unseen.ts UNSEEN) or drop the import`).toEqual(
         [],
@@ -190,7 +179,7 @@ describe('UNSEEN', () => {
       'apps/web/vite.config.ts',
       'apps/web/package.json',
       'apps/web/e2e/helpers.ts',
-      'packages/core/src/x.ts',
+      'packages/kernel/src/x.ts',
       'packages/client/src/x.ts',
       'patches/svelte@5.57.2.patch',
       'pnpm-lock.yaml',
@@ -224,10 +213,9 @@ describe('UNSEEN', () => {
     for (const check of ['e2e', 'visual', 'motion']) {
       expect(sees(check, '.github/workflows/release.yml'), check).toBe(false);
       expect(sees(check, 'dev/pr'), check).toBe(false);
-      expect(sees(check, 'packages/core/src/rust-fixtures/payloads.ts'), check).toBe(false);
       // The image holds the Rust server and the web on the Rust kernel (RTiwfx33), not the
       // other crates, nor their tests.
-      expect(sees(check, 'crates/ensydo-wasm/shim/plugin.ts'), check).toBe(true);
+      expect(sees(check, 'crates/ensydo-wasm/shim/build.sh'), check).toBe(true);
       expect(sees(check, 'crates/ensydo-kernel/src/x.rs'), check).toBe(true);
       expect(sees(check, 'crates/Cargo.lock'), check).toBe(true);
       expect(sees(check, 'crates/ensydo-core-uniffi/src/lib.rs'), check).toBe(false);

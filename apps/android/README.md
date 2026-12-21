@@ -90,7 +90,7 @@ The app runs only the web code its APK brings: every change, web code too, reach
 apps/android/build.sh
 ```
 
-Builds the Rust kernel's WASM (`crates/ensydo-wasm/shim/build.sh --app`: the Rust toolchain and the wasm-bindgen-cli that `Cargo.lock` pins) and the web app on it (`ENSYDO_CORE=rust`), runs `cap sync`, and runs Gradle in a container (`Dockerfile`: JDK 21 and the Android SDK; Gradle's cache is the `ensydo-gradle` volume). The signed APK lands in `apps/android/out/ensydo.apk` (`ENSYDO_ANDROID_OUT`); `versionCode` is the build number (`dev/build-number`), `versionName` the short hash.
+Builds the Rust kernel's WASM (`crates/ensydo-wasm/shim/build.sh --app`: the Rust toolchain and the wasm-bindgen-cli that `Cargo.lock` pins) and the web app on it, runs `cap sync`, and runs Gradle in a container (`Dockerfile`: JDK 21 and the Android SDK; Gradle's cache is the `ensydo-gradle` volume). The signed APK lands in `apps/android/out/ensydo.apk` (`ENSYDO_ANDROID_OUT`); `versionCode` is the build number (`dev/build-number`), `versionName` the short hash.
 
 Before the web build it runs Gradle's `writeLicenses`, which writes the native libraries the APKs ship, with their licenses from their POMs, to `apps/android/licenses.json`; the web build credits them in Settings → About. When it changed (a new or bumped library), it says so: commit it.
 

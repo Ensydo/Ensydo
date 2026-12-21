@@ -1,7 +1,7 @@
 //! `api-keys.ts`: account API keys (a key logs in as this user, for scripts, and opens all their
 //! lists). The flows are the engine's and the server's (`SyncEngine` `newApiKey` and
 //! `apiKeyName`, the shell's API calls); this holds what the module itself decides. Tests:
-//! `packages/core/src/api-keys.test.ts` (on the shim) and the unit tests below.
+//! `packages/kernel/test/api-keys.test.ts` and the unit tests below.
 
 use crate::quickadd::text::is_space;
 

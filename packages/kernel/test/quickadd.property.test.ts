@@ -7,7 +7,7 @@
 import fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { fuzz } from '@ensydo/test-support/fuzz';
+import { fuzz } from '../../test-support/src/fuzz';
 import { dateSpans, parseQuickAdd, parseWhenText } from '@ensydo/kernel';
 import type { ListName, Reading } from '../src/types/quickadd';
 import { DueSchema, RepeatSchema } from '@ensydo/kernel';

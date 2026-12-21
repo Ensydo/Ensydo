@@ -27,9 +27,10 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   changed; **motion:check**'s push set (the smoke scenarios and conformance specs, or one surface's
   scenarios; `motion-gating.ts`); **the Android emulator's** layer checks (`dev/android-smoke.sh`)
   when the motion runtime, the Android app's WebView setup or the check's own harness changed
-  (`ANDROID_SEES`); **the core's tests on the Rust kernel** (`shim`, every one must pass:
-  [crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) when `packages/core` or `crates/` (but
-  the Rust server) changed (`SHIM_SEES`); **the Rust workspace's** rustfmt, clippy and tests
+  (`ANDROID_SEES`); **the kernel's tests** (`kernel-tests`: `pnpm --filter @ensydo/kernel test`
+  on a build of the kernel's WASM, [crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) when
+  `packages/kernel`, `packages/test-support` or `crates/` (but the Rust server) changed
+  (`KERNEL_TESTS_SEE`); **the Rust workspace's** rustfmt, clippy and tests
   (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
   migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** emulator smoke
   (`native-app.yml`, called by ci.yml's `native`) when the app, its shared Kotlin, the crates or the
@@ -38,8 +39,8 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 - **The e2e suite runs on the kernel:** the app image (`Dockerfile`: the Rust server and the web
   app, which always builds on the Rust kernel's WASM since eZLsZ4zG) is what `e2e` tests, so a
   change to the kernel or the Rust server runs the whole suite there (`SHIPPED_CRATES` in
-  `affected.ts`). The Android, desktop and extension apps ship the same build (`kernel-check.ts`
-  fails one that isn't on it; their release jobs take release.yml's `kernel` WASM); the desktop
+  `affected.ts`). The Android, desktop and extension apps ship the same build (there's no other: their
+  release jobs take release.yml's `kernel` WASM); the desktop
   e2e runs on it (ci.yml's `kernel` job builds its WASM). When the crates changed and in full
   runs, `e2e`'s shard 1 also restarts the servers between the two halves of
   `server-restart.spec.ts` (the data written before is there after, rNnIhgCz). Locally: the Rust

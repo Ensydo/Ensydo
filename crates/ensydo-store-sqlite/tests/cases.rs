@@ -1,4 +1,4 @@
-//! `packages/core/src/sync/storage-cases.ts`, what every `StorageAdapter` must do, run against
+//! `packages/test-support/src/storage-cases.ts`, what every `StorageAdapter` must do, run against
 //! the SQLite store; then the core's own storage requests (`StorageOp`), each answered as
 //! `crates/docs/core-pattern.md` says.
 #![expect(

@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/protocol-groups.ts`: the groups API's shapes (gpdH6hma;
+//! Port of the TS core's `protocol-groups.ts`: the groups API's shapes (gpdH6hma;
 //! the server's `routes/sharing/groups.rs`), as [`crate::groups`] reads them. The request schemas
 //! (`NewGroupSchema`, `GroupNamesSchema`, …) are the server's; their limits are
 //! here.

@@ -4,7 +4,7 @@
  * seed (.github/workflows/nightly.yml, FUZZ_RUNS). A red prints its seed and path; replay
  * that one case with `FUZZ_SEED=<seed> FUZZ_PATH=<path>`, then add it as an example test.
  *
- *   FUZZ_RUNS=5000 pnpm --filter @ensydo/core exec vitest run property
+ *   FUZZ_RUNS=5000 pnpm --filter @ensydo/kernel exec vitest run property
  */
 import type { Parameters } from 'fast-check';
 

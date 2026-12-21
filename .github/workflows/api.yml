@@ -21,7 +21,7 @@ on:
     branches:
       - main
     paths:
-      - 'packages/core/**'
+      - 'packages/kernel/**'
       - 'crates/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
@@ -35,7 +35,7 @@ on:
     branches:
       - main
     paths:
-      - 'packages/core/**'
+      - 'packages/kernel/**'
       - 'crates/**'
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
@@ -81,6 +81,14 @@ jobs:
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
           $COMPOSE up -d --wait ensydo ensydo-billing ensydo-creem mailpit ||
             { dev/stack-logs.sh $COMPOSE; exit 1; }
+
+      # The suite's client is @ensydo/kernel, on the Rust kernel's WASM. The version Cargo.lock pins
+      # (wasm-bindgen's CLI and crate must match).
+      - name: Build the kernel
+        working-directory: crates
+        run: |
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          ensydo-wasm/shim/build.sh --app
 
       - name: Run the API suite
         run: |

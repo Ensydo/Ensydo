@@ -1,4 +1,4 @@
-//! Port of the parts of `packages/core/src/sync/engine.ts` about keys: the ID key, the identity,
+//! Port of the parts of the TS core's `sync/engine.ts` about keys: the ID key, the identity,
 //! the space keys, the key records and the move of records to their keyed IDs (`rekey`); plus
 //! `reencrypt` and what it needs.
 //!

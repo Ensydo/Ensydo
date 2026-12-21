@@ -2,10 +2,10 @@
 
 The Rust core the apps will share ([decision](../docs/decisions/rust-core-guardrails.md)). The app
 image ships it ([decision](../docs/decisions/2026-12-15-the-app-image-runs-the-rust-server.md)): the
-server is `ensydo-server`, and its web app runs on the kernel's WASM (`ENSYDO_CORE=rust`). So do
-the clients that ship that web app (wiHwodtg): the Android app's bundle, the desktop app and the
-extension build it with `ENSYDO_CORE=rust`, and `ensydo-wasm/shim/kernel-check.ts` fails their
-build when it isn't.
+server is `ensydo-server`, and its web app runs on the kernel's WASM through `@ensydo/kernel`
+(packages/kernel). So do the clients that ship that web app (wiHwodtg: the Android app's bundle,
+the desktop app, the extension) and the CLI: there's no TypeScript core
+([decision](../docs/decisions/2026-12-21-no-typescript-core.md)).
 The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular to Rust.
 
 This file is the index: the rules in one line each, the details in `docs/`, to open when your
@@ -20,10 +20,10 @@ One line each; [docs/crates.md](docs/crates.md) has the full description of each
   `deny.toml`, `rustfmt.toml`: the guardrails ([docs/guardrails.md](docs/guardrails.md)).
 - `ensydo-types/`: records, payloads and protocol messages, typed, with fixtures from TS
   ([docs/fixtures.md](docs/fixtures.md)).
-- `ensydo-kernel/`: the kernel ported from `packages/core`, one module per TS module
+- `ensydo-kernel/`: the kernel, ported from the former TS core, one module per TS module
   ([docs/porting.md](docs/porting.md)).
-- `ensydo-wasm/`: the WASM shim, the kernel under the TS core's API, runner in `shim/`
-  ([docs/wasm-shim.md](docs/wasm-shim.md)).
+- `ensydo-wasm/`: the kernel's WASM binding, the API of `@ensydo/kernel`; `shim/build.sh` builds
+  it ([docs/wasm-shim.md](docs/wasm-shim.md)).
 - `ensydo-core/`: the core: features as state machines, the screens' view models, storage and
   sync as requests; `src/markdown/` is the native notes editor's document
   ([docs/core-pattern.md](docs/core-pattern.md)). `ensydo-core-wasm/` and `ensydo-core-uniffi/`
@@ -35,8 +35,7 @@ One line each; [docs/crates.md](docs/crates.md) has the full description of each
 - `ensydo-sync-e2e/`: tests only: the native stack syncing against the real server on Postgres;
   needs `TEST_DATABASE_URL`.
 - `docs/`: the design records (`adr-NNN-*.md`), the core's pattern and this index's topic files.
-- `dev/`: `fmt.sh`, `guardrails.sh`, `wasm-size.sh` (with `wasm-budget.txt`), `cli-kernel.sh`
-  (the kernel for the CLI), `core-wasm.sh`, `core-kotlin.sh`, `core-android.sh`, `core-bench.mjs`.
+- `dev/`: `fmt.sh`, `guardrails.sh`, `wasm-size.sh` (with `wasm-budget.txt`), `core-wasm.sh`, `core-kotlin.sh`, `core-android.sh`, `core-bench.mjs`.
 
 ## Commands
 
@@ -76,19 +75,19 @@ there. Full reasons: [docs/guardrails.md](docs/guardrails.md#the-guardrails-and-
   request.
 - **Porting**: every ported function names its TS source and its fixtures in its doc comment;
   serializing gives the bytes TS gives; MessagePack only through `ensydo_types::wire`.
-- **Fixtures** are written by TS, never by hand (`UPDATE_RUST_FIXTURES=1 pnpm vitest run …`);
-  every payload type needs one.
-- **The shim gate**: every counted core test that passes as TS passes on Rust, so a change to
-  `packages/core` lands with its port, or with its test file in `shim/not-kernel/`.
+- **Fixtures** are written by a test (packages/kernel/test `rust-*fixtures.test.ts`,
+  `UPDATE_RUST_FIXTURES=1 pnpm vitest run …`), never by hand; every payload type needs one.
+- **The kernel's tests** (`pnpm --filter @ensydo/kernel test`, ci.yml's `kernel-tests`) pass on
+  every change to the kernel or its package.
 
 ## Read when
 
-| Topic                                         | File                                                           | Read it when                                                                                                           |
-| --------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| The crates in full                            | [docs/crates.md](docs/crates.md)                               | you work in a crate (the core's markdown, the SQLite store, the server, the sync e2e harness) or `dev/cli-kernel.sh`   |
-| Commands, CI jobs, guardrails, adding a crate | [docs/guardrails.md](docs/guardrails.md)                       | a lint, `cargo deny`, the size budget or `guardrails.sh` fails; you add a rule, a dependency or a crate                |
-| Porting from TS                               | [docs/porting.md](docs/porting.md)                             | you port a TS function or type, or a parity test differs by bytes                                                      |
-| Fixtures                                      | [docs/fixtures.md](docs/fixtures.md)                           | you change a schema, a sample or a TS module with fixtures, upgrade a library they cover, or a fixture test fails      |
-| The WASM shim, module lists                   | [docs/wasm-shim.md](docs/wasm-shim.md)                         | you change `ensydo-wasm` or `packages/core`, the `shim` or `e2e-rust` job fails, or you build the web app or CLI on it |
-| The core's pattern                            | [docs/core-pattern.md](docs/core-pattern.md)                   | you work on `ensydo-core`, its screens or its bindings                                                                 |
-| The server's crates                           | [docs/adr-002-server-crates.md](docs/adr-002-server-crates.md) | you work on `ensydo-server`                                                                                            |
+| Topic                                         | File                                                           | Read it when                                                                                                      |
+| --------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The crates in full                            | [docs/crates.md](docs/crates.md)                               | you work in a crate (the core's markdown, the SQLite store, the server, the sync e2e harness)                     |
+| Commands, CI jobs, guardrails, adding a crate | [docs/guardrails.md](docs/guardrails.md)                       | a lint, `cargo deny`, the size budget or `guardrails.sh` fails; you add a rule, a dependency or a crate           |
+| Porting from TS                               | [docs/porting.md](docs/porting.md)                             | you port a TS function or type, or a parity test differs by bytes                                                 |
+| Fixtures                                      | [docs/fixtures.md](docs/fixtures.md)                           | you change a schema, a sample or a TS module with fixtures, upgrade a library they cover, or a fixture test fails |
+| The kernel's WASM binding, module lists       | [docs/wasm-shim.md](docs/wasm-shim.md)                         | you change `ensydo-wasm` or `packages/kernel`, the `kernel-tests` job fails, or you build the web app or CLI      |
+| The core's pattern                            | [docs/core-pattern.md](docs/core-pattern.md)                   | you work on `ensydo-core`, its screens or its bindings                                                            |
+| The server's crates                           | [docs/adr-002-server-crates.md](docs/adr-002-server-crates.md) | you work on `ensydo-server`                                                                                       |

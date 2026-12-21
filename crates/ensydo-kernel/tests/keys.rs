@@ -1,5 +1,5 @@
 //! keys.rs and sodium.rs against what TS computes (`fixtures/keys.fixture.json`, written by
-//! `packages/core/src/rust-kernel-fixtures.test.ts`), and the behaviour `keys.test.ts` checks.
+//! `packages/kernel/test/rust-kernel-fixtures.test.ts`), and the behaviour `keys.test.ts` checks.
 
 #![cfg(test)]
 

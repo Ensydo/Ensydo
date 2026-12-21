@@ -37,23 +37,10 @@ function tag(): string {
 /**
  * The app runs on the Rust kernel (docs/decisions/2026-12-21-no-typescript-core.md): its
  * @ensydo/kernel entry points take the package's browser loader (`runtime-browser.ts`), which
- * loads ensydo-wasm's WASM before any of them runs, in the app and its workers. The shim's plugin
- * still swaps what's left of `@ensydo/core` (crates/docs/wasm-shim.md). The WASM is
+ * loads ensydo-wasm's WASM before any of them runs, in the app and its workers. The WASM is
  * crates/ensydo-wasm/shim/build.sh's (`--app`): built here when the checkout has none and can
  * (`pnpm dev`), else CI's `kernel` job's or the Dockerfile's.
  */
-async function rustCore() {
-  // A computed URL, so bundling this config doesn't look for crates/: the image's build copies
-  // only the apps and packages (Dockerfile).
-  const plugin = new URL('../../crates/ensydo-wasm/shim/plugin.ts', import.meta.url).href;
-  // Typed here, not by its import: the web's type check doesn't take in the shim (its own config).
-  const { shim } = (await import(/* @vite-ignore */ plugin)) as {
-    shim(options: { app: boolean }): PluginOption;
-  };
-  return [shim({ app: true })];
-}
-const rustPlugins = await rustCore();
-
 const kernelGlue = new URL('../../crates/target/shim-pkg/ensydo_wasm.js', import.meta.url);
 const kernelBuild = new URL('../../crates/ensydo-wasm/shim/build.sh', import.meta.url);
 /** Builds the kernel's WASM when the checkout has none, once a build or `vite dev` starts. */
@@ -115,7 +102,6 @@ export default defineConfig({
   plugins: [
     kernel(),
     workerOnKernel(),
-    ...rustPlugins,
     // English and German; the language follows the browser unless chosen in Settings.
     paraglideVitePlugin({
       project: './project.inlang',
@@ -165,7 +151,7 @@ export default defineConfig({
     }),
   ],
   // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
-  worker: { format: 'es' as const, plugins: () => [rustCore(), oneWasm()] },
+  worker: { format: 'es' as const, plugins: () => [oneWasm()] },
   // The browsers Tailwind 4 needs anyway. With Vite's older default (Firefox before :has()),
   // lightningcss wrapped every selector list holding a :has() in :is(), which Chrome tries on
   // every element it restyles (A1iihzSy).

@@ -3,9 +3,9 @@
  * loads goes into the page as HTML, so whatever is typed or synced in, it must come out as only
  * the tags and attributes the editor makes, balanced, with every `<` of the text escaped, and in
  * time linear in its length (a long line of '>' once took seconds). Examples: markdown-lite.test.ts.
- * Runs: @ensydo/core/fuzz.
+ * Runs: @ensydo/test-support/fuzz.
  */
-import { fuzz } from '@ensydo/core/fuzz';
+import { fuzz } from '@ensydo/test-support/fuzz';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { inline, markdownLite } from './markdown-lite';

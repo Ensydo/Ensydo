@@ -43,8 +43,6 @@ const UNSEEN_BY_ALL = [
   /^knip\.jsonc$/,
   // Vitest's; Playwright's are .spec.ts.
   /\.test\.ts$/,
-  // The samples behind the Rust types' fixtures: only rust-fixtures.test.ts reads them.
-  /^packages\/core\/src\/rust-fixtures\//,
 ];
 const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
 /** The Android app: no browser check plays it (visual sees its WebView-facing part, ANDROID_NOT_WEBVIEW). */

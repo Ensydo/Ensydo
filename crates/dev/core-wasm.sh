@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the core web binding (ensydo-core-wasm) for Node into
-# target/core-wasm/, where packages/core/src/rust-core.test.ts loads it. Needs wasm-bindgen-cli
+# target/core-wasm/, where packages/kernel/test/rust-core.test.ts loads it. Needs wasm-bindgen-cli
 # at the version of the wasm-bindgen crate in Cargo.lock (rust.yml installs it).
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -1,5 +1,5 @@
 //! The list screen and the task card, worked out of a projected view
-//! (mirrors `packages/core/src/tasks.test.ts` `listRows` and `repeat-summary.test.ts`).
+//! (mirrors `packages/kernel/test/tasks.test.ts` `listRows` and `repeat-summary.test.ts`).
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 

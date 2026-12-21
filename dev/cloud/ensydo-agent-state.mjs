@@ -2,7 +2,7 @@
 // ensydo-agent-state.mjs pack <cli home> | restore <cli home>
 // The paired agent's login, small enough for an environment variable (ENSYDO_AGENT_STATE):
 // session.json plus the meta rows that unlock the master key (sealedMasterKey + sessionKeyCopy,
-// Ensydo packages/core/src/account.ts bindDevice) and the agent's setup marks. Records, cursors
+// Ensydo crates/ensydo-kernel src/account.rs bind_device) and the agent's setup marks. Records, cursors
 // and the rest are left out: the CLI creates the tables and pulls everything again
 // (apps/cli/src/storage.ts open, session.ts withEngine). A full ensydo.db is ~10 MB.
 // pack prints base64 JSON; restore reads it from ENSYDO_AGENT_STATE (or stdin) and writes a

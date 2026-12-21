@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/members.ts`: who a shared list's keys go to and come from, as the
+//! Port of the TS core's `members.ts`: who a shared list's keys go to and come from, as the
 //! user's own devices know it: the owner record ([`list_owner`], [`set_list_owner`]) and the
 //! member records a list keeps under its own key ([`vouch`], [`confirm_keys`], [`vouched`], …).
 //! Tests: `members.test.ts`, `sync/engine.test.ts` on the shim.

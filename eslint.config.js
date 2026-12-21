@@ -129,17 +129,21 @@ export default defineConfig(
     },
   },
   {
-    // The core takes the time, the time zone and random bytes from its host (packages/core
-    // src/host.ts), so a test and the Rust kernel's shim can replay a run
+    // The kernel's API as declarations (packages/kernel/src/types, which dev/gen.ts reads): a class
+    // keeps its `#private` brand, and an import a declaration only names in a type counts.
+    files: ['packages/kernel/src/types/**/*.d.ts'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'off',
+      'no-unused-private-class-members': 'off',
+    },
+  },
+  {
+    // The kernel's TS takes the time, the time zone and random bytes from its host (packages/kernel
+    // src/shell/host.ts, which the WASM takes them from too), so a test can replay a run
     // (docs/decisions/the-core-takes-time-and-randomness-from-its-host.md). A network call's
-    // timeout waits real time (calendar-fetch.ts, sync/transport.ts).
-    files: ['packages/core/src/**/*.ts'],
-    ignores: [
-      'packages/core/src/**/*.test.ts',
-      'packages/core/src/host.ts',
-      'packages/core/src/calendar-fetch.ts',
-      'packages/core/src/sync/transport.ts',
-    ],
+    // timeout waits real time (calendar-fetch.ts).
+    files: ['packages/kernel/src/data/**/*.ts', 'packages/kernel/src/shell/**/*.ts'],
+    ignores: ['packages/kernel/src/shell/host.ts', 'packages/kernel/src/shell/calendar-fetch.ts'],
     rules: {
       'no-restricted-properties': [
         'error',

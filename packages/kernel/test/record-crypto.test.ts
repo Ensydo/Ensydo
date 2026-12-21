@@ -12,7 +12,7 @@ import {
   RECORD_FORMAT_VERSION,
 } from '@ensydo/kernel';
 import type { RecordAddress } from '../src/types/record-crypto';
-import { RECORD_DICTIONARY } from '@ensydo/test-support/record-dictionary';
+import { RECORD_DICTIONARY } from '../../test-support/src/record-dictionary';
 import { sodium } from '@ensydo/kernel';
 
 async function setup() {

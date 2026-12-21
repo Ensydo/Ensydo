@@ -1,4 +1,4 @@
-//! Key blobs and their slots (`packages/core/src/protocol.ts`), JSON, in their valibot schema's
+//! Key blobs and their slots (`packages/kernel/src/data/protocol.ts`), JSON, in their valibot schema's
 //! field order: as the client writes them (PUT /api/keys) and as they're sealed. GET /api/keys
 //! answers with the blob as Postgres' `jsonb` stored it, which reorders keys (shorter first):
 //! the same values, other bytes.

@@ -1,6 +1,6 @@
 //! Browse, the phone's Places card (`apps/web` `MobileNavMenu.svelte` rendering `SidebarColumn`
 //! as `browse`; `nav.svelte.ts` `smartViews`, `dueNow`, `todayDue`, `lateNow`; `areas.svelte.ts`
-//! `sidebarAreas` over `packages/core/src/areas.ts` `areaGroups`). Facts only: the shell words
+//! `sidebarAreas` over the TS core's `areas.ts` `areaGroups`). Facts only: the shell words
 //! the names of the smart views and the area headings.
 //!
 //! The groups go by the spaces stored at the last pull (their roles and members; before any, every

@@ -312,7 +312,7 @@ fn instance_asks_the_server_about_itself() {
 }
 
 /// The user's own safety code: the web's `fingerprint(await engine.shareIdentity())` for the
-/// master key of `pq.fixture.json` (written by `packages/core` `rust-pq-fixtures.test.ts`).
+/// master key of `pq.fixture.json` (written by `packages/kernel/test/rust-pq-fixtures.test.ts`).
 #[test]
 fn the_safety_code_is_the_webs_for_the_master_key() {
     let f: serde_json::Value =

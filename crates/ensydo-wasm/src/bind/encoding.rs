@@ -1,5 +1,6 @@
 //! `encoding.ts`, on `ensydo-kernel`'s `encoding`: base64 as libsodium writes it. `utf8`,
-//! `fromUtf8` and `concat` are the platform's (`TextEncoder`, `Uint8Array`): `SHELL` in `shim/plugin.ts`.
+//! `fromUtf8` and `concat` are the platform's (`TextEncoder`, `Uint8Array`): packages/kernel
+//! src/shell/encoding.ts.
 
 use ensydo_kernel::encoding;
 use wasm_bindgen::prelude::*;

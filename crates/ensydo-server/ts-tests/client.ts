@@ -2,8 +2,8 @@
  * A browser-like client of the server for the sync tests (sync-engine, keyed-ids, old-labels):
  * its own cookies, and sync bodies translated to and from JSON.
  */
-import { SYNC_PROTOCOL } from '@ensydo/core/protocol';
-import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
+import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
+import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import postgres from 'postgres';
 import { afterAll } from 'vitest';
 import { TEST_DATABASE_URL } from './env';

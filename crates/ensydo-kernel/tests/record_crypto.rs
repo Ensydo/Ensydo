@@ -1,5 +1,5 @@
 //! record_crypto.rs against records record-crypto.ts encrypted (`fixtures/records.fixture.json`,
-//! written by `packages/core/src/rust-record-fixtures.test.ts`).
+//! written by `packages/kernel/test/rust-record-fixtures.test.ts`).
 #![cfg(test)]
 
 use ensydo_kernel::encoding::{from_base64, to_hex};

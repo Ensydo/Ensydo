@@ -3,9 +3,9 @@
  * writes its whole description back as the editor serialises it, so what it writes must read back
  * as the same document and be written the same way again. If not, every edit (or every device
  * opening it) changes text nobody touched, and the change syncs (a description that keeps moving).
- * The examples are in markdown-schema.test.ts. Runs: @ensydo/core/fuzz.
+ * The examples are in markdown-schema.test.ts. Runs: @ensydo/test-support/fuzz.
  */
-import { fuzz } from '@ensydo/core/fuzz';
+import { fuzz } from '@ensydo/test-support/fuzz';
 import { getSchema } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import fc from 'fast-check';

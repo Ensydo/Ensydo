@@ -39,9 +39,9 @@ import {
   type Payload,
   type Transport,
   type UserInfo,
-} from '@ensydo/core';
-import type { ForgetResponse, PullResponse, PushResponse } from '@ensydo/core/protocol';
-import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
+} from '@ensydo/kernel';
+import type { ForgetResponse, PullResponse, PushResponse } from '@ensydo/kernel/protocol';
+import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { describe, expect, it } from 'vitest';
 import { Client, numericSql } from './client';
 import { serverCli, setupServer } from './server';

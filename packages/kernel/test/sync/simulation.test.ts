@@ -15,7 +15,7 @@
  *
  * CI runs SEEDS, and SKEWED_SEEDS with clocks off; .github/workflows/nightly.yml 500 random
  * ones nightly, with and without skew.
- * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/core exec vitest run
+ * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/kernel exec vitest run
  * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:
  * `SYNC_SIM_SEED=<seed>`. A seed replays the same operations; record IDs and nonces still
  * differ between runs.
@@ -41,7 +41,7 @@ import type { CommentPayload, ItemPayload } from '../../src/types/schema';
 import { withChanges } from '../internal';
 import { rotateSpaceKey } from '@ensydo/kernel';
 import { parseKeyId, SyncEngine } from '@ensydo/kernel';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 import type { LocalRecord } from '../../src/types/sync/storage';
 

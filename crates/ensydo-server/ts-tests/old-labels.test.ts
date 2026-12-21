@@ -5,8 +5,8 @@ import {
   occurrenceRecordId,
   oldDerivedIds,
   oldKeyedRecordIds,
-} from '@ensydo/core';
-import { SYNC_PROTOCOL } from '@ensydo/core/protocol';
+} from '@ensydo/kernel';
+import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { Client, numericSql } from './client';
 import { serverCli, setupServer } from './server';

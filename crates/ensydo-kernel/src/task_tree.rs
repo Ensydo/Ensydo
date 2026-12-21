@@ -1,7 +1,7 @@
 //! `task-tree.ts`: which task a subtask shows under, one rule for the view and the repo's walks
 //! down the tree. `parent` is last-write-wins, so two devices can make two tasks each other's
 //! parent; the rule cuts such a loop, so no task is ever its own ancestor.
-//! Tests: `packages/core/src/task-tree.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/task-tree.test.ts`.
 
 use indexmap::IndexMap;
 

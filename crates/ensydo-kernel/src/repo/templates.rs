@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/templates.ts`: templates and copies of a list: its content, a
+//! Port of the TS core's `repo/templates.ts`: templates and copies of a list: its content, a
 //! new list from it, duplicating. `today` (`localDate()` in the TS) is handed in: the kernel has
 //! no zone of its own. Tests: `sync/engine.test.ts` on the shim.
 

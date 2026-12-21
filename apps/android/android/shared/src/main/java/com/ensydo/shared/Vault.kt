@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  * leaves the phone's secure hardware, so a copy of the app's files (root, a forensic copy, a
  * device-to-device transfer) can't sign in or unlock elsewhere. No user authentication on the key:
  * the background runs (BackgroundRunner) open them while the phone is locked. The platform's
- * primitive, like the server's node:crypto: all other client crypto is in packages/core
+ * primitive, like the server's node:crypto: all other client crypto is in the Rust kernel
  * (docs/decisions.md).
  */
 object Vault {

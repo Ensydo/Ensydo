@@ -56,8 +56,8 @@ describe('repoPath', () => {
     expect(repoPath(script, '../../../../src/routes/+page.svelte')).toBe(
       'apps/web/src/routes/+page.svelte',
     );
-    expect(repoPath(script, '../../../../../../packages/core/src/x.ts')).toBe(
-      'packages/core/src/x.ts',
+    expect(repoPath(script, '../../../../../../packages/kernel/src/x.ts')).toBe(
+      'packages/kernel/src/x.ts',
     );
   });
   it('leaves out dependencies and generated code', () => {

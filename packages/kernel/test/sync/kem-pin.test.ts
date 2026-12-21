@@ -6,7 +6,7 @@ import { deriveKemIdentity, generateKey } from '@ensydo/kernel';
 import type { UserInfo } from '../../src/types/protocol';
 import { checkKey, getContact, trustContact } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 
 const engine = async () =>

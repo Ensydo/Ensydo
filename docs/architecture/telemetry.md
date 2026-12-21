@@ -25,7 +25,7 @@ They go only from users who turned on Send diagnostics (lib/report.ts `ensydo:er
 lib/telemetry.ts with the telemetry itself; the service worker hands its errors to an open page),
 and the server drops everyone else's, older clients' too (the app
 sends nothing by default; [why](../decisions/error-reports-only-with-send-diagnostics-on.md)). They are anonymous (not tagged with the user, and in no trace: the app's fetch spans leave them out, lib/telemetry-scrub.ts `UNTRACED_URLS`, and the server logs them outside the request's trace) and redacted on
-both sides (`@ensydo/core/redact`: no URL queries, emails, IDs, list, filter and task codes or tag
+both sides (`@ensydo/kernel/redact`: no URL queries, emails, IDs, list, filter and task codes or tag
 names in paths, tokens or long quoted values; console arguments other than strings and errors
 become their type). Development diagnostics
 (`reportDev`, level `info`, `client info:`) are sent only from devices with Settings → Developer

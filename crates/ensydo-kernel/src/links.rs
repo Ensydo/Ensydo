@@ -1,6 +1,6 @@
 //! `links.ts`: how tasks, lists and saved filters show in links (the last 8 characters of their
 //! Base62 ID), and the index that finds them by code, moved tasks by a former ID too.
-//! Tests: `packages/core/src/links.test.ts`, `view.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/links.test.ts`, `view.test.ts`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

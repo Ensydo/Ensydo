@@ -20,7 +20,7 @@ use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, ClientInfo, RawBody, media_type, no_content};
 use crate::limits::RateLimiter;
 
-/// `USAGE_EVENTS` (@ensydo/core protocol).
+/// `USAGE_EVENTS` (@ensydo/kernel protocol).
 const USAGE_EVENTS: [&str; 5] = [
     "active",
     "calendar",

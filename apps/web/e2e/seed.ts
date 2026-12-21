@@ -232,7 +232,9 @@ export async function seeding(
       const id = await createList(engine, { name, order: listOrder });
       const list: SeededList = { id, name, path: `/l/${linkCode(id)}`, sections: {}, tasks: {} };
       const { layout, description } = opts;
-      if (layout || description) await updateList(engine, id, { layout, description });
+      // Only the fields given: the kernel refuses an `undefined` change (removing a field).
+      const changes = { ...(layout && { layout }), ...(description && { description }) };
+      if (layout || description) await updateList(engine, id, changes);
       let order: string | null = null;
       for (const s of opts.sections ?? []) {
         order = orderBetween(order, null);

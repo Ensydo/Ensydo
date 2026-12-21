@@ -7,7 +7,7 @@
  * <e2e dir>: an E2E_COVERAGE run of the whole suite (e2e/coverage.ts writes worker-*.json and
  * requests-*.json; this script builds the map from them, and
  * ci.yml's nightly `coverage-map` job publishes main's). Paths are the repo's
- * (apps/web/src/…, packages/core/src/…, apps/web/e2e/x.spec.ts), lines 1-based. The format is
+ * (apps/web/src/…, packages/kernel/src/…, apps/web/e2e/x.spec.ts), lines 1-based. The format is
  * `CoverageMap` below; packages/release src/affected.ts reads it (its own copy of the type: the
  * two packages don't depend on each other, src/affected.test.ts reads a map built here).
  */

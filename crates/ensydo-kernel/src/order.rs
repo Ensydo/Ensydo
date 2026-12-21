@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/order.ts`: fractional order keys, on a port of the
+//! Port of the TS core's `order.ts`: fractional order keys, on a port of the
 //! `fractional-indexing` package's `generateKeyBetween` (4.0.0, base 62). Keys are compared and
 //! cut as JS does, by UTF-16 code unit. Tests: `order.test.ts` on the shim, and below.
 

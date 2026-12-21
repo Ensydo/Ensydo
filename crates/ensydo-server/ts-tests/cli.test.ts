@@ -15,18 +15,14 @@ import { randomUUID } from 'node:crypto';
 import { parseDue, parseRemind, parseRepeat, run } from '../../../apps/cli/src/cli';
 import { SqliteStorage } from '../../../apps/cli/src/storage';
 import { withEngine } from '../../../apps/cli/src/session';
-import type { Kernel } from '../../../apps/cli/src/data-check';
 import {
   coldCutoff,
   createHabit,
   DEFAULT_KDF,
   DEVICE_COPY,
   localDate,
-  openFromUser,
-  openRecords,
   sodium,
-  unlockOnDevice,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { emailLookup, setupServer } from './server';
 
@@ -83,8 +79,8 @@ function cli(email: string, password = 'correct horse battery') {
   const missing = { when: (_url: string) => false };
   /** Every request's method and path, in order */
   const calls: string[] = [];
-  /** What ENSYDO_API_KEY or stdin would give for `login --key -`; the kernel data-check uses */
-  const given: { apiKey: string; kernel?: Kernel } = { apiKey: '' };
+  /** What ENSYDO_API_KEY or stdin would give for `login --key -` */
+  const given: { apiKey: string } = { apiKey: '' };
   /** `via: 'mcp'`: as ensydo mcp runs it, for an AI app */
   const runAs =
     (via?: 'mcp') =>
@@ -105,7 +101,6 @@ function cli(email: string, password = 'correct horse battery') {
         err: (l) => err.push(l),
         password: async () => password,
         apiKey: async () => given.apiKey,
-        ...(given.kernel ? { kernel: async () => given.kernel! } : {}),
       });
       return { code, out: out.join('\n'), err: err.join('\n') };
     };
@@ -350,49 +345,6 @@ describe('cli for scripts and agents', () => {
       utimesSync(join(a.home, name), hour, hour);
     await a.ensydo('ls');
     expect(readdirSync(a.home).filter((n) => n.startsWith('lock'))).toEqual([]);
-  });
-});
-
-describe('cli data-check', () => {
-  // TS as the kernel: the command's own flow against the server (the real kernel's comparison:
-  // apps/cli's data-check tests).
-  const asTs: Kernel = { openRecords, openFromUser, unlockOnDevice };
-
-  it('reads own and shared lists, changes nothing, and fails on what the kernel reads differently (06EIHxug)', async () => {
-    const ann = cli(`ann-${randomUUID()}@example.com`);
-    const bob = cli(`bob-${randomUUID()}@example.com`);
-    expect((await ann.ensydo('signup', app.url, ann.email)).code).toBe(0);
-    expect((await bob.ensydo('signup', app.url, bob.email)).code).toBe(0);
-    await confirm(bob.email);
-    expect((await ann.ensydo('list', 'add', 'Trip')).code).toBe(0);
-    const flights = await ann.json<Task>('add', 'Book flights', '--list', 'Trip');
-    expect((await ann.ensydo('comment', flights.code.slice(0, 6), 'Window seat')).code).toBe(0);
-    expect((await ann.ensydo('share', 'Trip', bob.email)).code).toBe(0);
-    const invite = /^([0-9A-Za-z]{8})/.exec((await bob.ensydo('invites')).out)![1]!;
-    expect((await bob.ensydo('accept', invite)).code).toBe(0);
-    expect((await bob.ensydo('add', 'Pack', '--list', 'Inbox')).code).toBe(0);
-
-    bob.given.kernel = asTs;
-    bob.calls.length = 0;
-    const checked = await bob.ensydo('data-check');
-    expect(checked.err).toBe(`Checking ${bob.email} on ${app.url} (only reading)…`);
-    expect(checked.code).toBe(0);
-    expect(checked.out).toMatch(/shared lists [1-9]/);
-    expect(checked.out).toMatch(/by type: .*item [1-9]/);
-    expect(checked.out).toContain("Master key (this device's copy): same");
-    expect(checked.out).toMatch(/Failures: 0$/);
-    expect(checked.out).not.toMatch(/flights|window|pack/i);
-    // Pulls and reads the shares and the session; nothing written.
-    expect([...new Set(bob.calls)].sort()).toEqual(['GET /api/shares', 'POST /api/sync/pull']);
-
-    bob.given.kernel = {
-      ...asTs,
-      openRecords: async (jobs) => (await openRecords(jobs)).map(() => ({ error: 'schema' })),
-    };
-    const failed = await bob.ensydo('data-check');
-    expect(failed.code).toBe(1);
-    expect(failed.out).toMatch(/: the kernel refused its payload$/m);
-    expect(failed.err).toMatch(/data-check: \d+ failures \(listed above\)$/);
   });
 });
 

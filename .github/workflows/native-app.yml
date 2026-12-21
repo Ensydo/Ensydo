@@ -167,10 +167,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      # The second device: the CLI from this commit (without the embedded kernel: data-check only).
+      # The second device: the CLI from this commit, with the Rust kernel embedded. The version
+      # Cargo.lock pins (wasm-bindgen's CLI and crate must match).
       - name: Build the CLI
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
+          crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          crates/ensydo-wasm/shim/build.sh --app
           corepack enable
           pnpm install --frozen-lockfile --filter '@ensydo/cli...'
           pnpm --filter @ensydo/cli build

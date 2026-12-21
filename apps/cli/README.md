@@ -57,20 +57,6 @@ For scripts and agents: a command checks all its IDs and flags before it changes
 
 Text others wrote (titles, names, comments, the list name of an invitation) can't steer the terminal: control characters are printed as `�`, and line breaks in a title, name, tag or file name as `↵`, so it can't make rows of its own in `ls`. `--json` has the text as it was written (DEL and C1 controls as `\u` escapes, which parse the same).
 
-## Data check (the Rust core)
-
-`ensydo data-check` checks that the Rust core, which will replace the TypeScript one, reads your account exactly as the current one does. Only you hold your keys, so you run it on your own account. The release build of the CLI itself runs on the Rust core (what isn't ported yet stays TypeScript); `data-check` compares it against the TypeScript one:
-
-```sh
-curl -fsSL -o ~/.local/bin/ensydo https://github.com/Ensydo/Ensydo/releases/latest/download/ensydo.mjs && chmod +x ~/.local/bin/ensydo
-ensydo login https://app.ensydo.com you@example.com   # if this machine isn't logged in yet
-ensydo data-check
-```
-
-It pulls the whole account into memory and decrypts every record (your own lists, shared lists, comments, history, keys, attachments' details), the invitations waiting for you and this device's copy of your key, with both cores, and compares the results. It only reads: nothing changes on the server or in the local copy. A large account takes a minute.
-
-What it prints holds counts and record IDs, never what a record says: it's safe to send on. It exits 0 when everything was read the same (`Failures: 0`), 1 otherwise, with each difference's record ID and the field names involved. Records the current app can't read either (from a newer app, or without a key on this device) are listed apart and aren't failures.
-
 ## MCP server
 
 `ensydo mcp` serves the same commands as an [MCP](https://modelcontextprotocol.io) server on stdin/stdout, so Claude and other assistants on this machine can read and edit the lists of this login. It uses the session `ensydo login` saved (an agent's pairing or an API key, both work), decrypts here like every other command, and sends nothing anywhere but the server. Log in once in a terminal first; a later `ensydo login` or `logout` applies to the next tool call, no restart needed.

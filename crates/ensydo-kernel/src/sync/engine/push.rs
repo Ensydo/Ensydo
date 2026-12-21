@@ -1,4 +1,4 @@
-//! Port of the push side of `packages/core/src/sync/engine.ts`: `push`, forgetting records moved
+//! Port of the push side of the TS core's `sync/engine.ts`: `push`, forgetting records moved
 //! off legacy IDs, choosing and encrypting what goes out, and handling the server's answer.
 
 use std::collections::{BTreeMap, BTreeSet};

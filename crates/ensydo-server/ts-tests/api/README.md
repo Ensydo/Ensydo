@@ -6,7 +6,7 @@ URL, no database, no app object, no server code. The Rust server's own tests
 this suite says what any server must answer (api.yml runs it against the Rust server's image).
 
 What it knows of the server is what a client knows: the routes, the wire format
-(`@ensydo/core`), and the mail the server sends, read through Mailpit's API. Accounts are made
+(`@ensydo/kernel`), and the mail the server sends, read through Mailpit's API. Accounts are made
 through sign-up (with the mailed code), each test client comes from an address of its own
 (`X-Forwarded-For`, which the servers believe from a private address), and every address is new
 per run, so a run needs no fresh database.

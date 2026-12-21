@@ -11,7 +11,7 @@ apps/web/src/lib/paraglide/
 # inlang's plugin cache (pnpm i18n, vite); dev/pr refuses untracked files (ux3UFuM2)
 apps/web/project.inlang/cache/
 
-# Core dumps from crashed processes (files only: packages/core is a directory)
+# Core dumps from crashed processes (files only, not directories named core)
 core
 !core/
 core.[0-9]*

@@ -1,5 +1,5 @@
 //! The valibot checks the sharing, group, view-link and device-link routes read their paths and
-//! bodies with (`@ensydo/core/protocol`, routes/context.ts `idParams`), by hand.
+//! bodies with (`@ensydo/kernel/protocol`, routes/context.ts `idParams`), by hand.
 
 use serde::{Deserialize, Deserializer};
 use uuid::Uuid;

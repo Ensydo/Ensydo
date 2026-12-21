@@ -7,7 +7,7 @@ themselves; browsers through the server, which passes calendars through unencryp
 logging or reading them, and only for calendars the user agreed to
 ([why](../decisions/external-calendars.md)).
 
-- **On the device** (T4DvURTL; `@ensydo/core/calendar-fetch`): the link's form, headers,
+- **On the device** (T4DvURTL; `@ensydo/kernel/calendar-fetch`): the link's form, headers,
   redirects (at most 5), 20 s and 10 MB, and the server's error codes, over a transport per
   platform: the desktop app's main process (`apps/desktop/src/calendar.ts`, Node's fetch, behind
   `ensydoDesktop.fetchCalendar`) and the Android app (`#lib/calendar-native.ts`, `CapacitorHttp.get`
@@ -33,7 +33,7 @@ logging or reading them, and only for calendars the user agreed to
   each redirect (at most 5) and without pooled connections; `ENSYDO_CALENDAR_ALLOW_HOSTS` lets named LAN
   hosts through. At most 10 MB after decompression, 20 s, 4 at once and 600 an hour per user.
   Errors carry a code only; the URL and the body are never logged, and spans only have the path.
-- **Parsing** (`packages/core/src/calendar.ts`, imported as `@ensydo/core/calendar` so ical.js loads
+- **Parsing** (`crates/ensydo-kernel/src/calendar/mod.rs`, imported as `@ensydo/kernel/calendar` so ical.js loads
   only where calendars are shown): ical.js expands RRULE/RDATE/EXDATE and RECURRENCE-ID overrides
   in wall-clock time (09:00 stays 09:00 across DST). Zones from the file's VTIMEZONE, else IANA
   names through `Intl`, else Windows names (Outlook) through a table, else floating. Occurrences

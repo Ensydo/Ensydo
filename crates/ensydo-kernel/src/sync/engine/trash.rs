@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/trash-sync.ts`: keeping the server's trash marks right
+//! Port of the TS core's `sync/trash-sync.ts`: keeping the server's trash marks right
 //! (`trash_mark.rs`, 5iguuKMi): what the engine does around them beyond the push itself. TS's
 //! `TrashContext` is the engine itself here (storage, personal space, `roles()`, `touch`).
 

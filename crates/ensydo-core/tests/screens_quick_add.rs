@@ -1,4 +1,4 @@
-//! Quick add's preview on the screens' context (cases of `packages/core/src/quickadd.test.ts`).
+//! Quick add's preview on the screens' context (cases of `packages/kernel/test/quickadd.test.ts`).
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests")]
 

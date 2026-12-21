@@ -87,10 +87,10 @@ jobs:
       - name: The APKs
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          # The web app on the Rust kernel, as the release builds it (crates/docs/wasm-shim.md).
+          # The web app on the Rust kernel, as the release builds it.
           crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           crates/ensydo-wasm/shim/build.sh --app
-          ENSYDO_CORE=rust pnpm -C apps/web build
+          pnpm -C apps/web build
           pnpm -C apps/android exec cap sync android
           cd apps/android/android
           ./gradlew --no-daemon -q assembleFossDebug

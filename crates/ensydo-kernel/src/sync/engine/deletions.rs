@@ -1,4 +1,4 @@
-//! Port of part of `packages/core/src/sync/engine.ts`: purges (deleting for good), deleting
+//! Port of part of the TS core's `sync/engine.ts`: purges (deleting for good), deleting
 //! lists, the drafts kept from purges ([`Rescued`]), the deletion logs, and sending the
 //! deletions to the server.
 

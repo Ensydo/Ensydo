@@ -35,7 +35,7 @@ pub const RELEASE_CERT_SHA256: &str = "51:7E:9F:17:FA:89:55:5C:F0:1E:86:15:85:3F
 /// The earlier key the app was signed with: `OLD_RELEASE_CERT_SHA256`.
 pub const OLD_RELEASE_CERT_SHA256: &str = "58:A7:B1:D8:96:65:4A:1C:66:7A:6C:CE:BA:3E:83:7C:08:68:3C:69:27:6E:0B:7D:95:F0:D8:1F:FD:2F:DA:8E";
 
-/// Where the official Android app is released (`REPO` in `packages/core/src/forge.ts`):
+/// Where the official Android app is released (`REPO` in `packages/kernel/src/data/forge.ts`):
 /// `RELEASES_REPO`.
 pub const RELEASES_REPO: &str = "https://github.com/Ensydo/Ensydo";
 

@@ -2,7 +2,7 @@
 //! them (`RepeatSchema` and `RepeatEndSchema` fields, plus whatever a newer client added), so a
 //! rule keeps its keys and their order. Dates are UTC midnights in days, with no zone in the
 //! arithmetic; only [`advance_past`] reads the host's zone ([`Zone`]).
-//! Tests: `packages/core/src/repeat.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/repeat.test.ts`.
 
 use serde_json::{Map, Value};
 

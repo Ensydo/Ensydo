@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/history.ts`: the activity history entries the engine writes into
+//! Port of the TS core's `history.ts`: the activity history entries the engine writes into
 //! `log` chunks (`itemEntries`, `listEntries`, `withVia`, `appendEntries`, `chunkRipe`,
 //! `chunkOpen`), and reading them back (`historyEvents`, `HistoryIndex`, in `history/read.rs`).
 //!

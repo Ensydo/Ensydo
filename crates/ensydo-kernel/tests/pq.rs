@@ -1,5 +1,5 @@
 //! pq.rs and the libsodium calls it adds against what TS computes (`fixtures/pq.fixture.json`,
-//! written by `packages/core/src/rust-pq-fixtures.test.ts`): X-Wing as @noble/post-quantum
+//! written by `packages/kernel/test/rust-pq-fixtures.test.ts`): X-Wing as @noble/post-quantum
 //! computes it, and pq.ts's device links and share boxes sealed byte for byte from the same random
 //! bytes. The behaviour `keys.test.ts` checks runs on the shim.
 

@@ -1,5 +1,5 @@
 //! local_crypto.rs against rows local-crypto.ts sealed (`fixtures/local.fixture.json`, written by
-//! `packages/core/src/rust-local-fixtures.test.ts`).
+//! `packages/kernel/test/rust-local-fixtures.test.ts`).
 #![cfg(test)]
 
 use ensydo_kernel::encoding::{from_base64, to_base64};
