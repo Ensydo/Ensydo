@@ -67,6 +67,16 @@ pub mod locks {
     pub const DATA_KEY_BACKFILL: i64 = 4_242_006;
     /// `LOCKS.trashPurge`.
     pub const TRASH_PURGE: i64 = 4_242_007;
+    /// The usage statistics' sweep (jobs.rs).
+    pub const USAGE_SWEEP: i64 = 4_242_008;
+    /// The daily stats report (jobs.rs).
+    pub const STATS_REPORT: i64 = 4_242_009;
+    /// The feedback purge on its timer (jobs.rs).
+    pub const FEEDBACK_PURGE: i64 = 4_242_010;
+    /// The expired handshakes' sweep (jobs.rs).
+    pub const HANDSHAKE_SWEEP: i64 = 4_242_011;
+    /// The usage counters' reconcile (jobs.rs).
+    pub const USAGE_RECONCILE: i64 = 4_242_012;
 }
 
 /// How long a request waits for a pooled connection, or for a new one to connect.

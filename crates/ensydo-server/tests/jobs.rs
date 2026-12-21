@@ -1,0 +1,454 @@
+//! The periodic jobs (jobs.rs) and the usage counters (migration 065) against a real database:
+//! the trash purge, the usage, handshake and feedback sweeps, the stats report, the reconcile, and
+//! the record quota reading the counters.
+//!
+//! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing
+//! (except on CI, `CI=true`, where it fails).
+
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "tests: the helpers outside #[test] fns may panic too"
+)]
+
+use deadpool_postgres::Pool;
+use ensydo_server::auth::create_password_user;
+use ensydo_server::data_key::DataKey;
+use ensydo_server::db;
+use ensydo_server::jobs::{self, SERVER_TRASH_DAYS, TrashPurged};
+use ensydo_server::sync::{Growth, RecordQuota};
+use uuid::Uuid;
+
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tests read where their database is"
+)]
+fn admin_url() -> Option<String> {
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
+}
+
+async fn admin_exec(admin: &str, sql: &str) {
+    let (client, conn) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(conn);
+    client.batch_execute(sql).await.unwrap();
+}
+
+/// A fresh, migrated database of its own; dropped by [`Db::finish`].
+struct Db {
+    admin: String,
+    name: String,
+    pool: Pool,
+}
+
+impl Db {
+    async fn new() -> Option<Self> {
+        let admin = admin_url()?;
+        let name = format!("ensydo_jobs_{}", new_id().simple());
+        admin_exec(&admin, &format!("create database {name}")).await;
+        let url = match admin.rsplit_once('/') {
+            Some((base, _)) => format!("{base}/{name}"),
+            None => panic!("TEST_DATABASE_URL has no database"),
+        };
+        let pool = db::connect(&url).unwrap();
+        db::migrate(&mut pool.get().await.unwrap()).await.unwrap();
+        Some(Self { admin, name, pool })
+    }
+
+    async fn exec(&self, sql: &str, params: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> u64 {
+        self.pool
+            .get()
+            .await
+            .unwrap()
+            .execute(sql, params)
+            .await
+            .unwrap()
+    }
+
+    async fn int(&self, sql: &str, params: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> i64 {
+        self.pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(sql, params)
+            .await
+            .unwrap()
+            .get(0)
+    }
+
+    async fn user(&self, email: &str) -> Uuid {
+        let key = DataKey::new(&[7; 32]).unwrap();
+        create_password_user(
+            &**self.pool.get().await.unwrap(),
+            &key,
+            email,
+            "not-a-hash",
+            None,
+            true,
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    }
+
+    /// A space of `kind` that `owner` owns, with its seq at `seq`.
+    async fn space(&self, kind: &str, owner: Uuid, seq: i64) -> Uuid {
+        let id = new_id();
+        self.exec(
+            "insert into spaces (id, kind, seq) values ($1, $2, $3)",
+            &[&id, &kind, &seq],
+        )
+        .await;
+        self.exec(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, 'owner')",
+            &[&id, &owner],
+        )
+        .await;
+        id
+    }
+
+    /// A record of `len` bytes, trashed `days_ago` days before now (none: not trashed).
+    async fn record(&self, space: Uuid, id: Uuid, seq: i64, len: usize, days_ago: Option<i64>) {
+        let ct = vec![1_u8; len];
+        self.exec(
+            "insert into records (space_id, id, key_id, seq, ciphertext, trashed_at)
+             values ($1, $2, 'k', $3, $4, now() - $5::int8 * interval '1 day')",
+            &[&space, &id, &seq, &ct, &days_ago],
+        )
+        .await;
+    }
+
+    async fn usage(&self, space: Uuid) -> (i64, i64) {
+        let row = self
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_opt(
+                "select records, bytes from space_usage where space_id = $1",
+                &[&space],
+            )
+            .await
+            .unwrap();
+        row.map_or((0, 0), |r| (r.get(0), r.get(1)))
+    }
+
+    async fn finish(self) {
+        self.pool.close();
+        admin_exec(
+            &self.admin,
+            &format!("drop database {} with (force)", self.name),
+        )
+        .await;
+    }
+}
+
+fn new_id() -> Uuid {
+    Uuid::from_bytes(ensydo_server::random::bytes::<16>())
+}
+
+fn now_ms() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+#[tokio::test]
+async fn trash_purge_deletes_lists_and_tombstones_records_past_the_margin() {
+    let Some(db) = Db::new().await else { return };
+    let owner = db.user("purge@example.com").await;
+    let personal = db.space("personal", owner, 10).await;
+    let old = SERVER_TRASH_DAYS + 1;
+    let (gone1, gone2, gone3) = (new_id(), new_id(), new_id());
+    let (recent, kept) = (new_id(), new_id());
+    db.record(personal, gone1, 1, 10, Some(old)).await;
+    db.record(personal, gone2, 2, 10, Some(old)).await;
+    db.record(personal, gone3, 3, 10, Some(old)).await;
+    db.record(personal, recent, 4, 10, Some(SERVER_TRASH_DAYS - 1))
+        .await;
+    db.record(personal, kept, 5, 10, None).await;
+    // A list whose own record is trashed: all of it goes; another one stays.
+    let list = db.space("list", owner, 2).await;
+    db.record(list, list, 1, 7, Some(old)).await;
+    db.record(list, new_id(), 2, 7, None).await;
+    let other = db.space("list", owner, 1).await;
+    db.record(other, other, 1, 7, Some(SERVER_TRASH_DAYS - 1))
+        .await;
+
+    // Batches of 2: the loop goes round more than once.
+    let n = jobs::purge_trash(&db.pool, now_ms(), 2).await.unwrap();
+    assert_eq!(
+        n,
+        TrashPurged {
+            lists: 1,
+            records: 3
+        }
+    );
+
+    // Tombstones with the next seqs of their space, in id order; the counter moved on.
+    let mut ids = [gone1, gone2, gone3];
+    ids.sort();
+    for (i, &id) in ids.iter().enumerate() {
+        let seq = db
+            .int(
+                "select seq from records where space_id = $1 and id = $2
+                   and ciphertext is null and key_id is null and trashed_at is null",
+                &[&personal, &id],
+            )
+            .await;
+        assert!(seq > 5, "{id}: {seq}");
+        if i == 2 {
+            assert_eq!(seq, 13);
+        }
+    }
+    assert_eq!(
+        db.int("select seq from spaces where id = $1", &[&personal])
+            .await,
+        13
+    );
+    for id in [recent, kept] {
+        assert_eq!(
+            db.int(
+                "select count(*) from records where id = $1 and ciphertext is not null",
+                &[&id]
+            )
+            .await,
+            1
+        );
+    }
+    assert_eq!(
+        db.int(
+            "select count(*) from spaces where id = $1 and deleted_at is not null",
+            &[&list]
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        db.int("select count(*) from records where space_id = $1", &[&list])
+            .await,
+        0
+    );
+    assert_eq!(
+        db.int(
+            "select count(*) from spaces where id = $1 and deleted_at is null",
+            &[&other]
+        )
+        .await,
+        1
+    );
+    // The counters followed: 2 records left in the personal space, none in the deleted list.
+    assert_eq!(db.usage(personal).await, (2, 20));
+    assert_eq!(db.usage(list).await, (0, 0));
+    // Again: nothing more to do.
+    let again = jobs::purge_trash(&db.pool, now_ms(), 2).await.unwrap();
+    assert_eq!(again, TrashPurged::default());
+    // Later, the recent ones are due too.
+    let later = jobs::purge_trash(&db.pool, now_ms() + 2 * DAY_MS, 500)
+        .await
+        .unwrap();
+    assert_eq!(
+        later,
+        TrashPurged {
+            lists: 1,
+            records: 1
+        }
+    );
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn usage_sweep_keeps_30_days() {
+    let Some(db) = Db::new().await else { return };
+    for days in [0_i32, 29, 30, 31, 90] {
+        db.exec(
+            "insert into usage_events (day, device, event, platform)
+             values (current_date - $1::int, $2, 'open', 'web')",
+            &[&days, &new_id()],
+        )
+        .await;
+    }
+    let pool = db.pool.get().await.unwrap();
+    assert_eq!(jobs::sweep_usage(&**pool).await.unwrap(), 2);
+    assert_eq!(db.int("select count(*) from usage_events", &[]).await, 3);
+    drop(pool);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn handshake_sweep_deletes_the_expired() {
+    let Some(db) = Db::new().await else { return };
+    db.exec(
+        "insert into handshakes (kind, id, expires_at) values
+           ('link', 'old', now() - interval '1 minute'),
+           ('link', 'new', now() + interval '1 minute')",
+        &[],
+    )
+    .await;
+    let pool = db.pool.get().await.unwrap();
+    assert_eq!(jobs::sweep_handshakes(&**pool).await.unwrap(), 1);
+    assert_eq!(
+        db.int("select count(*) from handshakes where id = 'new'", &[])
+            .await,
+        1
+    );
+    drop(pool);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn feedback_purge_drops_threads_quiet_past_the_keep_days() {
+    let Some(db) = Db::new().await else { return };
+    let days = ensydo_server::feedback::FEEDBACK_KEEP_DAYS;
+    for ago in [days + 1, days - 1] {
+        db.exec(
+            "insert into feedback_threads (key_hash, locale, mode, last_message_at)
+             values ('\\x00', 'en', 'local', now() - $1::int * interval '1 day')",
+            &[&ago],
+        )
+        .await;
+    }
+    ensydo_server::feedback::purge(&db.pool.get().await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        db.int("select count(*) from feedback_threads", &[]).await,
+        1
+    );
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn stats_report_counts_people_and_usage() {
+    let Some(db) = Db::new().await else { return };
+    let a = db.user("a@example.com").await;
+    db.user("b@example.com").await;
+    db.exec("update users set signup_ref = 'ad' where id = $1", &[&a])
+        .await;
+    db.exec(
+        "insert into usage_events (day, device, event, platform) values
+           (current_date, $1, 'open', 'web'), (current_date, $2, 'open', 'web'),
+           (current_date - 20, $1, 'open', 'web')",
+        &[&new_id(), &new_id()],
+    )
+    .await;
+    let pool = db.pool.get().await.unwrap();
+    let report = jobs::stats_report(&**pool, true).await.unwrap();
+    let cohorts = report["funnel"]["cohorts"].as_array().unwrap();
+    let signups: i64 = cohorts.iter().map(|c| c["signups"].as_i64().unwrap()).sum();
+    assert_eq!(signups, 2);
+    assert!(cohorts.iter().any(|c| c["ref"] == "ad"));
+    assert_eq!(report["funnel"]["weeklyActive"], 0);
+    assert_eq!(report["funnel"]["retained"]["signedUp"], 0);
+    let usage = report["usage"].as_array().unwrap();
+    assert_eq!(usage.len(), 1, "{usage:?}");
+    assert_eq!(usage[0]["devices"], 2);
+    // Without USAGE_STATS: the funnel only.
+    let report = jobs::stats_report(&**pool, false).await.unwrap();
+    assert!(report.get("usage").is_none());
+    drop(pool);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn counters_follow_every_write_and_the_reconcile_repairs_drift() {
+    let Some(db) = Db::new().await else { return };
+    let owner = db.user("count@example.com").await;
+    let s = db.space("personal", owner, 0).await;
+    let (r1, r2) = (new_id(), new_id());
+    db.record(s, r1, 1, 100, None).await;
+    db.record(s, r2, 2, 50, None).await;
+    assert_eq!(db.usage(s).await, (2, 150));
+    // Rewritten bigger, then a tombstone, then deleted.
+    db.exec(
+        "update records set ciphertext = $3 where space_id = $1 and id = $2",
+        &[&s, &r1, &vec![0_u8; 120]],
+    )
+    .await;
+    assert_eq!(db.usage(s).await, (2, 170));
+    db.exec(
+        "update records set ciphertext = null, key_id = null where space_id = $1 and id = $2",
+        &[&s, &r2],
+    )
+    .await;
+    assert_eq!(db.usage(s).await, (1, 120));
+    db.exec("delete from records where space_id = $1", &[&s])
+        .await;
+    assert_eq!(db.usage(s).await, (0, 0));
+    // A space deleted with its records: its counter goes along.
+    db.record(s, r1, 3, 10, None).await;
+    db.exec("delete from spaces where id = $1", &[&s]).await;
+    assert_eq!(
+        db.int(
+            "select count(*) from space_usage where space_id = $1",
+            &[&s]
+        )
+        .await,
+        0
+    );
+
+    // Drift (something outside the server): the reconcile recounts just those spaces.
+    let t = db.space("personal", owner, 0).await;
+    db.record(t, new_id(), 1, 30, None).await;
+    let u = db.space("list", owner, 0).await;
+    db.record(u, new_id(), 1, 5, None).await;
+    db.exec(
+        "update space_usage set records = 9, bytes = 9 where space_id = $1",
+        &[&t],
+    )
+    .await;
+    db.exec("delete from space_usage where space_id = $1", &[&u])
+        .await;
+    assert_eq!(jobs::reconcile_usage(&db.pool).await.unwrap(), 2);
+    assert_eq!(db.usage(t).await, (1, 30));
+    assert_eq!(db.usage(u).await, (1, 5));
+    assert_eq!(jobs::reconcile_usage(&db.pool).await.unwrap(), 0);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn the_record_quota_reads_the_owners_counters() {
+    let Some(db) = Db::new().await else { return };
+    let owner = db.user("quota@example.com").await;
+    let mine = db.space("personal", owner, 0).await;
+    let list = db.space("list", owner, 0).await;
+    db.record(mine, new_id(), 1, 10, None).await;
+    db.record(list, new_id(), 1, 10, None).await;
+    // Someone else's list the owner only edits: not theirs to count.
+    let other = db.user("other@example.com").await;
+    let theirs = db.space("list", other, 0).await;
+    db.exec(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+        &[&theirs, &owner],
+    )
+    .await;
+    for _ in 0..5 {
+        db.record(theirs, new_id(), 1, 10, None).await;
+    }
+    let one = Growth {
+        records: 1,
+        bytes: 10,
+    };
+    let none = Growth {
+        records: 0,
+        bytes: 0,
+    };
+    let conn = db.pool.get().await.unwrap();
+    // Room for 3: 2 owned, so one more fits and the next in the same push (the first not
+    // written yet) doesn't.
+    let quota = RecordQuota::new(3, 1_000_000);
+    assert!(quota.allows(&**conn, owner, one, none).await.unwrap());
+    assert!(!quota.allows(&**conn, owner, one, one).await.unwrap());
+    // The other one owns 5: over a quota of 3 already.
+    assert!(!quota.allows(&**conn, other, one, none).await.unwrap());
+    drop(conn);
+    db.finish().await;
+}

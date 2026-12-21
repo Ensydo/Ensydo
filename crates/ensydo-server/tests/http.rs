@@ -3,7 +3,8 @@
 //! for handlers that aren't ported yet; their keys are real ones, so the gate is the table's.
 //!
 //! Needs `TEST_DATABASE_URL` (a Postgres the tests may create databases on, e.g.
-//! `postgres://ensydo:dev@localhost:5432/ensydo_rs`); without it every test passes doing nothing.
+//! `postgres://ensydo:dev@localhost:5432/ensydo_rs`); without it every test passes doing nothing
+//! (except on CI, `CI=true`, where it fails).
 
 #![expect(
     clippy::unwrap_used,
@@ -34,7 +35,13 @@ const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
     reason = "tests read where their database is"
 )]
 fn admin_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
 }
 
 /// A fresh, migrated database; dropped by the caller with [`drop_db`].

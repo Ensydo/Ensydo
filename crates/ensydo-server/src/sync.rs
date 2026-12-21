@@ -850,9 +850,11 @@ async fn pull_page(
     })
 }
 
-/// quotas.ts `RecordQuota`: the record quota, checked on push. Counting an account's records
-/// takes a scan, so a measurement is kept in memory and pushes are added to it; it's measured
-/// again after a while and on every push once near the limit.
+/// quotas.ts `RecordQuota`: the record quota, checked on push. An account's usage is the sum of
+/// its owned spaces' counters (`space_usage`, migration 065: kept by a trigger in the writing
+/// transaction, recounted now and then by `jobs::reconcile_usage`), never a scan of its records.
+/// A measurement is still kept in memory and pushes are added to it, so a push of many records
+/// reads it once; it's read again after a while and on every push once near the limit.
 pub struct RecordQuota {
     records: u64,
     bytes: u64,
@@ -943,10 +945,10 @@ impl RecordQuota {
             _ => {
                 let row = db
                     .query_one(
-                        "select count(*)::bigint as records,
-                           coalesce(sum(octet_length(r.ciphertext)), 0)::bigint as bytes
-                         from space_members m join records r on r.space_id = m.space_id
-                         where m.user_id = $1 and m.role = 'owner' and r.ciphertext is not null",
+                        "select coalesce(sum(u.records), 0)::bigint as records,
+                           coalesce(sum(u.bytes), 0)::bigint as bytes
+                         from space_members m join space_usage u on u.space_id = m.space_id
+                         where m.user_id = $1 and m.role = 'owner'",
                         &[&owner],
                     )
                     .await?;

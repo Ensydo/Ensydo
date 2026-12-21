@@ -1,6 +1,7 @@
 //! Integration tests for `ensydo_server::db`, against a real Postgres. They need `TEST_DATABASE_URL`, a URL of a database the tests may
 //! create and drop other databases from (e.g. `postgres://ensydo:dev@localhost:5432/ensydo_rs`).
-//! When it is unset, every test returns early and passes without doing anything.
+//! When it is unset, every test returns early and passes without doing anything, except on CI
+//! (`CI=true`), where that fails.
 
 #![expect(
     clippy::unwrap_used,
@@ -17,7 +18,13 @@ use tokio_postgres::{Client, NoTls};
     reason = "the tests read their database from the environment"
 )]
 fn base_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
 }
 
 /// A fresh database of its own, dropped by `finish`.

@@ -1,7 +1,8 @@
 //! The ported routes, end to end against a real database: sign-up with a mailed code, login,
 //! `/api/me` and logout, as the API suite's setup (`crates/ensydo-server/ts-tests/api/client.ts`) uses them.
 //!
-//! Needs `TEST_DATABASE_URL` (as tests/http.rs); without it every test passes doing nothing.
+//! Needs `TEST_DATABASE_URL` (as tests/http.rs); without it every test passes doing nothing
+//! (except on CI, `CI=true`, where it fails).
 //! Each password hash takes seconds in a debug build: the tests hash as few as they can.
 
 #![expect(
@@ -35,7 +36,13 @@ const PASSWORD: &str = "correct horse battery";
     reason = "tests read where their database is"
 )]
 fn admin_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
 }
 
 async fn admin_exec(admin: &str, sql: &str) {
