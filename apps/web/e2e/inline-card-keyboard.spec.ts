@@ -55,7 +55,6 @@ const sample = (a: Page, testId: string) =>
     };
     requestAnimationFrame(look);
   }, testId);
-const seen = (a: Page) => a.evaluate(() => (window as unknown as { seen_: number[] }).seen_);
 
 const bottom = async (a: Page, testId: string) => {
   const b = (await a.getByTestId(testId).boundingBox())!;
@@ -75,12 +74,24 @@ test(
     const card = a.getByTestId('new-task-card');
     await expect(card).toBeVisible();
     await a.waitForTimeout(700);
-    const frames = await seen(a);
+    // (Frames count from the end of the grow out of the +, whose stand-in goes when its animation
+    // has finished on the main thread: on a busy runner that left 1–3 of the 700 ms, VZbYkqFI.
+    // Watched up to the 4th, however long the grow took, and no further: with no keyboard ever
+    // coming, the card leaves its place once the focus's stand-in goes, 2 s after the tap.)
+    const frames = await a.evaluate(
+      () =>
+        new Promise<number[]>((done) => {
+          const w = window as unknown as { seen_: number[] };
+          const check = () =>
+            w.seen_.length > 3 ? done([...w.seen_]) : requestAnimationFrame(check);
+          check();
+        }),
+    );
     // From its first frame on: right above where the keyboard will start, never anywhere else.
-    expect(frames.length).toBeGreaterThan(3);
-    expect(frames[0]!).toBeGreaterThan(KEYBOARD_TOP - 24);
-    expect(frames[0]!).toBeLessThanOrEqual(KEYBOARD_TOP);
-    expect(Math.max(...frames) - Math.min(...frames)).toBeLessThan(2);
+    const at = `frames ${frames.map(Math.round).join(' ')}`;
+    expect(frames[0]!, at).toBeGreaterThan(KEYBOARD_TOP - 24);
+    expect(frames[0]!, at).toBeLessThanOrEqual(KEYBOARD_TOP);
+    expect(Math.max(...frames) - Math.min(...frames), at).toBeLessThan(2);
     // The keyboard up: it stays.
     await keyboardUp(a);
     await a.waitForTimeout(500);
