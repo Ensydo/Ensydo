@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchTasks, type Task } from './index';
+import { allTags, searchTasks, type Task, type View } from './index';
 import { runsOn } from './runtime';
 
 // What the kernel keeps between letters typed into search (eZLsZ4zG), so only where it runs.
@@ -83,5 +83,28 @@ describe.runIf(built)('searchTasks on the kernel', () => {
     expect(searchTasks(plain, 'zebra').tasks).toEqual([zebra]);
     expect(searchTasks([zebra], 'zebra').tasks).toEqual([zebra]);
     expect(searchTasks([...tasks], 'zebra').tasks).toEqual([]);
+  });
+});
+
+describe.runIf(built)('allTags on the kernel', () => {
+  it('reads only the tags and whether it is done of a task, not all of it (eZLsZ4zG)', () => {
+    const read = new Set<string>();
+    const watched = (x: object) =>
+      new Proxy(x, {
+        get(o, k, r) {
+          if (typeof k === 'string') read.add(k);
+          return Reflect.get(o, k, r) as unknown;
+        },
+      }) as Task;
+    const open = [
+      watched({ id: 'a', title: 'Buy milk', body: 'at the café', tags: ['errands', 'Home'] }),
+      watched({ id: 'b', title: 'Call', tags: ['home'], completedAt: '2026-12-01T00:00:00Z' }),
+    ];
+    const view = { lists: [{ id: 'l', open, done: [] }] } as unknown as View;
+    expect(allTags(view)).toEqual([
+      { tag: 'errands', open: 1 },
+      { tag: 'Home', open: 1 },
+    ]);
+    expect([...read].sort()).toEqual(['completedAt', 'tags']);
   });
 });
