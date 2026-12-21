@@ -3,7 +3,9 @@ import {
   generateKey,
   generateRecoveryKey,
   keyBlob,
+  LOGIN_KDF,
   toBase64,
+  wrapWithLoginKey,
   wrapWithRecoveryKey,
   type BackupManifest,
   type RecoverySlot,
@@ -105,8 +107,9 @@ describe('moveKeys', () => {
     db.close();
     expect(await moveKeys(move(empty), manifest(slot))).toBeNull();
 
+    const login = await wrapWithLoginKey(await generateKey(), await generateKey(), LOGIN_KDF);
     const locked = await profile((_, recovery) => ({
-      blob: keyBlob({} as never, recovery),
+      blob: keyBlob(login, recovery),
       recoveryKnown: true,
     }));
     expect(await moveKeys(move(locked.id), manifest(locked.recovery))).toBeNull();

@@ -255,13 +255,15 @@ describe('listProgress', () => {
 });
 
 describe("project keeps what didn't change", () => {
-  it('the same task objects for the same records, a new one for a changed record', () => {
+  // The same objects across builds are ViewBuilder's (the kernel patches its view with what a
+  // change touched); `project` builds a view at once, from the records it's given.
+  it('the same tasks for the same records, the change for a changed record', () => {
     const records = [list('inbox'), task('a', 'inbox'), task('b', 'inbox')];
     const one = project(records);
     const changed = task('b', 'inbox', { due: '2026-10-20' });
     const two = project([records[0]!, records[1]!, changed]);
-    expect(two.tasks.get('a')).toBe(one.tasks.get('a'));
-    expect(two.tasks.get('b')).not.toBe(one.tasks.get('b'));
+    expect(two.tasks.get('a')).toStrictEqual(one.tasks.get('a'));
+    expect(two.tasks.get('b')).not.toStrictEqual(one.tasks.get('b'));
     expect(two.tasks.get('b')?.start?.date).toBe('2026-10-20');
   });
 

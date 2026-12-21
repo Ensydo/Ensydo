@@ -15,9 +15,9 @@ const offline: Transport = {
   },
 };
 
-async function engine() {
+async function engine(storage = new MemoryStorage()) {
   return SyncEngine.create({
-    storage: new MemoryStorage(),
+    storage,
     transport: offline,
     userId: '00000000-0000-4000-8000-000000000001',
     masterKey: await generateKey(),
@@ -182,7 +182,8 @@ describe('synced preferences', () => {
   // while a later one was still being written, and put the earlier choice back on screen: a quick
   // second click (an area's switch right after Show all) then worked from it.
   it('keep a choice still being written when an older copy of the record comes back', async () => {
-    const e = await engine();
+    const storage = new MemoryStorage();
+    const e = await engine(storage);
     const s = new SyncedSettings(
       () => e,
       () => {},
@@ -197,8 +198,9 @@ describe('synced preferences', () => {
     // device's change merged in, say), not as it came…
     s.load({ calendarHidden: ['habit:old'] });
     expect(s.calendarHidden.current).toEqual([]);
-    const read = e.personalRecord.bind(e);
-    vi.spyOn(e, 'personalRecord').mockImplementation(async (id) => {
+    // (In the storage the engine reads, as the kernel reads it there, not through its JS object.)
+    const read = storage.get.bind(storage);
+    vi.spyOn(storage, 'get').mockImplementation(async (id) => {
       const r = await read(id);
       return r?.payload?.type === 'settings'
         ? { ...r, payload: { ...r.payload, fields: { calendarHidden: ['habit:x'] } } }
