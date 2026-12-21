@@ -1,4 +1,4 @@
-import { parseHlc, type HistoryEvent, type LocalRecord } from '@ensydo/core';
+import { parseHlc, type HistoryEvent, type LocalRecord } from '@ensydo/kernel';
 
 /**
  * For you's New and Earlier (ahGdoORs): whether others' events in

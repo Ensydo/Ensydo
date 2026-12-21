@@ -19,8 +19,8 @@ vi.mock('#lib/report.js', () => ({
 }));
 /** What each new task was created with */
 const created = vi.hoisted(() => [] as { listId: string; order: string; section?: unknown }[]);
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   createItem: (_engine: unknown, listId: string, values: { order: string; section?: unknown }) => {
     created.push({ listId, order: values.order, section: values.section });
     return Promise.resolve(`new${created.length}`);
@@ -42,7 +42,7 @@ vi.stubGlobal('document', {
 vi.stubGlobal('requestAnimationFrame', () => 0);
 import { TaskActions } from './actions.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
-import type { List, Task } from '@ensydo/core';
+import type { List, Task } from '@ensydo/kernel';
 
 const row = (id: string, order: string, section: string | null = null) =>
   ({ id, listId: 'big', order, section, parent: null, kind: 'task' }) as unknown as Task;

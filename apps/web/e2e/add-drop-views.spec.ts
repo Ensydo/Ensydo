@@ -5,7 +5,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
-import { createArea, linkCode, setPlacement } from '@ensydo/core';
+import { createArea, linkCode, setPlacement } from '@ensydo/kernel';
 import { test, setUp, tasks, localDay, saved } from './helpers';
 import type { Seeder } from './seed';
 

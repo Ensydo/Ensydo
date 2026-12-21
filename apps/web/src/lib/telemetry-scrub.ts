@@ -1,6 +1,6 @@
 import type { Attributes, Context } from '@opentelemetry/api';
 import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace';
-import { telemetryPath, telemetryUrl } from '@ensydo/core/redact';
+import { telemetryPath, telemetryUrl } from '@ensydo/kernel/redact';
 
 /**
  * What a span may say about where it went, without what the user typed (

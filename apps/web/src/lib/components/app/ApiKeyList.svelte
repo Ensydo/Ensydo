@@ -5,7 +5,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import KeyRound from '@lucide/svelte/icons/key-round';
-  import { API_KEY_NAME_MAX, type ApiKey } from '@ensydo/core';
+  import { API_KEY_NAME_MAX, type ApiKey } from '@ensydo/kernel';
   import { AgentKeys, apiKeys, type KeyStore } from '#lib/api-keys.svelte.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';

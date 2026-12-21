@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Attachment } from '@ensydo/core';
+import type { Attachment } from '@ensydo/kernel';
 import { kindOf } from '../attachment-kind';
 import {
   DRAWING_TYPE,

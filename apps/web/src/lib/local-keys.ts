@@ -1,4 +1,4 @@
-import { fromBase64, type KeyBlob, type RecoverySlot } from '@ensydo/core';
+import { fromBase64, type KeyBlob, type RecoverySlot } from '@ensydo/kernel';
 import { keyVault } from './local-key';
 
 /**

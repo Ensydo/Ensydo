@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test';
-import { decodeWire, encodeWire } from '@ensydo/core/wire';
+import { decodeWire, encodeWire } from '@ensydo/kernel/wire';
 import { test, setUp, anotherDevice, tasks } from './helpers';
 
 /**

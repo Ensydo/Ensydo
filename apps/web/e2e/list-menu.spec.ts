@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createArea } from '@ensydo/core';
+import { createArea } from '@ensydo/kernel';
 import { inNewList, setUp, test } from './helpers';
 
 // The list ⋯ menus (qLVXeYyz): grouped, the rare items folded into Move to area › and Copy &

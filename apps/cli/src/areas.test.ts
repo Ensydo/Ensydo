@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AREA, SHARED_WITH_YOU, type LocalRecord, type SpaceInfo } from '@ensydo/core';
+import { DEFAULT_AREA, SHARED_WITH_YOU, type LocalRecord, type SpaceInfo } from '@ensydo/kernel';
 import {
   findArea,
   findList,

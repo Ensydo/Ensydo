@@ -14,7 +14,7 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createItem, createList, createSection, orderBetween, updateList } from '@ensydo/core';
+import { createItem, createList, createSection, orderBetween, updateList } from '@ensydo/kernel';
 import { login, withEngine, type CliEnv } from '../src/session';
 
 const [server, email, countArg, homeArg] = process.argv.slice(2);

@@ -17,7 +17,7 @@ import {
   orderBetween,
   setPlacement,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 const AREAS = 4;
 const LISTS_PER_AREA = 10;

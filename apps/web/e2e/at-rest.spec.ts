@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { isSealedRow, localCrypto, type LocalRecord } from '@ensydo/core';
+import { isSealedRow, localCrypto, type LocalRecord } from '@ensydo/kernel';
 import { addTask, emailOf, saved, setUp, tasks, test, withServiceWorker } from './helpers';
 
 // The device's storage is sealed with its storage key (P2OTtf8o, docs/crypto-details.md "The device's

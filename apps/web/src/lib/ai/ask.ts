@@ -5,7 +5,7 @@
  * first, then what's due, then the rest of the recent ones) and reads the answer back. Tasks go
  * as short refs (`t1`, `l1`): fewer tokens, and a ref the model makes up matches nothing.
  */
-import type { Due } from '@ensydo/core';
+import type { Due } from '@ensydo/kernel';
 import type { ChatRequest, ChatTurn } from './client';
 import type { Proposed } from './changes';
 

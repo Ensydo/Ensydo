@@ -4,7 +4,7 @@
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Layers from '@lucide/svelte/icons/layers';
   import Users from '@lucide/svelte/icons/users';
-  import { SHARED_WITH_YOU, type AreaGroup } from '@ensydo/core';
+  import { SHARED_WITH_YOU, type AreaGroup } from '@ensydo/kernel';
   import type { Attachment } from 'svelte/attachments';
   import { areaListDrag } from '#lib/area-drag.svelte.js';
   import { areaName } from '#lib/area-rows.js';

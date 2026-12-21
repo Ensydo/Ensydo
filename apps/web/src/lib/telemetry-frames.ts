@@ -1,5 +1,5 @@
 import type { Attributes, Tracer } from '@opentelemetry/api';
-import { telemetryPath } from '@ensydo/core/redact';
+import { telemetryPath } from '@ensydo/kernel/redact';
 import { animationRate } from './animation-speed';
 import { motionRecord, type MotionRecord } from './motion-label';
 import { readsDuring } from './workspace/read-span';

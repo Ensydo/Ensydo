@@ -14,7 +14,7 @@ import {
   type BackupWritten,
   type RecoverySlot,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { cache, cacheRoom } from './attachments';
 import { traceSpan } from './telemetry-span';
 import { backupProgress } from './backup-progress.svelte';

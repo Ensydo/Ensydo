@@ -1,7 +1,7 @@
 import { move as moveIds } from '@dnd-kit/helpers';
 import { dragLabel } from '#lib/telemetry-span.js';
 import type { DragDropProvider } from '@dnd-kit/svelte';
-import { SHARED_WITH_YOU, type AreaGroup } from '@ensydo/core';
+import { SHARED_WITH_YOU, type AreaGroup } from '@ensydo/kernel';
 import type { ComponentProps } from 'svelte';
 import { ownsList } from './areas.svelte.js';
 import type { List } from './tasks.js';

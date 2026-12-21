@@ -3,7 +3,7 @@ import { feedback } from './feedback.svelte';
 import { m } from './i18n';
 import { claimStart } from './offers';
 import { PasskeyCancelled, PasskeyFailed, passkeyHere, passkeysAvailable } from './passkeys';
-import type { PasskeyInfo } from '@ensydo/core';
+import type { PasskeyInfo } from '@ensydo/kernel';
 
 /** An offer is waiting on this device: set by an unlock that took more than a tap */
 const DUE = 'ensydo:passkey-offer-due';

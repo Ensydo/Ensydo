@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { WrongRecoveryKeyError } from '@ensydo/core';
+  import { WrongRecoveryKeyError } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import LogoutDialog from '#lib/components/app/LogoutDialog.svelte';
   import PassphraseScreen from '#lib/components/app/PassphraseScreen.svelte';

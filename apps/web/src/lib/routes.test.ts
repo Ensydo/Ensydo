@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinkIndex, linkCode, shortId } from '@ensydo/core';
+import { LinkIndex, linkCode, shortId } from '@ensydo/kernel';
 import { parsePath, pathFor, settingsPath } from './routes';
 
 describe('routes', () => {

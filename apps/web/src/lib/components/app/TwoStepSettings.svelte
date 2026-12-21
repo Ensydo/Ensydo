@@ -2,7 +2,7 @@
   import Check from '@lucide/svelte/icons/check';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import { renderSVG } from 'uqr';
-  import type { TwoStepInfo, TwoStepSetup } from '@ensydo/core';
+  import type { TwoStepInfo, TwoStepSetup } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Label } from '#lib/components/ui/label/index.js';

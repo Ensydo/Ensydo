@@ -4,7 +4,7 @@ import {
   agentKeys as listAgentKeys,
   apiKeys as listApiKeys,
   type ApiKey,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import * as api from './api';
 import { app } from './app.svelte';
 import { isBundled, serverUrl } from './native/platform';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, linkCode, localDate, randomUuid } from '@ensydo/core';
+  import { addDays, linkCode, localDate, randomUuid } from '@ensydo/kernel';
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import BookmarkCheck from '@lucide/svelte/icons/bookmark-check';

@@ -12,7 +12,7 @@
     type Contact,
     type PendingInvite,
     type UserInfo,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';

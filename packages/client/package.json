@@ -11,7 +11,7 @@
     "check": "tsc -p ."
   },
   "dependencies": {
-    "@ensydo/core": "workspace:*",
+    "@ensydo/kernel": "workspace:*",
     "hono": "^4.13.18"
   }
 }

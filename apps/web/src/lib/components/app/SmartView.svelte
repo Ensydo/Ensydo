@@ -17,7 +17,7 @@
   import TaskGroups from './TaskGroups.svelte';
   import ListDescription from './ListDescription.svelte';
   import { reducedMotion } from '#lib/motion.svelte.js';
-  import { localDate } from '@ensydo/core';
+  import { localDate } from '@ensydo/kernel';
 
   /** Today, Upcoming, Anytime, Someday, Assigned and a tag: tasks from several lists. */
   const { nav, model, shell, addBar, drag, data } = getWorkspace();

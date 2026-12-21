@@ -32,7 +32,7 @@ import {
   upcomingTasks,
   type Task,
 } from '#lib/tasks.js';
-import type { Section } from '@ensydo/core';
+import type { Section } from '@ensydo/kernel';
 import {
   doneTasks,
   filterTasks,
@@ -47,7 +47,7 @@ import {
   tagKey,
   taggedWithin,
   todayDone,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { kept, keptGroups, keptItems } from './kept.js';
 import { doneOf } from './list-looks.js';
 import { CONFIGURABLE } from './views.js';

@@ -1,6 +1,6 @@
 import { m } from '#lib/i18n.js';
 import { tick } from 'svelte';
-import { newId, ordersBetween, type ChecklistValues } from '@ensydo/core';
+import { newId, ordersBetween, type ChecklistValues } from '@ensydo/kernel';
 import { joinChecklist, splitChecklist, withChanges } from '#lib/checklist.js';
 import { undoable } from '#lib/undo.js';
 import type { DetailProps } from './props.js';

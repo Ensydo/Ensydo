@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import { addTask, setUp } from '../e2e/helpers';
 
 const RUNS = Number(process.env.START_RUNS ?? 8);

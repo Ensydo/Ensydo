@@ -12,7 +12,7 @@ import {
   type LocalRecord,
   type SealedRow,
   type StorageAdapter,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import Dexie, { type EntityTable } from 'dexie';
 import { AT_REST, keyring, LATER_TAGGED, PLAIN_META, type Keyring, type Sealer } from './local-key';
 import { sealed as sealedStores } from './sealed-store';

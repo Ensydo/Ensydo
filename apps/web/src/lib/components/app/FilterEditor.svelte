@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { DATE_PRESETS, type FilterDate, type FilterRules } from '@ensydo/core';
+  import { DATE_PRESETS, type FilterDate, type FilterRules } from '@ensydo/kernel';
 
   export type FilterChanges = { name: string; icon: string | null; rules: FilterRules };
 </script>
@@ -9,7 +9,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Flag from '@lucide/svelte/icons/flag';
   import { tick } from 'svelte';
-  import { cyclePick, formatAssignees, parseAssignees } from '@ensydo/core';
+  import { cyclePick, formatAssignees, parseAssignees } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { Input } from '#lib/components/ui/input/index.js';

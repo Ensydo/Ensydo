@@ -32,7 +32,7 @@
     updateHabit,
     updateHabitCategory,
     type SyncEngine,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { SectionIcon } from '#lib/section-icon.js';

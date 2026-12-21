@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { markLooked, markSeen } from '@ensydo/core';
-  import type { HistoryEvent } from '@ensydo/core';
+  import { markLooked, markSeen } from '@ensydo/kernel';
+  import type { HistoryEvent } from '@ensydo/kernel';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { app } from '#lib/app.svelte.js';
   import { BACKGROUND_NEWS_DAYS, noteOwnMarks } from '#lib/activity.js';

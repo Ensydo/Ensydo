@@ -5,7 +5,7 @@ import {
   randomUuid,
   type BackupHead,
   type RecoverySlot,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { AppMe, SyncState } from '../app.svelte';
 import { isFileFailure } from '../attachments';
 import {

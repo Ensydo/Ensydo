@@ -8,7 +8,7 @@
     shiftDate,
     weekOf,
     type HabitData,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { weekStartsOn } from '#lib/format.svelte.js';

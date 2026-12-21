@@ -1,4 +1,4 @@
-import type { Me } from '@ensydo/core';
+import type { Me } from '@ensydo/kernel';
 
 const DAY_MS = 24 * 60 * 60_000;
 /** The trial's last days: the account menu's row turns to the accent */

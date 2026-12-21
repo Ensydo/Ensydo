@@ -11,7 +11,7 @@ const t = vi.hoisted(() => ({
   warned: [] as string[],
   deleted: [] as string[],
 }));
-vi.mock('@ensydo/core', () => ({
+vi.mock('@ensydo/kernel', () => ({
   addAttachment: async (_e: unknown, owner: string, file: { name: string; addedAt: string }) => {
     if (t.addFails) throw new Error('offline');
     t.calls.push(['add', owner, file.name, file.addedAt]);

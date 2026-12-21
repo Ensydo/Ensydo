@@ -7,7 +7,7 @@ import {
   wrapWithRecoveryKey,
   WrongRecoveryKeyError,
   type KeyBlob,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The server's key blob */

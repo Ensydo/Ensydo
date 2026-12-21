@@ -1,5 +1,5 @@
 import { expect, type CDPSession, type Page } from '@playwright/test';
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { setUp, test } from './helpers';
 
 /**

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { generateKey, SyncEngine } from '@ensydo/core';
+import { generateKey, SyncEngine } from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const told: string[] = [];

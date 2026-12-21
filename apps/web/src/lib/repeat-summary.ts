@@ -1,4 +1,4 @@
-import { anchored, nextDue, nextOccurrence, type RepeatRule } from '@ensydo/core';
+import { anchored, nextDue, nextOccurrence, type RepeatRule } from '@ensydo/kernel';
 import { localDate } from './dates';
 import { intlLocale, m } from './i18n';
 

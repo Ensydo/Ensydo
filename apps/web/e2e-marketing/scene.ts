@@ -4,7 +4,7 @@
  * screen, and a picture of it taken only once nothing moves and no sync runs.
  */
 import { expect, type Browser, type Page } from '@playwright/test';
-import { updateProfile } from '@ensydo/core';
+import { updateProfile } from '@ensydo/kernel';
 import { settled, setUp, tasks } from '../e2e/helpers';
 import { demo, NOW, type Demo } from './demo';
 import { TEXT, type Lang } from './text';

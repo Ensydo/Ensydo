@@ -6,7 +6,7 @@ import {
   openFromDevice,
   toBase64,
   type DeviceLinkState,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { desktop } from './desktop';
 import { openExternal } from './external';
 import { apiFetch, isDesktop, isExtension, serverUrl, setServerUrl } from './platform';

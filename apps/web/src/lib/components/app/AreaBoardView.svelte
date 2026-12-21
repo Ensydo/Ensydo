@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { DragDropProvider } from '@dnd-kit/svelte';
-  import { sectionGroups } from '@ensydo/core';
+  import { sectionGroups } from '@ensydo/kernel';
   import { sortTasks } from '#lib/arrange.js';
   import { m } from '#lib/i18n.js';
   import { scrollFade } from '#lib/scroll-fade.js';

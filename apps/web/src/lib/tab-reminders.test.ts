@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import type { ItemFields, LocalRecord } from '@ensydo/core';
+import type { ItemFields, LocalRecord } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const notes: string[] = [];

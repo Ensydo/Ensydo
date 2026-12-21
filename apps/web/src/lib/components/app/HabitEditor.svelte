@@ -8,7 +8,7 @@
     type HabitWho,
     type RoutineKind,
     SHARED_WITH_YOU,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import type { HabitChanges } from '#lib/habits.js';
   import { m } from '#lib/i18n.js';
   import { tick } from 'svelte';

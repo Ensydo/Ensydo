@@ -1,4 +1,4 @@
-import { formatMoney, type InstanceInfo } from '@ensydo/core';
+import { formatMoney, type InstanceInfo } from '@ensydo/kernel';
 import * as api from './api';
 import { native } from './native/bridge';
 import { isDesktop, isNative } from './native/platform';

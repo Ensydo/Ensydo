@@ -1,7 +1,7 @@
 <script lang="ts">
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
-  import type { Task } from '@ensydo/core';
+  import type { Task } from '@ensydo/kernel';
   import { stepDrafts } from '#lib/ai/step-drafts.svelte.js';
   import { dropSteps, keepSteps, suggestSteps } from '#lib/ai/steps.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';

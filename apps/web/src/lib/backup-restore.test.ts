@@ -12,7 +12,7 @@ import {
   wrapWithRecoveryKey,
   WrongRecoveryKeyError,
   type FileTransport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./native/platform', () => ({ isNative: false, isBackground: false }));

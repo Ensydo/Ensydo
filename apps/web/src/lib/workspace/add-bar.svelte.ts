@@ -10,7 +10,7 @@ import { keyboardComing, keyboardOverlaid, onIme, releaseKeyboard } from '#lib/k
 import type { Task } from '#lib/tasks.js';
 import { EVENING, NOTES_WEEK, OVERDUE, PINNED, type TaskGroup } from '#lib/arrange.js';
 import { addDays } from '#lib/dates.js';
-import type { Due } from '@ensydo/core';
+import type { Due } from '@ensydo/kernel';
 import type { Workspace } from './workspace.svelte.js';
 import { addStep } from '#lib/add-trail.js';
 import { formatDate } from '#lib/format.svelte.js';

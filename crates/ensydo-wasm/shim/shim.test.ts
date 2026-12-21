@@ -10,7 +10,7 @@ import { setHost } from '../../../packages/core/src/host.ts';
 import { MemoryStorage } from '../../../packages/core/src/sync/storage.ts';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';
 import { standIns } from './kernel.ts';
-import { coreSrc, exportsOf, portName, shim, standIn } from './plugin.ts';
+import { coreSrc, exportsOf, kernelSrc, portName, shim, standIn } from './plugin.ts';
 import { NotPorted, port } from './runtime.ts';
 
 const source = (text: string) => {
@@ -24,6 +24,17 @@ describe('the shim', () => {
     const { applyToEnvironment } = shim({ app: true });
     expect(applyToEnvironment?.({ name: 'serviceWorker' } as never)).toBe(false);
     expect(applyToEnvironment?.({ name: 'client' } as never)).toBe(true);
+  });
+
+  it("gives @ensydo/kernel's entry points the build's loader for their port, and no one else", async () => {
+    const { resolveId } = shim({ app: true, runtime: '/loader.ts' }) as {
+      resolveId: (source: string, importer?: string, options?: object) => Promise<unknown>;
+    };
+    const ctx = { resolve: async () => null };
+    const from = (importer: string) => resolveId.call(ctx, '#runtime', importer, {});
+    expect(await from(join(kernelSrc, 'index.ts'))).toBe('/loader.ts');
+    expect(await from(`${join(kernelSrc, 'calendar.ts')}?v=1`)).toBe('/loader.ts');
+    expect(await from('/elsewhere/src/index.ts')).toBeNull();
   });
 
   it("runs the kernel's ViewBuilder and cold-path guard in the app too: its view is patched per change (iwSTm6K1)", () => {

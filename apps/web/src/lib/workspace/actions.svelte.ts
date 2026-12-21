@@ -38,7 +38,7 @@ import {
   updateItem,
   updateItems,
   withDefaultReminder,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { wanted } from '#lib/rows-window.svelte.js';

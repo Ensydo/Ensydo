@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const prepared: unknown[] = [];
-vi.mock('@ensydo/core', () => ({ prepareSearch: (t: unknown) => prepared.push(t) }));
+vi.mock('@ensydo/kernel', () => ({ prepareSearch: (t: unknown) => prepared.push(t) }));
 const { inIdlePieces, prepareSearchIdle } = await import('./search-warm');
 
 // Idle callbacks run when the test says the page is idle (with `left` ms in the idle period);

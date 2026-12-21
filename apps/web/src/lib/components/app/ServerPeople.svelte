@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SettingsBanner, SettingsGroup, SettingsRow, SettingsSelect } from './settings/index.js';
-  import type { AccountInfo } from '@ensydo/core';
+  import type { AccountInfo } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import Ban from '@lucide/svelte/icons/ban';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';

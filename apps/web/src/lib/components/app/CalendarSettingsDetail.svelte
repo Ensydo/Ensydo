@@ -2,7 +2,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import { ALL_DAY_AT, eventNotifyOf, updateCalendar } from '@ensydo/core';
+  import { ALL_DAY_AT, eventNotifyOf, updateCalendar } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';

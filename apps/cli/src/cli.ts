@@ -70,7 +70,7 @@ import {
   type Repeat,
   type SyncEngine,
   type UserInfo,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   CliError,
   login,
@@ -84,7 +84,7 @@ import {
   type CliEnv,
   type Opened,
 } from './session';
-import type { FeedbackAdminThread, FeedbackInboxItem } from '@ensydo/core/protocol';
+import type { FeedbackAdminThread, FeedbackInboxItem } from '@ensydo/kernel/protocol';
 import {
   areaName,
   areasShown,

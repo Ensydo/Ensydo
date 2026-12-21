@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { localDay, phoneTool, setUp, test, touchAgain, touchDrag } from './helpers';
 
 // Phones (WR5VGfHi): the calendar's and Habits' "what shows" sheets held more rows than fit, and a

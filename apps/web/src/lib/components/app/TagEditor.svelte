@@ -8,7 +8,7 @@
   import TagIcon from '@lucide/svelte/icons/tag';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
-  import { MAX_TAG_LENGTH, MAX_TAGS } from '@ensydo/core';
+  import { MAX_TAG_LENGTH, MAX_TAGS } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Command from '#lib/components/ui/command/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';

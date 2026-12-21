@@ -1,4 +1,4 @@
-import { formatHlc, type HistoryEvent, type LocalRecord } from '@ensydo/core';
+import { formatHlc, type HistoryEvent, type LocalRecord } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOOK_MS, Look, eventSeen, lookedMarks, seenSnapshot } from './updates-seen';
 

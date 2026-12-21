@@ -5,7 +5,7 @@ import {
   unlockFromSession as unlock,
   unlockOnDevice as unlockHere,
   type StorageAdapter,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { account } from './api';
 import { vaultMeta } from './native/vault';
 

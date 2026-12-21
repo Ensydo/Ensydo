@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import {
   aimAtComment,
   commentCodeIn,

@@ -1,4 +1,4 @@
-import { SIGNUP_REF } from '@ensydo/core';
+import { SIGNUP_REF } from '@ensydo/kernel';
 
 // api.ts reads it by this name when signing up.
 const KEY = 'ensydo:signup-ref';

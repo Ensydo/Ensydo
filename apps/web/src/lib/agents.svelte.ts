@@ -8,7 +8,7 @@ import {
   saveAgent,
   type AgentInfo,
   type UserInfo,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { setAgentNames } from './agent-names.svelte';
 import * as api from './api';
 import { app } from './app.svelte';

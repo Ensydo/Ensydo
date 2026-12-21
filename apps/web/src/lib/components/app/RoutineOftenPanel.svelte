@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { HabitAmount, HabitOften, Period, RoutineKind } from '@ensydo/core';
+  import type { HabitAmount, HabitOften, Period, RoutineKind } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';

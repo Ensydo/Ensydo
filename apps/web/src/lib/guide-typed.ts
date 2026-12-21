@@ -1,4 +1,4 @@
-import type { Due, Repeat } from '@ensydo/core';
+import type { Due, Repeat } from '@ensydo/kernel';
 
 // What the guide's texts answer (X6hx668Y): only the lazily loaded EmptyGuide and GuideBubble use
 // these, so they stay out of what every start loads (guide.ts rides with guide.svelte.ts).

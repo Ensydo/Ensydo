@@ -8,7 +8,7 @@ import {
   project,
   sectionGroups,
   type LocalRecord,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { arrange, groupings, SORTINGS, sortTasks, type ViewConfig } from './arrange';
 import type { Task } from './tasks';
 

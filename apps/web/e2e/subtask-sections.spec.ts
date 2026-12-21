@@ -5,7 +5,7 @@ import {
   setFields,
   SUBTASK_SECTIONS_SINCE,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { test, setUp, tasks, settled, saved, reload, toast, touchAgain } from './helpers';
 import type { SeededList } from './seed';
 

@@ -11,7 +11,7 @@
  * its builder. Each `[hot-path]` line fails the e2e or e2e-motion test it was logged in (their
  * fixtures, qG079enN).
  */
-import { guardColdPaths } from '@ensydo/core';
+import { guardColdPaths } from '@ensydo/kernel';
 import { INPUT_EVENTS } from './input-events';
 
 export interface HotPathReport {

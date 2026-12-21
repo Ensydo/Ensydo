@@ -3,7 +3,7 @@
  * (step-drafts.svelte.ts) until they're kept as subtasks or discarded. The same model, consent and
  * "What was sent" as Ask's.
  */
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import { localDate } from '../dates';
 import { getLocale } from '../i18n';
 import type { Workspace } from '../workspace/workspace.svelte';

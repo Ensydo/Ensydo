@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invitedDone, type PendingInvite } from '@ensydo/core';
+  import { invitedDone, type PendingInvite } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { m } from '#lib/i18n.js';

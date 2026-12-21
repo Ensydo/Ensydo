@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlanInfo } from '@ensydo/core';
+import type { PlanInfo } from '@ensydo/kernel';
 
 /** The Play build or not (platform.ts), and whether its APK has Billing.kt (bridge.ts) */
 const env = vi.hoisted(() => ({ native: true, bridge: true, flag: true }));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deriveIdentity, generateKey, sealForDevice, WrongDeviceLinkError } from '@ensydo/core';
+import { deriveIdentity, generateKey, sealForDevice, WrongDeviceLinkError } from '@ensydo/kernel';
 
 /** The server's answers (`fetch`'s arguments in, a response out); offline unless a test says. */
 const server = vi.hoisted(() => ({

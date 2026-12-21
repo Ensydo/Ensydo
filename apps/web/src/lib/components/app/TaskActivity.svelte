@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { HistoryEvent } from '@ensydo/core';
+  import type { HistoryEvent } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';

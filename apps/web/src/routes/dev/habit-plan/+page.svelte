@@ -27,7 +27,7 @@
   import Target from '@lucide/svelte/icons/target';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
-  import { shiftDate } from '@ensydo/core';
+  import { shiftDate } from '@ensydo/kernel';
   import { colorText } from '#lib/lists.js';
   import { cn } from '#lib/utils.js';
 

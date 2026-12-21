@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HttpError, RecordTooLargeError } from '@ensydo/core';
+import { HttpError, RecordTooLargeError } from '@ensydo/kernel';
 
 const app = vi.hoisted(() => ({ changed: vi.fn(), engine: { id: 'engine' } as unknown }));
 const feedback = vi.hoisted(() => ({ warn: vi.fn(), clear: vi.fn() }));

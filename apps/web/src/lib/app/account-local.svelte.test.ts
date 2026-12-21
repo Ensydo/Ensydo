@@ -1,4 +1,4 @@
-import { generateKey, generateRecoveryKey, WrongRecoveryKeyError } from '@ensydo/core';
+import { generateKey, generateRecoveryKey, WrongRecoveryKeyError } from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useKeyVault, type KeyVault } from '../local-key';
 

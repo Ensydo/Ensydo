@@ -1,4 +1,4 @@
-import { dayProgress, localDate, type TimelineEntry, type View } from '@ensydo/core';
+import { dayProgress, localDate, type TimelineEntry, type View } from '@ensydo/kernel';
 import { formatTime, hour12 } from './format.svelte.js';
 import { m } from './i18n.js';
 import { plainTitle } from './links.js';

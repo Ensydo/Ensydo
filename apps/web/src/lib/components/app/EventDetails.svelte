@@ -8,7 +8,7 @@
   import SquareCheck from '@lucide/svelte/icons/square-check';
   import Users from '@lucide/svelte/icons/users';
   import Video from '@lucide/svelte/icons/video';
-  import type { EventAttendee } from '@ensydo/core/calendar';
+  import type { EventAttendee } from '@ensydo/kernel/calendar';
   import { Button } from '#lib/components/ui/button/index.js';
   import { calendarDot, eventTime } from '#lib/calendars.js';
   import { dayLabel, localDate } from '#lib/dates.js';

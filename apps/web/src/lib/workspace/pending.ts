@@ -4,7 +4,7 @@ import {
   withShownFields,
   type LocalRecord,
   type ShownChange,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /** An edit's changes, shown from the moment it's asked for until a read has what it stored */
 export interface PendingEdit {

@@ -9,7 +9,7 @@ import {
   vouch,
   type Me,
   type MembersResponse,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The server as the profile sees it: its space, its members, what it was sent */
@@ -92,7 +92,7 @@ describe('Profiles', () => {
     const t = await setUp();
     await t.profiles.sync({});
     const space = t.profiles.space!;
-    const { updateProfile } = await import('@ensydo/core');
+    const { updateProfile } = await import('@ensydo/kernel');
     await updateProfile(t.engine, space, { name: 'Carol' });
     // A new start: nothing synced yet, the local data read.
     const fresh = new Profiles(t.host);

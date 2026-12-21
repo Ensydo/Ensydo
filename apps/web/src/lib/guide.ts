@@ -1,4 +1,4 @@
-import type { HabitOften } from '@ensydo/core';
+import type { HabitOften } from '@ensydo/kernel';
 
 /**
  * The guide for someone new (X6hx668Y, 2026-11-29): the first minutes and the first week as one

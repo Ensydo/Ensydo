@@ -7,7 +7,7 @@ describe('KDF worker', () => {
   // (Zvf5nZKB's landings). Loaded once ahead, outside the tests' own time.
   beforeAll(async () => {
     await import('./kdf');
-    await import('@ensydo/core');
+    await import('@ensydo/kernel');
   }, 180_000);
 
   it('rejects instead of hanging when the worker crashes', async () => {
@@ -62,7 +62,7 @@ describe('KDF worker', () => {
     }
     vi.stubGlobal('Worker', AnsweringWorker);
     const { loginKeysInWorker } = await import('./kdf');
-    const { KdfMemoryError, PARAMS_BEFORE } = await import('@ensydo/core');
+    const { KdfMemoryError, PARAMS_BEFORE } = await import('@ensydo/kernel');
     const derive = () => loginKeysInWorker('a@example.com', 'x', PARAMS_BEFORE);
     const failed = await derive().catch((err: unknown) => err);
     expect(failed).toBeInstanceOf(KdfMemoryError);

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { test, setUp, localDay } from './helpers';
 
 // A habit's reminder (a tapped notification, a reminder email's link) opens it where it lives.

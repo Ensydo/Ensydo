@@ -1,4 +1,4 @@
-import type { CalendarFetch } from '@ensydo/core/calendar-fetch';
+import type { CalendarFetch } from '@ensydo/kernel/calendar-fetch';
 import type {
   AccountInfo,
   AuthMethods,
@@ -24,7 +24,7 @@ import type {
   TrialStartResponse,
   TwoStepInfo,
   TwoStepSetup,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   accountApi,
   agentKeysApi,
@@ -48,7 +48,7 @@ import {
   wrapWithLoginKey,
   type LoginKeys,
   type LoginParams,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { getLocale } from './i18n';
 import { loginKeysInWorker, newLoginKeysInWorker } from './kdf';
 import { apiFetch, isBundled, token } from './native/platform';

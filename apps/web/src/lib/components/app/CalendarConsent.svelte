@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { updateCalendar } from '@ensydo/core';
+  import { updateCalendar } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';

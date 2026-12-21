@@ -1,4 +1,4 @@
-import type { LocalRecord, SyncEngine } from '@ensydo/core';
+import type { LocalRecord, SyncEngine } from '@ensydo/kernel';
 import type { AppMe } from '../app.svelte';
 import { getSealedItem, setSealedItem } from '../sealed-local';
 

@@ -5,7 +5,7 @@ import {
   type HistoryKind,
   type LocalRecord,
   type RepeatRule,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { dueLabel, repeatLabel } from './dates';
 import { getLocale, m } from './i18n';
 import { plainTitle } from './links';

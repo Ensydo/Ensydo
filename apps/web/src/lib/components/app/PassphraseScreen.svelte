@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
   import { app, WrongPassphraseError } from '#lib/app.svelte.js';
-  import { WrongPasskeyError, WrongRecoveryKeyError, type PasskeyInfo } from '@ensydo/core';
+  import { WrongPasskeyError, WrongRecoveryKeyError, type PasskeyInfo } from '@ensydo/kernel';
   import { listPasskeys, PasskeyCancelled, passkeysAvailable } from '#lib/passkeys.js';
   import FingerprintPattern from '@lucide/svelte/icons/fingerprint-pattern';
   import QrCode from '@lucide/svelte/icons/qr-code';

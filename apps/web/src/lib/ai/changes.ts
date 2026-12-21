@@ -15,7 +15,7 @@
  * - **Sync conflicts**: a field that changed since it was shown (another device, another person)
  *   is unticked, before applying and before undoing; ticking it again overwrites that change.
  */
-import type { Due, Task } from '@ensydo/core';
+import type { Due, Task } from '@ensydo/kernel';
 
 /** The most tasks one answer may change */
 export const MAX_CHANGES = 50;

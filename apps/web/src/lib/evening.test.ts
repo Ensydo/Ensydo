@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrangeToday, EVENING } from './arrange';
-import { eveningCleared, isEvening, splitEvening } from '@ensydo/core';
+import { eveningCleared, isEvening, splitEvening } from '@ensydo/kernel';
 import type { Task } from './tasks';
 
 const today = '2026-10-18';

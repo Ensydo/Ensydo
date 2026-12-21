@@ -8,7 +8,7 @@ import {
   type Draft,
   type DraftFate,
   type Rescued,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import { app } from '#lib/app.svelte.js';
 import { feedback } from '#lib/feedback.svelte.js';

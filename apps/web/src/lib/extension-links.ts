@@ -1,4 +1,4 @@
-import { releaseFile } from '@ensydo/core/forge';
+import { releaseFile } from '@ensydo/kernel/forge';
 
 /**
  * Where the browser extension comes from (apps/extension/README.md, "Build and install"). Until

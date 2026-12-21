@@ -1,4 +1,4 @@
-import type { SpaceInfo } from '@ensydo/core';
+import type { SpaceInfo } from '@ensydo/kernel';
 import type { Member } from './app/sharing.svelte';
 
 /** A pick that deletes the list for everyone rather than handing it over. */

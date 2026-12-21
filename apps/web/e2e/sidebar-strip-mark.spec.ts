@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import { setUp, test, tasks } from './helpers';
 
 /**

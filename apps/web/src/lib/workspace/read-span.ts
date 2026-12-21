@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
-import type { LocalRecord } from '@ensydo/core';
-import { telemetryPath } from '@ensydo/core/redact';
+import type { LocalRecord } from '@ensydo/kernel';
+import { telemetryPath } from '@ensydo/kernel/redact';
 import { spanSinkOn, traceSpan } from '#lib/telemetry-span.js';
 import { hiddenSince } from '#lib/visibility.js';
 

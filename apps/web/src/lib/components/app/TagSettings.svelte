@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { cleanTagName } from '@ensydo/core';
+  import { cleanTagName } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { colorBg } from '#lib/colors.js';
   import { Button } from '#lib/components/ui/button/index.js';

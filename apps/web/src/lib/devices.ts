@@ -1,4 +1,4 @@
-import { deviceOf, mobileDevice } from '@ensydo/core';
+import { deviceOf, mobileDevice } from '@ensydo/kernel';
 import { intlLocale, m } from './i18n';
 
 /**

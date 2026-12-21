@@ -1,4 +1,4 @@
-import { parseQuickAdd } from '@ensydo/core';
+import { parseQuickAdd } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import de from '../../messages/de.json';
 import en from '../../messages/en.json';

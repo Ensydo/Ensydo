@@ -8,7 +8,7 @@ import {
   wrapMasterKey,
   type KeyBlob,
   type RecoverySlot,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   loginScreen,
   test,

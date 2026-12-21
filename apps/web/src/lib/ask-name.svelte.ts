@@ -1,4 +1,4 @@
-import { updateProfile, type SyncEngine } from '@ensydo/core';
+import { updateProfile, type SyncEngine } from '@ensydo/kernel';
 
 /**
  * Asking for the name others see (ddtwhtV0): inline, when the user first shares a list or answers

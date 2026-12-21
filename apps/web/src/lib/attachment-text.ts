@@ -1,4 +1,4 @@
-import { ATTACHMENT_TEXT_FILE, setAttachmentText, type SyncEngine } from '@ensydo/core';
+import { ATTACHMENT_TEXT_FILE, setAttachmentText, type SyncEngine } from '@ensydo/kernel';
 import { kindOf } from './attachment-kind';
 import { attachmentBlob, isLocal, type Attachment } from './attachments';
 import type { EnsydoDb } from './storage';

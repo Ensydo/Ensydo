@@ -7,7 +7,7 @@ import {
   MemoryStorage,
   SyncEngine,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { chosen, conflicts, importPasted, importTickTick, splitEmoji } from './import';
 import { importTodoist } from './todoist-import';

@@ -1,4 +1,4 @@
-import { formatHlc, ViewBuilder, type LocalRecord, type Received, type Task } from '@ensydo/core';
+import { formatHlc, ViewBuilder, type LocalRecord, type Received, type Task } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _reset,

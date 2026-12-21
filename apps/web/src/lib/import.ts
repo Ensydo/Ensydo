@@ -13,7 +13,7 @@ import {
   type Due,
   type List,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { View } from './tasks';
 import type { TickTickList, TickTickTask } from './ticktick';
 

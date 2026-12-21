@@ -1,5 +1,5 @@
 import { KeyedSet } from '#lib/keyed-set.svelte.js';
-import type { Due } from '@ensydo/core';
+import type { Due } from '@ensydo/kernel';
 import type { List, Section, Task } from './tasks.js';
 import type { TaskKey } from './task-keys.js';
 

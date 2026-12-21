@@ -1,4 +1,4 @@
-import type { HistoryEvent } from '@ensydo/core';
+import type { HistoryEvent } from '@ensydo/kernel';
 import { dayOf, RUN_GAP } from './history.js';
 
 /**

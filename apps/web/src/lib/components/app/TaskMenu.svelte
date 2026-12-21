@@ -5,7 +5,7 @@
   import Check from '@lucide/svelte/icons/check';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-  import type { Due } from '@ensydo/core';
+  import type { Due } from '@ensydo/kernel';
   import type { Task } from '#lib/tasks.js';
   import { addDays, deadlineLabel, dueLabel } from '#lib/dates.js';
   import { taskMenu, type OpenTaskMenu } from '#lib/task-menu.svelte.js';

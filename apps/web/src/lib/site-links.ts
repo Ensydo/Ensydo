@@ -1,4 +1,4 @@
-import { REPO } from '@ensydo/core/forge';
+import { REPO } from '@ensydo/kernel/forge';
 import { getLocale } from './i18n.js';
 import { openExternal } from './native/external.js';
 import { isDesktop, isNative } from './native/platform.js';

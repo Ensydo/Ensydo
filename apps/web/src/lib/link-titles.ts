@@ -1,5 +1,5 @@
 import { CapacitorHttp } from '@capacitor/core';
-import { pageTitle } from '@ensydo/core/page-title';
+import { pageTitle } from '@ensydo/kernel/page-title';
 import { fetchLinkTitle } from './api';
 import { isNative } from './native/platform';
 

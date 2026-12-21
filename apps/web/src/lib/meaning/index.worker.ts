@@ -1,6 +1,6 @@
 // Search by meaning's index in a worker of its own (index-store.ts): opening and sealing blocks
 // and scanning every vector stay off the main thread.
-import { localCrypto, type LocalCrypto, type LocalKey } from '@ensydo/core';
+import { localCrypto, type LocalCrypto, type LocalKey } from '@ensydo/kernel';
 import { MeaningIndex, type MeaningHit, type MeaningRow } from './index-store';
 
 export type IndexRequest =

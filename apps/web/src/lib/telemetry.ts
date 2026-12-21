@@ -1,4 +1,4 @@
-import type { Me } from '@ensydo/core';
+import type { Me } from '@ensydo/kernel';
 import { isExtension } from './native/platform';
 import { setErrorReports } from './report';
 import type { Running } from './telemetry-otel';

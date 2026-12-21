@@ -16,7 +16,7 @@ import {
   habitCards,
   routinesByList,
 } from './helpers';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import type { Page } from '@playwright/test';
 
 // The cards (their check, history and lines): Year, as before Table was the default

@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { ViewBuilder, type LocalRecord, type View } from '@ensydo/core';
+import { ViewBuilder, type LocalRecord, type View } from '@ensydo/kernel';
 
 vi.mock('#lib/app.svelte.js', () => ({
   app: { me: { id: 'u1' }, isMember: () => true },

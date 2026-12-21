@@ -5,7 +5,7 @@ import {
   project as projectView,
   type StorageAdapter,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { m } from './i18n';
 
 export type {
@@ -20,7 +20,7 @@ export type {
   Section,
   Task,
   View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 export {
   allTags,
   anytimeTasks,
@@ -48,7 +48,7 @@ export {
   upcomingTasks,
   whenOf,
   withTag,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /** The Inbox's name, in the app's language */
 export const inboxName = () => m.list_inbox();

@@ -1,4 +1,4 @@
-import { deviceOf } from '@ensydo/core';
+import { deviceOf } from '@ensydo/kernel';
 
 /**
  * The Get started checklist (B4Wph02B; reworked as

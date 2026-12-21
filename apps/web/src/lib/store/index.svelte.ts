@@ -1,4 +1,4 @@
-import type { PlanInfo } from '@ensydo/core';
+import type { PlanInfo } from '@ensydo/kernel';
 import * as api from '#lib/api.js';
 import { billing, openPayment, type Price } from '#lib/billing.svelte.js';
 import { playBillingFlag } from '#lib/dev-flags.svelte.js';

@@ -12,7 +12,7 @@
   import { motionIn, motionOut, preset } from '#lib/motion/runtime/transitions.js';
   import { ownerOf, play } from '#lib/motion/runtime/play.js';
   import type { List } from '#lib/tasks.js';
-  import { SHARED_WITH_YOU } from '@ensydo/core';
+  import { SHARED_WITH_YOU } from '@ensydo/kernel';
   import ListIcon from './ListIcon.svelte';
   import AreaIcon from './AreaIcon.svelte';
   import SheetMenuItem from './SheetMenuItem.svelte';

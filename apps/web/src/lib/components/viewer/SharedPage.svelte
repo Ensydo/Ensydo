@@ -4,7 +4,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import LinkOff from '@lucide/svelte/icons/link-2-off';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
-  import type { Task } from '@ensydo/core';
+  import type { Task } from '@ensydo/kernel';
   import { onMount, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { app } from '#lib/app.svelte.js';

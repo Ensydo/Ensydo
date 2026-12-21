@@ -22,7 +22,7 @@
     markRead,
     newIdNow,
     newRecord,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import { reportError } from '#lib/report.js';
   import {
     download,

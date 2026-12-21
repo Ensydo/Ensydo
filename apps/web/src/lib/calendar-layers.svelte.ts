@@ -1,4 +1,4 @@
-import { updateCalendar } from '@ensydo/core';
+import { updateCalendar } from '@ensydo/kernel';
 import { app } from './app.svelte';
 import { sidebarAreas } from './areas.svelte';
 import type { Calendar } from './tasks';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { HistoryEvent, View } from '@ensydo/core';
+  import type { HistoryEvent, View } from '@ensydo/kernel';
   import Archive from '@lucide/svelte/icons/archive';
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';

@@ -3,7 +3,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import type { ListTemplate } from '@ensydo/core';
+  import type { ListTemplate } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { m } from '#lib/i18n.js';
   import { ui } from '#lib/ui.svelte.js';

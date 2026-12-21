@@ -1,5 +1,5 @@
-import type { CalendarOccurrence } from '@ensydo/core/calendar';
-import { EVENT_NOTIFY, eventNotifyOf } from '@ensydo/core';
+import type { CalendarOccurrence } from '@ensydo/kernel/calendar';
+import { EVENT_NOTIFY, eventNotifyOf } from '@ensydo/kernel';
 import { addDays, dayLabel, localDate, reminderLabel } from './dates';
 import { formatTime } from './format.svelte';
 import { m } from './i18n';

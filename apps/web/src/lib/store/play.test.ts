@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlanInfo } from '@ensydo/core';
+import type { PlanInfo } from '@ensydo/kernel';
 import type { PlayOffer } from '#lib/native/bridge.js';
 import { pickOffer, playManageUrl, playPrices, trialDaysLeft } from './play';
 

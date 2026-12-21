@@ -1,6 +1,6 @@
 import ICAL from 'ical.js';
-import { zonedTimeToEpoch } from '@ensydo/core/calendar';
-import { MAX_REMINDERS, MAX_TAGS, type Due, type RepeatRule } from '@ensydo/core';
+import { zonedTimeToEpoch } from '@ensydo/kernel/calendar';
+import { MAX_REMINDERS, MAX_TAGS, type Due, type RepeatRule } from '@ensydo/kernel';
 import type { ImportList, ImportTask } from './import';
 import { parseRepeat } from './ticktick';
 

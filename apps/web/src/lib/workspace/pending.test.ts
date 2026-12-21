@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newRecord, ViewBuilder, type LocalRecord, type ShownChange } from '@ensydo/core';
+import { newRecord, ViewBuilder, type LocalRecord, type ShownChange } from '@ensydo/kernel';
 import { PendingChanges, type PendingEdit } from './pending.js';
 
 const t = '00000000100aa';

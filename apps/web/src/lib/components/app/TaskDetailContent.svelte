@@ -1,6 +1,6 @@
 <script lang="ts">
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
-  import { isApart } from '@ensydo/core';
+  import { isApart } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Plus from '@lucide/svelte/icons/plus';

@@ -1,5 +1,5 @@
-import * as core from '@ensydo/core';
-import type { UserInfo } from '@ensydo/core';
+import * as core from '@ensydo/kernel';
+import type { UserInfo } from '@ensydo/kernel';
 import * as api from './api';
 import { app } from './app.svelte';
 import { m } from './i18n';

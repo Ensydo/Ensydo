@@ -8,7 +8,7 @@ import {
   SyncEngine,
   type Me,
   type Received,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { UnauthorizedError } from '@ensydo/client';
 import {
   awaySummary,

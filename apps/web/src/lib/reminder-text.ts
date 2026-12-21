@@ -7,7 +7,7 @@ import {
   type Due,
   type ItemFields,
   type ReminderSource,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { dayLabel, timeLabel } from './dates';
 import { m } from './i18n';
 

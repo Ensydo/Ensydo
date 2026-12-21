@@ -10,8 +10,8 @@ const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
 const written = vi.hoisted(() => [] as { id: string; tags: string[] }[]);
 /** Writes made (each a view update, a flip and a sync) */
 const writes = vi.hoisted(() => ({ n: 0 }));
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   createList: async () => 'made',
   updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
     listWrites.push(changes);

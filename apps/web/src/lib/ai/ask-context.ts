@@ -4,7 +4,7 @@
  * rest of the open ones by their last change, then those done in the last two weeks ("what did I
  * finish?"). Habits, events, trashed and archived lists stay home.
  */
-import { searchTasks, type List, type Task } from '@ensydo/core';
+import { searchTasks, type List, type Task } from '@ensydo/kernel';
 import type { AskList, AskTask } from './ask';
 
 /** Done tasks go along for this many days */

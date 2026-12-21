@@ -3,7 +3,7 @@
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
-import type { ReminderPush, ReminderPushData } from '@ensydo/core';
+import type { ReminderPush, ReminderPushData } from '@ensydo/kernel';
 import {
   markNotificationSeen,
   onNotificationClick,

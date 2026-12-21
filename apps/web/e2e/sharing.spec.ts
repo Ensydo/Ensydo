@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createArea, setPlacement } from '@ensydo/core';
+import { createArea, setPlacement } from '@ensydo/kernel';
 import {
   emailOf,
   afterSetup,

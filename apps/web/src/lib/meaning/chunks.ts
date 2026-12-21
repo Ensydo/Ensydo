@@ -4,7 +4,7 @@
  * its attachments (attachment-text.ts; on the task and its comments). Each piece gets its own
  * vector; a task's match is its best piece's. Comments aren't read (only what they attach).
  */
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import { plainMarkdown } from '../search-hits';
 
 /** Words per piece: ~200 tokens, within the model's 256 */

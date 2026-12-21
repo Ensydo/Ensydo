@@ -1,4 +1,4 @@
-import { advancePast, type RepeatRule } from '@ensydo/core';
+import { advancePast, type RepeatRule } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { repeatsAhead } from './calendar-repeats';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { PlanInfo } from '@ensydo/core';
+  import type { PlanInfo } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { sandboxEvent, sandboxPlan } from '#lib/api.js';
   import { formatPrice, planDay, type Price } from '#lib/billing.svelte.js';

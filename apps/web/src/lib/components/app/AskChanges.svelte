@@ -14,7 +14,7 @@
   import { dueLabel } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
-  import type { Due } from '@ensydo/core';
+  import type { Due } from '@ensydo/kernel';
 
   /**
    * Ask's proposed changes before → after (a9p7Ewvq), a checkbox per field: for an answer's

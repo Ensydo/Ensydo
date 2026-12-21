@@ -11,7 +11,7 @@ import {
   type Credit,
   type Routine,
   type RoutineDayState,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { colorText } from './colors';
 import { weekStartsOn } from './format.svelte';
 import type { CheckinChange } from './habits';

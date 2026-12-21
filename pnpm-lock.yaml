@@ -244,9 +244,9 @@ importers:
       '@capacitor/cli':
         specifier: 8.6.2
         version: 8.6.2(supports-color@7.2.0)
-      '@ensydo/core':
+      '@ensydo/kernel':
         specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/kernel
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -387,6 +387,9 @@ importers:
       '@ensydo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@ensydo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@huggingface/tokenizers':
         specifier: 0.2.0
         version: 0.2.0
@@ -625,9 +628,9 @@ importers:
 
   packages/client:
     dependencies:
-      '@ensydo/core':
+      '@ensydo/kernel':
         specifier: workspace:*
-        version: link:../core
+        version: link:../kernel
       hono:
         specifier: ^4.13.18
         version: 4.13.18

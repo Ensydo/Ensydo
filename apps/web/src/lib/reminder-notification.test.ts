@@ -1,4 +1,4 @@
-import { routineOf, type Payload, type ReminderPush, type ResolvedHabit } from '@ensydo/core';
+import { routineOf, type Payload, type ReminderPush, type ResolvedHabit } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { localDate } from './dates';
 import {

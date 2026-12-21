@@ -3,7 +3,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import MailPlus from '@lucide/svelte/icons/mail-plus';
-  import { noteInvited, type InstanceInfo, type PendingInviteResult } from '@ensydo/core';
+  import { noteInvited, type InstanceInfo, type PendingInviteResult } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';

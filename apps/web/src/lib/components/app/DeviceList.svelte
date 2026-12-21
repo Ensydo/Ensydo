@@ -3,7 +3,7 @@
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import { SettingsGroup } from './settings/index.js';
   import { m } from '#lib/i18n.js';
-  import type { SessionInfo } from '@ensydo/core';
+  import type { SessionInfo } from '@ensydo/kernel';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';

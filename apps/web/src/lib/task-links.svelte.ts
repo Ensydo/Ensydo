@@ -1,4 +1,4 @@
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import { aimAtComment } from './comment-links.svelte.js';
 import { plainTitle } from './links.js';
 import { serverUrl } from './native/platform.js';

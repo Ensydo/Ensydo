@@ -4,7 +4,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Eye from '@lucide/svelte/icons/eye';
   import Link2 from '@lucide/svelte/icons/link-2';
-  import type { ViewLinkInfo, ViewLinkLayout } from '@ensydo/core';
+  import type { ViewLinkInfo, ViewLinkLayout } from '@ensydo/kernel';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';

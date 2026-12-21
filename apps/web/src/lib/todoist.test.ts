@@ -1,4 +1,4 @@
-import { createList, generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/core';
+import { createList, generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { project } from './tasks';
 import {

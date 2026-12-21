@@ -4,7 +4,7 @@
  * Android app, or a browser that shares such files), a download elsewhere (calendar apps import
  * it, a phone's browser opens it in one). Loaded on first use: core's calendar code brings ical.js.
  */
-import type { IcsEvent } from '@ensydo/core/calendar';
+import type { IcsEvent } from '@ensydo/kernel/calendar';
 import { isNative } from './native/platform';
 import type { Task } from './tasks';
 
@@ -48,7 +48,7 @@ export function taskEvent(
 /** Hands the event to a calendar app: shared on phones where files can be, else downloaded. */
 export async function addToCalendar(event: IcsEvent, phone: boolean): Promise<void> {
   const [{ toIcs }, files] = await Promise.all([
-    import('@ensydo/core/calendar'),
+    import('@ensydo/kernel/calendar'),
     import('./attachments'),
   ]);
   const name = icsName(event.title);

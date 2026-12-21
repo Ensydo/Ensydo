@@ -5,7 +5,7 @@ import {
   MemoryStorage,
   NUDGE_ITEM,
   SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '00000000-0000-4000-8000-000000000001';

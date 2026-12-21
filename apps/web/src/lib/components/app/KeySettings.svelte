@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SettingsGroup } from './settings/index.js';
   import Check from '@lucide/svelte/icons/check';
-  import { WrongPassphraseError } from '@ensydo/core';
+  import { WrongPassphraseError } from '@ensydo/kernel';
   import { NetworkError } from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';

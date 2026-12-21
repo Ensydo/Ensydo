@@ -1,7 +1,7 @@
 <script lang="ts">
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { checkKey, fingerprint, type ShareRequest } from '@ensydo/core';
+  import { checkKey, fingerprint, type ShareRequest } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import { m } from '#lib/i18n.js';

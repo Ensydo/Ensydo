@@ -7,7 +7,7 @@
  */
 /* eslint-disable @typescript-eslint/no-empty-object-type, @typescript-eslint/no-explicit-any --
    Hono's route types as Hono writes them: `{}` is "no input" to its type machinery. */
-import type { FeedbackInboxStatus, SpaceRole, WakeSubscription } from '@ensydo/core';
+import type { FeedbackInboxStatus, SpaceRole, WakeSubscription } from '@ensydo/kernel';
 import type { HonoBase } from 'hono/hono-base';
 import type { MergeSchemaPath } from 'hono/types';
 import type { ContentfulStatusCode, StatusCode } from 'hono/utils/http-status';

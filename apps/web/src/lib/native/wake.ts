@@ -1,4 +1,4 @@
-import type { WakeInfo, WakeSubscription } from '@ensydo/core/protocol';
+import type { WakeInfo, WakeSubscription } from '@ensydo/kernel/protocol';
 import { native, type WakeState } from './bridge';
 import { apiFetch, isNative } from './platform';
 

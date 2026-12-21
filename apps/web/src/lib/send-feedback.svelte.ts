@@ -1,6 +1,6 @@
 import { version } from '$app/env';
-import type { FeedbackDevice, FeedbackThreadInfo, InstanceInfo } from '@ensydo/core/protocol';
-import { randomUuid } from '@ensydo/core/uuid';
+import type { FeedbackDevice, FeedbackThreadInfo, InstanceInfo } from '@ensydo/kernel/protocol';
+import { randomUuid } from '@ensydo/kernel/uuid';
 import { app } from './app.svelte';
 import { getLocale } from './i18n';
 import { appVersion } from './components/app/settings/version.svelte';

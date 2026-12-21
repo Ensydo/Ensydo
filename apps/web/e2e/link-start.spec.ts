@@ -1,5 +1,5 @@
 import { expect, type Browser, type BrowserContext } from '@playwright/test';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import { PHONE_MAX_SHARE } from '../src/lib/float-card';
 import { layoutShifts, setUp, test, withMotion } from './helpers';
 

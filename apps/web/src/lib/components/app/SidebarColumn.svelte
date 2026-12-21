@@ -35,7 +35,7 @@
   import { touchOnly } from '#lib/pointer.js';
   import { showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
   import { areaListDrag } from '#lib/area-drag.svelte.js';
-  import { DEFAULT_AREA, SHARED_WITH_YOU, type AreaGroup } from '@ensydo/core';
+  import { DEFAULT_AREA, SHARED_WITH_YOU, type AreaGroup } from '@ensydo/kernel';
   import AreaSortable from './AreaSortable.svelte';
   import AreaDrop from './AreaDrop.svelte';
   import AreaIcon from './AreaIcon.svelte';

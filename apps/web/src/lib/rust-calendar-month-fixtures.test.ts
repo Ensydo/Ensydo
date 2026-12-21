@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
-import type { RepeatRule } from '@ensydo/core';
+import type { RepeatRule } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import {
   placeBlocks,

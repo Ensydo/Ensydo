@@ -5,7 +5,7 @@ import { move as moveIds } from '@dnd-kit/helpers';
 import { AutoScroller, Scroller, type DragDropManager } from '@dnd-kit/dom';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
-import { orderBetween, type ItemValues } from '@ensydo/core';
+import { orderBetween, type ItemValues } from '@ensydo/kernel';
 import { flushSync, tick, untrack } from 'svelte';
 import { PINNED, groupSlots, sortTasks, withEmptyGroups, type TaskGroup } from '#lib/arrange.js';
 import { lightPlugins } from '#lib/dnd.js';

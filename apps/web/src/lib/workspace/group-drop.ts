@@ -1,4 +1,4 @@
-import type { ItemValues } from '@ensydo/core';
+import type { ItemValues } from '@ensydo/kernel';
 import { EVENING, OVERDUE, PINNED, groupOf, type ViewConfig } from '#lib/arrange.js';
 import { addDays, dayLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';

@@ -4,7 +4,7 @@ import { holdUnsaved } from '#lib/unsaved.js';
 import { afterFirstFrame } from '#lib/calm.js';
 import { guide } from '#lib/guide.svelte.js';
 import { tips } from '#lib/tips.svelte.js';
-import { advance, follows, setFollow, type HistoryEvent } from '@ensydo/core';
+import { advance, follows, setFollow, type HistoryEvent } from '@ensydo/kernel';
 import { unreadComments } from '#lib/tasks.js';
 import { app } from '#lib/app.svelte.js';
 import { m } from '#lib/i18n.js';

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
-import type { SpaceInfo } from '@ensydo/core';
+import type { SpaceInfo } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import type { Member } from './app/sharing.svelte';
 import { DELETE_FOR_ALL, handovers, ownedLists } from './delete-account';

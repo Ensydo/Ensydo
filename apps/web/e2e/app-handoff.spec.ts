@@ -5,7 +5,7 @@ import {
   newDeviceLinkKey,
   openFromDevice,
   type DeviceLinkState,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   emailOf,
   addTask,

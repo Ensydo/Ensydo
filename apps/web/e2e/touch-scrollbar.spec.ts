@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator } from '@playwright/test';
-import { createArea, setPlacement } from '@ensydo/core';
+import { createArea, setPlacement } from '@ensydo/kernel';
 import { test, settled, setUp } from './helpers';
 
 // Phones: every scrollable view shows a scrollbar with round ends (7rhbe5tw), never the

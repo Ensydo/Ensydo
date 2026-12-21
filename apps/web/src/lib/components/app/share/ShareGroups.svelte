@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Plus from '@lucide/svelte/icons/plus';
-  import type { Group } from '@ensydo/core/groups';
+  import type { Group } from '@ensydo/kernel/groups';
   import { app } from '#lib/app.svelte.js';
   import { m } from '#lib/i18n.js';
   import type { List, View } from '#lib/tasks.js';

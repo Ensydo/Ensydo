@@ -19,7 +19,7 @@ import {
   watchedLists,
   type LocalRecord,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { foldAreas } from '../nesting';
 import { sendWaitingDrawings } from '../drawing/drawings';
 import { received } from '../activity';

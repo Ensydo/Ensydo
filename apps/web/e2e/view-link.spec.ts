@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { addTask, pulled, setUp, syncNow, test } from './helpers';
 import type { SeededList } from './seed';
 

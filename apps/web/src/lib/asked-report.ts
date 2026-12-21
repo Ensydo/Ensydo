@@ -1,4 +1,4 @@
-import { redact } from '@ensydo/core/redact';
+import { redact } from '@ensydo/kernel/redact';
 import { viewAtSegment } from './routes';
 
 /**

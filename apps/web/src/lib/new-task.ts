@@ -1,4 +1,4 @@
-import type { ChecklistValues, Due, RepeatRule } from '@ensydo/core';
+import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 
 /** A task that doesn't exist yet, as the add forms hand it to the workspace. */
 export type NewTask = {

@@ -1,4 +1,4 @@
-import type { LocalRecord } from '@ensydo/core';
+import type { LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 import { supportDue } from './support';
 

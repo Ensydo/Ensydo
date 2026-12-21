@@ -27,7 +27,7 @@
     shiftDate,
     visibleTagRows,
     weekOf,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import {
     recentTasks,
     searchTasks,

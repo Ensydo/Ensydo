@@ -1,5 +1,5 @@
 import MailCheck from '@lucide/svelte/icons/mail-check';
-import type { Me } from '@ensydo/core';
+import type { Me } from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { m } from './i18n';
 import { ui } from './ui.svelte';

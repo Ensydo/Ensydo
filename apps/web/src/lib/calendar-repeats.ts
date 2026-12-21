@@ -1,4 +1,4 @@
-import { advance, type RepeatRule } from '@ensydo/core';
+import { advance, type RepeatRule } from '@ensydo/kernel';
 
 /**
  * The days a repeating task comes back on after `date`, from `from` up to `to` (exclusive): drawn

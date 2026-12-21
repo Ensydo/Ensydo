@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { InstanceInfo } from '@ensydo/core';
+  import type { InstanceInfo } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
   import { getInstanceInfo } from '#lib/api.js';
   import Lock from '@lucide/svelte/icons/lock';

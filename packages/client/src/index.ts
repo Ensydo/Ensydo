@@ -12,11 +12,11 @@ import type {
   SharingApi,
   ViewLinkInfo,
   ViewLinksApi,
-} from '@ensydo/core';
-import { checkedLoginParams, PARAMS_BEFORE } from '@ensydo/core';
-import type { GroupsApi } from '@ensydo/core/groups';
-import type { GroupsResponse } from '@ensydo/core/protocol-groups';
-import { SYNC_PROTOCOL, type LoginParams, type PendingInviteResult } from '@ensydo/core/protocol';
+} from '@ensydo/kernel';
+import { checkedLoginParams, PARAMS_BEFORE } from '@ensydo/kernel';
+import type { GroupsApi } from '@ensydo/kernel/groups';
+import type { GroupsResponse } from '@ensydo/kernel/protocol-groups';
+import { SYNC_PROTOCOL, type LoginParams, type PendingInviteResult } from '@ensydo/kernel/protocol';
 import type { AppType } from './api-types';
 import { hc } from 'hono/client';
 

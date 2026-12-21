@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { routineOf } from '@ensydo/core';
+import { routineOf } from '@ensydo/kernel';
 import type { Habit } from '#lib/tasks.js';
 import type { HabitChanges } from '#lib/habits.js';
 import { emailId, type SharePlan } from '#lib/routine-share.js';
@@ -80,7 +80,7 @@ const moveHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => 'h1-moved'))
 const updateHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
 const createHabit = vi.hoisted(() => vi.fn(async (..._: unknown[]) => 'h-new'));
 const deleteList = vi.hoisted(() => vi.fn(async (..._: unknown[]) => {}));
-vi.mock('@ensydo/core', async (core) => ({
+vi.mock('@ensydo/kernel', async (core) => ({
   ...(await core()),
   createHabit,
   setHabitDay,

@@ -1,4 +1,4 @@
-import type { LocalRecord, SyncEngine } from '@ensydo/core';
+import type { LocalRecord, SyncEngine } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepMe, knownMe, localRecords } from './records';
 

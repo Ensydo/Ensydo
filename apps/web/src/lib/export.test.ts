@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryStorage, normalize, type LocalRecord } from '@ensydo/core';
+import { MemoryStorage, normalize, type LocalRecord } from '@ensydo/kernel';
 import {
   csvField,
   CSV_COLUMNS,

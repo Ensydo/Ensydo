@@ -1,6 +1,6 @@
 <script lang="ts">
   import FingerprintPattern from '@lucide/svelte/icons/fingerprint-pattern';
-  import type { PasskeyInfo } from '@ensydo/core';
+  import type { PasskeyInfo } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { loginParams, verifyPassword } from '#lib/api.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';

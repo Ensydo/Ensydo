@@ -1,4 +1,4 @@
-import type { EventReminder, LocalRecord, SpaceInfo } from '@ensydo/core';
+import type { EventReminder, LocalRecord, SpaceInfo } from '@ensydo/kernel';
 import { seenPairs, type Told } from '../activity';
 import { localDate } from '../dates';
 import { weekStartsOn } from '../format.svelte';

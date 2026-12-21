@@ -182,7 +182,7 @@ describe('sending', () => {
   });
 
   it('takes as reply address only what the server takes', async () => {
-    const { isFeedbackEmail } = await import('@ensydo/core/protocol');
+    const { isFeedbackEmail } = await import('@ensydo/kernel/protocol');
     expect(isFeedbackEmail('sam@example.com')).toBe(true);
     expect(isFeedbackEmail(' Sam@Example.com ')).toBe(true);
     expect(isFeedbackEmail('sam@example')).toBe(false);

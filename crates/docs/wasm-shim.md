@@ -56,7 +56,13 @@ there's none yet. That's the target for every port, from day one.
   What imports the package runs on the kernel without the swap; the swap leaves the package's own
   imports of the core alone (`kernelSrc`). Its `load.ts` loads the checkout's build
   (`target/cli-kernel`, else `target/shim-pkg`), the CLI's bundle the embedded one. Without either it
-  falls back to the TS unless `ENSYDO_KERNEL_TEST=required`. The CLI's `view.ts` is its first user.
+  falls back to the TS unless `ENSYDO_KERNEL_TEST=required`. The apps and `packages/client` import
+  it instead of `@ensydo/core` (only the core's test support, `fake-server`, `storage-cases` and
+  `fuzz`, is still imported from the core). The entry points take `port` from `#runtime`:
+  `runtime.ts` in Node, `runtime-browser.ts` (the core's TS) in a browser build, and the build's
+  loader in a build with the shim (`browser.ts` for the web app and its workers, the CLI's
+  `rust-core.ts`), which `plugin.ts` and `esbuild.ts` put in its place. So the web app runs on the
+  kernel exactly where it did with the swap, and the service worker stays TS.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and

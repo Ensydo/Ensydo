@@ -1,4 +1,4 @@
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
   addTask,

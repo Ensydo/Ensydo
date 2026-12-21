@@ -8,7 +8,7 @@ import {
   type KeyBlob,
   type LoginKeys,
   type LoginParams,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 export type KdfRequest =
   | { id: number; op: 'unwrap'; blob: KeyBlob; passphrase: string }

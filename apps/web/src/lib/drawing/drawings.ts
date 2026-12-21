@@ -1,4 +1,4 @@
-import { addAttachment, HttpError, setAttachmentDeleted, type SyncEngine } from '@ensydo/core';
+import { addAttachment, HttpError, setAttachmentDeleted, type SyncEngine } from '@ensydo/kernel';
 import { app } from '../app.svelte.js';
 import { attachmentBlob, attachmentsOf, formatSize, type Attachment } from '../attachments.js';
 import { feedback } from '../feedback.svelte.js';

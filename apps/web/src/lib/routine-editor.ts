@@ -8,7 +8,7 @@ import {
   type HabitOften,
   type Period,
   type RoutineKind,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { weekDays } from './format.svelte';
 import { weekdayName } from './habits';
 import { m } from './i18n';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PlanInfo } from '@ensydo/core';
+  import type { PlanInfo } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as api from '#lib/api.js';
   import { billing, formatPrice, openPayment, planDay, type Price } from '#lib/billing.svelte.js';

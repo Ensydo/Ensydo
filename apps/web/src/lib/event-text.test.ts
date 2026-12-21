@@ -1,5 +1,5 @@
-import type { EventReminder, ReminderPush } from '@ensydo/core';
-import { parseCalendar } from '@ensydo/core/calendar';
+import type { EventReminder, ReminderPush } from '@ensydo/kernel';
+import { parseCalendar } from '@ensydo/kernel/calendar';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { icsName, taskEvent } from './add-to-calendar';
 import {
@@ -178,7 +178,7 @@ describe('Add to calendar (Rv6Ratd8)', () => {
   });
 
   it('writes .ics that parses back', async () => {
-    const { toIcs } = await import('@ensydo/core/calendar');
+    const { toIcs } = await import('@ensydo/kernel/calendar');
     const event = taskEvent({
       id: 't1',
       title: 'Dentist',

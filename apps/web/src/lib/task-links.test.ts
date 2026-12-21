@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import {
   appPath,
   bareLink,

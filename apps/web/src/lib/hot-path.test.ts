@@ -1,4 +1,4 @@
-import { coldPath, guardColdPaths } from '@ensydo/core';
+import { coldPath, guardColdPaths } from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betweenInputs } from './between-inputs';
 import { installHotPathGuard, interactionWindow } from './hot-path';

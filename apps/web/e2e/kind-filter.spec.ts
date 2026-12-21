@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { test, setUp, tasks, localDay, clippedEdges } from './helpers';
 
 /**

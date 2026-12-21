@@ -1,4 +1,4 @@
-import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/core';
+import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncedSettings } from './synced-settings.svelte';
 import { allSaved } from '../saving';

@@ -4,7 +4,7 @@
  * (the field held the letter until it was done). Done in idle moments, a few ms at a time, after
  * the view changes and when search opens; a later call takes over from an earlier one.
  */
-import { prepareSearch, type Searchable } from '@ensydo/core';
+import { prepareSearch, type Searchable } from '@ensydo/kernel';
 import { INPUT_EVENTS } from './input-events';
 
 /**

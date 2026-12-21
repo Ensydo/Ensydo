@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { test, setUp, localDay } from './helpers';
 
 // EZxWvPi1 (reported more than once: the Routines page's Year · Week · Month · Table showed the

@@ -6,7 +6,7 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import ListIconGlyph from '@lucide/svelte/icons/list';
-  import type { HabitMode } from '@ensydo/core';
+  import type { HabitMode } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';

@@ -2,9 +2,9 @@ import 'fake-indexeddb/auto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { describe, expect, it, vi } from 'vitest';
-import { utf8 } from '@ensydo/core';
-import { parseCalendar } from '@ensydo/core/calendar';
-import { calendarLink } from '@ensydo/core/calendar-fetch';
+import { utf8 } from '@ensydo/kernel';
+import { parseCalendar } from '@ensydo/kernel/calendar';
+import { calendarLink } from '@ensydo/kernel/calendar-fetch';
 import type { Calendar } from '#lib/tasks.js';
 
 // The same stand-ins as calendars.svelte.test.ts: the real ones reach SvelteKit's runtime.

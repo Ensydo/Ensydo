@@ -9,7 +9,7 @@
   import { slowed } from '#lib/animation-speed.js';
   import { crash } from '#lib/crash.svelte.js';
   import { failed, feedback, type Notice } from '#lib/feedback.svelte.js';
-  import { redact } from '@ensydo/core/redact';
+  import { redact } from '@ensydo/kernel/redact';
   import { sendFeedback } from '#lib/send-feedback.svelte.js';
   import { m } from '#lib/i18n.js';
   import { reloadPage } from '#lib/native/platform.js';

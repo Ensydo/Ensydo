@@ -1,4 +1,4 @@
-import type { PlanInfo } from '@ensydo/core';
+import type { PlanInfo } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { syncStatus } from './trial-status';
 

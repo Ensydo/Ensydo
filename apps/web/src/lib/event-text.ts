@@ -5,7 +5,7 @@
  * them), the call service's name, the map link and the user's own answer. Only text and checked
  * hrefs come out: nothing from a calendar is ever put on the page as HTML.
  */
-import type { CalendarOccurrence, EventAttendee } from '@ensydo/core/calendar';
+import type { CalendarOccurrence, EventAttendee } from '@ensydo/kernel/calendar';
 
 export type DescPart = { text: string; href?: string };
 

@@ -22,7 +22,7 @@ import {
   type ItemValues,
   type ListValues,
   type UserInfo,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /** A task to seed: a title, or a title with fields (`section` by name). */
 export type SeedTask = string | (Partial<ItemValues> & { title: string; section?: string });

@@ -1,5 +1,5 @@
-import * as core from '@ensydo/core';
-import type { OpenResult } from '@ensydo/core';
+import * as core from '@ensydo/kernel';
+import type { OpenResult } from '@ensydo/kernel';
 import type { Kernel } from './data-check';
 import { loadKernelPackage } from './kernel-pkg';
 import { CliError } from './session';

@@ -1,4 +1,4 @@
-import { MAX_REMINDERS, MAX_TAG_LENGTH, MAX_TAGS, type Due } from '@ensydo/core';
+import { MAX_REMINDERS, MAX_TAG_LENGTH, MAX_TAGS, type Due } from '@ensydo/kernel';
 import type { ImportList, ImportTask } from './import';
 import { parseQuickAdd } from './quickadd';
 import { localParts } from './ticktick';

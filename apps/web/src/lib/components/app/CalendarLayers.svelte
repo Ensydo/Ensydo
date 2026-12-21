@@ -21,7 +21,7 @@
   import { habitIcon } from '#lib/habits.js';
   import { isFolded as listFolded, toggleFold } from '#lib/nav.svelte.js';
   import { areaName, areaRows } from '#lib/area-rows.js';
-  import type { AreaGroup } from '@ensydo/core';
+  import type { AreaGroup } from '@ensydo/kernel';
   import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
   import ShowRow from './ShowRow.svelte';
   import ShowStatus from './ShowStatus.svelte';

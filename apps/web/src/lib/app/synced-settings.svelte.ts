@@ -7,7 +7,7 @@ import {
   type SettingsFields,
   type SwipeAction,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { formats, type DateFormat, type TimeFormat, type WeekStart } from '../format.svelte';
 import { DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../appearance';
 import { autoTagColor } from '../lists';

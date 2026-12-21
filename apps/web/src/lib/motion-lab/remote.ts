@@ -10,7 +10,7 @@ import {
   orderBetween,
   SyncEngine,
   updateItems,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { MemoryServer } from './memory-server';
 
 /**

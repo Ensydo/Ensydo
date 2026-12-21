@@ -11,8 +11,8 @@ const sodium = vi.hoisted(() => {
     hold: () => (gate = new Promise<void>((ok) => (release = ok))),
   };
 });
-vi.mock('@ensydo/core', async (original) => {
-  const core = await original<typeof import('@ensydo/core')>();
+vi.mock('@ensydo/kernel', async (original) => {
+  const core = await original<typeof import('@ensydo/kernel')>();
   return { ...core, localCrypto: () => sodium.gate().then(() => core.localCrypto()) };
 });
 

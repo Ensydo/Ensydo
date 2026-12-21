@@ -1,4 +1,4 @@
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 
 /**
  * Links to one comment (SK0cHicE): the task's link with `#c-<code>` after it, the code the last

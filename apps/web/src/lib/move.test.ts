@@ -7,7 +7,7 @@ import {
   wrapWithRecoveryKey,
   type BackupManifest,
   type RecoverySlot,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useKeyVault, type KeyVault } from './local-key';
 import { moveKeys, type PendingMove } from './move';

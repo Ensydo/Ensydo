@@ -1,4 +1,4 @@
-import { shortId } from '@ensydo/core';
+import { shortId } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { routeLaunch, type LaunchRoute, type LaunchState } from './launch-route';
 

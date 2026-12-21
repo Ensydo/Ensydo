@@ -7,7 +7,7 @@ import {
   withStart,
   type LocalRecord,
   type StorageAdapter,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /**
  * The sync engine's local storage in a SQLite file (node:sqlite, built into Node). Records are

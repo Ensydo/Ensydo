@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MembersResponse } from '@ensydo/core';
+import type { MembersResponse } from '@ensydo/kernel';
 import * as api from '../api';
 import { setSealedItem } from '../sealed-local';
 import type { Profiles } from './profiles.svelte';

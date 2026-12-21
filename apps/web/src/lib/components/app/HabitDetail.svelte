@@ -21,7 +21,7 @@
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import LogOut from '@lucide/svelte/icons/log-out';
   import X from '@lucide/svelte/icons/x';
-  import { dayProgress, habitStats, periodProgress, routineStats, shiftDate } from '@ensydo/core';
+  import { dayProgress, habitStats, periodProgress, routineStats, shiftDate } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { ROUTINE_KIND_LOOK } from '#lib/routine-kinds.js';
   import {

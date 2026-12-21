@@ -27,7 +27,7 @@ import {
   updateSettings,
   setPlacement,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { navigating, page } from '$app/state';

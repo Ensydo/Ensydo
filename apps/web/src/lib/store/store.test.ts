@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlanInfo } from '@ensydo/core';
+import type { PlanInfo } from '@ensydo/kernel';
 import { billing } from '#lib/billing.svelte.js';
 import type { PlayOffer, PlayPurchase, PlaySheet } from '#lib/native/bridge.js';
 import { playStore, type PlayDeps } from './index.svelte';

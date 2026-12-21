@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ROUTINE_KINDS, type RoutineKind } from '@ensydo/core';
+  import { ROUTINE_KINDS, type RoutineKind } from '@ensydo/kernel';
   import type { Attachment } from 'svelte/attachments';
   import { colorText } from '#lib/colors.js';
   import { m } from '#lib/i18n.js';

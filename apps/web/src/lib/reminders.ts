@@ -9,7 +9,7 @@ import {
   watchedLists,
   type LocalRecord,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import * as api from './api';
 
 /** Cleared by the engine's restart: a restored server has the dump's schedule (gP07sTwa). */

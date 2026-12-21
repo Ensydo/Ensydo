@@ -1,4 +1,4 @@
-import { deriveIdentity, sealForDevice } from '@ensydo/core';
+import { deriveIdentity, sealForDevice } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const opened: string[] = [];

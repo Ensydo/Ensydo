@@ -5,7 +5,7 @@ import {
   type LocalRecord,
   type Overdue,
   type ReminderPush,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { localDate } from './dates';
 import { m } from './i18n';
 import { plainTitle } from './links';

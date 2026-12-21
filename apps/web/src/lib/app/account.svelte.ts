@@ -29,7 +29,7 @@ import {
   type PasskeyInfo,
   type Me,
   type NewKeys,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import * as api from '../api';
 import { bindDevice } from '../device';
 import { m } from '../i18n';

@@ -1,7 +1,7 @@
 <script lang="ts">
   import EmptyState from './EmptyState.svelte';
   import { m } from '#lib/i18n.js';
-  import { localDate } from '@ensydo/core';
+  import { localDate } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { primeKeyboard } from '#lib/keyboard.svelte.js';

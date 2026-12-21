@@ -1,4 +1,4 @@
-import { createComment, linkCode } from '@ensydo/core';
+import { createComment, linkCode } from '@ensydo/kernel';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { setUp, tasks, test } from './helpers';
 

@@ -1,4 +1,4 @@
-import type { SyncEngine } from '@ensydo/core';
+import type { SyncEngine } from '@ensydo/kernel';
 import { kindOf, peaks, type Kind } from './attachment-kind';
 import { attachmentBlob, isLocal, type Attachment } from './attachments';
 import type { CachedPreview, EnsydoDb } from './storage';

@@ -5,7 +5,7 @@ import {
   setPlacement,
   updateList,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   conflicts,
   counter,
