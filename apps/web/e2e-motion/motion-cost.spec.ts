@@ -90,7 +90,11 @@ async function playOnce(browser: Browser, scenario: Scenario) {
       continue;
     }
     const c = await frameCost(stage, async () => {
-      await stage.act(action);
+      // (Which step, in the error: the sequence repeats its actions.)
+      await stage.act(action).catch((e: Error) => {
+        e.message = `${scenario.id}, step ${i + 1} (${action}) after ${scenario.sequence.slice(0, i).join(', ') || 'nothing'}: ${e.message}`;
+        throw e;
+      });
       // (Something endless on the screen: the stretch ends after 30 s)
       await quiet(stage).catch((e: Error) => {
         if (e.name !== 'TimeoutError') throw e;
