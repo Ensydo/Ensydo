@@ -22,23 +22,23 @@ there's none yet. That's the target for every port, from day one.
   `keys-kdf-memory.test.ts`). `shim/ported/` lists the test files that pass in full, one empty
   file each (`repo/habits.test.ts` is `repo__habits.test.ts.ported`, its README.md): add one
   with a new test file of the kernel's.
-- **The web app on it:** `ENSYDO_CORE=rust pnpm --filter @ensydo/web build` (after `build.sh --app`,
-  which leaves out the WASM's name section; apps/web/vite.config.ts) builds the app and its workers with every core export the app imports
-  swapped the same way (`plugin.ts` `shim({ app: true })`), except that what isn't ported stays the
-  real TS (`browser.ts` loads the WASM before any core module runs; `kernel.ts` holds what both
-  loaders share). `plugin.ts` `APP_SHELL` names the ports the app keeps TS for now, with why
-  (none at the moment: the kernel's `ViewBuilder` patches its view with what a change touched,
-  as the TS's does, iwSTm6K1). Unset, the build is the TS one, byte for byte. The service worker stays TS.
-  Every client ships this build: the server's image (`Dockerfile`), and the desktop app, the
-  extension and the Android app, whose builds set `ENSYDO_CORE=rust` and fail unless
-  `kernel-check.ts` finds the kernel in what they ship (one WASM, `browser.ts`'s loader); their
-  release jobs take the WASM from release.yml's `kernel` job, desktop-e2e from ci.yml's.
-  `ENSYDO_CORE=rust pnpm test:e2e <spec>` runs specs on it locally. CI's `e2e-rust` jobs run the
-  whole suite on it and gate pull requests: a test that fails there and again alone is red, as in
-  `e2e` ([docs/release-gates.md](../../docs/release-gates.md)); and
+- **The web app on it:** every build of the web app runs on the kernel: `@ensydo/kernel`'s
+  browser loader (`packages/kernel/src/runtime-browser.ts`) fetches the WASM
+  (`crates/target/shim-pkg`, `build.sh --app`, which leaves out the name section) before any entry
+  point runs, in the app and its workers. `apps/web/vite.config.ts` builds it when the checkout has
+  none (`kernel()`), names it once for the app and its workers (`oneWasm`), and still runs the
+  plugin (`plugin.ts` `shim({ app: true })`) for what's left of `@ensydo/core`. What isn't ported
+  stays the real TS. `plugin.ts` `APP_SHELL` names the ports the app keeps TS for now, with why
+  (none at the moment: the kernel's `ViewBuilder` patches its view with what a change touched, as
+  the TS's does, iwSTm6K1). The service worker stays TS (`runtime-ts.ts`: a service worker may not
+  have the loader's top-level await). The desktop app, the extension and the Android app fail
+  their builds unless `kernel-check.ts` finds the kernel in what they ship (one WASM, the loader);
+  their release jobs take the WASM from release.yml's `kernel` job, desktop-e2e from ci.yml's.
+  CI's `e2e-rust` jobs run the whole suite on it and gate pull requests: a test that fails there
+  and again alone is red, as in `e2e` ([docs/release-gates.md](../../docs/release-gates.md)); and
   `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, what
   a port threw, a page error, or only the test's check) into the summary, with each export that
-  fell back to TS and its call count (counted in `browser.ts`, collected by e2e/helpers.ts): a
+  fell back to TS and its call count (counted in the loader, collected by e2e/helpers.ts): a
   green run with many fallbacks hasn't tested much of the kernel.
 - **The CLI on it:** with the kernel built (`dev/cli-kernel.sh`), `pnpm --filter @ensydo/cli build`
   bundles the CLI with every core export it imports swapped the same way (`shim/esbuild.ts`, the

@@ -3,7 +3,7 @@
  * core's modules as usual, and get each export from the Rust kernel (ensydo-wasm, named
  * `<module>__<export>`) where it's ported, or a stub that throws "not ported" where it isn't.
  * `shim({ app: true })` does the same for the web app built with ENSYDO_CORE=rust
- * (apps/web/vite.config.ts), with the real TS where nothing is ported (`browser.ts`).
+ * (apps/web/vite.config.ts), with the real TS where nothing is ported (packages/kernel `runtime-browser.ts`).
  *
  * Only what a test file (or a test helper, HELPERS) imports is swapped; in the app, what code
  * outside the core (the app, packages/client) imports. The modules a stand-in
@@ -184,7 +184,7 @@ export function standIn(file: string, runtime: string, app = false): string {
 }
 
 /**
- * The plugin. `app`: the web app's build (browser.ts loads the WASM, unported exports stay TS),
+ * The plugin. `app`: the web app's build (packages/kernel runtime-browser.ts loads the WASM, unported exports stay TS),
  * and every importer outside the core gets the stand-ins; else the core's tests (runtime.ts).
  * `runtime` replaces the app's loader (the CLI's tests: apps/cli/src/rust-core.ts), `keepTs` names
  * importers (outside the core) that keep the real TS (the CLI's data-check, which compares the two).
@@ -194,7 +194,8 @@ export function shim({
   runtime: runtimeFile,
   keepTs,
 }: { app?: boolean; runtime?: string; keepTs?: (importer: string) => boolean } = {}): Plugin {
-  const runtime = runtimeFile ?? resolve(here, app ? 'browser.ts' : 'runtime.ts');
+  const runtime =
+    runtimeFile ?? (app ? resolve(kernelSrc, 'runtime-browser.ts') : resolve(here, 'runtime.ts'));
   // The shim's own modules (the loaders, kernel.ts) import the real core.
   const swapsFor = app
     ? (importer: string) => {

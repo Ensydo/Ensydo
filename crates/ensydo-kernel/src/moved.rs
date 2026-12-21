@@ -448,7 +448,7 @@ pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         .map(|(id, _)| id.clone())
         .collect();
     let copied = copy_files(engine, &r.space_id, to_space, &id, &files).await?;
-    let base = if fields_of(p).contains_key("attachments") {
+    let base = if truthy(fields_of(p).get("attachments")) {
         with_attachments(p, |f| !files.iter().any(|x| x == f) || copied.contains(f))
     } else {
         p.clone()
