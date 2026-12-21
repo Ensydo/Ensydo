@@ -235,7 +235,7 @@ class Driver(
     private val transfers: Transfers? = null,
     /** Whether the device has a network now (the web's `navigator.onLine`): without, a calendar's fetch answers `offline`. */
     private val online: () -> Boolean = { true },
-) {
+) : CoreReaders {
     /** The transfers' file work (reads in order, appends, discards), one at a time. */
     private val filing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-files").apply { isDaemon = true } }
 
@@ -289,88 +289,17 @@ class Driver(
         }
     }
 
-    /**
-     * The When picker's "Other…" reminder (`Core.reminderOther`), JSON; null when it can't be
-     * worked out. Never on the main thread.
-     */
-    fun reminderOther(input: String): String? {
-        OffMain.check("core.reminderOther")
+    /** The core's screen readers ([CoreReaders], made from the core's declaration) run here. */
+    override fun <T> reading(what: String, failed: String, call: (Core) -> T): T? {
+        OffMain.check(what)
         if (closed) return null
         return try {
-            core.reminderOther(input)
+            call(core)
         } catch (e: CoreException) {
-            Log.w(TAG, "the other reminder couldn't be worked out: ${e::class.simpleName}")
+            Log.w(TAG, "$failed: ${e::class.simpleName}")
             null
         } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    /**
-     * What a date typed into the When picker reads as (`Core.whenText`), JSON (`null` while it
-     * isn't all date); null when it can't be read. Never on the main thread.
-     */
-    fun whenText(input: String): String? {
-        OffMain.check("core.whenText")
-        if (closed) return null
-        return try {
-            core.whenText(input)
-        } catch (e: CoreException) {
-            Log.w(TAG, "a typed date couldn't be read: ${e::class.simpleName}")
-            null
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    /**
-     * Quick add's reading of a new task's title as it's typed (`ensydo_core::screens::quick_add`:
-     * its date words' spans, what it sets); null when it can't be read. Never on the main thread.
-     */
-    fun quickAdd(input: String): String? {
-        OffMain.check("core.quickAdd")
-        if (closed) return null
-        return try {
-            core.quickAdd(input)
-        } catch (e: CoreException) {
-            Log.w(TAG, "a new task's title couldn't be read: ${e::class.simpleName}")
-            null
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    /**
-     * A new task's card before it's added for [input] (`ensydo_core::screens::draft_card`): its
-     * picks after a tap and the card that shows them, worked out on the core's thread. Never on
-     * the main thread.
-     */
-    fun draftCard(input: String): String? {
-        OffMain.check("core.draftCard")
-        if (closed) return null
-        return try {
-            core.draftCard(input)
-        } catch (e: CoreException) {
-            Log.w(TAG, "the draft card couldn't be read: ${e::class.simpleName}")
-            null
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
-
-    /**
-     * The routine editor for [input] (`ensydo_core::screens::routine_editor`), worked out on the
-     * core's thread; null for a routine that isn't there. Never on the main thread.
-     */
-    fun routineEditor(input: String): String? {
-        OffMain.check("core.routineEditor")
-        if (closed) return null
-        return try {
-            core.routineEditor(input)
-        } catch (e: CoreException) {
-            Log.w(TAG, "the routine editor couldn't be read: ${e::class.simpleName}")
-            null
-        } catch (_: IllegalStateException) {
+            // The core closed between the check and the call (UniFFI's "already destroyed").
             null
         }
     }
