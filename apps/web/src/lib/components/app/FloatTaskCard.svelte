@@ -177,6 +177,23 @@
   const fontOf = (cs: CSSStyleDeclaration) =>
     `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   /**
+   * How far a font's capitals reach above its baseline: a card's title at rest has its letters'
+   * tops on its row's, which is bigger (eZLsZ4zG)
+   */
+  function capHeight(cs: CSSStyleDeclaration) {
+    const key = `cap ${fontOf(cs)}`;
+    const known = measured[key];
+    if (known !== undefined) return known;
+    // (The font's own cap height, as laid out: a canvas measured its letters with what font it
+    // found, a pixel apart between machines)
+    const box = document.createElement('div');
+    box.style.cssText = `position:absolute;top:0;left:0;font:${fontOf(cs)};height:1cap`;
+    return remember(
+      key,
+      measure(box, (b) => b.getBoundingClientRect().height),
+    );
+  }
+  /**
    * How far a font's baseline sits below its line's middle. Titles meet on it, the row's and the
    * card's: their letters stand on it, scaled alike. By their lines' middles a closing card's
    * title landed most of a pixel below its row's (the browser rounds ascent, descent and half the
@@ -550,17 +567,12 @@
     return { y: (t.getBoundingClientRect().top - l.top) / scale, at: list.scrollTop, scale, list };
   }
   let rowAt = rowInList();
-  /** The middle of the card's title's first line (`textLine`'s `mid` is its baseline) */
-  const cardLine = (f: Element) => {
-    const l = textLine(f);
-    return l.mid - l.base;
-  };
   /** Its row's title's first line, as it showed (the card starts with its title there) */
   const rowLine0 = (() => {
     const t = row0?.querySelector('[data-testid=task-title]');
     if (!t) return null;
     const l = textLine(t);
-    return { left: l.left, mid: l.mid, h: l.h, base: l.base };
+    return { left: l.left, mid: l.mid, h: l.h, base: l.base, cap: capHeight(getComputedStyle(t)) };
   })();
   /** Its row's own box as it showed (the card starts cut to it) */
   const rowBox0 = (() => {
@@ -1829,14 +1841,17 @@
     const ownField = el.querySelector('[data-detail-title]');
     const own = ownField?.getBoundingClientRect();
     const cardTop = el.getBoundingClientRect().top;
-    // (By their first lines' middles: the row's title is inline text, whose box isn't its line's,
+    // (By their first lines' letters: the row's title is inline text, whose box isn't its line's,
     // gg76UKbN. A new task's mark is a line of its own.)
     if (!nextTo)
       aligned =
         rowLine0 && ownField
-          ? // (Its first line's middle on its row's, as it rests: title-rest.spec. The ride meets
-            // their baselines, `textLine`'s `mid`.)
-            rowLine0.mid - rowLine0.base - (cardLine(ownField) - cardTop)
+          ? // (Its letters' tops on its row's, as it rests: title-rest.spec. By the lines' middles
+            // the card's bigger letters stood 1.8 px higher on desktops, 18 px over 14, eZLsZ4zG.
+            // The ride meets their baselines, `textLine`'s `mid`.)
+            rowLine0.mid -
+            rowLine0.cap -
+            (textLine(ownField).mid - capHeight(getComputedStyle(ownField)) - cardTop)
           : rowTitle && own
             ? rowTitle.top - (own.top - cardTop)
             : frame.top + EDGE;
