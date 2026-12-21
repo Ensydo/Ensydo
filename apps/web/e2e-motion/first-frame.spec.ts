@@ -126,15 +126,14 @@ const BUDGETS: Budget[] = [
     built: 25,
     why: 'a tap beside it',
   },
-  // (Back: the card starts closing a few frames after the popstate, once the route has changed:
-  // frame 1 to 4 on the runners for the same code; two nightlies began at 4, then 2 on retry, a
-  // release run at 4 twice, c4lRGimY.)
+  // (Back: the card starts closing in the popstate itself. Once the route had changed, it began
+  // 1 to 5 frames after it on the runners for the same code, as SvelteKit awaited its route's
+  // modules: c4lRGimY, eZLsZ4zG.)
   {
     scenario: 'path-long-middle',
     action: 'close-back',
     restyled: 280,
     built: 25,
-    frames: 4,
     why: 'Back',
   },
   // A list's habit opened on a phone: its details slide up in a sheet (gKHkGl2Q; main before it:
@@ -179,12 +178,13 @@ const BUDGETS: Budget[] = [
     ends: true,
     why: 'a task’s link to one far below',
   },
+  // (Back follows in the popstate itself; once the route had changed, 3–5 frames after it on the
+  // runners, eZLsZ4zG.)
   {
     scenario: 'phone-link-switch',
     action: 'list-back',
     restyled: 565,
     built: 30,
-    frames: 4,
     ends: true,
     why: 'Back to the task the link was in',
   },
