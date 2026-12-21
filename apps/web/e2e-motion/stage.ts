@@ -75,7 +75,14 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
   const phone = await page.evaluate(() => navigator.maxTouchPoints > 0);
   let cdp: CDPSession | undefined;
   const session = async () => (cdp ??= await page.context().newCDPSession(page));
-  if (rest) await page.waitForTimeout(rest);
+  if (rest) {
+    await page.waitForTimeout(rest);
+    // Search's warm-up done too: a 20 000-task account's first pass outlasted the rest on a busy
+    // runner and its pieces ran in the measured check (scale phone-check, fQ0FOJLl).
+    await page.waitForFunction(() => !window.motionStage!.searchWarming(), null, {
+      timeout: 60_000,
+    });
+  }
 
   const stage = {
     page,

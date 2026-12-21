@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const prepared: unknown[] = [];
 vi.mock('@ensydo/kernel', () => ({ prepareSearch: (t: unknown) => prepared.push(t) }));
-const { inIdlePieces, prepareSearchIdle } = await import('./search-warm');
+const { inIdlePieces, prepareListsLater, prepareSearchIdle, searchWarming } =
+  await import('./search-warm');
 
 // Idle callbacks run when the test says the page is idle (with `left` ms in the idle period);
 // frames when it draws one.
@@ -135,6 +136,22 @@ describe('inIdlePieces (xFxHrKkQ)', () => {
     expect(listening()).toBe(false);
   });
 
+  it('says when every item has had its turn, and not when cancelled', () => {
+    const done = vi.fn();
+    inIdlePieces(items(6), each, undefined, done);
+    idleMoment(1000);
+    expect(done).not.toHaveBeenCalled();
+    idleMoment(1000);
+    expect(done).toHaveBeenCalledTimes(1);
+    idleMoment(1000);
+    expect(done).toHaveBeenCalledTimes(1);
+
+    const late = vi.fn();
+    inIdlePieces(items(6), each, undefined, late)();
+    idleMoment(1000);
+    expect(late).not.toHaveBeenCalled();
+  });
+
   it('copes with nothing to do', () => {
     inIdlePieces([], each);
     idleMoment(1000);
@@ -159,5 +176,66 @@ describe('prepareSearchIdle', () => {
     idleMoment(1000);
     expect(prepared).toEqual([{ id: 'c' }]);
     expect(listening()).toBe(false);
+  });
+});
+
+describe('prepareListsLater (fQ0FOJLl)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(performance, 'now').mockImplementation(() => 0); // everything in one piece
+  });
+  afterEach(() => vi.useRealTimers());
+  const task = (id: string) => ({ id });
+
+  it('waits, then folds the tasks; a change walks only the arrays it changed', () => {
+    const groceries = [task('milk'), task('eggs')];
+    const errands = [task('post')];
+    const done: { id: string }[] = [];
+    prepareListsLater(() => [groceries, done, errands] as never, 2000);
+    expect(searchWarming()).toBe(true);
+    vi.advanceTimersByTime(1999);
+    idleMoment(1000);
+    expect(prepared).toEqual([]);
+    vi.advanceTimersByTime(1);
+    idleMoment(1000);
+    idleMoment(1000);
+    expect(prepared.map((t) => (t as { id: string }).id)).toEqual(['milk', 'eggs', 'post']);
+    expect(searchWarming()).toBe(false);
+
+    // Eggs checked off: Groceries has a new array, Errands keeps its own.
+    prepared.length = 0;
+    const groceries2 = [task('milk')];
+    const done2 = [groceries[1]!];
+    prepareListsLater(() => [groceries2, done2, errands] as never, 2000);
+    vi.advanceTimersByTime(2000);
+    idleMoment(1000);
+    idleMoment(1000);
+    expect(prepared.map((t) => (t as { id: string }).id)).toEqual(['milk', 'eggs']);
+    expect(searchWarming()).toBe(false);
+  });
+
+  it('an array whose pass was cut short is walked again', () => {
+    const big = [task('a'), task('b'), task('c')];
+    let n = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (n += 5)); // one task per piece
+    prepareListsLater(() => [big] as never, 10);
+    vi.advanceTimersByTime(10);
+    idleMoment(1000); // builds the list
+    idleMoment(1000); // a
+    // A change comes: the next pass takes over and Big wasn't folded whole.
+    prepareListsLater(() => [big] as never, 10);
+    vi.advanceTimersByTime(10);
+    for (let i = 0; i < 5; i++) idleMoment(1000);
+    expect(prepared.map((t) => (t as { id: string }).id)).toEqual(['a', 'a', 'b', 'c']);
+    expect(searchWarming()).toBe(false);
+  });
+
+  it('called off while it waits: nothing runs and nothing is pending', () => {
+    const cancel = prepareListsLater(() => [[task('x')]] as never, 2000);
+    cancel();
+    expect(searchWarming()).toBe(false);
+    vi.advanceTimersByTime(2000);
+    idleMoment(1000);
+    expect(prepared).toEqual([]);
   });
 });

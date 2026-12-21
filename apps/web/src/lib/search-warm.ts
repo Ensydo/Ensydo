@@ -39,6 +39,8 @@ export function inIdlePieces<T>(
   items: readonly T[] | (() => readonly T[]),
   each: (item: T) => void,
   want: () => boolean = () => true,
+  /** Once every item has had its turn (not when cancelled or no longer wanted) */
+  done?: () => void,
 ): () => void {
   let at = 0;
   let list: readonly T[] | null = typeof items === 'function' ? null : items;
@@ -70,7 +72,10 @@ export function inIdlePieces<T>(
       while (at < list.length && performance.now() < until && !inputWaiting());
     }
     if (at < list.length) idle(piece);
-    else stop();
+    else {
+      stop();
+      done?.();
+    }
   };
   if (page) for (const t of INPUT_EVENTS) addEventListener(t, onInput, opts);
   idle(piece);
@@ -78,13 +83,75 @@ export function inIdlePieces<T>(
 }
 
 let cancelLast = () => {};
+/** The warm-up waiting for its time or under way (`searchWarming`) */
+let current: object | null = null;
+
+/**
+ * The warm-up is waiting for its time or under way: the motion stage waits for it before it
+ * measures a tap (fQ0FOJLl), as a 20 000-task account's first pass outlasted any fixed rest on a
+ * busy runner and its pieces ran in the measured check.
+ */
+export const searchWarming = () => current !== null;
 
 /** Folds the tasks' text for search in idle moments (already done ones cost nothing) */
 export function prepareSearchIdle(
   tasks: readonly Searchable[] | (() => readonly Searchable[]),
 ): void {
   cancelLast();
-  cancelLast = inIdlePieces(tasks, prepareSearch);
+  const job = {};
+  current = job;
+  cancelLast = inIdlePieces(tasks, prepareSearch, undefined, () => {
+    if (current === job) current = null;
+  });
+}
+
+/**
+ * The lists' task arrays whose every task has been folded. A list none of whose tasks changed
+ * keeps its array (the kernel's view, `patched`), so it isn't walked again.
+ */
+const foldedArrays = new WeakSet<readonly Searchable[]>();
+
+/**
+ * Folds the text of the tasks in `arrays` (each list's open and done ones), `after` ms from now
+ * in idle moments: only the arrays not folded whole yet, so a change walks the lists it touched,
+ * not the whole account (fQ0FOJLl: at 20 000 tasks every change went through all of them again).
+ * Returns what calls it off while it waits.
+ */
+export function prepareListsLater(
+  arrays: () => readonly (readonly Searchable[])[],
+  after: number,
+): () => void {
+  const job = {};
+  current = job;
+  const timer = setTimeout(() => {
+    cancelLast();
+    current = job;
+    let left: (readonly Searchable[])[] = [];
+    // (Where the pass is: the array, and the index in it.)
+    let a = 0;
+    let i = 0;
+    cancelLast = inIdlePieces(
+      () => {
+        left = arrays().filter((x) => x.length > 0 && !foldedArrays.has(x));
+        return left.flat();
+      },
+      (t) => {
+        prepareSearch(t);
+        if (++i < left[a]!.length) return;
+        foldedArrays.add(left[a]!);
+        a++;
+        i = 0;
+      },
+      undefined,
+      () => {
+        if (current === job) current = null;
+      },
+    );
+  }, after);
+  return () => {
+    clearTimeout(timer);
+    if (current === job) current = null;
+  };
 }
 
 /**
