@@ -7,10 +7,10 @@
  * skips its fetch handler, so offline the network alone would fail it.
  */
 import init, * as wasm from '../../../crates/target/shim-pkg/ensydo_wasm.js';
-import { install, standIns } from '../../../crates/ensydo-wasm/shim/kernel.ts';
-import { portName } from '../../../crates/ensydo-wasm/shim/names.ts';
+import { install, portName, ports } from './kernel';
+import { setPort } from './port';
 
-type Port = <T>(module: string, name: string, real: T) => T;
+type Port = <T>(module: string, name: string) => T;
 
 const url = new URL('../../../crates/target/shim-pkg/ensydo_wasm_bg.wasm', import.meta.url);
 let loaded: Port | null = null;
@@ -24,37 +24,34 @@ export const ready: Promise<void> = (async () => {
   const cached = await caches.match(url.href).catch(() => undefined);
   await init({ module_or_path: cached ?? fetch(url) });
   install(wasm);
-  loaded = standIns(wasm, 'ts') as Port;
+  loaded = ports(wasm);
+  setPort(loaded);
 })();
 // Offline before the WASM was ever cached: the handlers that await `ready` see the failure; it isn't
 // an unhandled rejection besides.
 ready.catch(() => {});
 
-/** What the exports run on in this build. */
-export const runsOn: 'rust' | 'ts' = 'rust';
-
 const glue = wasm as Record<string, unknown>;
 
 /**
- * `module`'s export `name`: a ported function or class calls the kernel's once it has loaded (the
- * glue's export names are there before it has); a ported object's methods likewise, one by one.
- * What isn't ported (the shell's part, data) stays as it is, and works before `ready` too.
+ * `module`'s export `name`: a function or class that calls the kernel's once it has loaded (the
+ * glue's export names are there before it has); an object of functions likewise, one by one.
  */
-export const port: Port = <T>(module: string, name: string, real: T): T => {
+export const port: Port = <T>(module: string, name: string): T => {
   const key = portName(module, name);
   const kernel = () => {
     if (!loaded) throw new Error(`@ensydo/kernel: ${module} ${name} before the WASM loaded`);
-    return loaded(module, name, real);
+    return loaded(module, name);
   };
-  if (typeof real === 'function') return key in glue ? (forwarder(kernel) as T) : real;
-  if (real && typeof real === 'object' && Object.keys(real).some((k) => `${key}_${k}` in glue))
-    return Object.fromEntries(
-      Object.entries(real).map(([k, v]) => [
-        k,
-        `${key}_${k}` in glue ? forwarder(() => (kernel() as Record<string, unknown>)[k]) : v,
-      ]),
-    ) as T;
-  return real;
+  const methods = Object.keys(glue).filter((k) => k.startsWith(`${key}_`));
+  // (One the build lacks: kernel.ts `ports` throws NotPorted once called.)
+  if (key in glue || !methods.length) return forwarder(kernel) as T;
+  return Object.fromEntries(
+    methods.map((k) => {
+      const method = k.slice(key.length + 1);
+      return [method, forwarder(() => (kernel() as Record<string, unknown>)[method])];
+    }),
+  ) as T;
 };
 
 /**

@@ -1,13 +1,12 @@
-import * as core from '@ensydo/core';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MemoryStorage } from './shell/sync/storage';
 
 // The browser build's WASM (crates/ensydo-wasm/shim/build.sh --app), which the service worker
-// loads; CI's jobs that have it set ENSYDO_KERNEL_TEST=required, so there it can't be skipped.
+// loads (the package's tests need a build: runtime.ts).
 const wasm = new URL('../../../crates/target/shim-pkg/ensydo_wasm_bg.wasm', import.meta.url);
-const built = existsSync(wasm) || process.env.ENSYDO_KERNEL_TEST === 'required';
 
-describe.runIf(built)("the service worker's runtime", () => {
+describe("the service worker's runtime", () => {
   it('loads the WASM from the cache, and its exports work once it has', async () => {
     const asked: string[] = [];
     Object.assign(globalThis, {
@@ -21,22 +20,22 @@ describe.runIf(built)("the service worker's runtime", () => {
       },
     });
     const sw = await import('./runtime-sw');
-    const shortId = sw.port('ids.ts', 'shortId', core.shortId);
-    const SyncEngine = sw.port('sync/engine.ts', 'SyncEngine', core.SyncEngine);
+    const shortId = sw.port<(id: string) => string>('ids.ts', 'shortId');
+    const SyncEngine = sw.port<abstract new (...a: never[]) => object>(
+      'sync/engine.ts',
+      'SyncEngine',
+    );
     const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
     // Before the WASM runs, a call says so rather than running the TS.
     expect(() => shortId(id)).toThrow(/before the WASM loaded/);
-    expect(sw.port('sync/storage.ts', 'coldCutoff', core.coldCutoff)).toBe(core.coldCutoff);
     await sw.ready;
     expect(asked).toEqual([expect.stringMatching(/ensydo_wasm_bg\.wasm$/)]);
 
-    expect(shortId(id)).toBe(core.shortId(id));
-    // Data stays as it is; a class constructs the kernel's, which `instanceof` knows.
-    expect(sw.port('schema.ts', 'PRIORITY_NAMES', core.PRIORITY_NAMES)).toBe(core.PRIORITY_NAMES);
+    expect(shortId(id)).toBe('0TMXp8QPR6yGvKuV2GZQ10');
+    // A class constructs the kernel's, which `instanceof` knows.
     const Engine = SyncEngine as unknown as new (...a: unknown[]) => object;
-    const engine = new Engine(new core.MemoryStorage(), {});
+    const engine = new Engine(new MemoryStorage(), {});
     expect(engine).toBeInstanceOf(SyncEngine);
-    expect(engine).not.toBeInstanceOf(core.SyncEngine);
   });
 });
