@@ -1,8 +1,11 @@
-//! The checklist on a task's card: turning its notes into a checklist and back, and ticking a
-//! line (`checklist.svelte.ts` `toggleChecklist`, `apps/web/src/lib/checklist.ts`).
+//! The checklist on a task's card: turning its notes into a checklist and back
+//! (`checklist.svelte.ts` `toggleChecklist`, `apps/web/src/lib/checklist.ts`), and adding,
+//! ticking, editing, moving and deleting a line, with Undo.
 //!
 //! The lines live in the task's `checklist` map, written entry by entry
-//! ([`update_checklist`]); the mode is the task's `checklistMode`.
+//! ([`update_checklist`]); the mode is the task's `checklistMode`. A change to one line is the
+//! kernel's [`checklist::change`], which the web's checklist editor calls with the same input
+//! (DR-2, docs/decisions/2026-12-21-every-user-change-is-a-core-event.md).
 
 use std::rc::Rc;
 
@@ -10,6 +13,7 @@ use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::orders_between;
+use ensydo_kernel::repo::checklist::{self, Change};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{update_checklist, update_item};
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -41,7 +45,8 @@ pub enum Event {
         #[serde(default)]
         body: Option<String>,
     },
-    /// Add an item: a line saying `text` (trimmed; nothing when empty) after task `id`'s others.
+    /// Add an item: a line saying `text` (trimmed; nothing when empty) after the open line
+    /// `after`, or after task `id`'s others.
     Add {
         /// The time (ms).
         now: i64,
@@ -49,6 +54,9 @@ pub enum Event {
         id: String,
         /// What it says.
         text: String,
+        /// The open line it goes after; none: at the end.
+        #[serde(default)]
+        after: Option<String>,
     },
     /// A line's box: line `line` of task `id` ticked (`done`) or unticked.
     Tick {
@@ -61,6 +69,81 @@ pub enum Event {
         /// Ticked.
         done: bool,
     },
+    /// A tap on a line and typing: line `line` of task `id` says `text` (a line break becomes a
+    /// space).
+    Edit {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The line.
+        line: String,
+        /// The new text.
+        text: String,
+    },
+    /// A drag: open line `line` of task `id` goes to place `to` among the open lines (counted
+    /// without it). The core works out its order (and the others', when they're too close).
+    Move {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The line.
+        line: String,
+        /// Its new place, 0 the first.
+        to: usize,
+    },
+    /// Delete line `line` of task `id`; the shell's toast offers [`Event::Restore`] as its Undo
+    /// (`toast_checklist_deleted`).
+    Delete {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The line.
+        line: String,
+    },
+    /// Undo of [`Event::Delete`]: line `line` of task `id` comes back where it was.
+    Restore {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The line.
+        line: String,
+    },
+}
+
+impl Event {
+    /// The time and the task.
+    fn at(&self) -> (i64, &str) {
+        match self {
+            Self::Mode { now, id, .. }
+            | Self::Add { now, id, .. }
+            | Self::Tick { now, id, .. }
+            | Self::Edit { now, id, .. }
+            | Self::Move { now, id, .. }
+            | Self::Delete { now, id, .. }
+            | Self::Restore { now, id, .. } => (*now, id),
+        }
+    }
+
+    /// The kernel's change of one line, for every Event but [`Event::Mode`].
+    fn change(&self) -> Option<Change> {
+        Some(match self.clone() {
+            Self::Mode { .. } => return None,
+            Self::Add { text, after, .. } => Change::Add {
+                text,
+                after,
+                line: None,
+            },
+            Self::Tick { line, done, .. } => Change::Tick { line, done },
+            Self::Edit { line, text, .. } => Change::Edit { line, text },
+            Self::Move { line, to, .. } => Change::Move { line, to },
+            Self::Delete { line, .. } => Change::Delete { line },
+            Self::Restore { line, .. } => Change::Restore { line },
+        })
+    }
 }
 
 /// A line taken out of the notes: its text and whether its box was ticked.
@@ -138,18 +221,12 @@ fn is_note(stored: &Obj) -> bool {
 
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
-    let now = match &event {
-        Event::Mode { now, .. } | Event::Add { now, .. } | Event::Tick { now, .. } => *now,
-    };
+    let now = event.at().0;
     host.run_task(now, fx, move |engine| async move {
-        let (id, done) = match &event {
-            Event::Mode { id, .. } | Event::Add { id, .. } | Event::Tick { id, .. } => (
-                id.clone(),
-                match engine {
-                    Some(engine) => run(&engine, &event).await,
-                    None => Err("the engine isn't open".to_owned()),
-                },
-            ),
+        let id = event.at().1.to_owned();
+        let done = match engine {
+            Some(engine) => run(&engine, &event).await,
+            None => Err("the engine isn't open".to_owned()),
         };
         let (wrote, error) = match done {
             Ok(true) => (vec![id], None),
@@ -176,8 +253,17 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
 async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
     let engine = engine.as_ref();
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
-    let (Event::Mode { now, id, .. } | Event::Add { now, id, .. } | Event::Tick { now, id, .. }) =
-        event;
+    let (now, id) = event.at();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "ms since 1970 fit an f64 exactly"
+    )]
+    if let Some(change) = event.change() {
+        return checklist::change(engine, id, &change, now as f64)
+            .await
+            .map(|line| line.is_some())
+            .map_err(err);
+    }
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     let Some(stored) = record
         .and_then(|r| r.payload)
@@ -191,7 +277,7 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
         clippy::cast_precision_loss,
         reason = "ms since 1970 fit an f64 exactly"
     )]
-    let at = *now as f64;
+    let at = now as f64;
     let stamp = iso_string(at).map_err(err)?;
     let lines = checklist_items(stored.get("checklist").and_then(Value::as_object));
     let body = match event {
@@ -207,35 +293,6 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
     let mut changes: IndexMap<String, Obj> = IndexMap::new();
     let mut fields = Obj::new();
     match event {
-        Event::Tick { line, done, .. } => {
-            if !lines
-                .iter()
-                .any(|l| l.get("id").and_then(Value::as_str) == Some(line))
-            {
-                return Ok(false);
-            }
-            let mut c = Obj::new();
-            c.insert(
-                "done".into(),
-                if *done { json!(stamp) } else { Value::Null },
-            );
-            changes.insert(line.clone(), c);
-        }
-        Event::Add { text, .. } => {
-            let text = text.trim();
-            if text.is_empty() || !mode || is_note(&stored) {
-                return Ok(false);
-            }
-            let order = orders_between(last.as_deref(), None, 1)
-                .map_err(|e| e.to_string())?
-                .pop()
-                .ok_or("no order")?;
-            let mut c = Obj::new();
-            c.insert("text".into(), json!(text));
-            c.insert("done".into(), Value::Null);
-            c.insert("order".into(), json!(order));
-            changes.insert(new_id(&mut ShellRandom(&engine.shell)), c);
-        }
         Event::Mode { on: true, .. } => {
             if mode || is_note(&stored) {
                 return Ok(false);
@@ -281,6 +338,8 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
             fields.insert("body".into(), json!(join_checklist(body, &items)));
             fields.insert("checklistMode".into(), json!(false));
         }
+        // One line's change: the kernel's, above.
+        _ => return Ok(false),
     }
     if !changes.is_empty() {
         update_checklist(engine, id, &changes, at)
