@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test, setUp, clippedEdges } from './helpers';
 
 /**
@@ -11,6 +11,19 @@ import { test, setUp, clippedEdges } from './helpers';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const SITE = 'https://ensydo.com/';
+
+/** Where the focus is, the account button's state, what's open: a failure's context */
+const keyState = (a: Page) =>
+  a.evaluate(() => {
+    const f = document.activeElement as HTMLElement | null;
+    const icon = document.querySelector('[data-testid=sidebar-account]');
+    return [
+      `focus: ${f ? `${f.localName}[data-testid=${f.dataset.testid ?? ''}]` : 'none'}`,
+      `account: ${icon ? `aria-expanded=${icon.getAttribute('aria-expanded')} data-state=${icon.getAttribute('data-state')} connected=${icon.isConnected}` : 'gone'}`,
+      `open: ${[...document.querySelectorAll('[role=menu],[role=dialog]')].map((m) => `${m.getAttribute('role')}:${m.getAttribute('data-state')}`).join(' ') || 'nothing'}`,
+      `url: ${location.pathname}, ${Math.round(performance.now())} ms after the page's start`,
+    ].join('\n');
+  });
 
 // @feature:account.menu @feature:settings.get-apps @feature:sync.status
 test('the account menu: Get the apps, Help with Website and Reload page; Sync now keeps the focus', async ({
@@ -100,7 +113,13 @@ test('the account menu: Get the apps, Help with Website and Reload page; Sync no
     await a.evaluate(() => ((window as unknown as { before?: true }).before = true));
     await icon.focus();
     await a.keyboard.press('Enter');
-    await expect(menu).toBeVisible();
+    await expect(menu)
+      .toBeVisible()
+      .catch(async (e: Error) => {
+        // (Flaky on CI, never locally: where the Enter went and what the trigger says, VZbYkqFI.)
+        e.message += `\n${await keyState(a)}`;
+        throw e;
+      });
     // (The menu moves the focus to an item a tick after it shows: keys pressed before that went to
     // the menu itself, and Reload page wasn't reached; AhmccAkR. Pressed again until it has.)
     const loaded = a.waitForEvent('load');

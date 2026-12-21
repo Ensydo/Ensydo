@@ -75,7 +75,9 @@ describe('installHotPathGuard (9Ro5GapB)', () => {
       }),
     ]);
     expect(console.warn).toHaveBeenCalledWith(
-      expect.stringContaining('[hot-path] link codes ran in pointerdown on document'),
+      expect.stringMatching(
+        /^\[hot-path\] link codes ran in pointerdown on document, \d+ ms after it \(\d+ ms after the page's start\)/,
+      ),
     );
   });
 

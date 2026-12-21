@@ -105,7 +105,12 @@ export function installHotPathGuard() {
     Error.stackTraceLimit = limit;
     // (Anything that runs before the frame is in the window, a timer or a sync's merge too: `after`
     // and the stack tell the tap's own work from that.)
-    reports.push({ name, interaction, after: Math.round(performance.now() - w.at), stack });
-    console.warn(`[hot-path] ${name} ran in ${interaction}\n${stack}`);
+    const after = Math.round(performance.now() - w.at);
+    reports.push({ name, interaction, after, stack });
+    // (When, in the line: on CI it's all a flaky run leaves, and a builder that came 1 ms after the
+    // key is the key's, one 400 ms after it something the start was still doing, VZbYkqFI.)
+    console.warn(
+      `[hot-path] ${name} ran in ${interaction}, ${after} ms after it (${Math.round(performance.now())} ms after the page's start)\n${stack}`,
+    );
   });
 }
