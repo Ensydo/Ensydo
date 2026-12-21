@@ -1,15 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { loadKernelPackage as load, type KernelGlue as Glue } from '@ensydo/kernel/load';
 
 /**
  * What the CLI calls in the Rust kernel's WASM build (rust-core.ts, `ensydo data-check`): ensydo-wasm, the
  * kernel under the TS core's API (crates/docs/wasm-shim.md), each export named
  * `<module>__<export>` after the TS function it ports.
  */
-export interface KernelGlue {
-  initSync(init: { module: Uint8Array }): unknown;
-  installErrors(classes: Record<string, unknown>): void;
-  installHost(host: object): void;
-  installRejoinMoved(fn: unknown): void;
+export interface KernelGlue extends Glue {
   /** `sync/open.ts` `openRecords` */
   sync_open__openRecords(jobs: unknown[]): Promise<unknown[]>;
   /** `keys.ts` `openFromUser` */
@@ -25,14 +21,8 @@ export interface KernelPackage {
 }
 
 /**
- * The kernel as `crates/dev/cli-kernel.sh` builds it into crates/target/cli-kernel, or null when it
- * hasn't. This is the source's way (tests, `pnpm dev`); the CLI's bundle replaces this module with
- * the kernel it embeds (dev/build.ts).
+ * The kernel @ensydo/kernel loads (`load.ts`: as `crates/dev/cli-kernel.sh` built it into
+ * crates/target), or null when there's none; the same instance its entry points run on. The CLI's
+ * bundle replaces `@ensydo/kernel/load` with the kernel it embeds (dev/build.ts).
  */
-export async function loadKernelPackage(): Promise<KernelPackage | null> {
-  const dir = new URL('../../../crates/target/cli-kernel/', import.meta.url);
-  const wasm = new URL('ensydo_wasm_bg.wasm', dir);
-  if (!existsSync(wasm)) return null;
-  const glue = (await import(new URL('ensydo_wasm.js', dir).href)) as KernelGlue;
-  return { glue, wasm: readFileSync(wasm) };
-}
+export const loadKernelPackage = () => load() as Promise<KernelPackage | null>;

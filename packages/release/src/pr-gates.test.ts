@@ -123,6 +123,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     const shim = (...changed: string[]) => plan(changed, sel([]), none).shim;
     expect(shim('packages/core/src/keys.ts')).toBe(true);
     expect(shim('crates/ensydo-kernel/src/keys.rs')).toBe(true);
+    expect(shim('packages/kernel/src/index.ts')).toBe(true);
     expect(shim('crates/ensydo-wasm/shim/not-kernel/x.test.ts.not-kernel')).toBe(true);
     expect(shim('crates/Cargo.lock')).toBe(true);
     expect(shim('pnpm-lock.yaml')).toBe(true);

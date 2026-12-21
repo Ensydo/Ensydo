@@ -262,6 +262,9 @@ importers:
       '@ensydo/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@ensydo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -665,6 +668,12 @@ importers:
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
+
+  packages/kernel:
+    dependencies:
+      '@ensydo/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/release:
     dependencies:

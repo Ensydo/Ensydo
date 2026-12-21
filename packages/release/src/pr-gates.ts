@@ -54,11 +54,13 @@ const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
 
 /**
  * What the shim's run sees (crates/docs/wasm-shim.md): `packages/core`'s tests on
- * `ensydo-wasm` and the crates it builds, and the dependencies both install. Not the Rust server,
+ * `ensydo-wasm` and the crates it builds, @ensydo/kernel (packages/kernel, whose entry points it
+ * checks against both), and the dependencies they install. Not the Rust server,
  * which the shim doesn't build, nor the crates' docs.
  */
 export const SHIM_SEES = [
   /^packages\/core\//,
+  /^packages\/kernel\//,
   /^crates\/(?!ensydo-server\/|docs\/|AGENTS\.md$)/,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
 ];

@@ -27,6 +27,7 @@ apps/extension  browser extension (web clipper): the web app's build plus a serv
 apps/cli        `ensydo` command line client and MCP server, used by agents (Node, SQLite)
 apps/site       website (Astro): marketing pages, user guide (/guide/), docs (/docs/)
 packages/core   data model, crypto, HLC, merge, sync engine, account flows, protocol types (used by every client)
+packages/kernel @ensydo/kernel: the core's API on the Rust kernel (ensydo-wasm), generated (dev/gen.ts); replaces packages/core import by import (decisions/2026-12-21-no-typescript-core.md)
 packages/client typed API client (hono/client on the API's types, `api-types.ts`) and its error handling, used by the web app and the CLI
 packages/release release tooling (release.yml's steps, CI's plan, dev/pr)
 crates          Rust workspace: the server (ensydo-server: the API; also serves the built web app), the kernel and its WASM (crates/AGENTS.md)

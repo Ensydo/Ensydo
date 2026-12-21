@@ -29,6 +29,7 @@ on:
       # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
       - 'packages/client/**'
+      - 'packages/kernel/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -42,6 +43,7 @@ on:
       # The CLI runs on the kernel (job `cli-kernel`): its own code and what its bundle swaps.
       - 'apps/cli/**'
       - 'packages/client/**'
+      - 'packages/kernel/**'
   workflow_dispatch:
 
 defaults:

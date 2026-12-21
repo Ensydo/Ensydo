@@ -1,0 +1,30 @@
+{
+  "name": "@ensydo/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol.ts",
+    "./groups": "./src/groups.ts",
+    "./protocol-groups": "./src/protocol-groups.ts",
+    "./calendar": "./src/calendar.ts",
+    "./calendar-fetch": "./src/calendar-fetch.ts",
+    "./page-title": "./src/page-title.ts",
+    "./redact": "./src/redact.ts",
+    "./uuid": "./src/uuid.ts",
+    "./wire": "./src/wire.ts",
+    "./forge": "./src/forge.ts",
+    "./load": "./src/load.ts"
+  },
+  "scripts": {
+    "check": "tsgo -p .",
+    "gen": "node dev/gen.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run"
+  },
+  "dependencies": {
+    "@ensydo/core": "workspace:*"
+  }
+}
