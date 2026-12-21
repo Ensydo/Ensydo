@@ -1,0 +1,234 @@
+//! The screens' tests.
+
+use super::update::changed_ids;
+use crate::boundary::{Effect, Request, SyncOp};
+use crate::features::sync::Call;
+
+fn tell(op: SyncOp) -> Request {
+    Request {
+        id: None,
+        effect: Effect::Sync(op),
+    }
+}
+
+#[test]
+fn a_sync_and_a_finished_write_name_what_changed() {
+    let requests = [
+        tell(SyncOp::Received {
+            ids: vec!["b".into(), "a".into()],
+        }),
+        tell(SyncOp::Done {
+            call: Call::Write { id: "c".into() },
+            error: None,
+        }),
+        tell(SyncOp::Done {
+            call: Call::Write { id: "d".into() },
+            error: Some("refused".into()),
+        }),
+        tell(SyncOp::Done {
+            call: Call::Sync,
+            error: None,
+        }),
+    ];
+    assert_eq!(
+        changed_ids(&requests),
+        (vec!["a".to_owned(), "b".to_owned(), "c".to_owned()], true)
+    );
+    assert!(!changed_ids(&requests[..1]).1);
+    // A routine's ⋯ menu names what it wrote.
+    let set = |error: Option<String>| {
+        tell(SyncOp::Done {
+            call: Call::RoutineSet {
+                id: "h".into(),
+                set: crate::features::routine::Set::Deleted { deleted: true },
+                name: String::new(),
+                undo: None,
+                written: vec!["h".into()],
+            },
+            error,
+        })
+    };
+    assert_eq!(changed_ids(&[set(None)]).0, ["h"]);
+    assert!(changed_ids(&[set(Some("refused".into()))]).0.is_empty());
+}
+
+/// The records with a part in reminders and the settings record are kept as sets as records
+/// come, change and go, so the Reminders tool and Settings don't walk every record.
+#[test]
+fn reminder_and_settings_records_are_kept_as_they_change() {
+    use ensydo_kernel::view::Record;
+    use serde_json::json;
+
+    use super::Screens;
+
+    let mut s = Screens::default();
+    let put = |s: &mut Screens, id: &str, payload: serde_json::Value| {
+        s.builder.add(Record {
+            id: id.into(),
+            space_id: "me".into(),
+            payload: payload.as_object().cloned(),
+        });
+        s.note(id);
+    };
+    // An open task with a start counts (`concernsReminders`); a done one doesn't.
+    let task = |done: bool| {
+        json!({ "type": "item", "fields": { "kind": "task", "title": "t", "order": "a",
+            "start": { "date": "2026-12-15", "time": "09:00" }, "reminders": [0],
+            "completedAt": done.then_some("2026-12-15T10:00:00.000Z") } })
+    };
+    put(&mut s, "t", task(false));
+    put(&mut s, "done", task(true));
+    put(
+        &mut s,
+        "note",
+        json!({ "type": "item", "fields": { "kind": "note", "order": "a" } }),
+    );
+    put(&mut s, "set", json!({ "type": "settings", "fields": {} }));
+    assert_eq!(s.reminder_ids.iter().collect::<Vec<_>>(), ["set", "t"]);
+    assert_eq!(s.settings_ids.iter().collect::<Vec<_>>(), ["set"]);
+    put(&mut s, "t", task(true));
+    s.builder.remove("set");
+    s.note("set");
+    assert!(s.reminder_ids.is_empty());
+    assert!(s.settings_ids.is_empty());
+}
+
+/// Settings (shown for the whole run by the Android app, for the rows' swipes) is worked out
+/// again only when a task carrying tags was touched, or more than tasks (the settings record):
+/// a plain task write doesn't walk every task for its tags.
+#[test]
+fn settings_is_worked_out_again_only_when_its_tags_can_change() {
+    use std::collections::BTreeMap;
+
+    use ensydo_kernel::view::Record;
+    use serde_json::json;
+
+    use super::{Screen, ScreenKey, Screens, Touched, fallback_cx};
+    use crate::feature::Effects;
+
+    let mut s = Screens {
+        cx: Some(fallback_cx(0)),
+        loaded: true,
+        ..Screens::default()
+    };
+    let task = |tags: serde_json::Value| {
+        json!({ "id": "t", "listId": "l", "kind": "task", "title": "t", "tags": tags })
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
+    };
+    s.builder.add(Record {
+        id: "set".into(),
+        space_id: "me".into(),
+        payload: json!({ "type": "settings", "fields": { "swipeRight": "delete" } })
+            .as_object()
+            .cloned(),
+    });
+    s.note("set");
+    let open = BTreeMap::new();
+    let refresh = |s: &mut Screens, touched: Option<&Touched>| {
+        s.shown.insert(ScreenKey::Settings, Screen::Loading);
+        let mut fx = Effects::new(&open, 1);
+        s.refresh_telling(&mut fx, std::collections::BTreeSet::new(), touched);
+        matches!(s.shown.get(&ScreenKey::Settings), Some(Screen::Settings(_)))
+    };
+    // A task without tags, as it was and is now: kept as it was.
+    let plain = Touched {
+        tasks: vec![task(json!([])), task(json!([]))],
+    };
+    assert!(!refresh(&mut s, Some(&plain)));
+    // Tagged now, or as it was: worked out again.
+    let tagged = Touched {
+        tasks: vec![task(json!([])), task(json!(["work"]))],
+    };
+    assert!(refresh(&mut s, Some(&tagged)));
+    let untagged = Touched {
+        tasks: vec![task(json!(["work"])), task(json!([]))],
+    };
+    assert!(refresh(&mut s, Some(&untagged)));
+    // The settings record (more than tasks): worked out again, with its swipes.
+    assert!(refresh(&mut s, None));
+    let Some(Screen::Settings(set)) = s.shown.get(&ScreenKey::Settings) else {
+        panic!("no settings");
+    };
+    assert_eq!(set.prefs.swipe_right, "delete");
+}
+
+/// A routine's details ask for its own list's people (archived or not), the Routines page
+/// for every chore taking turns, Today only for the user's own.
+#[test]
+fn routines_screens_want_the_people_of_chores_taking_turns() {
+    use std::collections::BTreeMap;
+
+    use ensydo_kernel::view::ViewData;
+    use serde_json::json;
+
+    use super::{ScreenKey, fallback_cx, wanted_people};
+
+    let chore = |id: &str, list: &str, more: serde_json::Value| {
+        let mut h = json!({
+            "id": id, "listId": list, "takesPart": false,
+            "routine": { "kind": "chore", "who": { "mode": "turns", "members": [] } },
+        });
+        h.as_object_mut()
+            .into_iter()
+            .for_each(|o| o.extend(more.as_object().cloned().unwrap_or_default()));
+        h.as_object().cloned().unwrap_or_default()
+    };
+    let mut cx = fallback_cx(0);
+    cx.me = Some("me".into());
+    let view = ViewData {
+        habits: vec![chore("a", "l1", json!({}))],
+        archived_habits: vec![chore("b", "l2", json!({ "archivedAt": "2026-01-01" }))],
+        ..ViewData::default()
+    };
+    let wanted = |key: ScreenKey| {
+        let shown = BTreeMap::from([(key, super::Screen::Loading)]);
+        wanted_people(&shown, Some(&cx), &view, &[])
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    assert!(wanted(ScreenKey::Today).is_empty());
+    assert_eq!(
+        wanted(ScreenKey::Routines {
+            look: super::routines_page::RoutinesLook::default()
+        }),
+        ["l1"]
+    );
+    assert_eq!(wanted(ScreenKey::Routine { id: "b".into() }), ["l2"]);
+}
+
+/// A members screen whose ask failed (offline) asks again once a sync reached the server,
+/// not after a sync that failed.
+#[test]
+fn a_failed_ask_is_tried_again_after_a_sync() {
+    use std::collections::BTreeMap;
+
+    use super::{PeopleSlot, ScreenKey, Screens, people};
+    use crate::feature::Effects;
+
+    let mut s = Screens::default();
+    let key = ScreenKey::Members { list: "l1".into() };
+    s.shown.insert(key.clone(), super::Screen::Loading);
+    s.people.insert(
+        "l1".into(),
+        PeopleSlot {
+            failed: true,
+            ..PeopleSlot::default()
+        },
+    );
+    let open = BTreeMap::new();
+    let mut asked = Vec::new();
+    let mut step = |s: &mut Screens, error: Option<&str>| {
+        let mut fx = Effects::new(&open, 1);
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: Call::Sync,
+            error: error.map(str::to_owned),
+        }));
+        people(s, &mut fx, |list, _| asked.push(list));
+    };
+    step(&mut s, Some("offline"));
+    step(&mut s, None);
+    assert_eq!(asked, ["l1"]);
+    assert!(s.asking.contains("l1"));
+}

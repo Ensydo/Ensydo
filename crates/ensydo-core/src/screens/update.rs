@@ -1,0 +1,399 @@
+//! The screens' events and the answers to what they asked for.
+
+use super::*;
+
+/// Handles an [`Event`].
+pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
+    match event {
+        Event::Start {
+            now,
+            zone,
+            me,
+            inbox_name,
+            language,
+            week_starts_on,
+            email,
+            server,
+        } => {
+            let tz = Tz::named(&zone);
+            s.server = server;
+            s.zone = zone;
+            s.shell_week_start = i64::from(week_starts_on.unwrap_or(1).min(1));
+            s.kept.clear();
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let now = now as f64;
+            s.cx = Some(Cx {
+                now,
+                today: tz.local_date(now),
+                tz,
+                me,
+                inbox_name,
+                language,
+                week_start: s.shell_week_start,
+                email,
+            });
+            s.generation = s.generation.wrapping_add(1);
+            s.loaded = false;
+            s.spaces_read = false;
+            s.stale.clear();
+            // The kept screens first, then every record.
+            fx.ask(
+                Effect::Storage(StorageOp::GetMeta {
+                    key: kept::KEY.to_owned(),
+                }),
+                crate::Waiting::Screens(Waiting::Kept {
+                    generation: s.generation,
+                }),
+            );
+            s.refresh(fx);
+        }
+        Event::Tick { now } => {
+            let Some(cx) = s.cx.as_mut() else { return };
+            let now_ms = now;
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            let now = now as f64;
+            cx.now = now;
+            let today = cx.tz.local_date(now);
+            let new_day = today != cx.today;
+            if new_day {
+                cx.today = today;
+            }
+            // The shell's one timer has fired (perhaps a little early): the next due time is
+            // told again even when it's the same.
+            s.calendars.wake_at = None;
+            let changed = s.calendars_step(fx);
+            // Today's and Upcoming's events turn past as the clock moves.
+            let event_ended = matches!(
+                s.shown.get(&ScreenKey::Today),
+                Some(Screen::Today(t)) if t.events.next_change_at.is_some_and(|at| at <= now_ms)
+            ) || matches!(
+                s.shown.get(&ScreenKey::Upcoming),
+                Some(Screen::Upcoming(u)) if u.events.next_change_at.is_some_and(|at| at <= now_ms)
+            );
+            // A reminder comes due, or a missed one leaves the week.
+            let reminder_moved = s.shown.values().any(|v| {
+                matches!(v, Screen::Reminders(r) if r.next_change_at.is_some_and(|at| at <= now))
+            });
+            // The next alarm's time came: the alarms are worked out from then.
+            let alarm_came = matches!(
+                s.shown.get(&ScreenKey::Alarms),
+                Some(Screen::Alarms(a)) if a.next_change_at.is_some_and(|at| at <= now)
+            );
+            // A note turns a week old.
+            let note_aged = s.shown.values().any(|v| {
+                matches!(v, Screen::Notes(n) if n.next_change_at.is_some_and(|at| at <= now_ms))
+            });
+            // Tonight's reminder chips lose an hour.
+            let card_moved = s.shown.values().any(
+                |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
+            );
+            if new_day || changed || reminder_moved || alarm_came || card_moved || note_aged {
+                s.refresh(fx);
+            } else if event_ended {
+                // Only the events moved: the tasks' parts stay as they are.
+                s.refresh_events(fx);
+            }
+        }
+        Event::Show { key } => {
+            // A members screen asks for its people each time it's shown (the dialog's `load()`),
+            // unless an ask is on its way already, and is told once, after the ask ([`people`]).
+            if let ScreenKey::Members { list } = &key {
+                let asking = s.asking.contains(list);
+                let slot = s.people.entry(list.clone()).or_default();
+                slot.stale = !asking;
+                slot.failed = false;
+                let screen = s.compute(&key);
+                s.shown.insert(key.clone(), screen);
+                s.unannounced.insert(key);
+                return;
+            }
+            let screen = s.compute(&key);
+            let spaces = needs_spaces(&key);
+            if s.shown.get(&key) != Some(&screen) {
+                s.shown.insert(key.clone(), screen);
+                fx.tell(Effect::Screens { changed: vec![key] });
+            }
+            if spaces && s.cx.is_some() {
+                s.read_spaces(fx);
+            }
+        }
+        Event::Window { key, from, to } => {
+            // Kept for a screen not shown yet too: a shell sends it before `Show`, so the first
+            // model it reads is already the window (not a whole long list).
+            let at = (from, to.max(from));
+            if s.windows.insert(key.clone(), at) != Some(at) && s.shown.contains_key(&key) {
+                fx.tell(Effect::Screens { changed: vec![key] });
+            }
+        }
+        Event::Hide { key } => {
+            // The people it needed are let go by [`people`], unless Today still needs them.
+            s.shown.remove(&key);
+            s.tallies.remove(&key);
+            s.windows.remove(&key);
+        }
+        Event::Changed { ids } => s.reread(ids, fx),
+        Event::Keep => {
+            let Some(cx) = s.cx.as_ref().filter(|_| s.loaded) else {
+                return;
+            };
+            // Today too when it isn't shown: the screen a start most wants at once.
+            let today =
+                (!s.shown.contains_key(&ScreenKey::Today)).then(|| s.compute(&ScreenKey::Today));
+            let shown = s
+                .shown
+                .iter()
+                .chain(today.as_ref().map(|t| (&ScreenKey::Today, t)));
+            if let Some(value) = kept::write(cx, &s.zone, shown) {
+                fx.ask(
+                    Effect::Storage(StorageOp::SetMeta {
+                        key: kept::KEY.to_owned(),
+                        value,
+                    }),
+                    crate::Waiting::Screens(Waiting::Keep),
+                );
+            }
+        }
+        Event::RefreshCalendars { id } => {
+            calendars::refresh(&mut s.calendars, id.as_deref(), s.builder.view());
+            if s.calendars_step(fx) {
+                s.refresh(fx);
+            }
+        }
+        Event::TryCalendar { url, then } => {
+            calendars::try_link(&mut s.calendars, &url, then, s.builder.view(), fx);
+            s.refresh(fx);
+        }
+        Event::ForgetCalendarCheck => {
+            if calendars::forget_check(&mut s.calendars) {
+                s.refresh(fx);
+            }
+        }
+        Event::CardTask { id } => {
+            if s.held != id {
+                // Closed (or another task): the one held leaves the views it no longer belongs in.
+                let left = s.held.is_some();
+                s.held = id;
+                if left {
+                    s.refresh(fx);
+                }
+            }
+        }
+    }
+}
+
+/// The write a tried calendar link left ([`Event::TryCalendar`]), for the calendar feature to
+/// carry out (the core's `follow`).
+pub fn calendar_write(s: &mut Screens) -> Option<calendars::CalendarWrite> {
+    calendars::take_write(&mut s.calendars)
+}
+
+/// Continues after storage answered a [`Waiting`]. Answers for an earlier start are dropped.
+///
+/// # Errors
+/// [`WrongAnswer`] when storage answered with the wrong kind of answer.
+pub fn resolve(
+    s: &mut Screens,
+    model: &mut Model,
+    waiting: Waiting,
+    answer: Answer,
+    fx: &mut Effects<'_>,
+) -> Result<(), WrongAnswer> {
+    match (waiting, answer) {
+        (Waiting::Load { generation }, Answer::Records { records }) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            // Only what moved goes to the builder: a record at the `rev` and `seq` it has is as it
+            // was, one it knows newer is kept (a write read again meanwhile: `take`), one the
+            // read doesn't have went (a list left, a purge).
+            let mut read: BTreeSet<String> = BTreeSet::new();
+            let mut moved: Vec<(String, Option<LocalRecord>)> = Vec::new();
+            for r in records {
+                read.insert(r.id.clone());
+                if s.revs.get(&r.id) != Some(&(r.rev, r.seq)) {
+                    moved.push((r.id.clone(), Some(r)));
+                }
+            }
+            moved.extend(
+                s.revs
+                    .keys()
+                    .filter(|id| !read.contains(*id))
+                    .map(|id| (id.clone(), None)),
+            );
+            // (Read again after a sync, the screens shown keep their models unless what moved
+            // concerns them; the first read after a start works every screen out.)
+            let again = s.loaded;
+            s.loaded = true;
+            // Every shown screen is worked out now; one whose model is the kept one isn't told.
+            s.kept.clear();
+            s.apply(moved, again, fx);
+            let stale = std::mem::take(&mut s.stale);
+            s.reread(stale.into_iter().collect(), fx);
+        }
+        (Waiting::Reread { generation, ids }, Answer::Many { records }) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if records.len() != ids.len() {
+                model.error = Some(crate::features::list::wrong_answer());
+                return Err(WrongAnswer);
+            }
+            s.apply(ids.into_iter().zip(records).collect(), true, fx);
+        }
+        (Waiting::CalendarCache, answer) => {
+            let cx = s.cx.as_ref().filter(|_| s.loaded);
+            match calendars::cache_read(&mut s.calendars, answer, s.builder.view(), cx, fx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        (Waiting::CalendarFetch(w), answer) => {
+            let cx = s.cx.as_ref().filter(|_| s.loaded);
+            match calendars::fetched(&mut s.calendars, &w, answer, s.builder.view(), cx, fx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        (Waiting::CalendarTry(w), answer) => {
+            let cx = s.cx.as_ref();
+            match calendars::tried(&mut s.calendars, &w, answer, s.builder.view(), cx) {
+                Ok(true) => s.refresh(fx),
+                Ok(false) => {}
+                Err(e) => {
+                    model.error = Some(crate::features::list::wrong_answer());
+                    return Err(e);
+                }
+            }
+        }
+        // A file that couldn't be kept is fetched again on the next start.
+        (Waiting::CalendarWrite, Answer::Done | Answer::Failed { .. }) => {}
+        // Screens that couldn't be kept are worked out at the next start, as before.
+        (Waiting::Keep, Answer::Done | Answer::Failed { .. }) => {}
+        (Waiting::Kept { generation }, answer @ (Answer::Meta { .. } | Answer::Failed { .. })) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if let (Answer::Meta { value: Some(value) }, Some(cx)) = (answer, s.cx.as_ref()) {
+                s.kept = kept::read(&value, cx, &s.zone).into_iter().collect();
+            }
+            // The shown screens still loading show what was kept.
+            let mut changed = Vec::new();
+            for (key, model) in &mut s.shown {
+                if let (Screen::Loading, Some(kept)) = (&*model, s.kept.get(key)) {
+                    *model = kept.clone();
+                    changed.push(key.clone());
+                }
+            }
+            if !changed.is_empty() {
+                fx.tell(Effect::Screens { changed });
+            }
+            // Asked before every record, so they're read first (a store answers in order).
+            if !s.kept.is_empty() {
+                calendars::read_ahead(&mut s.calendars, fx);
+            }
+            fx.ask(
+                Effect::Storage(StorageOp::All),
+                crate::Waiting::Screens(Waiting::Load { generation }),
+            );
+            s.read_spaces(fx);
+        }
+        (Waiting::Spaces { generation }, answer) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            if let Answer::Meta { value } = answer {
+                let spaces = value
+                    .and_then(|v| serde_json::from_str(&v).ok())
+                    .unwrap_or_default();
+                if spaces != s.spaces || !s.spaces_read {
+                    s.spaces = spaces;
+                    s.spaces_read = true;
+                    s.refresh(fx);
+                }
+            }
+        }
+        (
+            Waiting::Load { generation } | Waiting::Reread { generation, .. },
+            Answer::Failed { message },
+        ) => {
+            if generation == s.generation {
+                model.error = Some(ViewError::Shell { message });
+                fx.render();
+                // The records couldn't be read: the kept models aren't shown as if they were.
+                if !s.loaded && !s.kept.is_empty() {
+                    s.kept.clear();
+                    s.refresh(fx);
+                }
+            }
+        }
+        _ => {
+            model.error = Some(crate::features::list::wrong_answer());
+            return Err(WrongAnswer);
+        }
+    }
+    Ok(())
+}
+
+/// What a call's requests say changed in storage: records a sync brought in, and records a
+/// write finished with (the screens read those again); and whether a sync or an open finished
+/// (the screens read everything again).
+pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
+    let mut ids = BTreeSet::new();
+    let mut synced = false;
+    for r in requests {
+        match &r.effect {
+            Effect::Sync(SyncOp::Done {
+                call: Call::Sync | Call::Open,
+                ..
+            }) => synced = true,
+            Effect::Sync(SyncOp::Received { ids: got }) => ids.extend(got.iter().cloned()),
+            Effect::Sync(SyncOp::Done {
+                call: Call::Write { id } | Call::Add { id: Some(id) },
+                error: None,
+            }) => {
+                ids.insert(id.clone());
+            }
+            Effect::Sync(SyncOp::Done {
+                call:
+                    Call::Batch { ids: wrote, .. }
+                    | Call::Reminder { ids: wrote }
+                    | Call::Lists { ids: wrote, .. },
+                ..
+            }) => ids.extend(wrote.iter().cloned()),
+            #[cfg(feature = "screens")]
+            Effect::Sync(SyncOp::Done {
+                call:
+                    Call::Checkin { written, .. }
+                    | Call::RoutineSet { written, .. }
+                    | Call::RoutineCategory { written, .. }
+                    | Call::RoutineJoined { written, .. }
+                    | Call::RoutineMoved { written, .. }
+                    | Call::RoutineShared { written, .. }
+                    | Call::RoutineSaved { written, .. },
+                error: None,
+            }) => ids.extend(written.iter().cloned()),
+            _ => {}
+        }
+    }
+    (ids.into_iter().collect(), synced)
+}
+
+/// After any call: reads again what the call's requests say changed, and `wrote` (records the
+/// core's own features wrote).
+pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) {
+    let (mut ids, synced) = changed_ids(fx.requests());
+    if synced {
+        s.reload(fx);
+        return;
+    }
+    ids.extend(wrote);
+    s.reread(ids, fx);
+}
