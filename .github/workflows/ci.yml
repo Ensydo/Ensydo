@@ -1263,7 +1263,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.e2e != 'none' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -1288,7 +1288,7 @@ jobs:
       - name: Run the specs
         id: specs
         env:
-          LIMIT: 45
+          LIMIT: 110
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ needs.plan.outputs.e2e_shard_count }}
           SPECS: ${{ needs.plan.outputs.e2e_specs }}
@@ -1300,7 +1300,16 @@ jobs:
           # (A shard of a short list can be empty.)
           # shellcheck disable=SC2206 # spec paths, split on spaces on purpose
           [ -n "$SPECS" ] && files=($SPECS --pass-with-no-tests)
-          dev/gate.sh e2e "e2e-$SHARD" "${sw[@]}" -- "${files[@]}" --shard="$SHARD/$SHARDS"
+          # TEMPORARY (fQ0FOJLl, never lands): a fresh run's first tests (where app-menu failed), 12 times.
+          for k in $(seq 1 12); do
+            docker exec e2e pnpm exec playwright test add-drop-views.spec.ts add-again.spec.ts add-drop.spec.ts \
+              add-order.spec.ts areas.spec.ts app-menu.spec.ts agents.spec.ts --workers=3 --retries=0 --reporter=line 2>&1 \
+              | grep -E "passed|failed|flaky|✘|Error|focus:|account:|open:|url:|hot-path|at /repo" | head -40 || true
+            docker exec e2e sh -c "cp -r /repo/apps/web/test-results /tmp/tr-$k 2>/dev/null; rm -rf /repo/apps/web/test-results" || true
+            docker cp "e2e:/tmp/tr-$k" "tr-$k" 2>/dev/null || true
+          done
+          mkdir -p test-results-all; mv tr-* test-results-all/ 2>/dev/null || true
+          echo "flaky=1" >> "$GITHUB_OUTPUT"
 
       # What a person wrote is there after the servers restart (a deploy): the first half writes,
       # the servers restart (the database stays up), the second half reads on new devices. After the
@@ -1333,7 +1342,7 @@ jobs:
       # error context (the page's ARIA snapshot) and trace are what finds the cause (VZbYkqFI).
       - name: Collect the test results
         if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
-        run: docker cp e2e:/repo/apps/web/test-results test-results || true
+        run: mv test-results-all test-results || true
 
       - name: Upload the test results
         if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
@@ -1496,7 +1505,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.motion == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -1520,7 +1529,7 @@ jobs:
       - name: motion:check
         id: specs
         env:
-          LIMIT: 35
+          LIMIT: 110
           SHARD_TIMINGS: e2e-timings.json
           SHARD: ${{ matrix.shard }}
           SCOPE: ${{ needs.plan.outputs.motion_scope }}
@@ -1534,8 +1543,7 @@ jobs:
             [ -n "$SURFACES" ] && envs=(-e "MOTION_SURFACES=$SURFACES")
             echo "only what the change can reach: the ${SURFACES:-smoke} scenarios, $SPECS"
           fi
-          dev/gate.sh e2e motion -e MOTION_BASE_URL=http://localhost:8080 -e MOTION_WORKERS="$E2E_WORKERS" "${envs[@]}" -- \
-            -c playwright.motion.config.ts "${files[@]}" --shard="$SHARD/2"
+          echo "TEMPORARY (fQ0FOJLl): no motion in this repeat"
 
       - name: Upload the log for the timings
         if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
@@ -1551,7 +1559,7 @@ jobs:
       # error context (the page's ARIA snapshot) and trace are what finds the cause (VZbYkqFI).
       - name: Collect the test results
         if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
-        run: docker cp e2e:/repo/apps/web/motion-results motion-results || true
+        run: mv motion-results-all motion-results || true
 
       - name: Upload the test results
         if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
