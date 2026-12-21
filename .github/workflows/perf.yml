@@ -1,0 +1,94 @@
+# The performance guard (DR-3, zQK6zDIE): every night on main's newest commit, the Rust scale
+# tests in release at 20,000 and 100,000 tasks: the kernel's view (`view_scale`), the native
+# screens (`screens_scale`), a cold start through the binding (`cold_start`) and what the core
+# holds in memory (`memory`, DR-4). Each writes
+# what a change, a reload or a start took (µs) and the bytes it hands the shell
+# (crates/dev/perf.rs); crates/dev/perf-check.mjs compares them with crates/perf-baseline.json
+# and fails above +25 % (a time also gets a few µs of slack), with a summary of the run. Like the
+# other nightlies it gates nothing on its own; a red run shows in Actions.
+# A pull request that changes the baseline, this file or the comparison runs it too, so a new
+# baseline is checked on the runner before it lands. To refresh the baseline, take the run's
+# `perf-baseline` artifact (perf-check.mjs --write on the run's measurements).
+name: Perf
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - main
+    paths:
+      - 'crates/perf-baseline.json'
+      - 'crates/dev/perf.rs'
+      - 'crates/dev/perf-check.mjs'
+      - '.github/workflows/perf.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: crates
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  PERF_SIZES: 20000,100000
+
+jobs:
+  scale:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: perf
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the scale tests
+        run: |
+          cargo test --locked --release -p ensydo-kernel --test view_scale --no-run
+          cargo test --locked --release -p ensydo-core --features screens --test screens_scale --no-run
+          cargo test --locked --release -p ensydo-core-uniffi --test cold_start --no-run
+          cargo test --locked --release -p ensydo-core --features screens --test memory --no-run
+
+      # One test at a time, so they don't take each other's cores.
+      - name: Measure
+        run: |
+          export PERF_OUT="$PWD/perf-measured.jsonl"
+          rm -f "$PERF_OUT"
+          cargo test --locked --release -p ensydo-kernel --test view_scale a_change_by_account_size -- --ignored --exact --nocapture --test-threads 1
+          cargo test --locked --release -p ensydo-core --features screens --test screens_scale a_change_to_the_screens_by_account_size -- --ignored --exact --nocapture --test-threads 1
+          cargo test --locked --release -p ensydo-core-uniffi --test cold_start cold_start_at_scale -- --exact --nocapture --test-threads 1
+          cargo test --locked --release -p ensydo-core --features screens --test memory -- --ignored --nocapture --test-threads 1
+
+      - name: Compare with the baseline
+        run: |
+          cp perf-baseline.json perf-baseline.before.json
+          node dev/perf-check.mjs perf-measured.jsonl --write
+          mv perf-baseline.json perf-baseline.proposed.json
+          mv perf-baseline.before.json perf-baseline.json
+          node dev/perf-check.mjs perf-measured.jsonl
+
+      - name: Keep the measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-baseline
+          path: |
+            crates/perf-measured.jsonl
+            crates/perf-baseline.proposed.json
+          if-no-files-found: ignore
+          retention-days: 30

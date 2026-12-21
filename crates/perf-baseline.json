@@ -1,0 +1,392 @@
+{
+  "about": "The performance guard's baseline (DR-3, zQK6zDIE): the scale tests' times (µs, the fastest of their rounds) and the bytes that cross the bridge to the shell, at 20,000 and 100,000 tasks in release. .github/workflows/perf.yml fails when one is more than `tolerance` above it (times: plus `slackUs`). Refresh it from that workflow's `perf-baseline` artifact (crates/dev/perf-check.mjs --write), on the runner it guards.",
+  "measuredOn": "the Perf workflow on ubuntu-latest (its first run, on the pull request that added it)",
+  "tolerance": 0.25,
+  "slackUs": 50,
+  "entries": {
+    "cold_start/100000/loaded": {
+      "us": 3356337,
+      "bytes": 12377
+    },
+    "cold_start/100000/longest": {
+      "us": 2090714.8,
+      "bytes": 12377
+    },
+    "cold_start/100000/today": {
+      "us": 3858,
+      "bytes": 12377
+    },
+    "cold_start/20000/loaded": {
+      "us": 700183.7,
+      "bytes": 12377
+    },
+    "cold_start/20000/longest": {
+      "us": 415280,
+      "bytes": 12377
+    },
+    "cold_start/20000/today": {
+      "us": 9490.9,
+      "bytes": 12377
+    },
+    "memory/100000/core": {
+      "us": 1937876,
+      "bytes": 922480640
+    },
+    "memory/100000/peak": {
+      "us": 1937876,
+      "bytes": 922480640
+    },
+    "memory/20000/core": {
+      "us": 372867.3,
+      "bytes": 235462656
+    },
+    "memory/20000/peak": {
+      "us": 372867.3,
+      "bytes": 235462656
+    },
+    "screens_scale/100000/anytime/change": {
+      "us": 3197.6,
+      "bytes": 30861
+    },
+    "screens_scale/100000/anytime/publish": {
+      "us": 486.4,
+      "bytes": 30861
+    },
+    "screens_scale/100000/anytime/reload": {
+      "us": 868262.5,
+      "bytes": 30861
+    },
+    "screens_scale/100000/browse/change": {
+      "us": 25.1,
+      "bytes": 4833
+    },
+    "screens_scale/100000/browse/publish": {
+      "us": 0,
+      "bytes": 4833
+    },
+    "screens_scale/100000/browse/reload": {
+      "us": 298765.3,
+      "bytes": 4833
+    },
+    "screens_scale/100000/calendar/change": {
+      "us": 194.6,
+      "bytes": 9016
+    },
+    "screens_scale/100000/calendar/publish": {
+      "us": 26.4,
+      "bytes": 9016
+    },
+    "screens_scale/100000/calendar/reload": {
+      "us": 247017.6,
+      "bytes": 9016
+    },
+    "screens_scale/100000/filter/change": {
+      "us": 41.6,
+      "bytes": 22673
+    },
+    "screens_scale/100000/filter/publish": {
+      "us": 219.5,
+      "bytes": 22673
+    },
+    "screens_scale/100000/filter/reload": {
+      "us": 262035.6,
+      "bytes": 22673
+    },
+    "screens_scale/100000/list/change": {
+      "us": 36,
+      "bytes": 24937
+    },
+    "screens_scale/100000/list/publish": {
+      "us": 249.5,
+      "bytes": 24937
+    },
+    "screens_scale/100000/list/reload": {
+      "us": 124205.4,
+      "bytes": 24937
+    },
+    "screens_scale/100000/notes/change": {
+      "us": 24.4,
+      "bytes": 410
+    },
+    "screens_scale/100000/notes/publish": {
+      "us": 0,
+      "bytes": 410
+    },
+    "screens_scale/100000/notes/reload": {
+      "us": 163339,
+      "bytes": 410
+    },
+    "screens_scale/100000/search/change": {
+      "us": 26.4,
+      "bytes": 30351
+    },
+    "screens_scale/100000/search/publish": {
+      "us": 0,
+      "bytes": 30351
+    },
+    "screens_scale/100000/search/reload": {
+      "us": 598881.7,
+      "bytes": 30351
+    },
+    "screens_scale/100000/someday/change": {
+      "us": 29.8,
+      "bytes": 460
+    },
+    "screens_scale/100000/someday/publish": {
+      "us": 0,
+      "bytes": 460
+    },
+    "screens_scale/100000/someday/reload": {
+      "us": 193149,
+      "bytes": 460
+    },
+    "screens_scale/100000/task/change": {
+      "us": 32,
+      "bytes": 2883
+    },
+    "screens_scale/100000/task/publish": {
+      "us": 0,
+      "bytes": 2883
+    },
+    "screens_scale/100000/task/reload": {
+      "us": 122101.9,
+      "bytes": 2883
+    },
+    "screens_scale/100000/today/change": {
+      "us": 78,
+      "bytes": 11395
+    },
+    "screens_scale/100000/today/publish": {
+      "us": 0,
+      "bytes": 11395
+    },
+    "screens_scale/100000/today/reload": {
+      "us": 227267.5,
+      "bytes": 11395
+    },
+    "screens_scale/100000/upcoming/change": {
+      "us": 28.6,
+      "bytes": 37677
+    },
+    "screens_scale/100000/upcoming/publish": {
+      "us": 0,
+      "bytes": 37677
+    },
+    "screens_scale/100000/upcoming/reload": {
+      "us": 507427.6,
+      "bytes": 37677
+    },
+    "screens_scale/20000/anytime/change": {
+      "us": 448,
+      "bytes": 30775
+    },
+    "screens_scale/20000/anytime/publish": {
+      "us": 318.6,
+      "bytes": 30775
+    },
+    "screens_scale/20000/anytime/reload": {
+      "us": 144574.1,
+      "bytes": 30775
+    },
+    "screens_scale/20000/browse/change": {
+      "us": 21.7,
+      "bytes": 4833
+    },
+    "screens_scale/20000/browse/publish": {
+      "us": 0,
+      "bytes": 4833
+    },
+    "screens_scale/20000/browse/reload": {
+      "us": 51153.5,
+      "bytes": 4833
+    },
+    "screens_scale/20000/calendar/change": {
+      "us": 196,
+      "bytes": 9016
+    },
+    "screens_scale/20000/calendar/publish": {
+      "us": 25.1,
+      "bytes": 9016
+    },
+    "screens_scale/20000/calendar/reload": {
+      "us": 48835.3,
+      "bytes": 9016
+    },
+    "screens_scale/20000/filter/change": {
+      "us": 41.1,
+      "bytes": 22673
+    },
+    "screens_scale/20000/filter/publish": {
+      "us": 228.3,
+      "bytes": 22673
+    },
+    "screens_scale/20000/filter/reload": {
+      "us": 49123,
+      "bytes": 22673
+    },
+    "screens_scale/20000/list/change": {
+      "us": 35.2,
+      "bytes": 24937
+    },
+    "screens_scale/20000/list/publish": {
+      "us": 253.3,
+      "bytes": 24937
+    },
+    "screens_scale/20000/list/reload": {
+      "us": 21617.5,
+      "bytes": 24937
+    },
+    "screens_scale/20000/notes/change": {
+      "us": 21.2,
+      "bytes": 410
+    },
+    "screens_scale/20000/notes/publish": {
+      "us": 0,
+      "bytes": 410
+    },
+    "screens_scale/20000/notes/reload": {
+      "us": 30450.6,
+      "bytes": 410
+    },
+    "screens_scale/20000/search/change": {
+      "us": 23.6,
+      "bytes": 30351
+    },
+    "screens_scale/20000/search/publish": {
+      "us": 0,
+      "bytes": 30351
+    },
+    "screens_scale/20000/search/reload": {
+      "us": 120845.2,
+      "bytes": 30351
+    },
+    "screens_scale/20000/someday/change": {
+      "us": 26.1,
+      "bytes": 460
+    },
+    "screens_scale/20000/someday/publish": {
+      "us": 0,
+      "bytes": 460
+    },
+    "screens_scale/20000/someday/reload": {
+      "us": 34956.9,
+      "bytes": 460
+    },
+    "screens_scale/20000/task/change": {
+      "us": 31.4,
+      "bytes": 2883
+    },
+    "screens_scale/20000/task/publish": {
+      "us": 0,
+      "bytes": 2883
+    },
+    "screens_scale/20000/task/reload": {
+      "us": 23619.4,
+      "bytes": 2883
+    },
+    "screens_scale/20000/today/change": {
+      "us": 68.4,
+      "bytes": 11395
+    },
+    "screens_scale/20000/today/publish": {
+      "us": 0,
+      "bytes": 11395
+    },
+    "screens_scale/20000/today/reload": {
+      "us": 38891.1,
+      "bytes": 11395
+    },
+    "screens_scale/20000/upcoming/change": {
+      "us": 26.5,
+      "bytes": 37702
+    },
+    "screens_scale/20000/upcoming/publish": {
+      "us": 0,
+      "bytes": 37702
+    },
+    "screens_scale/20000/upcoming/reload": {
+      "us": 85453.2,
+      "bytes": 37702
+    },
+    "view_scale/100000/build": {
+      "us": 1524679.9,
+      "bytes": 58364283
+    },
+    "view_scale/100000/change0": {
+      "us": 27.5,
+      "bytes": 30585
+    },
+    "view_scale/100000/change1": {
+      "us": 18.4,
+      "bytes": 540
+    },
+    "view_scale/100000/change2": {
+      "us": 23.8,
+      "bytes": 60630
+    },
+    "view_scale/100000/change3": {
+      "us": 21,
+      "bytes": 30045
+    },
+    "view_scale/100000/change4": {
+      "us": 13.6,
+      "bytes": 30045
+    },
+    "view_scale/100000/change5": {
+      "us": 21.2,
+      "bytes": 908
+    },
+    "view_scale/100000/change6": {
+      "us": 124,
+      "bytes": 3190
+    },
+    "view_scale/100000/change7": {
+      "us": 29.9,
+      "bytes": 0
+    },
+    "view_scale/100000/change8": {
+      "us": 5.2,
+      "bytes": 30043
+    },
+    "view_scale/20000/build": {
+      "us": 314379.8,
+      "bytes": 11654609
+    },
+    "view_scale/20000/change0": {
+      "us": 17.9,
+      "bytes": 6585
+    },
+    "view_scale/20000/change1": {
+      "us": 14.6,
+      "bytes": 540
+    },
+    "view_scale/20000/change2": {
+      "us": 15.7,
+      "bytes": 12630
+    },
+    "view_scale/20000/change3": {
+      "us": 17,
+      "bytes": 6045
+    },
+    "view_scale/20000/change4": {
+      "us": 10.4,
+      "bytes": 6045
+    },
+    "view_scale/20000/change5": {
+      "us": 19.1,
+      "bytes": 908
+    },
+    "view_scale/20000/change6": {
+      "us": 90.8,
+      "bytes": 3190
+    },
+    "view_scale/20000/change7": {
+      "us": 31.1,
+      "bytes": 0
+    },
+    "view_scale/20000/change8": {
+      "us": 4.9,
+      "bytes": 6043
+    }
+  }
+}
