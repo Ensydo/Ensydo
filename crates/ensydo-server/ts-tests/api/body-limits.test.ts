@@ -3,7 +3,7 @@
  * except on the routes that take more (`largeBody`), whose own limit comes after it. From the
  * in-process body-limit.test.ts.
  */
-import { WIRE_TYPE } from '@ensydo/core/wire';
+import { WIRE_TYPE } from '@ensydo/kernel/wire';
 import { describe, expect, it } from 'vitest';
 import { BASE, call, loggedIn } from './client';
 

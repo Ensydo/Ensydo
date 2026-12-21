@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 // docs/crypto.md (the overview) and docs/crypto-details.md (exactly as implemented) are the one
 // description of the cryptography, and the docs site's two Encryption pages. Every key derivation
-// context and domain string in core's code has to be named in them, so a new key, slot or format
+// context and domain string in the kernel's code has to be named in them, so a new key, slot or format
 // can't land without the pages (and their diagrams) being looked at. The server's own (the keys
 // it seals a session's local key and an app sign-in's token with) count too.
 
-// core's TypeScript and the Rust server's sources (its keys for session local keys, app sign-ins).
-const srcs = ['../../../packages/core/src/', '../src/'].map(
+// The Rust kernel's (crates/ensydo-kernel: the clients' crypto) and the Rust server's sources (its
+// keys for session local keys, app sign-ins).
+const srcs = ['../../ensydo-kernel/src/', '../src/'].map(
   (dir) => new URL(dir, import.meta.url).pathname,
 );
 const pages = ['crypto.md', 'crypto-details.md'].map((name) =>
@@ -17,7 +18,7 @@ const pages = ['crypto.md', 'crypto-details.md'].map((name) =>
 );
 const doc = pages.join('\n');
 const legacy = readFileSync(
-  new URL('../../../packages/core/src/legacy-labels.ts', import.meta.url),
+  new URL('../../ensydo-kernel/src/legacy_labels.rs', import.meta.url),
   'utf8',
 );
 
@@ -34,7 +35,7 @@ function sources(dir: string): string[] {
   );
 }
 
-/** The crypto strings in core's code, without comments. */
+/** The crypto strings in the kernel's and the server's code, without comments. */
 function cryptoStrings({ records = false } = {}): string[] {
   const found = new Set<string>();
   for (const file of srcs.flatMap(sources)) {
@@ -46,7 +47,7 @@ function cryptoStrings({ records = false } = {}): string[] {
     // crypto_kdf contexts: 8 characters, `todoauth`, `ensyiden`, ...
     for (const m of code.matchAll(/['"`]((?:todo|ensy)[a-z]{4})['"`]/g)) found.add(m[1]!);
     // Domain separation strings for AAD and keyed hashes: `ensydo key blob v2 login`, `ensydo
-    // fingerprint\0`, the earlier `todo …` ones still read (legacy-labels.ts), ... Record ID
+    // fingerprint\0`, the earlier `todo …` ones still read (legacy_labels.rs), ... Record ID
     // domains (`ensydo key record`) are derivations of IDs, not keys.
     for (const m of code.matchAll(/['"`]((?:todo|ensydo) [a-z][a-z0-9 ]*?)(?:\\0|\$\{|['"`])/g))
       if (records || !m[1]!.endsWith(' record')) found.add(m[1]!.trimEnd());
@@ -119,8 +120,8 @@ describe('docs/crypto.md and docs/crypto-details.md', () => {
     expect(labels(doc, 'ensydo').filter((s) => !used(s))).toEqual([]);
   });
 
-  // todo's labels are only read (legacy-labels.ts), so they belong under "Earlier labels" and
-  // nowhere else, and each named there is one that file still reads.
+  // todo's labels are only read (crates/ensydo-kernel legacy_labels.rs), so they belong under
+  // "Earlier labels" and nowhere else, and each named there is one that file still reads.
   it('names todo\'s labels only under "Earlier labels", each one still read', () => {
     const parts = pages.map(earlierLabels);
     expect(parts.flatMap((p) => labels(p.outside, 'todo'))).toEqual([]);

@@ -399,7 +399,7 @@ const SHELL = 'apps/web/src/app.html';
 export const CSS_BROAD = ['apps/web/e2e/phone-width.spec.ts', 'apps/web/e2e/islands.spec.ts'];
 
 /** What the map knows: the web app and the packages it bundles. Tests of them run nothing here. */
-const MAPPED = /^(apps\/web\/src|packages\/(core|client)\/src)\//;
+const MAPPED = /^(apps\/web\/src|packages\/(kernel|client)\/src)\//;
 const UNIT_TEST = /\.test\.ts$|\/test-fixtures?\//;
 
 export type Selection = {
@@ -425,7 +425,7 @@ export interface Repo {
   importers?: (path: string) => string[];
   /**
    * The web app's source files and stylesheets (apps/web/src: .svelte, .ts, .js, .css, app.html;
-   * packages/core and client), base and head text, no unit tests: what a CSS change can reach.
+   * packages/kernel and client), base and head text, no unit tests: what a CSS change can reach.
    */
   sources?: () => Map<string, { base: string | null; head: string | null }>;
 }

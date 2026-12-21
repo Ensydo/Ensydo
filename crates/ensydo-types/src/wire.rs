@@ -1,4 +1,4 @@
-//! The body of /sync requests and answers (`packages/core/src/wire.ts`): MessagePack, structs as
+//! The body of /sync requests and answers (`packages/kernel/src/shell/wire.ts`): MessagePack, structs as
 //! maps with their field names, ciphertexts as bin.
 
 use serde::Serialize;

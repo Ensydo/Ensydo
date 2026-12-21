@@ -7,7 +7,7 @@
  *
  * The HTTP itself is the platform's (`CalendarTransport`); this has what's the same everywhere:
  * the link's form, the headers, redirects, the limits and the answer's shape. Imported as
- * `@ensydo/core/calendar-fetch`, so none of it is in the web app's start.
+ * `@ensydo/kernel/calendar-fetch`, so none of it is in the web app's start.
  */
 
 import { base64 } from '@scure/base';

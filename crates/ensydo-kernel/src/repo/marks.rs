@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/marks.ts`: per-user records in the personal space: read and
+//! Port of the TS core's `repo/marks.ts`: per-user records in the personal space: read and
 //! seen marks, devices, reminders seen, follows and notify levels. Tests: `sync/engine.test.ts`
 //! on the shim.
 

@@ -20,8 +20,8 @@ import {
   type CommentPayload,
   type ItemPayload,
   type Transport,
-} from '@ensydo/core';
-import { HttpError } from '@ensydo/core';
+} from '@ensydo/kernel';
+import { HttpError } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { Client, numericSql } from './client';
 import { serverCli, setupServer } from './server';

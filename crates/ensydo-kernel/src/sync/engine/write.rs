@@ -1,4 +1,4 @@
-//! Port of part of `packages/core/src/sync/engine.ts`: creating the engine, local writes
+//! Port of part of the TS core's `sync/engine.ts`: creating the engine, local writes
 //! (`write`, `writeMany`), following the trash, and the activity history those writes queue.
 
 use ensydo_types::payload::PAYLOAD_SCHEMA;

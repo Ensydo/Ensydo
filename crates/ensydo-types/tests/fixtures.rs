@@ -1,4 +1,4 @@
-//! The fixtures TS writes (`packages/core/src/rust-fixtures.test.ts`) parse and come back byte
+//! The fixtures TS writes (`packages/kernel/test/rust-fixtures.test.ts`) parse and come back byte
 //! for byte. A file's name says its type: `<type>.<case>.<json|msgpack>`.
 
 use std::path::PathBuf;

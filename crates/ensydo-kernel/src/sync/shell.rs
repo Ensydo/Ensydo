@@ -1,6 +1,6 @@
 //! What the engine asks of the app around it, besides storage and the server: the clock,
 //! randomness, opening records off the main thread, and the callbacks of `SyncEngineOptions`
-//! (`packages/core/src/sync/engine.ts`). Errors from the shell's callbacks are its own business:
+//! (the TS core's `sync/engine.ts`). Errors from the shell's callbacks are its own business:
 //! like TS's `try { onReceived(…) } catch { console.warn }`, they don't fail a sync. The hooks the
 //! engine awaits are different: what `openRecords` or `beforeMerge` throws fails the call that
 //! awaited it, as in TS ([`ShellError`], [`crate::sync::engine::EngineError::Shell`]).

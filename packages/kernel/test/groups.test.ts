@@ -29,7 +29,7 @@ import type {
 } from '../src/types/protocol-groups';
 import { createList } from '@ensydo/kernel';
 import { trustContact } from '@ensydo/kernel';
-import { World, type Person } from '@ensydo/test-support/test-world';
+import { World, type Person } from '../../test-support/src/test-world';
 import { randomUuid } from '@ensydo/kernel';
 
 /**

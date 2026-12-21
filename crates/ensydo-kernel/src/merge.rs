@@ -1,6 +1,6 @@
-//! Port of `packages/core/src/merge.ts`: per-field merging of record payloads (HLC last-write-wins,
+//! Port of the TS core's `merge.ts`: per-field merging of record payloads (HLC last-write-wins,
 //! `entries`, `text`, `max`), the stamped form and setting values. Fixtures:
-//! `fixtures/merge.fixture.json`, made by `packages/core/src/rust-merge-fixtures.test.ts` from random
+//! `fixtures/merge.fixture.json`, made by `packages/kernel/test/rust-merge-fixtures.test.ts` from random
 //! payloads run through the TS functions.
 //!
 //! Payloads are JSON objects (`serde_json::Value` with `preserve_order`), and key order follows

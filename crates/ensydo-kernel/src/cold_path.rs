@@ -1,6 +1,6 @@
 //! `cold-path.ts`: names the builders that walk every task (the link codes), so a guard can tell
 //! when one runs in a tap's first frame. Without a guard, `cold_path` only runs the builder.
-//! Tests: `packages/core/src/links.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/links.test.ts`.
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -2,7 +2,7 @@
 //! The core's web binding: [`Core`] as a JS class over `ensydo_core::Core`. Events and answers
 //! come in, and requests go out, as JSON plus one byte buffer (`ensydo_types::parts`, the
 //! boundary encoding of `crates/docs/core-pattern.md`). Driven by
-//! `packages/core/src/rust-core.test.ts`.
+//! `packages/kernel/test/rust-core.test.ts`.
 
 use ensydo_core::CoreError;
 use ensydo_types::parts::{PartsError, from_parts, to_parts};

@@ -1,4 +1,4 @@
-//! Port of part of `packages/core/src/sync/engine.ts`: taking in what a pull brought. Decrypting
+//! Port of part of the TS core's `sync/engine.ts`: taking in what a pull brought. Decrypting
 //! (`decryptAll`), merging into what's stored (`mergeStored`, `mergeIncoming`), records a move
 //! left behind (`checkMoves`, `keepForMoved`) and the versions kept pending (`retryPending`).
 

@@ -5,8 +5,7 @@ import { defineConfig, type Plugin } from 'vitest/config';
  * The web's unit tests run on the Rust kernel: @ensydo/kernel's entry points take its Node loader
  * (`runtime.ts`: the checkout's kernel build, crates/ensydo-wasm/shim/build.sh) for `#runtime`,
  * also in the client project, whose `browser` condition would pick the browser's loader (it
- * fetches the WASM, which a test can't). CI sets ENSYDO_KERNEL_TEST=required, so a missing
- * build fails instead of running the core's TS (docs/decisions/2026-12-21-no-typescript-core.md).
+ * fetches the WASM, which a test can't). Without a kernel build, `runtime.ts` fails.
  */
 const onKernel: Plugin = {
   name: 'ensydo-kernel-node',

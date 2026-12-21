@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/drafts.ts` (W1W0v2AG): what this device changed in a task
+//! Port of the TS core's `repo/drafts.ts` (W1W0v2AG): what this device changed in a task
 //! that has nowhere to go any more, kept by the engine ([`Rescued`]), shown as drafts until the
 //! user restores one or lets it go. Tests: `sync/engine.test.ts` on the shim.
 

@@ -3,7 +3,7 @@
 //! routine and its check-ins: periods, progress, due dates, day states, streaks and whose turn
 //! a chore is ([`Routine`] and [`Track`], typed). Dates are local `YYYY-MM-DD` strings, compared
 //! as strings, with the day arithmetic of `habits.ts`.
-//! Tests: `packages/core/src/routines.test.ts`, `view.test.ts`, `habits-shared.test.ts` (on the
+//! Tests: `packages/kernel/test/routines.test.ts`, `view.test.ts`, `habits-shared.test.ts` (on the
 //! shim); `#[cfg(test)]` below.
 
 use std::collections::BTreeMap;

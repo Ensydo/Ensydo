@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/agents.ts` (docs/decisions.md, "Agents"): identities owned by a
+//! Port of the TS core's `agents.ts` (docs/decisions.md, "Agents"): identities owned by a
 //! person, with no login of their own. The person's client makes an agent's master key and keeps
 //! it in an `agent` record in their personal space, so the agent can be paired (again) with a
 //! one-time code at any time. The server calls are the shell's ([`AgentsApi`]). Tests: `agents.test.ts` on the shim (the pairing's

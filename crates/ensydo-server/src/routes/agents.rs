@@ -68,7 +68,7 @@ fn no_store_json(status: StatusCode, body: Value) -> Response {
     res
 }
 
-/// The body schemas these routes and the API keys' share (@ensydo/core's protocol).
+/// The body schemas these routes and the API keys' share (@ensydo/kernel's protocol).
 pub(super) mod schema {
     use serde::{Deserialize, Serialize};
 

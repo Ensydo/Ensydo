@@ -1,5 +1,5 @@
 //! `evening.ts`: "This Evening" in Today, on tasks as JSON.
-//! Tests: `packages/core/src/evening.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/evening.test.ts`.
 
 use serde_json::{Map, Value};
 

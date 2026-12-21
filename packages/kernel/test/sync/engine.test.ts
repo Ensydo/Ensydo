@@ -10,7 +10,7 @@ import {
 import { toBase64 } from '@ensydo/kernel';
 import { mergePayloads, normalize, setFields, timeOf } from '@ensydo/kernel';
 import { decryptJson, encryptBytes, encryptJson } from '@ensydo/kernel';
-import { RECORD_DICTIONARY } from '@ensydo/test-support/record-dictionary';
+import { RECORD_DICTIONARY } from '../../../test-support/src/record-dictionary';
 import { MAX_PAYLOAD_BYTES } from '@ensydo/kernel';
 import { deflateSync } from 'fflate';
 import { openRecords } from '@ensydo/kernel';
@@ -96,7 +96,7 @@ import {
   unsyncedChanges,
 } from '@ensydo/kernel';
 import type { Received } from '../../src/types/sync/engine';
-import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 import type { LocalRecord } from '../../src/types/sync/storage';
 import type { Transport } from '../../src/types/sync/transport';

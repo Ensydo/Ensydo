@@ -3,7 +3,7 @@
 //! (`rusqlite`'s `bundled` SQLite), sealed with the device's storage key. It carries out the
 //! core's storage requests ([`StorageOp`], answered with an [`Answer`];
 //! `crates/docs/core-pattern.md`, "Storage effects") and has every method of
-//! `packages/core/src/sync/storage.ts` `StorageAdapter`, including the kernel's trait
+//! `packages/kernel/src/shell/sync/storage.ts` `StorageAdapter`, including the kernel's trait
 //! ([`StorageAdapter`]) for the engine. Android and later iOS reach it through
 //! `ensydo-core-uniffi`'s `SqliteStore`.
 //!

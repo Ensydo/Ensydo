@@ -1,5 +1,5 @@
 //! files.rs and sodium's secretstream against libsodium (`fixtures/files.fixture.json`, written by
-//! `packages/core/src/rust-files-fixtures.test.ts`): the same bytes from the same key and header,
+//! `packages/kernel/test/rust-files-fixtures.test.ts`): the same bytes from the same key and header,
 //! and the same errors for changed files.
 #![cfg(test)]
 

@@ -1,6 +1,6 @@
 [package]
 name = "ensydo-kernel"
-description = "Ensydo's kernel (keys, nesting, sync engine), ported from packages/core with byte parity"
+description = "Ensydo's kernel (keys, nesting, sync engine), ported from the TS core with byte parity"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

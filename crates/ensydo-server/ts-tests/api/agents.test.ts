@@ -9,7 +9,7 @@ import type {
   AgentLoginResponse,
   ApiKeyInfo,
   ApiKeyLoginResponse,
-} from '@ensydo/core/protocol';
+} from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { b64, Client, kemKeyFor, mailIds, waitForMail } from './client';
 import { user, type User } from './spaces';

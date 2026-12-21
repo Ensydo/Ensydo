@@ -13,8 +13,7 @@
   },
   "scripts": {
     "check": "tsgo -p .",
-    "test": "vitest run",
-    "test:coverage": "vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@ensydo/kernel": "workspace:*"

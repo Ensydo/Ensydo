@@ -1,4 +1,4 @@
-//! Record encryption: `packages/core/src/record-crypto.ts` and `record-dictionary.ts`.
+//! Record encryption: the TS core's `record-crypto.ts` and `record-dictionary.ts`.
 //!
 //! A record's ciphertext is format (1 byte) ‖ nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext;
 //! JSON records are raw-DEFLATE compressed with a preset dictionary before they are encrypted.

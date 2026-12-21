@@ -17,7 +17,7 @@ import {
   checkColdReads,
   checkQuickAddReads,
   checkRemoveUnchanged,
-} from '@ensydo/core/storage-cases';
+} from '@ensydo/test-support/storage-cases';
 import Dexie, { RangeSet } from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyring, LocalKeyLockedError, useKeyVault, type KeyVault } from './local-key';

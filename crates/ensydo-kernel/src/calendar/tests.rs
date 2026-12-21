@@ -1,5 +1,5 @@
 //! Against calendar.ts on ical.js: `fixtures/calendar.fixture.json`, written by
-//! `packages/core/src/rust-calendar-fixtures.test.ts`; and the cases of `calendar.test.ts` that
+//! `packages/kernel/test/rust-calendar-fixtures.test.ts`; and the cases of `calendar.test.ts` that
 //! read the host's zone, in Berlin and New York.
 
 use super::*;

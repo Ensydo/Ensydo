@@ -33,7 +33,7 @@ import { SyncEngine } from '@ensydo/kernel';
 import { ensurePersonalArea } from '@ensydo/kernel';
 import { encode } from '@msgpack/msgpack';
 import { MemoryStorage } from '@ensydo/kernel';
-import { FakeServer } from '@ensydo/test-support/fake-server';
+import { FakeServer } from '../../test-support/src/fake-server';
 import type { Transport } from '../src/types/sync/transport';
 
 const alice = '00000000-0000-4000-8000-000000000001';

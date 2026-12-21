@@ -73,7 +73,7 @@ case "${1:-}" in
   build)
     (cd "$root/crates" && cargo build --locked --release -p ensydo-server)
     "$root/crates/ensydo-wasm/shim/build.sh" --app
-    (cd "$root" && ENSYDO_CORE=rust pnpm --filter @ensydo/web build &&
+    (cd "$root" && pnpm --filter @ensydo/web build &&
       node dev/precompress.ts apps/web/build)
     ;;
   up)

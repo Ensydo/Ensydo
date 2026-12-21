@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 /**
- * ensydo-wasm's glue as wasm-bindgen writes it (crates/ensydo-wasm/shim/build.sh,
- * crates/dev/cli-kernel.sh): the loader and the installs `runtime.ts` calls, and the ports, each
- * named `<module>__<export>` after the core export it ports (crates/docs/wasm-shim.md).
+ * ensydo-wasm's glue as wasm-bindgen writes it (crates/ensydo-wasm/shim/build.sh): the loader
+ * and the installs `runtime.ts` calls, and the ports, each named `<module>__<export>` after the
+ * export it is (src/names.ts `portName`).
  */
 export interface KernelGlue {
   initSync(init: { module: Uint8Array }): unknown;
@@ -17,8 +17,8 @@ export interface KernelPackage<Glue extends KernelGlue = KernelGlue> {
   wasm: Uint8Array;
 }
 
-/** Where a checkout's builds put the kernel: the CLI's (--app) first, then the shim's. */
-const BUILDS = ['../../../crates/target/cli-kernel/', '../../../crates/target/shim-pkg/'];
+/** Where a checkout's build puts the kernel (crates/ensydo-wasm/shim/build.sh, with or without --app). */
+const BUILDS = ['../../../crates/target/shim-pkg/'];
 
 let loaded: Promise<KernelPackage | null> | undefined;
 

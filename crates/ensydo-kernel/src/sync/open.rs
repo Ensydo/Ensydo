@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/open.ts`: decrypts, unpacks and validates records. Has no
+//! Port of the TS core's `sync/open.ts`: decrypts, unpacks and validates records. Has no
 //! state, so a shell may run it in a worker ([`super::shell::Shell::open_records`]). Tested by
 //! `sync/engine.test.ts` on the WASM shim.
 

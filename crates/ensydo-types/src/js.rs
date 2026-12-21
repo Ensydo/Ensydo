@@ -137,7 +137,7 @@ pub mod present {
     }
 }
 
-/// A hybrid logical clock timestamp (`packages/core/src/hlc.ts`), as text. Reading one checks
+/// A hybrid logical clock timestamp (the TS core's `hlc.ts`), as text. Reading one checks
 /// that it's well-formed, and inside [`crate::payload::parse_payload`] also that it isn't too far
 /// ahead of the time given there: schema.ts's `Hlc` (`isHlc`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]

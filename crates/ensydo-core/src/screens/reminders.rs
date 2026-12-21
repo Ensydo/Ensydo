@@ -3,7 +3,7 @@
 //! reminders that fired in the last week (a routine's: today) and still wait (Missed, one row
 //! per task or routine, newest first), whether each was seen on some device, and those of the coming week.
 //!
-//! Worked out from the records as they are (`packages/core` `reminders.ts` `reminderTimeline`,
+//! Worked out from the records as they are (the TS core's `reminders.ts` `reminderTimeline`,
 //! the kernel's [`reminder_timeline`]), so nothing is logged and every device shows the same: a
 //! reminder dealt with (done, checked in, snoozed) leaves Missed by itself. Facts only: the
 //! shell words the time, the source and the routine's line.

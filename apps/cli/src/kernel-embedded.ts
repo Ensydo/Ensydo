@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
-import type { KernelGlue, KernelPackage } from './kernel-pkg';
+import type { KernelGlue, KernelPackage } from '@ensydo/kernel/load';
 
 /** Starts the comment dev/build.ts appends to the bundle: `<glue>:<wasm>`, each brotli as base64. */
 export const KERNEL_MARK = 'ensydo-kernel:';
@@ -73,9 +73,9 @@ export async function kernelFromPayload(payload: string): Promise<KernelPackage 
 }
 
 /**
- * The bundle's kernel (dev/build.ts puts this module in kernel-pkg.ts's place): read from the
+ * The bundle's kernel (dev/build.ts puts this module in @ensydo/kernel/load's place): read from the
  * comment at the end of this very file, so no other command parses more than that comment.
- * Once: rust-core.ts loads it at start, data-check's kernel.ts asks again.
+ * Once: @ensydo/kernel's runtime loads it at start.
  */
 let loaded: Promise<KernelPackage | null> | undefined;
 export const loadKernelPackage = () => (loaded ??= unpack());

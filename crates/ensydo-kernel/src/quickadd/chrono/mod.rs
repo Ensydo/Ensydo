@@ -793,7 +793,7 @@ pub fn text_len(r: &Found) -> usize {
 }
 
 /// Against chrono-node: `fixtures/chrono.fixture.json`, written by
-/// `packages/core/src/rust-chrono-fixtures.test.ts`.
+/// `packages/kernel/test/rust-chrono-fixtures.test.ts`.
 #[cfg(test)]
 mod fixtures {
     use super::*;

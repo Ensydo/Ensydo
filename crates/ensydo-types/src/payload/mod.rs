@@ -1,4 +1,4 @@
-//! The plaintext inside an encrypted record (`packages/core/src/schema.ts`), JSON, as
+//! The plaintext inside an encrypted record (`packages/kernel/src/data/schema.ts`), JSON, as
 //! `parsePayload` returns it: the valibot schema's field order, then, inside `fields` and at any
 //! depth below it, the keys a newer client added, in the order they came (`keepUnknown`). Every
 //! object type under `fields` keeps those in its `extra`. Unknown keys outside `fields` are

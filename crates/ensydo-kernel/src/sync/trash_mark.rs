@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/trash-mark.ts`: the trash mark a pushed record carries
+//! Port of the TS core's `sync/trash-mark.ts`: the trash mark a pushed record carries
 //! (`PushRecord.trashed`). Tested by `sync/trash-mark.test.ts` on the WASM shim.
 
 use serde_json::Value;

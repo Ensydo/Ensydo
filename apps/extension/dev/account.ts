@@ -15,9 +15,10 @@ interface Core {
   LOGIN_KDF: unknown;
   deriveLoginKeys(email: string, password: string, kdf: unknown): Promise<{ authKey: string }>;
 }
-// packages/core's sources, run by tsx (the extension has no dependency on it; a computed
-// specifier, so this package's type check doesn't take core's sources in).
-const coreUrl = new URL('../../../packages/core/src/index.ts', import.meta.url).href;
+// @ensydo/kernel's sources (its Node runtime, on the kernel's WASM build), run by tsx (the
+// extension has no dependency on it; a computed specifier, so this package's type check doesn't
+// take the kernel's sources in).
+const coreUrl = new URL('../../../packages/kernel/src/index.ts', import.meta.url).href;
 
 /**
  * The mails the e2e server on `server` sent to `to` so far, oldest first: from its Mailpit

@@ -1,6 +1,6 @@
 //! sync/storage.rs's helpers (and local_crypto.rs's `is_later`) against what sync/storage.ts gives
 //! for the same records (`fixtures/storage.fixture.json`, written by
-//! `packages/core/src/rust-storage-fixtures.test.ts`). The web keeps the TS ones (the storage
+//! `packages/kernel/test/rust-storage-fixtures.test.ts`). The web keeps the TS ones (the storage
 //! shell's); the native stores use these, so the two mustn't drift.
 #![cfg(test)]
 

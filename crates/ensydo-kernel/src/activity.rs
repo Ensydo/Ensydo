@@ -1,5 +1,5 @@
 //! `activity.ts`: activity notifications, worked out on each device from what a sync brings in
-//! (the server learns nothing new). Tests: `packages/core/src/activity.test.ts` (on the shim)
+//! (the server learns nothing new). Tests: `packages/kernel/test/activity.test.ts`
 //! and the unit tests below.
 //!
 //! Payloads and tasks are JSON, as the TS has them; the view is read through [`ActivityView`],

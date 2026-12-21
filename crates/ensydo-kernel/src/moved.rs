@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/moved.ts`: the pure parts the engine uses ([`changed_since`],
+//! Port of the TS core's `repo/moved.ts`: the pure parts the engine uses ([`changed_since`],
 //! [`rescued_ids`]), how a kept record merges into its moved copy ([`merge_into_moved`]) and
 //! the IDs of moved copies ([`MovedIds`]), and what brings a purged task's kept changes over to
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
@@ -174,8 +174,8 @@ fn set_by_move(is_item: bool, name: &str) -> bool {
 /// A value of the copy no newer than the move (`formerIds`' time, or a comment's `item`'s) is one
 /// the move took along, so a change from `kept` wins over it; one changed since wins if it's
 /// newer. Text merges line by line against the synced version; entries keep their own times, so
-/// they merge as always. Tests: below, and `sync/engine.test.ts` `mergeIntoMoved` on the shim
-/// (counted by `pass-share.ts`; gated once that file passes in full).
+/// they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
+/// `mergeIntoMoved`.
 ///
 /// # Errors
 /// What `mergeEntry` and `setFields` fail with (an unknown record type, a malformed entry).
@@ -271,8 +271,8 @@ pub fn merge_into_moved(
 
 /// `movedIds(engine)`: the ID of a record's copy under another task (`movedRecordId`), or the one
 /// from todo's label from before the rename to Ensydo where this device has a copy under it
-/// already: one record, not two. Tests: `sync/engine.test.ts`'s moveTree with `movedIds` on the
-/// shim (counted by `pass-share.ts`; gated once that file passes in full).
+/// already: one record, not two. Tests: packages/kernel/test `sync/engine.test.ts`'s moveTree
+/// with `movedIds`.
 pub struct MovedIds<'e, St, T, Sh>(pub &'e SyncEngine<St, T, Sh>);
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T, Sh> {

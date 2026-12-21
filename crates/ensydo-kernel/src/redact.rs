@@ -1,6 +1,6 @@
 //! `redact.ts`: takes what could identify someone or hold their content out of diagnostic text
 //! (error messages, stacks, console output) and telemetry paths. Tests:
-//! `packages/core/src/redact.test.ts` (on the shim) and the unit tests below.
+//! `packages/kernel/test/redact.test.ts` and the unit tests below.
 //!
 //! The patterns are the TS's, written as in TS and run as JS runs them (`quickadd::jsre`).
 //! Counts are in UTF-16 code units, as JS counts them (`long_quoted`).

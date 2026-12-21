@@ -2,7 +2,7 @@
  * The account's own settings (black box): the profile space, reminder emails, the telemetry
  * switch and deleting the account (routes/me.ts).
  */
-import type { AgentLoginResponse } from '@ensydo/core/protocol';
+import type { AgentLoginResponse } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { b64, Client, LOGIN_PASSWORD } from './client';
 import { user } from './spaces';

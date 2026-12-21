@@ -1,6 +1,6 @@
 //! The screens' view models: what a native app draws for Today, a list, a task's card and quick
 //! add's preview, worked out from the local data as the web app works them out of its view
-//! (`apps/web` stores and derivations over `packages/core` `view.ts` and `tasks.ts`).
+//! (`apps/web` stores and derivations over the TS core's `view.ts` and `tasks.ts`).
 //!
 //! The flow, in the core's pattern (`crates/docs/core-pattern.md`):
 //! - [`Event::Start`] gives the context (the time, the zone, the user) and reads every record

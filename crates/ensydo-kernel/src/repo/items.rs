@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/items.ts`: tasks: creating, editing, checklists, moving and
+//! Port of the TS core's `repo/items.ts`: tasks: creating, editing, checklists, moving and
 //! trashing with their subtasks, duplicating. Tests: `sync/engine.test.ts` on the shim.
 
 use indexmap::{IndexMap, IndexSet};

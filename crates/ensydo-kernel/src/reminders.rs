@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/reminders.ts`: when tasks' and habits' reminders fire, worked out
+//! Port of the TS core's `reminders.ts`: when tasks' and habits' reminders fire, worked out
 //! from the decrypted records (nothing is logged), the schedule the server gets as opaque
 //! tokens, and which records have a part in them. Times are ms; the host's zone comes in as a
 //! [`Zone`]. Tests: `reminders.test.ts` on the shim, and below.

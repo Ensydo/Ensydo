@@ -1,6 +1,6 @@
 /**
  * Loads the Rust kernel for the generated entry points (dev/gen.ts) in Node: the CLI's embedded
- * build, or the checkout's (crates/dev/cli-kernel.sh, crates/ensydo-wasm/shim/build.sh; `load.ts`),
+ * build, or the checkout's (crates/ensydo-wasm/shim/build.sh; `load.ts`),
  * before any export (a top-level await every entry point waits for).
  */
 import { install, ports } from './kernel';
@@ -10,9 +10,9 @@ import { loadKernelPackage } from './load';
 const pkg = await loadKernelPackage();
 if (!pkg)
   throw new Error(
-    '@ensydo/kernel: no kernel build. Build it with crates/ensydo-wasm/shim/build.sh (or crates/dev/cli-kernel.sh)',
+    '@ensydo/kernel: no kernel build. Build it with crates/ensydo-wasm/shim/build.sh',
   );
-// A no-op when the CLI's rust-core.ts has started this glue (initSync returns the instance).
+// A no-op when this glue has started already (initSync returns the instance).
 pkg.glue.initSync({ module: pkg.wasm });
 install(pkg.glue);
 

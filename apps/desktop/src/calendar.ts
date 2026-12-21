@@ -1,4 +1,4 @@
-// Core's shared part, by path: the desktop app has no package dependencies of its own (esbuild
+// The kernel's shell, by path: the desktop app has no package dependencies of its own (esbuild
 // bundles what it imports).
 import {
   CALENDAR_MAX_BYTES,
@@ -7,12 +7,12 @@ import {
   type CalendarFetch,
   type CalendarTransport,
   type CalendarValidators,
-} from '../../../packages/core/src/calendar-fetch';
+} from '../../../packages/kernel/src/shell/calendar-fetch';
 
 /**
  * External calendars fetched by the desktop app's main process (T4DvURTL), for the web app's
  * `ensydoDesktop.fetchCalendar`: Node's fetch isn't held back by CORS, so calendars don't pass
- * through our server. The limits and error codes are core's (the server's); no private-address
+ * through our server. The limits and error codes are the kernel's (the server's); no private-address
  * blocklist (that protects the server), so a calendar on the user's own network works.
  */
 export const nodeTransport: CalendarTransport = async (url, headers, deadline) => {

@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/complete.ts`: completing and skipping a repeating task: the
+//! Port of the TS core's `repo/complete.ts`: completing and skipping a repeating task: the
 //! next occurrence. Dates of the host's zone come from the shell ([`Zone`]). Tests:
 //! `sync/engine.test.ts` on the shim.
 

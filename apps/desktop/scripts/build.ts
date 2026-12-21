@@ -20,7 +20,6 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { kernelProblem } from '../../../crates/ensydo-wasm/shim/kernel-check';
 import { untypedExtensions } from '../src/serve';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +29,7 @@ const dist = join(root, 'dist');
 const server = (process.env.ENSYDO_DEFAULT_SERVER ?? 'https://app.ensydo.com').replace(/\/+$/, '');
 
 const shimWasm = join(root, '../../crates/target/shim-pkg/ensydo_wasm_bg.wasm');
-// The web app on the Rust kernel (crates/docs/wasm-shim.md), as the server's image has it.
+// The web app on the Rust kernel's WASM, as the server's image has it.
 
 if (!process.argv.includes('--no-web')) {
   if (!existsSync(shimWasm))
@@ -42,13 +41,10 @@ if (!process.argv.includes('--no-web')) {
       ...process.env,
       VITE_DEFAULT_SERVER: server,
       WEB_OUT: webOut,
-      ENSYDO_CORE: 'rust',
     },
   });
 }
 if (!existsSync(join(webOut, 'index.html'))) throw new Error(`No web build in ${webOut}`);
-const notRust = kernelProblem(webOut);
-if (notRust) throw new Error(notRust);
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);

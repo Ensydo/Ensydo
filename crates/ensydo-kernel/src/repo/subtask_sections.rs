@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/subtask-sections.ts`: subtasks into their parent's section,
+//! Port of the TS core's `repo/subtask-sections.ts`: subtasks into their parent's section,
 //! once (3sjHeZGe). It only touches section values written before [`SUBTASK_SECTIONS_SINCE`],
 //! and stamps what it writes just after the value it replaces, so a section set since wins on
 //! every device and running it again changes nothing more. Tests:

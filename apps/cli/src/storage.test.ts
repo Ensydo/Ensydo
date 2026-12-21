@@ -7,7 +7,7 @@ import {
   checkColdReads,
   checkQuickAddReads,
   checkRemoveUnchanged,
-} from '@ensydo/core/storage-cases';
+} from '@ensydo/test-support/storage-cases';
 import { describe, it } from 'vitest';
 import { SqliteStorage } from './storage';
 

@@ -1,6 +1,6 @@
 //! Search results (`apps/web` `SearchDialog.svelte`: what it finds for what's typed, with
 //! `search-query.ts` for the filters and `taskHit`, `search-hits.ts` for what a found task shows;
-//! `packages/core` `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
+//! the TS core's `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
 //!
 //! Not here: habits, calendar events, commands, the "related by meaning" tasks (the 10 the web adds
 //! under the found ones) and the tags' locale collation (tags sort by UTF-16 code units; the shell

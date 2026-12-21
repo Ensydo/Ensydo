@@ -8,11 +8,11 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
 - `clippy.toml`, `deny.toml`, `rustfmt.toml`: the guardrails below.
 - `ensydo-types/`: records, payloads and protocol messages, typed (`src/protocol.rs`, `keys.rs`,
   `payload/`), with fixtures from TS in `fixtures/`.
-- `ensydo-kernel/`: the kernel ported from `packages/core`, one module per TS module (`keys.rs`,
+- `ensydo-kernel/`: the kernel, ported from the former TS core, one module per TS module (`keys.rs`,
   `legacy_labels.rs`; `sodium.rs` is libsodium's calls on RustCrypto), with fixtures from TS in
   `fixtures/`. Randomness comes in through `random::Random`.
-- `ensydo-wasm/`: the WASM shim, the kernel under the TS core's API (below), with its runner in
-  `shim/`.
+- `ensydo-wasm/`: the kernel's WASM binding, the API of `@ensydo/kernel` (packages/kernel;
+  [how](wasm-shim.md)); `shim/build.sh` builds it into `target/shim-pkg/`.
 - `ensydo-core/`: the core ([its pattern](core-pattern.md)): features as state machines,
   the screens' view models (`src/screens/`, [how](core-pattern.md#screens-the-view-models)),
   storage and sync as requests with ids, JSON plus one byte buffer at the boundary
@@ -23,10 +23,6 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
   `@tiptap/markdown`'s serializer) as the web's editor does, byte for byte, and its edits
   (`markdown::apply`: typing with the input rules, Enter, Backspace, Tab (also between table cells, selecting a cell's text), a checkbox, a paste, an arrow onto an image selecting it as a node, Backspace right after an input rule undoing it, as
   Tiptap's keymaps and rules do them) and the rows it draws (`markdown::rows`: one per textblock, a table cell's rows saying where in the table they are) ([decision](../../docs/decisions/2026-12-16-the-native-notes-editor-writes-tiptap-s-markdown-from-rust.md)).
-- `dev/cli-kernel.sh`: ensydo-wasm for the CLI (apps/cli): the shim's crate with web glue and no
-  name section, into `target/cli-kernel/`, which the CLI's build embeds (the CLI runs on it, see
-  [the shim](wasm-shim.md)) and its tests load (rust.yml's `cli-kernel` job; the release's `cli`
-  job).
 - `ensydo-store-sqlite/`: the native storage shell, the core's storage requests (and every
   `StorageAdapter` method) on SQLite compiled in (rusqlite `bundled`), its rows sealed with the
   device's storage key as the web's are (`ensydo-kernel`'s `local_crypto`, a port of

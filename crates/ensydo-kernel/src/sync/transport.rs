@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/transport.ts`: what the engine asks of the server
+//! Port of the TS core's `sync/transport.ts`: what the engine asks of the server
 //! ([`Transport`]) and of file storage ([`FileTransport`]), and `fetchTransport` as data: the
 //! requests it sends ([`HttpRequest`]), how it reads their answers ([`sync_answer`],
 //! [`missing_answer`]), which failures pass by themselves ([`transient`]) and how a file upload

@@ -1,5 +1,5 @@
 //! merge.rs and js.rs against what merge.ts and canonical.ts computed (`fixtures/merge.fixture.json`,
-//! written by `packages/core/src/rust-merge-fixtures.test.ts`): every result as `JSON.stringify`
+//! written by `packages/kernel/test/rust-merge-fixtures.test.ts`): every result as `JSON.stringify`
 //! writes it, key order included.
 #![cfg(test)]
 

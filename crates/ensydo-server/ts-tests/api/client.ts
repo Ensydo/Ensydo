@@ -1,7 +1,7 @@
 /**
  * The black-box API suite's client (api/README.md): plain HTTP against a running server at
  * API_BASE_URL, with nothing in-process (no database, no app, no server code). What it knows of
- * the server is what any client knows: the routes, the wire format (@ensydo/core) and the mail
+ * the server is what any client knows: the routes, the wire format (@ensydo/kernel) and the mail
  * the server sends (through Mailpit's API).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -9,8 +9,8 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { connect as netConnect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { join } from 'node:path';
-import { SYNC_PROTOCOL } from '@ensydo/core/protocol';
-import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
+import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
+import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { expect, vi } from 'vitest';
 
 function need(name: string): string {

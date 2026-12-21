@@ -16,11 +16,8 @@ hash=$(
   {
     git ls-files -z -co --exclude-standard -- "${BUILD_SOURCES[@]}" | sort -zu | xargs -0 sha1sum 2>&1 || true
     printf 'VERSION=%s WEB_TAG=%s KIT_APP_DIR=%s SOURCEMAP=%s\n' "${VERSION:-}" "${WEB_TAG:-}" "${KIT_APP_DIR:-}" "${SOURCEMAP:-}"
-    # The Rust kernel's build (apps/web/vite.config.ts ENSYDO_CORE): its WASM and shim too.
-    if [ -n "${ENSYDO_CORE:-}" ]; then
-      printf 'ENSYDO_CORE=%s\n' "$ENSYDO_CORE"
-      sha1sum crates/target/shim-pkg/ensydo_wasm_bg.wasm crates/ensydo-wasm/shim/*.ts 2>&1 || true
-    fi
+    # The Rust kernel's WASM the app runs on (crates/ensydo-wasm/shim/build.sh --app).
+    sha1sum crates/target/shim-pkg/ensydo_wasm_bg.wasm 2>&1 || true
   } | sha1sum | cut -c1-40
 )
 # WEB_OUT (a build somewhere else, relative to apps/web) isn't tracked: it always builds.

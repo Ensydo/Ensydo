@@ -1,4 +1,4 @@
-//! Port of the sync loop of `packages/core/src/sync/engine.ts`: `sync`, `pull`, restarting after
+//! Port of the sync loop of the TS core's `sync/engine.ts`: `sync`, `pull`, restarting after
 //! a server restore, and the file checks.
 
 use std::collections::BTreeSet;

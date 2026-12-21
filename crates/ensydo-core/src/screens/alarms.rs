@@ -3,7 +3,7 @@
 //! carried the same (`apps/web` `native/snapshot.ts`: the reminders of the last 12 h and of the
 //! next 35 days); the native app's shell schedules these and shows them, and computes no time.
 //!
-//! Worked out from the records as they are (`packages/core` `reminders.ts` `reminderTimeline`,
+//! Worked out from the records as they are (the TS core's `reminders.ts` `reminderTimeline`,
 //! the kernel's [`reminder_timeline`]): routines' times, the streak reminder, tasks' start and
 //! deadline reminders and snoozes. Those of the last 12 h are the ones that fired and still wait
 //! (the task still open, the routine not done today), so a reminder the phone missed (switched

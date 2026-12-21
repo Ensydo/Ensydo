@@ -43,7 +43,7 @@ describe('sourcePath', () => {
     expect(sourcePath(script, '../../../../../../src/routes/+page.svelte')).toBe(
       'src/routes/+page.svelte',
     );
-    expect(sourcePath(script, '../../../../../../../../packages/core/src/x.ts')).toBeUndefined();
+    expect(sourcePath(script, '../../../../../../../../packages/kernel/src/x.ts')).toBeUndefined();
     expect(sourcePath(script, '../../../../node_modules/svelte/src/a.js')).toBeUndefined();
   });
 });

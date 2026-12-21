@@ -7,7 +7,7 @@
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fuzz } from '@ensydo/test-support/fuzz';
+import { fuzz } from '../../test-support/src/fuzz';
 import { formatHlc } from '@ensydo/kernel';
 import {
   MERGE_STRATEGIES,

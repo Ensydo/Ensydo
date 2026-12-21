@@ -1,5 +1,5 @@
-//! The /sync messages (`packages/core/src/protocol.ts`). Their bodies are MessagePack
-//! (`packages/core/src/wire.ts`, [`crate::wire`]): ciphertexts travel as bytes. Requests are in
+//! The /sync messages (`packages/kernel/src/data/protocol.ts`). Their bodies are MessagePack
+//! (`packages/kernel/src/shell/wire.ts`, [`crate::wire`]): ciphertexts travel as bytes. Requests are in
 //! the form the server reads them (`v.parse` of their schema: its field order, defaults filled
 //! in), not the TS client's (`sync/transport.ts` adds `protocol` last and may leave out empty
 //! lists); the server takes either. Responses are in the order the server builds them

@@ -27,7 +27,7 @@ Part of [the architecture](../architecture.md).
 
 ## Activity history
 
-What happened to tasks, by whom, kept end-to-end encrypted (`packages/core/src/history.ts`; [why](../decisions/activity-history-is-kept-in-encrypted-log-records-written.md)).
+What happened to tasks, by whom, kept end-to-end encrypted (`crates/ensydo-kernel/src/history.rs`; [why](../decisions/activity-history-is-kept-in-encrypted-log-records-written.md)).
 
 - **Written by the editing device:** `SyncEngine.writeMany` compares each item record before and after a local write (`itemEntries`): created, completed/reopened, deleted/restored, and `set` for title, start (`due` in older history), deadline, priority, tags, assignee, repeat, section, parent, kind and someday with `old` and `new` (only up to 200 characters of JSON), and for body, checklist and attachments without values. A new record whose `formerIds` name a record still here in another list is a move: `moved` (with `from`) here, `movedOut` (with `to`) in the old list. Title snapshots go with created, deleted and moves, for tasks purged later.
 - **Lists too:** a write of a list record (`listEntries`) gives entries with `on: "list"` about the list's ID, in its own space: created (not the Inbox), deleted/restored, archived/unarchived, and `set` of `name`. A list deleted for good takes its history with it (the chunks are in its space).

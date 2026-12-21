@@ -29,7 +29,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       screenshots: false,
       android: false,
       native: false,
-      shim: false,
+      kernel_tests: false,
       rust: false,
       tokens: false,
     });
@@ -104,7 +104,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(native('crates/ensydo-core-uniffi/src/lib.rs')).toBe(true);
     expect(native('crates/ensydo-server/src/main.rs')).toBe(true);
     expect(native('apps/cli/src/x.ts')).toBe(true);
-    expect(native('packages/core/src/sync.ts')).toBe(true);
+    expect(native('packages/kernel/src/shell/sync/storage.ts')).toBe(true);
     expect(native('packages/client/src/index.ts')).toBe(true);
     expect(native('pnpm-lock.yaml')).toBe(true);
     expect(native('crates/ensydo-server/migrations/018_x.sql')).toBe(true);
@@ -119,18 +119,18 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(outputs(plan(['apps/cli/src/x.ts'], sel([]), none)).native).toBe('true');
   });
 
-  it("the shim runs for the core and the crates it builds, not the Rust server's", () => {
-    const shim = (...changed: string[]) => plan(changed, sel([]), none).shim;
-    expect(shim('packages/core/src/keys.ts')).toBe(true);
-    expect(shim('crates/ensydo-kernel/src/keys.rs')).toBe(true);
-    expect(shim('packages/kernel/src/index.ts')).toBe(true);
-    expect(shim('crates/ensydo-wasm/shim/not-kernel/x.test.ts.not-kernel')).toBe(true);
-    expect(shim('crates/Cargo.lock')).toBe(true);
-    expect(shim('pnpm-lock.yaml')).toBe(true);
-    expect(shim('.github/workflows/ci.yml')).toBe(true);
-    expect(shim('crates/ensydo-server/src/main.rs')).toBe(false);
-    expect(shim('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
-    expect(shim('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
+  it("the kernel's tests run for the kernel and the crates it builds, not the Rust server's", () => {
+    const kernel = (...changed: string[]) => plan(changed, sel([]), none).kernel_tests;
+    expect(kernel('packages/kernel/test/keys.test.ts')).toBe(true);
+    expect(kernel('crates/ensydo-kernel/src/keys.rs')).toBe(true);
+    expect(kernel('packages/kernel/src/index.ts')).toBe(true);
+    expect(kernel('packages/test-support/src/fuzz.ts')).toBe(true);
+    expect(kernel('crates/Cargo.lock')).toBe(true);
+    expect(kernel('pnpm-lock.yaml')).toBe(true);
+    expect(kernel('.github/workflows/ci.yml')).toBe(true);
+    expect(kernel('crates/ensydo-server/src/main.rs')).toBe(false);
+    expect(kernel('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
+    expect(kernel('apps/web/src/lib/x.ts', 'packages/release/src/x.ts')).toBe(false);
   });
 
   it('rust: the workspace and the migrations it embeds, CI, full runs; not a push', () => {
@@ -141,7 +141,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(rust('crates/docs/core-pattern.md')).toBe(true);
     expect(rust('crates/ensydo-server/migrations/0042_x.sql')).toBe(true);
     expect(rust('.github/workflows/ci.yml')).toBe(true);
-    expect(rust('apps/web/src/lib/x.ts', 'packages/core/src/keys.ts')).toBe(false);
+    expect(rust('apps/web/src/lib/x.ts', 'packages/kernel/src/data/keys.ts')).toBe(false);
     expect(plan(['docs/x.md'], sel([]), none, { full: true }).rust).toBe(true);
     expect(plan(['crates/ensydo-core/src/x.rs'], sel([]), none, { push: true }).rust).toBe(false);
     expect(outputs(plan(['crates/ensydo-core/src/x.rs'], sel([]), none)).rust).toBe('true');
@@ -177,7 +177,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       screenshots: true,
       android: true,
       native: true,
-      shim: true,
+      kernel_tests: true,
     });
     expect(p.motion).toEqual({ run: true, scope: 'all', surfaces: '', specs: '' });
   });
@@ -190,7 +190,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       e2e_shards: '[1]',
       e2e_shard_count: '1',
       motion: 'false',
-      shim: 'false',
+      kernel_tests: 'false',
     });
     expect(Object.values(o).every((v) => !v.includes('\n'))).toBe(true);
   });
@@ -207,7 +207,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       shards: [],
       screenshots: false,
       android: false,
-      shim: false,
+      kernel_tests: false,
     });
     expect(p.motion.run).toBe(false);
     // A full run on a push (dispatched, called by a release) is still full.

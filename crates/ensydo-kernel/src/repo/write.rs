@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/write.ts`: writing fields and entries with fresh HLC stamps,
+//! Port of the TS core's `repo/write.ts`: writing fields and entries with fresh HLC stamps,
 //! defaults left out, tombstones for pruned entries. Tests: `sync/engine.test.ts` on the shim.
 
 use indexmap::IndexMap;

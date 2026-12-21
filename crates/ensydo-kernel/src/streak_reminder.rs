@@ -2,7 +2,7 @@
 //! at the time picked in Settings (synced settings `streakReminder`, `streakReminderTime`; on at
 //! 18:00 for someone who never picked), unless it's done by then. The coming days are worked out
 //! as if the routine is kept until then. The host's zone comes in as a [`Zone`].
-//! Tests: `packages/core/src/streak-reminder.test.ts` (on the shim); `#[cfg(test)]` below.
+//! Tests: `packages/kernel/test/streak-reminder.test.ts`; `#[cfg(test)]` below.
 
 use serde_json::Value;
 

@@ -59,7 +59,7 @@ import { project } from '@ensydo/kernel';
 import { areaGroups } from '@ensydo/kernel';
 import { createViewLink, viewLinkOf } from '@ensydo/kernel';
 import type { LinkSharer } from '../src/types/view-links';
-import { oldIdentity, version, World, type Person } from '@ensydo/test-support/test-world';
+import { oldIdentity, version, World, type Person } from '../../test-support/src/test-world';
 
 /** Ann's list with a task, shared with the people given (who accept). */
 async function sharedList(world: World, ann: Person, people: Person[]) {

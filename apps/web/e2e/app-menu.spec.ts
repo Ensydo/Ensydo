@@ -130,9 +130,13 @@ test('the account menu: Get the apps, Help with Website and Reload page; Sync no
       await route.continue();
     });
     try {
-      await icon.focus();
-      await a.keyboard.press('Enter');
-      await expect(menu).toBeVisible();
+      // (Right after the reload the app may still be starting and take the focus back: opened
+      // again until the menu shows.)
+      await expect(async () => {
+        await icon.focus();
+        await a.keyboard.press('Enter');
+        await expect(menu).toBeVisible({ timeout: 1000 });
+      }).toPass();
       // A background sync, or Sync now itself, while its button has the focus (opening the menu by
       // keyboard puts it there): the focus fell to the page and the menu's keys went nowhere.
       await sync.focus();

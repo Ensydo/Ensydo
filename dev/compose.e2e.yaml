@@ -145,6 +145,9 @@ services:
     build:
       context: ..
       dockerfile: dev/e2e.Dockerfile
+      # The kernel's WASM the specs load (crates/ensydo-wasm/shim/build.sh; dev/e2e.Dockerfile).
+      additional_contexts:
+        kernel: ../crates/target/shim-pkg
 
   e2e:
     image: ensydo-e2e-runner

@@ -1,6 +1,6 @@
 //! Quick add's preview (`apps/web` `NewTaskDraft.svelte` over `quickadd.ts`): what the new-task
 //! draft's chips show for the title being typed, read by the kernel's port of
-//! `packages/core/src/quickadd.ts`.
+//! the TS core's `quickadd.ts`.
 
 use ensydo_kernel::quickadd::{self, Due, ListName, date_spans, parse_note_marks, parse_quick_add};
 use ensydo_kernel::view::ViewData;

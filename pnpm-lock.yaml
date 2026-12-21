@@ -259,9 +259,6 @@ importers:
       '@ensydo/client':
         specifier: workspace:*
         version: link:../../packages/client
-      '@ensydo/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@ensydo/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -272,6 +269,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@ensydo/test-support':
+        specifier: workspace:*
+        version: link:../../packages/test-support
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -384,9 +384,6 @@ importers:
       '@ensydo/client':
         specifier: workspace:*
         version: link:../../packages/client
-      '@ensydo/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@ensydo/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -511,6 +508,9 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.1(patch_hash=2fa3f7909d6c798cbd4c883634f2e1955da6d1d11e2fd13c3d6f977ebf757182))
+      '@ensydo/test-support':
+        specifier: workspace:*
+        version: link:../../packages/test-support
       '@excalidraw/excalidraw':
         specifier: 0.18.1
         version: 0.18.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -610,9 +610,9 @@ importers:
       '@ensydo/cli':
         specifier: workspace:*
         version: link:../../../apps/cli
-      '@ensydo/core':
+      '@ensydo/kernel':
         specifier: workspace:*
-        version: link:../../../packages/core
+        version: link:../../../packages/kernel
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -635,43 +635,6 @@ importers:
         specifier: ^4.13.18
         version: 4.13.18
 
-  packages/core:
-    dependencies:
-      '@msgpack/msgpack':
-        specifier: 3.1.3
-        version: 3.1.3
-      '@noble/post-quantum':
-        specifier: 0.7.1
-        version: 0.7.1
-      '@scure/base':
-        specifier: ^2.4.0
-        version: 2.4.0
-      chrono-node:
-        specifier: ^2.10.3
-        version: 2.10.3
-      fflate:
-        specifier: 0.8.3
-        version: 0.8.3
-      fractional-indexing:
-        specifier: ^4.0.0
-        version: 4.0.0
-      ical.js:
-        specifier: 2.2.1
-        version: 2.2.1
-      libsodium-wrappers-sumo:
-        specifier: ^0.8.4
-        version: 0.8.4
-      node-diff3:
-        specifier: 4.0.0
-        version: 4.0.0
-      valibot:
-        specifier: ^1.5.0
-        version: 1.5.0(typescript@6.0.3)
-    devDependencies:
-      fast-check:
-        specifier: ^4.11.0
-        version: 4.11.0
-
   packages/kernel:
     dependencies:
       '@msgpack/msgpack':
@@ -690,12 +653,18 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(typescript@6.0.3)
     devDependencies:
-      '@ensydo/test-support':
-        specifier: workspace:*
-        version: link:../test-support
+      '@noble/post-quantum':
+        specifier: 0.7.1
+        version: 0.7.1
+      chrono-node:
+        specifier: ^2.10.3
+        version: 2.10.3
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   packages/release:
     dependencies:
@@ -5197,10 +5166,6 @@ packages:
     resolution: {integrity: sha512-PcOxmqwYCW7O2ovKRU8OoQQj2yqTfEB/yeTYk4gPid6dN5ODRfU1hXd9tTVZzax/0NkO7AxpHykvZnT1aYp/BQ==}
     engines: {node: ^14.13.1 || >=16.0.0}
 
-  fractional-indexing@4.0.0:
-    resolution: {integrity: sha512-Nr2P1Yyaj2sy1Qdt/wI3GcByxrUdbSKg5+cGvw8f18hT2SkQt6V72iOjBpk7IO3UkzBsdlGRs2a4z6dLrJprgw==}
-    engines: {node: ^14.13.1 || >=16.0.0}
-
   fresh@2.0.0:
     resolution: {integrity: sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A==}
     engines: {node: '>= 0.8'}
@@ -6405,10 +6370,6 @@ packages:
 
   node-api-version@0.2.1:
     resolution: {integrity: sha512-2xP/IGGMmmSQpI1+O/k72jF/ykvZ89JeuKX3TLJAYPDVLUalrshrLHkeVcCCZqG/eEa635cr8IBYzgnDvM2O8Q==}
-
-  node-diff3@4.0.0:
-    resolution: {integrity: sha512-U6ROYD85/70rtvHRa3mmB2PUHNT9R+K3Oo5WLnCtVl3aZ2GPY+lgB+vrIfwy5P/fr+Avng+loYDgk+MglPgwMQ==}
-    engines: {bun: '>=1.3.10'}
 
   node-domexception@1.0.0:
     resolution: {integrity: sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==}
@@ -12979,8 +12940,6 @@ snapshots:
 
   fractional-indexing@3.2.0: {}
 
-  fractional-indexing@4.0.0: {}
-
   fresh@2.0.0: {}
 
   fs-extra@10.1.0:
@@ -14582,8 +14541,6 @@ snapshots:
   node-api-version@0.2.1:
     dependencies:
       semver: 7.8.5
-
-  node-diff3@4.0.0: {}
 
   node-domexception@1.0.0: {}
 

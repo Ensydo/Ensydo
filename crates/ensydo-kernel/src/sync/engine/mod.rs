@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/engine.ts`: [`SyncEngine`] keeps local records in sync with
+//! Port of the TS core's `sync/engine.ts`: [`SyncEngine`] keeps local records in sync with
 //! the server (pulls and merges, pushes with the `base_seq` check, merges and retries on
 //! conflicts). Each method names the TS method it ports; `sync/engine.test.ts` on the WASM shim
 //! checks them.

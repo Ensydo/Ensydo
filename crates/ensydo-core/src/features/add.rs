@@ -5,7 +5,7 @@
 //! The web's flow, as one function: `apps/web` `NewTaskDraft.svelte` `submit` (an untouched
 //! draft: nothing picked with the buttons, no description, checklist or files) hands
 //! `workspace/actions.svelte.ts` `TaskActions.addTask` the new task, which picks its place and
-//! calls `packages/core` `repo/items.ts` `createItem`. Fixtures: `fixtures/add.fixture.json`
+//! calls the TS core's `repo/items.ts` `createItem`. Fixtures: `fixtures/add.fixture.json`
 //! (`apps/web/src/lib/workspace/rust-add-fixtures.test.ts`).
 //!
 //! The parse and the list's tasks are read when the event comes in, from the screens' view (as the

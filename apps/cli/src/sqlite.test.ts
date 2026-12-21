@@ -9,7 +9,7 @@ const cli = join(import.meta.dirname, '..');
 const warning = 'SQLite is an experimental feature and might change at any time';
 
 test('the built ensydo.mjs prints no ExperimentalWarning', { timeout: 60_000 }, () => {
-  execFileSync('pnpm', ['build'], { cwd: cli, stdio: 'ignore' });
+  execFileSync('pnpm', ['build', '--quick'], { cwd: cli, stdio: 'ignore' });
   const bundle = join(cli, 'dist/ensydo.mjs');
   // A static import loads node:sqlite (and warns) before any of the CLI's code runs.
   expect(readFileSync(bundle, 'utf8')).not.toMatch(/from\s*["']node:sqlite["']/);

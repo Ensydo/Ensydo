@@ -1,6 +1,6 @@
 /** Users, records and shared lists for the API suite, all through the API. */
 import { randomUUID } from 'node:crypto';
-import type { PullResponse, PushResponse } from '@ensydo/core/protocol';
+import type { PullResponse, PushResponse } from '@ensydo/kernel/protocol';
 import { expect } from 'vitest';
 import { Client } from './client';
 

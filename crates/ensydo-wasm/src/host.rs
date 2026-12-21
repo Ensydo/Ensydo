@@ -1,6 +1,6 @@
-//! What the TS core reads from its host (`packages/core/src/host.ts`) and the kernel takes as
-//! inputs: the time, its zone and random bytes. The shim installs the core's host module
-//! (`installHost`), so a test's `setHost` reaches the Rust ports too.
+//! What the kernel takes from its host (`packages/kernel/src/shell/host.ts`) as inputs: the time,
+//! its zone and random bytes. @ensydo/kernel installs the host module (`installHost`), so a test's
+//! `setHost` reaches the kernel.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -9,12 +9,12 @@ use ensydo_kernel::quickadd::{Offsets, Zone};
 use wasm_bindgen::prelude::*;
 
 thread_local! {
-    /// `packages/core/src/host.ts`, once installed.
+    /// `packages/kernel/src/shell/host.ts`, once installed.
     static HOST: RefCell<Option<JsValue>> = const { RefCell::new(None) };
 }
 
-/// Hands the kernel the core's host module (`packages/core/src/host.ts`): its `currentTime` is
-/// the clock from then on. Without one, the clock is `Date.now()`.
+/// Hands the kernel the host module (`packages/kernel/src/shell/host.ts`): its `currentTime` is the
+/// clock from then on. Without one, the clock is `Date.now()`.
 #[wasm_bindgen(js_name = "installHost")]
 pub fn install_host(host: JsValue) {
     HOST.with(|h| *h.borrow_mut() = Some(host));

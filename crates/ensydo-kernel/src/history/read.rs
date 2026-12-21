@@ -1,8 +1,7 @@
-//! The reading half of `packages/core/src/history.ts`: [`history_events`] and [`HistoryIndex`],
+//! The reading half of the TS core's `history.ts`: [`history_events`] and [`HistoryIndex`],
 //! everything that happened (log chunks, comments, and what tasks and lists say about themselves
-//! where no chunk tells it), newest first. Tests: `history-index.test.ts` on the shim (gated), the
-//! history tests of `sync/engine.test.ts` (counted by `pass-share.ts`; gated once that file
-//! passes in full), and this module's own.
+//! where no chunk tells it), newest first. Tests: packages/kernel/test `history-index.test.ts`,
+//! the history tests of `sync/engine.test.ts`, and this module's own.
 //!
 //! An event is a JSON object (`HistoryEvent`) with TS's keys in TS's order, so it reaches JS as
 //! the TS one does.

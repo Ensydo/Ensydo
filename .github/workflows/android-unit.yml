@@ -36,7 +36,7 @@ jobs:
   # main's push whose Android files a pull request's run already passed (A0PReBJ8): the same tests
   # on the same files, so they don't run again (packages/release src/same-tree.ts). The key, as the
   # `test` job's marker names it: apps/android, this workflow, what the install reads (the lockfile,
-  # the workspace, patches, packages/core) and apps/desktop's serve.ts (`cap sync`'s CSP). Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
+  # the workspace, patches, packages/kernel) and apps/desktop's serve.ts (`cap sync`'s CSP). Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
   # when main already has `test`'s Android SDK, Gradle and pnpm caches for these files (pull requests
   # read main's, and only main saves them): else the push runs to write them (packages/release
   # src/cache-warm.ts).
@@ -62,7 +62,7 @@ jobs:
       - name: The Android files' key
         if: github.event_name == 'push'
         id: key
-        run: echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/core HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/kernel HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
       # As `test` works out its Gradle key.
       - name: The caches' keys
@@ -249,7 +249,7 @@ jobs:
         if: github.event_name == 'pull_request'
         id: key
         run: |
-          echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/core HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+          echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/kernel HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
           echo ok > android-unit-pass.txt
 
       - name: Mark these Android files as passed

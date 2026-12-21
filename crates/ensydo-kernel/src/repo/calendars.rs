@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/calendars.ts`: calendar subscriptions, records of the personal
+//! Port of the TS core's `repo/calendars.ts`: calendar subscriptions, records of the personal
 //! space. Tests: `sync/engine.test.ts` on the shim.
 
 use serde_json::{Value, json};

@@ -1,5 +1,5 @@
 //! `page-title.ts`: a web page's title from its HTML (u16iJLeB), as the server's pass-through and
-//! the Android app read it. Tests: `packages/core/src/page-title.test.ts` (on the shim).
+//! the Android app read it. Tests: `packages/kernel/test/page-title.test.ts`.
 
 use crate::quickadd::jsre::re;
 

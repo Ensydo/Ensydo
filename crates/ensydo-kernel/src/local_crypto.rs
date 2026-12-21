@@ -3,7 +3,7 @@
 //! version, pending server version) is XChaCha20-Poly1305 under AAD
 //! `"ensydo local record v1\0<id>\0<space id>"`; beside it in the clear what the sync engine and
 //! the start's indexes need ([`SealedRow`]). Other values are sealed for their place (`table` and
-//! key). Fixtures: `fixtures/local.fixture.json` (`packages/core/src/rust-local-fixtures.test.ts`),
+//! key). Fixtures: `fixtures/local.fixture.json` (`packages/kernel/test/rust-local-fixtures.test.ts`),
 //! checked by `tests/local_crypto.rs`.
 
 use std::cell::RefCell;

@@ -2,8 +2,8 @@
  * What GitHub's CI (.github/workflows/ci.yml, bCYc3fwG) runs for a pull request, a merge-queue
  * group or a push to main: the e2e specs the diff can break (affected.ts, with the nightly coverage
  * map), whether the screenshots run, what motion:check plays, whether the Android emulator runs and
- * whether the core's tests run on the Rust kernel (the WASM shim), whether the Rust workspace's
- * fmt, clippy and tests run (`rust`), and whether the web e2e suite runs on the kernel too.
+ * whether @ensydo/kernel's tests run on the Rust kernel (`kernel_tests`), and whether the Rust
+ * workspace's fmt, clippy and tests run (`rust`).
  * Only the diff base..head decides: no forge, no commit statuses, no carried passes, so a fork's
  * pull request gets the same answer as a maintainer's. `full`
  * (the nightly, a release) runs all of it.
@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust`, `tokens`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `kernel_tests`, `rust`, `tokens`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -33,14 +33,12 @@ import { UNSEEN } from './unseen.ts';
 const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
 
 /**
- * What the shim's run sees (crates/docs/wasm-shim.md): `packages/core`'s tests on
- * `ensydo-wasm` and the crates it builds, @ensydo/kernel (packages/kernel, whose entry points it
- * checks against both), and the dependencies they install. Not the Rust server,
- * which the shim doesn't build, nor the crates' docs.
+ * What @ensydo/kernel's tests see (ci.yml `kernel-tests`): the package and its test support, on
+ * `ensydo-wasm` and the crates it builds (its entry points are checked against its exports), and
+ * the dependencies they install. Not the Rust server, which they don't build, nor the crates' docs.
  */
-export const SHIM_SEES = [
-  /^packages\/core\//,
-  /^packages\/kernel\//,
+export const KERNEL_TESTS_SEE = [
+  /^packages\/(kernel|test-support)\//,
   /^crates\/(?!ensydo-server\/|docs\/|AGENTS\.md$)/,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
 ];
@@ -64,7 +62,7 @@ export const NATIVE_SEES = [
   /^apps\/android\/android\/(shared\/|variables\.gradle$)/,
   /^crates\/(?!docs\/|AGENTS\.md$)/,
   /^apps\/cli\//,
-  /^packages\/(core|client)\//,
+  /^packages\/(kernel|client)\//,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
   /^Dockerfile$/,
   /^\.github\/workflows\/native-app\.yml$/,
@@ -98,8 +96,8 @@ export interface Plan {
   android: boolean;
   /** The native Android app's smoke run on an emulator (native-app.yml), a gate like `android` */
   native: boolean;
-  /** The core's tests on the Rust kernel (the WASM shim), every one of which must pass */
-  shim: boolean;
+  /** @ensydo/kernel's tests (on the Rust kernel) */
+  kernel_tests: boolean;
   /** The Rust workspace's fmt, clippy and tests (`cargo test --workspace`) */
   rust: boolean;
   /** The native Android theme against the web CSS (ci.yml `tokens`) */
@@ -205,12 +203,12 @@ export function plan(
       : 'native app: nothing its smoke run sees changed',
   );
 
-  const forShim = changed.filter((f) => SHIM_SEES.some((re) => re.test(f)));
-  const shim = full || own.length > 0 || forShim.length > 0;
+  const forKernel = changed.filter((f) => KERNEL_TESTS_SEE.some((re) => re.test(f)));
+  const kernel_tests = full || own.length > 0 || forKernel.length > 0;
   why.push(
-    shim
-      ? `shim: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forShim.slice(0, 3).join(', ')}`}`
-      : 'shim: neither the core nor the kernel changed',
+    kernel_tests
+      ? `kernel tests: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forKernel.slice(0, 3).join(', ')}`}`
+      : 'kernel tests: neither the kernel nor its crates changed',
   );
 
   const forWorkspace = changed.filter((f) => RUST_SEES.some((re) => re.test(f)));
@@ -237,7 +235,7 @@ export function plan(
     motion,
     android,
     native,
-    shim,
+    kernel_tests,
     rust,
     tokens,
     why,
@@ -259,11 +257,11 @@ function pushPlan(): Plan {
     motion: { run: false, scope: 'all', surfaces: '', specs: '' },
     android: false,
     native: false,
-    shim: false,
+    kernel_tests: false,
     rust: false,
     tokens: false,
     why: [
-      `e2e, screenshots, motion, android, native app, shim, rust, tokens, e2e on Rust: skipped (${why})`,
+      `e2e, screenshots, motion, android, native app, kernel tests, rust, tokens, e2e on Rust: skipped (${why})`,
     ],
   };
 }
@@ -353,7 +351,7 @@ export function outputs(p: Plan): Record<string, string> {
     motion_specs: p.motion.specs,
     android: String(p.android),
     native: String(p.native),
-    shim: String(p.shim),
+    kernel_tests: String(p.kernel_tests),
     rust: String(p.rust),
     tokens: String(p.tokens),
   };

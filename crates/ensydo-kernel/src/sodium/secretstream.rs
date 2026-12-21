@@ -2,7 +2,7 @@
 //! attachments' encryption (`files.ts`), put together from RustCrypto's ChaCha20 (IETF, and
 //! HChaCha20 for the subkey) and Poly1305, as libsodium puts it together from its own: no
 //! primitive of our own. Fixtures: `fixtures/files.fixture.json`, `streams` (written by libsodium
-//! in `packages/core/src/rust-files-fixtures.test.ts`).
+//! in `packages/kernel/test/rust-files-fixtures.test.ts`).
 //!
 //! The construction, as libsodium has it:
 //! - the state is a key `k` and a 12-byte ChaCha20 nonce: a 4-byte little-endian counter (from 1)

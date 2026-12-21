@@ -1,6 +1,6 @@
 //! `devices.ts`: what the server keeps about a device's user agent (uvRTaufb), only what Settings ›
 //! Devices shows ("Firefox · Android", "Android app", "CLI", "Chrome extension"). Tests:
-//! `packages/core/src/misc.test.ts` (on the shim).
+//! `packages/kernel/test/misc.test.ts`.
 
 use crate::quickadd::jsre::re;
 

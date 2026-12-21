@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/share-requests.ts` (docs/architecture/sharing.md, "Share requests";
+//! Port of the TS core's `share-requests.ts` (docs/architecture/sharing.md, "Share requests";
 //! yHxA385P): on a server without user discovery, saying yes to someone's request also says yes
 //! to the invitation that follows. The inviter becomes a trusted contact with the key the request
 //! showed, and an `expected` record lets that person's invitation to that list, sealed by that

@@ -1,5 +1,5 @@
 //! `view.ts`: the view of the local data every app shows, worked out from the decrypted records.
-//! Tests: `packages/core/src/view.test.ts`, `file-types.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/view.test.ts`, `file-types.test.ts`.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

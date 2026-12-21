@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/sync/storage.ts`: a record as a device keeps it ([`LocalRecord`])
+//! Port of the TS core's `sync/storage.ts`: a record as a device keeps it ([`LocalRecord`])
 //! and what the engine asks of local storage ([`StorageAdapter`]). The storage itself is the
 //! shell's (IndexedDB, SQLite, the tests' `MemoryStorage`); this is the interface and the pure
 //! helpers. Tested by `sync/storage.test.ts` and `sync/engine.test.ts` on the WASM shim.

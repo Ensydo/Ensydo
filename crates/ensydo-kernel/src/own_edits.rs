@@ -1,7 +1,7 @@
 //! `own-edits.ts`: the user's own edits from another of their devices, just made (a card on the
 //! other open devices says what changed), worked out from what a sync brings in: every value's
 //! HLC stamp ends in the ID of the device that wrote it. Tests:
-//! `packages/core/src/own-edits.test.ts` (on the shim) and the unit tests below.
+//! `packages/kernel/test/own-edits.test.ts` and the unit tests below.
 //!
 //! Edits are JSON in the TS's `OwnEdit` shape (`device`, `listId`, `itemId`, `at`, `changes`;
 //! a change is `kind`, then `field`, `old` and `new`, or `to`).

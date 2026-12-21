@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * A calendar's fetch ([CalendarFetch]), the cases of packages/core/src/calendar-fetch.test.ts
+ * A calendar's fetch ([CalendarFetch]), the cases of packages/kernel/test/calendar-fetch.test.ts
  * that apply: the headers, Basic auth from the link, the validators, the links refused, redirects,
  * the host's refusals, the transport's failures; then the platform's HTTP against a local server
  * (a few lines over a socket, no new dependency): a 304, gzip, too large, a redirect loop.

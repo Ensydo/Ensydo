@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Ensydo's kernel: the parts of `packages/core` that need byte parity with TS (keys, nesting,
+//! Ensydo's kernel: the parts of the TS core that needed byte parity with TS (keys, nesting,
 //! the sync engine), ported module by module. Each public function names the TS it mirrors and the
 //! fixtures that check it (crates/docs/porting.md).
 //!

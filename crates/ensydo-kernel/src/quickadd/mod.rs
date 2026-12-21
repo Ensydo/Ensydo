@@ -1,4 +1,4 @@
-//! Quick add (`packages/core/src/quickadd.ts`): reads a start date, a repeat, a deadline, tags, a
+//! Quick add (the TS core's `quickadd.ts`): reads a start date, a repeat, a deadline, tags, a
 //! priority and a list out of what's typed into quick add. Dates are read by a port of the parts
 //! of chrono-node 2.10.3 the TS uses ([`chrono`]), with JS's regular expressions (`jsre`) and
 //! JS `Date` in the host's time zone (`jsdate`, its offsets from the host through [`Offsets`]).

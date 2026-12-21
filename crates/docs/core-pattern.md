@@ -24,10 +24,10 @@ in and out, and everything the core knows came in through them.
 | `ensydo-core-uniffi` | The native binding (UniFFI): `Core` as a Kotlin (and later Swift) object. The same encoding.           |
 
 `ensydo-core` depends on `ensydo-kernel` (records, merge, keys); never the other way. The kernel
-is a port of `packages/core` that must match TS byte for byte and runs under the WASM shim. The
-core is new: it owns the app's flows (what used to be `await`s in the web app and in Kotlin), so
-it has no TS twin to match, only behaviour. Keeping them apart keeps the parity rules and the
-shim out of the core, and the flows out of the kernel.
+is a port of the former TS core that matches its bytes (the fixtures, and its tests on
+`@ensydo/kernel`). The core is new: it owns the app's flows (what used to be `await`s in the web
+app and in Kotlin), so it has no TS twin to match, only behaviour. Keeping them apart keeps the
+parity rules and the kernel's WASM binding out of the core, and the flows out of the kernel.
 
 ## The boundary
 
@@ -203,7 +203,7 @@ What every shell's loop must do (web: about 15 lines of TS; Kotlin the same):
 
 ## Storage effects
 
-`StorageAdapter`'s async methods (`packages/core/src/sync/storage.ts`, ported as a trait in
+`StorageAdapter`'s async methods (`packages/kernel/src/shell/sync/storage.ts`, ported as a trait in
 `ensydo-kernel/src/sync/storage.rs`) become effects, each with one answer, each run by the shell
 in one transaction of its store (Dexie on the web, SQLite on native). Records are the kernel's
 `LocalRecord`. `modify(ids, fn)` becomes read, compute in the core, then a compare-and-set
@@ -280,7 +280,7 @@ native: fun update(json: String, bytes: ByteArray): Message
   payload's floats come back unchanged after the core rewrote it.
 - **Numbers:** `rev` and `seq` are `u64`; JS reads them exactly up to 2^53.
 - **TS types** come from tsify (`json` feature) with the web shell's real integration, in a crate
-  of their own: tsify's `js` and `json` features would unify with the shim's into
+  of their own: tsify's `js` and `json` features would unify with ensydo-wasm's into
   `T | undefined` for nulls. **Native** moves to UniFFI records once the Kotlin and Swift shells
   grow, for the generated types, not for speed. Either way only the binding changes.
 
@@ -303,7 +303,7 @@ pub fn replay(trace: &[Step]) -> Result<(), Divergence>;
 - **Unit tests** script inputs and compare requests, views and the waiting map
   (`ensydo-core/tests/slice.rs`).
 - **Traces** serialize. Every host input arrives as an `Input` (the same seam R2 cut into the TS
-  core for the shim: clock, zone and randomness are passed in), so a trace is a complete
+  core for its WASM binding: clock, zone and randomness are passed in), so a trace is a complete
   recording, and `replay` reproduces it. Traces hold decrypted records, so they're for tests and
   developer builds only, never a log; a redacted form for bug reports comes when one is needed.
 - **Shell tests** (vitest for `ensydo-core-wasm`, a JVM test for `ensydo-core-uniffi`) test only
@@ -905,7 +905,7 @@ join the core in phase 2, because the shells shouldn't each host it. Three ways:
 | R4's code kept                | The pure parts (merge, record crypto, keyring math); the flow, the bigger part, is rewritten (no measured share yet) | All of it                                                                                                                                                                                                                                                                                                                                                                             | All of it                                                                                                                                                                                                |
 | Waiting states                | Data, everywhere                                                                                                     | Data for features that don't write; the engine's, and so any feature that writes through `write_many` (HLC, history, size check), are futures: "waits for request N", not inspectable. That is the ADR's argument against Crux, coming back for this part                                                                                                                             | Outside the core                                                                                                                                                                                         |
 | Clock and randomness mid-flow | Inputs, as now                                                                                                       | Every answer carries the time, so `wall()` and the merge timings (`before_merge`, `PullStats`) stay real; random bytes from a ChaCha20 stream seeded fresh per core by the shell, never stored or traced (a stored seed re-derives every key made with it)                                                                                                                            | The shell's own                                                                                                                                                                                          |
-| Parity with TS                | Re-proven for every step                                                                                             | Kept: the shim's engine tests keep passing on the same code                                                                                                                                                                                                                                                                                                                           | Kept                                                                                                                                                                                                     |
+| Parity with TS                | Re-proven for every step                                                                                             | Kept: the kernel's engine tests keep passing on the same code                                                                                                                                                                                                                                                                                                                         | Kept                                                                                                                                                                                                     |
 | What else moves               | Everything the engine calls                                                                                          | `repo/moved.ts` (`rejoin_moved` calls the engine back while its sync runs) , and `open_records` stays in the core (its jobs hold keys, which mustn't reach a request or a trace)                                                                                                                                                                                                      | Nothing, but the flows that write (completing a task needs `write_many` and the HLC) end up run by the shell too: the core can't own them                                                                |
 | Cost                          | A second port of the engine's flow, and a second parity effort                                                       | The executor, three trait impls (`modify(ids, f)` becomes read, `f`, `PutIfUnchanged`, retry; `modify_in_steps` too, or its stepping is lost), the moved-records port                                                                                                                                                                                                                 | Every shell writes the trait glue (UniFFI async callbacks in Kotlin and Swift); two patterns side by side                                                                                                |
 

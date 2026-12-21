@@ -8,8 +8,8 @@ import {
   SYNC_PROTOCOL,
   type PullResponse,
   type SessionInfo,
-} from '@ensydo/core/protocol';
-import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
+} from '@ensydo/kernel/protocol';
+import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { describe, expect, it } from 'vitest';
 import { Client } from './client';
 import {

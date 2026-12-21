@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/rekey.ts`: where records with derived IDs belong. The personal
+//! Port of the TS core's `rekey.ts`: where records with derived IDs belong. The personal
 //! space's are keyed with the user's ID key, a list's member and habit log records with the
 //! list's ID key (`ListFields.idKey`). Records under IDs of an earlier generation move there once
 //! (`SyncEngine::rekey`): legacy derived IDs (unkeyed hashes of public values, which the server

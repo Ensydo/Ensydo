@@ -1,6 +1,6 @@
 //! sharing.rs's checks of an opened share message against what TS makes of the same messages
 //! (`fixtures/share-message.fixture.json`, written by
-//! `packages/core/src/rust-share-fixtures.test.ts`): valibot's output, the schema's keys in its
+//! `packages/kernel/test/rust-share-fixtures.test.ts`): valibot's output, the schema's keys in its
 //! order, or `BadShareError` with valibot's first issue. What sharing.ts and members.ts write runs
 //! on the shim (`sharing-records.test.ts`, `sync/kem-pin.test.ts`).
 

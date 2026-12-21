@@ -1,4 +1,4 @@
-import { REPO, latestReleaseFile, releaseFile } from '../../../packages/core/src/forge.ts';
+import { REPO, latestReleaseFile, releaseFile } from './forge.ts';
 
 /** Where the site points */
 export const APP = 'https://app.ensydo.com';
@@ -6,7 +6,7 @@ export const DOCS = '/docs/';
 /** What the app does; each feature links to its guide topic. The guide has its own start page, /guide/. */
 export const FEATURES = '/features/';
 export const guide = (topic: string) => `/guide/${topic}/`;
-/** The repo's web page (packages/core/src/forge.ts): source, issues, releases, stars (GITHUB_REPO) */
+/** The repo's web page (src/forge.ts): source, issues, releases, stars (GITHUB_REPO) */
 export const GITHUB = REPO;
 export const GITHUB_REPO = new URL(GITHUB).pathname.slice(1);
 /** The full "what's encrypted, what the server knows": the docs' Encryption page (docs/crypto.md; details in docs/crypto-details.md). */

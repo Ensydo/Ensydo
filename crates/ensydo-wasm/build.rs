@@ -2,7 +2,7 @@
 //! (crates/docs/wasm-shim.md, "Module lists"), so a new binding is its file only, and slices that port
 //! different modules don't touch the same lines. Each `mod` carries its absolute `#[path]` (an
 //! `include!`d file's `mod` looks next to it), which lands in this crate's panic locations: the
-//! builds that ship (`shim/build.sh --app`, `dev/cli-kernel.sh`) remap it to a relative path; the
+//! builds that ship (`shim/build.sh --app`) remap it to a relative path; the
 //! kernel's list stays hand-written all the same.
 
 fn main() {

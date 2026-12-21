@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/nudge.ts`: the daily overdue nudge, worked out from the decrypted
+//! Port of the TS core's `nudge.ts`: the daily overdue nudge, worked out from the decrypted
 //! records (overdue tasks, chores past due, Do routines behind), and when it comes. Times are ms;
 //! the host's zone comes in as a [`Zone`]. Tests: `nudge.test.ts` on the shim, and below.
 

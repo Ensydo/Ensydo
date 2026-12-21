@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/areas.ts`: the sidebar's areas and the lists in each. Every list
+//! Port of the TS core's `areas.ts`: the sidebar's areas and the lists in each. Every list
 //! lives in one area, an area holds lists and no tasks; data from before areas may still nest
 //! lists in lists until the owner's device folds it, and then shows a top-level list with lists
 //! inside as an area (docs/decisions). Tests: `areas.test.ts` on the WASM shim.

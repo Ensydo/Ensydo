@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/lists.ts`: lists and their sections. Tests:
+//! Port of the TS core's `repo/lists.ts`: lists and their sections. Tests:
 //! `sync/engine.test.ts` on the shim.
 
 use indexmap::IndexSet;

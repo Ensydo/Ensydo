@@ -172,7 +172,7 @@ jobs:
   # instead of in each of them (as ci.yml's `test-image`), and the shard timings of main's last full
   # run, so the shards split by measured time (dev/gate.sh SHARD_TIMINGS; without them, by count).
   test-image:
-    needs: version
+    needs: [version, kernel]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -186,6 +186,13 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.version.outputs.sha }}
 
+      # The kernel's WASM, which the specs load (dev/e2e.Dockerfile's `kernel` context).
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -196,6 +203,7 @@ jobs:
         with:
           context: .
           file: dev/e2e.Dockerfile
+          build-contexts: kernel=crates/target/shim-pkg
           tags: ensydo-e2e-runner
           outputs: type=docker,dest=test-image.tar
           cache-from: type=gha,scope=e2e
@@ -454,8 +462,8 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: node packages/release/src/gh-release.ts draft "$SHA" "$TAG"
 
-  # The Rust kernel's WASM build the clients' web app runs on (crates/ensydo-wasm/shim/build.sh
-  # --app; ENSYDO_CORE=rust, crates/docs/wasm-shim.md), built once for the Android app,
+  # The Rust kernel's WASM build the clients run on (crates/ensydo-wasm/shim/build.sh --app,
+  # @ensydo/kernel), built once for the Android app,
   # the extension and the desktop apps (wiHwodtg). The server's image builds its own (Dockerfile).
   # On the runner itself (its rustup takes the toolchain from crates/rust-toolchain.toml).
   kernel:
@@ -570,10 +578,8 @@ jobs:
           VITE_DEFAULT_SERVER: ${{ env.SERVER }}
           VERSION: ${{ needs.version.outputs.sha }}
           WEB_TAG: ${{ needs.version.outputs.tag }}
-          ENSYDO_CORE: rust
         run: |
           pnpm -C apps/web build
-          node crates/ensydo-wasm/shim/kernel-check.ts apps/web/build
           pnpm -C apps/android exec cap sync android
 
       - name: APK
@@ -853,8 +859,8 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  # The agents' CLI (apps/cli with packages/core and packages/client bundled), one file for Node 24,
-  # with the Rust kernel `ensydo data-check` runs (crates/dev/cli-kernel.sh) embedded. On the
+  # The agents' CLI (apps/cli with packages/kernel and packages/client bundled), one file for Node
+  # 24, with the Rust kernel (crates/ensydo-wasm/shim/build.sh --app) embedded. On the
   # runner itself (its rustup takes the toolchain from crates/rust-toolchain.toml), not in a
   # container.
   cli:
@@ -881,29 +887,21 @@ jobs:
         working-directory: crates
         run: |
           dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
-          dev/cli-kernel.sh
+          ensydo-wasm/shim/build.sh --app
 
       - name: Test on the kernel
-        env:
-          ENSYDO_CORE: rust
-          ENSYDO_KERNEL_TEST: required
         run: |
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter @ensydo/cli test
 
       - name: Build
-        env:
-          ENSYDO_CLI_KERNEL: required
         run: |
           pnpm --filter @ensydo/cli build
           node apps/cli/dist/ensydo.mjs help >/dev/null
-          # The bundle runs on the Rust kernel (rust-core.ts reports it when asked).
-          out=$(ENSYDO_CORE_REPORT=1 XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs whoami 2>&1 || true)
-          echo "$out"
-          grep -q 'ensydo core: rust' <<<"$out"
-          # data-check unpacks the kernel before it reads the login: "Not logged in" means it loaded.
-          out=$(XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs data-check 2>&1 || true)
+          # Every start unpacks the embedded kernel before it reads the login: "Not logged in"
+          # means it loaded.
+          out=$(XDG_CONFIG_HOME=$(mktemp -d) node apps/cli/dist/ensydo.mjs whoami 2>&1 || true)
           echo "$out"
           grep -q 'Not logged in' <<<"$out"
 

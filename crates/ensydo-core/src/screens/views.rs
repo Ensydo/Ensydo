@@ -1,6 +1,6 @@
 //! The views that collect tasks from every list: Anytime, Someday and a saved filter
 //! (`apps/web` `model.svelte.ts` `smartTasks`, `viewDone`, `smartShown`, `smartGroups` and
-//! `doneMode`; `packages/core` `tasks.ts` `anytimeTasks`, `somedayTasks`, `doneTasks`,
+//! `doneMode`; the TS core's `tasks.ts` `anytimeTasks`, `somedayTasks`, `doneTasks`,
 //! `filters.ts` `filterTasks`; `arrange.ts` `arrange`). Laid out as View options say, as a list.
 
 use ensydo_kernel::filters::matches_filter;

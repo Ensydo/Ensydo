@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds the shim's WASM (crates/docs/wasm-shim.md): ensydo-wasm for wasm32 in release,
+# Builds the kernel's WASM (crates/docs/wasm-shim.md): ensydo-wasm for wasm32 in release,
 # then wasm-bindgen's JS glue into crates/target/shim-pkg/. wasm-bindgen-cli must be the version
 # Cargo.lock pins: `crates/dev/wasm-bindgen-install.sh ~/.cargo/bin` (Linux; elsewhere
 # `cargo install --locked wasm-bindgen-cli --version <it>`).
-# --app: for the web app (ENSYDO_CORE=rust), without the function names the shim's tests show in a
-# panic's stack (the name section, about 40% of the file).
+# @ensydo/kernel loads it from there. --app: for what ships (the apps, the CLI), without the
+# function names the kernel's tests show in a panic's stack (the name section, about 40% of the
+# file).
 # Plain sh: the app's image builds it on Alpine, which has no bash.
 set -eu
 app=

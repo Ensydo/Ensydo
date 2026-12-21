@@ -27,3 +27,9 @@ eZLsZ4zG (DR-1 of the architecture review). Today every client ships the web app
   **Why:** 1,400 tests written against the TS core pin down its behaviour. Moving them keeps that pin when the TS goes. Rewriting them in Rust first would cost more and would check the port against a copy of itself.
 - **Until step 5, the package falls back to the core's TS when the checkout has no kernel build,** as the swap's builds do without `ENSYDO_CORE=rust`. CI's jobs that build the kernel set `ENSYDO_KERNEL_TEST=required`, so there a missing kernel fails instead of quietly running TS.
   **Why:** the WASM isn't an input of every job yet (step 5 makes it one). A fallback that CI can turn off lets the first slice land without first changing every job.
+
+**Status: done (steps 3–6, eZLsZ4zG).** `packages/core`, the swap, `ENSYDO_CORE`, the TS fallback and the CLI's `data-check` are gone. Where things ended up differs from the plan above in three places:
+
+- The shell's TypeScript (libsodium's loading, `MemoryStorage`, the host, the calendar fetch, the wire codec, the sync engine's I/O) lives in the package itself, `packages/kernel/src/shell`, beside the constants and schemas in `src/data`, rather than in `packages/client` and the web app: it is what every client shares, and the package's entry points re-export it. The host is `@ensydo/kernel/host`.
+- The types are emitted into `packages/kernel/src/types`, and `gen.ts` reads its export list from there.
+- The test helpers (`FakeServer`, `storage-cases`, `test-world`, `fuzz`, `rust-fixtures`) are `packages/test-support`; the core's tests are `packages/kernel/test`, and the gate is `pnpm --filter @ensydo/kernel test` (ci.yml `kernel-tests`).

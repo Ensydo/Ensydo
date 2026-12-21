@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/groups.ts` (gpdH6hma; docs/architecture/sharing.md, "Groups"): a
+//! Port of the TS core's `groups.ts` (gpdH6hma; docs/architecture/sharing.md, "Groups"): a
 //! named set of people with one owner, to share areas and lists with. No group key: sharing with
 //! a group invites each of its people as usual, and the group's people keep it in step. The
 //! server keeps the group, its members and what's shared with it; the name it never sees: each

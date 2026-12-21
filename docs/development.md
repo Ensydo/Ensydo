@@ -81,19 +81,19 @@ vitest blob reports and `test-coverage` merges them and applies the floors.
   (`$effect.root`, `flushSync`; e.g. `task-detail/edit-buffer.svelte.client.test.ts`).
 - **Coverage floors:** the `thresholds` in each package's `vitest.config.ts`. Raise them to a whole
   point below what `test:coverage` prints (in CI, the web app's totals are in `test-coverage`,
-  not the shards) when you've added tests. The goal is 90 % for `packages/core`.
+  not the shards) when you've added tests.
   The web app's UI is covered mostly by e2e, so its floor counts the unit-test coverage of `.ts`
   modules only and is low (most of the rest needs a real DOM: drag, motion, navigation).
 - **Property tests** (`*.property.test.ts`, [fast-check](https://fast-check.dev), u6vvre0Z):
   rules every input keeps, against random input, where hand-picked cases miss things: quick add's
-  reading (`packages/core/src/quickadd.property.test.ts`), the merge laws of every record type and
+  reading (`packages/kernel/test/quickadd.property.test.ts`), the merge laws of every record type and
   the text merge (`merge.property.test.ts`), markdown-lite, the editor's Markdown read back and the
-  importers (`apps/web/src/lib/*.property.test.ts`). `fuzz()` from `@ensydo/core/fuzz` sets the
+  importers (`apps/web/src/lib/*.property.test.ts`). `fuzz()` from `@ensydo/test-support/fuzz` sets the
   runs: CI tries ~100 cases each on a fixed seed (milliseconds), `nightly.yml` thousands on
   a fresh seed every night (`FUZZ_RUNS=20000`). A red names its seed and path: replay it with
   `FUZZ_SEED=<seed> FUZZ_PATH=<path>`, fix, and add the case as an example to the file's own
   tests. Shapes a property leaves out for now say why and link their task. Whole sync runs have
-  their own simulation (`packages/core/src/sync/simulation.test.ts`, nightly `sync-sim.yaml`).
+  their own simulation (`packages/kernel/test/sync/simulation.test.ts`, nightly `sync-sim.yaml`).
 - **Migrations keep the data:** `crates/ensydo-server/ts-tests/migration-data.test.ts` seeds real-shaped rows
   at version N-1, applies N and checks that every row and column value is still there, for every
   migration. A migration that adds a table or column also adds rows/values to its `SEED` (the
@@ -221,7 +221,7 @@ A tap, a click, a key or Back is answered with a frame: the user waits for nothi
    run before the frame.
 2. **Nothing that walks every task is built in response to a tap.** Indexes over the whole account
    are updated incrementally, built in a worker, ahead of time or in idle time (`whenIdle`); a
-   builder that can't be is wrapped in `coldPath('<name>', () => …)` from `@ensydo/core` (the link
+   builder that can't be is wrapped in `coldPath('<name>', () => …)` from `@ensydo/kernel` (the link
    codes' `LinkIndex` is), and says in a comment why it can't go elsewhere.
 
 **The hot-path guard** (`lib/hot-path.ts`) watches rule 2: from an input (`pointerdown`, `click`,

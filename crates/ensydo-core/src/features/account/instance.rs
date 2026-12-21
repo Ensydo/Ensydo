@@ -1,5 +1,5 @@
 //! What a server says about itself for its privacy note (`GET /api/instance`, the web's
-//! `getInstanceInfo` and `PrivacyNote.svelte`; `InstanceInfo` in `packages/core` `protocol.ts`):
+//! `getInstanceInfo` and `PrivacyNote.svelte`; `InstanceInfo` in the TS core's `protocol.ts`):
 //! who runs it, its diagnostics, its usage statistics, its emails and its push. Only what the note
 //! shows, read leniently: a missing field reads as the note's default when it can't ask.
 

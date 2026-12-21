@@ -63,7 +63,7 @@ pub enum Effect {
     Render,
 }
 
-/// The storage effects: `packages/core/src/sync/storage.ts` `StorageAdapter`'s methods as
+/// The storage effects: `packages/kernel/src/shell/sync/storage.ts` `StorageAdapter`'s methods as
 /// requests, each run by the shell in one transaction of its store. An op is added with the
 /// first feature that needs it (the full mapping: `crates/docs/core-pattern.md`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -245,7 +245,7 @@ pub struct RevOf {
     pub rev: u64,
 }
 
-/// The server calls of `packages/core/src/sync/transport.ts`, as HTTP requests the core builds
+/// The server calls of the TS core's `sync/transport.ts`, as HTTP requests the core builds
 /// (`fetchTransport`'s, from `ensydo_kernel::sync::transport`): the shell only sends them. And
 /// [`ServerOp::Wait`], the core's only use of a timer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

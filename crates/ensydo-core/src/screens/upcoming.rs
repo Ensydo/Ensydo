@@ -1,4 +1,4 @@
-//! Upcoming (`apps/web` `model.svelte.ts`, `packages/core/src/tasks.ts` `upcomingTasks` and
+//! Upcoming (`apps/web` `model.svelte.ts`, the TS core's `tasks.ts` `upcomingTasks` and
 //! `doneTasks`, `arrange.ts` `arrangeUnpinned` and `dueBucket` with the default config
 //! `{ group: 'due', sort: 'due' }`). The web projects no repeats here. Above the tasks, the
 //! external calendars' events of the week (`ScheduleBlock` with `days={7}`), by day:

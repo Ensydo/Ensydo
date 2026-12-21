@@ -1,4 +1,4 @@
-//! Port of `packages/core/src/repo/settings.ts`: the user's synced settings and what's derived
+//! Port of the TS core's `repo/settings.ts`: the user's synced settings and what's derived
 //! from them (the automatic reminder, the own avatar). Tests: `sync/engine.test.ts` on the shim.
 
 use serde_json::{Value, json};

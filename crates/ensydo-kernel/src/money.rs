@@ -1,5 +1,5 @@
 //! `money.ts`: a price the way Ensydo writes it, the amount, a small space, the currency sign.
-//! Tests: `packages/core/src/money.test.ts` (on the shim).
+//! Tests: `packages/kernel/test/money.test.ts`.
 //!
 //! The TS uses `Intl.NumberFormat`; this has no Intl. Ensydo's languages are English and German,
 //! and what follows mirrors Intl for those (checked against Node): the grouping and decimal

@@ -1,4 +1,4 @@
-//! Ensydo's hybrid logical clock (HLC): `packages/core/src/hlc.ts`, ported; fixtures: the TS tests
+//! Ensydo's hybrid logical clock (HLC): the TS core's `hlc.ts`, ported; fixtures: the TS tests
 //! in `hlc.test.ts`, run against this port through the WASM shim (`ensydo-wasm`).
 //!
 //! A timestamp is `<wall ms><counter><device id>`, the first two in base 36 with a fixed width (9

@@ -29,23 +29,14 @@
     // shadcn-svelte's components as its CLI writes them: their barrels name every part.
     "apps/web/src/lib/components/ui/**": ["exports", "types"],
     // FeedbackReplySchema is FeedbackDraftSchema on purpose: one name per endpoint.
-    "packages/core/src/protocol.ts": ["duplicates"],
+    "packages/kernel/src/data/protocol.ts": ["duplicates"],
   },
   "workspaces": {
     ".": {
-      // The Rust shim's runner (crates/ensydo-wasm/shim, run by rust.yml and by hand), and
       // crates/dev/core-bench.mjs, the core's timings, run by hand; the feature-parity manifest,
       // which packages/release src/features.ts imports by its path at run time; dev/cloud's
       // agent-state script, run by dev/cloud/init in cloud sessions.
-      "entry": [
-        "dev/*.ts",
-        "dev/cloud/*.mjs",
-        "crates/ensydo-wasm/shim/*.ts",
-        "crates/dev/*.mjs",
-        "features/manifest.ts",
-      ],
-      // shim/esbuild.ts (the CLI's build, apps/cli) types its plugin with the CLI's esbuild.
-      "ignoreDependencies": ["esbuild"],
+      "entry": ["dev/*.ts", "dev/cloud/*.mjs", "crates/dev/*.mjs", "features/manifest.ts"],
     },
     "apps/android": {
       // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too;
@@ -90,8 +81,10 @@
       // typing-card.ts lost its caller: follow-up oD2j8FRX.
       "ignoreFiles": ["src/lib/typing-card.ts"],
     },
-    "packages/core": {
+    "packages/kernel": {
+      // gen.ts (the entry points) and the benches, run by hand (docs/performance.md), with tsx.
       "entry": ["dev/*.ts"],
+      "ignoreDependencies": ["tsx"],
     },
     "crates/ensydo-server/ts-tests": {
       // The API suite's own config (`test:api`) and its reporter.
