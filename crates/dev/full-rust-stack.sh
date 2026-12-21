@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The web e2e suite on the full Rust stack without Docker (ci.yml's e2e-full-rust in Docker):
+# The web e2e suite on the full Rust stack without Docker (ci.yml's e2e on the image in Docker):
 # the Rust server (crates/ensydo-server) serving the web app on the Rust kernel, as
 # dev/compose.e2e.yaml's three servers (the app on 8080, with paid sync on 8085, invite-only on
 # 8086), Postgres and Mailpit.

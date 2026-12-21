@@ -34,12 +34,8 @@ there's none yet. That's the target for every port, from day one.
   have the loader's top-level await). The desktop app, the extension and the Android app fail
   their builds unless `kernel-check.ts` finds the kernel in what they ship (one WASM, the loader);
   their release jobs take the WASM from release.yml's `kernel` job, desktop-e2e from ci.yml's.
-  CI's `e2e-rust` jobs run the whole suite on it and gate pull requests: a test that fails there
-  and again alone is red, as in `e2e` ([docs/release-gates.md](../../docs/release-gates.md)); and
-  `e2e-share.ts` writes the pass share and the failures by cause (a shim gap, a kernel panic, what
-  a port threw, a page error, or only the test's check) into the summary, with each export that
-  fell back to TS and its call count (counted in the loader, collected by e2e/helpers.ts): a
-  green run with many fallbacks hasn't tested much of the kernel.
+  CI's `e2e` runs the whole suite on it (the image's build) when the crates change
+  ([docs/release-gates.md](../../docs/release-gates.md)).
 - **The CLI on it:** with the kernel built (`dev/cli-kernel.sh`), `pnpm --filter @ensydo/cli build`
   bundles the CLI with every core export it imports swapped the same way (`shim/esbuild.ts`, the
   esbuild form of `shim({ app: true })`), unported ones staying TS; `apps/cli/src/rust-core.ts`

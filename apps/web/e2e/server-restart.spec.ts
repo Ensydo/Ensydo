@@ -9,7 +9,7 @@ import { test, setUp, signedInOnly, tasks, syncNow, saved, addTask, PASSWORD } f
 // them, so it only runs when it's asked for: E2E_RESTART_PHASE=before writes through the app and
 // leaves a note of who wrote what; the server restarts; E2E_RESTART_PHASE=after opens it on a
 // new device of each person (the password unlock, the first sync from nothing) and finds it all.
-// ci.yml's e2e-full-rust job runs it so, on the full Rust stack.
+// ci.yml's e2e job runs it so (shard 1, when the crates changed and in full runs).
 
 const PHASE = process.env.E2E_RESTART_PHASE;
 const NOTE = join(tmpdir(), 'ensydo-e2e-restart.json');
