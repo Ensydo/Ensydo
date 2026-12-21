@@ -23,11 +23,17 @@
    * again in the same frame (`settle`: centred, the island and the handle move with it,
    * none of them gliding).
    */
-  let { width = $bindable() }: { width: number } = $props();
+  let {
+    width = $bindable(),
+    dragging = $bindable(false),
+  }: {
+    width: number;
+    /** The edge is held: what follows the pane's width can wait for the end (MainApp) */
+    dragging?: boolean;
+  } = $props();
 
   const sidebar = useSidebar();
   let el = $state<HTMLElement>();
-  let dragging = $state(false);
 
   /** The sidebar's two boxes, each with what it has beyond the sidebar's width */
   const boxes = () =>

@@ -203,6 +203,7 @@
   const sidebarOut = $derived(shell.mdUp && sidebarPref.current);
   /** Desktop: the sidebar's width (its edge drags: SidebarHandle), this device's */
   let sidebarW = $state(sidebarWidth(prefs.sidebarWidth.current));
+  let sidebarDragging = $state(false);
   // The tool changing, before the page updates: the details panel's coming and going sees it
   // (DetailCard: no slide for a page switch)
   // The page's own glides (its sheet's edge, its colour) don't run for it either: a tool's page
@@ -495,15 +496,21 @@
   </Guard>
   <!-- (After the sidebar, so Tab reaches the account first. Kept while folded, hidden: it gives
        the width back after folding by a drag.) -->
-  {#if shell.mdUp}<SidebarHandle bind:width={sidebarW} />{/if}
+  {#if shell.mdUp}<SidebarHandle bind:width={sidebarW} bind:dragging={sidebarDragging} />{/if}
   <!-- The list pane: a white card on the rail and column's grey. It runs off the
        window's top, right and bottom, its line with it (data-clips: e2e's clippedEdges lets it be).
        (--detail-w set on its own: a style="" attribute is written whole, and the details card's
-       width follows the pane's, which wiped other properties set on it a frame in: WyIEcUxi.) -->
+       width follows the pane's, which wiped other properties set on it a frame in: WyIEcUxi.
+       While the sidebar's edge is dragged with no card beside the list, nothing reads it: held
+       until it's let go, as --sidebar-width is, or each new width restyled the whole board,
+       e2e-motion/sidebar-resize.spec.ts.) -->
   <SidebarUI.Inset
     data-clips
     {@attach paneWidth}
-    {@attach (el) => el.style.setProperty('--detail-w', `${shell.detailWidth}px`)}
+    {@attach (el) => {
+      const width = shell.detailWidth;
+      if (!sidebarDragging || shell.cardShown) el.style.setProperty('--detail-w', `${width}px`);
+    }}
     class="min-h-0 min-w-0 overflow-hidden md:rounded-s-surface md:shadow-sm dark:md:ring-1 dark:md:ring-outline"
     data-board-panel={boardPanel || undefined}
     data-calendar-panel={shell.calendarPanel || undefined}
