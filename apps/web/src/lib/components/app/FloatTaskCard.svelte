@@ -1513,6 +1513,8 @@
     duration: number,
     curve: Curve,
     stops?: [number, number][],
+    /** When it starts on the timeline (unset: on its first frame) */
+    startTime?: number,
   ) {
     const a = { ...REST, ...from };
     const b = { ...REST, ...to };
@@ -1528,7 +1530,7 @@
         curve,
         opacityStops: stops,
       },
-      { keep: false, name: 'card-motion' },
+      { keep: false, name: 'card-motion', ...(startTime === undefined ? {} : { startTime }) },
     );
   }
   /** Morph's parts back at rest: what the runtime held under them goes (the caller lays them out) */
@@ -3426,8 +3428,12 @@
     const top = restTop(el.offsetHeight);
     if (!movesTo(top, before)) return;
     rideMovesOff();
-    // (The keyboard's own duration, not the lab's pace: it moves with the keyboard.)
-    glideTo(el, top, before, m.ms, curveOf(m.easing), tall);
+    // (The keyboard's own duration, not the lab's pace: it moves with the keyboard. And on its
+    // clock: it moves from when it said it would, not from this frame's commit, a frame or two
+    // later; started then, the keyboard covered the card's bottom as it came, eZLsZ4zG. Never
+    // after this frame's time, which `at`, read later in it, can be: a start ahead shows nothing.)
+    const at = Math.min(m.at, Number(document.timeline.currentTime ?? m.at));
+    glideTo(el, top, before, m.ms, curveOf(m.easing), tall, at);
   }
   /** Its rest box moves to `top`: away from where it's drawn (`before`), or its height glides to */
   function movesTo(top: number, before: number) {
@@ -3453,6 +3459,8 @@
     duration: number,
     curve: Curve,
     tall = el.offsetHeight,
+    /** When it starts on the timeline (null: on its first frame) */
+    startTime: number | null = null,
   ) {
     const shown =
       resizing?.shown() ??
@@ -3469,17 +3477,26 @@
     restAt(top);
     if (!ms(1)) return;
     if (shown)
-      // (On its first frame, as moveCard's: the keyboard it rides with starts then too. From
-      // now, it ran a frame ahead of it, card-ime.spec.)
+      // (On its first frame, as moveCard's, unless it rides a keyboard: then from when that
+      // started, `startTime`.)
       settle = glideResize(
         el,
         shown,
         { t: top, b: top + el.offsetHeight },
         duration || resizeMs(),
         curve,
-        null,
+        startTime,
       );
-    else if (duration) settle = moveCard(el, { ty: before - top }, {}, duration, curve);
+    else if (duration)
+      settle = moveCard(
+        el,
+        { ty: before - top },
+        {},
+        duration,
+        curve,
+        undefined,
+        startTime ?? undefined,
+      );
   }
   // At rest or full screen again (opened, a morph done): on the keyboard, or down to the screen's
   // bottom, if it moved meanwhile (⋯ tapped with the keyboard up: it left as the morph ran).
