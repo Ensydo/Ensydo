@@ -22,7 +22,8 @@
     "./uuid": "./src/uuid.ts",
     "./wire": "./src/wire.ts",
     "./forge": "./src/forge.ts",
-    "./load": "./src/load.ts"
+    "./load": "./src/load.ts",
+    "./ready": "./src/ready.ts"
   },
   "scripts": {
     "check": "tsgo -p .",

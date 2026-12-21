@@ -3,7 +3,7 @@
  * compiles ensydo-wasm's WASM (crates/ensydo-wasm/shim/build.sh --app) before any entry point
  * runs (a top-level await every export waits for), then gives each export its port. What isn't
  * ported stays the core's TS (`standIns(…, 'ts')`). The web app's service worker takes
- * `runtime-ts.ts` instead (apps/web/vite.config.ts `workerOnTs`).
+ * `runtime-sw.ts` instead (apps/web/vite.config.ts `workerOnKernel`).
  */
 import init, * as wasm from '../../../crates/target/shim-pkg/ensydo_wasm.js';
 import { install, standIns, type Watch } from '../../../crates/ensydo-wasm/shim/kernel.ts';
@@ -70,3 +70,6 @@ Object.assign(globalThis, { __ensydoCoreFlush: flush });
 
 /** The stand-in for `module`'s export `name` (kernel.ts `standIns`): unported ones stay TS. */
 export const port = standIns(wasm, 'ts', { threw, ran });
+
+/** Settled: the WASM loaded before any export (the top-level await above). */
+export const ready: Promise<void> = Promise.resolve();

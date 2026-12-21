@@ -25,6 +25,7 @@ import {
   type ReminderPush,
   type ReminderPushData,
 } from '@ensydo/kernel';
+import { ready } from '@ensydo/kernel/ready';
 import { localDate } from '#lib/dates.js';
 import { unlockFromSession } from '#lib/device.js';
 import {
@@ -77,6 +78,7 @@ async function resolve(storage: DexieStorage, data: ReminderPushData): Promise<R
 
 /** A reminder from Web Push, unless an open tab showed it already (tab-reminders.ts). */
 export async function showReminder(data: ReminderPushData) {
+  await ready; // the kernel's WASM (runtime-sw.ts)
   const storage = storageFor(data.userId);
   let shown: { title: string; options: NotificationOptions } | null;
   try {
@@ -173,6 +175,7 @@ async function editTask(msg: { userId: string }, edit: (engine: SyncEngine) => P
 }
 
 export async function openTask(msg: { itemId?: string }) {
+  await ready; // the kernel's WASM (runtime-sw.ts)
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const win = windows[0];
   // The overdue nudge opens Today, where the overdue ones are on top; an event the calendar.
@@ -201,6 +204,7 @@ export interface ActivityData {
  * on every device. Activity: up to its events' sync positions; a reminder: up to when it was due.
  */
 export async function markNotificationSeen(msg: ReminderPush | ActivityData) {
+  await ready; // the kernel's WASM (runtime-sw.ts)
   // The overdue nudge has no task to mark (it comes again tomorrow anyway), nor an event.
   if (!msg.userId || isNudge(msg) || isEvent(msg)) return;
   if (msg.type === 'reminder') {
@@ -226,6 +230,7 @@ export async function markNotificationSeen(msg: ReminderPush | ActivityData) {
 }
 
 export async function onNotificationClick(action: string, msg: ReminderPush) {
+  await ready; // the kernel's WASM (runtime-sw.ts)
   if (isNudge(msg)) await openTask(msg);
   else if (action === 'done' && (await readRecord(msg))?.type === 'habit') {
     // One more check-in today, like tapping it in the app.

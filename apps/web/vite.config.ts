@@ -70,16 +70,16 @@ const kernel = (): PluginOption => ({
 });
 
 /**
- * The service worker's entry points stay on the core's TS (`runtime-ts.ts`): a service worker may
- * not have the loader's top-level await (it would never start).
+ * The service worker's entry points load the kernel in the background (`runtime-sw.ts`): a service
+ * worker may not have the app loader's top-level await (it would never start).
  */
-const workerOnTs = (): PluginOption => ({
+const workerOnKernel = (): PluginOption => ({
   name: 'ensydo-kernel-service-worker',
   enforce: 'pre',
   applyToEnvironment: (env) => env.name === 'serviceWorker',
   resolveId(source, importer) {
     if (source === '#runtime' && importer?.split('?')[0]!.includes('/packages/kernel/src/'))
-      return new URL('../../packages/kernel/src/runtime-ts.ts', import.meta.url).pathname;
+      return new URL('../../packages/kernel/src/runtime-sw.ts', import.meta.url).pathname;
   },
 });
 
@@ -114,7 +114,7 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version()), __APP_TAG__: JSON.stringify(tag()) },
   plugins: [
     kernel(),
-    workerOnTs(),
+    workerOnKernel(),
     ...rustPlugins,
     // English and German; the language follows the browser unless chosen in Settings.
     paraglideVitePlugin({

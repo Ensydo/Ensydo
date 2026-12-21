@@ -29,3 +29,6 @@ export const runsOn: 'rust' | 'ts' = pkg ? 'rust' : 'ts';
 export const port: <T>(module: string, name: string, real: T) => T = pkg
   ? (standIns(pkg.glue, 'ts') as <T>(module: string, name: string, real: T) => T)
   : (_module, _name, real) => real;
+
+/** Settled: the WASM loaded before any export (the top-level await above). */
+export const ready: Promise<void> = Promise.resolve();
