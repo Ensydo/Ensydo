@@ -221,34 +221,22 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // main's cache warm-up checks nothing (A0PReBJ8).
     const warm = ['warm', 'warm-native', 'warm-pnpm', 'warm-pnpm-site'];
     expect(jobs).toEqual(expect.arrayContaining(warm));
-    // The web on the Rust kernel gates pull requests (ZybIBs80); its start times are a number.
-    const rust = ['e2e-rust-start'];
-    expect(jobs).toEqual(expect.arrayContaining(rust));
-    // The suite on the full Rust stack gates nothing until it has been green a few runs (rNnIhgCz).
-    const fullRust = ['full-rust-image', 'e2e-full-rust', 'e2e-full-rust-report'];
-    expect(jobs).toEqual(expect.arrayContaining(fullRust));
     expect(needs.sort()).toEqual(
-      jobs
-        .filter(
-          (j) =>
-            j !== 'gate' && ![...nightly, ...notYet, ...warm, ...rust, ...fullRust].includes(j),
-        )
-        .sort(),
+      jobs.filter((j) => j !== 'gate' && ![...nightly, ...notYet, ...warm].includes(j)).sort(),
     );
     expect(ci).toMatch(
       /^ {2}gate:\n(?: {4}.*\n)*? {4}if: \$\{\{ always\(\) && inputs\.only != 'android' \}\}$/m,
     );
   });
 
-  // ZybIBs80: the Rust kernel's web e2e and the Rust server's API suite fail like the TS ones.
-  it('the Rust parity checks gate: e2e-rust judges its reruns, the API suite fails its job', () => {
+  // ZybIBs80: the Rust server's API suite fails its job; the e2e on the image (the kernel's
+  // build) restarts the servers once to check the data survives (rNnIhgCz).
+  it('the API suite fails its job, and e2e checks the data across a restart', () => {
     const job = (code: string, name: string) =>
       jobsOf(code.replace(/^\s*#.*$/gm, '')).find((j) => j.startsWith(`  ${name}:`)) ?? '';
-    const rust = job(read('ci.yml'), 'e2e-rust');
-    expect(rust).toMatch(/--last-failed/);
-    expect(rust).toMatch(/cli\.ts gate /);
-    expect(rust).toMatch(/^ {8}if: github\.event_name == 'pull_request'$/m);
-    expect(rust).not.toMatch(/continue-on-error/);
+    const e2e = job(read('ci.yml'), 'e2e');
+    expect(e2e).toMatch(/E2E_RESTART_PHASE=before/);
+    expect(e2e).toMatch(/E2E_RESTART_PHASE=after/);
     const api = job(read('api.yml'), 'api');
     expect(api).toMatch(/test:api/);
     expect(api).not.toMatch(/continue-on-error/);

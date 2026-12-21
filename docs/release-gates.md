@@ -35,28 +35,16 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   (`native-app.yml`, called by ci.yml's `native`) when the app, its shared Kotlin, the crates or the
   CLI changed (`NATIVE_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
-- **The web e2e suite on the Rust kernel** (`rust-web`, `e2e-rust`, `e2e-rust-start`,
-  `e2e-rust-report`) when the kernel, its WASM shim, the web's build config or CI itself changed,
-  and in full runs; never in the merge queue. The app built with `ENSYDO_CORE=rust`
-  ([crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) runs the whole suite in 8 shards; the
-  summary shows its pass share, the failures by cause, the calls that fell back to TS (per export),
-  the WASM's size and the start times next to the TS build's. The pass share counts the first run,
-  without retries; then each shard runs its failed tests again alone, and a test that fails there
-  too (and isn't in the quarantine) makes `e2e-rust` red, so `gate` is red on a pull request
-  (ZybIBs80). The start times are a number everywhere. Since the switch (RTiwfx33) the app image
-  (`Dockerfile`: the Rust server and the web app built with `ENSYDO_CORE=rust`) is what every e2e
-  run tests, so these jobs compare a Rust build with a Rust build. Since wiHwodtg the Android,
-  desktop and extension apps ship the same build too (their builds set `ENSYDO_CORE=rust` on the
-  WASM of `release.yml`'s `kernel` job, and `kernel-check.ts` fails one that isn't on it); the
-  desktop e2e runs on it (ci.yml's `kernel` job builds its WASM).
-- **The web e2e suite on the full Rust stack** (`full-rust-image`, `e2e-full-rust`,
-  `e2e-full-rust-report`, rNnIhgCz): the Rust server (`crates/ensydo-server`, its image) serving
-  `rust-web`'s build, in the same stack and 8 shards, when what `e2e-rust` sees, the Rust server or
-  the migrations changed, and in full runs (so `rust-web`, which gates, also runs for those). Shard 1 then restarts the servers between the two halves of `server-restart.spec.ts` (the
-  data written before is there after). Not a gate yet (`continue-on-error`, not in `gate`'s
-  needs): the summary shows its pass share until it has been green a few runs; its verdict step
-  already judges as `e2e-rust`'s does. Locally: the Rust server with `ENSYDO_STATIC_DIR` at the
-  build, the compose file's settings, and `E2E_BASE_URL` (crates/AGENTS.md).
+- **The e2e suite runs on the kernel:** the app image (`Dockerfile`: the Rust server and the web
+  app, which always builds on the Rust kernel's WASM since eZLsZ4zG) is what `e2e` tests, so a
+  change to the kernel or the Rust server runs the whole suite there (`SHIPPED_CRATES` in
+  `affected.ts`). The Android, desktop and extension apps ship the same build (`kernel-check.ts`
+  fails one that isn't on it; their release jobs take release.yml's `kernel` WASM); the desktop
+  e2e runs on it (ci.yml's `kernel` job builds its WASM). When the crates changed and in full
+  runs, `e2e`'s shard 1 also restarts the servers between the two halves of
+  `server-restart.spec.ts` (the data written before is there after, rNnIhgCz). Locally: the Rust
+  server with `ENSYDO_STATIC_DIR` at the build, the compose file's settings, and `E2E_BASE_URL`
+  (crates/AGENTS.md).
 - **main's pushes check nothing the merge queue already passed.** The queue merges its group's
   commit as it is, so main's new head is the commit a merge-group run checked: when that run (or,
   with the queue bypassed, a pull request's run of the same tree) passed, `reuse` skips every job

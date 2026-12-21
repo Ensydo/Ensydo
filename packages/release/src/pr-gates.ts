@@ -11,7 +11,7 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust`, `rust_e2e`, `full_rust_e2e`, `tokens`) to $GITHUB_OUTPUT and why to
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `shim`, `rust`, `tokens`) to $GITHUB_OUTPUT and why to
  * $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -28,26 +28,6 @@ import {
   type Tree,
 } from './motion-gating.ts';
 import { UNSEEN } from './unseen.ts';
-
-/**
- * What the web app on the Rust kernel (ENSYDO_CORE=rust, ci.yml `e2e-rust`) is made of besides the
- * app itself: the kernel, its WASM binding and shim, the switch in the web's build, and the stack
- * its jobs start. A change to CI itself runs it too (`own`), as it does the shim.
- */
-const RUST_E2E_SEES = [
-  /^\.github\/actions\/stack\//,
-  /^crates\/(Cargo\.(toml|lock)|rust-toolchain\.toml)$/,
-  /^crates\/ensydo-(kernel|types|wasm)\//,
-  /^apps\/web\/vite\.config\.ts$/,
-];
-
-/** What the full Rust stack adds to `RUST_E2E_SEES`: the server and the schema it runs (its
- * migrations are in the crate). */
-const FULL_RUST_E2E_SEES = [
-  ...RUST_E2E_SEES,
-  /^crates\/ensydo-server\//,
-  /^apps\/web\/e2e\/(dogfood|server-restart|sync-scenarios)\.spec\.ts$/,
-];
 
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */
 const OWN_WORKFLOW = /^\.github\/(workflows\/ci\.yml|actions\/)/;
@@ -122,17 +102,6 @@ export interface Plan {
   shim: boolean;
   /** The Rust workspace's fmt, clippy and tests (`cargo test --workspace`) */
   rust: boolean;
-  /**
-   * The whole web e2e suite on the Rust kernel too (crates/docs/wasm-shim.md), a gate on
-   * pull requests like `e2e`. In full runs and when the kernel, its shim or the switch changed.
-   */
-  rustE2e: boolean;
-  /**
-   * The whole web e2e suite on the full Rust stack (ci.yml `e2e-full-rust`, rNnIhgCz): the Rust
-   * server serving the web app on the Rust kernel. Not a gate yet. When what `rustE2e` sees, the
-   * Rust server or the migrations changed, and in full runs.
-   */
-  fullRustE2e: boolean;
   /** The native Android theme against the web CSS (ci.yml `tokens`) */
   tokens: boolean;
   /** One line per part: what runs and why */
@@ -252,22 +221,6 @@ export function plan(
       : 'rust: neither the crates nor the migrations changed',
   );
 
-  const forRust = changed.filter((f) => RUST_E2E_SEES.some((re) => re.test(f)));
-  const rustE2e = full || own.length > 0 || forRust.length > 0;
-  why.push(
-    rustE2e
-      ? `e2e on the Rust kernel: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forRust.slice(0, 3).join(', ')}`}`
-      : 'e2e on the Rust kernel: neither the kernel nor its shim changed',
-  );
-
-  const forFullRust = changed.filter((f) => FULL_RUST_E2E_SEES.some((re) => re.test(f)));
-  const fullRustE2e = full || own.length > 0 || forFullRust.length > 0;
-  why.push(
-    fullRustE2e
-      ? `e2e on the full Rust stack: ${full ? 'full run' : own.length ? 'CI changed' : `changed: ${forFullRust.slice(0, 3).join(', ')}`}`
-      : 'e2e on the full Rust stack: neither the Rust server nor the kernel changed',
-  );
-
   const forTokens = changed.filter((f) => TOKENS_SEE.some((re) => re.test(f)));
   const tokens = full || own.length > 0 || forTokens.length > 0;
   why.push(
@@ -286,8 +239,6 @@ export function plan(
     native,
     shim,
     rust,
-    rustE2e,
-    fullRustE2e,
     tokens,
     why,
   };
@@ -310,8 +261,6 @@ function pushPlan(): Plan {
     native: false,
     shim: false,
     rust: false,
-    rustE2e: false,
-    fullRustE2e: false,
     tokens: false,
     why: [
       `e2e, screenshots, motion, android, native app, shim, rust, tokens, e2e on Rust: skipped (${why})`,
@@ -406,8 +355,6 @@ export function outputs(p: Plan): Record<string, string> {
     native: String(p.native),
     shim: String(p.shim),
     rust: String(p.rust),
-    rust_e2e: String(p.rustE2e),
-    full_rust_e2e: String(p.fullRustE2e),
     tokens: String(p.tokens),
   };
 }

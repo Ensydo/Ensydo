@@ -170,45 +170,6 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(outputs(plan(['apps/web/src/routes/kit.css'], sel([]), none)).tokens).toBe('true');
   });
 
-  it('the web e2e on the Rust kernel: when the kernel, its shim, the switch or CI changed, and in full runs', () => {
-    const rust = (f: string) => plan([f], sel([]), none).rustE2e;
-    expect(rust('crates/ensydo-kernel/src/merge.rs')).toBe(true);
-    expect(rust('crates/ensydo-wasm/shim/plugin.ts')).toBe(true);
-    expect(rust('crates/ensydo-types/src/keys.rs')).toBe(true);
-    expect(rust('crates/Cargo.lock')).toBe(true);
-    expect(rust('apps/web/vite.config.ts')).toBe(true);
-    expect(rust('.github/actions/stack/action.yml')).toBe(true);
-    expect(rust('.github/workflows/ci.yml')).toBe(true);
-    expect(rust('crates/ensydo-server/src/main.rs')).toBe(false);
-    expect(rust('crates/ensydo-core/src/lib.rs')).toBe(false);
-    expect(rust('apps/web/src/lib/x.ts')).toBe(false);
-    expect(plan([], sel([]), none, { full: true }).rustE2e).toBe(true);
-    expect(plan(['crates/ensydo-kernel/src/x.rs'], sel([]), none, { push: true }).rustE2e).toBe(
-      false,
-    );
-    expect(outputs(plan(['crates/ensydo-wasm/src/lib.rs'], sel([]), none)).rust_e2e).toBe('true');
-  });
-
-  it('the web e2e on the full Rust stack: also when the Rust server or the migrations changed (rNnIhgCz)', () => {
-    const full = (f: string) => plan([f], sel([]), none).fullRustE2e;
-    expect(full('crates/ensydo-kernel/src/merge.rs')).toBe(true);
-    expect(full('crates/ensydo-server/src/main.rs')).toBe(true);
-    expect(full('crates/ensydo-server/migrations/065_x.sql')).toBe(true);
-    expect(full('apps/web/e2e/dogfood.spec.ts')).toBe(true);
-    expect(full('apps/web/e2e/sync-scenarios.spec.ts')).toBe(true);
-    expect(full('apps/web/e2e/server-restart.spec.ts')).toBe(true);
-    expect(full('.github/workflows/ci.yml')).toBe(true);
-    expect(full('apps/web/src/lib/x.ts')).toBe(false);
-    expect(full('crates/ensydo-core/src/lib.rs')).toBe(false);
-    expect(plan([], sel([]), none, { full: true }).fullRustE2e).toBe(true);
-    expect(plan(['crates/ensydo-server/src/x.rs'], sel([]), none, { push: true }).fullRustE2e).toBe(
-      false,
-    );
-    expect(outputs(plan(['crates/ensydo-server/src/x.rs'], sel([]), none)).full_rust_e2e).toBe(
-      'true',
-    );
-  });
-
   it("full runs all of it, motion's bug guards too", () => {
     const p = plan([], sel([]), none, { full: true });
     expect(p).toMatchObject({
