@@ -645,6 +645,35 @@ test('phone app: the task sheet closed with the keyboard up goes all the way', a
   });
   await page.keyboard.press('Escape');
   await ime(page, null);
+  // Its slide's last frame, on its own clock: the last one a runner drew before the sheet went
+  // is whichever it got to (a busy one's: 841, the slide not done).
+  const last = await page.evaluate(async () => {
+    const finite = (a: Animation) => {
+      const end = a.effect?.getComputedTiming().endTime;
+      return typeof end === 'number' && isFinite(end) ? end : null;
+    };
+    const sheet = document.querySelector('[data-testid="task-sheet"]');
+    // (Its transition runs once the frame after the close has its style)
+    await new Promise((r) => requestAnimationFrame(r));
+    const ends = (sheet?.getAnimations({ subtree: true }) ?? []).map(finite);
+    const end = Math.max(...ends.filter((e): e is number => e !== null));
+    if (!sheet || !isFinite(end)) return null;
+    const all = document.getAnimations().filter((a) => finite(a) !== null);
+    // (Each goes on from where it was: `play()` at its end would start it over.)
+    const was = all.map((a) => a.currentTime);
+    for (const a of all) {
+      a.pause();
+      a.currentTime = Math.min(end - 1, finite(a)!);
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const top = sheet.getBoundingClientRect().top;
+    all.forEach((a, i) => {
+      a.currentTime = was[i]!;
+      a.play();
+    });
+    return top;
+  });
+  expect(last, 'it slides away').not.toBeNull();
   await expect(page.getByTestId('task-sheet')).toHaveCount(0);
   const tops = await page.evaluate(() => {
     const w = window as unknown as { tops_: (number | null)[]; topsOn_: boolean };
@@ -653,7 +682,7 @@ test('phone app: the task sheet closed with the keyboard up goes all the way', a
   });
   const drawn = tops.filter((t): t is number => t !== null);
   expect(drawn.length, `it slid away: ${tops.join(' ')}`).toBeGreaterThan(3);
-  expect(drawn.at(-1)!, `out of sight before it went: ${tops.join(' ')}`).toBeGreaterThanOrEqual(
+  expect(last!, `out of sight before it went: ${tops.join(' ')}`).toBeGreaterThanOrEqual(
     VIEWPORTS.phone.height - 2,
   );
 });

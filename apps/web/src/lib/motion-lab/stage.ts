@@ -52,6 +52,7 @@ import { localDate } from '#lib/dates.js';
 import { touchOnly } from '#lib/pointer.js';
 import {
   hasOverlayHost,
+  imeMotion,
   imeStarted,
   keyboardOverlaid,
   setOverlayHost,
@@ -1621,7 +1622,7 @@ export async function bootStage(app: {
         document.documentElement.append(kb);
       }
       const easing = `linear(${curve.join(', ')})`;
-      kb.animate(
+      const motion = kb.animate(
         [
           { transform: `translateY(${top === null ? 0 : 100}%)` },
           { transform: `translateY(${top === null ? 100 : 0}%)` },
@@ -1632,6 +1633,13 @@ export async function bootStage(app: {
           fill: 'forwards',
         },
       );
+      // As a keyboard moves (the system's, not the page's): from the moment it said it would,
+      // whatever the page is busy with then. Started when its first frame was drawn, behind the
+      // card's close on a busy runner, the stand-in set off up to 280 px behind what moves on
+      // its clock (`imeMotion.at`, the list leaving the keyboard's room), card-ime. (Never after
+      // this frame's time, which `at`, read later in it, can be: a start ahead shows nothing.)
+      const now = Number(document.timeline.currentTime ?? performance.now());
+      motion.startTime = Math.min(imeMotion.current?.at ?? now, now);
       return keyboardOverlaid.current;
     },
     entered,
