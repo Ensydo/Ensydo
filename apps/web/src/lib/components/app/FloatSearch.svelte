@@ -994,13 +994,20 @@
       sub: why.kind === 'title' ? where + score : `${where}: ${why.text}${score}`,
     };
   };
+  /** The shown lists' IDs */
+  const shownLists = $derived(new Set(view.lists.map((l) => l.id)));
+  /**
+   * The tasks search looks in: the same array for every letter typed, so the kernel reads them
+   * once and not again per letter (eZLsZ4zG: at 10 000 tasks that was most of a letter's time)
+   */
+  const searchable = $derived(
+    [...view.tasks.values()].filter((t) => !t.deletedAt && shownLists.has(t.listId)),
+  );
   /** The tasks the words find, and those related by meaning they don't (n232y15P) */
   const tasks = $derived.by<{ found: Hit[]; near: Hit[] }>(() => {
     if (!typed) return { found: [], near: [] };
-    const shown = new Set(view.lists.map((l) => l.id));
-    const all = [...view.tasks.values()].filter((t) => !t.deletedAt && shown.has(t.listId));
     const fits = (t: Task) => !tasksOnly || passesFilters(t, filters);
-    const hits = (text.trim() ? searchTasks(all, text).tasks : all).filter(fits);
+    const hits = (text.trim() ? searchTasks(searchable, text).tasks : searchable).filter(fits);
     const found = [
       ...hits.filter((t) => !t.completedAt),
       ...hits.filter((t) => t.completedAt),
@@ -1010,7 +1017,7 @@
           text,
           found.map((t) => t.id),
           (id) => view.tasks.get(id),
-          (t) => !t.deletedAt && shown.has(t.listId) && fits(t),
+          (t) => !t.deletedAt && shownLists.has(t.listId) && fits(t),
           tasksOnly ? 10 : 5,
         )
       : [];

@@ -3,7 +3,7 @@
 //! changed (`Picks`, `allTags`) are kept here. Today is the host's (`localDate()`), names sort by
 //! the host's collation (`localeCompare`).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -700,8 +700,8 @@ thread_local! {
     /// A number per task object (`searchTexts` is a `WeakMap` by task in the TS; the texts are
     /// Rust's, so the task gets a number and the text is kept by it).
     static TEXT_IDS: WeakMap = WeakMap::new();
-    /// The search texts by task number, and the next number
-    static TEXTS: RefCell<(u32, BTreeMap<u32, Rc<SearchText>>)> =
+    /// What search keeps of each task by its number, and the next number
+    static TEXTS: RefCell<(u32, BTreeMap<u32, Rc<Searchable>>)> =
         const { RefCell::new((0, BTreeMap::new())) };
     /// Drops a task's text once its object is collected, as the TS's `WeakMap` lets it go (a
     /// `FinalizationRegistry`; `None` where the host has none, and the cap alone bounds them).
@@ -776,10 +776,47 @@ thread_local! {
     static SEARCH_KEYS: JsValue = key_list(&["title", "tags", "body", "checklist", "text", "attachments", "name", "comments"]);
 }
 
-/// A task's search text, kept while the task object is the same (`searchText`).
-fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
+/// What search keeps of a task object: its folded text, and what the order reads of it (its
+/// `completedAt` and `touched`), read the first time it's found (the warm-up reads only what's
+/// searched). A task object is never changed (a change is a new object), so they hold while the
+/// object is the same, as the TS's `WeakMap` of texts did.
+struct Searchable {
+    text: SearchText,
+    /// Whether it's done (`completedAt` is truthy: found done ones come after the open ones), and
+    /// `completedAt ?? touched ?? ''` (the recently changed first among equally good ones)
+    order: OnceCell<(bool, String)>,
+}
+
+/// What the order reads of a task object (`Searchable::done`, `Searchable::recent`).
+fn order_fields(t: &JsValue) -> Result<(bool, String), JsValue> {
+    let completed = get(t, "completedAt")?;
+    let touched = get(t, "touched")?;
+    let field = |v: &JsValue| -> Result<Option<Value>, JsValue> {
+        Ok(if v.is_undefined() {
+            None
+        } else if v.is_null() {
+            Some(Value::Null)
+        } else {
+            Some(Value::String(string_of(v)?))
+        })
+    };
+    let recent = kernel::recent_of(field(&completed)?.as_ref(), field(&touched)?.as_ref());
+    Ok((completed.is_truthy(), recent))
+}
+
+/// What search keeps of a task, kept while the task object is the same (`searchText`).
+fn search_text(t: &JsValue) -> Result<Rc<Searchable>, JsValue> {
     let Some(key) = t.dyn_ref::<Object>() else {
-        return Ok(Rc::new(kernel::search_text(&obj(t)?)));
+        let o = obj(t)?;
+        let completed = o.get("completedAt");
+        let order = (
+            ensydo_kernel::js::truthy(completed),
+            kernel::recent_of(completed, o.get("touched")),
+        );
+        return Ok(Rc::new(Searchable {
+            text: kernel::search_text(&o),
+            order: OnceCell::from(order),
+        }));
     };
     let id = TEXT_IDS.with(|ids| ids.get(key).as_f64());
     #[expect(
@@ -791,9 +828,10 @@ fn search_text(t: &JsValue) -> Result<Rc<SearchText>, JsValue> {
     if let Some(s) = id.and_then(|id| TEXTS.with(|texts| texts.borrow().1.get(&id).cloned())) {
         return Ok(s);
     }
-    let s = Rc::new(kernel::search_text(
-        &SEARCH_KEYS.with(|keys| obj_keys(t, keys))?,
-    ));
+    let s = Rc::new(Searchable {
+        text: kernel::search_text(&SEARCH_KEYS.with(|keys| obj_keys(t, keys))?),
+        order: OnceCell::new(),
+    });
     TEXTS.with(|texts| {
         let mut texts = texts.borrow_mut();
         if texts.1.len() >= MAX_TEXTS {
@@ -827,52 +865,96 @@ pub fn prepare_search(t: &JsValue) -> Result<(), JsValue> {
 pub fn count_matches(t: &JsValue, words: &JsValue, cap: &JsValue) -> Result<f64, JsValue> {
     let cap = cap.as_f64().unwrap_or(99.0);
     Ok(kernel::count_text_matches(
-        &*search_text(t)?,
+        &search_text(t)?.text,
         &words_in(words)?,
         cap,
     ))
 }
 
+/// The tasks of an array `searchTasks` was given, and what search keeps of each.
+struct Prepared {
+    /// The array, and its length then
+    array: JsValue,
+    len: u32,
+    tasks: Vec<JsValue>,
+    found: Vec<Rc<Searchable>>,
+}
+
+thread_local! {
+    /// The last array `searchTasks` was given, prepared (eZLsZ4zG): typing into search passes
+    /// the same array again for each letter, and reading 10 000 tasks across the boundary per
+    /// letter was most of the letter's time on a phone. With it a letter costs the matching in
+    /// Rust and the found ones' way out, nothing per task. (An array is taken as unchanged while
+    /// it is the same object of the same length: the apps never change one they searched.)
+    static LAST: RefCell<Option<Rc<Prepared>>> = const { RefCell::new(None) };
+}
+
+/// The tasks of `tasks` (an array, or any iterable) and what search keeps of each.
+fn prepared(tasks: &JsValue) -> Result<Rc<Prepared>, JsValue> {
+    let array = tasks.dyn_ref::<Array>();
+    let len = array.map(Array::length);
+    if let Some(len) = len {
+        let last = LAST.with(|last| {
+            last.borrow()
+                .as_ref()
+                .filter(|p| p.len == len && Object::is(&p.array, tasks))
+                .cloned()
+        });
+        if let Some(p) = last {
+            return Ok(p);
+        }
+    }
+    let js = match array {
+        Some(a) => (0..a.length()).map(|i| a.get(i)).collect(),
+        None => items(tasks)?,
+    };
+    let p = Rc::new(Prepared {
+        array: tasks.clone(),
+        len: len.unwrap_or(0),
+        found: js.iter().map(search_text).collect::<Result<_, _>>()?,
+        tasks: js,
+    });
+    if array.is_some() {
+        LAST.with(|last| *last.borrow_mut() = Some(Rc::clone(&p)));
+    }
+    Ok(p)
+}
+
 /// `tasks.ts` `searchTasks`
 #[wasm_bindgen(js_name = "tasks__searchTasks")]
 pub fn search_tasks(tasks: &JsValue, query: &str) -> Result<JsValue, JsValue> {
-    let (found, words) = searched(&items(tasks)?, query)?;
+    let p = prepared(tasks)?;
+    let (ranked, words) = searched(&p.tasks, &p.found, query)?;
+    let found: Array = ranked.into_iter().filter_map(|i| p.tasks.get(i)).collect();
     let words: Array = words.iter().map(word_out).collect::<Result<_, _>>()?;
     object(&[("tasks", found.into()), ("words", words.into())])
 }
 
-/// `searchTasks` over these task objects.
-fn searched(tasks: &[JsValue], query: &str) -> Result<(Array, Vec<Word>), JsValue> {
-    let texts: Vec<Rc<SearchText>> = tasks.iter().map(search_text).collect::<Result<_, _>>()?;
-    let refs: Vec<&SearchText> = texts.iter().map(Rc::as_ref).collect();
+/// `searchTasks` over these tasks and what search keeps of each (`texts[i]` is `tasks[i]`'s):
+/// the found ones' indexes, in order, and the words as used.
+fn searched(
+    tasks: &[JsValue],
+    texts: &[Rc<Searchable>],
+    query: &str,
+) -> Result<(Vec<usize>, Vec<Word>), JsValue> {
+    let refs: Vec<&SearchText> = texts.iter().map(|s| &s.text).collect();
     let (found, words) = kernel::match_texts(&refs, query);
-    // What the order reads of the found tasks: `completedAt` and `touched`.
-    let mut fields: BTreeMap<usize, (bool, String)> = BTreeMap::new();
     for &i in &found {
-        let t = tasks.get(i).cloned().unwrap_or(JsValue::UNDEFINED);
-        let completed = get(&t, "completedAt")?;
-        let touched = get(&t, "touched")?;
-        let field = |v: &JsValue| -> Result<Option<Value>, JsValue> {
-            Ok(if v.is_undefined() {
-                None
-            } else if v.is_null() {
-                Some(Value::Null)
-            } else {
-                Some(Value::String(string_of(v)?))
-            })
-        };
-        let recent = kernel::recent_of(field(&completed)?.as_ref(), field(&touched)?.as_ref());
-        fields.insert(i, (completed.is_truthy(), recent));
+        if let (Some(s), Some(t)) = (texts.get(i), tasks.get(i))
+            && s.order.get().is_none()
+        {
+            drop(s.order.set(order_fields(t)?));
+        }
     }
+    let order = |i: usize| texts.get(i).and_then(|s| s.order.get());
     let ranked = kernel::rank(
         &found,
         &refs,
         &words,
-        &|i| fields.get(&i).is_some_and(|f| f.0),
-        &|i| fields.get(&i).map(|f| f.1.clone()).unwrap_or_default(),
+        &|i| order(i).is_some_and(|o| o.0),
+        &|i| order(i).map(|o| o.1.clone()).unwrap_or_default(),
     );
-    let out = ranked.into_iter().filter_map(|i| tasks.get(i)).collect();
-    Ok((out, words))
+    Ok((ranked, words))
 }
 
 /// `tasks.ts` `search`
@@ -883,7 +965,12 @@ pub fn search(view: &JsValue, query: &str) -> Result<Array, JsValue> {
         all.extend(items(&get(&l, "open")?)?);
         all.extend(items(&get(&l, "done")?)?);
     }
-    Ok(searched(&all, query)?.0)
+    let texts: Vec<Rc<Searchable>> = all.iter().map(search_text).collect::<Result<_, _>>()?;
+    Ok(searched(&all, &texts, query)?
+        .0
+        .into_iter()
+        .filter_map(|i| all.get(i).cloned())
+        .collect())
 }
 
 /// `tasks.ts` `reorder`
