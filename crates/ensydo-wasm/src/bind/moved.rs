@@ -1,6 +1,6 @@
 //! `repo/moved.ts`, on `ensydo-kernel`'s `moved`: the pure parts the sync engine uses
 //! (`changedSince`, `rescuedIds`), `mergeIntoMoved` and `movedIds`. `rejoinMoved` and
-//! `moveComment` work on the repo and aren't ported.
+//! `moveComment` are the kernel's too, called by the engine and `restoreDraft`; no app calls them.
 
 use ensydo_kernel::moved;
 use ensydo_kernel::repo::items::CopyIds;

@@ -9,7 +9,6 @@ export interface KernelGlue {
   initSync(init: { module: Uint8Array }): unknown;
   installErrors(classes: Record<string, unknown>): void;
   installHost(host: object): void;
-  installRejoinMoved(fn: unknown): void;
 }
 
 /** The glue and the WASM it loads. */

@@ -16,8 +16,8 @@
 //! - Payloads are JSON objects ([`Obj`]), as merge.rs takes them.
 //! - Derivations TS caches as promises (`idKey`, `identity`, `reminderKey`) are synchronous
 //!   here and cached as values.
-//! - What the engine calls in the repo layer (`repo/moved.ts`'s `rejoinMoved`) is the shell's:
-//!   [`Shell::rejoin_moved`](crate::sync::shell::Shell).
+//! - What the engine calls in the repo layer (`repo/moved.ts`'s `rejoinMoved`) is the kernel's
+//!   too: [`crate::moved::rejoin_moved`].
 
 mod backup;
 

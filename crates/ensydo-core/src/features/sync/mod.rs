@@ -9,8 +9,7 @@
 //! trace replays exactly.
 //!
 //! Open, sync (pull, receive, push) and write, with file storage ([`host::HostFiles`]; the flows
-//! that use it are [`crate::features::files`]). Not here yet: `rejoinMoved` (`repo/moved.ts`),
-//! unlocking later than at open.
+//! that use it are [`crate::features::files`]). Not here yet: unlocking later than at open.
 
 pub mod host;
 pub mod random;

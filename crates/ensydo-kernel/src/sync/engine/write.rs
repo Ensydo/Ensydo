@@ -808,9 +808,6 @@ mod tests {
             Ok(())
         }
         async fn pause_for_page(&self) {}
-        async fn rejoin_moved(&self, _: Option<&[String]>) -> core::result::Result<(), String> {
-            Ok(())
-        }
     }
 
     fn title(engine: &SyncEngine<Memory, Offline, Quiet>, id: &str) -> Option<Value> {

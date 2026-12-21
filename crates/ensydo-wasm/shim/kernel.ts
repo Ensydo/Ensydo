@@ -16,14 +16,12 @@ import * as sharing from '../../../packages/core/src/sharing';
 import * as syncEngine from '../../../packages/core/src/sync/engine';
 import * as transport from '../../../packages/core/src/sync/transport';
 import * as viewLinks from '../../../packages/core/src/view-links';
-import { rejoinMoved } from '../../../packages/core/src/repo/moved';
 import { portName } from './names';
 
 /** What `install` calls in the loaded WASM (ensydo-wasm `lib.rs`). */
 interface Installs {
   installHost(host: object): void;
   installErrors(errors: Record<string, unknown>): void;
-  installRejoinMoved(fn: unknown): void;
 }
 
 /** Hands the loaded WASM what it takes from the core's TS: the host, error classes, the repo layer. */
@@ -59,9 +57,6 @@ export function install(wasm: Installs) {
     throw new Error('parsePayload took a payload without fields');
   })();
   wasm.installErrors({ ...errorClasses, ValiError });
-
-  // What the sync engine calls in the repo layer, which stays TS (ensydo-kernel's Shell::rejoin_moved).
-  wasm.installRejoinMoved(rejoinMoved);
 }
 
 /** What an unported function or class throws when it's called (`standIns(…, 'throw')`). */

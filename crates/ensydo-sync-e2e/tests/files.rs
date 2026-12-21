@@ -459,9 +459,6 @@ impl Shell for Quiet {
         Ok(())
     }
     async fn pause_for_page(&self) {}
-    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 /// Makes a list (with a task in it, so the server knows the list) as the same account on a
