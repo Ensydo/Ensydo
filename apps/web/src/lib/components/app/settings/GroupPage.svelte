@@ -11,8 +11,8 @@
     trustContact,
     type Contact,
     type UserInfo,
-  } from '@ensydo/core';
-  import { MAX_GROUP_NAME, type Group } from '@ensydo/core/groups';
+  } from '@ensydo/kernel';
+  import { MAX_GROUP_NAME, type Group } from '@ensydo/kernel/groups';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
   import {

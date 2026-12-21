@@ -1,4 +1,4 @@
-import { addAttachment, setAttachmentDeleted } from '@ensydo/core';
+import { addAttachment, setAttachmentDeleted } from '@ensydo/kernel';
 import { app } from './app.svelte.js';
 import { attachmentBlob, fileErrorMessage, formatSize, type Attachment } from './attachments.js';
 import { feedback } from './feedback.svelte.js';

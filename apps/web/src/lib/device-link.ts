@@ -8,7 +8,7 @@ import {
   WrongDeviceLinkError,
   type DeviceLinkKey,
   type DeviceLinkState,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { call, createClient } from '@ensydo/client';
 import { apiFetch, isBundled, serverUrl } from './native/platform';
 

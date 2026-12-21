@@ -5,7 +5,7 @@
  * the block's ID). It runs in the index worker (index.worker.ts); the page reads and writes the
  * rows.
  */
-import type { LocalCrypto, LocalKey } from '@ensydo/core';
+import type { LocalCrypto, LocalKey } from '@ensydo/kernel';
 import { Block, BLOCK_ROWS, decodeBlock, encodeBlock, related, type RelatedRules } from './vectors';
 
 /** A related task: its score, which of its rows matched, and the key of the texts it was read from */

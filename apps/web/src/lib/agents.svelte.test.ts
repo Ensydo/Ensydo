@@ -1,4 +1,4 @@
-import { generateKey, MemoryStorage, SyncEngine, type AgentInfo } from '@ensydo/core';
+import { generateKey, MemoryStorage, SyncEngine, type AgentInfo } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const me = '00000000-0000-4000-8000-000000000001';

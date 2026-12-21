@@ -1,7 +1,7 @@
 <script lang="ts">
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
-  import { dayProgress, MAX_DAY_AMOUNT } from '@ensydo/core';
+  import { dayProgress, MAX_DAY_AMOUNT } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import type { CheckinChange } from '#lib/habits.js';

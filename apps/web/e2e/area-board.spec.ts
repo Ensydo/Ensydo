@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { createArea, linkCode, setPlacement, updateList } from '@ensydo/core';
+import { createArea, linkCode, setPlacement, updateList } from '@ensydo/kernel';
 import { saved, setLayout, setUp, test, viewOptions } from './helpers';
 
 // owXoeCwF, xzcBUHPB: an area's board shows a column per list,

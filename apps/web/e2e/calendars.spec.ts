@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Locator } from '@playwright/test';
-import { createCalendar } from '@ensydo/core';
+import { createCalendar } from '@ensydo/kernel';
 import {
   account,
   emailOf,

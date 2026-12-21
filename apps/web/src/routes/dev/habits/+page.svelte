@@ -5,7 +5,7 @@
   import Flame from '@lucide/svelte/icons/flame';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import Plus from '@lucide/svelte/icons/plus';
-  import { habitStats, routineOf, shiftDate, dayState, type HabitGoal } from '@ensydo/core';
+  import { habitStats, routineOf, shiftDate, dayState, type HabitGoal } from '@ensydo/kernel';
   import HabitCard from '#lib/components/app/HabitCard.svelte';
   import HabitCheck from '#lib/components/app/HabitCheck.svelte';
   import ListIcon from '#lib/components/app/ListIcon.svelte';

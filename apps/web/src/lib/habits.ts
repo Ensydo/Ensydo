@@ -5,7 +5,7 @@ import type {
   HabitOften,
   HabitWho,
   RoutineKind,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import CalendarRange from '@lucide/svelte/icons/calendar-range';
 import Grip from '@lucide/svelte/icons/grip';

@@ -1,4 +1,4 @@
-import type { CalendarFetch, CalendarValidators } from '@ensydo/core/calendar-fetch';
+import type { CalendarFetch, CalendarValidators } from '@ensydo/kernel/calendar-fetch';
 
 /**
  * The desktop app (apps/desktop): Electron with the web app bundled, at app://local. Its preload

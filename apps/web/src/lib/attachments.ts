@@ -11,14 +11,14 @@ import {
   type LocalRecord,
   type SyncEngine,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { getLocale, m } from './i18n';
 import { isBackground, isNative } from './native/platform';
 import type { EnsydoDb } from './storage';
 
-import { typeByName } from '@ensydo/core';
-export { attachmentsOf, type Attachment } from '@ensydo/core';
+import { typeByName } from '@ensydo/kernel';
+export { attachmentsOf, type Attachment } from '@ensydo/kernel';
 
 /** Shown as a picture (browsers show these in an <img>; scripts in an SVG don't run there). */
 export const isImage = (a: Pick<Attachment, 'type' | 'name'>) =>

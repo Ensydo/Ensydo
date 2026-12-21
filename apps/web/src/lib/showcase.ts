@@ -11,7 +11,7 @@ import {
   updateList,
   type ItemValues,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { addDays } from './dates';
 import {
   legacyFilterNames,

@@ -36,7 +36,7 @@ import {
   type ItemFields,
   type Task,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { TaskActions } from './actions.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 

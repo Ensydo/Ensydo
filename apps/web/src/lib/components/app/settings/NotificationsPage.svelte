@@ -3,7 +3,7 @@
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
-  import { nudgeSettingOf, streakSettingOf } from '@ensydo/core';
+  import { nudgeSettingOf, streakSettingOf } from '@ensydo/kernel';
   import { reminderLabel, timeLabel, TIMED_REMINDERS } from '#lib/dates.js';
   import { unconfirmed } from '#lib/email-confirm.js';
   import { getLocale, m } from '#lib/i18n.js';

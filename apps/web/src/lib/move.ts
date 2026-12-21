@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { BackupManifest, Me, RecoverySlot } from '@ensydo/core';
+import type { BackupManifest, Me, RecoverySlot } from '@ensydo/kernel';
 import {
   LOCAL_KEYS_META,
   openLocalMasterKey,

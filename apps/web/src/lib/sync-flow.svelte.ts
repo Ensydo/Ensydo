@@ -4,7 +4,7 @@ import {
   type TrialStartResponse,
   type TrialEntry,
   type TrialPlatform,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import * as api from './api';
 import { billing, formatPrice } from './billing.svelte';
 import { feedback } from './feedback.svelte';

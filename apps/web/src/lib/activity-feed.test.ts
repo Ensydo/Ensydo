@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryEvent } from '@ensydo/core';
+import type { HistoryEvent } from '@ensydo/kernel';
 import { cardLines, feedCards, seenLineAt } from './activity-feed.js';
 
 const H = 3_600_000;

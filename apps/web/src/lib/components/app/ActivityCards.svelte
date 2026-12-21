@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { HistoryEvent, View } from '@ensydo/core';
+  import type { HistoryEvent, View } from '@ensydo/kernel';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import UserRound from '@lucide/svelte/icons/user-round';

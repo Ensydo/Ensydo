@@ -1,4 +1,4 @@
-import { areaGroups, DEFAULT_AREA, SHARED_WITH_YOU, type AreaList } from '@ensydo/core';
+import { areaGroups, DEFAULT_AREA, SHARED_WITH_YOU, type AreaList } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { areaName, areaRows, usedAreaGroups } from './area-rows';
 

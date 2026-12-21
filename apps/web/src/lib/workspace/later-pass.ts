@@ -4,7 +4,7 @@
  * ms at a time, into a map that the workspace's next read shows in one update
  * (lib/workspace/data.svelte.ts).
  */
-import type { LocalRecord } from '@ensydo/core';
+import type { LocalRecord } from '@ensydo/kernel';
 
 /** Records per database read */
 export const LATER_PAGE = 100;

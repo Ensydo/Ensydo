@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkInOnce, type TimelineEntry } from '@ensydo/core';
+  import { checkInOnce, type TimelineEntry } from '@ensydo/kernel';
   import AlarmClock from '@lucide/svelte/icons/alarm-clock';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';

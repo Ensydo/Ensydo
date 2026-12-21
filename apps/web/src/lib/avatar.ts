@@ -1,4 +1,4 @@
-import { MAX_AVATAR_LENGTH } from '@ensydo/core';
+import { MAX_AVATAR_LENGTH } from '@ensydo/kernel';
 
 /** Avatars are stored this big (square, in pixels): enough for a 2x screen at 64 px. */
 const SIZE = 128;

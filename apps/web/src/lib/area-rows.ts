@@ -4,7 +4,7 @@ import {
   showsAreas,
   type AreaGroup,
   type AreaList,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { m } from './i18n';
 
 /**

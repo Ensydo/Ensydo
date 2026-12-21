@@ -1,4 +1,4 @@
-import { parseHlc, pinnedTasks, splitEvening, type ListView } from '@ensydo/core';
+import { parseHlc, pinnedTasks, splitEvening, type ListView } from '@ensydo/kernel';
 import { addDays, compareDue, dayLabel } from './dates';
 import { m } from './i18n';
 import { plainTitle } from './links';

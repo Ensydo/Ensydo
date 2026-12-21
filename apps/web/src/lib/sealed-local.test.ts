@@ -1,4 +1,4 @@
-import { localCrypto } from '@ensydo/core';
+import { localCrypto } from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keepMe, knownMe, ownOf } from './app/records';
 import { getSealedItem, onLocalSealer, setSealedItem, useLocalSealer } from './sealed-local';

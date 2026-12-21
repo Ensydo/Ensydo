@@ -1,7 +1,7 @@
 <script lang="ts">
   import { openSite, SITE_DOWNLOADS } from '#lib/site-links.js';
   import { onMount, untrack } from 'svelte';
-  import { deviceOf } from '@ensydo/core';
+  import { deviceOf } from '@ensydo/kernel';
   import { offerAndroidApp } from '#lib/android-app.js';
   import { PASSKEY_OFFER_SEEN, showPasskeyOffer } from '#lib/passkey-offer.js';
   import { showRecoveryCheck } from '#lib/recovery-check-offer.js';

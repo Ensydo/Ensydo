@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { createHabit, setCheckin } from '@ensydo/core';
+import { createHabit, setCheckin } from '@ensydo/kernel';
 import { test, setUp, localDay, saved, syncNow, habitCards } from './helpers';
 
 // The cards (their check, history and lines): Year, as before Table was the default

@@ -18,7 +18,7 @@
   import { reportError } from '#lib/report.js';
   import Archive from '@lucide/svelte/icons/archive';
   import Bell from '@lucide/svelte/icons/bell';
-  import { setNotifyLevel, type NotifyLevel } from '@ensydo/core';
+  import { setNotifyLevel, type NotifyLevel } from '@ensydo/kernel';
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import Copy from '@lucide/svelte/icons/copy';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';

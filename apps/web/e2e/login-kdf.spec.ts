@@ -9,7 +9,7 @@ import {
   wrapWithRecoveryKey,
   type KdfParams,
   type KeyBlob,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { apiSignUp, haveAccount, ownAddress, syncStatus, test } from './helpers';
 
 /**

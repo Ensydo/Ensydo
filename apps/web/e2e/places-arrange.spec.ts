@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createArea, setPlacement } from '@ensydo/core';
+import { createArea, setPlacement } from '@ensydo/kernel';
 import { allLists, setUp, test } from './helpers';
 
 // Phones' Browse: New and Arrange are the lists' last row (more room for the lists), in sight once they're scrolled to the end; New opens a sheet

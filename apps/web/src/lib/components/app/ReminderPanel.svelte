@@ -3,7 +3,7 @@
   import Bell from '@lucide/svelte/icons/bell';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
-  import { MAX_REMINDERS, type Due } from '@ensydo/core';
+  import { MAX_REMINDERS, type Due } from '@ensydo/kernel';
   import {
     ALL_DAY_REMINDERS,
     eveningReminders,

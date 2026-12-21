@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createArea, createHabit, setPlacement } from '@ensydo/core';
+import { createArea, createHabit, setPlacement } from '@ensydo/kernel';
 import { localDay, setUp, tasks, test, viewChoice, viewOptions } from './helpers';
 
 /**

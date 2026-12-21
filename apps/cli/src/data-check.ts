@@ -10,7 +10,7 @@ import {
   type Payload,
   type StorageAdapter,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { CliError, withUnlocked, type CliEnv } from './session';
 import { SqliteStorage } from './storage';
 

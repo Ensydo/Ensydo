@@ -5,7 +5,7 @@
   import { PRIORITIES } from '#lib/priority.js';
   import { app, type Member } from '#lib/app.svelte.js';
   import type { List } from '#lib/tasks.js';
-  import type { Due, RepeatRule } from '@ensydo/core';
+  import type { Due, RepeatRule } from '@ensydo/kernel';
   import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Button } from '#lib/components/ui/button/index.js';

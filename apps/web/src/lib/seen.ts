@@ -1,4 +1,4 @@
-import { markSeen, type SyncEngine } from '@ensydo/core';
+import { markSeen, type SyncEngine } from '@ensydo/kernel';
 import { marksToWrite, noteOwnMarks } from './activity';
 import { isNative } from './native/platform';
 

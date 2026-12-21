@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Overdue } from '@ensydo/core';
+import type { Overdue } from '@ensydo/kernel';
 import { nudgeText } from './nudge-text';
 
 const task = (title: string) => ({

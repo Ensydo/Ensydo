@@ -1,9 +1,24 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
+
+/**
+ * The web's unit tests run on the core's TS, as they did before @ensydo/kernel: its entry points
+ * take `runtime-browser.ts` (the TS) for `#runtime`, also in the node project, where they'd take
+ * whatever kernel the checkout has built. Running them on the kernel is a later step of
+ * docs/decisions/2026-12-21-no-typescript-core.md (eZLsZ4zG).
+ */
+const tsCore: Plugin = {
+  name: 'ensydo-kernel-ts',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    if (source === '#runtime' && importer?.split('?')[0]!.includes('/packages/kernel/src/'))
+      return new URL('../../packages/kernel/src/runtime-browser.ts', import.meta.url).pathname;
+  },
+};
 
 export default defineConfig({
   // Compiles runes in .svelte.ts modules (#lib/format.svelte.ts, imported by dates.ts).
-  plugins: [svelte()],
+  plugins: [svelte(), tsCore],
   test: {
     passWithNoTests: true,
     projects: [

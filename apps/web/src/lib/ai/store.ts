@@ -13,7 +13,7 @@
  * would raise its version for everyone, the flag on or off.
  */
 import Dexie, { type EntityTable } from 'dexie';
-import type { LocalCrypto, LocalKey } from '@ensydo/core';
+import type { LocalCrypto, LocalKey } from '@ensydo/kernel';
 import type { ChatRequest } from './client';
 import { UNDO_MS, type Applied } from './changes';
 import type { ProviderId } from './providers';

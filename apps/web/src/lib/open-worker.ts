@@ -1,4 +1,4 @@
-import { openRecords, type OpenJob, type OpenResult } from '@ensydo/core';
+import { openRecords, type OpenJob, type OpenResult } from '@ensydo/kernel';
 import type { OpenRequest, OpenResponse } from './open.worker';
 
 let worker: Worker | undefined;

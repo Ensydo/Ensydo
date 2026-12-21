@@ -6,7 +6,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Info from '@lucide/svelte/icons/info';
-  import { createCalendar, eventNotifyOf, orderBetween } from '@ensydo/core';
+  import { createCalendar, eventNotifyOf, orderBetween } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';

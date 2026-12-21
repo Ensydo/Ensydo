@@ -1,4 +1,4 @@
-import type { UsageEvent } from '@ensydo/core';
+import type { UsageEvent } from '@ensydo/kernel';
 import { isExtension } from './native/platform';
 
 /**

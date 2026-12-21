@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
-import { formatHlc, noteTasks, PAYLOAD_SCHEMA, project, type LocalRecord } from '@ensydo/core';
+import { formatHlc, noteTasks, PAYLOAD_SCHEMA, project, type LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { arrangeNotes, defaultConfig, groupings, sortings, type ViewConfig } from './arrange';
 import { notePreview } from './notes';

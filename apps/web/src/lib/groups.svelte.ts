@@ -1,6 +1,6 @@
-import type { PendingInvite, Sharer, UserInfo } from '@ensydo/core';
-import * as core from '@ensydo/core/groups';
-import type { Group, GroupInvitation, GroupRequest } from '@ensydo/core/groups';
+import type { PendingInvite, Sharer, UserInfo } from '@ensydo/kernel';
+import * as core from '@ensydo/kernel/groups';
+import type { Group, GroupInvitation, GroupRequest } from '@ensydo/kernel/groups';
 import * as api from './api';
 import { getLocale } from './i18n';
 import { app } from './app.svelte';

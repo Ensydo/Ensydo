@@ -66,6 +66,7 @@ COPY dev/heavy dev/precompress.ts dev/
 COPY apps/android/licenses.json apps/android/
 COPY --exclude=**/*.test.ts packages/core packages/core/
 COPY --exclude=**/*.test.ts packages/client packages/client/
+COPY --exclude=**/*.test.ts packages/kernel packages/kernel/
 COPY --exclude=**/*.test.ts --exclude=e2e* --exclude=playwright*.config.ts apps/web apps/web/
 # The shim's Vite plugin and loaders (apps/web/vite.config.ts `rustCore`), and the WASM.
 COPY --exclude=**/*.test.ts crates/ensydo-wasm/shim crates/ensydo-wasm/shim/

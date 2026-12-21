@@ -11,7 +11,7 @@ import {
   setCheckin,
   updateChecklist,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { SeededList, Seeder } from '../e2e/seed';
 import { TEXT, type Lang } from './text';
 

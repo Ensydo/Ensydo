@@ -2,7 +2,7 @@
 // Errors of the service worker, handed to the open pages, which report them like their own
 // (../lib/report.ts: only with Send diagnostics on, which the worker can't read). Redacted, each
 // message once per worker start. With no page open they're dropped.
-import { redact } from '@ensydo/core/redact';
+import { redact } from '@ensydo/kernel/redact';
 import { isNetworkFailure } from '../lib/network-failure';
 import type { WorkerReport } from '../lib/worker-report';
 

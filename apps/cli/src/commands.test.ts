@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { options, run } from './cli';
-import { ENV_PREFIX } from '@ensydo/core';
+import { ENV_PREFIX } from '@ensydo/kernel';
 import { COMMAND_GROUPS, COMMAND_NOTES, commandSlug, flagsOf, helpText } from './commands';
 
 const all = COMMAND_GROUPS.flatMap((g) => g.commands);

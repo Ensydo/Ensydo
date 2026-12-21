@@ -4,7 +4,7 @@
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import Flame from '@lucide/svelte/icons/flame';
-  import { habitStats, routineStats } from '@ensydo/core';
+  import { habitStats, routineStats } from '@ensydo/kernel';
   import { habitIcon, type CheckinChange } from '#lib/habits.js';
   import {
     choreDue,

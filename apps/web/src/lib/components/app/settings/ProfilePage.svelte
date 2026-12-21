@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fingerprint } from '@ensydo/core';
+  import { fingerprint } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';

@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 const steps: string[] = [];
 const engine = { restoreBackup: async () => {} };
 
-vi.mock('@ensydo/core', async (actual) => ({
-  ...(await actual<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (actual) => ({
+  ...(await actual<typeof import('@ensydo/kernel')>()),
   SyncEngine: { create: async () => engine },
 }));
 vi.mock('../backup', () => ({

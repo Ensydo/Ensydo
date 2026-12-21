@@ -5,7 +5,7 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import { m } from '#lib/i18n.js';
   import { releaseKeyboard } from '#lib/keyboard.svelte.js';
-  import { cleanTagName } from '@ensydo/core';
+  import { cleanTagName } from '@ensydo/kernel';
   import { tagKey } from '#lib/tasks.js';
   import BottomSheet from './BottomSheet.svelte';
 

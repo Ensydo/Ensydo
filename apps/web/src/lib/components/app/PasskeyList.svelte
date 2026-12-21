@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SettingsAction, SettingsRow } from './settings/index.js';
   import KeyRound from '@lucide/svelte/icons/key-round';
-  import type { PasskeyInfo } from '@ensydo/core';
+  import type { PasskeyInfo } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import { Button } from '#lib/components/ui/button/index.js';

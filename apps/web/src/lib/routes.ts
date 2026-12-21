@@ -15,7 +15,7 @@
  *   (`/settings`: a phone's list of sections)
  */
 import { serverUrl } from './native/platform.js';
-import type { LinkIndex } from '@ensydo/core';
+import type { LinkIndex } from '@ensydo/kernel';
 
 /** Views that aren't a list, each at its own path */
 export const VIEW_PATHS = [

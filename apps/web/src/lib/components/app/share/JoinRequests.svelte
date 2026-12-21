@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { JoinRequestInfo } from '@ensydo/core';
+  import type { JoinRequestInfo } from '@ensydo/kernel';
   import { dismissJoinRequest, listJoinRequests } from '#lib/api.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { intlLocale, m } from '#lib/i18n.js';

@@ -1,4 +1,4 @@
-import { tagKey } from '@ensydo/core';
+import { tagKey } from '@ensydo/kernel';
 
 /** A row of the tag menu: a tag and how many of the tasks it's for have it. */
 export interface TagPick {

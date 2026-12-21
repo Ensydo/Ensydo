@@ -6,7 +6,7 @@ import {
   SyncEngine,
   updateItem,
   type LocalRecord,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryServer } from '../motion-lab/memory-server';
 
@@ -24,8 +24,8 @@ vi.mock('./bridge', () => ({
 }));
 vi.mock('./platform', () => ({ isNative: true, isExtension: false, isBackground: false }));
 const expanded: string[] = [];
-vi.mock('@ensydo/core', async (original) => {
-  const core = await original<typeof import('@ensydo/core')>();
+vi.mock('@ensydo/kernel', async (original) => {
+  const core = await original<typeof import('@ensydo/kernel')>();
   return {
     ...core,
     occurrences: (...args: Parameters<typeof core.occurrences>) => {

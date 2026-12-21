@@ -1,4 +1,4 @@
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { expect } from '@playwright/test';
 import { setUp, syncNow, tasks, test, workerMasterKey } from './helpers';
 import { nodeDevice } from './seed';

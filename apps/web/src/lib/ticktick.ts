@@ -1,4 +1,4 @@
-import { withLast, type Due, type Repeat } from '@ensydo/core';
+import { withLast, type Due, type Repeat } from '@ensydo/kernel';
 
 /**
  * Reading a TickTick backup (Settings → Account → Generate backup: a CSV file). Pure, so it can

@@ -5,7 +5,7 @@ import {
   type EventReminder,
   type LocalRecord,
   type ReminderPush,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { weekStartsOn } from './format.svelte';
 import {

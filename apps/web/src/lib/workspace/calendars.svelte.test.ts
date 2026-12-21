@@ -419,7 +419,7 @@ describe('Calendars', () => {
 describe('an event as a task', () => {
   it('goes to the Inbox with its title, date, time, length and where', async () => {
     const { createList, generateKey, MemoryStorage, project, SyncEngine } =
-      await import('@ensydo/core');
+      await import('@ensydo/kernel');
     const engine = await SyncEngine.create({
       storage: new MemoryStorage(),
       transport: {

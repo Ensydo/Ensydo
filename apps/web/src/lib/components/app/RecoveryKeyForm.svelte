@@ -10,7 +10,7 @@
   import Download from '@lucide/svelte/icons/download';
   import FileText from '@lucide/svelte/icons/file-text';
   import KeyRound from '@lucide/svelte/icons/key-round';
-  import { sameRecoveryKey } from '@ensydo/core';
+  import { sameRecoveryKey } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import AuthButton from './auth/AuthButton.svelte';
   import ErrorLine from './auth/ErrorLine.svelte';

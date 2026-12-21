@@ -16,7 +16,7 @@ import {
   SyncEngine,
   type LocalRecord,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueEntry } from './bridge';
 import { nudgeText } from '../nudge-text';

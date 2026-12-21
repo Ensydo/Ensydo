@@ -15,7 +15,7 @@ import {
   storedReminderKey,
   type LocalRecord,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { OpenRequest } from '../native/bridge';
 import type { QuickDraft } from '../new-task';
 import { feedback } from '../feedback.svelte';

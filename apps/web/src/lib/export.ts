@@ -1,4 +1,4 @@
-import type { Due, Repeat, StorageAdapter } from '@ensydo/core';
+import type { Due, Repeat, StorageAdapter } from '@ensydo/kernel';
 import { download, type Attachment } from './attachments';
 import { listFromStorage, type Habit, type List, type Task, type View } from './tasks';
 

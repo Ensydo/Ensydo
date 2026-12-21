@@ -37,7 +37,7 @@ import {
   type Due,
   type LocalRecord,
   checklistItems,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /**
  * The snapshot for the Android app's native parts (Store.kt): what they show without the

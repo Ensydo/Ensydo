@@ -5,7 +5,7 @@ import {
   SHARED_WITH_YOU,
   showsAreas,
   type AreaGroup,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { m } from './i18n';
 import { app } from './app.svelte';
 import type { List } from './tasks';

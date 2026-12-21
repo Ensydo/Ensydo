@@ -12,7 +12,7 @@ import {
   type HabitOften,
   type HabitWho,
   type RoutineKind,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import type { CheckinChange } from './habits';
 import { addSteps, cycleDay, dayTap, tapChange, tapPlan, turnAfter } from './routine-view';

@@ -22,7 +22,7 @@ import {
   type PasskeyInfo,
   type PasskeyLoginResponse,
   type PasskeyOptions,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { call, createClient, NetworkError } from '@ensydo/client';
 import { registerPlugin } from '@capacitor/core';
 import { apiFetch, isBackground, isBundled, isNative, serverUrl } from './native/platform';

@@ -13,7 +13,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { move as moveIds } from '@dnd-kit/helpers';
   import { DragDropProvider } from '@dnd-kit/svelte';
-  import { newId, orderBetween, type ChecklistValues } from '@ensydo/core';
+  import { newId, orderBetween, type ChecklistValues } from '@ensydo/kernel';
   import type { ChecklistItem } from '#lib/checklist.js';
   import { reorder } from '#lib/tasks.js';
   import ChecklistRow from './ChecklistRow.svelte';

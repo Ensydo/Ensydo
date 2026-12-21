@@ -1,6 +1,6 @@
-import type { ChecklistItem, ChecklistValues } from '@ensydo/core';
+import type { ChecklistItem, ChecklistValues } from '@ensydo/kernel';
 
-export { checklistItems, type ChecklistItem } from '@ensydo/core';
+export { checklistItems, type ChecklistItem } from '@ensydo/kernel';
 
 const LINE = /^\s*[-*+]\s+\[([ xX])\][ \t]?(.*)$/;
 

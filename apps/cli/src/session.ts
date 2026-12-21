@@ -79,7 +79,7 @@ import {
   type Me,
   type UserInfo,
   type Via,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { Kernel } from './data-check';
 import { SqliteStorage } from './storage';
 

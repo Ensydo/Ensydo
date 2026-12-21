@@ -1,4 +1,4 @@
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import { noteUsage } from '../usage-note';
 import { taskPieces, textsOf, type PieceKind } from './chunks';
 import type { MeaningHit } from './index-store';

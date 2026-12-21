@@ -1,4 +1,4 @@
-import { fromShortId } from '@ensydo/core';
+import { fromShortId } from '@ensydo/kernel';
 
 /** Where the app runs, as far as the links it opens with care */
 export interface LaunchState {

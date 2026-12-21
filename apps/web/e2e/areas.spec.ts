@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { createArea, DEFAULT_AREA, SHARED_WITH_YOU, setPlacement } from '@ensydo/core';
+import { createArea, DEFAULT_AREA, SHARED_WITH_YOU, setPlacement } from '@ensydo/kernel';
 import { reload, setUp, syncNow, tasks, test, toast } from './helpers';
 
 // Areas (xPrU3mOs, docs/decisions/areas-hold-lists-lists-don-t-nest.md): every list

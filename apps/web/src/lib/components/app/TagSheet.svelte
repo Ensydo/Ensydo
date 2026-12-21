@@ -5,7 +5,7 @@
   import { m } from '#lib/i18n.js';
   import TagIcon from '@lucide/svelte/icons/tag';
   import Plus from '@lucide/svelte/icons/plus';
-  import { MAX_TAG_LENGTH, MAX_TAGS } from '@ensydo/core';
+  import { MAX_TAG_LENGTH, MAX_TAGS } from '@ensydo/kernel';
   import { tagKey, withTag } from '#lib/tasks.js';
   import { appliedTags, tagPicks } from '#lib/tag-picks.js';
   import SheetMenu from './SheetMenu.svelte';

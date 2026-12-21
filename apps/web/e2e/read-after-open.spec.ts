@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { settled, setUp, tasks, test } from './helpers';
 
 /**

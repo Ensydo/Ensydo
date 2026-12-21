@@ -5,7 +5,7 @@
     MAX_DAY_AMOUNT,
     type HabitAmount,
     type HabitOften,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { m } from '#lib/i18n.js';

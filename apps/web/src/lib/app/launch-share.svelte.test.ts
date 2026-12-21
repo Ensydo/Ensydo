@@ -11,7 +11,7 @@ import {
   SyncEngine,
   type LocalRecord,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // (The real ones reach SvelteKit's runtime.)

@@ -12,7 +12,7 @@ import {
   trustContact,
   type SyncEngine,
   type UserInfo,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   addTask,
   emailOf,

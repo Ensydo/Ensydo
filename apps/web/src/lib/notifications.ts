@@ -1,4 +1,4 @@
-import type { PushSubscriptionJson } from '@ensydo/core';
+import type { PushSubscriptionJson } from '@ensydo/kernel';
 import * as api from './api';
 import { native } from './native/bridge';
 import { isDesktop, isNative } from './native/platform';

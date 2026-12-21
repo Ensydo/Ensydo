@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { checkKey, fingerprint } from '@ensydo/core';
-  import type { GroupInvitation, GroupRequest } from '@ensydo/core/groups';
+  import { checkKey, fingerprint } from '@ensydo/kernel';
+  import type { GroupInvitation, GroupRequest } from '@ensydo/kernel/groups';
   import { app } from '#lib/app.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { feedback } from '#lib/feedback.svelte.js';

@@ -7,7 +7,7 @@ import {
   type HabitOften,
   type HabitWho,
   type RoutineKind,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { formats } from './format.svelte';
 import {

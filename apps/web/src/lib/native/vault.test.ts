@@ -1,4 +1,4 @@
-import { MemoryStorage } from '@ensydo/core';
+import { MemoryStorage } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** A stand-in for Vault.kt: `phone` is the Keystore key; another value = another phone. */

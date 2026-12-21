@@ -6,7 +6,7 @@
  *
  *   ENSYDO_HOME=… ENSYDO_PASSWORD=… tsx test/seed-many.ts 12000
  */
-import { createItem, createList, orderBetween } from '@ensydo/core';
+import { createItem, createList, orderBetween } from '@ensydo/kernel';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sync, withEngine } from '../../cli/src/session';

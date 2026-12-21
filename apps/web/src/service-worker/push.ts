@@ -24,7 +24,7 @@ import {
   updateItem,
   type ReminderPush,
   type ReminderPushData,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { localDate } from '#lib/dates.js';
 import { unlockFromSession } from '#lib/device.js';
 import {

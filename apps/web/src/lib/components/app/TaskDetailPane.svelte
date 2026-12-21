@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { updateChecklist } from '@ensydo/core';
+  import { updateChecklist } from '@ensydo/kernel';
   import { prefs } from '#lib/prefs.svelte.js';
   import type { Task } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';

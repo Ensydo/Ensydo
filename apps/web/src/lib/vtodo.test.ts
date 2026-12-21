@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { generateKey, MemoryStorage, SyncEngine } from '@ensydo/core';
+import { generateKey, MemoryStorage, SyncEngine } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { importTickTick } from './import';
 import { project } from './tasks';

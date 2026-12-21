@@ -5,7 +5,7 @@ import {
   toBase64,
   type LocalCrypto,
   type LocalKey,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { EnsydoDb } from './storage';
 
 /**

@@ -1,4 +1,4 @@
-import type { ItemFields } from '@ensydo/core';
+import type { ItemFields } from '@ensydo/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formats } from './format.svelte';
 import {

@@ -1,5 +1,5 @@
 /* eslint-disable ensydo-style/tokens -- a colour palette (data) */
-import { typeByName, type Attachment } from '@ensydo/core';
+import { typeByName, type Attachment } from '@ensydo/kernel';
 import { isDrawing } from './drawing/drawing';
 
 /**

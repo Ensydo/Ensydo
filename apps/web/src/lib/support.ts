@@ -1,5 +1,5 @@
 import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
-import type { LocalRecord } from '@ensydo/core';
+import type { LocalRecord } from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { m } from './i18n';
 import { claimStart } from './offers';

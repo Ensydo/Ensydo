@@ -11,14 +11,14 @@ import type {
   ShareRequest,
   SpaceInfo,
   SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { tick } from 'svelte';
 import {
   unsyncedChanges,
   WrongPassphraseError,
   WrongRecoveryKeyError,
   type Attachment,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { keepWhat, syncFlow } from './sync-flow.svelte';
 import { forgetAgentNames } from './agent-names.svelte';

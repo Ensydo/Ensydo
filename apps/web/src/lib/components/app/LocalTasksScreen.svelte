@@ -4,7 +4,7 @@
   import { madeText } from '#lib/local-tasks.js';
   import { saveBackupFile } from '#lib/backup.js';
   import { isDesktop, isNative } from '#lib/native/platform.js';
-  import { WrongRecoveryKeyError } from '@ensydo/core';
+  import { WrongRecoveryKeyError } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import AuthFrame from './auth/AuthFrame.svelte';

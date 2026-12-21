@@ -1,4 +1,4 @@
-import type { HistoryEvent, LocalRecord } from '@ensydo/core';
+import type { HistoryEvent, LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import {
   tasksToRead,

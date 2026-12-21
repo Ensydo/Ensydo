@@ -9,7 +9,7 @@
   import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { colorBg } from '#lib/lists.js';
-  import { NOBODY, filterTags, type AssigneePick } from '@ensydo/core';
+  import { NOBODY, filterTags, type AssigneePick } from '@ensydo/kernel';
   import { tagKey } from '#lib/tasks.js';
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';

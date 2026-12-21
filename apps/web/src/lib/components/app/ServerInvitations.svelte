@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SettingsBanner, SettingsGroup, SettingsRow } from './settings/index.js';
-  import type { AuthMethods, InvitationInfo } from '@ensydo/core';
+  import type { AuthMethods, InvitationInfo } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';

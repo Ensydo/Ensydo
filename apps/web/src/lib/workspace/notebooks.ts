@@ -1,4 +1,4 @@
-import type { ListView, Task } from '@ensydo/core';
+import type { ListView, Task } from '@ensydo/kernel';
 import type { ListLook, ListLooks } from './list-looks.js';
 
 /**

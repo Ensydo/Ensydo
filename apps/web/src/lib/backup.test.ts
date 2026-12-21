@@ -5,7 +5,7 @@ import {
   readBackup,
   wrapWithRecoveryKey,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EnsydoDb } from './storage';
 
@@ -20,8 +20,8 @@ const refs = refsOf(10);
 /** The attachments the account has (attachmentRefs) */
 let current = refs;
 
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   attachmentRefs: () => current,
 }));
 vi.mock('./native/platform', () => ({ isNative: false, isBackground: false }));

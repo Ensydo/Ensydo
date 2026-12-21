@@ -11,7 +11,7 @@ import {
   type ViewLinkContent,
   type ViewLinkLayout,
   type ViewPage,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 /**
  * A list opened by its read-only link (`/s/<token>#<secret>`, core view-links.ts): no account,

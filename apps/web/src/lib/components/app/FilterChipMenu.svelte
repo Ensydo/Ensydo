@@ -3,7 +3,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import Minus from '@lucide/svelte/icons/minus';
-  import { cyclePick, type AssigneePick } from '@ensydo/core';
+  import { cyclePick, type AssigneePick } from '@ensydo/kernel';
   import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';

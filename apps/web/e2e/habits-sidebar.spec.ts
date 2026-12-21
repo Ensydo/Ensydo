@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createHabit, createHabitCategory, setCheckin } from '@ensydo/core';
+import { createHabit, createHabitCategory, setCheckin } from '@ensydo/kernel';
 import { test, setUp, localDay, saved, viewOptions, habitCards } from './helpers';
 
 /**

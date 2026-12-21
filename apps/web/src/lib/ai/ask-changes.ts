@@ -4,7 +4,7 @@
  * after it). What was done is kept sealed as the last Ask change (store.ts), which "Undo last Ask
  * change" puts back for 24 h, field by field.
  */
-import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/core';
+import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/kernel';
 import { app } from '../app.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { aiStore } from './ask.svelte';

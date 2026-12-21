@@ -9,7 +9,7 @@ import {
   type SettingsFields,
   type Task,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { m } from './i18n';
 import { plainTitle } from './links';
 import { queueOwn } from './own-edits';

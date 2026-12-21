@@ -1,4 +1,4 @@
-import type { SwipeAction } from '@ensydo/core';
+import type { SwipeAction } from '@ensydo/kernel';
 import { tick } from '#lib/haptics.js';
 import type { Attachment } from 'svelte/attachments';
 import { m } from './i18n';

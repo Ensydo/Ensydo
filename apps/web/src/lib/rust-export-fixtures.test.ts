@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
-import { normalize, project, type LocalRecord } from '@ensydo/core';
+import { normalize, project, type LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { exportName, exportOneList, fileSafe, repeatText, toCsv, toJson } from './export';
 

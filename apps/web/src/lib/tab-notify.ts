@@ -2,7 +2,7 @@
  * Local mode in a browser: no server sends Web Push, so reminders come from open tabs only
  * (tab-reminders.ts). Notifications are then "on" with the permission, unless turned off here.
  */
-import type { ReminderPush } from '@ensydo/core';
+import type { ReminderPush } from '@ensydo/kernel';
 import { isBundled, isDesktop } from './native/platform';
 
 let local = false;

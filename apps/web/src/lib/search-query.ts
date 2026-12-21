@@ -4,7 +4,7 @@
  * prefixes offers what can follow it; choosing one turns it into a chip. The rest of the field is
  * words, found by `search` (tasks.ts) and marked by search-hits.ts.
  */
-import { countMatches, countMatchesIn, foldedForSearch } from '@ensydo/core';
+import { countMatches, countMatchesIn, foldedForSearch } from '@ensydo/kernel';
 import { hasAny, highlight, plainMarkdown, queryWords, snippet, type Piece } from './search-hits';
 import type { SearchWord, Task } from './tasks';
 

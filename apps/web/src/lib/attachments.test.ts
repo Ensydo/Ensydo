@@ -34,10 +34,10 @@ const {
   makeRoom,
   persistStorage,
 } = await import('./attachments');
-const { encryptFile, HttpError } = await import('@ensydo/core');
-type Attachment = import('@ensydo/core').Attachment;
-type SyncEngine = import('@ensydo/core').SyncEngine;
-type Transport = import('@ensydo/core').Transport;
+const { encryptFile, HttpError } = await import('@ensydo/kernel');
+type Attachment = import('@ensydo/kernel').Attachment;
+type SyncEngine = import('@ensydo/kernel').SyncEngine;
+type Transport = import('@ensydo/kernel').Transport;
 
 const bytes = (n: number) => new Uint8Array(n);
 let n = 0;
@@ -226,7 +226,7 @@ describe('files on this device', () => {
             ),
           },
         },
-      }) as unknown as import('@ensydo/core').LocalRecord;
+      }) as unknown as import('@ensydo/kernel').LocalRecord;
     // Opened here once (cached, droppable), never opened, gone on the server, and another's list.
     await db.files.put({ id: 'opened', data: bytes(3), at: 0 });
     const asked: string[] = [];
@@ -278,7 +278,7 @@ describe('files on this device', () => {
         type: 'item',
         fields: { attachments: { f: { fields: { key: 'k', name: 'f', type: '', size: 1 } } } },
       },
-    } as unknown as import('@ensydo/core').LocalRecord;
+    } as unknown as import('@ensydo/kernel').LocalRecord;
     await expect(keepFilesBeforeDeletion(engine, db, [rec], () => true)).rejects.toThrow(TypeError);
   });
 
@@ -299,7 +299,7 @@ describe('files on this device', () => {
           ),
         },
       },
-    } as unknown as import('@ensydo/core').LocalRecord;
+    } as unknown as import('@ensydo/kernel').LocalRecord;
     // The pressure line is 800 bytes: two fit once 'old' is dropped, the third doesn't.
     const put = db.files.put.bind(db.files);
     const full = async (f: Parameters<typeof put>[0]) => {

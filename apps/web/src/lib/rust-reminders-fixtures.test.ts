@@ -13,7 +13,7 @@ import {
   reminderTimeline,
   type LocalRecord,
   type TimelineEntry,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ALL_DAY_REMINDERS, eveningReminders, TIMED_REMINDERS } from './dates';
 import { plainTitle } from './links';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { WrongDeviceLinkError } from '@ensydo/core';
+  import { WrongDeviceLinkError } from '@ensydo/kernel';
   import { renderSVG } from 'uqr';
   import { app } from '#lib/app.svelte.js';
   import AuthButton from './auth/AuthButton.svelte';

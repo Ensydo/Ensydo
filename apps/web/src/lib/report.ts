@@ -1,5 +1,5 @@
 import { version } from '$app/env';
-import { redact } from '@ensydo/core/redact';
+import { redact } from '@ensydo/kernel/redact';
 import { isNetworkFailure } from './network-failure';
 import { noteProblem } from './review-prompt';
 import {

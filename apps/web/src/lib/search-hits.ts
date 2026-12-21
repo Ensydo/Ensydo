@@ -4,7 +4,7 @@
  * come from core's matcher (match.ts: case, accents, ß, umlauts as ae/oe/ue, typos when the
  * search fell back to them), so they show what search matched, on the text as written.
  */
-import { matchesAny, matchRanges, searchWords, type SearchWord } from '@ensydo/core';
+import { matchesAny, matchRanges, searchWords, type SearchWord } from '@ensydo/kernel';
 
 export type Piece = { text: string; hit: boolean };
 

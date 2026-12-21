@@ -1,4 +1,4 @@
-import type { ChecklistValues, Due, RepeatRule } from '@ensydo/core';
+import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 import { app } from './app.svelte';
 import { saving } from './saving';
 import type { StoredDraft, EnsydoDb } from './storage';

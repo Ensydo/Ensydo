@@ -2,7 +2,7 @@
  * A server that no longer syncs with this build (SYNC_PROTOCOL, HTTP 426 `update`): the CLI says
  * to update it. The 426 comes through the real transport; the engine is a stand-in that pulls once.
  */
-import { fetchTransport } from '@ensydo/core';
+import { fetchTransport } from '@ensydo/kernel';
 import { expect, test } from 'vitest';
 import { sync, type Opened } from './session.js';
 

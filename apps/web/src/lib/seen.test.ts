@@ -4,7 +4,7 @@ import {
   type LocalRecord,
   type Payload,
   type Received,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _reset,
@@ -25,8 +25,8 @@ import {
 } from './activity';
 
 const { markSeen } = vi.hoisted(() => ({ markSeen: vi.fn(async () => {}) }));
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   markSeen,
 }));
 

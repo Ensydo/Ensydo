@@ -1,4 +1,4 @@
-import { parseWhenText, type Due, type Repeat } from '@ensydo/core';
+import { parseWhenText, type Due, type Repeat } from '@ensydo/kernel';
 import { getLocale } from './i18n';
 
 /** What a date typed into the When menu sets */

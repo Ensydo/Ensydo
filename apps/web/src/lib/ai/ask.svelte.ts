@@ -97,7 +97,7 @@ export function ticked(
   picks: Record<string, boolean>,
   t: TaskChange,
   c: FieldChange,
-  now: (id: string) => import('@ensydo/core').Task | undefined,
+  now: (id: string) => import('@ensydo/kernel').Task | undefined,
 ): boolean {
   return picks[pickKey(t, c.field)] ?? (c.on && !stale(c, now(t.id)));
 }

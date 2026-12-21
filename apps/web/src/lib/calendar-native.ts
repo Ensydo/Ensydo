@@ -6,7 +6,7 @@ import {
   type CalendarFetch,
   type CalendarTransport,
   type CalendarValidators,
-} from '@ensydo/core/calendar-fetch';
+} from '@ensydo/kernel/calendar-fetch';
 
 /**
  * The Android app's calendar fetch (T4DvURTL): Capacitor's native HTTP for calendars only. The

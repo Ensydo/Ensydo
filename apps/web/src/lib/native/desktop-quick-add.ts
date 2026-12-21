@@ -1,4 +1,4 @@
-import { fetchTransport, randomUuid, SyncEngine, type Me } from '@ensydo/core';
+import { fetchTransport, randomUuid, SyncEngine, type Me } from '@ensydo/kernel';
 import { dbName, DexieStorage, EnsydoDb } from '../storage';
 import { desktop } from './desktop';
 import { apiFetch } from './platform';

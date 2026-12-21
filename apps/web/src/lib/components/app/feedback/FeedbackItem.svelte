@@ -7,7 +7,7 @@
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import Send from '@lucide/svelte/icons/send';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import type { FeedbackAdminThread } from '@ensydo/core/protocol';
+  import type { FeedbackAdminThread } from '@ensydo/kernel/protocol';
   import { agentNames } from '#lib/agent-names.svelte.js';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';

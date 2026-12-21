@@ -1,4 +1,4 @@
-import type { UsageEvent, UsageReport } from '@ensydo/core';
+import type { UsageEvent, UsageReport } from '@ensydo/kernel';
 
 /**
  * Anonymous usage statistics on this device (pYYOGHqD), the part without the app: what was

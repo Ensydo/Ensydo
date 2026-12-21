@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatHlc } from '@ensydo/core';
+import { formatHlc } from '@ensydo/kernel';
 import {
   arrange,
   arrangeNotes,

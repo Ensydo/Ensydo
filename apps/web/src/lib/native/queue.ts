@@ -19,7 +19,7 @@ import {
   type Due,
   type LocalRecord,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { noteOwnMarks } from '../activity';
 import { localDate } from '../dates';
 import { parseMarks, parseQuickAdd, silentReading } from '../quickadd';

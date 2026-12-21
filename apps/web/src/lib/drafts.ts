@@ -1,4 +1,4 @@
-import type { DraftChange, DraftFate } from '@ensydo/core';
+import type { DraftChange, DraftFate } from '@ensydo/kernel';
 import { m } from '#lib/i18n.js';
 
 /** A line of Markdown as plain text: without a list's, heading's or checkbox's marker */

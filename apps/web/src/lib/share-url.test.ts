@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LinkIndex } from '@ensydo/core';
+import { LinkIndex } from '@ensydo/kernel';
 
 const server = vi.hoisted(() => ({ url: '' }));
 vi.mock('./native/platform.js', () => ({ serverUrl: () => server.url }));

@@ -7,7 +7,7 @@ import {
   SyncEngine,
   updateList,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { countsText, localCounts, madeText, nothingMade } from './local-tasks';
 import { dbName, DexieStorage, EnsydoDb } from './storage';

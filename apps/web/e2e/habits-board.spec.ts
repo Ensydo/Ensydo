@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { clippedEdges, localDay, reload, settled, setUp, test } from './helpers';
 
 // 3CA8rO8T: on a board (Today's, a list's), the habits are its first column, built as its other

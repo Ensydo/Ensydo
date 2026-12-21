@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ENV_PREFIX } from '@ensydo/core';
+import { ENV_PREFIX } from '@ensydo/kernel';
 import { CliError, run } from './cli';
 
 /** A secret from ENSYDO_<name> (ENV_PREFIX), a pipe, or typed without echo. */

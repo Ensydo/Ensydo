@@ -1,4 +1,4 @@
-import { generateKey, MemoryStorage, SyncEngine, createList, type Transport } from '@ensydo/core';
+import { generateKey, MemoryStorage, SyncEngine, createList, type Transport } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { addDays } from './dates';
 import { addShowcase, findShowcase, showcaseLists } from './showcase';

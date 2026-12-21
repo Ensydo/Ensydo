@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page } from '@playwright/test';
-import { createArea, createCalendar, createHabit, setPlacement } from '@ensydo/core';
+import { createArea, createCalendar, createHabit, setPlacement } from '@ensydo/kernel';
 import {
   clippedEdges,
   phoneTool,

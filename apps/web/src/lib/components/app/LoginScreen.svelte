@@ -5,7 +5,7 @@
   import { androidApp, appLink, type AndroidApp } from '#lib/android-app.js';
   import { appJoinIntent } from '#lib/join-link.js';
   import { tick, untrack } from 'svelte';
-  import type { AuthMethods, InvitationPreview, LoginKeys, LoginParams } from '@ensydo/core';
+  import type { AuthMethods, InvitationPreview, LoginKeys, LoginParams } from '@ensydo/kernel';
   import { getLocale, m } from '#lib/i18n.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import { screenEntry } from '#lib/back.svelte.js';

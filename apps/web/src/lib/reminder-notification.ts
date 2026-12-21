@@ -12,7 +12,7 @@ import {
   type ReminderPush,
   type StreakSetting,
   type WeekStart,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { localDate } from './dates';
 import { m } from './i18n';
 import { plainTitle } from './links';

@@ -15,8 +15,8 @@ const asked = vi.hoisted(() => ({
   duplicated: [] as { id: string; next: string | null | undefined }[],
   writes: [] as string[][],
 }));
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   duplicateItem: (_engine: unknown, id: string, opts?: { next?: string | null }) => {
     asked.duplicated.push({ id, next: opts?.next });
     return Promise.resolve({ id: 'copy', filesLeft: false });
@@ -35,7 +35,7 @@ vi.stubGlobal('document', {
 vi.stubGlobal('requestAnimationFrame', () => 0);
 import { restore, TaskActions } from './actions.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
-import type { List, Task } from '@ensydo/core';
+import type { List, Task } from '@ensydo/kernel';
 
 const row = (id: string, order: string, parent: string | null = null, done = false) =>
   ({

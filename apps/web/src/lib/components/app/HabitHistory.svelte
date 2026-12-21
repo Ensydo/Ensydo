@@ -4,7 +4,7 @@
   import { m } from '#lib/i18n.js';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { credits, shiftDate, weekOf, type RoutineDayState } from '@ensydo/core';
+  import { credits, shiftDate, weekOf, type RoutineDayState } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';

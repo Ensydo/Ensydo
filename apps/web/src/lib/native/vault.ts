@@ -1,4 +1,4 @@
-import { DEVICE_COPY, type StorageAdapter } from '@ensydo/core';
+import { DEVICE_COPY, type StorageAdapter } from '@ensydo/kernel';
 import { useKeyVault } from '../local-key';
 import { native } from './bridge';
 import { holdToken, isDesktop, isNative, setToken } from './platform';

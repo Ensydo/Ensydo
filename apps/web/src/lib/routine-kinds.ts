@@ -1,4 +1,4 @@
-import type { RoutineKind } from '@ensydo/core';
+import type { RoutineKind } from '@ensydo/kernel';
 import type { Component } from 'svelte';
 import Ban from '@lucide/svelte/icons/ban';
 import BrushCleaning from '@lucide/svelte/icons/brush-cleaning';

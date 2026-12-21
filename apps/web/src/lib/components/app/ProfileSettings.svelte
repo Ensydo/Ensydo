@@ -2,7 +2,7 @@
   import { segmentGlide } from '#lib/segment-glide.js';
   import { tip } from '#lib/tip.js';
   import Check from '@lucide/svelte/icons/check';
-  import { ownAvatar, updateProfile, updateSettings, type ProfileValues } from '@ensydo/core';
+  import { ownAvatar, updateProfile, updateSettings, type ProfileValues } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { shrinkAvatar } from '#lib/avatar.js';
   import { Button } from '#lib/components/ui/button/index.js';

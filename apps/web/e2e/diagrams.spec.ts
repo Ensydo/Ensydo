@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { reload, saved, settled, setUp, tasks, test } from './helpers';
 
 /**

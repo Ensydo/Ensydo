@@ -10,7 +10,7 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
-  import { isFeedbackEmail } from '@ensydo/core/protocol';
+  import { isFeedbackEmail } from '@ensydo/kernel/protocol';
   import { onMount, tick } from 'svelte';
   import { app } from '#lib/app.svelte.js';
   import { pickAttachments } from '#lib/attach-source.svelte.js';

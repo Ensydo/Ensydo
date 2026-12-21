@@ -10,7 +10,7 @@
     BackupTooNewError,
     WrongRecoveryKeyError,
     type BackupHead,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import FileArchive from '@lucide/svelte/icons/file-archive';
   import AuthButton from './auth/AuthButton.svelte';
   import ErrorLine from './auth/ErrorLine.svelte';

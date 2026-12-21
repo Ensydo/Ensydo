@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RepeatRule } from '@ensydo/core';
+import type { RepeatRule } from '@ensydo/kernel';
 import {
   endLabel,
   nextDates,

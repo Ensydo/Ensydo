@@ -11,7 +11,7 @@ import type {
   PushResponse,
   ServerRecord,
   Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 
 const PAGE = 500;
 /** A phone's round trip to the server (ms): what a pull brings lands that much later */

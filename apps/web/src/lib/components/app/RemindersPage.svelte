@@ -1,6 +1,6 @@
 <script lang="ts">
   import EmptyState from './EmptyState.svelte';
-  import type { TimelineEntry } from '@ensydo/core';
+  import type { TimelineEntry } from '@ensydo/kernel';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Repeat from '@lucide/svelte/icons/repeat';

@@ -1,4 +1,4 @@
-import { localCrypto } from '@ensydo/core';
+import { localCrypto } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { MeaningIndex } from './index-store.js';
 import { normalize } from './vectors.js';

@@ -23,7 +23,7 @@
   import X from '@lucide/svelte/icons/x';
   import { tick, untrack, type Component } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { monthEnd, reminderAt, type Due, type RepeatRule } from '@ensydo/core';
+  import { monthEnd, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import BottomSheet from './BottomSheet.svelte';
   import * as Popover from '#lib/components/ui/popover/index.js';

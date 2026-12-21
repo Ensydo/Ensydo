@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createArea, setPlacement } from '@ensydo/core';
+import { createArea, setPlacement } from '@ensydo/kernel';
 import { addTask, clippedEdges, openHidden, saved, setUp, tasks, test } from './helpers';
 
 // Areas hold lists and no tasks (docs/decisions/areas-hold-lists-lists-don-t-nest.md):

@@ -27,8 +27,8 @@ import {
   type LocalRecord,
   type RecoverySlot,
   type PullResponse,
-} from '@ensydo/core';
-import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/core/wire';
+} from '@ensydo/kernel';
+import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { createHmac, hkdfSync, randomInt } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { KEPT_RULES } from '../src/lib/motion/runtime/self-check';

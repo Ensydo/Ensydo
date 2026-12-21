@@ -1,4 +1,4 @@
-import { LinkIndex } from '@ensydo/core';
+import { LinkIndex } from '@ensydo/kernel';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,

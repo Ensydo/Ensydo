@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Draft } from '@ensydo/core';
+  import type { Draft } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { draftChanges, draftFateText } from '#lib/drafts.js';

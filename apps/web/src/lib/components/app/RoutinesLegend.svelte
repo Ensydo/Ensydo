@@ -1,7 +1,7 @@
 <script lang="ts">
   import CircleHelp from '@lucide/svelte/icons/circle-help';
   import Flame from '@lucide/svelte/icons/flame';
-  import type { RoutineDayState } from '@ensydo/core';
+  import type { RoutineDayState } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { colorText } from '#lib/colors.js';

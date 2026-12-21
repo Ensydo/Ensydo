@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dayProgress, joinHabit } from '@ensydo/core';
+  import { dayProgress, joinHabit } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { habitIcon, type CheckinChange } from '#lib/habits.js';

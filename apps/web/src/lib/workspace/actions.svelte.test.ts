@@ -15,8 +15,8 @@ const write = vi.hoisted(() => ({
   ms: 0,
   slow: () => new Promise((r) => setTimeout(r, write.ms)),
 }));
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   trashTree: () => write.slow(),
   updateItem: () => write.slow(),
   updateItems: () => write.slow(),
@@ -38,7 +38,7 @@ import {
   viewShown,
 } from '#lib/motion/rows.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 
 /**
  * A busy device: the write and the read after it take 2 s each, then the read is shown. `seen`:

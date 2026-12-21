@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { MAX_GROUP_NAME, type Group } from '@ensydo/core/groups';
+  import { MAX_GROUP_NAME, type Group } from '@ensydo/kernel/groups';
   import { app } from '#lib/app.svelte.js';
   import { groups, createGroup, refreshGroups } from '#lib/groups.svelte.js';
   import { m } from '#lib/i18n.js';

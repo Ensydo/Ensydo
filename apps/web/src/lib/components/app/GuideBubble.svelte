@@ -27,7 +27,7 @@
   import { inSight } from '#lib/tips.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import type { Task } from '#lib/tasks.js';
-  import type { HabitOften } from '@ensydo/core';
+  import type { HabitOften } from '@ensydo/kernel';
 
   /**
    * The guide's bubble (lib/guide.ts, guide.svelte.ts): in minute 1 the beat's one line at what

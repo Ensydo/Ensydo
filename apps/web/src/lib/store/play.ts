@@ -1,4 +1,4 @@
-import type { InstanceInfo, PlanInfo } from '@ensydo/core';
+import type { InstanceInfo, PlanInfo } from '@ensydo/kernel';
 import type { Price } from '#lib/billing.svelte.js';
 import type { PlayOffer } from '#lib/native/bridge.js';
 

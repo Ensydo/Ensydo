@@ -30,6 +30,9 @@ export function shimEsbuild({
         if (args.pluginData?.ensydoShimSkip) return undefined;
         if (args.path.startsWith(REAL)) return { path: args.path.slice(REAL.length) };
         if (args.kind === 'entry-point') return undefined;
+        // @ensydo/kernel's entry points take their `port` from the CLI's loader (`runtime`).
+        if (args.path === '#runtime' && args.importer.startsWith(`${kernelSrc}/`))
+          return { path: runtime };
         const resolved = await build.resolve(args.path, {
           resolveDir: args.resolveDir,
           kind: args.kind,

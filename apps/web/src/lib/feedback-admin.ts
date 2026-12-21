@@ -1,4 +1,4 @@
-import type { FeedbackAdminThread, FeedbackInboxItem } from '@ensydo/core/protocol';
+import type { FeedbackAdminThread, FeedbackInboxItem } from '@ensydo/kernel/protocol';
 import { apiFetch } from './native/platform';
 
 /**

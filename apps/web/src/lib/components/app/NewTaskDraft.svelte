@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { QuickDraft } from '#lib/new-task.js';
   import { actionLabel } from '#lib/telemetry-span.js';
-  import type { ChecklistValues, Due, RepeatRule } from '@ensydo/core';
+  import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
   import { dateSpans, parseMarks, parseQuickAdd } from '#lib/quickadd.js';
-  import { parseNoteMarks } from '@ensydo/core';
+  import { parseNoteMarks } from '@ensydo/kernel';
   import { NOTE_PREFIX } from '#lib/workspace/views.js';
   import { getWorkspace, type Workspace } from '#lib/workspace/workspace.svelte.js';
   import { tips } from '#lib/tips.svelte.js';

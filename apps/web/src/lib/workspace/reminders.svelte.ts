@@ -1,4 +1,4 @@
-import { markReminderSeen, reminderTimeline, type TimelineEntry } from '@ensydo/core';
+import { markReminderSeen, reminderTimeline, type TimelineEntry } from '@ensydo/kernel';
 import { weekStartsOn } from '#lib/format.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 

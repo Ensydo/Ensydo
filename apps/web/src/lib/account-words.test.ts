@@ -1,4 +1,4 @@
-import type { PasskeyInfo } from '@ensydo/core';
+import type { PasskeyInfo } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 import de from '../../messages/de.json';
 import en from '../../messages/en.json';

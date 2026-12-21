@@ -9,7 +9,7 @@ import {
   updateItem,
   updateItems,
   withDefaultReminder,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
 import { m } from '#lib/i18n.js';
 import { tagKey, withTag, type Task } from '#lib/tasks.js';

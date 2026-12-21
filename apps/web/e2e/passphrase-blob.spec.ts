@@ -7,7 +7,7 @@ import {
   wrapMasterKey,
   wrapWithRecoveryKey,
   type KeyBlob,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { login, PASSPHRASE, PASSWORD, signedInOnly, syncStatus, test } from './helpers';
 
 /**

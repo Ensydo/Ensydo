@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULT_AREA, SHARED_WITH_YOU } from '@ensydo/core';
+  import { DEFAULT_AREA, SHARED_WITH_YOU } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
   import Lock from '@lucide/svelte/icons/lock';
   import Layers from '@lucide/svelte/icons/layers';

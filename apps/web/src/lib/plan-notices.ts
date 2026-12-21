@@ -1,4 +1,4 @@
-import type { Me } from '@ensydo/core';
+import type { Me } from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { intlLocale, m } from './i18n';
 import { billing, planDay } from './billing.svelte';

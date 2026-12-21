@@ -7,7 +7,7 @@ import {
   project,
   streakSettingOf,
   type LocalRecord,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCENT } from './appearance';
 import { SyncedSettings } from './app/synced-settings.svelte';

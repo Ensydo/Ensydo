@@ -1,5 +1,5 @@
 import type { Place, QuickDraft } from '#lib/new-task.js';
-import type { Due } from '@ensydo/core';
+import type { Due } from '@ensydo/kernel';
 import { HABITS_VIEWS, type HabitsView } from '#lib/habits.js';
 import { prefs } from '#lib/prefs.svelte.js';
 import { islandsLayout } from '#lib/islands-layout.svelte.js';

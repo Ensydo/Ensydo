@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SwipeActionSchema } from '@ensydo/core';
+import { SwipeActionSchema } from '@ensydo/kernel';
 import { SWIPE_ACTIONS, swipeFits, swipeable, type SwipeState } from './swipe';
 
 /** A row 300 px wide: it acts from 105 px on (35 % of its width, at most 110 px). */

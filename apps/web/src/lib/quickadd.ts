@@ -1,7 +1,7 @@
-import * as core from '@ensydo/core';
+import * as core from '@ensydo/kernel';
 import { getLocale, intlLocale } from './i18n';
 
-export type { Span } from '@ensydo/core';
+export type { Span } from '@ensydo/kernel';
 
 // The parser lives in core (the CLI reads dates the same way); the app's language is its default.
 

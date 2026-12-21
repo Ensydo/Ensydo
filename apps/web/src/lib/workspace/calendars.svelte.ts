@@ -8,8 +8,8 @@ import {
   orderAtEnd,
   purgeItems,
   REMINDER_HORIZON_DAYS,
-} from '@ensydo/core';
-import type { CalendarOccurrence } from '@ensydo/core/calendar';
+} from '@ensydo/kernel';
+import type { CalendarOccurrence } from '@ensydo/kernel/calendar';
 import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { parseInWorker } from '#lib/calendar-worker.js';

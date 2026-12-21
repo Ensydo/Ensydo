@@ -6,7 +6,7 @@ import {
   type SyncEngine,
   randomUuid,
   vouched,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import * as api from '../api';
 import { agentNames } from '../agent-names.svelte';
 import { displayName } from '../people';

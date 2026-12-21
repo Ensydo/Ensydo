@@ -15,7 +15,7 @@ import { feedback } from '#lib/feedback.svelte.js';
 import { reportError } from '#lib/report.js';
 import { openAfterClose } from '#lib/back.svelte.js';
 import { exportName, exportOneList, saveExport, toCsv, toJson, wholeList } from '#lib/export.js';
-import { DEFAULT_AREA, setNotifyLevel, type NotifyLevel } from '@ensydo/core';
+import { DEFAULT_AREA, setNotifyLevel, type NotifyLevel } from '@ensydo/kernel';
 import { SectionIcon } from '#lib/section-icon.js';
 import type { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 import Layers from '@lucide/svelte/icons/layers';

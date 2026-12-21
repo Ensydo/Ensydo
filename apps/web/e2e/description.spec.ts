@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { changeItem, createComment, type SyncEngine } from '@ensydo/core';
+import { changeItem, createComment, type SyncEngine } from '@ensydo/kernel';
 import { saved, setUp, settled, tasks, test } from './helpers';
 
 /**

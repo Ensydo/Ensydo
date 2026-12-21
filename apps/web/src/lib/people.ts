@@ -1,4 +1,4 @@
-import type { SpaceInfo } from '@ensydo/core';
+import type { SpaceInfo } from '@ensydo/kernel';
 import { m } from './i18n';
 
 /** How other users (members of shared lists) are shown: the server only knows their email. */

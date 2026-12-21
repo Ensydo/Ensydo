@@ -1,7 +1,7 @@
 <script lang="ts">
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import type { FeedbackInboxItem, FeedbackInboxStatus } from '@ensydo/core/protocol';
+  import type { FeedbackInboxItem, FeedbackInboxStatus } from '@ensydo/kernel/protocol';
   import { app } from '#lib/app.svelte.js';
   import { timeAgo } from '#lib/devices.js';
   import { feedbackInbox } from '#lib/feedback-admin.js';

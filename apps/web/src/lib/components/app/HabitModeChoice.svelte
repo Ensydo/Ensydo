@@ -1,7 +1,7 @@
 <script lang="ts">
   import Merge from '@lucide/svelte/icons/merge';
   import Split from '@lucide/svelte/icons/split';
-  import type { HabitMode } from '@ensydo/core';
+  import type { HabitMode } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
 

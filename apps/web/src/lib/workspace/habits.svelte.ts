@@ -20,7 +20,7 @@ import {
   checkKey,
   noteInvited,
   trustContact,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { afterClose } from '#lib/back.svelte.js';
 import { habitMoved } from '#lib/calendar-layers.svelte.js';
 import { feedback } from '#lib/feedback.svelte.js';

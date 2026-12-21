@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import type { Due } from '@ensydo/core';
+import type { Due } from '@ensydo/kernel';
 import CalendarCheck from '@lucide/svelte/icons/calendar-check';
 import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 import CalendarX from '@lucide/svelte/icons/calendar-x';

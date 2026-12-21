@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import { addTask, layoutShifts, settled, setUp, tasks, test, toast, withMotion } from './helpers';
 
 /**

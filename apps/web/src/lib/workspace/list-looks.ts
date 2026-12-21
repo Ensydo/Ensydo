@@ -1,4 +1,4 @@
-import type { ListView } from '@ensydo/core';
+import type { ListView } from '@ensydo/kernel';
 import type { ListAlign, ListWidth } from '#lib/appearance.js';
 
 /**

@@ -10,7 +10,7 @@ import {
   startKey,
   toBase64,
   type LocalRecord,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import {
   checkColdCutoffDay,
   checkChildrenOf,

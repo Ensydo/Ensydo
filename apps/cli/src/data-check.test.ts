@@ -23,7 +23,7 @@ import {
   type OpenJob,
   type OpenResult,
   type Payload,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { FakeServer } from '@ensydo/core/fake-server';
 import { dataCheck, differingFields, formatReport, verdict, type Kernel } from './data-check';
 import { loadKernel } from './kernel';

@@ -27,8 +27,8 @@ vi.mock('#lib/nav.svelte.js', async (original) => ({
 }));
 /** What each new task was created with: its list and `createItem`'s values */
 const created = vi.hoisted(() => [] as { listId: string; values: Record<string, unknown> }[]);
-vi.mock('@ensydo/core', async (original) => ({
-  ...(await original<typeof import('@ensydo/core')>()),
+vi.mock('@ensydo/kernel', async (original) => ({
+  ...(await original<typeof import('@ensydo/kernel')>()),
   createItem: (_engine: unknown, listId: string, values: Record<string, unknown>) => {
     created.push({ listId, values });
     return Promise.resolve(`new${created.length}`);
@@ -60,7 +60,7 @@ import {
   type LocalRecord,
   type View,
   utf8,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { hhmm } from '#lib/calendar-layout.js';
 import type { NewTask } from '#lib/new-task.js';
 import { TaskActions } from './actions.svelte.js';

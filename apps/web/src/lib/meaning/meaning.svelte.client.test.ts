@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Task } from '@ensydo/core';
+import type { Task } from '@ensydo/kernel';
 import type { EmbedRequest } from './embed.worker';
 import type { IndexRequest } from './index.worker';
 import type { MeaningRow } from './index-store';

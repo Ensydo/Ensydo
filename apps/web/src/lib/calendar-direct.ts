@@ -1,4 +1,4 @@
-import type { CalendarFetch, CalendarValidators } from '@ensydo/core/calendar-fetch';
+import type { CalendarFetch, CalendarValidators } from '@ensydo/kernel/calendar-fetch';
 import { desktop } from './native/desktop';
 import { isNative } from './native/platform';
 

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createComment } from '@ensydo/core';
+import { createComment } from '@ensydo/kernel';
 import { setUp, test } from './helpers';
 
 // The search palette's context per result (qYjgTriq): who commented and when, where the words

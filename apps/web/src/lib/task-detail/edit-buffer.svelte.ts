@@ -1,5 +1,5 @@
 import { holdUnsaved } from '#lib/unsaved.js';
-import { mergeText } from '@ensydo/core';
+import { mergeText } from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import type { DetailProps } from './props.js';
 

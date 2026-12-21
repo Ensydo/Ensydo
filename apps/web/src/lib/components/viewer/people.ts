@@ -1,4 +1,4 @@
-import type { ViewLinkPerson } from '@ensydo/core';
+import type { ViewLinkPerson } from '@ensydo/kernel';
 
 /** Someone on a list's read-only page, as its link names them (never an email) */
 export interface SharedPerson {

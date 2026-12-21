@@ -1,8 +1,8 @@
-import { addDays, localDate, reminderAt, type Due, type RepeatRule } from '@ensydo/core';
+import { addDays, localDate, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
 import { formatTime } from './format.svelte';
 import { intlLocale, m } from './i18n';
 
-export { addDays, compareDue, isOverdue, localDate } from '@ensydo/core';
+export { addDays, compareDue, isOverdue, localDate } from '@ensydo/kernel';
 
 const parse = (date: string) => {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

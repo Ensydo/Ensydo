@@ -2,7 +2,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import { failed, feedback, isProblem } from '#lib/feedback.svelte.js';
   import { m } from '#lib/i18n.js';
-  import { redact } from '@ensydo/core/redact';
+  import { redact } from '@ensydo/kernel/redact';
   import { sendFeedback } from '#lib/send-feedback.svelte.js';
   import { noticeMotion } from '#lib/motion.svelte.js';
   import Banner from './Banner.svelte';

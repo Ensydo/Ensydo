@@ -9,8 +9,8 @@
  * are folded once per parse (`indexOf`, kept with the occurrences array), not per keystroke, and
  * a series that shares its text is matched once, however many times it repeats.
  */
-import { countMatchesIn, foldedForSearch, type SearchWord } from '@ensydo/core';
-import type { CalendarOccurrence } from '@ensydo/core/calendar';
+import { countMatchesIn, foldedForSearch, type SearchWord } from '@ensydo/kernel';
+import type { CalendarOccurrence } from '@ensydo/kernel/calendar';
 import { endMs, eventDay, eventStartLabel, startMs, withCalendar } from './calendars';
 import { dayLabel } from './dates';
 import type { Calendar } from './tasks';

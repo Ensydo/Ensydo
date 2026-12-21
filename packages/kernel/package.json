@@ -4,6 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "imports": {
+    "#runtime": {
+      "browser": "./src/runtime-browser.ts",
+      "default": "./src/runtime.ts"
+    }
+  },
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",

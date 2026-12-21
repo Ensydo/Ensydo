@@ -1,4 +1,4 @@
-import type { Attachment } from '@ensydo/core';
+import type { Attachment } from '@ensydo/kernel';
 
 /**
  * Drawings (XHNK3oSe): Excalidraw scenes attached as files, `*.excalidraw` (its own JSON), edited

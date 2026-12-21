@@ -17,7 +17,7 @@ import {
   type FilterRules,
   type LocalRecord,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { arrange, defaultConfig, groupings, SORTINGS, type ViewConfig } from './arrange';
 import type { Task } from './tasks';
 

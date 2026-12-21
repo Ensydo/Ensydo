@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LocalRecord } from '@ensydo/core';
+import type { LocalRecord } from '@ensydo/kernel';
 import { setSpanSink } from '#lib/telemetry-span.js';
 import {
   READ_SPAN_MIN_MS,

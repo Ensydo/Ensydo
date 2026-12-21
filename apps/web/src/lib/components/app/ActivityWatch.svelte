@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { foldOwnEdits, isSeen, type Activity, type OwnEdit, type View } from '@ensydo/core';
+  import { foldOwnEdits, isSeen, type Activity, type OwnEdit, type View } from '@ensydo/kernel';
   import {
     AWAY_KEY,
     awaySummary,

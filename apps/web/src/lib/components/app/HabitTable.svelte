@@ -4,7 +4,7 @@
   import { m } from '#lib/i18n.js';
   import Check from '@lucide/svelte/icons/check';
   import Flame from '@lucide/svelte/icons/flame';
-  import { dayProgress, routineStats, shiftDate } from '@ensydo/core';
+  import { dayProgress, routineStats, shiftDate } from '@ensydo/kernel';
   import { onActivate } from '#lib/activate.js';
   import { habitIcon, weekdayName, type CheckinChange } from '#lib/habits.js';
   import {

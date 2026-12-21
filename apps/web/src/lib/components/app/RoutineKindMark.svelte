@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { RoutineKind } from '@ensydo/core';
+  import type { RoutineKind } from '@ensydo/kernel';
   import { colorText } from '#lib/colors.js';
   import { ROUTINE_KIND_LOOK } from '#lib/routine-kinds.js';
   import { cn } from '#lib/utils.js';

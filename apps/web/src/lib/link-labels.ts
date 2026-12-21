@@ -1,4 +1,4 @@
-import type { ViewLinkInfo } from '@ensydo/core';
+import type { ViewLinkInfo } from '@ensydo/kernel';
 import { timeLabel } from './dates';
 import { intlLocale, m } from './i18n';
 

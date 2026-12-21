@@ -33,7 +33,7 @@ import {
   updateFilter,
   updateItems,
   updateList,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { ListChanges } from '#lib/lists.js';
 import { m } from '#lib/i18n.js';
 import {

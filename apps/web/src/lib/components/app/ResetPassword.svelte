@@ -6,7 +6,7 @@
     unwrapRecoverySlot,
     WrongPasskeyError,
     WrongRecoveryKeyError,
-  } from '@ensydo/core';
+  } from '@ensydo/kernel';
   import FingerprintPattern from '@lucide/svelte/icons/fingerprint-pattern';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { m } from '#lib/i18n.js';

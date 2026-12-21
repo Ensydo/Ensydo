@@ -1,5 +1,5 @@
-import * as core from '@ensydo/core';
-import type { ViewLinkInfo } from '@ensydo/core';
+import * as core from '@ensydo/kernel';
+import type { ViewLinkInfo } from '@ensydo/kernel';
 import * as api from './api';
 import { app } from './app.svelte';
 import { expiresAt, type Expiry } from './link-labels';

@@ -1,4 +1,4 @@
-import type { ChecklistValues, Due, RepeatRule } from '@ensydo/core';
+import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 import type { Span } from '#lib/quickadd.js';
 import type { List, Task } from '#lib/tasks.js';
 

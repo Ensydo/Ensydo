@@ -1,4 +1,4 @@
-import type { CalendarOccurrence } from '@ensydo/core/calendar';
+import type { CalendarOccurrence } from '@ensydo/kernel/calendar';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   calendarDot,

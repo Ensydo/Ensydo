@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LocalRecord } from '@ensydo/core';
+import type { LocalRecord } from '@ensydo/kernel';
 import {
   inboxIdOf,
   listProgress,

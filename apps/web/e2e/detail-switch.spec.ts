@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { newId, orderBetween, updateChecklist } from '@ensydo/core';
+import { newId, orderBetween, updateChecklist } from '@ensydo/kernel';
 import { saved, setUp, tasks, test, withMotion } from './helpers';
 
 /**

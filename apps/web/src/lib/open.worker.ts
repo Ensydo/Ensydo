@@ -1,6 +1,6 @@
 // Decrypting, decompressing and validating records is most of a sync's work (seconds for a
 // first sync of 100k records); here it doesn't hold up the UI.
-import { openRecords, type OpenJob, type OpenResult } from '@ensydo/core';
+import { openRecords, type OpenJob, type OpenResult } from '@ensydo/kernel';
 
 export type OpenRequest = { id: number; jobs: OpenJob[] };
 export type OpenResponse =

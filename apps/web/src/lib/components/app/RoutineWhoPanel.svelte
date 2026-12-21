@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { HabitWho } from '@ensydo/core';
+  import type { HabitWho } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { m } from '#lib/i18n.js';

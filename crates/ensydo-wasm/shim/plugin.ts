@@ -210,6 +210,10 @@ export function shim({
     async resolveId(source, importer, options) {
       if (source.startsWith(REAL)) return source.slice(REAL.length);
       if (!importer) return null;
+      // @ensydo/kernel's entry points take their `port` from this build's loader (`runtime`),
+      // which has loaded the WASM, rather than from their own runtime.
+      if (source === '#runtime' && importer.split('?')[0]!.startsWith(`${kernelSrc}/`))
+        return runtime;
       // Vitest's runner asks again for an id it has resolved, with no importer (Vite's stand-in:
       // the root's index.html): a stand-in stays itself, and what's no longer relative stays as
       // the first resolution decided.

@@ -5,7 +5,7 @@ import {
   type KeyBlob,
   type LoginKeys,
   type LoginParams,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { KdfRequest, KdfResponse } from './kdf.worker';
 
 type Req = KdfRequest extends infer R ? (R extends KdfRequest ? Omit<R, 'id'> : never) : never;

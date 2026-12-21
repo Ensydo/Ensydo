@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addAttachment, setAttachmentDeleted } from '@ensydo/core';
+  import { addAttachment, setAttachmentDeleted } from '@ensydo/kernel';
   import { editAttached } from '#lib/edit-attached.js';
   import { SvelteSet } from 'svelte/reactivity';
   import { app } from '#lib/app.svelte.js';

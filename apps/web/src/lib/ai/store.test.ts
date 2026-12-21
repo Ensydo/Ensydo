@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { localCrypto } from '@ensydo/core';
+import { localCrypto } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { UNDO_MS } from './changes';
 import { AiDb, AiStore, KEEP_MS } from './store';

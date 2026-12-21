@@ -1,4 +1,4 @@
-import { readHot, sodium, type LocalRecord, type Me, type SyncEngine } from '@ensydo/core';
+import { readHot, sodium, type LocalRecord, type Me, type SyncEngine } from '@ensydo/kernel';
 import Dexie from 'dexie';
 import * as api from '../api';
 import type { AppMe } from '../app.svelte';

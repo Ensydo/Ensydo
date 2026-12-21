@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HttpError } from '@ensydo/core';
+import { HttpError } from '@ensydo/kernel';
 import { NetworkError } from '@ensydo/client';
 import { isNetworkFailure } from './network-failure';
 

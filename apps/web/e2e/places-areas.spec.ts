@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { createArea, setPlacement } from '@ensydo/core';
+import { createArea, setPlacement } from '@ensydo/kernel';
 import { allLists, setUp, test } from './helpers';
 
 // Phones' Browse (the bar's card, the desktop's sidebar) lists the lists in their areas as the sidebar does

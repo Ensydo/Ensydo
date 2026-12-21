@@ -25,7 +25,7 @@ import {
   type SyncEngine,
   type Task,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
 import { applyAppearance, DEFAULT_ACCENT } from '#lib/appearance.js';
 import { fileErrorMessage, isFileFailure } from '#lib/attachments.js';

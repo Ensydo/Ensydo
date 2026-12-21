@@ -2,7 +2,7 @@
   import { m } from '#lib/i18n.js';
   import { tick, untrack } from 'svelte';
   import { releaseKeyboard } from '#lib/keyboard.svelte.js';
-  import type { Due } from '@ensydo/core';
+  import type { Due } from '@ensydo/kernel';
   import type { NewTask, Place, QuickDraft } from '#lib/new-task.js';
   import type { List } from '#lib/tasks.js';
   import BottomSheet from './BottomSheet.svelte';

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
-import { updateSettings } from '@ensydo/core';
+import { updateSettings } from '@ensydo/kernel';
 import {
   afterSetup,
   test,

@@ -7,7 +7,7 @@ import {
   SyncEngine,
   updateList,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '#lib/tasks.js';
 import { prefs } from '#lib/prefs.svelte.js';

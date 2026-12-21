@@ -1,4 +1,4 @@
-import type { ParsedCalendar } from '@ensydo/core/calendar';
+import type { ParsedCalendar } from '@ensydo/kernel/calendar';
 import type { CalendarRequest, CalendarResponse } from './calendar.worker';
 
 let worker: Worker | undefined;
@@ -33,7 +33,7 @@ function start(): Worker {
 }
 
 async function onThisThread(ics: string, window: { from: number; to: number }) {
-  const { parseCalendar } = await import('@ensydo/core/calendar');
+  const { parseCalendar } = await import('@ensydo/kernel/calendar');
   return parseCalendar(ics, window);
 }
 

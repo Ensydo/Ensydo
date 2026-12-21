@@ -9,7 +9,7 @@ import {
   hasTagWithin,
   matchesTagFilter,
   type AssigneePick,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
 import { tagKey, type Task } from '#lib/tasks.js';
 import { inIdlePieces } from '#lib/search-warm.js';

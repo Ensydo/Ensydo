@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ViewBuilder, type LocalRecord, type View } from '@ensydo/core';
+import { ViewBuilder, type LocalRecord, type View } from '@ensydo/kernel';
 import { kept, keptGroups, keptItems } from './kept.js';
 
 const t = '00000000100aa';

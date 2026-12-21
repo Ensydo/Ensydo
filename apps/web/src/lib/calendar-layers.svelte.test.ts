@@ -1,4 +1,4 @@
-import { createCalendar, generateKey, MemoryStorage, project, SyncEngine } from '@ensydo/core';
+import { createCalendar, generateKey, MemoryStorage, project, SyncEngine } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 
 const synced = vi.hoisted(() => ({ calendarHidden: { current: [] as string[] } }));

@@ -8,7 +8,7 @@ import {
   sectionGroups,
   subtasksWith,
   type LocalRecord,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { Task } from './tasks';
 import {
   arrange,

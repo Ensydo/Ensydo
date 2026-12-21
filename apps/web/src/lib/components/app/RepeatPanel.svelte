@@ -4,7 +4,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
-  import { withLast, type RepeatRule } from '@ensydo/core';
+  import { withLast, type RepeatRule } from '@ensydo/kernel';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { addDays, localDate } from '#lib/dates.js';

@@ -1,4 +1,4 @@
-import { FEEDBACK_SCREENSHOT_BYTES } from '@ensydo/core/protocol';
+import { FEEDBACK_SCREENSHOT_BYTES } from '@ensydo/kernel/protocol';
 import type { Screenshot } from './send-feedback.svelte';
 
 /** The longest side a screenshot is sent at when it's too big as it is */

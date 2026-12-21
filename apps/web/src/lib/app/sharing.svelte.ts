@@ -20,7 +20,7 @@ import {
   type SpaceInfo,
   type SyncEngine,
   type ViewLinkPerson,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { agentNames } from '../agent-names.svelte';
 import { memberNews, ownerNews, type MemberNews } from '../activity';
 import * as api from '../api';

@@ -4,7 +4,7 @@ import type { ViewConfig } from './arrange';
 import type { HabitsView } from './habits';
 import type { RoutinesDays } from './routines-days';
 import type { RoutinesGroupBy } from './routine-groups';
-import type { RoutineKind } from '@ensydo/core';
+import type { RoutineKind } from '@ensydo/kernel';
 import { COLUMN_WIDTH, fromOldColumnWidth } from './board-column-width';
 import { fromRailWidth } from './sidebar-width';
 

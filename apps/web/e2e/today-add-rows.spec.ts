@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { createHabit } from '@ensydo/core';
+import { createHabit } from '@ensydo/kernel';
 import { test, setUp, localDay, viewChoice, viewOptions } from './helpers';
 import type { SeededList } from './seed';
 

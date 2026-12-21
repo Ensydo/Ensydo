@@ -1,5 +1,5 @@
 // Expanding a calendar's repeats takes 100–1000 ms on a phone; here it doesn't hold up the UI.
-import { parseCalendar, type ParsedCalendar } from '@ensydo/core/calendar';
+import { parseCalendar, type ParsedCalendar } from '@ensydo/kernel/calendar';
 
 export interface CalendarRequest {
   id: number;

@@ -1,6 +1,6 @@
 import type { Attributes, Tracer } from '@opentelemetry/api';
-import type { PullStats } from '@ensydo/core';
-import { telemetryPath } from '@ensydo/core/redact';
+import type { PullStats } from '@ensydo/kernel';
+import { telemetryPath } from '@ensydo/kernel/redact';
 import type { DesktopBridge, DesktopWindowMessage } from './native/desktop';
 import type { FrameGaps } from './telemetry-frames';
 import { hiddenSince } from './visibility';

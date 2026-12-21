@@ -6,7 +6,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import * as Select from '#lib/components/ui/select/index.js';
-  import type { ListTemplate } from '@ensydo/core';
+  import type { ListTemplate } from '@ensydo/kernel';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import ListIcon from './ListIcon.svelte';

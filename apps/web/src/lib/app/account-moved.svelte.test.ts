@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { generateKey } from '@ensydo/core';
+import { generateKey } from '@ensydo/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyring, LocalKeyLockedError, useKeyVault, type KeyVault } from '../local-key';
 import { DexieStorage, EnsydoDb } from '../storage';

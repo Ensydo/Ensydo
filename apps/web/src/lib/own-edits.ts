@@ -7,7 +7,7 @@ import {
   type OwnEdit,
   type Received,
   type View,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import type { ActivityCard, DeviceIcon } from './activity-card.svelte';
 import { deviceLabel } from './devices';
 import { describe, type Describe } from './history';

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { linkCode } from '@ensydo/core';
+import { linkCode } from '@ensydo/kernel';
 import { test, setUp, tasks, addTask, fromMore } from './helpers';
 
 // @feature:tasks.task-links

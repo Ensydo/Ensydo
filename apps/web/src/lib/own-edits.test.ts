@@ -1,4 +1,4 @@
-import { formatHlc, project, type LocalRecord, type Payload, type Received } from '@ensydo/core';
+import { formatHlc, project, type LocalRecord, type Payload, type Received } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Describe } from './history';
 import {

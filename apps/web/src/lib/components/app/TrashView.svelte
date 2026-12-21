@@ -5,7 +5,7 @@
   import LogOut from '@lucide/svelte/icons/log-out';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
-  import { TRASH_DAYS } from '@ensydo/core';
+  import { TRASH_DAYS } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import { daysLeft, type List as ListT, type Task, type View } from '#lib/tasks.js';
   import WindowedRows from './WindowedRows.svelte';

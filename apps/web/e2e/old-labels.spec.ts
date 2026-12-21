@@ -21,7 +21,7 @@ import {
   updateSettings,
   type LocalRecord,
   type SyncEngine,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { apiSignUp, haveAccount, ownAddress, tasks, test } from './helpers';
 import { nodeDevice } from './seed';
 

@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { createHabit, createHabitCategory } from '@ensydo/core';
+import { createHabit, createHabitCategory } from '@ensydo/kernel';
 import { test, setUp, tasks, localDay } from './helpers';
 import type { Seeder } from './seed';
 

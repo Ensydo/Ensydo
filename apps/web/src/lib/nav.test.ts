@@ -5,7 +5,7 @@ import {
   MemoryStorage,
   SyncEngine,
   type Transport,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { addDays, localDate } from './dates';
 import { dueNow, lateNow, smartViews, todayDue } from './nav.svelte';
