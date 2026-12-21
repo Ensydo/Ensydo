@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Ensydo's labels > make a different value from every old one 1`] = `
+{
+  "agent": "a26e72ef-0ed6-85fe-c892-e2ce6fd99abf",
+  "contact": "1700b971-cfa8-8f2c-cd13-6ce8b94a9861",
+  "device": "6ef9c7f6-c20a-867d-dfc5-0c85e507610b",
+  "foldedArea": "64f1c0be-216f-8d62-d506-43cba4ec1267",
+  "follow": "79ccfef6-6a3e-8ab0-d8e7-36f8b2f3693f",
+  "habitLogList": "744ea76d-a374-8391-df7e-f9a6860767b1",
+  "habitLogPersonal": "9c6e4cab-eab8-85e3-c024-f5694a26dfbf",
+  "habitPrefs": "976fb0bf-6780-847e-dadb-4c002e135561",
+  "invited": "654ba347-e72f-8bc1-c21b-58b28c248d10",
+  "key": "4ae26ce2-f67d-8c16-d3e8-d1e9f4883902",
+  "looked": "63b046d2-9e89-84d5-df63-379c439d868a",
+  "member": "a1f74a58-92ce-81e5-d6eb-145cd0013d7c",
+  "moved": "6256dad2-6d85-806c-9072-d31d9b6caed3",
+  "notify": "cb3f649b-e74d-8f69-c884-c36d48176cbd",
+  "occurrence": "ea4769b9-a030-870a-88bc-2a45038e9c35",
+  "owner": "c14c5fbe-e017-8bbe-d62c-e99589b2e879",
+  "personalArea": "d682092d-67c8-8337-c72b-10a1f69b4a98",
+  "placement": "63c49d78-919e-88db-c203-c320d73bd8c7",
+  "read": "811c9d76-42bd-8272-caf7-9e98861b65ac",
+  "reminderSeen": "9c605313-874b-8856-d9c1-aa8b27f8f8bf",
+  "seen": "f3f9b805-ce1b-8dc4-dcc2-b03daa679793",
+  "settings": "1f5f894e-aa2e-85ad-dd33-46c490a917f3",
+}
+`;
+
+exports[`Ensydo's labels > make a different value from every old one 2`] = `
+{
+  "fingerprint": "9e8a 25cd 7405 45e7 981a 1d1c dc14 5296",
+  "idKey": "aPcpRCTb5LWfxApaFhnxU/C7+5RFGmtUiZTCc3x1XHQ=",
+  "login": "V4q84pFeSx4LJlIrHY02JDZXHksezqLZYJYb4ADQD0o=",
+  "reminderKey": "O3oactiIDzsRpHOiU2JPfGQgAxzRhU4trjQtCGip+P8=",
+  "token": "656a9b2c2adc1cf5d768e3560b6e64d1",
+}
+`;

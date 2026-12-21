@@ -1,0 +1,63 @@
+{
+  "idKey": "0BYSUwz5lv9c6xqML0DRgfojYVazVxA3ZyFyJAbKJCE=",
+  "reminderKey": "Yci3vKt0DzxZlLnarArutX/wAx8+wRkw+9Z/6IISlFM=",
+  "reminderToken": "2c58fbcb8dd73ba7adb8513b56f65574",
+  "loginAuth": "Xm010mRrRiid61HJFSXYpdpTcSrdmwYzmlidYrGRCjM=",
+  "loginWrap": "lIVhLhqfyhJ5LVSBgceImPDCuaDtYOEH+x/iBtENWPA=",
+  "ids": {
+    "key": "8b0c71f5-1922-85e0-e8cb-a50e55eb917e",
+    "settings": "1c1e48f7-1adf-8ad7-f97a-6c278ab21e55",
+    "contact": "b07a85a3-3532-8b63-eb15-72f5a4fd4ff6",
+    "read": "8e744045-5e1e-8b5f-ebd4-3d967edf4cf9",
+    "follow": "c161daff-7cf5-8f9e-f9a3-8d044dec8973",
+    "notify": "eec50f9a-3d8f-8097-f806-b1b25fdbc7b7",
+    "seen": "2c023402-8dbb-87cd-f3fc-7a9f31f8a070",
+    "seenNoEpoch": "d861e2b3-7add-88bc-eecf-40e7f044d7d7",
+    "looked": "abe49dab-60eb-8229-e2ea-27fc9df1d812",
+    "reminderSeen": "5a2bf662-e2cb-8a3d-e82c-f44ef593c531",
+    "device": "0b9a67e0-08db-86b2-ff6d-91668bafc8fd",
+    "habitLogPersonal": "94982f84-f77e-8590-e1dc-7b4393bdfd92",
+    "habitLogList": "6759c64f-a10e-8f36-e4b8-52027da4c069",
+    "habitPrefs": "6e1ac535-b46d-8688-f7ef-d813097a1200",
+    "owner": "ae096840-c7ed-8bd0-fae1-84728d1cbbaa",
+    "invited": "2ee34ce4-9ead-8562-e0f8-3a6d32418743",
+    "member": "7639134a-aee4-8715-e6c2-3260b1768fa4",
+    "foldedArea": "66826fbd-3a6c-834a-fca8-67ecc36b73be",
+    "personalArea": "13a913d2-a66b-8bab-f5e8-01d393e7684d",
+    "personalAreaNoSpace": "d32f1cb6-56cf-8dd7-e98c-67f31f272d71",
+    "placement": "5ca2da0b-d369-8d43-e495-cdf18b60e0e1",
+    "agent": "77970663-8aa3-88eb-fbe4-fa839a0781f2",
+    "moved": "4d3f05e7-8a4f-8244-a666-f10cd304239d",
+    "occurrence": "b5984431-c983-8548-a8a3-f0c4674df857",
+    "listIdKey": "9mnltpUsai0+JXG4oe9Lxt8zXCCFUBHul2+ZcCHu920="
+  },
+  "slots": {
+    "passphrase": {
+      "kdf": {
+        "alg": "argon2id13",
+        "opslimit": 1,
+        "memlimit": 1048576
+      },
+      "salt": "y1OYmyzfV9CTwlIGf2UAWw==",
+      "nonce": "q8dbXvZ/o3gUcXCvhM4p3UkyKxOOCZhm",
+      "ciphertext": "nW1P8Epu20Dc1tkbQvlf97GdFi0bNWHyjiO9I6y9GSZddJoHYf1qLGQsNtkpSdsp"
+    },
+    "login": {
+      "login": true,
+      "nonce": "75LXbvAxGUZpPjanF/vJIPAOzRjb5JxL",
+      "ciphertext": "5BHM6OlNYKSVmLxVGCxnP+0pdWbGHbIAHjqZBakOr3Aa52K635B5VdfhRtDpJP2D"
+    },
+    "recovery": {
+      "nonce": "hqxjMnGkMk+vCs4Sp7Je/7up+K1Myrcd",
+      "ciphertext": "vUf7HqiLvNRNAGO5WbXLsnKxYkjBN2GFKiwDgn1aLG0Pz2AT3QmseAthGob2+vsI"
+    },
+    "passkey": {
+      "nonce": "3lrGwJkTp+bzR+iyxZTtV21OsiFtJwbt",
+      "ciphertext": "UO1Fn0ollXKDhs5IolzdWgXrgFpmx2Va0WD/ghmvrWwNBwHwi+67KhKwsSrda1Rb"
+    },
+    "sealed": {
+      "nonce": "kwclsL2tKefm4dqLd5FX70RudYDQzl7q",
+      "ciphertext": "HgA9raaAEd9BRT6VODXxNa5zPsl0xqMQyjcNpsBX5cVNy1NOK6cRZ/ai+yfxT7Qq"
+    }
+  }
+}
