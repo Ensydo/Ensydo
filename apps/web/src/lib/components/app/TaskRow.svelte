@@ -530,6 +530,25 @@
         data-testid="row-hover-band"
       ></span>
     {/if}
+    {#if !placeholder && !shown}
+      <!-- The selection's colour while it fades in or out: a layer whose opacity the compositor
+           plays, as it does the hover wash's under it. The row's own background-color, which the
+           main thread plays, fell behind the wash while opening a task kept that thread busy: the
+           wash went, the colour hadn't come, and the row dipped to the page's colour between
+           (IBFfyGAR, notebook.spec on CI). Shown only while it fades; the row's own colour, the
+           same, before and after. -->
+      <span
+        class={cn(
+          'pointer-events-none absolute inset-0 rounded-md transition-opacity duration-(--motion-morph) ease-(--ease-in-out)',
+          card ? 'bg-accent' : 'bg-selection',
+          selected ? 'opacity-100' : 'opacity-0',
+          // (Being checked off: the wash behind it shows, as the row's own colour goes then.)
+          (!colourFades || (checking.has(task.id) && !task.completedAt)) && 'invisible',
+        )}
+        aria-hidden="true"
+        data-testid="row-selection-fade"
+      ></span>
+    {/if}
     <!-- The title is the row's button for the keyboard; this only widens what a click hits. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
@@ -540,7 +559,7 @@
         // All of it opens the task, so all of it shows the pointer (with a mouse).
         'pointer-fine:cursor-pointer',
         // Being checked off: the wash behind it shows (layout.css [data-checking]).
-        checking.has(task.id) && !task.completedAt
+        (checking.has(task.id) && !task.completedAt) || (colourFades && !shown)
           ? 'bg-transparent'
           : selected && card
             ? 'bg-accent'
@@ -553,14 +572,6 @@
         !swipe.active && 'transition-transform duration-(--motion-move) ease-(--ease-out)',
       )}
       style:transform={swipe.dx ? `translateX(${swipe.dx}px)` : undefined}
-      style:transition={colourFades
-        ? [
-            !swipe.active && 'transform var(--motion-move) var(--ease-out)',
-            'background-color var(--motion-morph) var(--ease-in-out)',
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : undefined}
       onpointerdown={(e) =>
         (pressedAt =
           e.pointerType === 'mouse' && e.button === 0 ? { x: e.clientX, y: e.clientY } : null)}
