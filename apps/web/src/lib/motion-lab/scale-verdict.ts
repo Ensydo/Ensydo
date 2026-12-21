@@ -10,6 +10,18 @@ export interface ScaleRound {
   fns?: Record<string, number>;
 }
 
+/**
+ * V8's wrapper around a call from JS into WASM (or back), as one function whatever V8 named it:
+ * the name carries a signature and the place an offset that change with when V8 compiled it (a
+ * generic `js-to-wasm::` until the call is hot, then one per signature). A big account makes more
+ * calls before the tap, so the same call had one name at the small size and another at the big
+ * one, and read as grown from nothing (`js-to-wasm:nn:iiii 0 → 9.3 ms`, eZLsZ4zG). Under one
+ * name its time is still compared; what it calls keeps its own.
+ */
+export function wasmWrapper(functionName: string): string | undefined {
+  return /^(js-to-wasm|wasm-to-js)(:|$)/.exec(functionName)?.[1];
+}
+
 /** Not a function of ours: the engine's own, grows with the heap */
 const NOT_A_FUNCTION = /^\((garbage collector|program|idle|root)\)/;
 

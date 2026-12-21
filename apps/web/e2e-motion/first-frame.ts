@@ -15,6 +15,7 @@
  * `why: true` also traces Chrome's style invalidations: what made it restyle what (for finding
  * the cause, not for checks: it slows the page down).
  */
+import { wasmWrapper } from '../src/lib/motion-lab/scale-verdict';
 import type { MotionAction } from '../src/lib/motion-lab/scenarios';
 import type { Stage } from './stage';
 
@@ -443,6 +444,8 @@ type ProfileNode = {
 
 /** A function's name for the log: `name@file:line` (the file without its hash's noise) */
 function frameName({ functionName, url, lineNumber }: ProfileNode['callFrame']) {
+  const wrapper = wasmWrapper(functionName);
+  if (wrapper) return wrapper;
   if (!url) return functionName || '(anonymous)';
   const file = url.split('/').pop()?.split('?')[0] ?? url;
   return `${functionName || '(anonymous)'}@${file}:${lineNumber + 1}`;
@@ -496,7 +499,7 @@ function profiled(events: TraceEvent[], pid: number, tid: number, start: number,
             for (let n: ProfileNode | undefined = leaf; n; n = nodes.get(n.parent ?? -1)) {
               const k = frameName(n.callFrame);
               const fn = n.callFrame.functionName;
-              const at = `${k}:${(n.callFrame.columnNumber ?? 0) + 1}`;
+              const at = wasmWrapper(fn) ?? `${k}:${(n.callFrame.columnNumber ?? 0) + 1}`;
               if (!NOT_OURS.has(fn) && !seenAt.has(at)) {
                 seenAt.add(at);
                 fns.set(at, (fns.get(at) ?? 0) + dt);
