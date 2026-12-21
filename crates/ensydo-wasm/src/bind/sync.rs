@@ -1358,9 +1358,9 @@ impl SyncEngineJs {
         })
     }
 
-    /// The shim's own (no TS twin): gives the engine another identity key pair,
-    /// `{ publicKey, secretKey }`, or its own again for `null` (`runtime.ts`, for `test-world.ts`
-    /// `user({ old: true })`).
+    /// For tests (no TS twin): gives the engine another identity key pair,
+    /// `{ publicKey, secretKey }`, or its own again for `null` (packages/test-support
+    /// `test-world.ts` `user({ old: true })`).
     #[wasm_bindgen(js_name = "giveIdentity")]
     pub fn give_identity(&self, keys: &JsValue) -> Result<(), JsValue> {
         if keys.is_null() || keys.is_undefined() {
@@ -1381,8 +1381,8 @@ impl SyncEngineJs {
         Ok(())
     }
 
-    /// The shim's own: gives the engine an identity epoch in place of the stored one, or the
-    /// stored one again for `null` (`runtime.ts`, for `test-world.ts` `user({ old: true })`).
+    /// For tests: gives the engine an identity epoch in place of the stored one, or the stored
+    /// one again for `null` (packages/test-support `test-world.ts` `user({ old: true })`).
     #[wasm_bindgen(js_name = "giveIdentityEpoch")]
     pub fn give_identity_epoch(&self, epoch: &JsValue) -> Result<(), JsValue> {
         let epoch = match epoch.as_f64() {

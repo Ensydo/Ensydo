@@ -1,0 +1,25 @@
+{
+  "name": "@ensydo/test-support",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./fake-server": "./src/fake-server.ts",
+    "./storage-cases": "./src/storage-cases.ts",
+    "./fuzz": "./src/fuzz.ts",
+    "./test-world": "./src/test-world.ts",
+    "./record-dictionary": "./src/record-dictionary.ts"
+  },
+  "scripts": {
+    "check": "tsgo -p .",
+    "test": "vitest run",
+    "test:coverage": "vitest run"
+  },
+  "dependencies": {
+    "@ensydo/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
+  }
+}
