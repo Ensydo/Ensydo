@@ -68,7 +68,14 @@ pub const T0: i64 = 1_765_000_000_000;
     reason = "tests read where their database is"
 )]
 fn admin_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing (as
+    // ensydo-server's tests).
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the sync e2e tests would be skipped"
+    );
+    url
 }
 
 /// The OS's randomness, for keys, seeds and the store's nonces.
