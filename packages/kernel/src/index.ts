@@ -835,6 +835,11 @@ export const formatMoney: typeof core.formatMoney = /* @__PURE__ */ port(
   'formatMoney',
   core.formatMoney,
 );
+export const formatUuid: typeof core.formatUuid = /* @__PURE__ */ port(
+  'uuid.ts',
+  'formatUuid',
+  core.formatUuid,
+);
 export const fromBase64: typeof core.fromBase64 = /* @__PURE__ */ port(
   'encoding.ts',
   'fromBase64',
@@ -2658,7 +2663,22 @@ export const rememberReminderKey: typeof core.rememberReminderKey = /* @__PURE__
   'rememberReminderKey',
   core.rememberReminderKey,
 );
+export const reminderTokenWith: typeof core.reminderTokenWith = /* @__PURE__ */ port(
+  'keys.ts',
+  'reminderTokenWith',
+  core.reminderTokenWith,
+);
 export const sodium: typeof core.sodium = /* @__PURE__ */ port('sodium.ts', 'sodium', core.sodium);
+export const storedOldReminderKey: typeof core.storedOldReminderKey = /* @__PURE__ */ port(
+  'reminders.ts',
+  'storedOldReminderKey',
+  core.storedOldReminderKey,
+);
+export const storedReminderKey: typeof core.storedReminderKey = /* @__PURE__ */ port(
+  'reminders.ts',
+  'storedReminderKey',
+  core.storedReminderKey,
+);
 export const utf8: typeof core.utf8 = /* @__PURE__ */ port('encoding.ts', 'utf8', core.utf8);
 export const withStart: typeof core.withStart = /* @__PURE__ */ port(
   'sync/storage.ts',
@@ -2672,30 +2692,10 @@ export const writeBackup: typeof core.writeBackup = /* @__PURE__ */ port(
 );
 
 // Not ported yet: runs as TS until ensydo-wasm exports its port.
-export const formatUuid: typeof core.formatUuid = /* @__PURE__ */ port(
-  'uuid.ts',
-  'formatUuid',
-  core.formatUuid,
-);
 export const loginKeysWith: typeof core.loginKeysWith = /* @__PURE__ */ port(
   'keys.ts',
   'loginKeysWith',
   core.loginKeysWith,
-);
-export const reminderTokenWith: typeof core.reminderTokenWith = /* @__PURE__ */ port(
-  'keys.ts',
-  'reminderTokenWith',
-  core.reminderTokenWith,
-);
-export const storedOldReminderKey: typeof core.storedOldReminderKey = /* @__PURE__ */ port(
-  'reminders.ts',
-  'storedOldReminderKey',
-  core.storedOldReminderKey,
-);
-export const storedReminderKey: typeof core.storedReminderKey = /* @__PURE__ */ port(
-  'reminders.ts',
-  'storedReminderKey',
-  core.storedReminderKey,
 );
 
 // Data: constants, schemas and error classes, passed through as they are.

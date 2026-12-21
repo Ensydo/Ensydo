@@ -6,15 +6,13 @@ import { port } from '#runtime';
 export type * from '@ensydo/core/uuid';
 
 // On the kernel: ensydo-wasm exports its port.
-export const randomUuid: typeof core.randomUuid = /* @__PURE__ */ port(
-  'uuid.ts',
-  'randomUuid',
-  core.randomUuid,
-);
-
-// Not ported yet: runs as TS until ensydo-wasm exports its port.
 export const formatUuid: typeof core.formatUuid = /* @__PURE__ */ port(
   'uuid.ts',
   'formatUuid',
   core.formatUuid,
+);
+export const randomUuid: typeof core.randomUuid = /* @__PURE__ */ port(
+  'uuid.ts',
+  'randomUuid',
+  core.randomUuid,
 );

@@ -43,8 +43,15 @@ const SHELL = [
   // as the kernel's engine asks its host for it (`SyncShell::pause_for_page`).
   /^sync\/engine\.ts#pauseForPage$/,
   // The reminder key kept in the device's storage for the service worker, which stays TS and
-  // reads it there (`storedReminderKey`) to match a push while the app is locked.
-  /^reminders\.ts#rememberReminderKey$/,
+  // reads it there (`storedReminderKey`, `storedOldReminderKey`) to match a push while the app
+  // is locked.
+  /^reminders\.ts#(rememberReminderKey|storedReminderKey|storedOldReminderKey)$/,
+  // The service worker's reminder token, with the libsodium it loaded (synchronous, in a push).
+  /^keys\.ts#reminderTokenWith$/,
+  // The platform's network: a calendar's fetch (URL, redirects, size) through the app's transport
+  // (its tests are not-kernel/), and the API's msgpack codec on the wire.
+  /^calendar-fetch\.ts$/,
+  /^wire\.ts$/,
   // The platform's text and byte arrays (TextEncoder, Uint8Array), on either side of the boundary.
   /^encoding\.ts#(utf8|fromUtf8|concat)$/,
   // The backup's zip container, streamed through the platform's zip library (fflate on the web);

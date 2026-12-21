@@ -5,7 +5,12 @@ import { port } from '#runtime';
 
 export type * from '@ensydo/core/wire';
 
-// Not ported yet: runs as TS until ensydo-wasm exports its port.
+// The shell's (plugin.ts SHELL): stays TS by design, and moves out of the core.
+export const WIRE_TYPE: typeof core.WIRE_TYPE = /* @__PURE__ */ port(
+  'wire.ts',
+  'WIRE_TYPE',
+  core.WIRE_TYPE,
+);
 export const decodeWire: typeof core.decodeWire = /* @__PURE__ */ port(
   'wire.ts',
   'decodeWire',
@@ -15,11 +20,4 @@ export const encodeWire: typeof core.encodeWire = /* @__PURE__ */ port(
   'wire.ts',
   'encodeWire',
   core.encodeWire,
-);
-
-// Data: constants, schemas and error classes, passed through as they are.
-export const WIRE_TYPE: typeof core.WIRE_TYPE = /* @__PURE__ */ port(
-  'wire.ts',
-  'WIRE_TYPE',
-  core.WIRE_TYPE,
 );
