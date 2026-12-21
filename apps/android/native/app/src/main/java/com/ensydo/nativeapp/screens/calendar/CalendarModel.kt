@@ -53,7 +53,10 @@ data class MonthDay(
     val today: Boolean,
     /** The lines of the bars over this day, ascending. */
     val barLines: List<Int>,
+    /** Its first items (the core sends at most 12). */
     val items: List<MonthItem>,
+    /** The items and bars over it the core left out: they count in its "+n". */
+    val more: Int = 0,
 )
 
 @Immutable
@@ -90,6 +93,7 @@ data class CalendarModel(
                             today = d.getBoolean("today"),
                             barLines = d.getJSONArray("barLines").ints(),
                             items = d.getJSONArray("items").objects().map(::itemOf),
+                            more = d.optInt("more", 0),
                         )
                     },
                     bars = w.getJSONArray("bars").objects().map(::barOf),

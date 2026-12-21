@@ -105,9 +105,17 @@ pub struct MonthDay {
     /// the row shows, and the rest count in its "+n".
     pub bar_lines: Vec<u32>,
     /// Its items, in order: untimed ones first (deadlines, open tasks, done tasks, repeats;
-    /// each by priority, highest first), then timed tasks and events by start.
+    /// each by priority, highest first), then timed tasks and events by start; the first
+    /// [`MOST_A_DAY`].
     pub items: Vec<MonthItem>,
+    /// The items and bars over this day past the first [`MOST_A_DAY`] of each, left out: they
+    /// count in its "+n" (zQK6zDIE: a month hands the shell as much at any account size).
+    pub more: u32,
 }
+
+/// The most items, and bar lines, a day of the month carries: more than a day's cell shows on
+/// any screen; the rest are only counted ([`MonthDay::more`]).
+pub const MOST_A_DAY: usize = 12;
 
 /// A week's row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,7 +705,8 @@ pub(super) fn build(
 
     let mut weeks = Vec::new();
     for week in days.chunks(7) {
-        let bars = span_bars(&spans, week);
+        let mut bars = span_bars(&spans, week);
+        let most = u32::try_from(MOST_A_DAY).unwrap_or(u32::MAX);
         let mut out_days = Vec::new();
         for (col, date) in week.iter().enumerate() {
             let (un, ti) = days_out.next().unwrap_or_default();
@@ -707,6 +716,13 @@ pub(super) fn build(
                 .map(|b| b.line)
                 .collect();
             bar_lines.sort_unstable();
+            let items: Vec<MonthItem> = un
+                .into_iter()
+                .chain(ti.into_iter().map(|t| t.item))
+                .collect();
+            let hidden = bar_lines.iter().filter(|&&l| l >= most).count()
+                + items.len().saturating_sub(MOST_A_DAY);
+            bar_lines.retain(|&l| l < most);
             out_days.push(MonthDay {
                 day: date
                     .get(8..)
@@ -716,12 +732,11 @@ pub(super) fn build(
                 today: date == today,
                 date: date.clone(),
                 bar_lines,
-                items: un
-                    .into_iter()
-                    .chain(ti.into_iter().map(|t| t.item))
-                    .collect(),
+                items: items.into_iter().take(MOST_A_DAY).collect(),
+                more: u32::try_from(hidden).unwrap_or(u32::MAX),
             });
         }
+        bars.retain(|b| b.line < most);
         weeks.push(MonthWeek {
             days: out_days,
             bars,

@@ -780,6 +780,8 @@ pub struct Screens {
     tallies: BTreeMap<ScreenKey, list_patch::Tally>,
     /// The windows the shell draws of long screens ([`Event::Window`]).
     windows: BTreeMap<ScreenKey, (u32, u32)>,
+    /// How often a long screen was written out whole, without a window ([`Screens::whole_reads`]).
+    whole_reads: std::cell::Cell<u64>,
     /// The server's address (`Event::Start`): which links in titles are to its tasks.
     server: Option<String>,
     /// The tasks each screen's titles link to, as the shell last read them
@@ -1001,6 +1003,15 @@ impl Screens {
         &self.shown
     }
 
+    /// How many times [`Screens::shell_json`] wrote a long screen ([`window::is_long`]: a list,
+    /// a view, Upcoming, an area, Today, Notes) out whole, for a shell that gave it no window:
+    /// what grows with the account (zQK6zDIE). A shell reads it to see which screens it still
+    /// reads whole.
+    #[must_use]
+    pub fn whole_reads(&self) -> u64 {
+        self.whole_reads.get()
+    }
+
     /// Shown screen `key`'s model as the shell reads it, as JSON: a long screen's head and the
     /// window the shell asked for ([`Event::Window`], [`window`]); else the whole model.
     ///
@@ -1012,7 +1023,13 @@ impl Screens {
             .windows
             .get(key)
             .and_then(|&at| window::json(model, at))
-            .or_else(|| Some(serde_json::to_string(model)))?;
+            .or_else(|| {
+                if window::is_long(model) {
+                    self.whole_reads
+                        .set(self.whole_reads.get().saturating_add(1));
+                }
+                Some(serde_json::to_string(model))
+            })?;
         #[cfg(feature = "markdown")]
         let json = json.and_then(|json| {
             title_links::with_linked_tasks(

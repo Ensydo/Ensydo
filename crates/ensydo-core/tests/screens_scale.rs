@@ -440,7 +440,11 @@ fn name(key: &ScreenKey) -> String {
             .next()
             .unwrap_or_default()
             .to_owned(),
-        _ => debug.split([' ', '{', '(']).next().unwrap_or_default().to_owned(),
+        _ => debug
+            .split([' ', '{', '('])
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
     }
     .to_lowercase()
 }
@@ -464,9 +468,27 @@ fn a_change_to_the_screens_by_account_size() {
         {
             let t = times_with(tasks, vec![key.clone()], huge, changed, false, true);
             let screen = format!("{}{}", name(&key), if huge { "-huge" } else { "" });
-            perf::note("screens_scale", tasks, &format!("{screen}/change"), t.change, t.bytes);
-            perf::note("screens_scale", tasks, &format!("{screen}/publish"), t.publish, t.bytes);
-            perf::note("screens_scale", tasks, &format!("{screen}/reload"), t.reload, t.bytes);
+            perf::note(
+                "screens_scale",
+                tasks,
+                &format!("{screen}/change"),
+                t.change,
+                t.bytes,
+            );
+            perf::note(
+                "screens_scale",
+                tasks,
+                &format!("{screen}/publish"),
+                t.publish,
+                t.bytes,
+            );
+            perf::note(
+                "screens_scale",
+                tasks,
+                &format!("{screen}/reload"),
+                t.reload,
+                t.bytes,
+            );
         }
     }
 }
@@ -507,14 +529,19 @@ fn capped() -> Vec<(ScreenKey, usize)> {
     let look = screens::list::ListLook::default;
     let view = |view| ScreenKey::View { view, look: look() };
     vec![
-        (ScreenKey::Today, 64_000),
-        (ScreenKey::Upcoming, 64_000),
-        (ScreenKey::Browse, 64_000),
-        (ScreenKey::Search { query: "Task".into() }, 64_000),
-        (view(screens::views::ViewKind::Anytime), 64_000),
-        (view(screens::views::ViewKind::Someday), 64_000),
-        (ScreenKey::Notes { look: look() }, 64_000),
-        (ScreenKey::Calendar { month: None }, 64_000),
+        (ScreenKey::Today, 48_000),
+        (ScreenKey::Upcoming, 48_000),
+        (ScreenKey::Browse, 16_000),
+        (
+            ScreenKey::Search {
+                query: "Task".into(),
+            },
+            40_000,
+        ),
+        (view(screens::views::ViewKind::Anytime), 48_000),
+        (view(screens::views::ViewKind::Someday), 48_000),
+        (ScreenKey::Notes { look: look() }, 48_000),
+        (ScreenKey::Calendar { month: None }, 24_000),
     ]
 }
 
@@ -532,8 +559,13 @@ fn crossing(tasks: usize) -> Vec<(ScreenKey, usize, usize)> {
                 to: WINDOW,
             }));
             core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
-            core.resolve(id, Answer::Records { records: dense(tasks) })
-                .unwrap();
+            core.resolve(
+                id,
+                Answer::Records {
+                    records: dense(tasks),
+                },
+            )
+            .unwrap();
             let bytes = core.screens().shell_json(&key).unwrap().unwrap().len();
             (key, bytes, cap)
         })
@@ -548,9 +580,16 @@ fn screens_crossing_the_bridge_stay_under_their_caps() {
     let small = crossing(2_000);
     let large = crossing(20_000);
     for ((key, b2, cap), (_, b20, _)) in small.iter().zip(&large) {
-        println!("{key:?}: {b2} B at 2,000 tasks, {b20} B at 20,000 (cap {cap})");
+        println!(
+            "{}: {b2} B at 2,000 tasks, {b20} B at 20,000 (cap {cap})",
+            name(key)
+        );
     }
     for (key, bytes, cap) in small.iter().chain(&large) {
-        assert!(bytes <= cap, "{key:?} hands the shell {bytes} B, over its cap of {cap}");
+        assert!(
+            bytes <= cap,
+            "{} hands the shell {bytes} B, over its cap of {cap}",
+            name(key)
+        );
     }
 }

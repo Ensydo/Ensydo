@@ -493,8 +493,10 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, m
     val own = minOf(lines, (day.barLines.maxOrNull() ?: -1) + 1)
     val hiddenBars = day.barLines.count { it >= lines }
     val room = maxOf(0, fit - own)
-    val shown = if (day.items.size > room) maxOf(0, room - 1) else room
-    val more = day.items.size - shown + hiddenBars
+    // `more`: what the core left out of a crowded day (zQK6zDIE).
+    val total = day.items.size + day.more
+    val shown = minOf(day.items.size, if (total > room) maxOf(0, room - 1) else room)
+    val more = total - shown + hiddenBars
     Column(
         modifier
             .then(if (day.inMonth) Modifier else Modifier.background(c.muted.copy(alpha = c.muted.alpha * 0.4f)))

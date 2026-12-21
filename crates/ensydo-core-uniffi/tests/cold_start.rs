@@ -251,9 +251,17 @@ fn cold_start_at_scale() {
         );
         // Today shows (what the first start kept) before every record is read.
         let today = s.today.expect("Today shows");
-        assert!(today <= s.loaded, "Today at {today:?}, loaded at {:?}", s.loaded);
+        assert!(
+            today <= s.loaded,
+            "Today at {today:?}, loaded at {:?}",
+            s.loaded
+        );
         let us = |d: Duration| d.as_secs_f64() * 1e6;
-        let name = if huge { "cold_start-huge" } else { "cold_start" };
+        let name = if huge {
+            "cold_start-huge"
+        } else {
+            "cold_start"
+        };
         perf::note(name, tasks, "today", us(today), s.bytes);
         perf::note(name, tasks, "loaded", us(s.loaded), s.bytes);
         perf::note(name, tasks, "longest", us(s.longest), s.bytes);

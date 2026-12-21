@@ -15,6 +15,13 @@
 //!   week's events are in the head (`events`).
 //! - an area's page: each of its lists' heading (`{"sublist":{"id","name","icon","color","open"}}`)
 //!   and rows (`{"row":{…ListRow}}`).
+//! - Today: its pinned tasks under a pinned group's heading, its overdue ones under
+//!   `{"heading":{"name":"overdue"}}`, each list's under `{"todayList":{"listId","name","icon",
+//!   "color","inbox"}}`, this evening's under `{"heading":{"name":"evening"}}` and those completed
+//!   today under `{"done":{"count"}}`, each row a `{"task":…}`. Its routines and events stay in
+//!   the head (zQK6zDIE).
+//! - Notes: each group's heading (`{"group":{"key","listName"}}`) and its notes
+//!   (`{"note":{…NoteRow}}`) (zQK6zDIE).
 //!
 //! The head's `parts` say, for each part (a list's with its `key`, an area's with its list's id), its heading, where its rows
 //! are among the items, how many and how many are open: the shell lays the whole screen out (folds, counts, the sticky heading) from them,
@@ -28,7 +35,9 @@ use super::area::{AreaPart, AreaScreen};
 use super::arrange::GroupKey;
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListRow, ListScreen, PartHead};
+use super::notes::{NoteRow, NotesScreen};
 use super::row::{Row, TaskRow};
+use super::today::Today;
 use super::upcoming::{GroupKind, Upcoming};
 use super::views::ViewScreen;
 use crate::features::batch::DropDay;
@@ -73,6 +82,24 @@ pub enum Item<'a> {
         /// Its open top-level tasks.
         open: u32,
     },
+    /// A heading of Today's: `overdue`, `evening`.
+    Heading {
+        /// Which.
+        name: &'static str,
+    },
+    /// Today's list's heading ([`super::today::ListGroup`] without its rows).
+    TodayList {
+        /// The list's id.
+        list_id: &'a str,
+        /// Its name.
+        name: &'a str,
+        /// Its icon.
+        icon: &'a ListIcon,
+        /// Its colour as stored, `None` for none.
+        color: Option<&'a str>,
+        /// It's the Inbox.
+        inbox: bool,
+    },
     /// The Completed section's heading.
     Done {
         /// How many it holds.
@@ -82,6 +109,8 @@ pub enum Item<'a> {
     Row(&'a ListRow),
     /// A view's or the Completed section's row.
     Task(&'a TaskRow),
+    /// A note's row on Notes.
+    Note(&'a NoteRow),
 }
 
 /// A part's rows.
@@ -89,13 +118,17 @@ pub enum Item<'a> {
 enum Rows<'a> {
     List(&'a [ListRow]),
     Tasks(&'a [Row]),
+    Plain(&'a [TaskRow]),
+    Notes(&'a [NoteRow]),
 }
 
-impl Rows<'_> {
+impl<'a> Rows<'a> {
     const fn len(self) -> usize {
         match self {
             Self::List(r) => r.len(),
             Self::Tasks(t) => t.len(),
+            Self::Plain(t) => t.len(),
+            Self::Notes(n) => n.len(),
         }
     }
 
@@ -104,6 +137,23 @@ impl Rows<'_> {
         match self {
             Self::List(r) => r.iter().filter(|r| r.depth == 0 && !r.task.done).count(),
             Self::Tasks(t) => t.iter().filter(|t| !t.done).count(),
+            Self::Plain(t) => t.iter().filter(|t| !t.done).count(),
+            Self::Notes(n) => n.iter().filter(|n| !n.row.done).count(),
+        }
+    }
+
+    /// Its rows in `range` as items.
+    fn items(self, range: std::ops::Range<usize>, out: &mut Vec<Item<'a>>) {
+        match self {
+            Self::List(r) => out.extend(r.get(range).into_iter().flatten().map(Item::Row)),
+            Self::Tasks(t) => out.extend(
+                t.get(range)
+                    .into_iter()
+                    .flatten()
+                    .map(|t| Item::Task(t.as_ref())),
+            ),
+            Self::Plain(t) => out.extend(t.get(range).into_iter().flatten().map(Item::Task)),
+            Self::Notes(n) => out.extend(n.get(range).into_iter().flatten().map(Item::Note)),
         }
     }
 }
@@ -219,12 +269,62 @@ fn upcoming_segments(u: &Upcoming) -> Vec<Seg<'_>> {
     out
 }
 
+fn today_segments<'a>(t: &'a Today) -> Vec<Seg<'a>> {
+    let mut out = Vec::new();
+    let mut part = |head, rows: &'a [TaskRow]| {
+        if !rows.is_empty() {
+            out.push(Seg::new(Some(head), Rows::Plain(rows)));
+        }
+    };
+    part(
+        Item::Group {
+            key: &PINNED,
+            list_name: None,
+        },
+        &t.pinned,
+    );
+    part(Item::Heading { name: "overdue" }, &t.overdue);
+    for g in &t.groups {
+        let head = Item::TodayList {
+            list_id: &g.list_id,
+            name: &g.name,
+            icon: &g.icon,
+            color: g.color.as_deref(),
+            inbox: g.inbox,
+        };
+        part(head, &g.rows);
+    }
+    part(Item::Heading { name: "evening" }, &t.evening);
+    part(
+        Item::Done {
+            count: t.done.len(),
+        },
+        &t.done,
+    );
+    out
+}
+
+fn notes_segments(n: &NotesScreen) -> Vec<Seg<'_>> {
+    n.groups
+        .iter()
+        .map(|g| {
+            let head = Item::Group {
+                key: &g.key,
+                list_name: g.list_name.as_deref(),
+            };
+            Seg::new(Some(head), Rows::Notes(&g.rows))
+        })
+        .collect()
+}
+
 fn segments(screen: &Screen) -> Option<Vec<Seg<'_>>> {
     match screen {
         Screen::List(l) => Some(list_segments(l)),
         Screen::View(v) => Some(view_segments(v)),
         Screen::Upcoming(u) => Some(upcoming_segments(u)),
         Screen::Area(a) => Some(area_segments(a)),
+        Screen::Today(t) => Some(today_segments(t)),
+        Screen::Notes(n) => Some(notes_segments(n)),
         _ => None,
     }
 }
@@ -256,7 +356,12 @@ pub fn parts(screen: &Screen) -> Option<Vec<Part<'_>>> {
 pub const fn is_long(screen: &Screen) -> bool {
     matches!(
         screen,
-        Screen::List(_) | Screen::View(_) | Screen::Upcoming(_) | Screen::Area(_)
+        Screen::List(_)
+            | Screen::View(_)
+            | Screen::Upcoming(_)
+            | Screen::Area(_)
+            | Screen::Today(_)
+            | Screen::Notes(_)
     )
 }
 
@@ -278,16 +383,7 @@ pub fn items(screen: &Screen, from: usize, to: usize) -> Option<(usize, Vec<Item
         let len = s.rows.len();
         let (lo, hi) = (from.max(at), to.min(at + len));
         if lo < hi {
-            let range = lo - at..hi - at;
-            match s.rows {
-                Rows::List(r) => out.extend(r.get(range).into_iter().flatten().map(Item::Row)),
-                Rows::Tasks(t) => out.extend(
-                    t.get(range)
-                        .into_iter()
-                        .flatten()
-                        .map(|t| Item::Task(t.as_ref())),
-                ),
-            }
+            s.rows.items(lo - at..hi - at, &mut out);
         }
         at += len;
         if at >= to {
@@ -353,6 +449,22 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             icon: a.icon.clone(),
             color: a.color.clone(),
         })),
+        Screen::Today(t) => Screen::Today(Box::new(Today {
+            today: t.today.clone(),
+            next_day_at: t.next_day_at,
+            pinned: Vec::new(),
+            overdue: Vec::new(),
+            groups: Vec::new(),
+            evening: Vec::new(),
+            done: Vec::new(),
+            routines: t.routines.clone(),
+            events: t.events.clone(),
+        })),
+        Screen::Notes(n) => Screen::Notes(Box::new(NotesScreen {
+            options: n.options.clone(),
+            groups: Vec::new(),
+            next_change_at: n.next_change_at,
+        })),
         _ => return None,
     };
     let (count, items) = items(screen, from, to)?;
@@ -361,12 +473,15 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
         Screen::List(l) => l.done.len(),
         Screen::View(v) => v.done.len(),
         Screen::Upcoming(u) => u.done.len(),
+        Screen::Today(t) => t.done.len(),
         _ => 0,
     };
     Some((|| {
         let mut head = serde_json::to_value(head)?;
         if let Value::Object(o) = &mut head {
-            for all in ["rows", "groups", "done", "parts", "pinned", "lists"] {
+            for all in [
+                "rows", "groups", "done", "parts", "pinned", "lists", "overdue", "evening",
+            ] {
                 o.remove(all);
             }
             o.insert("count".into(), count.into());
