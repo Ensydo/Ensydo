@@ -5,7 +5,7 @@
 //! Every record read again with one changed (as after a sync) is timed too. CI's `shim` job runs
 //! it in release (`cargo test --release -p ensydo-core --features screens --test screens_scale`);
 //! a debug build skips it. `-- --ignored --nocapture` prints each screen alone at 2,000 and 20,000
-//! tasks (`HUGE=1`: all in one list; `ONLY=<key>`, `SIZES=<n,n>`, `CHANGE=<task>`), with the JSON the shell reads.
+//! tasks (`HUGE=1`: all in one list; `ONLY=<key>`, `PERF_SIZES=<n,n>`, `CHANGE=<task>`), with the JSON the shell reads.
 //! A screen that shows every task (Anytime, a list of thousands) still costs what it shows.
 #![cfg(feature = "screens")]
 #![expect(
@@ -23,10 +23,15 @@ use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 
+#[path = "../../dev/perf.rs"]
+mod perf;
+
 /// 2026-12-15 12:00 in Berlin.
 const NOON: i64 = 1_797_332_400_000;
 const LISTS: usize = 40;
 const ROUNDS: usize = 12;
+/// The items of a long screen a phone draws at once, and some.
+const WINDOW: u32 = 60;
 
 fn record(id: &str, space: &str, payload: &Value, rev: u64) -> LocalRecord {
     LocalRecord {
@@ -185,16 +190,25 @@ fn shown() -> Vec<ScreenKey> {
 }
 
 /// A core loaded with `tasks` tasks, showing `keys`.
+/// `windowed`: as the Android shell, each long screen read by its first window ([`WINDOW`] items).
 fn loaded_with(
     tasks: usize,
     keys: Vec<ScreenKey>,
     huge: bool,
     links: bool,
+    windowed: bool,
 ) -> (Core, Vec<LocalRecord>) {
     let mut core = Core::new();
     let server = links.then_some("https://app.ensydo.com");
     let (id, _) = asked(&started(&mut core, start_on(server)));
     for key in keys {
+        if windowed {
+            core.update(Event::Screens(screens::Event::Window {
+                key: key.clone(),
+                from: 0,
+                to: WINDOW,
+            }));
+        }
         core.update(Event::Screens(screens::Event::Show { key }));
     }
     let records = account_with(tasks, huge, links);
@@ -228,6 +242,8 @@ struct Times {
     publish: f64,
     /// Every record read again with one retitled.
     reload: f64,
+    /// What the shell reads of the screens shown, as JSON (bytes).
+    bytes: usize,
 }
 
 fn times(tasks: usize, keys: Vec<ScreenKey>) -> Times {
@@ -236,7 +252,7 @@ fn times(tasks: usize, keys: Vec<ScreenKey>) -> Times {
 
 /// [`times`]; `huge`: every task in list 0.
 fn times_in(tasks: usize, keys: Vec<ScreenKey>, huge: bool, changed: usize) -> Times {
-    times_with(tasks, keys, huge, changed, false)
+    times_with(tasks, keys, huge, changed, false, false)
 }
 
 /// [`times_in`]; `links`: list 0's titles link to tasks (each shown screen read once first, so
@@ -247,10 +263,12 @@ fn times_with(
     huge: bool,
     changed: usize,
     links: bool,
+    windowed: bool,
 ) -> Times {
     let task_id = format!("task{changed}");
     let read = if links { keys.clone() } else { Vec::new() };
-    let (mut core, mut records) = loaded_with(tasks, keys, huge, links);
+    let all = keys.clone();
+    let (mut core, mut records) = loaded_with(tasks, keys, huge, links, windowed);
     for key in &read {
         let json = core.screens().shell_json(key).unwrap().unwrap();
         if *key == list0() {
@@ -312,10 +330,15 @@ fn times_with(
         core.resolve(id, answer).unwrap();
         reload = reload.min(t0.elapsed().as_secs_f64() * 1e6);
     }
+    let bytes = all
+        .iter()
+        .map(|key| core.screens().shell_json(key).unwrap().unwrap().len())
+        .sum();
     Times {
         change,
         publish,
         reload,
+        bytes,
     }
 }
 
@@ -352,9 +375,9 @@ fn list0() -> ScreenKey {
 #[cfg(feature = "markdown")]
 fn title_links_cost_the_same_at_2k_and_20k_tasks() {
     // Task 1041 is in list 1; task 40, in list 0, links to it.
-    let small = times_with(2_000, shown(), false, 1041, true);
-    let large = times_with(20_000, shown(), false, 1041, true);
-    let plain = times_with(20_000, shown(), false, 1041, false);
+    let small = times_with(2_000, shown(), false, 1041, true, false);
+    let large = times_with(20_000, shown(), false, 1041, true, false);
+    let plain = times_with(20_000, shown(), false, 1041, false, false);
     println!(
         "with links: change {:.0} → {:.0} µs (without {:.0}), the JSON of what it tells {:.0} → {:.0} µs",
         small.change, large.change, plain.change, small.publish, large.publish
@@ -408,6 +431,23 @@ fn every() -> Vec<ScreenKey> {
     ]
 }
 
+/// A screen's name in the performance guard's keys.
+fn name(key: &ScreenKey) -> String {
+    let debug = format!("{key:?}");
+    match key {
+        ScreenKey::View { view, .. } => format!("{view:?}")
+            .split([' ', '{'])
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
+        _ => debug.split([' ', '{', '(']).next().unwrap_or_default().to_owned(),
+    }
+    .to_lowercase()
+}
+
+/// Each screen alone, read by windows as the Android shell does (`HUGE=1`: all in one list;
+/// `ONLY=<key>`, `PERF_SIZES=<n,n>`, `CHANGE=<task>`): a change, its JSON, a reload, and the
+/// bytes the shell reads. With `PERF_OUT`, the performance guard's numbers (DR-3).
 #[test]
 #[ignore = "a measurement: run with --release --ignored --nocapture"]
 fn a_change_to_the_screens_by_account_size() {
@@ -417,23 +457,100 @@ fn a_change_to_the_screens_by_account_size() {
         .ok()
         .and_then(|n| n.parse().ok())
         .unwrap_or(40);
-    let sizes: Vec<usize> = std::env::var("SIZES").map_or_else(
-        |_| vec![2_000, 20_000],
-        |s| s.split(',').filter_map(|n| n.parse().ok()).collect(),
-    );
-    for key in every()
-        .into_iter()
-        .filter(|k| format!("{k:?}").contains(&only))
-    {
-        for &tasks in &sizes {
-            let t = times_in(tasks, vec![key.clone()], huge, changed);
-            println!(
-                "{key:?} {tasks:>6}{}: change {:>8.0} µs, publish {:>8.0} µs, reload {:>9.0} µs",
-                if huge { " in one list" } else { "" },
-                t.change,
-                t.publish,
-                t.reload
-            );
+    for &tasks in &perf::sizes(&[2_000, 20_000]) {
+        for key in every()
+            .into_iter()
+            .filter(|k| format!("{k:?}").contains(&only))
+        {
+            let t = times_with(tasks, vec![key.clone()], huge, changed, false, true);
+            let screen = format!("{}{}", name(&key), if huge { "-huge" } else { "" });
+            perf::note("screens_scale", tasks, &format!("{screen}/change"), t.change, t.bytes);
+            perf::note("screens_scale", tasks, &format!("{screen}/publish"), t.publish, t.bytes);
+            perf::note("screens_scale", tasks, &format!("{screen}/reload"), t.reload, t.bytes);
         }
+    }
+}
+
+/// An account dense where each screen that crosses the bridge whole looks: `tasks` open items
+/// over the lists, a quarter each notes, tasks starting today, Someday tasks and tasks next week
+/// with one of 2,000 tags.
+fn dense(tasks: usize) -> Vec<LocalRecord> {
+    let mut records = account_with(0, false, false);
+    records.extend((0..tasks).map(|t| {
+        let (kind, start, someday, tags) = match t % 4 {
+            0 => ("note", Value::Null, false, json!([])),
+            1 => ("task", json!({ "date": "2026-12-15", "time": null }), false, json!([])),
+            2 => ("task", Value::Null, true, json!([])),
+            _ => (
+                "task",
+                json!({ "date": format!("2026-12-{:02}", 16 + t % 6), "time": null }),
+                false,
+                json!([format!("tag{}", t % 2_000)]),
+            ),
+        };
+        record(
+            &format!("task{t}"),
+            &format!("list{}", t % LISTS),
+            &json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                     "fields": { "kind": kind, "title": format!("Task {t}"),
+                                 "body": "A note's first line\nand its second", "order": format!("b{t:07}"),
+                                 "start": start, "someday": someday, "tags": tags } }),
+            1,
+        )
+    }));
+    records
+}
+
+/// The screens the shell reads whole or by windows, each with the most it may hand the shell
+/// (bytes of JSON, its window's at most for a long one) at any account size (zQK6zDIE).
+fn capped() -> Vec<(ScreenKey, usize)> {
+    let look = screens::list::ListLook::default;
+    let view = |view| ScreenKey::View { view, look: look() };
+    vec![
+        (ScreenKey::Today, 64_000),
+        (ScreenKey::Upcoming, 64_000),
+        (ScreenKey::Browse, 64_000),
+        (ScreenKey::Search { query: "Task".into() }, 64_000),
+        (view(screens::views::ViewKind::Anytime), 64_000),
+        (view(screens::views::ViewKind::Someday), 64_000),
+        (ScreenKey::Notes { look: look() }, 64_000),
+        (ScreenKey::Calendar { month: None }, 64_000),
+    ]
+}
+
+/// What the shell reads of each capped screen, read by windows as the Android shell does, on
+/// the dense account of `tasks` tasks.
+fn crossing(tasks: usize) -> Vec<(ScreenKey, usize, usize)> {
+    capped()
+        .into_iter()
+        .map(|(key, cap)| {
+            let mut core = Core::new();
+            let (id, _) = asked(&started(&mut core, start_on(None)));
+            core.update(Event::Screens(screens::Event::Window {
+                key: key.clone(),
+                from: 0,
+                to: WINDOW,
+            }));
+            core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+            core.resolve(id, Answer::Records { records: dense(tasks) })
+                .unwrap();
+            let bytes = core.screens().shell_json(&key).unwrap().unwrap().len();
+            (key, bytes, cap)
+        })
+        .collect()
+}
+
+/// Every screen that crosses the bridge whole stays under its cap however large the account
+/// (zQK6zDIE): a long one by its window, the others by what they show.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "a scale check: run in release")]
+fn screens_crossing_the_bridge_stay_under_their_caps() {
+    let small = crossing(2_000);
+    let large = crossing(20_000);
+    for ((key, b2, cap), (_, b20, _)) in small.iter().zip(&large) {
+        println!("{key:?}: {b2} B at 2,000 tasks, {b20} B at 20,000 (cap {cap})");
+    }
+    for (key, bytes, cap) in small.iter().chain(&large) {
+        assert!(bytes <= cap, "{key:?} hands the shell {bytes} B, over its cap of {cap}");
     }
 }
