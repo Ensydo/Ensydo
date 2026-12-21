@@ -11,7 +11,7 @@
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "dev": "dev/db.sh && dev/api.sh pnpm --filter @ensydo/web dev",
     "build": "pnpm --filter @ensydo/web build",
-    "check": "pnpm -r check && dev/lint-changed.sh && node dev/suppressions-shrink.js && prettier --check --cache --cache-strategy content . && node packages/release/src/knip.ts && node packages/release/src/licenses-check.ts",
+    "check": "pnpm -r check && dev/lint-changed.sh && node dev/suppressions-shrink.js && prettier --check --cache --cache-strategy content . && node packages/release/src/knip.ts && node packages/release/src/licenses-check.ts && node packages/release/src/kernel-writes.ts",
     "knip": "pnpm --filter @ensydo/web exec sh -c 'pnpm i18n && svelte-kit sync' && node packages/release/src/knip.ts",
     "licenses:check": "node packages/release/src/licenses-check.ts",
     "lint": "LINT_ALL=1 dev/lint-changed.sh",
