@@ -137,7 +137,9 @@ fn items(v: &Value) -> Vec<String> {
             let what = match kind.as_str() {
                 "row" => it["task"]["id"].clone(),
                 "task" => it["id"].clone(),
-                "head" => it.get("name").unwrap_or(&it["kind"]).clone(),
+                "head" | "heading" => it.get("name").unwrap_or(&it["kind"]).clone(),
+                "note" => it["id"].clone(),
+                "todayList" => it["name"].clone(),
                 "sublist" => it["name"].clone(),
                 "group" if it["listName"].is_null() => it["key"]["kind"].clone(),
                 "day" => it
@@ -308,12 +310,18 @@ fn a_window_asked_before_the_screen_is_shown_is_its_first_read() {
     assert_eq!((v["count"].as_u64(), items(&v).len()), (Some(303), 30));
 }
 
+/// Without a window a screen reads whole; a long one (Today) counts in `whole_reads`
+/// (zQK6zDIE), the others (Browse) don't.
 #[test]
 fn other_screens_read_whole() {
-    let mut core = shown(&[ScreenKey::Today]);
+    let mut core = shown(&[ScreenKey::Today, ScreenKey::Browse]);
     let v = json_of(&core, &ScreenKey::Today);
     assert_eq!(v["screen"], "today");
     assert!(v.get("items").is_none());
+    assert_eq!(core.screens().whole_reads(), 1);
+    let v = json_of(&core, &ScreenKey::Browse);
+    assert_eq!(v["screen"], "browse");
+    assert_eq!(core.screens().whole_reads(), 1);
     // A window of a screen not shown, or not long, is nothing.
     let out = core.update(Event::Screens(screens::Event::Window {
         key: list(screens::list::ListLook::default()),
@@ -525,5 +533,124 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
     assert_eq!(
         items(&json_of(&core, &key)),
         ["sublist Garden", "row g1", "row g2"]
+    );
+}
+
+/// Today's tasks in list `l`: 2 pinned, 3 overdue, 4 today, 2 this evening, 2 completed today.
+fn today_records() -> Vec<LocalRecord> {
+    let mut out = vec![record(
+        "l",
+        "l",
+        "list",
+        &json!({ "name": "L", "order": "a" }),
+    )];
+    for n in 0..13 {
+        let (start, extra) = match n {
+            0..2 => (
+                "2026-12-15",
+                json!({ "pinnedAt": format!("2026-12-01T10:0{n}:00.000Z") }),
+            ),
+            2..5 => ("2026-12-10", json!({})),
+            5..9 => ("2026-12-15", json!({})),
+            9..11 => ("2026-12-15", json!({ "evening": true })),
+            _ => (
+                "2026-12-15",
+                json!({ "completedAt": "2026-12-15T09:00:00.000Z" }),
+            ),
+        };
+        let mut fields = json!({ "kind": "task", "title": format!("Task {n}"),
+                                 "order": format!("b{n:03}"),
+                                 "start": { "date": start, "time": null } });
+        for (k, v) in extra.as_object().unwrap() {
+            fields[k] = v.clone();
+        }
+        out.push(record(&format!("t{n:02}"), "l", "item", &fields));
+    }
+    out
+}
+
+/// Today reads by windows (zQK6zDIE): its pinned, overdue, lists', evening and completed tasks
+/// under their headings, its routines and events in the head.
+#[test]
+fn today_reads_by_windows_its_parts_among_its_rows() {
+    let key = ScreenKey::Today;
+    let mut core = shown_of(std::slice::from_ref(&key), Some((0, 100)), today_records());
+    let v = json_of(&core, &key);
+    assert_eq!(v["screen"], "today");
+    assert_eq!(v["today"], "2026-12-15");
+    assert!(v.get("routines").is_some() && v.get("overdue").is_none());
+    assert_eq!(
+        items(&v),
+        [
+            "group pinned",
+            "task t00",
+            "task t01",
+            "heading overdue",
+            "task t02",
+            "task t03",
+            "task t04",
+            "todayList L",
+            "task t05",
+            "task t06",
+            "task t07",
+            "task t08",
+            "heading evening",
+            "task t09",
+            "task t10",
+            "done 2",
+            "task t11",
+            "task t12"
+        ]
+    );
+    assert_eq!(
+        (v["count"].as_u64(), v["doneCount"].as_u64()),
+        (Some(18), Some(2))
+    );
+    assert!(screens::window::is_long(core.screen(&key).unwrap()));
+    assert_eq!(core.screens().whole_reads(), 0);
+
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 6,
+        to: 9,
+    }));
+    assert_eq!(
+        items(&json_of(&core, &key)),
+        ["task t04", "todayList L", "task t05"]
+    );
+}
+
+/// Notes reads by windows (zQK6zDIE): each group's heading and its notes.
+#[test]
+fn notes_read_by_windows() {
+    let key = ScreenKey::Notes {
+        look: screens::list::ListLook::default(),
+    };
+    let mut records = vec![record(
+        "l",
+        "l",
+        "list",
+        &json!({ "name": "L", "order": "a" }),
+    )];
+    records.extend((0..30).map(|n| {
+        record(
+            &format!("n{n:02}"),
+            "l",
+            "item",
+            &json!({ "kind": "note", "title": format!("Note {n}"), "order": format!("b{n:03}"),
+                     "body": "First line\nSecond" }),
+        )
+    }));
+    let core = shown_of(std::slice::from_ref(&key), Some((0, 5)), records);
+    let v = json_of(&core, &key);
+    assert_eq!(v["screen"], "notes");
+    assert_eq!(v["count"].as_u64(), Some(31));
+    let got = items(&v);
+    assert_eq!(got.len(), 5);
+    assert!(got[0].starts_with("group "), "{got:?}");
+    assert!(got[1..].iter().all(|i| i.starts_with("note ")), "{got:?}");
+    assert_eq!(
+        v["items"][1]["note"]["preview"],
+        json!(["First line", "Second"])
     );
 }

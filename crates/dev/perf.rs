@@ -25,7 +25,8 @@ pub fn note(test: &str, tasks: usize, what: &str, us: f64, bytes: usize) {
     let key = format!("{test}/{tasks}/{what}");
     println!("{key:<52} {us:>12.0} µs {bytes:>10} B");
     if let Ok(path) = std::env::var("PERF_OUT") {
-        let line = serde_json::json!({ "key": key, "us": (us * 10.0).round() / 10.0, "bytes": bytes });
+        let line =
+            serde_json::json!({ "key": key, "us": (us * 10.0).round() / 10.0, "bytes": bytes });
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

@@ -1080,3 +1080,25 @@ fn hidden_after_keeps_each_key_once() {
         Some(v(&["list:a", "deadlines", "completed", "habit:h"]))
     );
 }
+
+/// A crowded day carries its first `MOST_A_DAY` items and counts the rest (zQK6zDIE): the
+/// month hands the shell as much at any account size.
+#[test]
+fn a_crowded_day_counts_what_it_leaves_out() {
+    use ensydo_core::screens::calendar_page::MOST_A_DAY;
+    let mut records = vec![list("u1", None)];
+    records.extend((0..30).map(|n| {
+        task(
+            &format!("t{n:02}"),
+            "u1",
+            json!({ "start": day("2026-12-16") }),
+        )
+    }));
+    let core = loaded(records, false);
+    let m = month(&core, None);
+    let crowded = on(&m, "2026-12-16");
+    assert_eq!((crowded.items.len(), crowded.more), (MOST_A_DAY, 30 - 12));
+    assert_eq!(crowded.items[0].key, "t00");
+    let quiet = on(&m, "2026-12-17");
+    assert_eq!((quiet.items.len(), quiet.more), (0, 0));
+}

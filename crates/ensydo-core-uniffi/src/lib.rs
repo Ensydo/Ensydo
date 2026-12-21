@@ -124,6 +124,8 @@ struct Published {
     screens: BTreeMap<ensydo_core::screens::ScreenKey, Arc<str>>,
     /// What quick add reads.
     quick: Option<ensydo_core::screens::QuickSource>,
+    /// The long screens written out whole so far ([`Core::whole_reads`]).
+    whole_reads: u64,
 }
 
 /// Brings `published` up to the core's screens after a step: the models `requests` name as
@@ -167,6 +169,7 @@ fn publish(
     out.screens.retain(|k, _| screens.shown().contains_key(k));
     out.screens.extend(fresh);
     out.quick = Some(quick);
+    out.whole_reads = screens.whole_reads();
 }
 
 impl Core {
@@ -318,6 +321,22 @@ impl Core {
             serde_json::from_str(key).map_err(|e| decode(&e))?;
         let published = self.published.read().map_err(|_| CoreError::Poisoned)?;
         Ok(published.screens.get(&key).map(ToString::to_string))
+    }
+
+    /// How many times a long screen (a list, a view, Upcoming, an area, Today, Notes) was
+    /// published whole because the shell gave it no `window` (zQK6zDIE): each grows with the
+    /// account; a count that grows names a screen the app should read by windows
+    /// (`ensydo_core::screens::Screens::whole_reads`).
+    /// Read from the published snapshot on the caller's thread.
+    ///
+    /// # Errors
+    /// When the core is poisoned.
+    pub fn whole_reads(&self) -> Result<u64, CoreError> {
+        Ok(self
+            .published
+            .read()
+            .map_err(|_| CoreError::Poisoned)?
+            .whole_reads)
     }
 
     /// Quick add's preview as JSON, for what's typed as JSON (`{"text":…,"ignored":[],"now":…,
