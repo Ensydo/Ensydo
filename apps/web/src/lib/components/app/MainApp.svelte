@@ -52,7 +52,7 @@
   import { prefs } from '#lib/prefs.svelte.js';
   import { sidebarWidth } from '#lib/sidebar-width.js';
   import { sectionGroups, type Task } from '#lib/tasks.js';
-  import { prepareSearchIdle } from '#lib/search-warm.js';
+  import { prepareListsLater } from '#lib/search-warm.js';
 
   /** How long after the tasks change search's warm-up waits (X5I8Y5Dw) */
   const SEARCH_WARM_AFTER_MS = 2000;
@@ -360,17 +360,16 @@
   });
 
   // Search's text folded ahead in idle moments, a while after the tasks last changed: the first
-  // letter typed into search needn't fold every task (X5I8Y5Dw). Unchanged tasks keep their
-  // objects, so after a sync only the changed ones are folded again.
+  // letter typed into search needn't fold every task (X5I8Y5Dw). Unchanged lists keep their
+  // arrays and are skipped, so after a sync or a check only the lists it changed are walked
+  // (fQ0FOJLl). (The list is built in its first piece: 20 000 tasks are a few ms, xFxHrKkQ.)
   $effect(() => {
     const lists = data.view.lists;
-    const later = setTimeout(
-      // (The list built in its first piece too: 20 000 tasks are a few ms, xFxHrKkQ.)
-      () =>
-        prepareSearchIdle(() => lists.flatMap((l) => [...l.open, ...l.done]), SEARCH_WARM_QUIET_MS),
+    return prepareListsLater(
+      () => lists.flatMap((l) => [l.open, l.done]),
       SEARCH_WARM_AFTER_MS,
+      SEARCH_WARM_QUIET_MS,
     );
-    return () => clearTimeout(later);
   });
 
   // The tasks' link codes (data.view.links) built ahead, right after the frame the account's data
