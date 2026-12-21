@@ -22,6 +22,11 @@ typescript-eslint don't support 7 yet.
   the service worker, offline mode and PWA install can be tested.
 - `pnpm build`: SPA into `apps/web/build` (the server: `cargo build -p ensydo-server` in
   `crates/`).
+- The web app runs on the Rust kernel's WASM (`crates/target/shim-pkg`, `@ensydo/kernel`'s
+  `runtime-browser.ts`): `pnpm dev` and `pnpm build` build it first when the checkout has none
+  (`crates/ensydo-wasm/shim/build.sh --app`, which needs the `wasm32-unknown-unknown` target and
+  `wasm-bindgen-cli`: `crates/dev/wasm-bindgen-install.sh ~/.cargo/bin`). Rebuild it after a
+  change in `crates/` (the same command). The web's unit tests and `pnpm check` read it too.
 - The API runs migrations at startup (`crates/ensydo-server/migrations/`, built into the binary):
   `pnpm dev` applies a new migration file to `ensydo_dev` when it next starts the server; a
   release applies it to a server's database when the new version starts.

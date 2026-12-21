@@ -1,7 +1,7 @@
 /**
  * The shim's runtime for the core's tests (plugin.ts): loads the WASM build of ensydo-wasm
  * (`build.sh` writes it to crates/target/shim-pkg) and hands each core export its stand-in, with a
- * NotPorted stub for what isn't ported (`kernel.ts`; the web app's loader is `browser.ts`).
+ * NotPorted stub for what isn't ported (`kernel.ts`; the web app's loader is packages/kernel `runtime-browser.ts`).
  */
 import { readFileSync } from 'node:fs';
 import * as wasm from '../../target/shim-pkg/ensydo_wasm.js';

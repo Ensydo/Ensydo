@@ -509,7 +509,7 @@ jobs:
   # tests run beside it (test-rust-server, test-web, test-rest, test-coverage), each on its own runner:
   # one after the other in one job they took 12 minutes.
   check:
-    needs: reuse
+    needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -592,6 +592,13 @@ jobs:
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+
+      # @ensydo/kernel's browser loader imports the WASM's glue (packages/kernel/src/runtime-browser.ts).
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
 
       - name: Check
         run: pnpm check

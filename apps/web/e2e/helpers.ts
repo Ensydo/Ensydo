@@ -328,7 +328,7 @@ export const LAYOUT_SHIFT_BUDGET = 0.1;
 const opened = new Set<BrowserContext>();
 
 /**
- * The web app built with ENSYDO_CORE=rust only (crates/ensydo-wasm/shim/browser.ts): the core's
+ * The web app on the kernel (packages/kernel/src/runtime-browser.ts): the core's
  * calls of this test, `{"rust|ts module export": n}`, that ran on the kernel or fell back to TS,
  * attached to the test as `ensydo-core-calls` for the job summary (e2e-share.ts).
  */

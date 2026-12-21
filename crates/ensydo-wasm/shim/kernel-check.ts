@@ -1,7 +1,7 @@
 /**
  * Checks that a web build a client ships (the desktop app's, the extension's, the Android app's
  * assets) is the one on the Rust kernel (ENSYDO_CORE=rust, crates/docs/wasm-shim.md),
- * not the TS one: one copy of ensydo-wasm's WASM, and the loader (browser.ts) in its scripts.
+ * not the TS one: one copy of ensydo-wasm's WASM, and the loader (packages/kernel runtime-browser.ts) in its scripts.
  * Since wiHwodtg every client ships that build; a build without them would run the TS kernel.
  *
  *   node crates/ensydo-wasm/shim/kernel-check.ts <web build dir>…
@@ -12,7 +12,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** What browser.ts puts in the bundle, and the TS build lacks: its console line's name. */
+/** What the loader (runtime-browser.ts) puts in the bundle, and the TS build lacks: its console line's name. */
 export const LOADER_MARK = 'ensydo-core-calls';
 
 /** Why `dir` isn't the Rust build, or null when it is. */

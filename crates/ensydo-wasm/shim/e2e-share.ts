@@ -51,7 +51,7 @@ export interface Shard {
   failures: Failure[];
   /** The run left no report (it was killed, or didn't start): its tests are unknown */
   missing?: boolean;
-  /** The core's calls, `"rust|ts module export"` → how many (browser.ts `ran`) */
+  /** The core's calls, `"rust|ts module export"` → how many (packages/kernel runtime-browser.ts `ran`) */
   calls?: Record<string, number>;
 }
 
@@ -115,7 +115,7 @@ export function cause(f: Failure): string {
   }
   for (const m of all)
     if (/RuntimeError|panicked at/.test(m)) return `kernel panic: ${m.slice(0, 120)}`;
-  // What a port threw (browser.ts `threw`).
+  // What a port threw (packages/kernel runtime-browser.ts `threw`).
   for (const m of f.page) {
     const threw = /^ensydo-rust: (\S+ \S+) threw ((?:Type|Range|Reference|Syntax)Error)\b/.exec(m);
     if (threw) return `kernel error: ${threw[1]} threw ${threw[2]}`;

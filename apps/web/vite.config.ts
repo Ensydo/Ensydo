@@ -2,7 +2,8 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { defineConfig, type PluginOption } from 'vite';
 import { excalidrawAssets } from './dev/excalidraw-assets.js';
 import { licenses } from './dev/licenses.js';
@@ -34,15 +35,14 @@ function tag(): string {
 }
 
 /**
- * ENSYDO_CORE=rust: the core's exports from the Rust kernel where they're ported, through the WASM
- * shim (crates/docs/wasm-shim.md; nwRrWGTQ), in the app and its workers. For CI's e2e on
- * the kernel (ci.yml `rust-web`) and by hand; needs the shim's WASM built first
- * (crates/ensydo-wasm/shim/build.sh). Unset, the core is the TS and the build is as before.
+ * The app runs on the Rust kernel (docs/decisions/2026-12-21-no-typescript-core.md): its
+ * @ensydo/kernel entry points take the package's browser loader (`runtime-browser.ts`), which
+ * loads ensydo-wasm's WASM before any of them runs, in the app and its workers. The shim's plugin
+ * still swaps what's left of `@ensydo/core` (crates/docs/wasm-shim.md). The WASM is
+ * crates/ensydo-wasm/shim/build.sh's (`--app`): built here when the checkout has none and can
+ * (`pnpm dev`), else CI's `kernel` job's or the Dockerfile's.
  */
 async function rustCore() {
-  const core = process.env.ENSYDO_CORE;
-  if (!core) return [];
-  if (core !== 'rust') throw new Error(`ENSYDO_CORE=${core}: only "rust" is known`);
   // A computed URL, so bundling this config doesn't look for crates/: the image's build copies
   // only the apps and packages (Dockerfile).
   const plugin = new URL('../../crates/ensydo-wasm/shim/plugin.ts', import.meta.url).href;
@@ -53,6 +53,35 @@ async function rustCore() {
   return [shim({ app: true })];
 }
 const rustPlugins = await rustCore();
+
+const kernelGlue = new URL('../../crates/target/shim-pkg/ensydo_wasm.js', import.meta.url);
+const kernelBuild = new URL('../../crates/ensydo-wasm/shim/build.sh', import.meta.url);
+/** Builds the kernel's WASM when the checkout has none, once a build or `vite dev` starts. */
+const kernel = (): PluginOption => ({
+  name: 'ensydo-kernel-build',
+  buildStart() {
+    if (existsSync(kernelGlue)) return;
+    if (!existsSync(kernelBuild))
+      throw new Error(
+        `No kernel build at ${kernelGlue.pathname} (crates/ensydo-wasm/shim/build.sh --app)`,
+      );
+    execFileSync(kernelBuild.pathname, ['--app'], { stdio: 'inherit' });
+  },
+});
+
+/**
+ * The service worker's entry points stay on the core's TS (`runtime-ts.ts`): a service worker may
+ * not have the loader's top-level await (it would never start).
+ */
+const workerOnTs = (): PluginOption => ({
+  name: 'ensydo-kernel-service-worker',
+  enforce: 'pre',
+  applyToEnvironment: (env) => env.name === 'serviceWorker',
+  resolveId(source, importer) {
+    if (source === '#runtime' && importer?.split('?')[0]!.includes('/packages/kernel/src/'))
+      return new URL('../../packages/kernel/src/runtime-ts.ts', import.meta.url).pathname;
+  },
+});
 
 /**
  * The workers' bundles name the WASM as the app's does (Kit: `<appDir>/immutable/assets/
@@ -84,6 +113,8 @@ const devServer = {
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version()), __APP_TAG__: JSON.stringify(tag()) },
   plugins: [
+    kernel(),
+    workerOnTs(),
     ...rustPlugins,
     // English and German; the language follows the browser unless chosen in Settings.
     paraglideVitePlugin({
@@ -134,9 +165,7 @@ export default defineConfig({
     }),
   ],
   // The workers' bundles take the same core (kdf, open, calendar, the meaning index).
-  ...(rustPlugins.length
-    ? { worker: { format: 'es' as const, plugins: () => [rustCore(), oneWasm()] } }
-    : {}),
+  worker: { format: 'es' as const, plugins: () => [rustCore(), oneWasm()] },
   // The browsers Tailwind 4 needs anyway. With Vite's older default (Firefox before :has()),
   // lightningcss wrapped every selector list holding a :has() in :is(), which Chrome tries on
   // every element it restyles (A1iihzSy).
