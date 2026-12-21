@@ -120,13 +120,16 @@ export function lucide(): string {
   const tags = json<Record<string, string[]>>(require.resolve('lucide-static/tags.json'));
   const names = Object.keys(nodes).sort();
   const categories = json<Record<string, string[]>>(join(icons, 'lucide-categories.json'));
+  // Read once: per icon (~1,600 of them) its 116 KB parse took most of the 2 s this takes, and
+  // the test's 5 s timeout under CI's coverage load (VZbYkqFI).
+  const keywordsDe = json<Record<string, string>>(join(icons, 'lucide-keywords.de.json'));
   const out = {
     /** name -> its paths */
     icons: Object.fromEntries(names.map((name) => [name, nodes[name]!.map(pathOf)])),
     /** name -> its English tags and the German keywords, in one string */
     words: Object.fromEntries(
       names.map((name) => {
-        const de = json<Record<string, string>>(join(icons, 'lucide-keywords.de.json'))[name];
+        const de = keywordsDe[name];
         return [name, [...(tags[name] ?? []), ...(de ? de.split(' ') : [])].join(' ')];
       }),
     ),
