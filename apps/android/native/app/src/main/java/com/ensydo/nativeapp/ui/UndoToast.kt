@@ -75,6 +75,7 @@ fun undoText(t: UndoToast): String? {
             pluralStringResource(R.plurals.toast_batch_unnested, t.count, t.count)
         }
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
+        "checklistDeleted" -> stringResource(R.string.toast_checklist_deleted)
         "tagRenamed" -> pluralStringResource(R.plurals.toast_tag_renamed, t.count, t.count, t.name)
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)
         // A list's Export that failed (the core's or the file's), the web's warning.

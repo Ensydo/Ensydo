@@ -1,9 +1,12 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,22 +17,38 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,13 +58,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What a tap on the checklist asks of the core's `checklist` feature. */
 sealed interface ChecklistTap {
@@ -57,6 +80,15 @@ sealed interface ChecklistTap {
 
     /** A line's box. */
     data class Tick(val line: String, val done: Boolean) : ChecklistTap
+
+    /** A line's text, as typed. */
+    data class Edit(val line: String, val text: String) : ChecklistTap
+
+    /** An open line dragged to place [to] among the open lines (counted without it). */
+    data class Move(val line: String, val to: Int) : ChecklistTap
+
+    /** A line swiped away; its toast's Undo brings it back. */
+    data class Delete(val line: String) : ChecklistTap
 }
 
 /**
@@ -86,6 +118,9 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
  * The checklist under the notes (TaskDetailContent's heading and ChecklistEditor): "Checklist 1/2",
  * the open lines, "Add an item", then the done lines under a "Done (n)" fold, open at first.
  * A line's box ticks it; Enter in the field adds what's typed and keeps the field for the next.
+ * A tap on a line's text edits it (kept as the focus leaves it; emptied, it's deleted); an open
+ * line's grip drags it to another place; a swipe deletes a line, and the toast's Undo brings it
+ * back (gohxtBNy). The core works out every order: a drop sends the line's new place.
  */
 // @feature:tasks.checklist
 @Composable
@@ -130,7 +165,7 @@ fun CardChecklistSection(
             Modifier.padding(bottom = 4.dp).testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
-        open.forEach { line -> Line(line, onTap) }
+        OpenLines(open, onTap)
         // Add an item: a + and a field that wraps like a line.
         Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 29.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
@@ -179,28 +214,205 @@ fun CardChecklistSection(
     }
 }
 
+/**
+ * The open lines, each with its grip. While one is dragged, and until the core's order has its
+ * drop, they're shown in the dragged order (the web's `dragIds`); the drop sends the core the
+ * line's new place among the others.
+ */
 @Composable
-private fun Line(line: CheckLine, onTap: (ChecklistTap) -> Unit) {
+private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
+    val ids = open.map { it.id }
+    var dragIds by remember { mutableStateOf<List<String>?>(null) }
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var dy by remember { mutableFloatStateOf(0f) }
+    // Each line's span in the root as laid out; and as it was when the drag started.
+    val spans = remember { mutableStateMapOf<String, ClosedFloatingPointRange<Float>>() }
+    var startSpans by remember { mutableStateOf<Map<String, ClosedFloatingPointRange<Float>>>(emptyMap()) }
+    // The core's order has the drop (or another change came): the view's again.
+    LaunchedEffect(ids) { if (dragged == null && dragIds != null) dragIds = null }
+    val shown = dragIds?.let { d -> d.mapNotNull { id -> open.find { it.id == id } } + open.filter { it.id !in d } } ?: open
+    Column {
+        shown.forEach { line -> key(line.id) {
+            val lifted = dragged == line.id
+            Line(
+                line,
+                onTap,
+                Modifier
+                    .onGloballyPositioned {
+                        val y = it.positionInRoot().y
+                        spans[line.id] = y..(y + it.size.height)
+                    }
+                    .then(
+                        if (!lifted) Modifier
+                        else Modifier.zIndex(1f).graphicsLayer {
+                            // Under the finger: where it started, moved by the finger, less where it's laid out now.
+                            val from = startSpans[line.id]?.start ?: 0f
+                            translationY = from + dy - (spans[line.id]?.start ?: from)
+                        },
+                    ),
+                grip = { mod ->
+                    Grip(
+                        mod,
+                        onStart = {
+                            dragged = line.id
+                            dragIds = ids
+                            startSpans = spans.toMap()
+                            dy = 0f
+                        },
+                        onMove = { by ->
+                            dy += by
+                            val from = startSpans[line.id] ?: return@Grip
+                            val mid = (from.start + from.endInclusive) / 2 + dy
+                            val others = ids.filter { it != line.id }
+                            val to = others.count { o -> startSpans[o]?.let { (it.start + it.endInclusive) / 2 < mid } ?: false }
+                            dragIds = others.take(to) + line.id + others.drop(to)
+                        },
+                        onEnd = {
+                            val to = dragIds?.indexOf(line.id) ?: -1
+                            dragged = null
+                            dy = 0f
+                            if (to < 0 || to == ids.indexOf(line.id)) dragIds = null
+                            else onTap(ChecklistTap.Move(line.id, to))
+                        },
+                        onCancel = {
+                            dragged = null
+                            dragIds = null
+                            dy = 0f
+                        },
+                    )
+                },
+            )
+        } }
+    }
+}
+
+/** A line's grip: only it drags (the rest scrolls the card); [onMove] gets how far the finger went down since the last. */
+@Composable
+private fun Grip(
+    modifier: Modifier,
+    onStart: () -> Unit,
+    onMove: (Float) -> Unit,
+    onEnd: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.drag_reorder)
+    // The gesture outlives recompositions: it calls the latest callbacks.
+    val start by rememberUpdatedState(onStart)
+    val moved by rememberUpdatedState(onMove)
+    val end by rememberUpdatedState(onEnd)
+    val cancel by rememberUpdatedState(onCancel)
+    Box(
+        modifier
+            .size(width = 36.dp, height = 36.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { start() },
+                    onDrag = { change, by ->
+                        change.consume()
+                        moved(by.y)
+                    },
+                    onDragEnd = { end() },
+                    onDragCancel = { cancel() },
+                )
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(LucidePaths.GripVertical, c.subtleForeground, 18.dp)
+    }
+}
+
+/** Keeps a line's text as typed: emptied, the line is deleted; changed, it's the core's Edit. */
+private fun keep(line: CheckLine, typed: String, onTap: (ChecklistTap) -> Unit) {
+    val t = typed.trim()
+    when {
+        t.isEmpty() -> onTap(ChecklistTap.Delete(line.id))
+        t != line.text -> onTap(ChecklistTap.Edit(line.id, t))
+    }
+}
+
+/**
+ * A line: its box, its text to edit in place, an open line's grip ([grip]); a swipe either way
+ * deletes it (stock Material 3 swipe, the card's own row).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Line(
+    line: CheckLine,
+    onTap: (ChecklistTap) -> Unit,
+    modifier: Modifier = Modifier,
+    grip: (@Composable (Modifier) -> Unit)? = null,
+) {
     val c = LocalColors.current
     val check = stringResource(if (line.done) R.string.mark_not_done else R.string.mark_done)
-    Row(Modifier.fillMaxWidth().testTag("checklist-item"), horizontalArrangement = Arrangement.Start) {
-        // The box's tap fills the line's height and reaches the text (the web's gap-2.5).
-        Box(
-            Modifier
-                .size(width = 29.dp, height = 36.dp)
-                .tap(role = Role.Checkbox) { onTap(ChecklistTap.Tick(line.id, !line.done)) }
-                .testTag("checklist-check-${line.id}")
-                .semantics { contentDescription = check },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            TaskBox(filled = line.done, priority = 0, size = 19.dp)
+    val itemLabel = stringResource(R.string.checklist_item)
+    val deleteLabel = stringResource(R.string.checklist_delete)
+    val focus: FocusManager = LocalFocusManager.current
+    var typed by remember(line.id) { mutableStateOf(line.text) }
+    var focused by remember { mutableStateOf(false) }
+    // Another device's edit shows, unless this line is being typed in.
+    LaunchedEffect(line.text) { if (!focused) typed = line.text }
+    val swipe = rememberSwipeToDismissBoxState()
+    val tap by rememberUpdatedState(onTap)
+    LaunchedEffect(swipe.currentValue) {
+        if (swipe.currentValue != SwipeToDismissBoxValue.Settled) {
+            tap(ChecklistTap.Delete(line.id))
+            swipe.snapTo(SwipeToDismissBoxValue.Settled)
         }
-        Txt(
-            line.text,
-            Type.row.copy(textDecoration = if (line.done) TextDecoration.LineThrough else null),
-            if (line.done) c.mutedForeground else c.foreground,
-            Modifier.weight(1f).padding(vertical = 9.dp),
-            maxLines = 12,
-        )
+    }
+    SwipeToDismissBox(
+        state = swipe,
+        modifier = modifier.testTag("checklist-item"),
+        backgroundContent = {
+            Row(
+                Modifier.fillMaxSize().background(c.destructiveSoft, RoundedCornerShape(Radii.radiusItem)).padding(horizontal = 12.dp),
+                horizontalArrangement = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Ico(LucidePaths.Trash2, c.destructive, 18.dp) }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(c.taskCard).semantics { customActions = listOf(CustomAccessibilityAction(deleteLabel) { onTap(ChecklistTap.Delete(line.id)); true }) },
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            // The box's tap fills the line's height and reaches the text (the web's gap-2.5).
+            Box(
+                Modifier
+                    .size(width = 29.dp, height = 36.dp)
+                    .tap(role = Role.Checkbox) {
+                        // A line being typed in keeps its text first (the blur's Edit), then ticks.
+                        if (focused) focus.clearFocus()
+                        onTap(ChecklistTap.Tick(line.id, !line.done))
+                    }
+                    .testTag("checklist-check-${line.id}")
+                    .semantics { contentDescription = check },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                TaskBox(filled = line.done, priority = 0, size = 19.dp)
+            }
+            BasicTextField(
+                value = typed,
+                onValueChange = { typed = it.replace("\n", " ") },
+                textStyle = Type.row.copy(
+                    color = if (line.done) c.mutedForeground else c.foreground,
+                    textDecoration = if (line.done) TextDecoration.LineThrough else null,
+                ),
+                cursorBrush = SolidColor(c.primary),
+                maxLines = 12,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 9.dp)
+                    .onFocusChanged {
+                        if (focused && !it.isFocused) keep(line, typed, onTap)
+                        focused = it.isFocused
+                    }
+                    .testTag("checklist-text-${line.id}")
+                    .semantics { contentDescription = itemLabel },
+            )
+            grip?.invoke(Modifier.testTag("checklist-grip-${line.id}"))
+        }
     }
 }

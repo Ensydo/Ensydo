@@ -303,7 +303,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'gap:hkuvXXNi' },
   { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done' },
   { id: 'tasks.batch-actions', title: 'Batch bar: done, move, date, tag, priority, pin, assign, convert, delete', web: 'done', android: 'done' },
-  { id: 'tasks.checklist', title: 'Add checklist lines to a task, tick, reorder and delete them with Undo', web: 'done', android: 'partial:hkuvXXNi' },
+  { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done' },
   { id: 'tasks.checklist-mode', title: 'Turn a description into a checklist and back', web: 'done', android: 'done' },
   { id: 'tasks.clear-dates', title: 'Clear the dates of one or several tasks', web: 'done', android: 'done' },
   { id: 'tasks.complete', title: 'Tick a task done; it moves to Completed, with Undo', web: 'done', android: 'done' },

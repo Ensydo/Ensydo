@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`, `exportFailed` and `calendarRemoved`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed` and `calendarRemoved`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -43,8 +43,10 @@ data class UndoToast(
     val level: Int = 0,
     /** The call whose Undo it is: `batch`, or `lists` (a list's Archive or Delete). */
     val call: String = "batch",
-    /** A deleted comment's or removed calendar's id: its Undo restores it ([call]'s `restore`), the shell's own toast. */
+    /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
     val restore: String = "",
+    /** A deleted checklist line (`checklistDeleted`, of task [restore]): its Undo is the core's `checklist.restore`. */
+    val line: String = "",
     /** What a Duplicate left in the original (`listDuplicated`), in order: `done`, `comments`, `files`, `assignees`. */
     val left: List<String> = emptyList(),
     /** The list its Undo shows again (a Duplicate's original, the core's `of`); empty: none. */

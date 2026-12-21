@@ -7,4 +7,8 @@
     <string name="checklist_add">Punkt hinzufügen</string>
     <string name="checklist_completed">Erledigt (%1$d)</string>
     <string name="checklist_note_placeholder">Notiz hinzufügen</string>
+    <string name="checklist_item">Checklistenpunkt</string>
+    <string name="checklist_delete">Punkt löschen</string>
+    <string name="toast_checklist_deleted">Checklistenpunkt gelöscht</string>
+    <string name="drag_reorder">Ziehen zum Sortieren</string>
 </resources>
