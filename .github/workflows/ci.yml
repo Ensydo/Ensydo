@@ -1978,7 +1978,7 @@ jobs:
           restore-keys: pnpm-shim-
 
       - name: Install
-        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core
+        run: pnpm install --frozen-lockfile --filter ensydo --filter @ensydo/core --filter @ensydo/kernel
 
       - name: Save the pnpm store
         if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
@@ -2008,6 +2008,15 @@ jobs:
 
       - name: The shim's own tests
         run: pnpm exec vitest run --root crates/ensydo-wasm/shim
+
+      # @ensydo/kernel (docs/decisions/2026-12-21-no-typescript-core.md): its entry points match
+      # the core's exports and ensydo-wasm's (packages/kernel/dev/gen.ts), and run on this build.
+      - name: The kernel package
+        env:
+          ENSYDO_KERNEL_TEST: required
+        run: |
+          node packages/kernel/dev/gen.ts --check
+          pnpm --filter @ensydo/kernel test
 
       # A change to a large account costs what it costs in a small one (iwSTm6K1): the same
       # changes to the kernel's view at 2,000 and 20,000 tasks touch the same entries, in about

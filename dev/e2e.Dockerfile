@@ -17,6 +17,7 @@ COPY apps/site/package.json apps/site/
 COPY apps/web/package.json apps/web/
 COPY packages/client/package.json packages/client/
 COPY packages/core/package.json packages/core/
+COPY packages/kernel/package.json packages/kernel/
 COPY packages/release/package.json packages/release/
 # Every workspace package: pnpm checks the install before each `pnpm exec`/`pnpm run` and installs
 # what's missing, so a package left out here (site, desktop, release were) made every Playwright run

@@ -59,6 +59,7 @@ COPY apps/extension/package.json apps/extension/
 COPY apps/web/package.json apps/web/
 COPY packages/client/package.json packages/client/
 COPY packages/core/package.json packages/core/
+COPY packages/kernel/package.json packages/kernel/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY dev/heavy dev/precompress.ts dev/

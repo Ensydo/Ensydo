@@ -20,6 +20,11 @@ import type { Plugin } from 'vitest/config';
 const here = dirname(fileURLToPath(import.meta.url));
 /** packages/core/src */
 export const coreSrc = resolve(here, '../../../packages/core/src');
+/**
+ * packages/kernel/src: @ensydo/kernel gives each core export its port itself (runtime.ts), so what
+ * it imports of the core stays the real TS, as the shim's own modules' does.
+ */
+export const kernelSrc = resolve(here, '../../../packages/kernel/src');
 
 /** Test code that isn't in a `.test.ts` file: not swapped, and what it imports is. */
 const HELPERS = [/^test-world\.ts$/, /^fuzz\.ts$/, /^sync\/storage-cases\.ts$/, /^rust-fixtures\//];
@@ -187,7 +192,13 @@ export function shim({
   const swapsFor = app
     ? (importer: string) => {
         const file = importer.split('?')[0]!;
-        return !isCore(file) && !file.startsWith(`${here}/`) && file !== runtime && !keepTs?.(file);
+        return (
+          !isCore(file) &&
+          !file.startsWith(`${here}/`) &&
+          !file.startsWith(`${kernelSrc}/`) &&
+          file !== runtime &&
+          !keepTs?.(file)
+        );
       }
     : isTest;
   return {

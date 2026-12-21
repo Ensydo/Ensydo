@@ -4,20 +4,20 @@
  * Each loads ensydo-wasm its own way, then calls `install` and takes its `port` from
  * `standIns`.
  */
-import * as account from '../../../packages/core/src/account.ts';
-import * as calendar from '../../../packages/core/src/calendar.ts';
-import * as host from '../../../packages/core/src/host.ts';
-import * as keys from '../../../packages/core/src/keys.ts';
-import * as localCrypto from '../../../packages/core/src/local-crypto.ts';
-import * as nesting from '../../../packages/core/src/nesting.ts';
-import * as recordCrypto from '../../../packages/core/src/record-crypto.ts';
-import * as schema from '../../../packages/core/src/schema.ts';
-import * as sharing from '../../../packages/core/src/sharing.ts';
-import * as syncEngine from '../../../packages/core/src/sync/engine.ts';
-import * as transport from '../../../packages/core/src/sync/transport.ts';
-import * as viewLinks from '../../../packages/core/src/view-links.ts';
-import { rejoinMoved } from '../../../packages/core/src/repo/moved.ts';
-import { portName } from './names.ts';
+import * as account from '../../../packages/core/src/account';
+import * as calendar from '../../../packages/core/src/calendar';
+import * as host from '../../../packages/core/src/host';
+import * as keys from '../../../packages/core/src/keys';
+import * as localCrypto from '../../../packages/core/src/local-crypto';
+import * as nesting from '../../../packages/core/src/nesting';
+import * as recordCrypto from '../../../packages/core/src/record-crypto';
+import * as schema from '../../../packages/core/src/schema';
+import * as sharing from '../../../packages/core/src/sharing';
+import * as syncEngine from '../../../packages/core/src/sync/engine';
+import * as transport from '../../../packages/core/src/sync/transport';
+import * as viewLinks from '../../../packages/core/src/view-links';
+import { rejoinMoved } from '../../../packages/core/src/repo/moved';
+import { portName } from './names';
 
 /** What `install` calls in the loaded WASM (ensydo-wasm `lib.rs`). */
 interface Installs {

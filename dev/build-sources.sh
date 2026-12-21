@@ -13,7 +13,8 @@
 # packages/release src/build-sources.test.ts holds the two to each other.
 BUILD_SOURCES=(
   apps/web packages/core packages/client crates/ensydo-wasm/shim
-  apps/android/package.json apps/android/licenses.json apps/cli/package.json apps/extension/package.json
+  packages/kernel/package.json apps/android/package.json apps/android/licenses.json apps/cli/package.json
+  apps/extension/package.json
   package.json pnpm-lock.yaml pnpm-workspace.yaml patches tsconfig.base.json dev/heavy
   dev/precompress.ts ':!apps/web/e2e*' ':!apps/web/playwright*.config.ts' ':!*.test.ts'
 )

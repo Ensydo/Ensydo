@@ -7,7 +7,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'esbuild';
-import { coreSrc, isCore, isShell, isTest, REAL, rel, standIn } from './plugin.ts';
+import { coreSrc, isCore, isShell, isTest, kernelSrc, REAL, rel, standIn } from './plugin.ts';
 
 const NS = 'ensydo-shim';
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -45,6 +45,7 @@ export function shimEsbuild({
           args.namespace === NS ||
           (!importer.startsWith(`${coreSrc}/`) &&
             !importer.startsWith(here) &&
+            !importer.startsWith(`${kernelSrc}/`) &&
             importer !== runtime &&
             !keepTs(importer));
         // Relative to the core, so the bundle holds no path of this machine.

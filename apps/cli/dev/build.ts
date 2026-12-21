@@ -29,16 +29,22 @@ if (!haveKernel && process.env.ENSYDO_CLI_KERNEL === 'required') {
 }
 
 /**
- * Replaces src/kernel-pkg.ts (which reads crates/target) with a loader for the kernel this build
- * appends to the bundle (below), or none.
+ * Replaces @ensydo/kernel's loader (packages/kernel/src/load.ts, which reads crates/target; the
+ * CLI's kernel-pkg.ts and the kernel's entry points both import it) with a loader for the kernel
+ * this build appends to the bundle (below), or none.
  */
 const embedKernel: Plugin = {
   name: 'embed-kernel',
   setup(b) {
-    b.onResolve({ filter: /^\.\/kernel-pkg$/ }, () => ({
-      path: 'kernel-pkg',
+    b.onResolve({ filter: /^@ensydo\/kernel\/load$/ }, () => ({
+      path: 'load',
       namespace: 'kernel',
     }));
+    b.onResolve({ filter: /^\.\/load$/ }, (args) =>
+      /[\\/]packages[\\/]kernel[\\/]src[\\/]/.test(args.importer)
+        ? { path: 'load', namespace: 'kernel' }
+        : undefined,
+    );
     b.onLoad({ filter: /.*/, namespace: 'kernel' }, () => ({
       resolveDir: fileURLToPath(new URL('src/', root)),
       contents: haveKernel

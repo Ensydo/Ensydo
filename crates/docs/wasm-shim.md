@@ -48,6 +48,15 @@ there's none yet. That's the target for every port, from day one.
   fails instead; the release sets it). `data-check` stays on the TS core it compares the kernel to
   (`keepTs`). `ENSYDO_CORE=rust pnpm --filter @ensydo/cli test` runs the CLI's tests on it
   (`shim({ app: true, runtime, keepTs })` in apps/cli/vitest.config.ts).
+- **`@ensydo/kernel`** (`packages/kernel`, [decision](../../docs/decisions/2026-12-21-no-typescript-core.md)):
+  the core's entry points as a package, each export the kernel's port (`runtime.ts`, the same
+  `standIns`), typed as the core's. `dev/gen.ts` writes them from the core's exports and this
+  build's declarations, and files each one under what it is today: on the kernel, the shell's, not
+  ported yet, or data. Run it after a port (`gen.ts --check` in ci.yml's `shim` fails otherwise).
+  What imports the package runs on the kernel without the swap; the swap leaves the package's own
+  imports of the core alone (`kernelSrc`). Its `load.ts` loads the checkout's build
+  (`target/cli-kernel`, else `target/shim-pkg`), the CLI's bundle the embedded one. Without either it
+  falls back to the TS unless `ENSYDO_KERNEL_TEST=required`. The CLI's `view.ts` is its first user.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and

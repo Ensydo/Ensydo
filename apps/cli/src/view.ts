@@ -14,7 +14,7 @@ import {
   type RepeatRule,
   type SpaceInfo,
   routineOnlyList,
-} from '@ensydo/core';
+} from '@ensydo/kernel';
 import { CliError } from './session';
 
 const UNITS = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' } as const;
