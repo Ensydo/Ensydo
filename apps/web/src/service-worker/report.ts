@@ -3,6 +3,7 @@
 // (../lib/report.ts: only with Send diagnostics on, which the worker can't read). Redacted, each
 // message once per worker start. With no page open they're dropped.
 import { redact } from '@ensydo/kernel/redact';
+import { ready } from '@ensydo/kernel/ready';
 import { isNetworkFailure } from '../lib/network-failure';
 import type { WorkerReport } from '../lib/worker-report';
 
@@ -11,7 +12,15 @@ declare const self: ServiceWorkerGlobalScope;
 const MAX_PER_START = 20;
 const seen = new Set<string>();
 
+/** After the kernel loaded (redact runs on it); not at all when it couldn't load. */
 export function reportError(where: string, err: unknown) {
+  void ready.then(
+    () => send(where, err),
+    () => {},
+  );
+}
+
+function send(where: string, err: unknown) {
   try {
     const e = err instanceof Error ? err : null;
     const message = redact(e ? `${e.name}: ${e.message}` : String(err)).slice(0, 2000);

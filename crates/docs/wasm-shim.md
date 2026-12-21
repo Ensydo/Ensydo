@@ -30,8 +30,9 @@ there's none yet. That's the target for every port, from day one.
   plugin (`plugin.ts` `shim({ app: true })`) for what's left of `@ensydo/core`. What isn't ported
   stays the real TS. `plugin.ts` `APP_SHELL` names the ports the app keeps TS for now, with why
   (none at the moment: the kernel's `ViewBuilder` patches its view with what a change touched, as
-  the TS's does, iwSTm6K1). The service worker stays TS (`runtime-ts.ts`: a service worker may not
-  have the loader's top-level await). The desktop app, the extension and the Android app fail
+  the TS's does, iwSTm6K1). The service worker loads the WASM in the background (`runtime-sw.ts`: a
+  service worker may not have the loader's top-level await; its handlers await
+  `@ensydo/kernel/ready`, and the WASM comes from the app's cache first, so it works offline). The desktop app, the extension and the Android app fail
   their builds unless `kernel-check.ts` finds the kernel in what they ship (one WASM, the loader);
   their release jobs take the WASM from release.yml's `kernel` job, desktop-e2e from ci.yml's.
   CI's `e2e` runs the whole suite on it (the image's build) when the crates change
@@ -58,7 +59,7 @@ there's none yet. That's the target for every port, from day one.
   `runtime.ts` in Node, `runtime-browser.ts` (the core's TS) in a browser build, and the build's
   loader in a build with the shim (`browser.ts` for the web app and its workers, the CLI's
   `rust-core.ts`), which `plugin.ts` and `esbuild.ts` put in its place. So the web app runs on the
-  kernel exactly where it did with the swap, and the service worker stays TS.
+  kernel exactly where it did with the swap.
 - **Porting a function** is exporting it from `ensydo-wasm` under the JS name
   `<module>__<export>`: the module's path under `packages/core/src` without `.ts`, `/` and `-`
   as `_` (`sync/engine.ts` `SyncEngine` → `sync_engine__SyncEngine`; `hlc.rs` shows a function and
