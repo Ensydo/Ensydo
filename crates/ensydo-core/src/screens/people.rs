@@ -1,0 +1,307 @@
+//! The people the screens show: who's in a list, a routine's share, whose avatars to read.
+
+use super::*;
+
+/// [`Screens::picks`] from the picks kept (`current`: of this start and day).
+pub(super) fn picks_in<'a>(
+    kept: &'a BTreeMap<(Picker, String), views::ViewPicks>,
+    current: bool,
+    picker: &Picker,
+    v: &ViewData,
+    cx: &Cx,
+) -> Vec<std::borrow::Cow<'a, views::ViewPicks>> {
+    v.lists
+        .iter()
+        .map(
+            |l| match kept.get(&(picker.clone(), l.clone())).filter(|_| current) {
+                Some(p) => std::borrow::Cow::Borrowed(p),
+                None => std::borrow::Cow::Owned(picker.picks_of(v, cx, l)),
+            },
+        )
+        .collect()
+}
+
+/// What the screens know of a list's people ([`people`]).
+#[derive(Debug, Default)]
+pub(super) struct PeopleSlot {
+    /// The server's last answer.
+    pub(super) data: Option<members::People>,
+    /// To be asked: the screen was shown, or a flow changed the people since the last ask.
+    pub(super) stale: bool,
+    /// The last ask failed: no rows, not asked again until the screen is shown again.
+    pub(super) failed: bool,
+}
+
+impl PeopleSlot {
+    pub(super) fn fetch(&self, asking: bool) -> members::Fetch {
+        match (asking || self.stale, &self.data) {
+            (true, None) => members::Fetch::Loading,
+            (true, Some(_)) => members::Fetch::Refreshing,
+            (false, _) if self.failed => members::Fetch::Failed,
+            (false, Some(_)) => members::Fetch::Ready,
+            (false, None) => members::Fetch::Loading,
+        }
+    }
+}
+
+/// The list whose people a finished sharing flow changed (as `sharing::State` drops its kept
+/// members for).
+pub(super) fn changes_people<'a>(
+    call: &'a sharing::Call,
+    result: &sharing::Outcome,
+) -> Option<&'a str> {
+    use sharing::{Call as C, Outcome as O};
+    match (call, result) {
+        (
+            C::Invite { list, .. }
+            | C::InviteByEmail { list, .. }
+            | C::WithdrawInvite { list }
+            | C::SetRole { list, .. }
+            | C::Remove { list, .. }
+            | C::MakeOwner { list }
+            | C::Leave { list },
+            O::Invited { .. }
+            | O::InvitedByEmail { .. }
+            | O::Withdrawn
+            | O::RoleSet
+            | O::Removed { .. }
+            | O::OwnerMade { .. }
+            | O::Left,
+        ) => Some(list),
+        _ => None,
+    }
+}
+
+/// The lists [`people`] keeps the people of, for these shown screens.
+pub(super) fn wanted_people(
+    shown: &BTreeMap<ScreenKey, Screen>,
+    cx: Option<&Cx>,
+    view: &ViewData,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
+) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Members { list } => Some(list.clone()),
+            _ => None,
+        })
+        .collect();
+    // Delete account: every shared list the user owns.
+    if shown
+        .keys()
+        .any(|k| matches!(k, ScreenKey::DeleteAccount { .. }))
+    {
+        out.extend(delete_account::wanted(spaces));
+    }
+    // Kept through a start (the view read again is the last one meanwhile), so a start
+    // doesn't ask again. Only the chores Today could show: the user's, taking turns.
+    let me = cx.and_then(|cx| cx.me.as_ref());
+    // The Routines page: every chore taking turns, whoever takes part (its card says whose
+    // turn it is); a routine's details and day: its own, archived or not.
+    let page = shown
+        .keys()
+        .any(|k| matches!(k, ScreenKey::Routines { .. }));
+    let details: BTreeSet<&str> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Routine { id }
+            | ScreenKey::RoutineDay { id, .. }
+            | ScreenKey::RoutineMonth { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    // A routine's Move sheet: its own list's people (who's invited to it); its Share sheet's
+    // also those of every list the user shares.
+    for k in shown.keys() {
+        match k {
+            ScreenKey::RoutineMove { id, .. } => out.extend(routine_move::wanted(view, id)),
+            ScreenKey::RoutineShare { id, .. } => {
+                out.extend(routine_share::wanted(view, id, spaces));
+            }
+            _ => {}
+        }
+    }
+    let routine_open: BTreeSet<&str> = shown
+        .keys()
+        .filter_map(|k| match k {
+            ScreenKey::Routine { id } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let today = shown.contains_key(&ScreenKey::Today);
+    if me.is_some() && (page || today || !details.is_empty()) {
+        let all = view.habits.iter().chain(&view.archived_habits);
+        out.extend(all.filter_map(|h| {
+            let routine = h.get("routine")?;
+            let active = !ensydo_kernel::js::truthy(h.get("archivedAt"));
+            let asked = details.contains(text(h.get("id")).unwrap_or_default())
+                || (active && (page || (today && ensydo_kernel::js::truthy(h.get("takesPart")))));
+            // Where it can be checked in (the page, its details and day), any chore's: whether
+            // its list is shared decides what a tap asks (`tapPlan`), and "Who did it?" names them.
+            let checkable =
+                details.contains(text(h.get("id")).unwrap_or_default()) || (active && page);
+            let turns = text(routine.get("who").and_then(|w| w.get("mode"))) == Some("turns");
+            // A routine's details: its list's people (its faces, whose it is, its people block).
+            let wanted = routine_open.contains(text(h.get("id")).unwrap_or_default())
+                || (text(routine.get("kind")) == Some("chore") && ((turns && asked) || checkable));
+            let list = text(h.get("listId")).filter(|l| !l.is_empty())?;
+            wanted.then(|| list.to_owned())
+        }));
+    }
+    out
+}
+
+/// A JSON string, if it is one.
+pub(super) fn text(v: Option<&serde_json::Value>) -> Option<&str> {
+    v.and_then(serde_json::Value::as_str)
+}
+
+/// After any call, for the shown [`ScreenKey::Members`]: takes the people a finished
+/// [`sharing::Event::Members`] brought, and asks for them (`ask`) where they're stale (the screen
+/// was shown, or a flow changed the people) and no ask is on its way. A change while an ask is on
+/// its way asks again once it's answered, as that answer may be from before the change. A failed
+/// ask isn't repeated until the screen is shown again. Tells the screens shown in this step once.
+pub(crate) fn people(
+    s: &mut Screens,
+    fx: &mut Effects<'_>,
+    mut ask: impl FnMut(String, &mut Effects<'_>),
+) {
+    let mut seen = 0;
+    let mut changed = false;
+    // The lists whose people are needed: those of the shown members screens, and with Today
+    // shown, the shared lists whose chores take turns (whose turn it is). Others are let go.
+    let wanted = s.wanted_people();
+    s.people.retain(|list, _| wanted.contains(list));
+    for list in wanted {
+        if !s.people.contains_key(&list) {
+            let stale = !s.asking.contains(&list);
+            s.people.insert(
+                list,
+                PeopleSlot {
+                    stale,
+                    ..PeopleSlot::default()
+                },
+            );
+        }
+    }
+    loop {
+        let requests = fx.requests();
+        for r in requests.get(seen..).unwrap_or_default() {
+            // A sync that reached the server: a failed ask is worth another (offline at start).
+            if let Effect::Sync(SyncOp::Done {
+                call: Call::Sync,
+                error: None,
+            }) = &r.effect
+            {
+                for slot in s.people.values_mut().filter(|p| p.failed) {
+                    slot.failed = false;
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
+            // A routine's Share changed the people of the list it's in now.
+            if let Effect::Sync(SyncOp::Done {
+                call:
+                    Call::RoutineShared {
+                        list: Some(list),
+                        changes,
+                        invites,
+                        ..
+                    },
+                ..
+            }) = &r.effect
+            {
+                if (!changes.is_empty() || !invites.is_empty())
+                    && let Some(slot) = s.people.get_mut(list)
+                {
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
+            // The server refused a delete over the shared lists (their people changed meanwhile):
+            // the lists again, as they are now, as the web's `open()` after `shared_lists`.
+            if let Effect::Account(account::AccountOp::Done {
+                call: account::Call::DeleteAccount,
+                result: account::Outcome::Failed(failure),
+            }) = &r.effect
+            {
+                if failure.code == "shared_lists" {
+                    for slot in s.people.values_mut() {
+                        slot.stale = true;
+                        changed = true;
+                    }
+                }
+                continue;
+            }
+            // One of its asks answered: the people of that list changed.
+            if let Effect::Sync(SyncOp::Done {
+                call: Call::RoutineAnswered { list, .. },
+                ..
+            }) = &r.effect
+            {
+                if let Some(slot) = s.people.get_mut(list) {
+                    slot.stale = true;
+                    changed = true;
+                }
+                continue;
+            }
+            let Effect::Sharing(sharing::SharingOp::Done { call, result }) = &r.effect else {
+                continue;
+            };
+            if let sharing::Call::Members { list } = call {
+                s.asking.remove(list);
+                if let Some(slot) = s.people.get_mut(list) {
+                    match result {
+                        sharing::Outcome::Members {
+                            members,
+                            invited,
+                            pending,
+                        } => {
+                            slot.data = Some(members::People {
+                                members: members.clone(),
+                                invited: invited.clone(),
+                                pending: pending.clone(),
+                            });
+                            slot.failed = false;
+                        }
+                        _ if !slot.stale => {
+                            slot.data = None;
+                            slot.failed = true;
+                        }
+                        _ => {}
+                    }
+                    changed = true;
+                }
+            } else if let Some(list) = changes_people(call, result)
+                && let Some(slot) = s.people.get_mut(list)
+            {
+                slot.stale = true;
+                changed = true;
+            }
+        }
+        seen = requests.len();
+        let due: Vec<String> = s
+            .people
+            .iter()
+            .filter(|(list, slot)| slot.stale && !s.asking.contains(*list))
+            .map(|(list, _)| list.clone())
+            .collect();
+        if due.is_empty() {
+            break;
+        }
+        for list in due {
+            if let Some(slot) = s.people.get_mut(&list) {
+                slot.stale = false;
+            }
+            s.asking.insert(list.clone());
+            changed = true;
+            ask(list, fx);
+        }
+    }
+    let shown = std::mem::take(&mut s.unannounced);
+    if changed || !shown.is_empty() {
+        s.refresh_telling(fx, shown, None);
+    }
+}

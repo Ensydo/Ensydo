@@ -1,0 +1,733 @@
+//! The screens' state between events: reading records, working the shown screens out again,
+//! what changed for whom.
+
+use super::*;
+
+/// The tasks a read of changed records touched, each as it was and as it is now, and their
+/// parents and those whose subtasks changed (their rows count them): a shown screen none of them concerns keeps its
+/// model. Only made when nothing else changed (`touched`).
+pub(super) struct Touched {
+    pub(super) tasks: Vec<Obj>,
+}
+
+/// What a read of changed records (`before`: each as the view had it, `None` when it wasn't a
+/// task) touched, when it touched tasks alone; `None` when it touched more (a list, a habit, the
+/// settings, a task's derived fields through another record…): every screen is worked out again.
+pub(super) fn touched(
+    delta: &ViewDelta,
+    before: BTreeMap<String, Option<Obj>>,
+    view: &ViewData,
+) -> Option<Touched> {
+    // (`trashed_tasks` is the Trash's alone: its tasks are touched, in the trash as they were or are.)
+    let rest = ViewDelta {
+        tasks: Vec::new(),
+        subtasks: BTreeSet::new(),
+        lists: BTreeSet::new(),
+        trashed_tasks: false,
+        ..delta.clone()
+    };
+    if !rest.is_empty() {
+        return None;
+    }
+    let mut tasks: Vec<Obj> = Vec::new();
+    for (id, was) in before {
+        let now = view.tasks.get(&id);
+        if was.is_none() && now.is_none() {
+            return None;
+        }
+        tasks.extend(was);
+        tasks.extend(now.cloned());
+    }
+    let list_of = |t: &Obj| {
+        t.get("listId")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let lists: BTreeSet<String> = tasks.iter().filter_map(list_of).collect();
+    let read = |id: &str| {
+        tasks
+            .iter()
+            .any(|t| t.get("id").and_then(serde_json::Value::as_str) == Some(id))
+    };
+    if delta.tasks.iter().any(|c| !read(&c.id)) || !delta.lists.is_subset(&lists) {
+        return None;
+    }
+    // A row counts its subtasks (open and done): the parents of the tasks touched, as they are.
+    let parents: BTreeSet<&str> = tasks
+        .iter()
+        .filter_map(|t| t.get("parent").and_then(serde_json::Value::as_str))
+        .collect();
+    let mut more: Vec<Obj> = parents
+        .into_iter()
+        .filter_map(|p| view.tasks.get(p).cloned())
+        .collect();
+    for parent in &delta.subtasks {
+        more.push(view.tasks.get(parent)?.clone());
+    }
+    tasks.extend(more);
+    Some(Touched { tasks })
+}
+
+impl Screens {
+    /// The model of a shown screen.
+    #[must_use]
+    pub fn screen(&self, key: &ScreenKey) -> Option<&Screen> {
+        self.shown.get(key)
+    }
+
+    /// The models of what's shown, by key.
+    #[must_use]
+    pub fn shown(&self) -> &BTreeMap<ScreenKey, Screen> {
+        &self.shown
+    }
+
+    /// How many times [`Screens::shell_json`] wrote a long screen ([`window::is_long`]: a list,
+    /// a view, Upcoming, an area, Today, Notes) out whole, for a shell that gave it no window:
+    /// what grows with the account (zQK6zDIE). A shell reads it to see which screens it still
+    /// reads whole.
+    #[must_use]
+    pub fn whole_reads(&self) -> u64 {
+        self.whole_reads.get()
+    }
+
+    /// Shown screen `key`'s model as the shell reads it, as JSON: a long screen's head and the
+    /// window the shell asked for ([`Event::Window`], [`window`]); else the whole model.
+    ///
+    /// # Errors
+    /// When it can't be written (it always can: plain values).
+    pub fn shell_json(&self, key: &ScreenKey) -> Option<serde_json::Result<String>> {
+        let model = self.shown.get(key)?;
+        let json = self
+            .windows
+            .get(key)
+            .and_then(|&at| window::json(model, at))
+            .or_else(|| {
+                if window::is_long(model) {
+                    self.whole_reads
+                        .set(self.whole_reads.get().saturating_add(1));
+                }
+                Some(serde_json::to_string(model))
+            })?;
+        #[cfg(feature = "markdown")]
+        let json = json.and_then(|json| {
+            title_links::with_linked_tasks(
+                json,
+                self.server.as_deref(),
+                self.builder.view(),
+                &mut self.link_index.borrow_mut(),
+            )
+            .map(|(json, linked)| {
+                let mut all = self.linked.borrow_mut();
+                match linked {
+                    Some(l) => all.insert(key.clone(), l),
+                    None => all.remove(key),
+                };
+                json
+            })
+        });
+        Some(json)
+    }
+
+    /// The context, once started.
+    #[must_use]
+    pub fn cx(&self) -> Option<&Cx> {
+        self.cx.as_ref()
+    }
+
+    /// The view the screens are worked out of.
+    #[must_use]
+    pub fn view(&self) -> &ViewData {
+        self.builder.view()
+    }
+
+    /// Quick add's preview, in the started context (UTC and English before a start).
+    #[must_use]
+    pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
+        quick_preview(&self.targets, self.cx.as_ref(), input)
+    }
+
+    /// What a date typed into the When picker reads as (`when_text`), in the started context (UTC
+    /// and English before a start); `None` while it isn't all date.
+    #[must_use]
+    pub fn when_text(&self, input: &when_text::WhenTextInput) -> Option<when_text::WhenReading> {
+        when_text::reading(&self.cx_at(input.now), input)
+    }
+
+    /// The When picker's "Other…" reminder (`reminder_other`), in the started context.
+    #[must_use]
+    pub fn reminder_other(
+        &self,
+        input: &reminder_other::OtherInput,
+    ) -> reminder_other::OtherReminder {
+        reminder_other::other(&self.cx_at(input.now), input)
+    }
+
+    /// A new task's card before it's added (`draft_card`): its picks after a tap, and the card
+    /// that shows them, in the started context.
+    #[must_use]
+    pub fn draft_card(&self, input: draft_card::DraftInput) -> draft_card::DraftCard {
+        draft_card::build(self.view(), &self.cx_at(input.now), input)
+    }
+
+    /// The routine editor for `input` (`routine_editor`), in the started context; none for a
+    /// routine that isn't there or that the user only watches.
+    #[must_use]
+    pub fn routine_editor(
+        &self,
+        input: routine_editor::EditorInput,
+    ) -> Option<routine_editor::Editor> {
+        let fallback;
+        let cx = if let Some(cx) = self.cx.as_ref() {
+            cx
+        } else {
+            fallback = fallback_cx(0);
+            &fallback
+        };
+        routine_editor::editor(self.view(), cx, &|list| self.list_members(list), input)
+    }
+
+    /// What quick add reads, as a value another thread can keep: the lists it can name (shared,
+    /// not copied) and the context. A host previews keystrokes with it without waiting for the
+    /// core.
+    #[must_use]
+    pub fn quick_source(&self) -> QuickSource {
+        QuickSource {
+            lists: Arc::clone(&self.targets),
+            cx: self.cx.clone(),
+        }
+    }
+
+    /// A list's people as the screens know them (`None` while not known).
+    pub(crate) fn list_members(&self, list: &str) -> Option<&members::People> {
+        self.people.get(list)?.data.as_ref()
+    }
+
+    /// A list's people for turns (`listPeople`), `None` while not known.
+    pub(crate) fn list_people(&self, list: &str) -> Option<Vec<String>> {
+        let data = self.people.get(list)?.data.as_ref()?;
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_deref());
+        routines::list_people(&data.members, me)
+    }
+
+    /// The Share sheet asked for, worked out as it would be shown (shown or not), with who each
+    /// person is; `None` before a start or for a routine that isn't there.
+    pub(crate) fn routine_share(
+        &self,
+        asked: &routine_share::Asked<'_>,
+    ) -> Option<routine_share::Worked> {
+        let cx = self.cx.as_ref()?;
+        let members = |list: &str| self.people.get(list)?.data.as_ref();
+        let failed = |list: &str| self.people.get(list).is_some_and(|p| p.failed);
+        let known = routine_share::Known {
+            spaces: &self.spaces,
+            people: &members,
+            failed: &failed,
+        };
+        routine_share::work_out(self.builder.view(), cx, asked, &known)
+    }
+
+    /// The spaces the user is in as of the last pull.
+    pub(crate) fn spaces(&self) -> &[ensydo_types::protocol::SpaceInfo] {
+        &self.spaces
+    }
+
+    /// The started context, or before a start UTC and English at `now` (ms).
+    pub(crate) fn cx_at(&self, now: i64) -> std::borrow::Cow<'_, Cx> {
+        self.cx.as_ref().map_or_else(
+            || std::borrow::Cow::Owned(fallback_cx(now)),
+            std::borrow::Cow::Borrowed,
+        )
+    }
+
+    /// The settings record's fields: the first by id, as the web keeps the first it read.
+    pub(super) fn settings_fields(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        self.settings_ids
+            .iter()
+            .find_map(|id| self.builder.get(id))
+            .and_then(|r| r.payload.as_ref())
+            .and_then(|p| p.get("fields"))
+            .and_then(serde_json::Value::as_object)
+    }
+
+    /// Sets the week's first day as `format.svelte.ts` `weekStartsOn`: the settings record's
+    /// `weekStart` ("mon", "sun"), else ("auto") the shell's. A change picks every list again.
+    pub(super) fn follow_week_start(&mut self) {
+        let week_start = match self
+            .settings_fields()
+            .and_then(|f| f.get("weekStart"))
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("sun") => 0,
+            Some("mon") => 1,
+            _ => self.shell_week_start,
+        };
+        if let Some(cx) = self.cx.as_mut().filter(|cx| cx.week_start != week_start) {
+            cx.week_start = week_start;
+            self.today_picked = None;
+            self.view_picked = None;
+        }
+    }
+
+    /// Works out every shown screen again; tells the shell those that changed.
+    pub(super) fn refresh(&mut self, fx: &mut Effects<'_>) {
+        self.refresh_telling(fx, BTreeSet::new(), None);
+    }
+
+    /// [`Screens::refresh`], telling `also` (shown keys) whether or not they changed; with
+    /// `touched`, only the screens it concerns.
+    pub(super) fn refresh_telling(
+        &mut self,
+        fx: &mut Effects<'_>,
+        also: BTreeSet<ScreenKey>,
+        touched: Option<&Touched>,
+    ) {
+        self.follow_week_start();
+        // A task's tags changed (or more than tasks did): the tag sheet's tags are read again.
+        if touched.is_none_or(|t| t.tasks.iter().any(tag_picker::tagged)) {
+            self.tags.borrow_mut().take();
+        }
+        if self.shown.contains_key(&ScreenKey::Today) {
+            self.pick_today();
+        }
+        self.pick_views();
+        let keys: Vec<ScreenKey> = self.shown.keys().cloned().collect();
+        let mut changed: Vec<ScreenKey> = also
+            .into_iter()
+            .filter(|k| self.shown.contains_key(k))
+            .collect();
+        let held_touched = touched.is_some_and(|t| {
+            self.held.as_deref().is_some_and(|h| {
+                t.tasks
+                    .iter()
+                    .any(|o| o.get("id").and_then(serde_json::Value::as_str) == Some(h))
+            })
+        });
+        for key in keys {
+            // A change to the task held reaches the views holding it even once it no longer
+            // belongs there, and isn't patched in: worked out again, it's kept where it was.
+            let holds = held_touched && held::holds(&key);
+            if !holds && touched.is_some_and(|t| !self.concerns(&key, t)) {
+                continue;
+            }
+            let patched = touched.filter(|_| !holds).map(|t| self.patch(&key, t));
+            if let Some(list_patch::Patched::Done(told)) = patched {
+                if told && !changed.contains(&key) {
+                    changed.push(key);
+                }
+                continue;
+            }
+            let mut next = self.compute(&key);
+            if let (Some(id), Some(cx)) = (&self.held, self.cx.as_ref().filter(|_| self.loaded)) {
+                let v = self.builder.view();
+                let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.rows);
+                held::apply(
+                    self.shown.get(&key),
+                    &mut next,
+                    id,
+                    v,
+                    &rows,
+                    &cx.today,
+                    cx.me.as_deref(),
+                );
+            }
+            self.tally(&key);
+            // (A patch that gave up may have left the model half done: told all the same.)
+            if patched == Some(list_patch::Patched::Spoiled) || self.shown.get(&key) != Some(&next)
+            {
+                self.shown.insert(key.clone(), next);
+                if !changed.contains(&key) {
+                    changed.push(key);
+                }
+            }
+        }
+        #[cfg(feature = "markdown")]
+        for (key, linked) in self.linked.borrow().iter() {
+            if self.shown.contains_key(key)
+                && !changed.contains(key)
+                && touched.is_none_or(|t| linked.touched_by(&t.tasks))
+            {
+                changed.push(key.clone());
+            }
+        }
+        if !changed.is_empty() {
+            fx.tell(Effect::Screens { changed });
+        }
+    }
+
+    /// Works out again only the events of shown Today and Upcoming (an event ended, nothing else
+    /// moved), telling those that changed; their tasks are kept as they are.
+    pub(super) fn refresh_events(&mut self, fx: &mut Effects<'_>) {
+        let Some(cx) = self.cx.as_ref() else {
+            return;
+        };
+        let view = self.builder.view();
+        let mut changed = Vec::new();
+        if let Some(Screen::Today(t)) = self.shown.get_mut(&ScreenKey::Today) {
+            let events = calendars::today(&self.calendars, view, cx);
+            if t.events != events {
+                t.events = events;
+                changed.push(ScreenKey::Today);
+            }
+        }
+        if let Some(Screen::Upcoming(u)) = self.shown.get_mut(&ScreenKey::Upcoming) {
+            let events = calendars::upcoming(&self.calendars, view, cx);
+            if u.events != events {
+                u.events = events;
+                changed.push(ScreenKey::Upcoming);
+            }
+        }
+        if !changed.is_empty() {
+            fx.tell(Effect::Screens { changed });
+        }
+    }
+
+    /// Patches shown screen `key`'s model with what `touched` touched ([`list_patch`],
+    /// [`views_patch`], [`upcoming_patch`]).
+    pub(super) fn patch(&mut self, key: &ScreenKey, touched: &Touched) -> list_patch::Patched {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return list_patch::Patched::Not;
+        };
+        if let Some(picker @ (Picker::View(_) | Picker::Upcoming)) = Picker::of(key) {
+            let view = self.builder.view();
+            let current = self.view_picked.as_ref().is_some_and(|(generation, day)| {
+                *generation == self.generation && *day == cx.today
+            });
+            let picks = picks_in(&self.view_picks, current, &picker, view, cx);
+            let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
+            let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+            return match self.shown.get_mut(key) {
+                Some(Screen::View(model)) => {
+                    views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                }
+                Some(Screen::Upcoming(model)) => {
+                    upcoming_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                }
+                _ => list_patch::Patched::Not,
+            };
+        }
+        let (Some(mut tally), Some(Screen::List(model))) =
+            (self.tallies.get(key).copied(), self.shown.get_mut(key))
+        else {
+            return list_patch::Patched::Not;
+        };
+        let view = self.builder.view();
+        let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+        let patched = list_patch::patch(model, &mut tally, &touched.tasks, &rows, view);
+        if matches!(patched, list_patch::Patched::Done(true)) {
+            // The chips count the list's tasks: their tags, people and kinds may have changed.
+            model.filters = list::filters_unfiltered(view, cx.me.as_deref(), &model.id);
+        }
+        if matches!(patched, list_patch::Patched::Done(_)) {
+            self.tallies.insert(key.clone(), tally);
+        }
+        patched
+    }
+
+    /// Keeps what patching `key`'s model needs, as it was just worked out.
+    pub(super) fn tally(&mut self, key: &ScreenKey) {
+        let tally = match key {
+            // A filtered list is laid out again on each change (the filter picks among its tasks).
+            ScreenKey::List { id, look } if self.loaded && look.filter.is_none() => {
+                list_patch::tally(self.builder.view(), id)
+            }
+            _ => None,
+        };
+        match tally {
+            Some(t) => self.tallies.insert(key.clone(), t),
+            None => self.tallies.remove(key),
+        };
+    }
+
+    /// Brings [`Screens::today_picks`] up to the view: the lists not picked yet (all of them on a
+    /// new start or day).
+    pub(super) fn pick_today(&mut self) {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return;
+        };
+        let stamp = (self.generation, cx.today.clone());
+        if self.today_picked.as_ref() != Some(&stamp) {
+            self.today_picks.clear();
+            self.today_picked = Some(stamp);
+        }
+        let view = self.builder.view();
+        for id in &view.lists {
+            if !self.today_picks.contains_key(id) {
+                self.today_picks
+                    .insert(id.clone(), today::picks_of(view, cx, id));
+            }
+        }
+    }
+
+    /// What `picker` takes from each shown list: picked by `refresh_telling` beforehand (as
+    /// Today's), else (another start or day: shown again) picked here.
+    pub(super) fn picks<'a>(
+        &'a self,
+        picker: &Picker,
+        v: &ViewData,
+        cx: &Cx,
+    ) -> Vec<std::borrow::Cow<'a, views::ViewPicks>> {
+        let current = self
+            .view_picked
+            .as_ref()
+            .is_some_and(|(generation, day)| *generation == self.generation && *day == cx.today);
+        picks_in(&self.view_picks, current, picker, v, cx)
+    }
+
+    /// Brings [`Screens::view_picks`] up to the view for the shown views and Upcoming, as
+    /// [`Screens::pick_today`]; forgets those of screens not shown.
+    pub(super) fn pick_views(&mut self) {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return;
+        };
+        let stamp = (self.generation, cx.today.clone());
+        if self.view_picked.as_ref() != Some(&stamp) {
+            self.view_picks.clear();
+            self.view_picked = Some(stamp);
+        }
+        let pickers: BTreeSet<Picker> = self.shown.keys().filter_map(Picker::of).collect();
+        self.view_picks.retain(|(p, _), _| pickers.contains(p));
+        let view = self.builder.view();
+        for picker in pickers {
+            for id in &view.lists {
+                self.view_picks
+                    .entry((picker.clone(), id.clone()))
+                    .or_insert_with(|| picker.picks_of(view, cx, id));
+            }
+        }
+    }
+
+    /// The lists [`people`] keeps the people of.
+    pub(super) fn wanted_people(&self) -> BTreeSet<String> {
+        wanted_people(
+            &self.shown,
+            self.cx.as_ref(),
+            self.builder.view(),
+            &self.spaces,
+        )
+    }
+
+    /// Keeps the calendars in step with the records and the clock (once every record was read);
+    /// whether what the screens show changed.
+    pub(super) fn calendars_step(&mut self, fx: &mut Effects<'_>) -> bool {
+        let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
+            return false;
+        };
+        calendars::step(&mut self.calendars, self.builder.view(), cx, fx)
+    }
+
+    /// Brings the view up to the records: the kernel patches it with what changed since. With
+    /// `before` (the records read, as the view had them), what they touched when that was tasks
+    /// alone.
+    pub(super) fn rebuild(
+        &mut self,
+        before: Option<BTreeMap<String, Option<Obj>>>,
+    ) -> Option<Touched> {
+        let cx = self.cx.as_ref()?;
+        let watched = IndexMap::new();
+        let guess = self.builder.personal_guess().map(str::to_owned);
+        let delta = self.builder.update(&ViewOptions {
+            inbox_name: &cx.inbox_name,
+            me: cx.me.as_deref().or(guess.as_deref()),
+            watched: &watched,
+        });
+        #[cfg(feature = "markdown")]
+        title_links::follow(
+            self.link_index.get_mut(),
+            before.as_ref().filter(|_| !delta.full),
+            self.builder.view(),
+        );
+        let touched = before.and_then(|b| touched(&delta, b, self.builder.view()));
+        // The rows of what changed are made again; all of them when more than tasks changed.
+        match &touched {
+            Some(t) => self.rows.get_mut().forget(
+                t.tasks
+                    .iter()
+                    .filter_map(|t| t.get("id").and_then(serde_json::Value::as_str)),
+            ),
+            None => self.rows.get_mut().clear(),
+        }
+        if delta.full {
+            self.today_picks.clear();
+        }
+        // A list's picks stay while what changed in it is no task Today can pick (as it was or is
+        // now): the others keep their order.
+        let forget: BTreeSet<String> = match (&touched, self.cx.as_ref()) {
+            (Some(t), Some(cx)) => t
+                .tasks
+                .iter()
+                .filter(|t| today::concerns(cx, t))
+                .filter_map(|t| t.get("listId").and_then(serde_json::Value::as_str))
+                .map(str::to_owned)
+                .collect(),
+            _ => delta
+                .lists
+                .iter()
+                .chain(
+                    delta
+                        .tasks
+                        .iter()
+                        .flat_map(|c| [&c.before, &c.after])
+                        .flatten()
+                        .map(|t| &t.list_id),
+                )
+                .cloned()
+                .collect(),
+        };
+        for list in &forget {
+            self.today_picks.remove(list);
+        }
+        // A view's and Upcoming's, the same by what they concern; a filter's rules changing, all.
+        match (&touched, self.cx.as_ref()) {
+            _ if delta.full || delta.filters => self.view_picks.clear(),
+            (Some(t), Some(cx)) => {
+                let view = self.builder.view();
+                self.view_picks.retain(|(picker, list), picks| {
+                    let ids: BTreeSet<&str> = t
+                        .tasks
+                        .iter()
+                        .filter(|t| {
+                            t.get("listId").and_then(serde_json::Value::as_str)
+                                == Some(list.as_str())
+                                && picker.concerns(view, cx, t)
+                        })
+                        .filter_map(|t| t.get("id").and_then(serde_json::Value::as_str))
+                        .collect();
+                    // A view's picks of the touched tasks alone, the list's others kept.
+                    ids.is_empty()
+                        || matches!(picker, Picker::View(kind)
+                            if views::patch_picks(view, cx, kind, list, picks, &ids).is_some())
+                });
+            }
+            _ => self
+                .view_picks
+                .retain(|(_, list), _| !forget.contains(list)),
+        }
+        if delta.full || delta.list_order || !delta.lists.is_empty() {
+            let targets = quick_add::targets(self.builder.view());
+            if *self.targets != *targets {
+                self.targets = targets.into();
+            }
+        }
+        touched
+    }
+
+    /// Takes the records read (`None`: gone), patches the view and works the shown screens out
+    /// again: with `touched_only`, only those what the records touched concerns ([`Touched`]).
+    pub(super) fn apply(
+        &mut self,
+        records: Vec<(String, Option<LocalRecord>)>,
+        touched_only: bool,
+        fx: &mut Effects<'_>,
+    ) {
+        let before = touched_only.then(|| {
+            let view = self.builder.view();
+            records
+                .iter()
+                .map(|(id, _)| (id.clone(), view.tasks.get(id).cloned()))
+                .collect::<BTreeMap<String, Option<Obj>>>()
+        });
+        for (id, r) in records {
+            self.take(&id, r);
+        }
+        let touched = self.rebuild(before);
+        // (The calendars changing what shows is more than tasks.)
+        let calendars = self.calendars_step(fx);
+        self.refresh_telling(fx, BTreeSet::new(), touched.as_ref().filter(|_| !calendars));
+    }
+
+    /// Takes a record as read: added or replaced unless what's there is newer; removed when it's
+    /// gone or has no payload (one the device can't read yet).
+    pub(super) fn take(&mut self, id: &str, record: Option<LocalRecord>) {
+        if let Some(r) = &record
+            && self
+                .revs
+                .get(id)
+                .is_some_and(|&(rev, seq)| rev > r.rev || seq > r.seq)
+        {
+            return;
+        }
+        match record {
+            Some(r) if r.payload.is_some() => {
+                self.revs.insert(r.id.clone(), (r.rev, r.seq));
+                self.builder.add(Record {
+                    id: r.id,
+                    space_id: r.space_id,
+                    payload: r.payload,
+                });
+            }
+            _ => {
+                self.revs.remove(id);
+                self.builder.remove(id);
+            }
+        }
+        self.note(id);
+    }
+
+    /// Keeps [`Screens::reminder_ids`] and [`Screens::settings_ids`] up to date for `id`, as
+    /// `builder` holds it now.
+    pub(super) fn note(&mut self, id: &str) {
+        let payload = self.builder.get(id).and_then(|r| r.payload.as_ref());
+        let concerns = ensydo_kernel::reminders::concerns_reminders(payload);
+        let settings = payload
+            .and_then(|p| p.get("type"))
+            .is_some_and(|t| t == "settings");
+        for (set, on) in [
+            (&mut self.reminder_ids, concerns),
+            (&mut self.settings_ids, settings),
+        ] {
+            if on {
+                set.insert(id.to_owned());
+            } else {
+                set.remove(id);
+            }
+        }
+    }
+
+    /// Reads every record again, keeping the models meanwhile: after a sync, which may also have
+    /// removed records without telling (a list left, a purge), so reading what it named isn't
+    /// enough.
+    pub(super) fn reload(&mut self, fx: &mut Effects<'_>) {
+        if self.cx.is_none() || !self.loaded {
+            return;
+        }
+        fx.ask(
+            Effect::Storage(StorageOp::All),
+            crate::Waiting::Screens(Waiting::Load {
+                generation: self.generation,
+            }),
+        );
+        self.read_spaces(fx);
+    }
+
+    /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
+    /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
+    /// after a sync.
+    pub(super) fn read_spaces(&self, fx: &mut Effects<'_>) {
+        if !self.shown.keys().any(needs_spaces) {
+            return;
+        }
+        fx.ask(
+            Effect::Storage(StorageOp::GetMeta {
+                key: ensydo_kernel::sync::engine::meta::SPACES.to_owned(),
+            }),
+            crate::Waiting::Screens(Waiting::Spaces {
+                generation: self.generation,
+            }),
+        );
+    }
+
+    pub(super) fn reread(&mut self, ids: Vec<String>, fx: &mut Effects<'_>) {
+        if ids.is_empty() || self.cx.is_none() {
+            return;
+        }
+        if !self.loaded {
+            self.stale.extend(ids);
+            return;
+        }
+        let generation = self.generation;
+        fx.ask(
+            Effect::Storage(StorageOp::GetMany { ids: ids.clone() }),
+            crate::Waiting::Screens(Waiting::Reread { generation, ids }),
+        );
+    }
+}
