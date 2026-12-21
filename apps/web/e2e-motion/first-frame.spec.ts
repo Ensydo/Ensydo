@@ -201,7 +201,8 @@ const BUDGETS: Budget[] = [
  *   at SMALL + FN_SLACK ms. A walk over every task shows here long before it moves the whole tap
  *   (C1's `dueNow` took 9 ms of a 120 ms check-off at 20,000 tasks, hcelZL42).
  * (Both sizes have the same 40 more lists, lib/motion-lab/bulk.ts: what grows with the lists, a
- * sidebar's rows, isn't measured here.)
+ * sidebar's rows, isn't measured here.) The browser runs without V8's inlining, so each function
+ * is in the profile wherever it ran, and V8's JS↔WASM wrappers count as one (`wasmWrapper`).
  */
 const SCALE: { scenario: string; action: MotionAction; why: string }[] = [
   { scenario: 'path-long-middle', action: 'open', why: 'opening a task on a phone' },
@@ -334,30 +335,46 @@ if (TAP_SURVEY) {
 } else {
   for (const c of SCALE.filter((c) => !ONLY || ONLY.split(',').includes(c.scenario)))
     test(`scale: ${c.scenario} ${c.action} at ${SMALL} and ${BIG} tasks (${c.why})`, async ({
-      browser,
+      playwright,
     }) => {
       test.setTimeout(15 * 60_000);
+      // (Without V8's inlining, a function is on the stack wherever it ran: inlined into its
+      // caller, it vanished from the profile in some rounds, which depends on what was hot
+      // before the tap. Svelte's `execute_derived` was in no round at 300 tasks and in every one
+      // at 20,000, with the deriveds under it the same, eZLsZ4zG.)
+      const browser = await playwright.chromium.launch({
+        ...test.info().project.use.launchOptions,
+        args: [
+          ...(test.info().project.use.launchOptions?.args ?? []),
+          '--js-flags=--no-turbo-inlining --no-maglev-inlining',
+        ],
+      });
       const runs: Record<number, FirstFrame[]> = { [SMALL]: [], [BIG]: [] };
-      for (let round = 0; round < ROUNDS; round++)
-        // (Alternating which goes first: a runner getting busier hits both.)
-        for (const size of round % 2 ? [BIG, SMALL] : [SMALL, BIG]) {
-          // (The same rest at both sizes: late timers, the search's warm-up, land in neither tap.)
-          const { scenario, stage, context } = await stageFor(browser, c.scenario, size, 4000);
-          const dev = await stage.page.evaluate(
-            () => !!document.querySelector('script[src*="/@vite/client"]'),
-          );
-          test.skip(dev, 'budgets are for a production build (MOTION_BASE_URL)');
-          const at = scenario.sequence.indexOf(c.action);
-          expect(at, `${c.action} in ${c.scenario}'s sequence`).toBeGreaterThanOrEqual(0);
-          for (const action of scenario.sequence.slice(0, at)) {
-            await stage.act(action);
-            await stage.settled();
+      // (Closed however the rounds end: skipped, failed or timed out)
+      try {
+        for (let round = 0; round < ROUNDS; round++)
+          // (Alternating which goes first: a runner getting busier hits both.)
+          for (const size of round % 2 ? [BIG, SMALL] : [SMALL, BIG]) {
+            // (The same rest at both sizes: late timers, the search's warm-up, land in neither tap.)
+            const { scenario, stage, context } = await stageFor(browser, c.scenario, size, 4000);
+            const dev = await stage.page.evaluate(
+              () => !!document.querySelector('script[src*="/@vite/client"]'),
+            );
+            test.skip(dev, 'budgets are for a production build (MOTION_BASE_URL)');
+            const at = scenario.sequence.indexOf(c.action);
+            expect(at, `${c.action} in ${c.scenario}'s sequence`).toBeGreaterThanOrEqual(0);
+            for (const action of scenario.sequence.slice(0, at)) {
+              await stage.act(action);
+              await stage.settled();
+            }
+            const r = await firstFrame(stage, c.action, { profile: true });
+            console.log(firstFrameLine(`${c.scenario} ${c.action} @${size} #${round + 1}`, r));
+            runs[size].push(r);
+            await context.close();
           }
-          const r = await firstFrame(stage, c.action, { profile: true });
-          console.log(firstFrameLine(`${c.scenario} ${c.action} @${size} #${round + 1}`, r));
-          runs[size].push(r);
-          await context.close();
-        }
+      } finally {
+        await browser.close();
+      }
       const v = scaleVerdict(runs[SMALL], runs[BIG], { fnFactor: FN_FACTOR, fnSlack: FN_SLACK });
       console.log(
         `scale ${c.scenario} ${c.action}: script ${v.small.toFixed(0)} → ${v.big.toFixed(0)} ms` +
