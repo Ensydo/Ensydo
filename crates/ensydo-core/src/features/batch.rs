@@ -702,10 +702,16 @@ async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, Obj)>, Stri
     }))
 }
 
-/// Every task not in the trash with its fields, from storage: the long completed ones too, which
-/// the view doesn't hold (the web's `loadCold` before a tag's rename or removal).
-async fn every_task(engine: &Engine) -> Result<Vec<(String, Obj)>, String> {
-    let records = engine.storage.all().await.map_err(|e| e.to_string())?;
+/// The tasks not in the trash that may carry tag `tag` (or one inside it) with their fields, from
+/// storage: the long completed ones too, which the view doesn't hold (the web's `loadCold`
+/// before a tag's rename or removal). The store's tag index finds them (zQK6zDIE), not a read of
+/// every record; the caller checks each one's tags.
+async fn tagged_tasks(engine: &Engine, tag: &str) -> Result<Vec<(String, Obj)>, String> {
+    let records = engine
+        .storage
+        .tagged(tag)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(records
         .into_iter()
         .filter_map(|r| {
@@ -1644,7 +1650,7 @@ async fn run(
                 return Ok(None);
             }
             let (mut updates, mut back) = (Vec::new(), Vec::new());
-            for (id, f) in every_task(engine).await? {
+            for (id, f) in tagged_tasks(engine, &from).await? {
                 if let Some(tags) = rename_tags(&strings(&f, "tags"), &from, &to) {
                     updates.push((id.clone(), one("tags", Value::from(tags))));
                     back.push((
@@ -1689,7 +1695,7 @@ async fn run(
         Event::RemoveTag { tag, .. } => {
             let key = tag_key(&tag);
             let (mut updates, mut back) = (Vec::new(), Vec::new());
-            for (id, f) in every_task(engine).await? {
+            for (id, f) in tagged_tasks(engine, &tag).await? {
                 let tags = strings(&f, "tags");
                 if tags.iter().any(|x| tag_key(x) == key) {
                     let kept: Vec<String> =

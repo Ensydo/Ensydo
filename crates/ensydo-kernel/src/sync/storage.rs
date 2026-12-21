@@ -79,6 +79,11 @@ pub trait StorageAdapter {
     async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `childrenOf`: items whose parent, and comments whose task, is one of `parents`.
     async fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>, StorageError>;
+    /// The items tagged `tag` or a tag inside it, in any spelling, or more: the caller checks
+    /// each one's tags. Every record unless the store keeps a tag index.
+    async fn tagged(&self, _tag: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.all().await
+    }
     /// `dirty`: records with local changes (and a payload).
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `pending`: records with a server version waiting.

@@ -369,7 +369,7 @@ add's parser for nothing).
   (a notification); the shell reads each with `Core::screen(key)` (the native binding's
   `screen(json)`). Unchanged models aren't told. Before the first read a shown screen is
   `{"screen":"loading"}`, and a list or task that isn't there `{"screen":"missing"}`.
-- A long screen (a list, Anytime, Someday, a saved filter, Upcoming, an area's page; `screens/window.rs`) is published by
+- A long screen (a list, Anytime, Someday, a saved filter, Upcoming, an area's page, Today, Notes; `screens/window.rs`) is published by
   its window once the shell asked for one with `Window { key, from, to }` (which moves it and
   tells the screen changed; until then, and for other screens, the whole model): the model
   without its rows, groups, parts or completed tasks, plus `count` (every item: headings and
@@ -377,7 +377,12 @@ add's parser for nothing).
   `{"head":{…PartHead}}` and `{"row":…}`, a view's `{"group":…}`, `{"task":…}` and
   `{"done":{"count"}}`, Upcoming's pinned `{"group":…}`, its groups' `{"day":{"kind","date","days"}}`
   and `{"task":…}`, its completed tasks only counted; an area's `{"sublist":{"id","name","icon","color","open"}}`
-  per list and `{"row":…}`). The head's `parts` (each part's `key` for a list, heading, where its
+  per list and `{"row":…}`; Today's pinned `{"group":…}`, `{"heading":{"name":"overdue"}}`, each
+  list's `{"todayList":{"listId","name","icon","color","inbox"}}`, `{"heading":{"name":"evening"}}`
+  and `{"done":{"count"}}`, each with its `{"task":…}` rows, its routines and events in the head;
+  Notes' `{"group":…}` and `{"note":…}`). `Screens::whole_reads` (uniffi `Core.wholeReads`)
+  counts the long screens published whole because the shell gave them no window: each of those
+  grows with the account (zQK6zDIE). The head's `parts` (each part's `key` for a list, heading, where its
   rows start among the items, how many and its heading's count) and `doneCount` let the shell lay
   out the whole screen and fill in the window's rows. A window may be asked before `Show`, so the
   first read is one; hiding the screen forgets it. `Core::screen` (the whole model) stays for
@@ -401,7 +406,10 @@ add's parser for nothing).
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
   (random changes, compared with a fresh layout, Upcoming's too);
   `tests/screens_title_links.rs`; `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks,
-  with and without links in titles
+  with and without links in titles, and holds each screen that crosses the bridge (Today,
+  Upcoming, Browse, Search, Anytime, Someday, Notes, the month) under a cap of bytes on an account
+  dense where it looks, at both sizes (its numbers also feed the nightly performance guard,
+  `.github/workflows/perf.yml`)
   ([decision](../../docs/decisions/2026-12-16-a-long-native-screen-is-read-by-windows.md)).
 - `Tick { now }` moves the clock; the screens are worked out again when the date changed (Today's
   `nextDayAt`), a calendar changed, one of Today's events ended (`events.nextChangeAt`), a row of
@@ -755,7 +763,8 @@ add's parser for nothing).
   own addresses declined it: the account's (`Start`'s `email`), the calendar's name or its feed's
   (the web's `Calendars.own`). Each month is a `Picker`, so a change to a
   task outside its weeks costs it nothing. The shell only fits it: as many chip lines as a row
-  has room for, "+n" for the rest. Checked against the web by `fixtures/calendar-month.fixture.json`
+  has room for, "+n" for the rest. A day carries at most `MOST_A_DAY` (12) items and bar lines;
+  `more` counts the rest, for the "+n" (zQK6zDIE: a month hands the shell as much at any size). Checked against the web by `fixtures/calendar-month.fixture.json`
   (`apps/web/src/lib/rust-calendar-month-fixtures.test.ts`).
 - Models hold facts, not words: dates with their distance in days, counts, ids. The shell words
   and colours them in the user's language.
@@ -1101,8 +1110,8 @@ until the whole page is written.
 
 **A read connection.** The native store (`ensydo-store-sqlite`) opens a second SQLite connection
 to its file, `SqliteReader` (`SqliteStore::reader`), and the binding's `SqliteStore.answer`
-carries out the reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`, `Dirty`,
-`Pending`, `GetMeta`) on it, under a lock of its own, and the writes on the write connection.
+carries out the reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`, `Tagged`,
+`Dirty`, `Pending`, `GetMeta`) on it, under a lock of its own, and the writes on the write connection.
 With WAL a reader sees the last commit when its read begins, never a transaction still open,
 and doesn't wait for one: the screens' rereads go on while a part of the page is being written,
 on whichever thread the shell answers them. The reader opens rows with the same storage key

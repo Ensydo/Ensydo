@@ -33,6 +33,7 @@ use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError, comment_task_of, is_cold,
     parent_of, with_start,
 };
+use ensydo_kernel::tags::tag_key;
 use rusqlite::{
     Connection, OptionalExtension, Params, Row, Transaction, TransactionBehavior, params,
 };
@@ -86,7 +87,49 @@ const SCHEMA: &str = "
   -- What a start reads (hot): the kept rows from the cutoff's day on, and the later ones.
   create index if not exists records_start on records (h) where h is not null;
   create index if not exists records_later on records (l) where l = 1;
+  -- Every list's own record (listRecords) by index, not by reading every row (zQK6zDIE).
+  create index if not exists records_list_root on records (id) where id = space_id;
+  -- Items by their tags (`tagged`, zQK6zDIE): a keyed hash ([`tag_hash`]) of each tag and of
+  -- each tag it's inside (`work/meeting` is under `work` too), in any spelling, so a tag's rename
+  -- or removal reads only its tasks. The row with the empty tag and id says the index is
+  -- complete (a file from before has none until it's built on open). Added within version 2.
+  create table if not exists record_tags (tag text not null, id text not null,
+    primary key (tag, id)) without rowid;
+  create index if not exists record_tags_id on record_tags (id);
+  create trigger if not exists records_untag after delete on records
+    begin delete from record_tags where id = old.id; end;
 ";
+
+/// The keyed hash a tag (`tag_key`'s spelling) is indexed by in `record_tags`: the parent tag's
+/// hash ([`LocalKey::parent_tag`]) of `"tag\0" + tag`, which no record id has.
+fn tag_hash(key: &LocalKey, tag: &str) -> Result<String> {
+    key.parent_tag(&format!("tag\0{tag}")).map_err(failed)
+}
+
+/// What item `r` is indexed by in `record_tags`: each of its tags and each tag it's inside, as
+/// `tag_key` spells them.
+fn tag_paths(r: &LocalRecord) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    if !is_type(r, "item") {
+        return out;
+    }
+    let tags = r
+        .payload
+        .as_ref()
+        .and_then(|p| p.get("fields"))
+        .and_then(|f| f.get("tags"))
+        .and_then(Value::as_array);
+    for tag in tags.into_iter().flatten().filter_map(Value::as_str) {
+        let key = tag_key(tag);
+        let mut at = 0;
+        for part in key.split('/') {
+            at += part.len();
+            out.insert(key.get(..at).unwrap_or_default().to_owned());
+            at += 1;
+        }
+    }
+    out
+}
 
 /// The schema's version (`pragma user_version`). 1 was the unsealed one, never shipped.
 const VERSION: i64 = 2;
@@ -292,6 +335,32 @@ impl SqliteReader {
     /// As [`SqliteReader::get`].
     pub fn all(&self) -> Result<Vec<LocalRecord>> {
         self.records(SELECT, [])
+    }
+
+    /// The items tagged `tag` or a tag inside it, in any spelling, by the tag index
+    /// (`record_tags`); every record while the index isn't complete. A superset: the core checks
+    /// each one's tags ([`StorageOp::Tagged`]).
+    ///
+    /// # Errors
+    /// As [`SqliteReader::get`].
+    pub fn tagged(&self, tag: &str) -> Result<Vec<LocalRecord>> {
+        let _tx = self.read()?;
+        if !self.tags_indexed()? {
+            return self.all();
+        }
+        let hash = tag_hash(&self.key, &tag_key(tag))?;
+        self.records(
+            &format!("{SELECT} where id in (select id from record_tags where tag = ?)"),
+            [hash],
+        )
+    }
+
+    /// Whether the tag index is complete (its row with the empty tag is there).
+    fn tags_indexed(&self) -> Result<bool> {
+        self.db
+            .prepare_cached("select 1 from record_tags where tag = '' and id = ''")
+            .and_then(|mut s| s.exists([]))
+            .map_err(failed)
     }
 
     /// `hot`: every record but the cold ones (`isCold`). By index, as the web's start reads:
@@ -528,6 +597,7 @@ impl SqliteReader {
             StorageOp::All => records(self.all()),
             StorageOp::ListRecords => records(self.list_records()),
             StorageOp::ChildrenOf { parents } => records(self.children_of(&parents)),
+            StorageOp::Tagged { tag } => records(self.tagged(&tag)),
             StorageOp::Dirty => records(self.dirty()),
             StorageOp::Pending => records(self.pending()),
             StorageOp::GetMeta { key } => self.get_meta(&key).map(|value| Answer::Meta { value }),
@@ -583,11 +653,13 @@ impl SqliteStore {
         db.execute_batch(SCHEMA).map_err(failed)?;
         db.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
-        Ok(Self {
+        let store = Self {
             reads: SqliteReader { db, key },
             nonces: RefCell::new(Nonces(Stream::new(seed))),
             path: None,
-        })
+        };
+        store.build_tag_index()?;
+        Ok(store)
     }
 
     /// A second connection to the store's file, for reads only (`query_only`), with a copy of
@@ -683,7 +755,42 @@ impl SqliteStore {
                 ])
             })
             .map_err(failed)?;
+        self.index_tags(r)
+    }
+
+    /// Writes `r`'s rows of the tag index (in the caller's transaction).
+    fn index_tags(&self, r: &LocalRecord) -> Result<()> {
+        self.db
+            .prepare_cached("delete from record_tags where id = ?")
+            .and_then(|mut s| s.execute([&r.id]))
+            .map_err(failed)?;
+        for path in tag_paths(r) {
+            let hash = tag_hash(&self.key, &path)?;
+            self.db
+                .prepare_cached("insert or ignore into record_tags (tag, id) values (?, ?)")
+                .and_then(|mut s| s.execute([hash.as_str(), r.id.as_str()]))
+                .map_err(failed)?;
+        }
         Ok(())
+    }
+
+    /// Builds the tag index of a file from before it, once: every record's tags, then the row
+    /// that says it's complete. A new file is complete at once.
+    fn build_tag_index(&self) -> Result<()> {
+        if self.tags_indexed()? {
+            return Ok(());
+        }
+        let tx = self.write()?;
+        for r in SqliteReader::all(self)? {
+            self.index_tags(&r)?;
+        }
+        self.db
+            .execute(
+                "insert or ignore into record_tags (tag, id) values ('', '')",
+                [],
+            )
+            .map_err(failed)?;
+        tx.commit().map_err(failed)
     }
 
     /// A meta value sealed for its key.
@@ -981,6 +1088,7 @@ impl SqliteStore {
             | StorageOp::All
             | StorageOp::ListRecords
             | StorageOp::ChildrenOf { .. }
+            | StorageOp::Tagged { .. }
             | StorageOp::Dirty
             | StorageOp::Pending
             | StorageOp::GetMeta { .. }
@@ -1010,6 +1118,9 @@ impl StorageAdapter for SqliteStore {
     }
     async fn children_of(&self, parents: &[String]) -> Result<Vec<LocalRecord>> {
         SqliteReader::children_of(self, parents)
+    }
+    async fn tagged(&self, tag: &str) -> Result<Vec<LocalRecord>> {
+        SqliteReader::tagged(self, tag)
     }
     async fn dirty(&self) -> Result<Vec<LocalRecord>> {
         SqliteReader::dirty(self)
