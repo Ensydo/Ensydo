@@ -1,6 +1,6 @@
 # syntax=ghcr.io/ensydo/mirror/docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The app's image: the Rust server (crates/ensydo-server) serving the web app built on the Rust
-# kernel (ENSYDO_CORE=rust, the WASM shim), distroless, no Node (RTiwfx33).
+# kernel (the WASM), distroless, no Node (RTiwfx33).
 
 # rust-toolchain.toml's compiler, on musl: a static binary for distroless/static. Bump it with that
 # file: RUSTUP_TOOLCHAIN has rustup use the image's own toolchain, so the build doesn't download the
@@ -78,7 +78,7 @@ ARG VERSION=dev
 # SOURCEMAP=1: the web app with source maps, for the e2e coverage run only (apps/web/e2e/coverage.ts).
 ARG SOURCEMAP=
 # START_BUDGET: this build is the one apps/web/start-budget.json is measured on (dev/start-budget.ts).
-RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce ENSYDO_CORE=rust pnpm --filter @ensydo/web build
+RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce pnpm --filter @ensydo/web build
 # Brotli and gzip copies of the web app's files, which the server sends to browsers that take
 # them (~4 MB of scripts and the WASM on the first load → ~2.5 MB). Here, not in `pnpm build`: the
 # Android app and the extension bundle the same build and would only carry the copies along.
