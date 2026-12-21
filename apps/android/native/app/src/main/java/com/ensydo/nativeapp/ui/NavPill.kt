@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -88,7 +89,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** The cards the pill grows into: Browse, Search, a place's picker ([Chrome.slotPicking]'s). */
+/** The bar's cards: Search and a place's picker ([Chrome.slotPicking]'s) grow out of the pill; Browse is a bottom sheet. */
 enum class BarCard { Browse, Search, Places }
 
 /**
@@ -99,7 +100,15 @@ enum class BarCard { Browse, Search, Places }
 class PickRegistry {
     val rects = HashMap<String, Rect>()
     var lit by mutableStateOf<String?>(null)
-    fun at(p: Offset): String? = rects.entries.firstOrNull { it.value.contains(p) }?.key
+
+    /**
+     * Where nothing is picked (root): the bar while Browse is a sheet over it, so the finger still
+     * on the Browse button (held, or a dragged task dwelling there) lights none of the rows under it.
+     */
+    var guard: Rect = Rect.Zero
+
+    fun at(p: Offset): String? =
+        if (guard.contains(p)) null else rects.entries.firstOrNull { it.value.contains(p) }?.key
 
     /** The item whose span holds [x] among those keyed [prefix] (a strip: the finger may drift up or down). */
     fun atX(x: Float, prefix: String): String? =
@@ -171,9 +180,17 @@ class BarCardState(private val scope: CoroutineScope) {
             browseH = halfPx
             run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
         } else if (shown != kind) {
+            // Browse is a sheet, the others grow out of the pill: between the two, the new one
+            // opens from closed rather than taking over the old one's open fraction.
+            val fresh = shown == BarCard.Browse || kind == BarCard.Browse
             shown = kind
             browseH = halfPx
-            run(1f, null, EnsydoTokens.duration.move, Ease.InOut)
+            if (fresh) {
+                e = 0f
+                run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
+            } else {
+                run(1f, null, EnsydoTokens.duration.move, Ease.InOut)
+            }
         } else {
             run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
         }
@@ -288,9 +305,12 @@ fun BarLayer(
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value * px
         cards.density = px
         cards.padPx = Bar.cardPad.value * px
-        // Browse: half has its top near the screen's middle; tall reaches 1rem under the top.
-        cards.halfPx = max(h * 0.5f, min(352f * px, h - 16f * px)) - pillH - bottomPx - cards.padPx
-        cards.tallPx = max(cards.halfPx, h - 16f * px - status - pillH - bottomPx - cards.padPx)
+        // Browse, a sheet from the screen's bottom edge: half shows its head and a few lists (its
+        // top a little above the middle); tall reaches 0.5rem under the status bar.
+        cards.halfPx = min(h - status - 16f * px, max(h * 0.6f, 440f * px)) - cards.padPx
+        cards.tallPx = max(cards.halfPx, h - status - 8f * px - cards.padPx)
+        val sheet = cards.shown == BarCard.Browse
+        ui.picks.guard = if (sheet) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
 
         // Scrim under the bar cards and the hold menu; a tap on it closes them.
         val hold by animateFloatAsState(
@@ -303,7 +323,7 @@ fun BarLayer(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = max(cards.e, hold) }
-                    .background(c.barScrim)
+                    .background(if (sheet) c.sheetScrim else c.barScrim)
                     .tap(role = null) {
                         ui.barCard = null
                         ui.holdMenu = false
@@ -321,11 +341,13 @@ fun BarLayer(
         ) {
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
             Canvas(Modifier.fillMaxSize()) {
+                // (Browse is a sheet of its own, below: the pill stays a pill under it.)
+                val m = if (sheet) 0f else cards.e
                 val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
-                val radius = lerpF(pillH / 2f, 26f * px, cards.e)
+                val radius = lerpF(pillH / 2f, 26f * px, m)
                 drawShadowLayers(c.shadowIsland, r.topLeft, r.size, radius)
                 drawRoundRect(
-                    color = lerp(c.island, c.popover, cards.e),
+                    color = lerp(c.island, c.popover, m),
                     topLeft = r.topLeft,
                     size = r.size,
                     cornerRadius = CornerRadius(radius),
@@ -340,7 +362,7 @@ fun BarLayer(
             }
 
             // The card's content, clipped by the shape and riding its top edge.
-            if (cardOpen) {
+            if (cardOpen && !sheet) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -366,10 +388,9 @@ fun BarLayer(
                             },
                     ) {
                         when (cards.shown) {
-                            BarCard.Browse -> browse()
                             BarCard.Search -> search()
                             BarCard.Places -> picker()
-                            null -> {}
+                            BarCard.Browse, null -> {}
                         }
                     }
                 }
@@ -404,6 +425,24 @@ fun BarLayer(
             )
         }
 
+        // Browse: a bottom sheet over the bar, sliding up from the screen's bottom edge as the
+        // cards open (the same open fraction, drag and settle), with the bottom sheets' corners
+        // and colour. Outside the bar's layer: a dragged task fades the bar, not this sheet.
+        if (sheet) {
+            val r = EnsydoTokens.radius.sheet
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { translationY = (cards.browseH + cards.padPx) * (1f - cards.e) }
+                    .clip(RoundedCornerShape(topStart = r, topEnd = r))
+                    .background(c.popover)
+                    .testTag("browse-sheet"),
+            ) {
+                browse()
+            }
+        }
+
         if (hold > 0f || ui.holdMenu) {
             HoldMenu(
                 ui = ui,
@@ -423,6 +462,8 @@ fun BarLayer(
 }
 
 private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
+    // Browse doesn't grow out of the pill: it's a sheet of its own.
+    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - edge, pillBottom)
     val e = cards.e
     val wp = (e / 0.45f).coerceIn(0f, 1f)
     val left = lerpF(edge, Bar.cardMargin.value * px, wp)

@@ -595,6 +595,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 vm.nav.go(v)
                             },
+                            onOpenSearch = {
+                                ui.barCard = null
+                                ui.searchLifted = true
+                            },
                             bin = stack.first() as? Route.Bin,
                             onOpenBin = { bin ->
                                 ui.barCard = null
