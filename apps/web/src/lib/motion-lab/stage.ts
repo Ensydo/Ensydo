@@ -36,6 +36,7 @@ import { holdEditorPreload, loadMarkdownEditor } from '#lib/markdown-editor.svel
 import { activityCards } from '#lib/activity-card.svelte.js';
 import { backPending } from '#lib/back.svelte.js';
 import { feedback } from '#lib/feedback.svelte.js';
+import { searchWarming } from '#lib/search-warm.js';
 import { m } from '#lib/i18n.js';
 import { flashTask } from '#lib/motion.svelte.js';
 import { revealTask } from '#lib/workspace/actions.svelte.js';
@@ -136,6 +137,8 @@ export interface MotionStage {
   act(action: MotionAction): Promise<void>;
   /** Waits until nothing moves any more */
   settled(): Promise<void>;
+  /** Search's warm-up is waiting for its time or under way (lib/search-warm.ts) */
+  searchWarming(): boolean;
   /**
    * Plays the Android app's keyboard (ImeMotion.kt) in a browser from now on: something that rides
    * the keyboard can hold it over the page (`keyboardOverlay`) instead of the page shrinking
@@ -1586,6 +1589,7 @@ export async function bootStage(app: {
       const g = stage.gesture(action);
       if (g) await perform(g, action);
     },
+    searchWarming,
     async settled() {
       await settled(titleOf);
       // A phone's open card writes its entry a while after it opened (one opened again as it
