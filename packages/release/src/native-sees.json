@@ -1,0 +1,12 @@
+{
+  "//": "The crates native-app.yml builds (packages/release src/native-sees.ts): `node packages/release/src/cli.ts native-sees --write`",
+  "crates": [
+    "crates/ensydo-core-uniffi/",
+    "crates/ensydo-core/",
+    "crates/ensydo-kernel/",
+    "crates/ensydo-server/",
+    "crates/ensydo-store-sqlite/",
+    "crates/ensydo-types/",
+    "crates/ensydo-wasm/"
+  ]
+}

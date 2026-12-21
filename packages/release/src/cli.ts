@@ -71,6 +71,8 @@ export async function main(argv: string[]): Promise<number> {
       return (await import('./pr-gates.ts')).main(a);
     case 'gate-verdict':
       return (await import('./pr-gates.ts')).verdictMain();
+    case 'native-sees':
+      return (await import('./native-sees.ts')).main(a);
     case 'same-tree':
       return (await import('./same-tree.ts')).main();
     case 'cache-missing':

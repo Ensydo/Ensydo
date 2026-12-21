@@ -112,6 +112,10 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(native('.github/workflows/native-app.yml')).toBe(true);
     expect(native('.github/workflows/ci.yml')).toBe(true);
     expect(native('crates/docs/core-pattern.md', 'crates/AGENTS.md')).toBe(false);
+    // Crates none of the native jobs builds (native-sees.ts).
+    expect(native('crates/ensydo-core-wasm/src/lib.rs', 'crates/ensydo-sync-e2e/tests/x.rs')).toBe(
+      false,
+    );
     expect(
       native('apps/android/android/app/src/x.kt', 'apps/web/src/lib/x.ts', 'apps/site/src/x.ts'),
     ).toBe(false);

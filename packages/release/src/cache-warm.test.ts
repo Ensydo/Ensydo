@@ -67,6 +67,14 @@ describe('ci.yml’s warm keys', () => {
     ] as const) {
       const theirs = hashArgs(native, new RegExp(`key: ${prefix}`));
       expect(theirs, prefix).toBeTruthy();
+      // Every job that restores it (`unit` saves it, `apk` reads it) keys it the same.
+      const all = [
+        ...native.matchAll(
+          new RegExp(`key: ${prefix}\\$\\{\\{ hashFiles\\(([^)]*)\\) \\}\\}`, 'g'),
+        ),
+      ];
+      expect(all.length, prefix).toBeGreaterThan(0);
+      for (const m of all) expect(m[1], prefix).toBe(theirs);
       expect(hashArgs(ci, new RegExp(`${env}: `)), env).toBe(theirs);
       expect(ci).toContain(`${prefix}$${env}`);
     }
