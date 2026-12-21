@@ -62,3 +62,7 @@ The trailer goes in the message's last paragraph. The check prints the reason an
 ## Retiring the Capacitor app
 
 **The Capacitor app (apps/android) retires only when the matrix shows no `gap` for android-native**: every feature `done` or `n/a` with a reason, none `gap` or `partial`. That's phase 6b of the epic, after the native app became the daily driver (6a).
+
+## Kernel writes (DR-2)
+
+Every change a user can make is a core Event ([decision](../docs/decisions/2026-12-21-every-user-change-is-a-core-event.md)). `KERNEL_WRITES` at the end of the manifest lists every kernel function the web, the extension and the CLI call that writes, and how it's accounted for: `core` (the core Events it does the same as), `webOnly` or `bookkeeping` (with why), or `pending` (a direct call from before, with the task that moves it and its feature). `node packages/release/src/kernel-writes.ts` (in `pnpm check`) fails on a write with no entry, on an entry nothing calls, and when the count of pending ones isn't its pin, which only goes down.

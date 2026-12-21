@@ -4,6 +4,7 @@
  * Statuses: `done`, `partial:<task>`, `gap:<task>`, `n/a:<why>`.
  */
 import type { Feature, Manifest } from '../packages/release/src/features.ts';
+import type { KernelWrite } from '../packages/release/src/kernel-writes.ts';
 
 /** Where each app's user-visible code and UI tests live (the check and the matrix read them). */
 export const APPS: Manifest['APPS'] = {
@@ -380,3 +381,94 @@ export const FEATURES: Feature[] = [
   { id: 'views.upcoming', title: 'Upcoming: coming days grouped by day, overdue first', web: 'done', android: 'done' },
   { id: 'views.url-links', title: 'Each view and task has a link; Back and Forward follow the views', web: 'done', android: 'gap:6mdGTUh4' },
 ];
+
+/**
+ * Every kernel function the apps call that writes (DR-2: every change a user can make is a core
+ * Event, docs/decisions/2026-12-21-every-user-change-is-a-core-event.md), and how it's accounted
+ * for. `node packages/release/src/kernel-writes.ts` (in `pnpm check`) fails on a write that isn't
+ * here. `pending` is the direct calls from before DR-2, each with the task that moves it onto the
+ * core (cF33YnGC where Android already has the feature) and the feature: they only go away.
+ */
+// One entry per line, sorted by name.
+// prettier-ignore
+export const KERNEL_WRITES: Record<string, KernelWrite> = {
+  'SyncEngine.restoreBackup': { pending: 'fYlVvK8D', feature: 'backup.restore' },
+  acceptShareRequest: { pending: 'm6z6i52m', feature: 'share.admin-invite' },
+  addAgent: { pending: 'FBi7xRUQ', feature: 'settings.agents' },
+  addAgentKey: { pending: 'FBi7xRUQ', feature: 'settings.agent-keys' },
+  addApiKey: { pending: 'FBi7xRUQ', feature: 'settings.api-keys' },
+  addAttachment: { pending: 'F5Jo95EE', feature: 'attachments.add' },
+  alignSubtaskSections: { bookkeeping: 'after a sync: subtasks follow their task into its section' },
+  changeItem: { pending: 'hkuvXXNi', feature: 'tasks.open-details' },
+  checkInOnce: { pending: 'cF33YnGC', feature: 'habits.check-in' },
+  checkKey: { bookkeeping: 'pins a contact\'s key the first time it is seen (docs/crypto.md)' },
+  completeItem: { pending: 'cF33YnGC', feature: 'tasks.complete' },
+  connectAgent: { pending: 'FBi7xRUQ', feature: 'settings.agents' },
+  createArea: { pending: 'cF33YnGC', feature: 'areas.manage' },
+  createCalendar: { pending: 'cF33YnGC', feature: 'calendars.add-ics' },
+  createComment: { pending: 'mRBdsDZS', feature: 'comments.add' },
+  createFilter: { pending: '6mdGTUh4', feature: 'views.saved-filters' },
+  createHabit: { pending: 'cF33YnGC', feature: 'habits.create' },
+  createHabitCategory: { pending: 'cF33YnGC', feature: 'habits.categories' },
+  createItem: { pending: 'cF33YnGC', feature: 'tasks.add' },
+  createList: { pending: 'mRBdsDZS', feature: 'lists.create' },
+  createListFrom: { pending: 'hkuvXXNi', feature: 'tasks.templates' },
+  createSection: { pending: 'YAFjltcK', feature: 'sections.manage' },
+  createTemplate: { pending: 'FBi7xRUQ', feature: 'settings.templates' },
+  deleteComment: { pending: 'cF33YnGC', feature: 'comments.reply-edit-delete' },
+  deleteHabitCategory: { pending: 'cF33YnGC', feature: 'habits.categories' },
+  deleteList: { pending: 'cF33YnGC', feature: 'lists.delete' },
+  deleteRemovedFiles: { bookkeeping: 'after a sync: drops the files of attachments removed elsewhere' },
+  deleteSection: { pending: 'YAFjltcK', feature: 'sections.manage' },
+  duplicateItem: { pending: 'cF33YnGC', feature: 'tasks.duplicate' },
+  duplicateList: { pending: 'cF33YnGC', feature: 'lists.duplicate' },
+  editComment: { pending: 'cF33YnGC', feature: 'comments.reply-edit-delete' },
+  ensurePersonalArea: { bookkeeping: 'the CLI makes the area a new account starts with' },
+  ensureProfile: { bookkeeping: 'makes the profile record a shared list shows, once per account' },
+  foldOldHabits: { bookkeeping: 'after a sync: folds routines of the old format into the new one' },
+  invitedDone: { pending: 'm6z6i52m', feature: 'share.withdraw' },
+  joinHabit: { pending: 'cF33YnGC', feature: 'habits.share' },
+  joinList: { pending: 'm6z6i52m', feature: 'share.invitations' },
+  letGoDraft: { pending: 'mRBdsDZS', feature: 'history.drafts' },
+  markLooked: { bookkeeping: 'a read mark: the Updates the user has looked at' },
+  markRead: { bookkeeping: 'a read mark: the comments the user has read' },
+  markReminderSeen: { bookkeeping: 'a read mark: the reminders the user has seen' },
+  markRoutineLists: { bookkeeping: 'after a sync: marks the lists that hold a routine' },
+  markSeen: { bookkeeping: 'a read mark: the activity the user has seen' },
+  moveHabit: { pending: 'cF33YnGC', feature: 'habits.move' },
+  moveTree: { pending: 'cF33YnGC', feature: 'tasks.move' },
+  noteInvited: { pending: 'm6z6i52m', feature: 'share.invite' },
+  purgeExpired: { bookkeeping: 'empties what has been in the trash longer than its days' },
+  purgeItems: { pending: 'mRBdsDZS', feature: 'history.trash' },
+  purgeList: { pending: 'mRBdsDZS', feature: 'history.trash' },
+  receiveChangedShares: { bookkeeping: 'after a sync: takes the list keys others sent this account' },
+  registerDevice: { bookkeeping: 'this device\'s own record (for Updates from my other devices)' },
+  registerIdentity: { bookkeeping: 'publishes this account\'s public keys once' },
+  restoreDraft: { pending: 'mRBdsDZS', feature: 'history.drafts' },
+  restoreFiles: { bookkeeping: 'after a restored backup: uploads the files the server lacks' },
+  saveAgent: { pending: 'FBi7xRUQ', feature: 'settings.agents' },
+  setAttachmentDeleted: { pending: 'm6z6i52m', feature: 'attachments.remove' },
+  setAttachmentText: { bookkeeping: 'the text found in a file, kept for search' },
+  setCheckin: { pending: 'cF33YnGC', feature: 'habits.check-in' },
+  setFollow: { pending: 'hkuvXXNi', feature: 'tasks.follow' },
+  setHabitDay: { pending: 'cF33YnGC', feature: 'habits.past-days' },
+  setNotifyLevel: { pending: 'YAFjltcK', feature: 'lists.notifications' },
+  setPlacement: { pending: 'fYlVvK8D', feature: 'import.ticktick' },
+  skipItem: { pending: 'cF33YnGC', feature: 'tasks.repeat' },
+  trashTree: { pending: 'cF33YnGC', feature: 'tasks.delete' },
+  trustContact: { pending: 'm6z6i52m', feature: 'share.trust-new-key' },
+  undoComplete: { pending: 'cF33YnGC', feature: 'tasks.complete' },
+  updateCalendar: { pending: '1GSQVFon', feature: 'calendars.manage' },
+  updateChecklist: { pending: 'hkuvXXNi', feature: 'tasks.checklist' },
+  updateFilter: { pending: '6mdGTUh4', feature: 'views.saved-filters' },
+  updateHabit: { pending: 'cF33YnGC', feature: 'habits.create' },
+  updateHabitCategory: { pending: 'cF33YnGC', feature: 'habits.categories' },
+  updateItem: { pending: 'hkuvXXNi', feature: 'tasks.open-details' },
+  updateItems: { pending: 'hkuvXXNi', feature: 'tasks.open-details' },
+  updateList: { pending: 'cF33YnGC', feature: 'lists.edit' },
+  updateProfile: { pending: 'm6z6i52m', feature: 'account.profile' },
+  updateSection: { pending: 'YAFjltcK', feature: 'sections.manage' },
+  updateSettings: { pending: 'cF33YnGC', feature: 'settings.accent' },
+  updateTemplate: { pending: 'FBi7xRUQ', feature: 'settings.templates' },
+  vouched: { bookkeeping: 'a member\'s changed key, taken from the server once' },
+};
