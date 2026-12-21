@@ -28,7 +28,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
-import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
@@ -69,13 +69,35 @@ class BrowseRowsScope(
 /** Some of Browse's rows. */
 typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 
-/** Browse's rows, top to bottom: each feature's rows are one entry, defined below. */
-internal val browseRows: List<BrowseRows> by lazy { listOf(calendarRow, remindersRow, inboxRow, smartRows, viewRows, areaRows, toolRows) }
+/**
+ * Browse's rows in its head band, under search: the tools, as the desktop sidebar has them under
+ * its search (Routines, then the calendar). The Reminders tool is the head's bell.
+ */
+internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
+
+/** Browse's rows on the sheet, top to bottom: each feature's rows are one entry, defined below. */
+internal val browseRows: List<BrowseRows> by lazy { listOf(inboxRow, smartRows, viewRows, areaRows, toolRows) }
+
+/** Routines. */
+private val routinesRow: BrowseRows = {
+    val c = LocalColors.current
+    // @feature:habits.page
+    BrowseRow(
+        ui,
+        "tool:routines",
+        stringResource(R.string.view_habits),
+        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Repeat), mono ?: c.foreground) },
+        0,
+        place == Place.Routines && !calendar && !reminders && bin == null && openArea == null && view == null,
+        tag = "browse-routines",
+        currentFill = c.popover,
+    ) { onOpenPlace(Place.Routines) }
+}
 
 /** The calendar. */
 private val calendarRow: BrowseRows = {
     val c = LocalColors.current
-    // The calendar, as the web's phone has it among Browse's tools.
+    // The calendar, as the desktop sidebar has it among the tools.
     // @feature:calendar.views
     BrowseRow(
         ui,
@@ -84,23 +106,9 @@ private val calendarRow: BrowseRows = {
         { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.CalendarDays), mono ?: c.foreground) },
         0,
         calendar,
+        tag = "browse-calendar",
+        currentFill = c.popover,
         onClick = onOpenCalendar,
-    )
-}
-
-/** The Reminders tool. */
-private val remindersRow: BrowseRows = {
-    val c = LocalColors.current
-    // The Reminders tool, as the web's tools have it.
-    // @feature:reminders.page
-    BrowseRow(
-        ui,
-        "tool:reminders",
-        stringResource(R.string.tool_reminders),
-        { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Bell), mono ?: c.foreground) },
-        0,
-        reminders,
-        onClick = onOpenReminders,
     )
 }
 
@@ -169,6 +177,8 @@ private val viewRows: BrowseRows = {
 /** The lists, under their areas' headings. */
 private val areaRows: BrowseRows = {
     val c = LocalColors.current
+    // A gap between the views and the lists (no line, as the sheet's head band has none).
+    Spacer(Modifier.height(6.dp))
     for (area in browse?.areas.orEmpty()) {
         // An area of the user's shows with no lists yet (a new one), for its ⋯.
         if (area.lists.isEmpty() && (area.id == null || browse?.headings != true)) continue

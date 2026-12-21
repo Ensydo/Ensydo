@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,19 +33,29 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.Search
 import kotlin.math.roundToInt
 
 /**
- * Browse, the card the pill grows into (MobileBrowse): opens at half height, a swipe up takes it
- * tall, then the lists scroll; a swipe down shrinks it back and closes it. Head: the account,
- * notifications, archive, settings; then the Inbox, Today, Upcoming, Anytime, Someday and the lists (areas as small
- * headings) with their icon and colour (ListMark) and open count; the current place is filled.
+ * Browse, a bottom sheet from the screen's bottom edge (the bar's Browse opens it): opens at half
+ * height, a swipe up takes it tall, then the lists scroll; a swipe down shrinks it back and closes
+ * it. The desktop sidebar's order, with no lines between the parts: a tinted head band (the
+ * account's name ▾ and the Reminders bell, search, Routines and the calendar), then on the sheet
+ * the Inbox, Today and Upcoming, a gap, and the lists (areas as small headings) with their icon
+ * and colour (ListMark) and open count; the current place is filled.
  */
 @Composable
 fun BrowseCard(
@@ -69,6 +84,8 @@ fun BrowseCard(
     onOpenView: (Route.View) -> Unit = {},
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
+    /** The search field: search lifts over the screen. */
+    onOpenSearch: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -111,19 +128,34 @@ fun BrowseCard(
             }
             .testTag("browse"),
     ) {
+        // Remembered, so the rows' lambdas stay the same until what they use changes.
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas)
+        }
+        // The head band: the sheet's grip, the account and the bell, search, the tools. It drags the
+        // sheet; its tint sets it apart from the lists (no line between them).
         Column(
             Modifier
                 .fillMaxWidth()
-                .draggable(drag, Orientation.Vertical, onDragStopped = { v -> cards.release(v / 1000f) }),
+                .background(c.browseBand)
+                .draggable(drag, Orientation.Vertical, onDragStopped = { v -> cards.release(v / 1000f) })
+                .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                .testTag("browse-head"),
         ) {
-            Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
-                Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
-            }
-            BrowseHead(state) {
-                // The account sheet, over Browse closed (as New list opens).
-                ui.barCard = null
-                ui.sheet = SheetKind.Account
-            }
+            Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+            BrowseHead(
+                state,
+                reminders = reminders,
+                onAccount = {
+                    // The account sheet, over Browse closed (as New list opens).
+                    ui.barCard = null
+                    ui.sheet = SheetKind.Account
+                },
+                onReminders = onOpenReminders,
+            )
+            BrowseSearch(onOpenSearch)
+            Spacer(Modifier.height(6.dp))
+            for (row in browseHeadRows) rows.row()
         }
         Column(
             Modifier
@@ -131,35 +163,78 @@ fun BrowseCard(
                 .fillMaxWidth()
                 .nestedScroll(connection)
                 .verticalScroll(scroll)
-                .padding(bottom = 6.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp)
+                .padding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues())
+                .padding(bottom = 8.dp),
         ) {
-            // Remembered, so the rows' lambdas stay the same until what they use changes.
-            val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas) {
-                BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas)
-            }
             for (row in browseRows) rows.row()
         }
     }
 }
 
+/** The account's picture and name ▾ (its sheet), and the bell (the Reminders tool) at the end. */
 @Composable
-private fun BrowseHead(state: UiState, onAccount: () -> Unit) {
+private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit, onReminders: () -> Unit) {
     val c = LocalColors.current
     val email = state.session?.email ?: ""
-    Row(
-        // @feature:account.menu
-        Modifier.fillMaxWidth().height(48.dp).tap(enabled = state.session != null, onClick = onAccount)
-            .padding(start = 10.dp, end = 10.dp).testTag("account-open"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(28.dp).background(c.primary, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            PressBox(
+                // @feature:account.menu
+                onClick = onAccount,
+                enabled = state.session != null,
+                modifier = Modifier.height(40.dp).testTag("account-open"),
+                shape = RoundedCornerShape(EnsydoTokens.radius.control),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(28.dp).background(c.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Txt(email.substringBefore("@").ifEmpty { "Not signed in" }, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(4.dp))
+                    Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
+                }
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Txt(email.substringBefore("@").ifEmpty { "Not signed in" }, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
+        val label = stringResource(R.string.tool_reminders)
+        // The Reminders tool, as the desktop sidebar's head has its bell.
+        // @feature:reminders.page
+        PressBox(
+            onClick = onReminders,
+            modifier = Modifier.size(40.dp).testTag("browse-reminders").semantics {
+                contentDescription = label
+                selected = reminders
+            },
+            shape = RoundedCornerShape(EnsydoTokens.radius.control),
+            fill = if (reminders) c.popover else Color.Transparent,
+        ) {
+            Ico(LucidePaths.Bell, if (reminders) c.foreground else c.mutedForeground, 18.dp)
+        }
+    }
+}
+
+/** Search as a field, as the desktop sidebar's: a tap lifts search over the screen. */
+@Composable
+private fun BrowseSearch(onOpen: () -> Unit) {
+    val c = LocalColors.current
+    // @feature:search.search
+    PressBox(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().height(40.dp).testTag("browse-search"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        fill = c.popover,
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(LucidePaths.Search, c.mutedForeground, 17.dp)
+            Spacer(Modifier.width(10.dp))
+            Txt(stringResource(R.string.view_search), Type.row, c.mutedForeground)
+        }
     }
 }
 
@@ -181,13 +256,15 @@ internal fun BrowseRow(
     /** A step in (a list under its area, in the place picker). */
     indent: Dp = 0.dp,
     tag: String? = null,
+    /** The current row's fill: the sheet's colour in the head band, else the sidebar's accent. */
+    currentFill: Color? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
     val lit = ui.picks.lit == key
     val fill = when {
         lit -> c.foreground
-        current -> c.sidebarAccent
+        current -> currentFill ?: c.sidebarAccent
         else -> Color.Transparent
     }
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground

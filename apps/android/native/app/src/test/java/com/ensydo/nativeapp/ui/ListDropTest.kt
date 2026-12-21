@@ -42,6 +42,28 @@ class ListDropTest {
         assertFalse(drop.onSlot)
     }
 
+    /**
+     * Browse is a sheet over the bar: once it opens under the finger still on its button, the list
+     * row under that finger isn't lit, so letting go there moves nothing; above the bar it is.
+     */
+    // @feature:tasks.move
+    @Test
+    fun theRowUnderTheBrowseButtonTakesNoDrop() {
+        picks.rects["list:garden"] = Rect(0f, 900f, 300f, 944f)
+        picks.guard = Rect(0f, 880f, 400f, 1000f)
+        drop.start("t1")
+        drop.move(Offset(150f, 930f))
+        drop.open()
+        drop.move(Offset(152f, 925f))
+        assertNull(drop.lit)
+        drop.move(Offset(150f, 220f))
+        assertEquals("list:home", drop.lit)
+        drop.move(Offset(150f, 930f))
+        assertNull(drop.lit)
+        assertFalse(drop.end(dropped = true))
+        assertTrue(moves.isEmpty())
+    }
+
     // @feature:tasks.move
     @Test
     fun droppedOnAListInBrowseItMovesThere() {
