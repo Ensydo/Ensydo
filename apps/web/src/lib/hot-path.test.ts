@@ -79,6 +79,20 @@ describe('installHotPathGuard (9Ro5GapB)', () => {
     );
   });
 
+  it('names the caller of a builder that runs deep (VZbYkqFI)', () => {
+    const win = page();
+    tap();
+    // 20 frames between the caller and the guard, as the kernel's own were: past V8's default 10
+    const deep = (n: number): number =>
+      n === 0 ? coldPath('link codes', () => 1) : deep(n - 1) + 0;
+    function theCallerToName() {
+      return deep(20);
+    }
+    theCallerToName();
+    expect(win.__hotPathReports?.[0]?.stack).toContain('theCallerToName');
+    expect(Error.stackTraceLimit).toBe(10);
+  });
+
   it('says nothing once the frame is drawn, or with no input', async () => {
     const win = page();
     coldPath('link codes', () => 1);
