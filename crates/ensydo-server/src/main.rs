@@ -194,6 +194,9 @@ async fn run(env: Env, config: config::Config, version: String) -> Result<(), St
     if let Some(files) = &state.files {
         ensydo_server::files::start_file_cleanup(pool, Arc::clone(files));
     }
+    // The trash purge, the usage and handshake sweeps, the stats report, the feedback purge and
+    // the usage counters' reconcile (jobs.rs).
+    ensydo_server::jobs::start(&state);
     // The reminders that are due, every 15 seconds (push.ts `startReminderScheduler`).
     let reminders = ensydo_server::push::reminders::start_for(&state);
     let waker = Arc::clone(&state.push.waker);

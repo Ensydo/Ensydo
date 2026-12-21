@@ -2,7 +2,8 @@
 //! to a subscription the push service says is gone, and what the real
 //! sender does without a network.
 //!
-//! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing.
+//! Needs `TEST_DATABASE_URL` (as tests/routes.rs); without it every test passes doing nothing
+//! (except on CI, `CI=true`, where it fails).
 //! The debounce is a real one, long enough for a slow machine's database round trips (1.5 s):
 //! the timed asserts wait for a count with a generous timeout rather than for a moment.
 
@@ -34,7 +35,13 @@ const DEBOUNCE: Duration = Duration::from_millis(1500);
     reason = "tests read where their database is"
 )]
 fn admin_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
 }
 
 async fn admin_exec(admin: &str, sql: &str) {

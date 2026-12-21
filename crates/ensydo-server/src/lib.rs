@@ -28,6 +28,7 @@ pub mod files;
 pub mod google_auth;
 pub mod http;
 pub mod invitations;
+pub mod jobs;
 pub mod limits;
 pub mod link_title;
 pub mod log_format;

@@ -27,7 +27,13 @@ use uuid::Uuid;
     reason = "the tests read their database from the environment"
 )]
 fn base_url() -> Option<String> {
-    std::env::var("TEST_DATABASE_URL").ok()
+    let url = std::env::var("TEST_DATABASE_URL").ok();
+    // On CI they must run: without a database they'd pass there doing nothing.
+    assert!(
+        url.is_some() || std::env::var("CI").as_deref() != Ok("true"),
+        "TEST_DATABASE_URL is unset on CI (CI=true): the database tests would be skipped"
+    );
+    url
 }
 
 /// A fresh, migrated database of its own, dropped by `finish`.

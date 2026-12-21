@@ -151,6 +151,26 @@ const CHECKS: Record<number, (before: Snapshot, after: Snapshot) => void> = {
     for (const s of after.get('spaces')!)
       expect(Number(s.seq), String(s.id)).toBe(top.get(s.id as string) ?? 0);
   },
+  // Every space's records with content and their bytes, counted.
+  65: (before, after) => {
+    const want = new Map<string, { records: number; bytes: number }>();
+    for (const r of before.get('records')!) {
+      if (r.ciphertext === null) continue;
+      const space = r.space_id as string;
+      const n = want.get(space) ?? { records: 0, bytes: 0 };
+      // Snapshots render bytea as \x<hex>.
+      n.records += 1;
+      n.bytes += (String(r.ciphertext).length - 2) / 2;
+      want.set(space, n);
+    }
+    expect(want.size).toBeGreaterThan(1);
+    const got = new Map(
+      after
+        .get('space_usage')!
+        .map((u) => [u.space_id as string, { records: Number(u.records), bytes: Number(u.bytes) }]),
+    );
+    expect(got).toEqual(want);
+  },
   // Addresses known before count as verified.
   14: (_, after) => {
     for (const user of after.get('users')!)
@@ -489,6 +509,9 @@ const SEED: [table: string, rows: Row[]][] = [
       },
     ],
   ],
+  // Records and bytes per space (065, Sv7ZqwDn): the trigger keeps the seeded spaces' rows; this
+  // one is a space without records.
+  ['space_usage', [{ space_id: U2, records: 0, bytes: 0, _since: 65 }]],
   ['server_keys', [{ name: 'vapid', value: '{"publicKey":"pub","privateKey":"priv"}' }]],
   [
     'push_subscriptions',
