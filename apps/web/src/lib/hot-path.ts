@@ -97,7 +97,12 @@ export function installHotPathGuard() {
     runs[name] = (runs[name] ?? 0) + 1;
     const interaction = w.open;
     if (!interaction) return;
+    // (Deep: the builder's own frames in the kernel fill V8's default 10, and the caller, the
+    // one thing a report needs to name, was cut off: app-menu's report on CI, VZbYkqFI.)
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 80;
     const stack = (new Error().stack ?? '').split('\n').slice(2).join('\n');
+    Error.stackTraceLimit = limit;
     // (Anything that runs before the frame is in the window, a timer or a sync's merge too: `after`
     // and the stack tell the tap's own work from that.)
     reports.push({ name, interaction, after: Math.round(performance.now() - w.at), stack });
