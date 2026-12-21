@@ -5,29 +5,7 @@ import { port } from '#runtime';
 
 export type * from '@ensydo/core/calendar-fetch';
 
-// Not ported yet: runs as TS until ensydo-wasm exports its port.
-export const calendarLink: typeof core.calendarLink = /* @__PURE__ */ port(
-  'calendar-fetch.ts',
-  'calendarLink',
-  core.calendarLink,
-);
-export const calendarRequest: typeof core.calendarRequest = /* @__PURE__ */ port(
-  'calendar-fetch.ts',
-  'calendarRequest',
-  core.calendarRequest,
-);
-export const checkSize: typeof core.checkSize = /* @__PURE__ */ port(
-  'calendar-fetch.ts',
-  'checkSize',
-  core.checkSize,
-);
-export const fetchCalendarWith: typeof core.fetchCalendarWith = /* @__PURE__ */ port(
-  'calendar-fetch.ts',
-  'fetchCalendarWith',
-  core.fetchCalendarWith,
-);
-
-// Data: constants, schemas and error classes, passed through as they are.
+// The shell's (plugin.ts SHELL): stays TS by design, and moves out of the core.
 export const CALENDAR_MAX_BYTES: typeof core.CALENDAR_MAX_BYTES = /* @__PURE__ */ port(
   'calendar-fetch.ts',
   'CALENDAR_MAX_BYTES',
@@ -49,3 +27,23 @@ export const CalendarFetchFailure: typeof core.CalendarFetchFailure = /* @__PURE
   core.CalendarFetchFailure,
 );
 export type CalendarFetchFailure = core.CalendarFetchFailure;
+export const calendarLink: typeof core.calendarLink = /* @__PURE__ */ port(
+  'calendar-fetch.ts',
+  'calendarLink',
+  core.calendarLink,
+);
+export const calendarRequest: typeof core.calendarRequest = /* @__PURE__ */ port(
+  'calendar-fetch.ts',
+  'calendarRequest',
+  core.calendarRequest,
+);
+export const checkSize: typeof core.checkSize = /* @__PURE__ */ port(
+  'calendar-fetch.ts',
+  'checkSize',
+  core.checkSize,
+);
+export const fetchCalendarWith: typeof core.fetchCalendarWith = /* @__PURE__ */ port(
+  'calendar-fetch.ts',
+  'fetchCalendarWith',
+  core.fetchCalendarWith,
+);

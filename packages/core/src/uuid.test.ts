@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { randomUuid } from './uuid';
+import { formatUuid, randomUuid } from './uuid';
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -17,5 +17,18 @@ describe('randomUuid', () => {
     const ids = new Set(Array.from({ length: 50 }, randomUuid));
     expect(ids.size).toBe(50);
     for (const id of ids) expect(id).toMatch(V4);
+  });
+});
+
+describe('formatUuid', () => {
+  it('groups 32 hex digits 8-4-4-4-12', () => {
+    expect(formatUuid('00112233445566778899aabbccddeeff')).toBe(
+      '00112233-4455-6677-8899-aabbccddeeff',
+    );
+  });
+
+  it('cuts a short string as slice does, without throwing', () => {
+    expect(formatUuid('0011223344')).toBe('00112233-44---');
+    expect(formatUuid('')).toBe('----');
   });
 });
