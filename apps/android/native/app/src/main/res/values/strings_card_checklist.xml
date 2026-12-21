@@ -7,4 +7,8 @@
     <string name="checklist_add">Add an item</string>
     <string name="checklist_completed">Done (%1$d)</string>
     <string name="checklist_note_placeholder">Add a note</string>
+    <string name="checklist_item">Checklist item</string>
+    <string name="checklist_delete">Delete item</string>
+    <string name="toast_checklist_deleted">Checklist item deleted</string>
+    <string name="drag_reorder">Drag to reorder</string>
 </resources>

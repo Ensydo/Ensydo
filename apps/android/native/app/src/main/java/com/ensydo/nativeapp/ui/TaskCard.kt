@@ -837,6 +837,19 @@ fun TaskCardOverlay(
                                     val i = from.indexOfFirst { it.id == tap.line }
                                     if (i >= 0) to += from.removeAt(i).copy(done = tap.done)
                                 }
+                                is ChecklistTap.Edit -> for (lines in listOf(draftOpen, draftDone)) {
+                                    val i = lines.indexOfFirst { it.id == tap.line }
+                                    if (i >= 0) lines[i] = lines[i].copy(text = tap.text.replace('\n', ' '))
+                                }
+                                is ChecklistTap.Move -> {
+                                    val i = draftOpen.indexOfFirst { it.id == tap.line }
+                                    if (i >= 0) draftOpen.add(tap.to.coerceIn(0, draftOpen.size - 1), draftOpen.removeAt(i))
+                                }
+                                // A draft's line goes without a toast: nothing was saved yet.
+                                is ChecklistTap.Delete -> {
+                                    draftOpen.removeAll { it.id == tap.line }
+                                    draftDone.removeAll { it.id == tap.line }
+                                }
                             }
                         } else {
                             if (tap is ChecklistTap.Mode) {

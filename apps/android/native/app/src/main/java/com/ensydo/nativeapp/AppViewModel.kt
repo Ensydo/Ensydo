@@ -263,7 +263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
-            d.send { event(t.call, "restore").put("now", at).put("id", t.restore) }
+            d.send { event(t.call, "restore").put("now", at).put("id", t.restore).apply { if (t.line.isNotEmpty()) put("line", t.line) } }
             return
         }
         undoing = t
@@ -1846,7 +1846,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * A tap on task [id]'s checklist or the band's toggle: the core's `checklist` event, which
-     * splits the notes into lines and back, adds a line or ticks one, from the task as stored.
+     * splits the notes into lines and back, adds, ticks, edits, moves or deletes a line, from the
+     * task as stored (the core works out every order). A deleted line's toast offers Undo, the
+     * core's `restore`, as on the web.
      */
     fun checklist(id: String, tap: ChecklistTap) {
         if (unlockedAs == null) return
@@ -1856,7 +1858,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is ChecklistTap.Mode -> event("checklist", "mode").put("now", at).put("id", id).put("on", tap.on).apply { tap.body?.let { put("body", it) } }
                 is ChecklistTap.Add -> event("checklist", "add").put("now", at).put("id", id).put("text", tap.text)
                 is ChecklistTap.Tick -> event("checklist", "tick").put("now", at).put("id", id).put("line", tap.line).put("done", tap.done)
+                is ChecklistTap.Edit -> event("checklist", "edit").put("now", at).put("id", id).put("line", tap.line).put("text", tap.text)
+                is ChecklistTap.Move -> event("checklist", "move").put("now", at).put("id", id).put("line", tap.line).put("to", tap.to)
+                is ChecklistTap.Delete -> event("checklist", "delete").put("now", at).put("id", id).put("line", tap.line)
             }
+        }
+        if (tap is ChecklistTap.Delete) {
+            _undo.value = UndoToast(undo = 0, kind = "checklistDeleted", count = 1, call = "checklist", restore = id, line = tap.line)
         }
     }
 

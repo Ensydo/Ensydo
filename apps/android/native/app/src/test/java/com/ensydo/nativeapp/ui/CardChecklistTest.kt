@@ -17,6 +17,9 @@ import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -199,6 +202,62 @@ class CardChecklistTest {
         val note = CardModel.parse(org.json.JSONObject("""{"row":{"id":"n","title":"","done":false,"kind":"note"},"body":""}""")).checklist
         assertFalse(note.allowed)
         assertEquals(null, note.progress)
+    }
+
+    // A tap on a line's text edits it; Done keeps it as the core's Edit, and emptied it's deleted (gohxtBNy).
+    // @feature:tasks.checklist
+    @Test
+    fun aLinesTextIsEditedInPlace() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.onNodeWithTag("checklist-text-c2").performTextReplacement("  ")
+        compose.onNodeWithTag("checklist-text-c2").performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)", "t1:Delete(line=c2)"), heard)
+    }
+
+    // Ticking a line still being typed in keeps what was typed first (gohxtBNy).
+    // @feature:tasks.checklist
+    @Test
+    fun tickingALineBeingTypedKeepsItsText() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.onNodeWithTag("checklist-check-c1").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)", "t1:Tick(line=c1, done=true)"), heard)
+    }
+
+    // A swipe takes a line away; the shell's Undo puts it back (gohxtBNy).
+    // @feature:tasks.checklist
+    @Test
+    fun aSwipeDeletesALine() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Delete(line=c2)"), heard)
+    }
+
+    // Dragging a line's grip below the next sends the core where it went, not an order (gohxtBNy).
+    // @feature:tasks.checklist
+    @Test
+    fun aGripDragMovesALine() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-grip-c1").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 20f))
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 200f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
     }
 
     @Test
