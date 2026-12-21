@@ -175,6 +175,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'mirror.yml',
       'native-app.yml',
       'nightly.yml',
+      'perf.yml',
       'release.yml',
       'rust.yml',
     ]);

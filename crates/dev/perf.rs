@@ -18,20 +18,20 @@ pub fn sizes(default: &[usize]) -> Vec<usize> {
 }
 
 /// Notes a measurement: printed, and appended to `PERF_OUT` when it's set.
-///
-/// # Panics
-/// When `PERF_OUT` can't be written.
 pub fn note(test: &str, tasks: usize, what: &str, us: f64, bytes: usize) {
     let key = format!("{test}/{tasks}/{what}");
     println!("{key:<52} {us:>12.0} µs {bytes:>10} B");
     if let Ok(path) = std::env::var("PERF_OUT") {
         let line =
             serde_json::json!({ "key": key, "us": (us * 10.0).round() / 10.0, "bytes": bytes });
-        let mut file = std::fs::OpenOptions::new()
+        let written = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(path)
-            .expect("PERF_OUT can be written");
-        writeln!(file, "{line}").expect("PERF_OUT can be written");
+            .and_then(|mut file| writeln!(file, "{line}"));
+        // (perf-check.mjs then finds it missing, and fails.)
+        if let Err(e) = written {
+            println!("PERF_OUT can't be written: {e}");
+        }
     }
 }
