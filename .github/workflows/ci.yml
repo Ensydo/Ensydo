@@ -300,9 +300,10 @@ jobs:
           key: ${{ steps.keys.outputs.site }}
 
   # native-app.yml's caches (Gradle's, Robolectric's android-all jars, the Rust one), which only main
-  # saves and only its `apk` job writes: main's pushes skip `native` (the queue passed the commit),
-  # so without this the Robolectric cache was never saved and every run fetched the jars from
-  # Maven Central, which answered 429 (VaultTest and AlarmsTest red in the queue). Only `apk`.
+  # saves and only its `core` (Rust) and `unit` (Gradle, Robolectric) jobs write: main's pushes skip
+  # `native` (the queue passed the commit), so without this the Robolectric cache was never saved
+  # and every run fetched the jars from Maven Central, which answered 429 (VaultTest and AlarmsTest
+  # red in the queue). Only `core` and `unit`.
   warm-native:
     needs: warm
     if: needs.warm.outputs.native == 'true'
@@ -717,6 +718,17 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      # The crates the native app's jobs build (packages/release src/native-sees.ts), which the plan
+      # reads from a committed file: a change to the crates' dependencies must update it.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: The native app's crates
+        working-directory: .
+        run: node packages/release/src/cli.ts native-sees --check
 
   # Every crate's tests but the server's, which `test-rust-server` runs on every run.
   rust-test:

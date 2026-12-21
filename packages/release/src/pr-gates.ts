@@ -27,6 +27,7 @@ import {
   type MotionPick,
   type Tree,
 } from './motion-gating.ts';
+import { NATIVE_FIXED, nativeInputs, pathPattern } from './native-sees.ts';
 import { UNSEEN } from './unseen.ts';
 
 /** GitHub's CI itself: a change to it runs every part, the whole e2e suite and the emulator too. */
@@ -52,21 +53,17 @@ export const KERNEL_TESTS_SEE = [
 export const RUST_SEES = [/^crates\//];
 
 /**
- * What the native Android app's smoke run sees (native-app.yml, YAFjltcK): the app, the Capacitor
- * app's shared Kotlin it builds on, the crates (the core it binds, the Rust server it signs in to),
- * the CLI (its second device) with the packages it builds from and the dependencies, the
- * Dockerfile whose last stage runs the server, and the workflow itself.
+ * What the native Android app's jobs see (native-app.yml, YAFjltcK): what they build from, derived
+ * from the build graphs (native-sees.ts: the crates the core, the server and the CLI's kernel build
+ * from in `cargo metadata`; the Gradle build's projects and scripts; the CLI's workspace packages),
+ * the Cargo and pnpm workspaces' root files, crates/dev's scripts, the Dockerfile whose last stage
+ * runs the server, and the workflow itself. Not the crates none of them builds (ensydo-core-wasm,
+ * ensydo-sync-e2e), nor the crates' docs.
  */
-export const NATIVE_SEES = [
-  /^apps\/android\/native\//,
-  /^apps\/android\/android\/(shared\/|variables\.gradle$)/,
-  /^crates\/(?!docs\/|AGENTS\.md$)/,
-  /^apps\/cli\//,
-  /^packages\/(kernel|client)\//,
-  /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
-  /^Dockerfile$/,
-  /^\.github\/workflows\/native-app\.yml$/,
-];
+export const NATIVE_SEES = (() => {
+  const { crates, gradle, js } = nativeInputs();
+  return [...crates, ...gradle, ...js, ...NATIVE_FIXED].map(pathPattern);
+})();
 
 /**
  * What the native Android theme's check (ci.yml `tokens`) sees: the web CSS and the file that

@@ -32,9 +32,13 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   `packages/kernel`, `packages/test-support` or `crates/` (but the Rust server) changed
   (`KERNEL_TESTS_SEE`); **the Rust workspace's** rustfmt, clippy and tests
   (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
-  migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** emulator smoke
-  (`native-app.yml`, called by ci.yml's `native`) when the app, its shared Kotlin, the crates or the
-  CLI changed (`NATIVE_SEES`). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
+  migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** unit tests, APK and emulator smoke
+  (`native-app.yml`, called by ci.yml's `native`: `core` builds the Rust core for Android first, so
+  a broken Rust → NDK build fails in minutes; then `unit` and `apk` side by side, and `smoke` once
+  the APK is there) when what they build from changed (`NATIVE_SEES`, derived from the build graphs
+  in `native-sees.ts`: the crates the core, the server and the CLI's kernel build from in `cargo
+metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build; the CLI's
+  packages). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
   that list counts, so a new folder is checked until it's added there.
 - **The e2e suite runs on the kernel:** the app image (`Dockerfile`: the Rust server and the web
   app, which always builds on the Rust kernel's WASM since eZLsZ4zG) is what `e2e` tests, so a
@@ -52,7 +56,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   and `gate` passes on it. Only `warm` runs: it writes the caches pull requests read from main
   (theirs and the queue's stay under their own refs), and only those main doesn't have yet
   (`packages/release/src/cache-warm.ts`): the pnpm stores by the lockfile, the app image's build
-  cache by the build's sources (`dev/build-sources.sh`), the Dockerfile and `crates/` (the web app's scope `image-web` reads, and `image-server`'s compiled dependencies: the image's Rust server and its web app build on runners of their own, the server outside Docker with CI's cargo profile ([decision](decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md)), and `image` puts them together; the release builds the server in Docker with the shipping profile), the site image's by its dependencies, and the native app's Gradle and Robolectric caches (`warm-native` runs native-app.yml's `apk` with `warm`, whose failure there only leaves them unsaved).
+  cache by the build's sources (`dev/build-sources.sh`), the Dockerfile and `crates/` (the web app's scope `image-web` reads, and `image-server`'s compiled dependencies: the image's Rust server and its web app build on runners of their own, the server outside Docker with CI's cargo profile ([decision](decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md)), and `image` puts them together; the release builds the server in Docker with the shipping profile), the site image's by its dependencies, and the native app's Gradle and Robolectric caches (`warm-native` runs native-app.yml's `core` and `unit` with `warm`, whose failure there only leaves them unsaved).
   Without such a run, the always-on part runs.
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
   `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge

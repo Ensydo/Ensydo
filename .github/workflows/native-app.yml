@@ -4,8 +4,12 @@
 # sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
 # to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
 # not judged: a shared runner's emulator is too noisy for a limit).
-# Three jobs: `apk` and `server` (the Rust server and the CLI) build side by side, and `smoke`
-# runs the emulator once both are there; one job doing it all in a row took ~15 min.
+# The jobs (VZbYkqFI): `core` builds the Rust core for Android first, so a change that breaks the
+# Rust → NDK build fails in ~4 min and starts nothing else; then `unit` (the unit tests and the
+# screenshot checks), `apk` (the release APK alone) and `server` (the Rust server and the CLI) run
+# side by side, and `smoke` runs the emulator once the APK and the server are there, alongside the
+# unit tests. One job of core, unit tests and APK before the smoke run took ~12 min; the APK alone
+# after the core takes about half that, and the run's wall time is the longer of the two paths.
 # A gate (YAFjltcK): CI (ci.yml `native`) calls it when its plan finds a change it sees
 # (packages/release src/pr-gates.ts NATIVE_SEES), on pull requests, in the merge queue and in full
 # runs, and `gate` is red when it is. Run workflow starts it on its own.
@@ -17,18 +21,19 @@ permissions:
 on:
   workflow_call:
     inputs:
-      # ci.yml's `warm-native` on main's push: only `apk`, for the caches it saves on main (its
-      # Gradle and Robolectric caches, the Rust one), which main's skipped pushes don't run.
+      # ci.yml's `warm-native` on main's push: only `core` and `unit`, for the caches they save on
+      # main (the Rust one, the Gradle and Robolectric ones), which main's skipped pushes don't run.
       warm:
         type: boolean
         default: false
   workflow_dispatch:
 
 jobs:
-  # The core for the emulator and the APK, with the unit tests and screenshot checks.
-  apk:
+  # The core for the emulator and the APK (x86_64 only, the emulator's; a phone build adds
+  # arm64-v8a): its .so and Kotlin bindings, for `unit` and `apk`.
+  core:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -45,9 +50,52 @@ jobs:
           shared-key: native-app
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load). Like the
-      # Rust cache, saved on main only: by the nightly's full run (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md),
-      # and by ci.yml's `warm-native` when main's push finds it missing (the same key: change both).
+      # The toolchain is crates/rust-toolchain.toml's; the generator must be the uniffi version
+      # in Cargo.lock.
+      - name: Rust tools
+        timeout-minutes: 15
+        working-directory: crates
+        run: |
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      - name: Build the core
+        timeout-minutes: 20
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+
+      - name: Upload the core
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-rust-core
+          path: ${{ runner.temp }}/rust-core
+          retention-days: 1
+
+  # The unit tests and the screenshot checks (Robolectric, Roborazzi), with strict dependency
+  # verification as the release builds (apps/android/README.md, "Dependency verification"): a
+  # dependency changed without its pins fails here, not in the release. It also saves the Gradle and
+  # Robolectric caches on main, so when it's going to save them it assembles the APK too: the
+  # cache then holds what `apk` needs as well.
+  unit:
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Gradle's plugins and the wrapper distribution (Maven Central answers 429 under load). Saved
+      # on main only: by the nightly's full run (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md),
+      # and by ci.yml's `warm-native` when main's push finds it missing (the same key: change both,
+      # and `apk`'s).
       - name: Gradle cache
         id: gradle-cache
         timeout-minutes: 5
@@ -72,23 +120,12 @@ jobs:
           key: native-app-robolectric-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle') }}
           restore-keys: native-app-robolectric-
 
-      # The toolchain is crates/rust-toolchain.toml's; the generator must be the uniffi version
-      # in Cargo.lock.
-      - name: Rust tools
-        timeout-minutes: 15
-        working-directory: crates
-        run: |
-          rustup target add x86_64-linux-android
-          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
-          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
-
-      # x86_64 only: the emulator's. A phone build adds arm64-v8a.
-      - name: Build the core
-        timeout-minutes: 20
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+      - name: Download the core
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-rust-core
+          path: ${{ runner.temp }}/rust-core
 
       - name: Set up Node
         timeout-minutes: 5
@@ -103,21 +140,22 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
 
-      # Strict dependency verification, as the release builds (apps/android/README.md, "Dependency
-      # verification"): a dependency changed without its pins fails here, not in the release.
       # In ci.yml's `warm-native` a failure here (Maven Central's 429s, the case it warms against)
       # must not turn main's push run red, which holds the release (gh-release `notPassed`): it
       # only leaves the caches unsaved, and the next push tries again. The saves below need this
       # step to have passed, so a half-filled cache is never saved under the key.
-      - name: Unit tests and the APK
+      - name: Unit tests
         id: build
-        timeout-minutes: 20
+        timeout-minutes: 25
         continue-on-error: ${{ inputs.warm == true }}
         working-directory: apps/android/native
+        env:
+          SAVES: ${{ github.ref == 'refs/heads/main' && (steps.gradle-cache.outputs.cache-hit != 'true' || steps.robolectric-cache.outputs.cache-hit != 'true') }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" :shared:testDebugUnitTest :app:verifyRoborazziRelease :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+          tasks=(:shared:testDebugUnitTest :app:verifyRoborazziRelease)
+          if [ "$SAVES" = true ]; then tasks+=(:app:assembleRelease); fi
+          ./gradlew --no-daemon --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" "${tasks[@]}"
 
       - name: Save the Gradle cache
         timeout-minutes: 5
@@ -137,8 +175,59 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
+  # The release APK for the smoke run, alone: it doesn't wait for the unit tests.
+  apk:
+    needs: core
+    if: ${{ !inputs.warm }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # `unit`'s cache (the same key: change both), only read here.
+      - name: Gradle cache
+        timeout-minutes: 5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: native-app-gradle-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: native-app-gradle-
+
+      - name: Download the core
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-rust-core
+          path: ${{ runner.temp }}/rust-core
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Mermaid for the diagrams
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
+
+      - name: The APK
+        timeout-minutes: 20
+        working-directory: apps/android/native
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+
       - name: Upload the APK
-        if: ${{ !inputs.warm }}
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -195,7 +284,7 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # The emulator against the Rust server, the CLI as the account's second device.
+  # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   smoke:
     needs: [apk, server]
     if: ${{ !inputs.warm }}
