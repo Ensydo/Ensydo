@@ -155,6 +155,7 @@ export async function firstFrame(
           Element.prototype.animate = animate;
           removeEventListener('transitionrun', transition, { capture: true });
           for (const t of types) removeEventListener(t, input, { capture: true });
+          navigation.removeEventListener('navigate', traverse);
         },
       };
       const animate = Element.prototype.animate;
@@ -209,6 +210,14 @@ export async function firstFrame(
         started = true;
       }
       for (const t of types) addEventListener(t, input, { capture: true });
+      // Back and Forward: the page's own popstate listeners, there before ours, run before ours
+      // does (in the order they were added, capture or not), and one that starts the motion
+      // there (the card closing on Back) would be over before the input was seen. A traversal's
+      // `navigate` comes before its popstate.
+      const traverse = (e: NavigateEvent) => {
+        if (e.navigationType === 'traverse' && types.includes('popstate')) input();
+      };
+      navigation.addEventListener('navigate', traverse);
       w.__ff = ff;
     },
     { types: [...INPUT], within: within ?? null },

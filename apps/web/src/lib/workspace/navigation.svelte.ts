@@ -218,6 +218,8 @@ export class Navigation {
   #refused = '';
   /** Waiting for history.back() to land */
   #leavingSheet = $state(false);
+  /** A Back or Forward followed in its popstate, until the URL leaves the entry it was on (`from`) */
+  #landing: { from: string } | null = null;
   /** A new view waited for the sheets and dialogs closing with it to leave their entries */
   #layersLeft = $state(0);
   #waitedFor = -1;
@@ -300,6 +302,47 @@ export class Navigation {
       this.historyMove = true;
       void n.complete.finally(() => setTimeout(() => (this.historyMove = false)));
       return historyNudge(n.delta < 0, () => n.complete);
+    });
+
+    // Back or Forward on a phone within the view (an open task's entry left, or the task a link was
+    // in come back to): what's open follows in the popstate itself, as the effect below would once
+    // the URL has landed. SvelteKit's navigation first awaits its route's modules (a task of their
+    // own even when loaded), and on a busy runner the card began closing 4–5 frames after the Back
+    // (first-frame close-back and list-back; 164 ms of the close in the frame after). Only where
+    // that effect does no more than this: a phone's card (never enlarged), nothing else open
+    // over the view, no write or link of ours on its way. Until the URL leaves the entry, the
+    // writer below waits (`#landing`): it would write it or go Back again.
+    $effect(() => {
+      const popped = () => {
+        const path = location.pathname;
+        const open = ws.sel.selectedId;
+        if (!ws.shell.phone || !ws.shell.floatCard || ui.settings) return;
+        if (page.state.expanded || ws.shell.expandedId) return;
+        if (this.#linking || this.#fromLink !== null || !this.#wroteUrl || this.#pending) return;
+        if (this.#start !== null) return;
+        if (leavingEntry() || backPending() || this.#writing !== null || this.#landing) return;
+        if (path === this.#shown || path === this.#superseded || path === this.#here()) return;
+        const { view, task, unknown, settings } = parsePath(path, this.#links);
+        if (unknown || settings !== undefined || view === null || (!task && !open)) return;
+        if ((view === '' ? (this.#view.inbox?.id ?? '') : view) !== this.chosen) return;
+        const landing = (this.#landing = { from: page.url.pathname });
+        // (A traversal that never lands, cancelled or to the same path, doesn't hold the writer.)
+        setTimeout(() => {
+          if (this.#landing !== landing) return;
+          this.#landing = null;
+          this.#behind++;
+        }, 1500);
+        void closeLayers(false);
+        if (task) {
+          this.unfoldFor(task);
+          // (Before it's opened: its card opens over its row.)
+          if (task !== open) rowToMiddle(task);
+        }
+        ws.sel.selectedId = task;
+        this.#shown = path;
+      };
+      addEventListener('popstate', popped);
+      return () => removeEventListener('popstate', popped);
     });
 
     // Where the URL says to go: on start (unless it's "/": then where the user was last), and on
@@ -461,6 +504,12 @@ export class Navigation {
     $effect(() => {
       if (!ws.data.loaded || this.urlView === null || this.#pending || this.#linking) return;
       void this.#behind;
+      // Back or Forward followed in its popstate (above): until the URL has left the entry, it
+      // still says what was open there.
+      if (this.#landing) {
+        if (page.url.pathname === this.#landing.from) return;
+        this.#landing = null;
+      }
       const { selectedId } = ws.sel;
       // Back first: a goto before it lands would put SvelteKit's history out of step.
       if (backPending()) return this.#owe(selectedId);
