@@ -759,13 +759,15 @@
       name: id === me ? m.comment_you() : app.nameOf(id, email) || email || m.comment_someone(),
     }));
   });
+  /** Every tag of the shown tasks: once per view, not per letter typed (eZLsZ4zG) */
+  const viewTags = $derived(allTags(view));
   type Option = { filter: Filter; label: string; key: string };
   /** The values a kind can take, those that match what follows its prefix, minus the chips on */
   const options = $derived.by((): Option[] => {
     if (!pickKind) return [];
     const opts: Option[] =
       pickKind === 'tag'
-        ? matchOptions(allTags(view), (t) => t.tag, pickRest).map((t) => ({
+        ? matchOptions(viewTags, (t) => t.tag, pickRest).map((t) => ({
             filter: { kind: 'tag', tag: t.tag },
             label: t.tag,
             key: `tag:${t.tag}`,
@@ -934,7 +936,7 @@
   const tags = $derived.by<Hit[]>(() =>
     !typed || tasksOnly
       ? []
-      : searchTags(allTags(view), text)
+      : searchTags(viewTags, text)
           .slice(0, 5)
           .map((t) => ({
             key: `tag:${t.tag}`,

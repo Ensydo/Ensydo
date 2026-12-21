@@ -272,15 +272,39 @@ thread_local! {
     static LAST_TAGS: RefCell<LastTags> = const { RefCell::new((Vec::new(), None)) };
 }
 
+/// What `all_tags` reads of a task: its tags that are text, and whether `completedAt` is truthy.
+/// Read as such, not the whole task as JSON: at 10 000 tasks a `JSON.stringify` of each was most
+/// of the phone's search letter (eZLsZ4zG).
+fn tag_fields(t: &JsValue) -> Result<Obj, JsValue> {
+    let mut o = Obj::new();
+    if !t.is_object() {
+        return Ok(o);
+    }
+    let tags = get(t, "tags")?;
+    if let Some(tags) = tags.dyn_ref::<Array>() {
+        let tags = tags.iter().filter_map(|v| v.as_string()).map(Value::String);
+        o.insert("tags".to_owned(), Value::Array(tags.collect()));
+    }
+    let done = get(t, "completedAt")?.is_truthy();
+    o.insert("completedAt".to_owned(), Value::Bool(done));
+    Ok(o)
+}
+
 /// `tasks.ts` `allTags`
 #[wasm_bindgen(js_name = "tasks__allTags")]
 pub fn all_tags(view: &JsValue) -> Result<JsValue, JsValue> {
-    let mut parts: Vec<Objs> = Vec::new();
+    let mut parts: Vec<Vec<Obj>> = Vec::new();
     for l in lists(view)? {
-        parts.push(Objs::of(&get(&l, "open")?)?);
-        parts.push(Objs::of(&get(&l, "done")?)?);
+        for k in ["open", "done"] {
+            parts.push(
+                items(&get(&l, k)?)?
+                    .iter()
+                    .map(tag_fields)
+                    .collect::<Result<_, _>>()?,
+            );
+        }
     }
-    let refs: Vec<Vec<&Obj>> = parts.iter().map(Objs::refs).collect();
+    let refs: Vec<Vec<&Obj>> = parts.iter().map(|p| p.iter().collect()).collect();
     let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
     let out = kernel::all_tags(&slices, &collate);
     LAST_TAGS.with(|last| {
