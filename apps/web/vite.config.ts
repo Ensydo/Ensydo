@@ -46,6 +46,9 @@ const kernelBuild = new URL('../../crates/ensydo-wasm/shim/build.sh', import.met
 /** Builds the kernel's WASM when the checkout has none, once a build or `vite dev` starts. */
 const kernel = (): PluginOption => ({
   name: 'ensydo-kernel-build',
+  // (`vite dev` serves only what's allowed, and SvelteKit's list is the app's own folders: the
+  // kernel's WASM, outside them, came back 403 and the app never started)
+  config: () => ({ server: { fs: { allow: [new URL('.', kernelGlue).pathname] } } }),
   buildStart() {
     if (existsSync(kernelGlue)) return;
     if (!existsSync(kernelBuild))
