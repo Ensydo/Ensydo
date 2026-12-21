@@ -980,7 +980,7 @@ export const ROW_LISTS: DemoList[] = [
         tasks: [
           {
             title:
-              'Energy bill: find out why the monthly gas bill went up ~10 % and cut it (heating, hot water, old boiler)',
+              'Energy bill: find out why the monthly gas bill went up ~10 % and cut it (heating, hot water, an old gas boiler)',
             body: NOTE,
           },
           {
@@ -997,7 +997,7 @@ export const ROW_LISTS: DemoList[] = [
           },
           {
             title:
-              'Bike: the gears skip across the middle cogs, the chain sometimes jumps once (uphill) After the service in May: on the long climb home it slips in about 1 of 2 rides, so the shop says a new cassette',
+              'Bike: the gears skip across the middle cogs, the chain sometimes jumps once (uphill) After the service in May: on the long climb home it slips in about 1 of 2 rides, so the shop says a new cassette, maybe the chain and rings too',
             note: true,
             comments: 1,
           },
@@ -1007,7 +1007,7 @@ export const ROW_LISTS: DemoList[] = [
           },
           {
             title:
-              'make a mood board that explores the look of the living room and the hall, i.e. wall colours, curtain and rug styles, lamp shades, sofa placement (where it sits relative to the window and the door), and lighting',
+              'make a mood board that explores the look of the living room and the hall, i.e. wall colours, curtain and rug styles, lamp shades, sofa placement (where it sits relative to the window and the door), and the lighting',
             tags: ['design'],
           },
         ],
