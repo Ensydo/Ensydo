@@ -291,7 +291,10 @@ fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
             or(f, key, default)
         }
     };
-    let mut t = Obj::new();
+    // Sized once for the 33 fields a task gets here and in `shown_task`, and a few to spare: it
+    // isn't grown (and rehashed) four times on the way, nor left with room for 64 (a large
+    // account holds one per task: docs/decisions/2026-12-21-memory-ceiling.md).
+    let mut t = Obj::with_capacity(36);
     t.insert("id".into(), r.id.clone().into());
     t.insert("listId".into(), r.space_id.clone().into());
     t.insert("kind".into(), if note { "note" } else { "task" }.into());
