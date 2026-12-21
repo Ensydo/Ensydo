@@ -6,7 +6,13 @@ import { tick, untrack } from 'svelte';
 import type NewTaskDraft from '#lib/components/app/NewTaskDraft.svelte';
 import type { Place } from '#lib/new-task.js';
 import type { DraftHandoff } from '#lib/kept-draft.svelte.js';
-import { keyboardComing, keyboardOverlaid, onIme, releaseKeyboard } from '#lib/keyboard.svelte.js';
+import {
+  imeMotion,
+  keyboardComing,
+  keyboardOverlaid,
+  onIme,
+  releaseKeyboard,
+} from '#lib/keyboard.svelte.js';
 import type { Task } from '#lib/tasks.js';
 import { EVENING, NOTES_WEEK, OVERDUE, PINNED, type TaskGroup } from '#lib/arrange.js';
 import { addDays } from '#lib/dates.js';
@@ -184,8 +190,12 @@ function keyboardRoom(scroller: HTMLElement, end: number) {
   });
   return () => {
     if (scroller.dataset.keyboardRoom === undefined) return;
-    // (Its card closed before the keyboard came, or it never does: a hardware keyboard.)
+    // (Its card closed before the keyboard came, or it never does: a hardware keyboard. Not while
+    // the app's keyboard is still up over the page: its going takes the room with it, above. The
+    // card closes a moment before the keyboard starts to go, and a check in that moment dropped
+    // the room in one frame, the list jumping down while the keyboard still covered it, eZLsZ4zG.)
     gone = setInterval(() => {
+      if (keyboardOverlaid.current && imeMotion.current?.top != null) return;
       if (
         !document.querySelector(
           'main :is([data-testid=new-task-card]:not([data-leaving]), [data-new-task-mark])',
