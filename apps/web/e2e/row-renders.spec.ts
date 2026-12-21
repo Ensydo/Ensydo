@@ -31,6 +31,10 @@ async function open(page: Page) {
     s.open('/today');
   });
   await expect(tasks(page).filter({ hasText: 'Errand 5' })).toHaveCount(1);
+  // Every row built: past the first screen they come in batches after it's painted
+  // (data.firstRows), and on a busy runner the last batch came during the open and its 5 new rows
+  // were counted as redrawn (fQ0FOJLl).
+  await expect(tasks(page)).toHaveCount(TITLES.length);
   await settled(page);
 }
 
