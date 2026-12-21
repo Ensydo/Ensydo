@@ -554,11 +554,18 @@ test('phone app: the task sheet rides the keyboard', async ({ page }) => {
   });
 });
 
-test('phone app: + in place, the list comes back down with the keyboard, never jumps', async ({
-  page,
-}) => {
-  // (kvTrJycN: the room made below the list for the keyboard outlived it, the keyboard over the
-  // page: half a second after it had gone the list jumped down by its height in one frame.)
+for (const late of [0, 600])
+  test(`phone app: + in place, the list comes back down with the keyboard, never jumps${late ? ', the keyboard going a moment after the card' : ''}`, async ({
+    page,
+  }) => {
+    // (kvTrJycN: the room made below the list for the keyboard outlived it, the keyboard over the
+    // page: half a second after it had gone the list jumped down by its height in one frame.
+    // eZLsZ4zG: the card closes a moment before the keyboard starts to go, and the room was
+    // dropped in one frame when the check for a closed card came in that moment.)
+    await plusInPlace(page, late);
+  });
+
+async function plusInPlace(page: Page, late: number) {
   const stage = await openStage(page, 'phone-new', { init: touchOnlyPhone });
   await page.evaluate((top) => {
     window.motionStage!.appKeyboard();
@@ -594,6 +601,7 @@ test('phone app: + in place, the list comes back down with the keyboard, never j
   await ime(page, KEYBOARD_TOP);
   await page.waitForTimeout(800);
   await page.keyboard.press('Escape');
+  if (late) await page.waitForTimeout(late);
   await ime(page, null);
   await page.waitForTimeout(1500);
   const rows = await page.evaluate(() => {
@@ -613,9 +621,9 @@ test('phone app: + in place, the list comes back down with the keyboard, never j
   const upAt = rows.findIndex(([, kb]) => kb === KEYBOARD_TOP);
   const gone = rows.findIndex(([, kb], i) => i > upAt && kb === VIEWPORTS.phone.height);
   expect(gone, `the keyboard went: ${shownRows}`).toBeGreaterThan(upAt);
-  const late = rows[Math.min(rows.length - 1, gone + 3)]![0];
-  expect(late, `down with the keyboard: ${shownRows}`).toBeGreaterThan(before - 20);
-});
+  const down = rows[Math.min(rows.length - 1, gone + 3)]![0];
+  expect(down, `down with the keyboard: ${shownRows}`).toBeGreaterThan(before - 20);
+}
 
 test('phone app: the task sheet closed with the keyboard up goes all the way', async ({ page }) => {
   // (Standing on the keyboard, which goes as it closes, it grows by the keyboard's height: gone by

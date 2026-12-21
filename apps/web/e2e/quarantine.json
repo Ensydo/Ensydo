@@ -36,12 +36,6 @@
     "runs": [7422, 7074]
   },
   {
-    "test": "e2e-motion/card-ime.spec.ts › phone app: + in place, the list comes back down with the keyboard, never jumps",
-    "task": "SALfXwIA",
-    "since": "2026-12-05",
-    "runs": [10325, 10127]
-  },
-  {
     "test": "e2e/app-menu.spec.ts › the account menu has Get the apps, and Help with Website and Reload page (hID4XxuF)",
     "task": "EeVEKqK4",
     "since": "2026-12-05",
