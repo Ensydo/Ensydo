@@ -11,9 +11,12 @@
 )]
 use std::time::Instant;
 
-use ensydo_kernel::view::{Record, ViewBuilder, ViewDelta, ViewOptions};
+use ensydo_kernel::view::{ListOut, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+
+#[path = "../../dev/perf.rs"]
+mod perf;
 
 const LISTS: usize = 40;
 
@@ -201,6 +204,37 @@ fn a_change_costs_the_same_at_2k_and_20k_tasks() {
     }
 }
 
+/// What the view hands the shell for `delta` (the web's binding makes objects only for what a
+/// delta names): the tasks it names and the lists it names, with their task ids, as JSON bytes.
+fn bridge_bytes(view: &ViewData, delta: &ViewDelta) -> usize {
+    let tasks: usize = delta
+        .tasks
+        .iter()
+        .filter_map(|c| view.tasks.get(&c.id))
+        .map(json_len)
+        .sum();
+    let lists: usize = delta
+        .lists
+        .iter()
+        .filter_map(|id| view.all_lists.get(id))
+        .map(list_len)
+        .sum();
+    tasks + lists
+}
+
+fn json_len(v: &serde_json::Map<String, Value>) -> usize {
+    serde_json::to_string(v).map_or(0, |s| s.len())
+}
+
+/// A list as the shell gets it: its fields and its tasks' ids.
+fn list_len(l: &ListOut) -> usize {
+    let ids = |ids: &[String]| ids.iter().map(|id| id.len() + 3).sum::<usize>();
+    json_len(&l.fields) + ids(&l.open) + ids(&l.done) + ids(&l.trashed)
+}
+
+/// The performance guard's numbers (DR-3): the view built at once, and each change, with what
+/// it hands the shell, at `PERF_SIZES` (2,000 and 20,000 tasks by default; the nightly
+/// `perf.yml` runs 20,000 and 100,000).
 #[test]
 #[ignore = "a measurement: run with --release --ignored --nocapture"]
 fn a_change_by_account_size() {
@@ -210,18 +244,19 @@ fn a_change_by_account_size() {
         me: Some("me"),
         watched: &watched,
     };
-    for n in [300, 5_000, 20_000, 100_000] {
+    for n in perf::sizes(&[2_000, 20_000]) {
         let mut b = builder(n, &options);
         let t0 = Instant::now();
-        let _ = b.build(&options);
-        let full = t0.elapsed().as_secs_f64() * 1e3;
-        let times: Vec<String> = measure(&mut b, &options, 0, 9)
-            .iter()
-            .map(|(_, t)| format!("{t:.0}"))
-            .collect();
-        println!(
-            "{n:>7} tasks: build at once {full:.0} ms; a change (µs): {}",
-            times.join(" / ")
-        );
+        let built = std::hint::black_box(b.build(&options));
+        let full = t0.elapsed().as_secs_f64() * 1e6;
+        // What the first view hands the shell: every task and list.
+        let whole: usize = built.tasks.values().map(json_len).sum::<usize>()
+            + built.all_lists.values().map(list_len).sum::<usize>();
+        perf::note("view_scale", n, "build", full, whole);
+        measure(&mut b, &options, 0, 3);
+        for (kind, (deltas, t)) in measure(&mut b, &options, 3, 9).iter().enumerate() {
+            let bytes = deltas.last().map_or(0, |d| bridge_bytes(b.view(), d));
+            perf::note("view_scale", n, &format!("change{kind}"), *t, bytes);
+        }
     }
 }

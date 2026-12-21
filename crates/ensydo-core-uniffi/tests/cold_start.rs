@@ -2,9 +2,9 @@
 //! (iwSTm6K1): the store opened on its file, the core started, Today shown, each storage request
 //! carried out by the store (`SqliteStore.carryOut`, on the store's thread in the app) and
 //! resolved without JSON (`Core.resolveStored`). A first run keeps the screens (`keep`, as the
-//! app going to the background); the start timed is the next one. `-- --ignored --nocapture`
+//! app going to the background); the start timed is the next one. `-- --nocapture`
 //! prints its steps at 2,000 and 20,000 tasks (`HUGE=1`: every task in the Inbox;
-//! `SIZES=<n,n>`): when Today shows (what was kept), when every record is read, and the longest
+//! `PERF_SIZES=<n,n>`): when Today shows (what was kept), when every record is read, and the longest
 //! call on the core's thread (what an event waits for at most meanwhile).
 #![expect(
     clippy::unwrap_used,
@@ -23,6 +23,9 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
+
+#[path = "../../dev/perf.rs"]
+mod perf;
 
 const KEY: &str = "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=";
 /// 2026-12-15 12:00 in Berlin.
@@ -100,6 +103,8 @@ struct Spent {
     longest: Duration,
     /// The store's work (the app's store thread).
     store: Duration,
+    /// What crossed from the core to the shell: its messages (JSON and bytes) and Today's model.
+    bytes: usize,
 }
 
 /// The app's loop, its threads in turn: events first (on the core's thread), then each storage
@@ -134,6 +139,7 @@ impl Shell {
         let at = Instant::now();
         let batch = call(&self.core);
         let took = at.elapsed();
+        self.spent.bytes += batch.json.len() + batch.bytes.len();
         self.spent.core += took;
         self.spent.longest = self.spent.longest.max(took);
         let requests: Vec<Value> = serde_json::from_str(&batch.json).unwrap();
@@ -155,13 +161,11 @@ impl Shell {
             ));
         }
         if self.spent.today.is_none()
-            && self
-                .core
-                .screen(TODAY)
-                .unwrap()
-                .is_some_and(|m| !m.contains("loading"))
+            && let Some(today) = self.core.screen(TODAY).unwrap()
+            && !today.contains("loading")
         {
             self.spent.today = Some(self.began.elapsed());
+            self.spent.bytes += today.len();
         }
     }
 
@@ -193,16 +197,17 @@ impl Shell {
     }
 }
 
+/// Runs in every build: at 2,000 tasks in a debug build (CI's `rust-test`), at 2,000 and
+/// 20,000 in release; the nightly performance guard (DR-3, `perf.yml`) at 20,000 and 100,000.
 #[test]
-#[ignore = "a measurement: -- --ignored --nocapture"]
 fn cold_start_at_scale() {
     let huge = std::env::var("HUGE").is_ok_and(|h| !h.is_empty());
-    let sizes: Vec<usize> = std::env::var("SIZES")
-        .unwrap_or_else(|_| "2000,20000".to_owned())
-        .split(',')
-        .map(|n| n.trim().parse().unwrap())
-        .collect();
-    for tasks in sizes {
+    let default: &[usize] = if cfg!(debug_assertions) {
+        &[2_000]
+    } else {
+        &[2_000, 20_000]
+    };
+    for tasks in perf::sizes(default) {
         let dir = std::env::temp_dir().join(format!("ensydo-cold-{}-{tasks}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -244,6 +249,14 @@ fn cold_start_at_scale() {
             s.longest,
             s.store
         );
+        // Today shows (what the first start kept) before every record is read.
+        let today = s.today.expect("Today shows");
+        assert!(today <= s.loaded, "Today at {today:?}, loaded at {:?}", s.loaded);
+        let us = |d: Duration| d.as_secs_f64() * 1e6;
+        let name = if huge { "cold_start-huge" } else { "cold_start" };
+        perf::note(name, tasks, "today", us(today), s.bytes);
+        perf::note(name, tasks, "loaded", us(s.loaded), s.bytes);
+        perf::note(name, tasks, "longest", us(s.longest), s.bytes);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
