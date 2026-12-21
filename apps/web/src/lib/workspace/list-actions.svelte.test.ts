@@ -10,8 +10,11 @@ const listWrites = vi.hoisted(() => [] as Record<string, unknown>[]);
 const written = vi.hoisted(() => [] as { id: string; tags: string[] }[]);
 /** Writes made (each a view update, a flip and a sync) */
 const writes = vi.hoisted(() => ({ n: 0 }));
+/** The ID `newIdNow` gives; none (null): a new list shows once it's read back */
+const idNow = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock('@ensydo/kernel', async (original) => ({
   ...(await original<typeof import('@ensydo/kernel')>()),
+  newIdNow: () => idNow.id,
   createList: async () => 'made',
   updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
     listWrites.push(changes);
@@ -62,6 +65,20 @@ describe('ListActions.newList', () => {
     t.land('errands');
     await made;
     expect(t.nav.current).toBe('errands');
+  });
+
+  it('shows a plain list at once, under the ID chosen now', async () => {
+    idNow.id = 'now';
+    try {
+      const t = setUp();
+      const made = t.lists.newList(errands);
+      expect(t.nav.current).toBe('now');
+      t.land('now');
+      await made;
+      expect(t.nav.current).toBe('now');
+    } finally {
+      idNow.id = null;
+    }
   });
 
   it('leaves a view picked while it was written, even the one shown before (ZBXezSXv)', async () => {

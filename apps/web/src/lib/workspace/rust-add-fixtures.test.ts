@@ -406,7 +406,21 @@ async function run(c: Case) {
 }
 
 describe('the Rust core’s quick add fixtures', () => {
-  beforeEach(() => vi.useFakeTimers());
+  // Not Intl: the kernel reads a zone's offsets from Intl.DateTimeFormat, which the fake one
+  // answers in the zone the process had when it was made.
+  beforeEach(() =>
+    vi.useFakeTimers({
+      toFake: [
+        'Date',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'setImmediate',
+        'clearImmediate',
+      ],
+    }),
+  );
   afterEach(() => vi.useRealTimers());
 
   it('add.fixture.json holds what quick add and addTask make', async () => {

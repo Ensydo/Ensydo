@@ -2,23 +2,24 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vitest/config';
 
 /**
- * The web's unit tests run on the core's TS, as they did before @ensydo/kernel: its entry points
- * take `runtime-browser.ts` (the TS) for `#runtime`, also in the node project, where they'd take
- * whatever kernel the checkout has built. Running them on the kernel is a later step of
- * docs/decisions/2026-12-21-no-typescript-core.md (eZLsZ4zG).
+ * The web's unit tests run on the Rust kernel: @ensydo/kernel's entry points take its Node loader
+ * (`runtime.ts`: the checkout's kernel build, crates/ensydo-wasm/shim/build.sh) for `#runtime`,
+ * also in the client project, whose `browser` condition would pick the browser's loader (it
+ * fetches the WASM, which a test can't). CI sets ENSYDO_KERNEL_TEST=required, so a missing
+ * build fails instead of running the core's TS (docs/decisions/2026-12-21-no-typescript-core.md).
  */
-const tsCore: Plugin = {
-  name: 'ensydo-kernel-ts',
+const onKernel: Plugin = {
+  name: 'ensydo-kernel-node',
   enforce: 'pre',
   resolveId(source, importer) {
     if (source === '#runtime' && importer?.split('?')[0]!.includes('/packages/kernel/src/'))
-      return new URL('../../packages/kernel/src/runtime-browser.ts', import.meta.url).pathname;
+      return new URL('../../packages/kernel/src/runtime.ts', import.meta.url).pathname;
   },
 };
 
 export default defineConfig({
   // Compiles runes in .svelte.ts modules (#lib/format.svelte.ts, imported by dates.ts).
-  plugins: [svelte(), tsCore],
+  plugins: [svelte(), onKernel],
   test: {
     passWithNoTests: true,
     projects: [

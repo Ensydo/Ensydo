@@ -748,7 +748,7 @@ jobs:
 
   # The web app's unit tests, in 2 shards (3 minutes in one job).
   test-web:
-    needs: reuse
+    needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -778,11 +778,19 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # The web's tests run on the kernel (apps/web/vitest.config.ts).
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+
       # The messages and the tsconfig the tests read (pnpm check writes them in `check`).
       - name: Test
         working-directory: apps/web
         env:
           SHARD: ${{ matrix.shard }}
+          ENSYDO_KERNEL_TEST: required
         run: |
           pnpm i18n
           pnpm exec svelte-kit sync
@@ -799,7 +807,7 @@ jobs:
 
   # Every other package's tests with coverage (their floors), as `pnpm test:coverage` runs them.
   test-rest:
-    needs: reuse
+    needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -825,8 +833,17 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # What imports @ensydo/kernel runs on it (packages/kernel/src/runtime.ts).
+      - name: Download the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+
       # Some read the web app's files (packages/release's motion gating its tsconfig), some the
       # checkout's git (same-tree.test.ts): the container's user doesn't own it.
+      # (Not ENSYDO_KERNEL_TEST=required: the CLI's sqlite.test.ts runs the bundle it builds, which
+      # embeds only crates/dev/cli-kernel.sh's kernel.)
       - name: Test
         run: |
           git config --global --add safe.directory "$PWD"
