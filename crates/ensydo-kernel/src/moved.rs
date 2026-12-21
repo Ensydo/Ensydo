@@ -1,22 +1,29 @@
 //! Port of `packages/core/src/repo/moved.ts`: the pure parts the engine uses ([`changed_since`],
 //! [`rescued_ids`]), how a kept record merges into its moved copy ([`merge_into_moved`]) and
-//! the IDs of moved copies ([`MovedIds`]). What brings a purged task's kept changes over to
-//! where it moved (`rejoinMoved`, `moveComment`) is the repo layer's and stays TS.
+//! the IDs of moved copies ([`MovedIds`]), and what brings a purged task's kept changes over to
+//! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
+//! found what a move left behind.
 
-use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
 
 use crate::js::{canonical_json, cmp_utf16};
 use crate::keys::moved_record_id;
 use crate::legacy_labels::old_moved_id;
+use crate::merge::merge_payloads;
 use crate::merge::{
     MERGE_STRATEGIES, MergeError, Obj, Strategy, merge_base, merge_entry, merge_text, set_fields,
     time_of,
 };
-use crate::repo::items::CopyIds;
-use crate::sync::engine::{Rescued, SyncEngine};
+use crate::repo::items::{CopyIds, NoMoved, move_tree, update_item};
+use crate::repo::write::{key_id_for, update_fields};
+use crate::repo::{fail, fields_of, str_field, truthy, type_of};
+use crate::sync::engine::{RecordRef, Rescued, SyncEngine};
 use crate::sync::shell::Shell;
-use crate::sync::storage::StorageAdapter;
-use crate::sync::transport::Transport;
+use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_types::protocol::SpaceRole;
 
 /// What [`changed_since`] returns: a kept record for `mergeIntoMoved` and its synced version.
 #[derive(Debug, Clone, PartialEq)]
@@ -277,6 +284,443 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T
             moved_record_id(record_id, under_id)?
         })
     }
+}
+
+/// `newest`: an entry's newest time (its own, or one of its values').
+fn newest(e: &Value) -> String {
+    let mut best = e
+        .get("t")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    if let Some(Value::Object(ts)) = e.get("ts") {
+        for t in ts.values().filter_map(Value::as_str) {
+            if cmp_utf16(t, &best).is_gt() {
+                t.clone_into(&mut best);
+            }
+        }
+    }
+    best
+}
+
+/// `copyFiles`: copies files to another list's space (under `item` there); leaves out those the
+/// server no longer has (purged with their task a day ago), fails on other failures. Returns the
+/// IDs copied.
+async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    from: &str,
+    to: &str,
+    item: &str,
+    file_ids: &[String],
+) -> crate::repo::Result<BTreeSet<String>> {
+    let mut copied = BTreeSet::new();
+    for id in file_ids {
+        let file = FileRef {
+            space: from.to_owned(),
+            id: id.clone(),
+        };
+        match engine.files()?.copy(&file, to, item, None).await {
+            Ok(()) => {
+                copied.insert(id.clone());
+            }
+            Err(TransportError::Http { status: 404, .. }) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(copied)
+}
+
+/// A payload's attachments, empty if none.
+fn attachments_of(p: &Obj) -> Obj {
+    fields_of(p)
+        .get("attachments")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// `p` with its attachments filtered to those `keep` says yes to.
+fn with_attachments(p: &Obj, keep: impl Fn(&str) -> bool) -> Obj {
+    let attachments: Obj = attachments_of(p)
+        .into_iter()
+        .filter(|(id, _)| keep(id))
+        .collect();
+    let mut fields = fields_of(p).clone();
+    fields.insert("attachments".into(), Value::Object(attachments));
+    let mut out = p.clone();
+    out.insert("fields".into(), Value::Object(fields));
+    out
+}
+
+/// `bringFiles`: a kept record's attachments that the copy (`to`) lacks and that were added here:
+/// their files are in the old list's space. Copied over to the copy's (under `item`); those that
+/// can't be are left out of what's merged.
+async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kept: &Obj,
+    from: &str,
+    to: &LocalRecord,
+    item: &str,
+    since: &str,
+) -> crate::repo::Result<Obj> {
+    let mine = attachments_of(kept);
+    let there = to.payload.as_ref().map(attachments_of).unwrap_or_default();
+    let added: Vec<String> = mine
+        .iter()
+        .filter(|(id, a)| {
+            !there.contains_key(*id)
+                && !truthy(a.get("fields").and_then(|f| f.get("deletedAt")))
+                && cmp_utf16(&newest(a), since).is_gt()
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    if added.is_empty() || from == to.space_id {
+        return Ok(kept.clone());
+    }
+    let copied = copy_files(engine, from, &to.space_id, item, &added).await?;
+    Ok(with_attachments(kept, |id| {
+        !added.iter().any(|a| a == id) || copied.contains(id)
+    }))
+}
+
+/// `mergeKept`: merges a kept record into its moved copy `to` (`mergeIntoMoved`), as an edit
+/// made here.
+async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kept: &Rescued,
+    to: &LocalRecord,
+) -> crate::repo::Result<()> {
+    let kind = type_of(&kept.payload).to_owned();
+    let since = kept
+        .synced
+        .as_ref()
+        .filter(|s| s.get("type").and_then(Value::as_str) == Some(kind.as_str()))
+        .and_then(|s| s.get("t"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let ready = bring_files(engine, &kept.payload, &kept.space_id, to, &to.id, since).await?;
+    let key_id = engine
+        .current_key_id(&to.space_id)
+        .await?
+        .unwrap_or_else(|| to.key_id.clone());
+    let clock = engine.edit_clock();
+    let mut next = |previous: &str| clock(previous);
+    let r = RecordRef {
+        space_id: to.space_id.clone(),
+        id: to.id.clone(),
+        key_id,
+    };
+    engine
+        .write_many(
+            std::slice::from_ref(&r),
+            |cur, _| {
+                let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
+                    return Err(fail(format!("No {kind} {}", to.id)));
+                };
+                Ok(
+                    merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
+                        .unwrap_or_else(|| cur.clone()),
+                )
+            },
+            true,
+        )
+        .await
+}
+
+/// `moveComment`: puts a comment under the task it was moved to (`to_id`, in `to_space`), in
+/// that task's list: a copy, then a purge.
+///
+/// # Errors
+/// The engine's; a file copy's other than a 404.
+pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    r: &LocalRecord,
+    to_id: &str,
+    to_space: &str,
+) -> crate::repo::Result<()> {
+    let Some(p) = r.payload.as_ref() else {
+        return Err(fail(format!("No comment {}", r.id)));
+    };
+    let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
+    let files: Vec<String> = attachments_of(p)
+        .iter()
+        .filter(|(_, a)| !truthy(a.get("fields").and_then(|f| f.get("deletedAt"))))
+        .map(|(id, _)| id.clone())
+        .collect();
+    let copied = copy_files(engine, &r.space_id, to_space, &id, &files).await?;
+    let base = if fields_of(p).contains_key("attachments") {
+        with_attachments(p, |f| !files.iter().any(|x| x == f) || copied.contains(f))
+    } else {
+        p.clone()
+    };
+    let clock = engine.edit_clock();
+    let next = set_fields(
+        &base,
+        &[("item".to_owned(), Some(json!(to_id)))],
+        &mut |previous: &str| clock(previous),
+    )?;
+    let key_id = key_id_for(engine, to_space).await?;
+    let target = RecordRef {
+        space_id: to_space.to_owned(),
+        id: id.clone(),
+        key_id,
+    };
+    // Another device may have made it already: one record, merged.
+    engine
+        .write(&target, |cur| match cur {
+            Some(cur) if type_of(cur) == "comment" => Ok(merge_payloads(cur, &next, None)?),
+            _ => Ok(next.clone()),
+        })
+        .await?;
+    engine
+        .purge(std::slice::from_ref(&r.id), std::slice::from_ref(r), &[id])
+        .await
+}
+
+/// The task or parent a comment or subtask names.
+fn ref_of(r: &LocalRecord) -> Option<&str> {
+    let p = r.payload.as_ref()?;
+    match type_of(p) {
+        "comment" => str_field(fields_of(p), "item"),
+        "item" => str_field(fields_of(p), "parent"),
+        _ => None,
+    }
+}
+
+/// `mayHaveLeftBehind`: whether a move may have left something behind around these IDs (what a
+/// sync purged, a moved task's former IDs, tasks missing here, kept records): a kept record of
+/// one of them, or a comment or subtask of one that isn't here. Reads those by index
+/// (`children_of`), not every record: most syncs that bring a move bring the whole tree along,
+/// and nothing is left behind (QzSMKMke).
+async fn may_have_left_behind<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    ids: &[String],
+) -> crate::repo::Result<bool> {
+    if rescued_ids(&engine.rescued().await?)
+        .iter()
+        .any(|id| ids.contains(id))
+    {
+        return Ok(true);
+    }
+    let kids = engine.storage.children_of(ids).await?;
+    let mut refs: Vec<String> = Vec::new();
+    for r in &kids {
+        if let Some(id) = ref_of(r).filter(|id| !id.is_empty())
+            && !refs.iter().any(|x| x == id)
+        {
+            refs.push(id.to_owned());
+        }
+    }
+    Ok(!refs.is_empty()
+        && engine
+            .storage
+            .get_many(&refs)
+            .await?
+            .iter()
+            .any(Option::is_none))
+}
+
+/// `rejoinMoved`: brings what moves left behind over to where it went (see `repo/moved.ts`):
+/// - merges the edits kept of a purged task ([`SyncEngine::rescued`]) into the live task whose
+///   `formerIds` name it, and those of a purged comment into the comment's moved copy;
+/// - puts comments and subtasks whose task is gone but named in a live task's `formerIds` under
+///   that task: moved into its list under IDs every device derives the same, so two devices
+///   doing it make one record.
+///
+/// With `ids` (what a sync found to look at), it reads everything only when something around
+/// them was left behind ([`may_have_left_behind`]). Tests: `repo/moved-reads.test.ts` and the
+/// move cases of `sync/engine.test.ts`, on the kernel.
+///
+/// # Errors
+/// The engine's; a file copy's other than a 404.
+pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    ids: Option<&[String]>,
+) -> crate::repo::Result<()> {
+    if let Some(ids) = ids
+        && !may_have_left_behind(engine, ids).await?
+    {
+        return Ok(());
+    }
+    let all = engine.storage.all().await?;
+    let here: BTreeSet<&str> = all.iter().map(|r| r.id.as_str()).collect();
+    let by_id: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect();
+    // The live task each former ID went to; of two (moved at once on two devices), the same one
+    // on every device.
+    let mut moved_to: BTreeMap<String, &LocalRecord> = BTreeMap::new();
+    for r in &all {
+        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
+            continue;
+        };
+        let Some(Value::Array(former)) = fields_of(p).get("formerIds") else {
+            continue;
+        };
+        for id in former.iter().filter_map(Value::as_str) {
+            let better = moved_to
+                .get(id)
+                .is_none_or(|had| cmp_utf16(&r.id, &had.id).is_lt());
+            if better {
+                moved_to.insert(id.to_owned(), r);
+            }
+        }
+    }
+    let roles: BTreeMap<String, SpaceRole> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s.role))
+        .collect();
+    // A list the server doesn't know (not synced yet) is this user's own.
+    let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
+
+    let mut done: Vec<String> = Vec::new();
+    for kept in engine.rescued().await? {
+        let p = &kept.payload;
+        let to: Option<&LocalRecord> = match type_of(p) {
+            "item" => moved_to.get(&kept.id).copied(),
+            "comment" => {
+                let f = fields_of(p);
+                let item = str_field(f, "item").and_then(|i| moved_to.get(i));
+                // The comment's copy: moved along with the same author and time (moveItem).
+                all.iter().find(|r| {
+                    r.payload.as_ref().is_some_and(|rp| {
+                        let rf = fields_of(rp);
+                        type_of(rp) == "comment"
+                            && item.is_some_and(|i| {
+                                rf.get("item").and_then(Value::as_str) == Some(i.id.as_str())
+                            })
+                            && rf.get("author") == f.get("author")
+                            && rf.get("createdAt") == f.get("createdAt")
+                    })
+                })
+            }
+            _ => None,
+        };
+        match to {
+            Some(to) if writable(&to.space_id) => {
+                merge_kept(engine, &kept, to).await?;
+                done.push(kept.id.clone());
+            }
+            // Others' changes to what a move here copied, and the copy is gone (deleted for
+            // good since) or can't be written: nothing to bring them to, and no task to restore.
+            _ => {
+                if kept.partial == Some(true) {
+                    done.push(kept.id.clone());
+                }
+            }
+        }
+    }
+    if !done.is_empty() {
+        engine.forget_rescued(&done).await?;
+    }
+
+    // Where a record's task or parent is: here, or the live task a move took it to.
+    let target = |r: &LocalRecord| -> Option<&LocalRecord> {
+        let id = ref_of(r).filter(|id| !id.is_empty())?;
+        if here.contains(id) {
+            by_id.get(id).copied()
+        } else {
+            moved_to.get(id).copied()
+        }
+    };
+    // A task whose parent a move took to another list: it follows it there.
+    let follows = |r: &LocalRecord| -> Option<&LocalRecord> {
+        let p = r.payload.as_ref().filter(|p| type_of(p) == "item")?;
+        let id = str_field(fields_of(p), "parent").filter(|id| !id.is_empty())?;
+        if here.contains(id) {
+            return None;
+        }
+        moved_to
+            .get(id)
+            .copied()
+            .filter(|to| to.space_id != r.space_id)
+    };
+    // Of tasks that would each follow the other into its list (moved on two devices and nested
+    // under each other there, bWtyqqbM), the one with the smallest ID stays where it is,
+    // top-level, and the others follow it. Following each other, they'd swap lists with every
+    // sync.
+    let stays_top_level = |r: &LocalRecord| -> bool {
+        let mut cycle: Vec<&LocalRecord> = vec![r];
+        let mut cur = target(r);
+        loop {
+            match cur {
+                Some(c) if c.id == r.id => break,
+                // Up to a top-level task, or into a loop r isn't in
+                None => return false,
+                Some(c) if cycle.iter().any(|x| x.id == c.id) => return false,
+                Some(c) => {
+                    cycle.push(c);
+                    cur = target(c);
+                }
+            }
+        }
+        cycle
+            .iter()
+            .filter(|x| follows(x).is_some())
+            .all(|x| cmp_utf16(&r.id, &x.id).is_le())
+    };
+
+    // Loops are cut first, so the tasks moved next don't take a record along that's cut after.
+    let cut: Vec<&LocalRecord> = all
+        .iter()
+        .filter(|r| follows(r).is_some() && writable(&r.space_id) && stays_top_level(r))
+        .collect();
+    for r in &cut {
+        let mut c = Obj::new();
+        c.insert("parent".into(), Value::Null);
+        update_item(engine, &r.id, c).await?;
+    }
+    let is_cut: BTreeSet<&str> = cut.iter().map(|r| r.id.as_str()).collect();
+
+    for r in &all {
+        if is_cut.contains(r.id.as_str()) {
+            continue;
+        }
+        let Some(rf) = ref_of(r).filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        if here.contains(rf) {
+            continue;
+        }
+        let Some(to) = moved_to.get(rf).copied() else {
+            continue;
+        };
+        if !writable(&r.space_id) || !writable(&to.space_id) {
+            continue;
+        }
+        let is_comment = r.payload.as_ref().is_some_and(|p| type_of(p) == "comment");
+        if is_comment {
+            if to.space_id == r.space_id {
+                let mut c = Obj::new();
+                c.insert("item".into(), json!(to.id));
+                update_fields(engine, "comment", &r.id, c).await?;
+            } else {
+                move_comment(engine, r, &to.id, &to.space_id).await?;
+            }
+        } else if to.space_id == r.space_id {
+            let mut c = Obj::new();
+            c.insert("parent".into(), json!(to.id));
+            update_item(engine, &r.id, c).await?;
+        }
+        // Already moved by another device, whose purge of this one follows; never purged from
+        // here, as that device may still be copying what's under it. (Or before the rename to
+        // Ensydo, under the ID from todo's label.)
+        else if !here.contains(moved_record_id(&r.id, &to.id)?.as_str())
+            && !here.contains(old_moved_id(&r.id, &to.id)?.as_str())
+        {
+            move_tree(
+                engine,
+                &r.id,
+                &to.space_id,
+                Some(&to.id),
+                &mut NoMoved,
+                None,
+                &mut MovedIds(engine),
+            )
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

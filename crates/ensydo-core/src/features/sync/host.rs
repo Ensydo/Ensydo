@@ -740,10 +740,4 @@ impl Shell for HostShell {
     async fn pause_for_page(&self) {
         yield_now().await;
     }
-    /// Not in the core yet (`repo/moved.ts`): what a move left behind waits for it. `Ok`, not an
-    /// error: the engine would keep the ids and go round again in the same sync.
-    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
-        self.warn("rejoinMoved isn't in the core yet");
-        Ok(())
-    }
 }

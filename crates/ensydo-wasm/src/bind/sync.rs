@@ -7,8 +7,6 @@
 //! - What a TS storage, transport or callback throws reaches the caller as the same JS value:
 //!   it's kept in [`Thrown`] under the message the kernel carries, and thrown again when the
 //!   kernel returns that message.
-//! - `rejoinMoved` (repo/moved.ts) stays TS: `runtime.ts` hands it over (`installRejoinMoved`),
-//!   and the engine calls it with its JS object, as TS does with `this`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -38,18 +36,6 @@ use crate::convert::{
     bytes, call, error_with, from_js, get, json_in, json_out, key_error, object, opt_bytes, plain,
     promise, resolve, settled, to_js, uint,
 };
-
-thread_local! {
-    /// `repo/moved.ts` `rejoinMoved`, once installed.
-    static REJOIN_MOVED: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
-}
-
-/// Hands the kernel the repo layer's `rejoinMoved(engine, ids)` (`repo/moved.ts`), which the
-/// engine calls after a sync step found what a move left behind ([`Shell::rejoin_moved`]).
-#[wasm_bindgen(js_name = "installRejoinMoved")]
-pub fn install_rejoin_moved(f: JsValue) {
-    REJOIN_MOVED.with(|r| *r.borrow_mut() = f.dyn_into().ok());
-}
 
 pub(crate) type Engine = SyncEngine<JsStorage, JsTransport, JsShell>;
 
@@ -772,7 +758,7 @@ impl Transport for JsTransport {
 }
 
 /// `SyncEngineOptions`' callbacks and the host: the clock, randomness, `openRecords`,
-/// `beforeMerge`, the page's turn, and `rejoinMoved`.
+/// `beforeMerge` and the page's turn.
 pub struct JsShell {
     clock: Option<js_sys::Function>,
     on_status: Option<js_sys::Function>,
@@ -783,7 +769,7 @@ pub struct JsShell {
     before_merge: Option<js_sys::Function>,
     /// The engine said `'error'`: told with the JS error once the sync's caller has it.
     status_error: Cell<bool>,
-    /// The engine's JS object, for `rejoinMoved(engine, …)`.
+    /// The engine's JS object, for the callbacks that get it as `this`.
     engine: RefCell<Option<js_sys::WeakRef>>,
     /// The master key as given (`create`, `unlock`), for code that reads the engine's.
     master_key: RefCell<JsValue>,
@@ -1011,28 +997,6 @@ impl Shell for JsShell {
 
     async fn pause_for_page(&self) {
         let _ = resolve(page_turn()).await;
-    }
-
-    async fn rejoin_moved(&self, ids: Option<&[String]>) -> Result<(), String> {
-        let Some(f) = REJOIN_MOVED.with(|r| r.borrow().clone()) else {
-            return Ok(());
-        };
-        let ids = match ids {
-            Some(ids) => {
-                let set = js_sys::Set::new(&JsValue::UNDEFINED);
-                for id in ids {
-                    set.add(&id.as_str().into());
-                }
-                set.into()
-            }
-            None => JsValue::UNDEFINED,
-        };
-        let done = match f.call2(&JsValue::UNDEFINED, &self.engine_js(), &ids) {
-            Ok(p) => resolve(p).await,
-            Err(e) => Err(e),
-        };
-        // The kernel warns with the message, once, as TS does.
-        done.map(drop).map_err(|e| message_of(&e))
     }
 }
 

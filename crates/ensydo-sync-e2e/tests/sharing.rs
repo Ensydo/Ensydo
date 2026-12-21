@@ -160,9 +160,6 @@ impl Shell for Quiet {
         Ok(())
     }
     async fn pause_for_page(&self) {}
-    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 type Engine<'a> = SyncEngine<SqliteStore, Net<'a>, Quiet>;

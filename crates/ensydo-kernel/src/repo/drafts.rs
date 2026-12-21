@@ -1,8 +1,6 @@
 //! Port of `packages/core/src/repo/drafts.ts` (W1W0v2AG): what this device changed in a task
 //! that has nowhere to go any more, kept by the engine ([`Rescued`]), shown as drafts until the
-//! user restores one or lets it go. A comment left behind in another list than the one a
-//! draft is restored to would move with `repo/moved.ts` `moveComment`, which isn't ported: that
-//! case fails. Tests: `sync/engine.test.ts` on the shim.
+//! user restores one or lets it go. Tests: `sync/engine.test.ts` on the shim.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -622,17 +620,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
                 changes.insert("attachments".into(), Value::Object(attachments));
                 update_fields(engine, "item", &copy, changes).await?;
             }
-            // Those left behind come along: under it in the same list.
+            // Those left behind come along: under it in the same list, or copied over to another.
             for r in self.left.get(&k.id).into_iter().flatten() {
-                if r.space_id != self.space_id {
-                    return Err(fail(
-                        "restoring a draft's comment into another list needs repo/moved.ts \
-                         moveComment, which isn't ported (crates/ensydo-kernel)",
-                    ));
+                if r.space_id == self.space_id {
+                    let mut changes = Obj::new();
+                    changes.insert("item".into(), json!(copy));
+                    update_fields(engine, "comment", &r.id, changes).await?;
+                } else {
+                    crate::moved::move_comment(engine, r, &copy, &self.space_id).await?;
                 }
-                let mut changes = Obj::new();
-                changes.insert("item".into(), json!(copy));
-                update_fields(engine, "comment", &r.id, changes).await?;
             }
             for c in &self.kept {
                 let p = &c.payload;

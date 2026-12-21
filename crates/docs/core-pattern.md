@@ -1252,7 +1252,7 @@ The engine's `HostTransport` has file storage now (`HostFiles`): `get`, `delete`
   any other status is the body's `error` or `http_<status>`, with the status.
 
 Left out: opening from the kept copy instead of downloading (the web's `getFile` reads its
-cache first), and `rejoinMoved`.
+cache first). (`rejoinMoved` is the kernel's now: `ensydo-kernel` `moved::rejoin_moved`.)
 
 ## What isn't decided here
 

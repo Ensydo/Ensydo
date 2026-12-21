@@ -502,8 +502,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `rejoinMoved`: brings over what moves left behind, if a sync step found something to look
-    /// at (`moves_to_check`). The repo layer's `rejoinMoved` is the shell's; its failure is only
-    /// warned about, as in TS.
+    /// at (`moves_to_check`): [`crate::moved::rejoin_moved`]. Its failure is only warned about,
+    /// as in TS.
     pub(crate) async fn rejoin_moved(&self) -> Result<()> {
         let ids: Vec<String> = {
             let mut st = self.st();
@@ -512,7 +512,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             std::mem::take(&mut st.moves_to_check).into_iter().collect()
         };
-        if let Err(e) = self.shell.rejoin_moved(Some(&ids)).await {
+        if let Err(e) = Box::pin(crate::moved::rejoin_moved(self, Some(&ids))).await {
             // Kept and left where they are: looked at again with the next sync that finds something.
             self.st().moves_to_check.extend(ids);
             self.shell.warn(&format!(
