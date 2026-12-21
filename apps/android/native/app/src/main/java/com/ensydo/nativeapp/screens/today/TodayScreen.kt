@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -142,6 +145,7 @@ fun TodayScreen(
             vm::toggleRoutines,
             now = now,
             onOpenEvent = { openEvent = it },
+            onWindow = vm::window,
         )
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
@@ -168,6 +172,7 @@ fun TodayContent(
     onFoldRoutines: () -> Unit = {},
     now: Long = System.currentTimeMillis(),
     onOpenEvent: (String) -> Unit = {},
+    onWindow: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
@@ -186,6 +191,15 @@ fun TodayContent(
         derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
     }
     var sectionsOpen by remember { mutableStateOf(false) }
+    // Which of the core's items the rows on screen are, for the view model to read around them.
+    val shown by rememberUpdatedState(model?.takeIf { it.windowed }?.let { it to heads })
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val (m, h) = shown ?: return@snapshotFlow null
+            val visible = listState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) null else coreRange(m, h, visible.first().index, visible.last().index)
+        }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
+    }
     Page(
         head,
         ui,
@@ -227,7 +241,12 @@ private fun LazyListScope.today(
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_today), stringResource(R.string.empty_today)) }
     for (group in model.groups) {
         item(key = "head:" + group.key, contentType = "head") { SectionHead(group) }
-        items(group.rows, key = { group.key + "/" + it.id }, contentType = { "task" }) { t ->
+        items(group.rows, key = { group.key + "/" + it.id }, contentType = { if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { t ->
+            // A row outside the window read so far: its room, until its window comes.
+            if (TodayRows.isPlaceholder(t)) {
+                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
+                return@items
+            }
             SwipeRow(
                 task = t,
                 ui = ui,
@@ -299,6 +318,28 @@ internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long
     }
     return out
 }
+
+/**
+ * The core's items (`TodayGroup.at` on) the rows among list items [first] to [last] are, as
+ * [today] lays them out ([heads]: [todayHeadings]); null when none is a row.
+ */
+internal fun coreRange(model: TodayModel, heads: Map<String, Int>, first: Int, last: Int): IntRange? {
+    var lo = Int.MAX_VALUE
+    var hi = -1
+    for (g in model.groups) {
+        val rowsAt = (heads[g.key] ?: continue) + 1
+        val a = maxOf(first, rowsAt)
+        val b = minOf(last, rowsAt + g.rows.size - 1)
+        if (a <= b && g.at >= 0) {
+            lo = minOf(lo, g.at + a - rowsAt)
+            hi = maxOf(hi, g.at + b - rowsAt)
+        }
+    }
+    return if (hi < 0) null else lo..hi
+}
+
+/** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
+private val ROW_HEIGHT = 44.dp
 
 /** Today's sections in its menu (C3b): the Schedule, the routines, then each group with its count. */
 @Composable

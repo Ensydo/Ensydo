@@ -86,7 +86,34 @@ data class TodayGroup(
     val icon: ListGlyph? = null,
     val color: String? = null,
     val inbox: Boolean = false,
+    /** Read by windows: where its first row is among the core's items (`screens/window.rs`); -1 when read whole. */
+    val at: Int = -1,
 )
+
+/**
+ * A group's rows of Today read by windows: [size] rows, of which those from [lo] are [read]; the
+ * others are placeholders ([isPlaceholder]), drawn as an empty row until their window comes.
+ * Equal when the same rows were read, without walking the placeholders.
+ */
+class TodayRows(override val size: Int, private val lo: Int, private val read: List<TaskRow>) : AbstractList<TaskRow>() {
+    override fun get(index: Int): TaskRow {
+        if (index !in 0 until size) throw IndexOutOfBoundsException("$index of $size")
+        val row = if (index >= lo) read.getOrNull(index - lo) else null
+        return row ?: TaskRow(PLACEHOLDER + index, "", false, "")
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is TodayRows && size == other.size && lo == other.lo && read == other.read
+
+    override fun hashCode(): Int = (size * 31 + lo) * 31 + read.hashCode()
+
+    companion object {
+        /** A placeholder's id starts with it; the core's ids never do (as [com.ensydo.nativeapp.screens.list.WindowRows]'). */
+        private const val PLACEHOLDER = "#"
+
+        fun isPlaceholder(t: TaskRow) = t.id.startsWith(PLACEHOLDER)
+    }
+}
 
 /**
  * Today as the core publishes it (crates/ensydo-core/src/screens/today.rs `Today`), in the order
@@ -104,7 +131,11 @@ data class TodayModel(
     /** The routines due today, in the core's order (`todayRoutines`). */
     val routines: List<ListRoutine> = emptyList(),
     val events: TodayEvents = TodayEvents(),
+    /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
+    val count: Int = -1,
 ) {
+    val windowed: Boolean get() = count >= 0
+
     /** When the core wants its next `tick`: the day's end or an event's, whichever is first. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, events.nextChangeAt).minOrNull()
 
@@ -113,6 +144,7 @@ data class TodayModel(
     companion object {
         fun parse(json: JSONObject): TodayModel {
             val linked = linkedTasks(json)
+            if (json.has("items")) return windowed(json, linked)
             val groups = buildList {
                 fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?, list: JSONObject? = null) {
                     val parsed = rows(rows, linked)
@@ -145,6 +177,50 @@ data class TodayModel(
                 next,
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
+            )
+        }
+
+        /**
+         * Today read by windows (`screens/window.rs`): its parts as the core summed them up, each
+         * with the window's rows read and placeholders for the others. Costs the window and the
+         * parts, however many tasks Today has.
+         */
+        private fun windowed(json: JSONObject, linked: Map<String, LinkedTask>): TodayModel {
+            val from = json.getInt("from")
+            val items = json.getJSONArray("items")
+            val ps = json.getJSONArray("parts")
+            val groups = (0 until ps.length()).mapNotNull { i ->
+                val p = ps.getJSONObject(i)
+                val at = p.getInt("at")
+                val size = p.getInt("rows")
+                val lo = maxOf(at, from)
+                val hi = minOf(at + size, from + items.length())
+                val read = (lo until hi).map { TaskRow.parse(items.getJSONObject(it - from).getJSONObject("task"), linked) }
+                val rows = TodayRows(size, (lo - at).coerceAtLeast(0), read)
+                val h = p.optJSONObject("head") ?: return@mapNotNull null
+                val list = h.optJSONObject("todayList")
+                when {
+                    h.has("group") -> TodayGroup("pinned", TodaySection.Pinned, null, rows, at = at)
+                    h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at)
+                    list != null -> TodayGroup(
+                        "list:" + list.getString("listId"), TodaySection.List, list.getString("name"), rows,
+                        icon = list.optJSONObject("icon")?.let(::listGlyph),
+                        color = list.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
+                        inbox = list.optBoolean("inbox"),
+                        at = at,
+                    )
+                    h.optJSONObject("heading")?.optString("name") == "evening" -> TodayGroup("evening", TodaySection.Evening, null, rows, at = at)
+                    else -> TodayGroup("overdue", TodaySection.Overdue, null, rows, at = at)
+                }
+            }
+            val next = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt")
+            return TodayModel(
+                json.getString("today"),
+                groups,
+                next,
+                ListRoutine.parseAll(json.optJSONArray("routines")),
+                TodayEvents.parse(json.optJSONObject("events")),
+                json.getInt("count"),
             )
         }
 
