@@ -48,6 +48,7 @@ mod kept;
 pub mod list;
 pub mod list_filter;
 mod list_patch;
+pub mod list_progress;
 pub mod members;
 pub mod notes;
 mod people;
@@ -266,6 +267,8 @@ pub enum ScreenKey {
     },
     /// Browse: the places to go (smart views, lists by area, saved filters).
     Browse,
+    /// How far each list is, for the pies beside Browse's lists ([`list_progress`]).
+    ListProgress,
     /// The phone bar's four places and its place picker ([`bar`]).
     Bar {
         /// The places as this device stores them (`ensydo:bar-slots`); missing ones take their
@@ -541,6 +544,8 @@ pub enum Screen {
     Upcoming(Box<upcoming::Upcoming>),
     /// [`ScreenKey::Browse`].
     Browse(Box<browse::Browse>),
+    /// [`ScreenKey::ListProgress`].
+    ListProgress(Box<list_progress::ListProgress>),
     /// [`ScreenKey::Bar`].
     Bar(Box<bar::Bar>),
     /// [`ScreenKey::Archive`].
@@ -929,6 +934,7 @@ impl Screens {
                 Screen::Upcoming(Box::new(u))
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build_with(v, cx, &self.spaces))),
+            ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
             ScreenKey::Bar {
                 slots,
                 opens,
@@ -1045,6 +1051,7 @@ impl Screens {
             ScreenKey::Upcoming { .. } => any(&|t| upcoming::concerns(cx, t)),
             // (The bar's places are Browse's: Assigned shows with a task assigned to me.)
             ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
+            ScreenKey::ListProgress => any(&|t| list_progress::concerns(t)),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),

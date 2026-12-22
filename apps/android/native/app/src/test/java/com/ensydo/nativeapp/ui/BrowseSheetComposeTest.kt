@@ -2,12 +2,17 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +23,7 @@ import org.robolectric.annotation.Config
 class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
 
-    private fun app() = rule.setContent {
+    private fun app(progress: ListProgress? = null) = rule.setContent {
         EnsydoTheme {
             val scope = rememberCoroutineScope()
             val cards = remember { BarCardState(scope).apply { browseH = 3000f } }
@@ -33,6 +38,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
                 onOpenReminders = { opened += "reminders" },
                 onOpenPlace = { opened += "place:$it" },
                 onOpenSearch = { opened += "search" },
+                progress = progress,
             )
         }
     }
@@ -72,5 +78,19 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         assertTrue(inbox.bottom <= today.top && today.bottom <= list.top)
         // The Reminders tool is the head's bell, no longer a row among the lists.
         assertEquals(0, rule.onAllNodesWithText("Reminders").fetchSemanticsNodes().size)
+    }
+
+    // @feature:settings.sidebar-counts
+    @Test
+    fun aListShowsHowFarItIsOnlyWhenAsked() {
+        app(ListProgress.parse(JSONObject("""{"screen":"listProgress","lists":{"groceries":40}}""")))
+        rule.onNodeWithContentDescription("40% done").assertExists()
+        rule.onAllNodesWithTag("list-progress", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun withoutTheSettingNoListHasAPie() {
+        app()
+        rule.onAllNodesWithTag("list-progress", useUnmergedTree = true).assertCountEquals(0)
     }
 }
