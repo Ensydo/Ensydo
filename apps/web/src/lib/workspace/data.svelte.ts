@@ -27,9 +27,8 @@ import {
   type View,
 } from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
-import { applyAppearance, DEFAULT_ACCENT } from '#lib/appearance.js';
+import { applyAppearance } from '#lib/appearance.js';
 import { fileErrorMessage, isFileFailure } from '#lib/attachments.js';
-import { formats } from '#lib/format.svelte.js';
 import { flipRows } from '#lib/flip.js';
 import { motionBusyFor } from '#lib/motion-label.js';
 import { HOLD_MAX_MS, animationsBusyFor, calm, holdForMotion, whenIdle } from '#lib/calm.js';
@@ -928,22 +927,10 @@ export class LocalData {
       const rec = this.settings;
       if (rec === settingsRec) return;
       settingsRec = rec;
-      // No choice made yet: the default accent. null is the neutral one, picked on purpose.
-      const accent =
-        rec?.payload?.type === 'settings' && rec.payload.fields.accent !== undefined
-          ? rec.payload.fields.accent
-          : DEFAULT_ACCENT;
-      app.settings.accent = accent;
-      const tagColors =
-        rec?.payload?.type === 'settings' ? (rec.payload.fields.tagColors ?? {}) : {};
-      if (JSON.stringify(tagColors) !== JSON.stringify($state.snapshot(app.settings.tagColors)))
-        app.settings.tagColors = tagColors;
-      const f = rec?.payload?.type === 'settings' ? rec.payload.fields : null;
-      formats.time = f?.timeFormat ?? 'auto';
-      formats.date = f?.dateFormat ?? 'auto';
-      formats.week = f?.weekStart ?? 'auto';
-      app.synced.load(f);
-      applyAppearance({ accent });
+      app.synced.load(rec?.payload?.type === 'settings' ? rec.payload.fields : null);
+    });
+    $effect(() => {
+      if (this.loaded) applyAppearance({ accent: app.settings.accent });
     });
     $effect(() => {
       applyAppearance({ density: prefs.density.current, textSize: prefs.textSize.current });

@@ -2,6 +2,8 @@ import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncedSettings } from './synced-settings.svelte';
 import { allSaved } from '../saving';
+import { DEFAULT_ACCENT } from '../appearance';
+import { formats } from '../format.svelte';
 
 const reportError = vi.hoisted(() => vi.fn());
 vi.mock('../report', () => ({ reportError }));
@@ -232,5 +234,32 @@ describe('synced preferences', () => {
     await second;
     expect(s.habitsHidden.current).toEqual([]);
     expect((await settingsFields(e))?.habitsHidden).toEqual([]);
+  });
+
+  // I6pQ6eQD: these were taken from every record as it came, past the guard, so a tag colour
+  // picked while an earlier record came back was gone with the next pick.
+  it('keep tag colours, the accent and formats still being written, too', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load({});
+    await s.update({ tagColors: { a: 'red' }, accent: 'blue', weekStart: 'mon' });
+    const later = s.update({ tagColors: { a: 'red', b: 'blue' }, accent: null, weekStart: 'sun' });
+    // The first change's record, read before the second is stored
+    s.load({ tagColors: { a: 'red' }, accent: 'blue', weekStart: 'mon' });
+    expect(s.values.accent).toBeNull();
+    expect(formats.week).toBe('sun');
+    s.setTagColor('c', 'green');
+    await later;
+    await allSaved();
+    const all = { a: 'red', b: 'blue', c: 'green' };
+    expect(s.values.tagColors).toEqual(all);
+    expect((await settingsFields(e))?.tagColors).toEqual(all);
+    // None picked any more (a record without them): the defaults.
+    s.load({});
+    expect(s.values).toMatchObject({ tagColors: {}, accent: DEFAULT_ACCENT });
+    expect(formats.week).toBe('auto');
   });
 });
