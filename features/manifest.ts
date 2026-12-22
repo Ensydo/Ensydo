@@ -67,7 +67,7 @@ export const FEATURES: Feature[] = [
   { id: 'admin.invite-requests', title: 'Admin sees people others asked to invite', web: 'done', android: 'n/a:admin server screen' },
   { id: 'admin.people', title: 'Admin manages people: roles, block, free sync, storage, delete', web: 'done', android: 'n/a:admin server screen' },
   { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done' },
-  // Android: not yet the area's own routines as the board's first column.
+  // Android: not yet the area's own routines as the board's first column; a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.
   { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'partial:ZqLVYZTM' },
   // Android reorders areas with Move up and down in an area's ⋯ (no Arrange sheet); a member's
   // area offers no Archive or Delete there, and no Leave yet.

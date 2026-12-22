@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
@@ -54,15 +58,17 @@ import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import kotlin.math.roundToInt
 
 /**
  * An area as a board (the web's `AreaBoardView.svelte`, owXoeCwF): a column per list, in the
  * sidebar's order, its heading (the list's mark, name and open count) opening the list, with
  * that list's sections inside, each heading over its cards (a list's board's cards). A phone
- * pages through the columns, one a page; a tablet has them side by side, as wide as View
+ * pages through the columns, one a page with the next peeking in; a tablet has them side by side, as wide as View
  * options say. Cards open and check off as on a list's board; they aren't dragged here (into
  * another column would move a task to another list).
  */
@@ -85,8 +91,10 @@ fun AreaBoard(
         HorizontalPager(
             pager,
             modifier.fillMaxWidth().testTag("board"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            pageSpacing = 12.dp,
+            contentPadding = PaddingValues(horizontal = EDGE),
+            pageSize = PeekPage,
+            pageSpacing = EDGE,
+            snapPosition = SnapPosition.Center,
             key = { board.columns[it].id },
         ) { page ->
             ListColumn(board.columns[page], cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
@@ -104,6 +112,20 @@ fun AreaBoard(
         }
     }
 }
+
+/** The board's side padding and the gap between columns. */
+private val EDGE = 12.dp
+
+/**
+ * A phone's page: 85% of the board's width (the web's `w-[85vw] snap-center`), so the next
+ * column peeks in beside the one in view.
+ */
+private object PeekPage : PageSize {
+    override fun Density.calculateMainAxisPageSize(availableSpace: Int, pageSpacing: Int): Int =
+        ((availableSpace + 2 * EDGE.roundToPx()) * PEEK).roundToInt().coerceAtMost(availableSpace)
+}
+
+private const val PEEK = 0.85f
 
 /** A list's column: its heading, then its parts, each section's heading (while the list has sections) over its cards. */
 @Composable
@@ -164,6 +186,15 @@ private fun ListColumn(
                         BoardCardView(card, cards, lines, ui, onOpenTask, onCheck)
                     }
                 }
+                // The cards past the core's cap stay in the list: this opens it.
+                if (column.more > 0) {
+                    item(key = "more", contentType = "more") {
+                        TextButton(
+                            { onOpenList(column.id) },
+                            Modifier.fillMaxWidth().testTag("area-column-more-${column.id}"),
+                        ) { Text(stringResource(R.string.area_board_show_more, column.more)) }
+                    }
+                }
             }
         }
     }
@@ -176,7 +207,7 @@ private fun t(list: String, id: String, title: String) = TaskRow(id, title, fals
 private fun card(list: String, id: String, title: String, vararg subs: String) =
     BoardCard(PartRow(t(list, id, title), 0), subs.mapIndexed { i, s -> PartRow(t(list, "$id-$i", s), 1) })
 
-/** An area's board: a list with sections (one empty), one without, for previews and the screenshot test. */
+/** An area's board: a list with sections (one empty), one without and cut at the core's cap, for previews and the screenshot test. */
 internal val sampleAreaBoard = AreaBoardModel(
     id = "work",
     name = "Work",
@@ -196,8 +227,9 @@ internal val sampleAreaBoard = AreaBoardModel(
             ),
         ),
         AreaColumn(
-            "ops", "Ops", ListGlyph.Emoji("🔧"), null, 2, false,
+            "ops", "Ops", ListGlyph.Emoji("🔧"), null, 5, false,
             listOf(BoardColumn("none", "none", null, listOf(card("ops", "k", "Renew certificate"), card("ops", "o", "Rotate keys")), 2)),
+            more = 3,
         ),
     ),
 )

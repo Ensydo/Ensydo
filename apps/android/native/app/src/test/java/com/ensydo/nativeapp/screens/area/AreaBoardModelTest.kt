@@ -32,6 +32,9 @@ class AreaBoardModelTest {
         assertFalse(ops.hasSections)
         assertNull(ops.color)
         assertEquals(listOf("cert"), ops.parts.single().cards.map { it.id })
+        // The cards past the core's cap: counted, not sent; none left out of Website.
+        assertEquals(5, ops.more)
+        assertEquals(0, site.more)
     }
 
     // @feature:areas.board
@@ -62,6 +65,6 @@ internal val areaBoardJson =
         col("""{"kind":"section","id":"d"}""", areaRow("mood", "site", "Website")) + "," +
         col("""{"kind":"section","id":"b"}""", areaRow("cms", "site", "Website"), areaRow("sub", "site", "Website", 1)) +
         "]}," +
-        """{"id":"ops","name":"Ops","icon":{"kind":"emoji","emoji":"🔧"},"color":null,"open":1,"sections":[],"columns":[""" +
+        """{"id":"ops","name":"Ops","icon":{"kind":"emoji","emoji":"🔧"},"color":null,"open":6,"more":5,"sections":[],"columns":[""" +
         col("""{"kind":"noSection"}""", areaRow("cert", "ops", "Ops")) +
         "]}]}"
