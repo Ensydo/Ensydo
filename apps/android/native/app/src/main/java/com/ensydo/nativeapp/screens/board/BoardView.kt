@@ -366,7 +366,11 @@ private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineF
                 icon = LucidePaths.Repeat,
                 iconColor = c.mutedForeground,
                 end = add?.let { a ->
-                    { HeadingIconButton(LucidePaths.Plus, stringResource(R.string.habit_add_to_list, board.name), "list-habits-add", c.mutedForeground, a) }
+                    {
+                        // (A smart view's board, Today's, has no list: one of the user's own.)
+                        val label = if (board.id.isEmpty()) stringResource(R.string.habit_new) else stringResource(R.string.habit_add_to_list, board.name)
+                        HeadingIconButton(LucidePaths.Plus, label, "list-habits-add", c.mutedForeground, a)
+                    }
                 },
             )
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {

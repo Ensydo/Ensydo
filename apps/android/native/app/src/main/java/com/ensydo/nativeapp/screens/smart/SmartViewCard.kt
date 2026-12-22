@@ -15,17 +15,25 @@ import com.ensydo.nativeapp.ui.HeaderMenu
  * ([ViewOptionsCard]) from the header's View button, with the groupings and sortings the core
  * offers the view ([options]) and, on Today, the Overdue place ([overdue]). A choice, or Reset
  * (to what the core says, null: the view's defaults), is the view's new config ([onView]),
- * kept on this device.
+ * kept on this device. With [onLayout], its Layout too: the view as a list or a board ([board],
+ * Sk7dTdLv; Today's Overdue place is the list's only).
  */
 // @feature:views.options
 @Composable
-fun SmartViewCard(ui: Chrome, options: ListOptions?, onView: (ViewConfig?) -> Unit, overdue: Boolean = false) {
+fun SmartViewCard(
+    ui: Chrome,
+    options: ListOptions?,
+    onView: (ViewConfig?) -> Unit,
+    overdue: Boolean = false,
+    board: Boolean = false,
+    onLayout: ((String) -> Unit)? = null,
+) {
     HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
         // (Closing after the model went: the last options it had.)
         val last = remember { arrayOfNulls<ListOptions>(1) }
         if (options != null) last[0] = options
         val shown = last[0] ?: return@HeaderCard
-        ViewOptionsCard(shown, onView, onReset = onView, onUseForNew = {}, smart = true, overdue = overdue)
+        ViewOptionsCard(shown, onView, onReset = onView, onUseForNew = {}, board = board, onLayout = onLayout, smart = true, overdue = overdue && !board)
     }
 }
 

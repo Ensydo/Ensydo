@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.view
 
+import com.ensydo.nativeapp.ui.devOn
+import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListNotes
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
+import com.ensydo.nativeapp.screens.smart.SmartBoardPage
 import com.ensydo.nativeapp.ui.HeaderMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,9 +136,9 @@ fun viewEmpty(kind: Route.ViewKind): ViewEmpty =
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
- * saved filter's writes its description with [onDescribe]. [smart]: Anytime's or Someday's, with
- * View options and the Completed chip (its look is this device's, 4jaNp1Lu); a tag's view and a
- * saved filter's have neither.
+ * saved filter's writes its description with [onDescribe]. [smart]: Anytime's, Someday's or a
+ * tag's, with View options (a board too, Sk7dTdLv) and the Completed chip (its look is this
+ * device's, 4jaNp1Lu); a saved filter's has neither.
  */
 // @feature:tags.view
 @Composable
@@ -164,15 +167,32 @@ fun ViewPageScreen(
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // The view as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
+    // @feature:views.smart-board
+    val boardState by vm.board.collectAsState()
+    // (Behind the developer switch while it's made: off, a look kept as a board is the list.)
+    val boardOn = smart && devOn(DevSwitches.SmartBoard)
+    LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
+    val asBoard = vm.showsBoard.collectAsState().value
     Box(Modifier.fillMaxSize()) {
-        ViewPageContent(
+        if (asBoard) {
+            SmartBoardPage(
+                boardState, head, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::showDone,
+                empty = { EmptyState(empty.heading, empty.text) },
+                onView = { ui.headerMenu = HeaderMenu.View },
+                pageFilter = pageFilter,
+            )
+        } else ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
             onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
             onCycleDone = if (smart) vm::cycleDone else null,
             pageFilter = pageFilter,
         )
         // @feature:views.options
-        if (smart) SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
+        if (smart) {
+            val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
+            SmartViewCard(ui, options, vm::setView, board = asBoard, onLayout = if (boardOn) vm::setLayout else null)
+        }
     }
 }
 

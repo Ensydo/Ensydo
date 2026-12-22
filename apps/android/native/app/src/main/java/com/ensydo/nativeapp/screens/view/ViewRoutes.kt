@@ -20,7 +20,10 @@ fun RouteScope.viewRoutes() {
         ViewPageScreen(
             // Its look (View options, the Completed chip) is kept on this device (4jaNp1Lu).
             vm = LocalContext.current.let { context ->
-                viewModel { ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.of(route.kind)), tasksAdded = vm.addEnds.added) }
+                viewModel {
+                    val kind = SmartView.of(route.kind)
+                    ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), kind), tasksAdded = vm.addEnds.added, boardOf = { kind.boardKey(it) })
+                }
             },
             head = viewHead(route.kind),
             empty = viewEmpty(route.kind),

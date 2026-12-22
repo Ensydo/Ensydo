@@ -1,0 +1,97 @@
+package com.ensydo.nativeapp.screens.smart
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.BoardColumns
+import com.ensydo.nativeapp.screens.list.DoneChipBar
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.PageFilter
+import com.ensydo.nativeapp.screens.list.underHead
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.PageLoading
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.pageInset
+
+/**
+ * A smart view as a board (Today, Upcoming, Anytime, Someday, Assigned, a tag's; Sk7dTdLv): the
+ * page's header, the Completed chip (its completed tasks in the columns or not, the web's
+ * `showViewDone`), then the core's columns drawn by the list board's [BoardColumns] filling the
+ * page under the header, Today's routines first. Nothing is grouped here: the core laid the
+ * columns out ([SmartBoardModel]). [empty] stands in for the columns while there are none.
+ * Stateless, so the screenshot test draws it from a fixed model.
+ */
+// @feature:views.smart-board
+@Composable
+fun SmartBoardPage(
+    state: ScreenState<SmartBoardModel>,
+    head: PageHead,
+    tag: String,
+    ui: Chrome,
+    listState: LazyListState,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+    onShowDone: (Boolean) -> Unit,
+    empty: @Composable (SmartBoardModel) -> Unit,
+    /** The header's View button (View options). */
+    onView: (() -> Unit)? = null,
+    routineTaps: RoutineTaps = RoutineTaps(),
+    /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
+    pageFilter: PageFilter? = null,
+) {
+    val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
+    Page(
+        head,
+        ui,
+        listState,
+        Modifier.testTag(tag),
+        flat = headerLook(),
+        onView = onView,
+        underHead = pageFilter.underHead(),
+    ) {
+        when (state) {
+            // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
+            ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
+            ScreenState.Missing, ScreenState.Failed -> Unit
+            is ScreenState.Ready -> {
+                val model = state.model
+                val on = model.board.options.doneMode != DoneMode.Off
+                // The Completed chip, while it has anything to say: on or off (a board has no Completed section).
+                if (model.offersDone && (on || model.doneCount > 0)) {
+                    item(key = "filter-bar", contentType = "filter-bar") {
+                        DoneChipBar(model.doneCount, if (on) DoneMode.Inline else DoneMode.Off) { onShowDone(!on) }
+                    }
+                }
+                if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
+                    item(key = "empty", contentType = "empty") { empty(model) }
+                } else {
+                    // A board fills the page under its header: its columns scroll on their own.
+                    item(key = "board", contentType = "board") {
+                        BoardColumns(
+                            model.board,
+                            // (No Completed column: shown, completed tasks are in the columns.)
+                            showDone = false,
+                            ui = ui,
+                            onOpenTask = onOpenTask,
+                            onCheck = onCheck,
+                            routineTaps = routineTaps,
+                            modifier = Modifier.fillParentMaxHeight().layout { m, k ->
+                                val h = (k.maxHeight - insetPx).coerceAtLeast(0)
+                                val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+                                layout(p.width, h) { p.place(0, 0) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

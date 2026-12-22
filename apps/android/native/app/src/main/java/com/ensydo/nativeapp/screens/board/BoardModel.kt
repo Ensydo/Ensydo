@@ -101,7 +101,7 @@ data class BoardModel(
         }
 
         /** The core's rows into cards: each top-level row with the deeper rows after it. */
-        private fun cards(rows: List<PartRow>): List<BoardCard> {
+        internal fun cards(rows: List<PartRow>): List<BoardCard> {
             val out = ArrayList<BoardCard>()
             var top: PartRow? = null
             val subs = ArrayList<PartRow>()
