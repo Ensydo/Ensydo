@@ -831,6 +831,7 @@ fn parts_by_section_pinned_then_no_section_then_every_section_then_completed() {
             name: "Empty".into(),
             first: false,
             last: true,
+            plus: true,
         })
     );
     assert_eq!(s.parts[5].head, Some(list::PartHead::Completed));
@@ -1007,4 +1008,55 @@ fn a_notes_card_shows_no_subtasks() {
     let c = card(&v);
     assert!(c.subtasks.is_empty());
     assert_eq!(c.subtask_progress, None);
+}
+
+/// A section's heading takes the + dragged into the list only while the section shows no rows
+/// (`drop-room.svelte.ts` `measureSpots`): with rows, the + goes beside them, as a task added at
+/// the heading would land at the section's end, maybe far below it (hkuvXXNi).
+// @feature:tasks.add-drag-plus
+#[test]
+fn a_section_heading_takes_the_plus_only_while_it_shows_no_rows() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        section("s1", "l", "Full", "a0"),
+        section("s2", "l", "Empty", "a1"),
+        section("s3", "l", "Done", "a2"),
+        item("a", "l", &json!({ "order": "a0", "section": "s1" })),
+        item(
+            "x",
+            "l",
+            &json!({ "order": "a1", "section": "s3", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+    ]);
+    let plus = |look: &list::ListLook| -> Vec<(String, bool)> {
+        list::build(&v, &cx(), "l", look)
+            .unwrap()
+            .parts
+            .into_iter()
+            .filter_map(|p| match p.head {
+                Some(list::PartHead::Section { plus, .. }) => Some((p.key, plus)),
+                _ => None,
+            })
+            .collect()
+    };
+    let hidden = list::ListLook::default();
+    assert_eq!(
+        plus(&hidden),
+        [
+            ("sec:s1".to_owned(), false),
+            ("sec:s2".to_owned(), true),
+            // Its completed task hidden, it shows none.
+            ("sec:s3".to_owned(), true),
+        ]
+    );
+    let inline = list::ListLook {
+        show_done: Some(true),
+        done_section: Some(false),
+        ..Default::default()
+    };
+    assert_eq!(plus(&inline)[2], ("sec:s3".to_owned(), false));
+    let s = list::build(&v, &cx(), "l", &hidden).unwrap();
+    let json = serde_json::to_value(&s.parts).unwrap();
+    assert_eq!(json[0]["head"].get("plus"), None);
+    assert_eq!(json[1]["head"]["plus"], true);
 }
