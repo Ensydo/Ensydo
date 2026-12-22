@@ -172,6 +172,7 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::upcoming(),
         ScreenKey::Browse,
         ScreenKey::ListProgress,
+        ScreenKey::Tiles,
         ScreenKey::Search {
             query: "Task 1".into(),
             opened: Vec::new(),
@@ -412,6 +413,7 @@ fn every() -> Vec<ScreenKey> {
         ScreenKey::upcoming(),
         ScreenKey::Browse,
         ScreenKey::ListProgress,
+        ScreenKey::Tiles,
         ScreenKey::Search {
             query: "Task 1".into(),
             opened: Vec::new(),
@@ -537,6 +539,7 @@ fn capped() -> Vec<(ScreenKey, usize)> {
         (ScreenKey::upcoming(), 48_000),
         (ScreenKey::Browse, 16_000),
         (ScreenKey::ListProgress, 4_000),
+        (ScreenKey::Tiles, 1_000),
         (
             ScreenKey::Search {
                 query: "Task".into(),

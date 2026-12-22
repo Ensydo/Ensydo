@@ -128,7 +128,10 @@ pub(super) fn wanted_people(
             _ => None,
         })
         .collect();
-    let today = shown.keys().any(ScreenKey::is_today);
+    // (Browse's Routines tile counts Today's.)
+    let today = shown
+        .keys()
+        .any(|k| k.is_today() || matches!(k, ScreenKey::Tiles));
     if me.is_some() && (page || today || !details.is_empty()) {
         let all = view.habits.iter().chain(&view.archived_habits);
         out.extend(all.filter_map(|h| {

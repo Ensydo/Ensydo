@@ -1320,6 +1320,39 @@ pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
     out
 }
 
+/// The next timed event of today ([`super::tiles`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextEvent {
+    /// Its title, '' if none (the shell shows "Untitled").
+    pub title: String,
+    /// When it starts, in minutes from midnight.
+    pub start: i64,
+    /// When it starts (ms).
+    pub start_ms: i64,
+}
+
+/// Whether the user has a calendar.
+pub(super) fn any(view: &ViewData) -> bool {
+    !calendars_of(view).is_empty()
+}
+
+/// Today's next event that starts after now, from what's parsed; none when the rest have begun.
+pub(super) fn next_today(s: &Calendars, view: &ViewData, cx: &Cx) -> Option<NextEvent> {
+    #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
+    let now = cx.now as i64;
+    today(s, view, cx)
+        .rows
+        .into_iter()
+        .find(|e| e.start_ms > now)
+        .map(|e| NextEvent {
+            #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+            start: minutes(&cx.tz, e.start_ms as f64),
+            title: e.title,
+            start_ms: e.start_ms,
+        })
+}
+
 /// The week Upcoming shows (`ScheduleBlock` with seven days): each day from today on with events,
 /// its chips and rows as Today's, their times seen from that day. From what's parsed.
 pub(super) fn upcoming(s: &Calendars, view: &ViewData, cx: &Cx) -> UpcomingEvents {

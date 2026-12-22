@@ -1317,3 +1317,70 @@ fn the_native_apps_event_alarms_sample_is_the_cores() {
         "the native app's sample alarms-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
 }
+
+fn tiles(core: &Core) -> screens::tiles::Tiles {
+    match core.screen(&ScreenKey::Tiles) {
+        Some(Screen::Tiles(t)) => (**t).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Browse's Calendar tile names today's next timed event until it starts; its Routines tile
+/// counts today's.
+// @feature:calendar.views @feature:habits.page
+#[test]
+fn browses_tiles_say_whats_next_and_how_many_routines_are_done() {
+    let now = NOON - 2 * HOUR;
+    let record = |id: &str, kind: &str, fields: serde_json::Value| LocalRecord {
+        id: id.into(),
+        space_id: "u1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        ..home()
+    };
+    let habit = |id: &str| {
+        let fields = json!({ "name": id, "kind": "build", "order": id,
+            "goal": { "per": "day", "count": 1 } });
+        record(id, "habit", fields)
+    };
+    let done_today = json!({ "habit": "stretch", "days": { "2026-12-15":
+        { "t": "0000000070000dev1", "fields": { "count": 1 } } } });
+    let (mut core, _) = loaded(
+        now,
+        vec![
+            habit("read"),
+            habit("stretch"),
+            record("log", "habitLog", done_today),
+        ],
+    );
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Tiles,
+    }));
+    let t = tiles(&core);
+    assert_eq!((t.routines, t.due, t.done), (2, 2, 1));
+    assert!(!t.calendars && t.next.is_none());
+    // Without an event it's midnight that changes them: nothing is done yet on the new day.
+    let midnight = NOON + 12 * HOUR;
+    assert_eq!(t.next_change_at, Some(midnight));
+    core.update(ev(screens::Event::Tick { now: midnight }));
+    let t = tiles(&core);
+    assert_eq!((t.routines, t.due, t.done), (2, 2, 0));
+    assert_eq!(t.next_change_at, Some(midnight + 24 * HOUR));
+
+    let (mut core, _) = with_cache(now, vec![kept("home", HOME_URL, &body(), now)]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Tiles,
+    }));
+    let t = tiles(&core);
+    assert!(t.calendars);
+    let next = t.next.unwrap();
+    assert_eq!((next.title.as_str(), next.start), ("Lunch", 12 * 60));
+    assert_eq!(t.next_change_at, Some(NOON));
+    // It starts: nothing else is left today.
+    let out = core.update(ev(screens::Event::Tick { now: NOON }));
+    assert!(told(&out).contains(&ScreenKey::Tiles));
+    let t = tiles(&core);
+    assert!(t.calendars && t.next.is_none());
+    assert_eq!(t.next_change_at, Some(NOON + 12 * HOUR));
+}

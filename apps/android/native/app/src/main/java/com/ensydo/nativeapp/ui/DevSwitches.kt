@@ -32,8 +32,9 @@ data class DevSwitch(val name: String, val label: String, val desc: String, val 
 object DevSwitches {
     val BarTrial = DevSwitch(
         "bar-trial",
-        "New bottom bar",
-        "Inbox, Today, Upcoming and Browse for everyone, the + beside the bar, search in every page's header",
+        "New navigation",
+        "Inbox, Today, Upcoming and Browse in the bar, the + beside it, search in every page's header. " +
+            "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse",
         "6mdGTUh4",
     )
 

@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -13,7 +14,9 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseSmart
+import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
+import com.ensydo.nativeapp.core.NextEvent
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.ui.lucide.BookOpen
 import com.ensydo.nativeapp.ui.lucide.Sofa
@@ -30,8 +33,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
-    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
+    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Beside else BarShape.Above) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
                 val half = with(LocalDensity.current) { 560.dp.toPx() }
@@ -53,11 +56,11 @@ class BrowseSheetScreenshotTest {
                     onSearchAgain = {},
                     onNewTask = {},
                     onHoldPick = {},
-                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress) },
+                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles) },
                     search = {},
                 )
             }
-        }
+        } }
     }
 
     @Test
@@ -113,7 +116,26 @@ class BrowseSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun progressDark() = capture("browse-progress-dark", progress = PROGRESS)
 
+    /** The new navigation's tiles (j8hF0ROI): with routines and an event, without any, and at large text. */
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun tilesLight() = capture("browse-tiles-light", tiles = TILES)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun tilesDark() = capture("browse-tiles-dark", tiles = TILES)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun tilesFirst() = capture("browse-tiles-first", tiles = BrowseTiles(0, 0, 0, calendars = true))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun tilesLarge() = capture("browse-tiles-large", tiles = TILES)
+
     companion object {
+        private val TILES = BrowseTiles(4, 3, 1, calendars = true, next = NextEvent("Lunch", 12 * 60))
         private val PROGRESS = ListProgress(mapOf("groceries" to 0, "home" to 30, "work" to 65, "reading" to 100, "garden" to 8))
 
         /** A signed-in account with the Inbox, Today's and Upcoming's numbers and a few lists. */
