@@ -5,6 +5,7 @@
   "next": "2026-12-22",
   "today": "2026-12-15",
   "nextDayAt": 1797375600000,
+  "planMovesAt": 1797334200000,
   "bars": [
     {
       "key": "home/ski",
@@ -99,7 +100,17 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 90,
+        "gaps": [
+          {
+            "start": 780,
+            "end": 1260
+          }
+        ],
+        "soon": true
+      }
     },
     {
       "date": "2026-12-16",
@@ -127,7 +138,21 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 30,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 540
+          },
+          {
+            "start": 570,
+            "end": 1260
+          }
+        ],
+        "soon": true
+      }
     },
     {
       "date": "2026-12-17",
@@ -136,7 +161,17 @@
       "today": false,
       "spans": [],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": true
+      }
     },
     {
       "date": "2026-12-18",
@@ -164,7 +199,17 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 240,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1140
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-19",
@@ -185,7 +230,17 @@
           "due": false
         }
       ],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-20",
@@ -206,7 +261,17 @@
           "due": false
         }
       ],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-21",
@@ -215,7 +280,17 @@
       "today": false,
       "spans": [],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-22",
@@ -255,7 +330,21 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 30,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 600
+          },
+          {
+            "start": 630,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-23",
@@ -264,7 +353,17 @@
       "today": false,
       "spans": [],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-24",
@@ -273,7 +372,17 @@
       "today": false,
       "spans": [],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-25",
@@ -282,7 +391,17 @@
       "today": false,
       "spans": [],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-26",
@@ -303,7 +422,17 @@
         }
       ],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-27",
@@ -324,7 +453,17 @@
         }
       ],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     },
     {
       "date": "2026-12-28",
@@ -345,7 +484,17 @@
         }
       ],
       "untimed": [],
-      "blocks": []
+      "blocks": [],
+      "plan": {
+        "booked": 0,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 1260
+          }
+        ],
+        "soon": false
+      }
     }
   ]
 }

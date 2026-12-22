@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The calendar's Plan mode on phones (the web's calendar_plan… messages). -->
+<resources>
+    <string name="calendar_plan">Plan</string>
+    <string name="calendar_planning">Planning</string>
+    <plurals name="calendar_to_schedule_count">
+        <item quantity="one">%1$d to schedule</item>
+        <item quantity="other">%1$d to schedule</item>
+    </plurals>
+    <string name="calendar_open_plan">Open</string>
+    <string name="calendar_to_schedule">To schedule</string>
+    <string name="calendar_place">Tap an hour or a day for %1$s</string>
+    <string name="calendar_place_slot">Tap a task to put it there.</string>
+    <string name="calendar_place_any">Tap a task, then an hour or a day.</string>
+    <string name="calendar_plan_nothing">Nothing left here.</string>
+    <string name="calendar_free">free</string>
+    <string name="calendar_booked">%1$s booked</string>
+    <string name="calendar_free_until">Free until %1$s</string>
+</resources>

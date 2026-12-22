@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -138,10 +139,24 @@ fun CalendarScreen(
     var anchor by rememberSaveable { mutableStateOf(openAt) }
     // A day opened from the month: Day at it, not the calendar's view; Back goes to the month again.
     var peeking by rememberSaveable { mutableStateOf(openAt != null) }
-    val range = if (peeking && chosen == CalendarRange.Month) CalendarRange.Day else chosen
+    // Plan mode: a task picked in Schedule or Month waits for an hour in Day, for this visit.
+    var placingIn by rememberSaveable { mutableStateOf(false) }
+    val range = if (placingIn || peeking && chosen == CalendarRange.Month) CalendarRange.Day else chosen
     val scope = rememberCoroutineScope()
+    // @feature:calendar.plan-mode
+    val planState = rememberPlanState()
+    val shownRange by rememberUpdatedState(range)
+    val plan = remember(planState) {
+        PlanUi(planState, vm::move) {
+            if (shownRange == CalendarRange.Schedule || shownRange == CalendarRange.Month) {
+                placingIn = true
+                scope.launch { pager.scrollToPage(CENTRE) }
+            }
+        }
+    }
     BackHandler(enabled = range != chosen) {
         peeking = false
+        placingIn = false
         scope.launch { pager.scrollToPage(CENTRE) }
     }
     CalendarContent(
@@ -156,6 +171,7 @@ fun CalendarScreen(
                 anchor = null
             }
             peeking = false
+            placingIn = false
         },
         onAnchor = { anchor = it },
         onDay = { day ->
@@ -175,6 +191,8 @@ fun CalendarScreen(
         statusInset = statusInset,
         onCheck = vm::setDone,
         onRoutine = onRoutine,
+        plan = plan,
+        planOf = { heldPlan(vm, planState.on || planState.sheet) },
     )
 }
 
@@ -271,12 +289,25 @@ fun CalendarContent(
     onCheck: (String, Boolean) -> Unit = { _, _ -> },
     /** A routine tapped in a day's ring list: its id, the day, and whether it's a chore's ring tap. */
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
+    /** Plan mode, when the calendar offers it. */
+    plan: PlanUi? = null,
+    /** To schedule while Plan is on or its sheet is open. */
+    planOf: @Composable () -> ScreenState<CalendarPlanModel>? = { null },
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
-    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine) {
-        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
+    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan) {
+        Box(Modifier.fillMaxSize()) {
+            CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
+            if (plan != null) {
+                // @feature:calendar.plan-mode
+                val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val toSchedule = planOf()
+                PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + BAR_ROOM + 8.dp))
+                PlanSheet(plan, toSchedule, null)
+            }
+        }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }
     LayersSheet(layers, layersOf, onLayers) { layers = false }
@@ -428,6 +459,8 @@ private fun CalendarPages(
                     TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
                 }
             }
+            // @feature:calendar.plan-mode
+            LocalPlan.current?.let { PlanButton(it) }
             if (switcher != null) ViewMenu(range, layersOf, onShow, onLayers, onPick = null)
         }
         switcher?.content?.invoke(range, pick)
