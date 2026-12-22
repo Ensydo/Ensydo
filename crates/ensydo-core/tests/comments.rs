@@ -551,3 +551,40 @@ fn the_events_read_as_the_shell_writes_them() {
     .unwrap();
     assert!(matches!(e, Event::Comments(CommentsEvent::Add { .. })));
 }
+
+// @feature:tasks.follow
+#[test]
+fn a_task_is_followed_and_unfollowed_on_purpose() {
+    let mut w = world(&[]);
+    // Nobody's: not followed by default.
+    assert!(!card(&w).following);
+    let notes = w.comments(CommentsEvent::Follow {
+        now: NOON,
+        task_id: "t1".into(),
+        on: true,
+    });
+    let ids = wrote(&notes);
+    assert_eq!(ids.len(), 1);
+    assert!(pushes(&notes));
+    assert_eq!(w.fields(&ids[0])["item"], "t1");
+    assert_eq!(w.fields(&ids[0])["on"], true);
+    assert!(card(&w).following);
+
+    let notes = w.comments(CommentsEvent::Follow {
+        now: NOON,
+        task_id: "t1".into(),
+        on: false,
+    });
+    assert_eq!(wrote(&notes), ids);
+    assert_eq!(w.fields(&ids[0])["on"], false);
+    assert!(!card(&w).following);
+
+    let e: Event = serde_json::from_value(json!({
+        "feature": "comments", "event": "follow", "now": NOON, "taskId": "t1", "on": true,
+    }))
+    .unwrap();
+    assert!(matches!(
+        e,
+        Event::Comments(CommentsEvent::Follow { on: true, .. })
+    ));
+}

@@ -1,6 +1,7 @@
 //! Comments on a task from its card (`TaskComments.svelte`, `repo/comments.ts`, `repo/marks.ts`):
 //! send one (a reply is just the next comment: comments have no thread), edit or delete the
-//! user's own, put a deleted one back (the toast's Undo), and mark the task's comments read.
+//! user's own, put a deleted one back (the toast's Undo), mark the task's comments read, and
+//! follow the task (or not) to be told of its comments and completion.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with
 //! the records it wrote (the comment, or the task's read mark), so the screens read them again,
@@ -17,7 +18,7 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment, delete_comment, edit_comment};
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::marks::mark_read;
+use ensydo_kernel::repo::marks::{mark_read, set_follow};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -69,6 +70,17 @@ pub enum Event {
         /// The comment.
         id: String,
     },
+    /// Follow task `task_id` (`on`) or stop following it, on purpose whatever the defaults
+    /// say (`state.svelte.ts` `toggleFollow`, the kernel's `setFollow`): others' comments on it
+    /// and its completion are told then, or not. The task card's `following` says which.
+    Follow {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        task_id: String,
+        /// Follow it.
+        on: bool,
+    },
     /// The task's comments were seen: read up to `at` or `now`, whichever is later (the web's
     /// `markRead(engine, taskId, newest > now ? newest : now)`, so a comment from a clock ahead
     /// of ours isn't unread again). The shell sends it when the card shows unread comments, with
@@ -91,7 +103,8 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         | Event::Edit { now, .. }
         | Event::Delete { now, .. }
         | Event::Restore { now, .. }
-        | Event::MarkRead { now, .. } => *now,
+        | Event::MarkRead { now, .. }
+        | Event::Follow { now, .. } => *now,
     };
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
@@ -192,6 +205,12 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
             };
             delete_comment(engine, id, at).await.map_err(err)?;
             Ok(vec![id.clone()])
+        }
+        Event::Follow { task_id, on, .. } => {
+            set_follow(engine, task_id, &json!(on)).await.map_err(err)?;
+            let key = engine.id_key().await.map_err(err)?;
+            let id = record_ids::follow(key.as_slice(), task_id).map_err(|e| e.to_string())?;
+            Ok(vec![id])
         }
         Event::MarkRead { now, task_id, at } => {
             let now = stamp(*now)?;
