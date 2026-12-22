@@ -196,3 +196,32 @@ test('phone, hold menu: + opens the picks without a long press too (keys, a scre
   await expect(menu).toBeVisible();
   await ctx.close();
 });
+
+// @feature:tasks.add-hold-menu
+test('phone, hold menu: the first tap after the hold counts, also when the lifted finger sends no click (12z7u6T7)', async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'e2e-hold-tap');
+  const menu = a.getByTestId('hold-menu');
+  // As a browser that sends no click for a lift after a hold: one that comes before the next press
+  // is dropped here, ahead of the app's own listeners.
+  await a.evaluate(() => {
+    let presses = 0;
+    addEventListener('pointerdown', () => presses++, true);
+    addEventListener(
+      'click',
+      (e) => {
+        if (presses < 2) e.stopImmediatePropagation();
+      },
+      true,
+    );
+  });
+  const finger = await holdAndSlide(a);
+  const note = await middle(a, 'hold-note');
+  await finger.lift();
+  // At once, as Playwright's own tap would first wait for the pick to be still.
+  await a.touchscreen.tap(note.x, note.y);
+  await expect(menu).toHaveCount(0);
+  await expect(a.getByTestId('new-task-card').getByLabel('Title')).toBeFocused();
+  await ctx.close();
+});
