@@ -530,13 +530,14 @@
         data-testid="row-hover-band"
       ></span>
     {/if}
-    {#if !placeholder && !shown}
+    {#if hoverParts && !placeholder && !shown}
       <!-- The selection's colour while it fades in or out: a layer whose opacity the compositor
            plays, as it does the hover wash's under it. The row's own background-color, which the
            main thread plays, fell behind the wash while opening a task kept that thread busy: the
            wash went, the colour hadn't come, and the row dipped to the page's colour between
            (IBFfyGAR, notebook.spec on CI). Shown only while it fades; the row's own colour, the
-           same, before and after. -->
+           same, before and after. Only with the wash: without one (phones, a board's cards) the
+           row's own colour fades, with no layer more in every row. -->
       <span
         class={cn(
           'pointer-events-none absolute inset-0 rounded-md transition-opacity duration-(--motion-morph) ease-(--ease-in-out)',
@@ -559,7 +560,7 @@
         // All of it opens the task, so all of it shows the pointer (with a mouse).
         'pointer-fine:cursor-pointer',
         // Being checked off: the wash behind it shows (layout.css [data-checking]).
-        (checking.has(task.id) && !task.completedAt) || (colourFades && !shown)
+        (checking.has(task.id) && !task.completedAt) || (hoverParts && colourFades && !shown)
           ? 'bg-transparent'
           : selected && card
             ? 'bg-accent'
@@ -572,6 +573,14 @@
         !swipe.active && 'transition-transform duration-(--motion-move) ease-(--ease-out)',
       )}
       style:transform={swipe.dx ? `translateX(${swipe.dx}px)` : undefined}
+      style:transition={colourFades && !hoverParts
+        ? [
+            !swipe.active && 'transform var(--motion-move) var(--ease-out)',
+            'background-color var(--motion-morph) var(--ease-in-out)',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : undefined}
       onpointerdown={(e) =>
         (pressedAt =
           e.pointerType === 'mouse' && e.button === 0 ? { x: e.clientX, y: e.clientY } : null)}
