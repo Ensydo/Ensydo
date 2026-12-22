@@ -6,4 +6,5 @@
     <string name="notes_week">This week</string>
     <string name="notes_earlier">Earlier</string>
     <string name="empty_notes_view">Notes from all your lists show here.</string>
+    <string name="settings_notes_view">Notes view</string>
 </resources>

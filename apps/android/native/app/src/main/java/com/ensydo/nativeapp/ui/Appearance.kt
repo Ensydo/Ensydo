@@ -53,6 +53,8 @@ data class Appearance(
     val animations: AnimationsChoice = AnimationsChoice.Auto,
     val lightBackground: String = DEFAULT_LIGHT_BACKGROUND,
     val darkBackground: String = DEFAULT_DARK_BACKGROUND,
+    /** The Notes view among the smart views (the web's `ensydo:notes-view`), on this device. */
+    val notesView: Boolean = true,
 )
 
 /** The page colours' defaults (appearance.ts DEFAULT_BACKGROUND): the generated tables' first. */
@@ -119,6 +121,7 @@ class AppearanceStore(
                 .putString(ANIMATIONS, next.animations.key)
                 .putString(LIGHT_BACKGROUND, next.lightBackground)
                 .putString(DARK_BACKGROUND, next.darkBackground)
+                .putBoolean(NOTES_VIEW, next.notesView)
                 .commit()
             if (next.theme != before?.theme) runCatching { themed(next.theme) }
         }
@@ -147,6 +150,7 @@ class AppearanceStore(
         const val ANIMATIONS = "ensydo:animations"
         const val LIGHT_BACKGROUND = "ensydo:light-bg"
         const val DARK_BACKGROUND = "ensydo:dark-bg"
+        const val NOTES_VIEW = "ensydo:notes-view"
 
         /** The account sheet's key before this store kept the theme (prefs "ensydo"). */
         const val LEGACY_PREFS = "ensydo"
@@ -160,6 +164,7 @@ class AppearanceStore(
             pick(p.getString(ANIMATIONS, null), AnimationsChoice::key, AnimationsChoice.Auto),
             p.getString(LIGHT_BACKGROUND, null) ?: DEFAULT_LIGHT_BACKGROUND,
             p.getString(DARK_BACKGROUND, null) ?: DEFAULT_DARK_BACKGROUND,
+            p.getBoolean(NOTES_VIEW, true),
         )
 
         @Volatile
