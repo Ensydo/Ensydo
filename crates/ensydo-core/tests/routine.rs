@@ -926,6 +926,7 @@ impl World {
             color: None,
             board: false,
             template: None,
+            into: None,
             for_routine: false,
         }));
         self.settle();
