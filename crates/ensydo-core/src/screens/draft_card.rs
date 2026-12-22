@@ -93,6 +93,9 @@ pub struct DraftCard {
     pub picks: Obj,
     /// The card, as a task's ([`super::task::build`]): its chips and the When picker's model.
     pub card: TaskCard,
+    /// The list the title sends it to (a `~list` mark: `NewTaskDraft.svelte`'s `goesTo`), where
+    /// that isn't the card's list; none: the card's.
+    pub goes: Option<String>,
 }
 
 /// The dates' keys a tap in the When picker starts from and keeps (`NewTaskDraft.svelte`
@@ -117,7 +120,8 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
         now,
         edit,
     } = input;
-    let base = title.map(|t| from_title(view, cx, t)).unwrap_or_default();
+    let (base, goes) = title.map(|t| from_title(view, cx, t)).unwrap_or_default();
+    let goes = goes.filter(|g| list.as_ref() != Some(g));
     let task = as_task(&base, &picks, list.as_deref());
     let changed = match edit {
         None => None,
@@ -169,26 +173,30 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
     DraftCard {
         card: card_of(view, cx, "", &task),
         picks,
+        goes,
     }
 }
 
 /// What the title and the screen give the task, as the add reads them ([`plan`]): its dates,
-/// tags and priority. A blank title gives only the screen's (Today's date, Someday).
-fn from_title(view: &ViewData, cx: &Cx, t: Title) -> Obj {
+/// tags and priority, and the list it goes to. A blank title gives only the screen's (Today's
+/// date, Someday).
+fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>) {
     let mut input = t.input;
-    if input.text.trim().is_empty() {
+    let blank = input.text.trim().is_empty();
+    if blank {
         input.text = "-".into();
     }
     let Ok(plan) = plan(view, cx, &input, &t.from, &[], None) else {
-        return Obj::new();
+        return (Obj::new(), None);
     };
+    let goes = (!blank).then(|| plan.list_id.clone());
     let mut base: Obj = plan
         .values
         .into_iter()
         .filter(|(k, _)| DATES.contains(&k.as_str()) || k == "tags" || k == "priority")
         .collect();
     base.insert("someday".into(), json!(plan.someday));
-    base
+    (base, goes)
 }
 
 /// The task the card shows: what the title gives, the picks over it, untitled, in `list`; the
