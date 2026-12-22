@@ -120,6 +120,8 @@ dependencies {
     implementation 'androidx.compose.material3:material3:1.4.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    // A reminder button's write when the process died before it (reminders/ReminderWork.kt), as the Capacitor app's.
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
     // Settings › About › Open-source licenses (Apache-2.0): the list the plugin above writes, drawn
     // with its Material 3 list, styled from the tokens.
     implementation 'com.mikepenz:aboutlibraries-compose-m3:13.1.0'
@@ -130,6 +132,7 @@ dependencies {
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "androidx.work:work-testing:$androidxWorkVersion"
     // The Rust core on the JVM (notes/NotesEditorRealCoreTest, with -PrustLib): JNA's host build, beside the Android one.
     testImplementation "net.java.dev.jna:jna:$jnaVersion"
     // Screenshot and model tests on the JVM: Robolectric draws Compose, Roborazzi records and compares.

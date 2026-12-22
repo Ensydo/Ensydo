@@ -32,7 +32,8 @@ object Notices {
     fun arm(c: Context) {
         OffMain.check("Notices.arm")
         val prefs = AlarmBook.prefs(c)
-        val plan = Alarms.plan(prefs, AlarmBook.load(c), System.currentTimeMillis())
+        // A Done tapped and not written yet already settles its occurrence (x9r0Vqk6).
+        val plan = Alarms.plan(prefs, PendingActions.unsettled(AlarmBook.load(c), PendingActions.all(c)), System.currentTimeMillis())
         if (plan.due.isNotEmpty()) channels(c)
         // Routines due in the same minute come as one notice (more than one), the rest one by one.
         val (together, alone) = Alarms.joinRoutines(plan.due) { it.habit }
@@ -50,6 +51,7 @@ object Notices {
         val nm = c.getSystemService(NotificationManager::class.java)
         for (n in nm.activeNotifications) if (n.tag == TAG_ONE || n.tag == TAG_ROUTINES) nm.cancel(n.tag, n.id)
         AlarmBook.clear(c)
+        PendingActions.clear(c)
     }
 
     fun channels(c: Context) = Alarms.channels(

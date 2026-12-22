@@ -615,6 +615,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Reminder buttons tapped while it opened (they wait for the engine in the core).
         for (e in waitingActions) driver?.send { e }
         waitingActions.clear()
+        // And those a killed run left on disk (x9r0Vqk6): this core writes them now.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { ReminderActions.write(getApplication()) } }
         // An unlock retried by the poll is its sync for now; the sync itself follows at once.
         syncDone(true)
         poll().run()
@@ -1210,6 +1212,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun closeDriver() {
         ReminderActions.live = null
+        ReminderActions.liveClosed()
         waitingActions.clear()
         syncPoll?.stop()
         syncPoll = null
@@ -1248,6 +1251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
+                        if (note.call == "reminder") ReminderActions.liveEnded(false)
                         if (note.call == "add") addEnds.ended(null)
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
@@ -1294,6 +1298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     is SyncNote.Ended -> {
+                        if (note.call == "reminder") ReminderActions.liveEnded(true)
                         if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
                         // (a lists call that made no section: an Add section on the Inbox, say)
                         if (note.call == "lists") screens.sectionAdded(null)
