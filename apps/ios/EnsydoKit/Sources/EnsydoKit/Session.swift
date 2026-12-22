@@ -119,13 +119,13 @@ public struct Locality: Hashable, Sendable {
   public static var current: Locality {
     let locale = Locale.current
     let order = DateFormatter.dateFormat(fromTemplate: "dM", options: 0, locale: locale) ?? "d/M"
+    // The core reads English and German.
+    let german = locale.language.languageCode?.identifier == "de"
     return Locality(
-      zone: TimeZone.current.identifier,
-      // The core reads English and German.
-      language: locale.language.languageCode?.identifier == "de" ? "de" : "en",
+      zone: TimeZone.current.identifier, language: german ? "de" : "en",
       dayFirst: (order.firstIndex(of: "d") ?? order.startIndex)
         < (order.firstIndex(of: "M") ?? order.endIndex),
-      weekStartsOn: Int64(Calendar.current.firstWeekday - 1), inboxName: "Inbox")
+      weekStartsOn: Int64(Calendar.current.firstWeekday - 1), inboxName: german ? "Eingang" : "Inbox")
   }
 }
 

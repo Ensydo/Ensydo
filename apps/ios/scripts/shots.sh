@@ -48,6 +48,8 @@ xcrun simctl ui "$sim" appearance light
 xcrun simctl ui "$sim" content_size accessibility-large
 shot today-large-text -demo YES
 xcrun simctl ui "$sim" content_size large
+shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
+shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
 # record <name> <test>: one UI test with its video.
