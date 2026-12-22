@@ -138,6 +138,7 @@ pub(super) async fn confirm(
         two_step::now_ms(),
     )
     .await?;
+    drop(db);
     let Some(codes) = codes else {
         return Err(ApiError::refused(StatusCode::BAD_REQUEST, "wrong_code"));
     };

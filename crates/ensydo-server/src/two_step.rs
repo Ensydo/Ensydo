@@ -441,36 +441,16 @@ pub async fn create_challenge(db: &impl GenericClient, user_id: Uuid) -> Result<
     Ok(token)
 }
 
-/// How answering the second step went (`answerChallenge`).
-#[derive(Debug, PartialEq, Eq)]
-pub enum Answer {
-    /// Signed in, with the app or a backup code
-    Done(Uuid, Used),
-    /// Unknown, expired, or out of attempts
-    Expired,
-    /// The wrong code
-    Wrong,
-    /// The user's codes are throttled
-    TooMany,
-}
-
-/// The code for a pending login; `take` counts an attempt for the user (false: throttled). After
-/// [`Answer::Done`], [`finish_challenge`] uses it up.
+/// Whose pending login `token` is, with one of its attempts used up; `None` when it's unknown,
+/// expired or out of attempts. The caller counts the user's attempt before it checks the code
+/// ([`check_code`]); after a right one, [`finish_challenge`] uses the challenge up.
 ///
 /// # Errors
-/// The database fails, or the secret doesn't open.
-pub async fn answer_challenge<F, Fut>(
+/// The database fails.
+pub async fn open_challenge(
     db: &impl GenericClient,
-    key: &DataKey,
     token: &str,
-    code: &str,
-    take: F,
-    now: i64,
-) -> Result<Answer, ApiError>
-where
-    F: FnOnce(Uuid) -> Fut,
-    Fut: Future<Output = Result<bool, ApiError>>,
-{
+) -> Result<Option<Uuid>, ApiError> {
     let row = db
         .query_opt(
             "update totp_challenges set attempts = attempts + 1
@@ -479,17 +459,7 @@ where
             &[&hash_token(token), &CHALLENGE_ATTEMPTS],
         )
         .await?;
-    let Some(row) = row else {
-        return Ok(Answer::Expired);
-    };
-    let user_id: Uuid = row.try_get("user_id")?;
-    if !take(user_id).await? {
-        return Ok(Answer::TooMany);
-    }
-    let Some(used) = check_code(db, key, user_id, code, now).await? else {
-        return Ok(Answer::Wrong);
-    };
-    Ok(Answer::Done(user_id, used))
+    Ok(row.map(|r| r.try_get("user_id")).transpose()?)
 }
 
 /// Uses up the challenge of a second step that was right, in the transaction that makes its

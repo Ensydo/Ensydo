@@ -385,6 +385,7 @@ pub(super) async fn delete(
         .await?;
     tx.commit().await?;
     drop_pairings(&db, agent).await?;
+    drop(db);
     changes::notify(&state, &notify, Some(caller.session.id)).await;
     Ok(no_content())
 }

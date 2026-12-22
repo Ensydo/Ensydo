@@ -1133,7 +1133,7 @@ pub(super) async fn two_step(
     client: ClientInfo,
     JsonBody(body): JsonBody<TwoStepBody>,
 ) -> Result<Response, ApiError> {
-    use crate::two_step::{Answer, Used};
+    use crate::two_step::Used;
     schema::at_most(&body.challenge, 64, "challenge")?;
     super::two_step::code(&body.code)?;
     let limits = Limits::of(&state);
@@ -1142,27 +1142,29 @@ pub(super) async fn two_step(
         return Err(too_many());
     }
     let code_failures = LoginThrottle::new(state.counter.clone(), "two-step-code");
-    let mut db = state.pool.get().await?;
-    let answer = crate::two_step::answer_challenge(
-        &**db,
-        &state.data_key,
-        &body.challenge,
-        &body.code,
-        |id| {
-            let throttle = &code_failures;
-            async move { throttle.take(&id.to_string()).await }
-        },
-        crate::two_step::now_ms(),
-    )
-    .await?;
-    let (user_id, used) = match answer {
-        Answer::Done(user_id, used) => (user_id, used),
-        Answer::TooMany => return Err(too_many()),
-        Answer::Expired => return Err(refused(StatusCode::BAD_REQUEST, "expired")),
-        Answer::Wrong => return Err(refused(StatusCode::BAD_REQUEST, "wrong_code")),
+    // No connection is held while a limit is counted: the counter takes its own.
+    let opened = {
+        let db = state.pool.get().await?;
+        crate::two_step::open_challenge(&**db, &body.challenge).await?
+    };
+    let Some(user_id) = opened else {
+        return Err(refused(StatusCode::BAD_REQUEST, "expired"));
+    };
+    let user_key = user_id.to_string();
+    if !code_failures.take(&user_key).await? {
+        return Err(too_many());
+    }
+    let used = {
+        let db = state.pool.get().await?;
+        let now = crate::two_step::now_ms();
+        crate::two_step::check_code(&**db, &state.data_key, user_id, &body.code, now).await?
+    };
+    let Some(used) = used else {
+        return Err(refused(StatusCode::BAD_REQUEST, "wrong_code"));
     };
     limits.ip_failures.refund(ip).await?;
-    code_failures.succeed(&user_id.to_string()).await?;
+    code_failures.succeed(&user_key).await?;
+    let mut db = state.pool.get().await?;
     let tx = tokio_postgres::Client::transaction(&mut db).await?;
     if !crate::two_step::finish_challenge(&tx, user_id, &body.challenge).await? {
         return Err(refused(StatusCode::BAD_REQUEST, "expired"));
