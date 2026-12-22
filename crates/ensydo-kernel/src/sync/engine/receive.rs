@@ -15,6 +15,7 @@ use super::{
     meta, parse_key_id, space_key_id,
 };
 use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
+use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
 use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter, StorageError};
@@ -35,34 +36,6 @@ fn field<'p>(p: &'p Obj, name: &str) -> Option<&'p Value> {
 /// A non-empty string, as JS's truthiness takes it.
 fn truthy_str(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).filter(|s| !s.is_empty())
-}
-
-/// `isPersonalOnly` (`schema.ts`): keys, settings and the like live only in the personal space.
-fn is_personal_only(kind: &str) -> bool {
-    matches!(
-        kind,
-        "key"
-            | "settings"
-            | "contact"
-            | "agent"
-            | "placement"
-            | "owner"
-            | "invited"
-            | "expected"
-            | "viewLink"
-            | "read"
-            | "follow"
-            | "seen"
-            | "looked"
-            | "reminderSeen"
-            | "device"
-            | "notify"
-            | "habitPrefs"
-            | "habitCategory"
-            | "calendar"
-            | "filter"
-            | "template"
-    )
 }
 
 fn space_kind_name(kind: SpaceKind) -> &'static str {
