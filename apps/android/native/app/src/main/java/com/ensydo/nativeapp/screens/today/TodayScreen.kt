@@ -129,6 +129,10 @@ fun TodayScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     routines: RoutineLayerViewModel? = null,
     local: Boolean = false,
+    /** The new navigation's: the routines as circles, "Routines ›" opening them all; null: rows. */
+    onAllRoutines: (() -> Unit)? = null,
+    /** What the circles say when none is due. */
+    hint: RoutineHintViewModel? = null,
 ) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -148,6 +152,7 @@ fun TodayScreen(
             )
         }
     }
+    val noneDue = hint?.none?.collectAsState()?.value ?: NoneDue.Hidden
     // The "now" line between the day's events moves with the clock, once a minute (the web's).
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -171,6 +176,9 @@ fun TodayScreen(
             onWindow = vm::window,
             onView = { ui.headerMenu = HeaderMenu.View },
             onCycleDone = vm::cycleDone,
+            onAllRoutines = onAllRoutines,
+            noneDue = noneDue,
+            onCloseHint = { hint?.close() },
         )
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView, overdue = true)
@@ -204,6 +212,11 @@ fun TodayContent(
     onView: (() -> Unit)? = null,
     /** The Completed chip's tap. */
     onCycleDone: () -> Unit = {},
+    /** Draws the routines as circles ([RoutineCircles]); null: rows under a heading that folds. */
+    onAllRoutines: (() -> Unit)? = null,
+    /** What the circles say when none is due today, and the hint's ×. */
+    noneDue: NoneDue = NoneDue.Hidden,
+    onCloseHint: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.date
@@ -221,7 +234,11 @@ fun TodayContent(
     val groups = rememberPageGroups(tones, c.pageTone(head))
     // (Today's heading item holds the gap above it: its section starts a gap further down.)
     val gapPx = with(density) { (groups?.look?.between ?: SECTION_GAP).roundToPx() }
-    val layout = remember(model, routinesFolded, now) { model?.let { todayLayout(it, routinesFolded, now) } }
+    // (The circles are one item, as the folded block's heading; so is what stands in their place.)
+    val oneItem = routinesFolded || onAllRoutines != null
+    val circles = onAllRoutines?.let { all -> Circles(all, noneDue, onCloseHint) }
+    val empty = circles != null && noneDue != NoneDue.Hidden
+    val layout = remember(model, oneItem, now, empty) { model?.let { todayLayout(it, oneItem, now, empty) } }
     val heads = layout?.heads.orEmpty()
     val currentKey by remember(model, linePx, gapPx) {
         derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
@@ -262,11 +279,14 @@ fun TodayContent(
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(state.model.doneCount, state.model.options.doneMode, onCycleDone) }
                 }
                 schedule(state.model.events, now, onOpenEvent, groups)
-                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups)
+                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles)
             }
         }
     } }
 }
+
+/** What Today's routines draw with as circles. */
+private class Circles(val onAll: () -> Unit, val none: NoneDue, val onClose: () -> Unit)
 
 private fun LazyListScope.today(
     model: TodayModel,
@@ -278,14 +298,21 @@ private fun LazyListScope.today(
     routinesFolded: Boolean,
     onFoldRoutines: () -> Unit,
     groups: PageGroups?,
+    circles: Circles?,
 ) {
     // With Overdue on top, the groups up to it go above the routines (the web's `overdueFirst`).
     val split = model.aboveRoutines
     for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list")
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
-    routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above) {
-        RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
+    if (circles == null) {
+        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above) {
+            RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
+        }
+    } else if (model.routines.isNotEmpty() || circles.none != NoneDue.Hidden) {
+        item(key = "$ROUTINES:head", contentType = "routine-circles") {
+            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide(groups).padding(top = above), faces, circles.none, circles.onClose)
+        }
     }
     // @feature:onboarding.empty-states
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
@@ -384,12 +411,13 @@ internal fun todaySectionOf(model: TodayModel, key: Any): String? {
 /**
  * Where Today's items are, as [TodayContent] lays them out: each heading's list item ([heads]:
  * the Schedule's, the routines', each group's that has one), each group's first row's ([rowsAt]),
- * and the headed sections in the page's order ([order], for its sections' menu).
+ * and the headed sections in the page's order ([order], for its sections' menu). The circles' block
+ * is one item also without any routine, when it says so ([todayLayout]'s `noneDue`).
  */
 @Immutable
 internal class TodayLayout(val heads: Map<String, Int>, val rowsAt: Map<String, Int>, val order: List<String>)
 
-internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long): TodayLayout {
+internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, noneDue: Boolean = false): TodayLayout {
     val heads = HashMap<String, Int>()
     val rowsAt = HashMap<String, Int>()
     val order = ArrayList<String>()
@@ -413,6 +441,10 @@ internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long):
     }
     val split = model.aboveRoutines
     groups(0, split)
+    if (model.routines.isEmpty() && noneDue) {
+        heads[ROUTINES] = i++
+        order.add(ROUTINES)
+    }
     if (model.routines.isNotEmpty()) {
         heads[ROUTINES] = i
         order.add(ROUTINES)
@@ -424,8 +456,8 @@ internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long):
 }
 
 /** Each of Today's headings' list item, as [TodayContent] lays them out (for its sections' menu). */
-internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long): Map<String, Int> =
-    todayLayout(model, routinesFolded, now).heads
+internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long, noneDue: Boolean = false): Map<String, Int> =
+    todayLayout(model, routinesFolded, now, noneDue).heads
 
 /**
  * The core's items (`TodayGroup.at` on) the rows among list items [first] to [last] are, as

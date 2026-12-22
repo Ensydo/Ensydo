@@ -4,4 +4,11 @@
     <string name="view_today">Heute</string>
     <string name="this_evening">Heute Abend</string>
     <string name="empty_today">Für heute ist nichts geplant.</string>
+    <!-- Today's routines as circles (the new navigation) -->
+    <string name="routine_circle_done">Erledigt</string>
+    <string name="routine_circle_details">Details öffnen</string>
+    <string name="routine_circle_new">Neu</string>
+    <string name="routine_hint">Lesen, dehnen, Vitamine nehmen: Kleines, das du jeden Tag abhakst.</string>
+    <string name="routine_hint_close">Nicht mehr zeigen</string>
+    <string name="routines_none_due">Heute nichts fällig</string>
 </resources>
