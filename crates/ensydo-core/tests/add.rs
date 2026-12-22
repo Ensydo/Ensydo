@@ -576,6 +576,8 @@ fn a_cards_notes_and_checklist_come_along() {
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
     assert_eq!(ids.len(), 1);
+    // The task and its lines are one write: a cut never leaves it without them.
+    assert_eq!(w.records[&ids[0]].rev, 1);
     let payload = w.records[&ids[0]].payload.clone().unwrap();
     let fields = &payload["fields"];
     assert_eq!(fields["title"], "Shop");
@@ -604,6 +606,10 @@ fn a_cards_notes_and_checklist_come_along() {
             .is_some_and(|e| e["fields"]["done"].is_string())
     };
     assert!(!done("Oat milk") && done("Bread"), "a ticked line is done");
+    // As a line added later: its defaults left out, its time its own.
+    for e in fields["checklist"].as_object().unwrap().values() {
+        assert!(e["t"].is_string() && e["fields"]["deletedAt"].is_null());
+    }
 }
 
 /// What was picked on a new task's card goes over what the title's marks say (`shown`): the
