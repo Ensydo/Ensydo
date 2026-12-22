@@ -62,6 +62,14 @@ class DeviceKeys(context: Context) {
         }
     }
 
+    /**
+     * The profile Get started opens: the one this device keeps, when a start failed and led back
+     * to the start screen, else a new one. Never a new one over it: the store's master key is bound
+     * to the kept one's id, so its tasks, which exist nowhere else, would never open again. Throws
+     * when the kept one can't be read for now.
+     */
+    fun localProfile(): Session = session() ?: Session.local().also(::save)
+
     fun save(session: Session) {
         OffMain.check("DeviceKeys.save")
         writeStrict(sessionFile, session.toJson())
