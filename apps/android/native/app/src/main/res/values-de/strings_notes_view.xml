@@ -6,4 +6,5 @@
     <string name="notes_week">Diese Woche</string>
     <string name="notes_earlier">Früher</string>
     <string name="empty_notes_view">Hier erscheinen die Notizen aus all deinen Listen.</string>
+    <string name="settings_notes_view">Notizen-Ansicht</string>
 </resources>
