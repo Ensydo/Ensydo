@@ -11,6 +11,7 @@
   } from '#lib/calendar-page/plan-hours.js';
   import { formatTime, weekDays } from '#lib/format.svelte.js';
   import { intlLocale, m } from '#lib/i18n.js';
+  import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { SettingsGroup, SettingsRow } from './settings/index.js';
 
   /**
@@ -26,8 +27,9 @@
     return formatTime(Math.floor(min / 60) % 24, min % 60);
   };
   // A Sunday's date, for the weekdays' names in the app's language
-  const dayName = (d: number) =>
-    new Date(2026, 10, 1 + d).toLocaleDateString(intlLocale(), { weekday: 'long' });
+  const dayName = (d: number, weekday: 'long' | 'short' = 'long') =>
+    new Date(2026, 10, 1 + d).toLocaleDateString(intlLocale(), { weekday });
+  const { shell } = getWorkspace();
 </script>
 
 {#snippet time(day: number, plan: { from: string; to: string }, edge: 'from' | 'to')}
@@ -59,7 +61,8 @@
 <SettingsGroup title={m.plan_hours()} desc={m.plan_hours_desc()} testid="plan-hours">
   {#each weekDays() as day (day)}
     {@const plan = hours[day] ?? null}
-    <SettingsRow label={dayName(day)} for="plan-day-{day}">
+    <!-- Phones: the short name, a long one ran under the times -->
+    <SettingsRow label={dayName(day, shell.phone ? 'short' : 'long')} for="plan-day-{day}">
       <div class="flex items-center gap-2">
         {#if plan}
           {@render time(day, plan, 'from')}
@@ -70,6 +73,7 @@
         {/if}
         <Switch
           id="plan-day-{day}"
+          aria-label={dayName(day)}
           checked={!!plan}
           onCheckedChange={(on) => set(day, on ? { ...DEFAULT_PLAN_DAY } : null)}
         />

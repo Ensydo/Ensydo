@@ -980,3 +980,26 @@ test(
     await ctx.close();
   },
 );
+
+// @feature:calendar.plan-hours
+test('phone settings: the planning hours’ weekdays end before their times', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-settings-plan-hours-${Date.now()}`);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await phoneView(page, 'Inbox');
+  await phoneTool(page, 'settings');
+  await page.getByTestId('settings-sheet').getByRole('tab', { name: 'Calendars' }).click();
+  const hours = page.getByTestId('plan-hours');
+  await hours.scrollIntoViewIfNeeded();
+  for (let day = 0; day < 7; day++) {
+    const gap = await hours.evaluate((el, day) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(`label[for="plan-day-${day}"]`)!);
+      const from = el.querySelector(`[data-testid="plan-hours-from-${day}"]`)!;
+      return from.getBoundingClientRect().left - range.getBoundingClientRect().right;
+    }, day);
+    expect(gap, `weekday ${day}`).toBeGreaterThan(0);
+  }
+  await ctx.close();
+});
