@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -122,6 +123,12 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
     return this.onGloballyPositioned { picks.rects[key] = it.boundsInRoot() }
 }
 
+/** Where the + is: above the pill's right end, or (the bar trial, [BarTrial]) beside it. */
+enum class BarShape { Above, Beside }
+
+/** The bar's shape, for what keeps clear of the + too: the jump menu, a new task's card. */
+val LocalBarShape = staticCompositionLocalOf { BarShape.Above }
+
 /** Bar geometry (MobileNav.svelte), in dp. */
 object Bar {
     val edge = 22.dp
@@ -130,6 +137,18 @@ object Bar {
     val plusLift = 13.dp
     val cardMargin = 12.dp
     val cardPad = 6.dp
+
+    /** Between the pill and the + beside it. */
+    val gap = 10.dp
+
+    /** The pill's distance from the screen's right edge. */
+    fun pillEnd(shape: BarShape): Dp = if (shape == BarShape.Beside) edge + plus + gap else edge
+
+    /** The +'s bottom above the pill's: level with its middle beside it. */
+    fun plusRise(shape: BarShape): Dp = if (shape == BarShape.Beside) (height - plus) / 2 else height + plusLift
+
+    /** The top of the bar with its +, above the pill's bottom. */
+    fun top(shape: BarShape): Dp = if (shape == BarShape.Beside) height else height + plusLift + plus
 
     @Composable
     fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
@@ -286,17 +305,21 @@ fun BarLayer(
     peek: List<BarChoice> = emptyList(),
     recent: List<BarChoice> = emptyList(),
     onStrip: (BarChoice) -> Unit = {},
+    /** The places can't be changed: holding one does nothing (the bar trial). */
+    fixed: Boolean = false,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
     val haptics = rememberHaptics()
+    val barShape = LocalBarShape.current
     val barBottom = Bar.bottom()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val px = density.density
         val edge = Bar.edge.value * px
+        val pillEnd = Bar.pillEnd(barShape).value * px
         val pillH = Bar.height.value * px
         val bottomPx = barBottom.value * px
         val pillTop = h - bottomPx - pillH
@@ -310,7 +333,7 @@ fun BarLayer(
         cards.halfPx = min(h - status - 16f * px, max(h * 0.6f, 440f * px)) - cards.padPx
         cards.tallPx = max(cards.halfPx, h - status - 8f * px - cards.padPx)
         val sheet = cards.shown == BarCard.Browse
-        ui.picks.guard = if (sheet) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
+        ui.picks.guard = if (sheet) Rect(0f, pillTop - (if (barShape == BarShape.Above) Bar.plusLift.value * px else 0f), w, h) else Rect.Zero
 
         // Scrim under the bar cards and the hold menu; a tap on it closes them.
         val hold by animateFloatAsState(
@@ -343,7 +366,7 @@ fun BarLayer(
             Canvas(Modifier.fillMaxSize()) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
-                val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
+                val r = morphRect(cards, w, edge, pillEnd, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
                 drawShadowLayers(c.shadowIsland, r.topLeft, r.size, radius)
                 drawRoundRect(
@@ -368,7 +391,7 @@ fun BarLayer(
                         .fillMaxSize()
                         .graphicsLayer {
                             clip = true
-                            shape = RectShape(morphRect(cards, w, edge, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
+                            shape = RectShape(morphRect(cards, w, edge, pillEnd, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
                         },
                 ) {
                     Box(
@@ -404,7 +427,7 @@ fun BarLayer(
                 places = places,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = Bar.edge, end = Bar.edge, bottom = barBottom)
+                    .padding(start = Bar.edge, end = Bar.pillEnd(barShape), bottom = barBottom)
                     .fillMaxWidth()
                     .height(Bar.height),
                 onPlace = onPlace,
@@ -412,6 +435,7 @@ fun BarLayer(
                 peek = peek,
                 recent = recent,
                 onStrip = onStrip,
+                fixed = fixed,
             )
 
             PlusButton(
@@ -419,7 +443,7 @@ fun BarLayer(
                 hidden = cardOpen,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = Bar.edge, bottom = barBottom + Bar.height + Bar.plusLift),
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.plusRise(barShape)),
                 onTap = onNewTask,
                 onHoldPick = onHoldPick,
             )
@@ -447,10 +471,10 @@ fun BarLayer(
             HoldMenu(
                 ui = ui,
                 g = hold,
-                plusCenter = Offset(w - edge - Bar.plus.value * px / 2f, pillTop - Bar.plusLift.value * px - Bar.plus.value * px / 2f),
+                plusCenter = Offset(w - edge - Bar.plus.value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus / 2).value * px),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = Bar.edge, bottom = barBottom + Bar.height + Bar.plusLift + Bar.plus + 12.dp),
+                    .padding(end = Bar.edge, bottom = barBottom + Bar.top(barShape) + 12.dp),
                 onPick = { key ->
                     haptics.press()
                     ui.holdMenu = false
@@ -461,14 +485,15 @@ fun BarLayer(
     }
 }
 
-private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
+private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillEnd: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
     // Browse doesn't grow out of the pill: it's a sheet of its own.
-    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - edge, pillBottom)
+    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - pillEnd, pillBottom)
     val e = cards.e
     val wp = (e / 0.45f).coerceIn(0f, 1f)
     val left = lerpF(edge, Bar.cardMargin.value * px, wp)
     val full = if (cards.shown == null) 0f else cards.heightNow + cards.padPx
-    return Rect(left, pillTop - full * e, w - left, pillBottom)
+    val right = lerpF(pillEnd, Bar.cardMargin.value * px, wp)
+    return Rect(left, pillTop - full * e, w - right, pillBottom)
 }
 
 @Composable
@@ -483,6 +508,7 @@ private fun BarButtons(
     peek: List<BarChoice> = emptyList(),
     recent: List<BarChoice> = emptyList(),
     onStrip: (BarChoice) -> Unit = {},
+    fixed: Boolean = false,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -507,7 +533,8 @@ private fun BarButtons(
     BoxWithConstraints(modifier) {
         val pillW = maxWidth
         // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
-        val bw = (pillW - 18.dp + 40.dp) / 5
+        val buttons = places.size + 1
+        val bw = (pillW - 18.dp + 8.dp * buttons) / buttons
         fun bx(i: Int): Dp = 5.dp + (bw - 8.dp) * i
         val capL = remember { Animatable(0f) }
         val capR = remember { Animatable(0f) }
@@ -563,7 +590,7 @@ private fun BarButtons(
         val listDrop = ui.listDrop
         // Without the bar (the bulk bar replaces it) there's no Browse button to drop on.
         DisposableEffect(listDrop) { onDispose { listDrop.browseSlot = Rect.Zero } }
-        // The four places, then Browse.
+        // The places, then Browse.
         val browseLabel = "Browse"
         for (i in 0..places.size) {
             val place = places.getOrNull(i)
@@ -592,6 +619,7 @@ private fun BarButtons(
                 ink = if (isCurrent) c.foreground else c.idleInk,
                 picks = ui.picks,
                 opensCard = search || place == null,
+                holds = place == null || !fixed,
                 modifier = Modifier
                     .offset(x = bx(i), y = 5.dp)
                     .width(bw)
@@ -636,7 +664,7 @@ private fun BarButtons(
                         false
                     } else {
                         if (own) ui.barCard = null
-                        strip = BarStrip(i, right, items)
+                        strip = BarStrip(i, right, items, buttons)
                         true
                     }
                 },
@@ -684,9 +712,9 @@ private const val STRIP = "strip:"
  * the buttons on that side, the first next to [from] (the web's: what fits beside it).
  */
 @Immutable
-private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>, val shift: Int = 0) {
-    /** The button places (0–4) on the side it slid to, nearest first: one item each. */
-    val slots: List<Int> = (1..4).map { from + (if (right) it else -it) }.filter { it in 0..4 }
+private data class BarStrip(val from: Int, val right: Boolean, val items: List<BarChoice>, val buttons: Int, val shift: Int = 0) {
+    /** The button places on the side it slid to, nearest first: one item each. */
+    val slots: List<Int> = (1 until buttons).map { from + (if (right) it else -it) }.filter { it in 0 until buttons }
 
     /** The items in sight, nearest first: from [shift] on, one per slot. */
     val shown: List<BarChoice> get() = items.drop(shift).take(slots.size)
@@ -730,7 +758,7 @@ private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
  * One bar button: icon 26 in a 30 dp box, an 11 sp label 1 dp below; dips to 0.88 while pressed.
  * Search and Browse ([opensCard]): press() on press. A hold (420 ms) or a slide up opens a card
  * under the finger (Browse's, or a place's picker), sliding onto an item lights it (tick),
- * letting go picks it.
+ * letting go picks it. Without [holds] a long press is a tap.
  */
 @Composable
 private fun BarButton(
@@ -746,6 +774,7 @@ private fun BarButton(
     onSlidePick: (String) -> Unit,
     onStripOpen: (right: Boolean, held: Boolean) -> Boolean = { _, _ -> false },
     onStripEnd: (String?) -> Unit = {},
+    holds: Boolean = true,
 ) {
     val motion = LocalMotion.current
     val haptics = rememberHaptics()
@@ -757,6 +786,7 @@ private fun BarButton(
     val slidePick by rememberUpdatedState(onSlidePick)
     val stripOpen by rememberUpdatedState(onStripOpen)
     val stripEnd by rememberUpdatedState(onStripEnd)
+    val canHold by rememberUpdatedState(holds)
     Column(
         modifier
             .onGloballyPositioned { coords[0] = it }
@@ -782,7 +812,7 @@ private fun BarButton(
                     var mode = 0
                     try {
                         while (true) {
-                            val ev = if (mode == 0) {
+                            val ev = if (mode == 0 && canHold) {
                                 withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
                             } else {
                                 awaitPointerEvent()
@@ -815,7 +845,7 @@ private fun BarButton(
                             if (mode == 0) {
                                 val d = ch.position - down.position
                                 if (abs(d.x) > slop || abs(d.y) > slop) {
-                                    if (-d.y > slop && abs(d.y) > abs(d.x)) {
+                                    if (canHold && -d.y > slop && abs(d.y) > abs(d.x)) {
                                         mode = 1
                                         haptics.tick()
                                         holdOpen()

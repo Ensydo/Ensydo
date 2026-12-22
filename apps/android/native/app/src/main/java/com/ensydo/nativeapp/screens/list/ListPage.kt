@@ -95,6 +95,8 @@ import com.ensydo.nativeapp.ui.PILL_GROWN
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Bar
+import com.ensydo.nativeapp.ui.BarShape
+import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -510,7 +512,11 @@ fun ListContent(
                 ui = ui,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = Bar.edge + Bar.plus + 12.dp, bottom = Bar.bottom() + Bar.height + Bar.plusLift),
+                    .padding(
+                        // (With the + beside the pill there's none to keep left of.)
+                        end = if (LocalBarShape.current == BarShape.Above) Bar.edge + Bar.plus + 12.dp else Bar.edge,
+                        bottom = Bar.bottom() + Bar.height + Bar.plusLift,
+                    ),
             )
         }
 

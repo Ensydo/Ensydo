@@ -4,6 +4,8 @@ import android.icu.text.RelativeDateTimeFormatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,30 +156,43 @@ fun SearchCardContent(
             Spacer(Modifier.width(10.dp))
             Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
         }
-        if (searches.isNotEmpty()) RecentSearches(searches, onSearch)
-        if (model != null) {
-            if (model.tasks.isNotEmpty()) {
-                GroupHeading(stringResource(R.string.search_recent))
-                for (hit in model.tasks) HitRow(hit, onOpen = { pick.onOpenTask(hit.task) })
-            }
-            if (model.tags.isNotEmpty()) {
-                GroupHeading(stringResource(R.string.tags))
-                TagChips(model.tags, onTag)
-            }
-        }
+        RecentContent(model, searches, pick.onOpenTask, onSearch, onTag)
+    }
+}
+
+/** With nothing typed: the searches run last, the recently changed tasks and the tags. */
+@Composable
+private fun RecentContent(
+    model: SearchModel?,
+    searches: List<RecentSearch>,
+    onOpenTask: (TaskRow) -> Unit,
+    onSearch: (RecentSearch) -> Unit,
+    onTag: (String) -> Unit,
+) {
+    if (searches.isNotEmpty()) RecentSearches(searches, onSearch)
+    if (model == null) return
+    if (model.tasks.isNotEmpty()) {
+        GroupHeading(stringResource(R.string.search_recent))
+        for (hit in model.tasks) HitRow(hit, onOpen = { onOpenTask(hit.task) })
+    }
+    if (model.tags.isNotEmpty()) {
+        GroupHeading(stringResource(R.string.tags))
+        TagChips(model.tags, onTag)
     }
 }
 
 /**
  * The lifted search: the field floats just above the keyboard (the bar is gone), the results
  * stack above it in a card and follow what's typed. Back, a tap outside or picking a result
- * closes it.
+ * closes it. [recents]: with nothing typed it shows what the bar's card does (the bar trial has no
+ * Search place, so no card).
  */
 // @feature:search.search
 @Composable
 fun FloatSearch(
     search: SearchViewModel,
     pick: SearchPick,
+    recents: Boolean = false,
     onClose: () -> Unit,
 ) {
     DisposableEffect(search) {
@@ -186,6 +201,7 @@ fun FloatSearch(
     }
     val state by search.state.collectAsState()
     val chips by search.filters.collectAsState()
+    val searches by search.recent.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
     FloatSearchContent(
         initial = search.query,
@@ -197,13 +213,16 @@ fun FloatSearch(
         onUnpick = search::unpick,
         onRemember = search::remember,
         onClose = onClose,
+        searches = searches.takeIf { recents },
+        onSearch = search::restore,
     )
 }
 
 /**
  * [FloatSearch] drawn from its model: the results of the newest text the core has read. The
  * filters on ([chips]) sit above the field with the kinds to add; [onPick] makes an option a chip
- * and answers the words left in the field.
+ * and answers the words left in the field. [searches]: the searches run last, shown with the recent
+ * tasks and the tags while nothing is typed; null: nothing is.
  */
 @Composable
 fun FloatSearchContent(
@@ -217,6 +236,8 @@ fun FloatSearchContent(
     onRemember: () -> Unit,
     onClose: () -> Unit,
     animate: Boolean = true,
+    searches: List<RecentSearch>? = null,
+    onSearch: (RecentSearch) -> Unit = {},
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -306,6 +327,32 @@ fun FloatSearchContent(
                             close { pick.onOpenTag(tag) }
                         },
                         onPick = ::picked,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            val recent = model?.takeIf { !typed && it.recent }
+            if (searches != null && recent != null && (searches.isNotEmpty() || recent.tasks.isNotEmpty() || recent.tags.isNotEmpty())) {
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .drawShadowBehind(c, 22.dp)
+                        .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.popover))
+                        .verticalScroll(rememberScrollState())
+                        .padding(6.dp)
+                        .testTag("search-recents"),
+                ) {
+                    RecentContent(
+                        model = recent,
+                        searches = searches,
+                        onOpenTask = { t -> close { pick.onOpenTask(t) } },
+                        // A recent search runs again: its words back in the field.
+                        onSearch = { s ->
+                            field = TextFieldValue(s.words, TextRange(s.words.length))
+                            onSearch(s)
+                        },
+                        onTag = { tag -> close { pick.onOpenTag(tag) } },
                     )
                 }
                 Spacer(Modifier.height(8.dp))
