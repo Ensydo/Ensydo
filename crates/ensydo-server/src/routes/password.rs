@@ -789,8 +789,16 @@ pub(super) async fn email_change(
         kdf: body.kdf.as_ref(),
         keys: keys.as_ref(),
     };
-    if let Err(why) =
-        logins::replace_email(&mut db, &state.data_key, user.id, &email, login, true).await?
+    if let Err(why) = logins::replace_email(
+        &mut db,
+        &state.data_key,
+        user.id,
+        &email,
+        login,
+        true,
+        session.id,
+    )
+    .await?
     {
         return Err(refused(StatusCode::CONFLICT, MoveRefused::code(why)));
     }

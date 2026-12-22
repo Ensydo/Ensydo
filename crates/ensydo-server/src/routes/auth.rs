@@ -177,21 +177,24 @@ pub(super) async fn signup_code(
     let locale = locale.to_owned();
     tokio::spawn(async move {
         let sent = async {
+            // Stored either way, so checking a code answers alike too; with an account there,
+            // nobody gets to see it.
+            let mut db = state.pool.get().await.map_err(|e| e.to_string())?;
+            let code = email_codes::create_email_code_tx(
+                &mut db,
+                &state.data_key,
+                CodePurpose::Signup,
+                &email,
+                None,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            drop(db);
             if exists {
                 mail::send_email_have_account(&mail, &state.config.app_url, &email, &locale)
                     .await
                     .map_err(|e| e.to_string())
             } else {
-                let mut db = state.pool.get().await.map_err(|e| e.to_string())?;
-                let code = email_codes::create_email_code_tx(
-                    &mut db,
-                    &state.data_key,
-                    CodePurpose::Signup,
-                    &email,
-                    None,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
                 mail::send_email_code(
                     &mail,
                     &state.config.app_url,
@@ -529,58 +532,86 @@ pub(super) async fn password_login(
         refund().await?;
         return Err(too_many());
     }
-    let db = state.pool.get().await?;
-    let user = auth::find_password_user(&**db, &state.data_key, &email).await?;
-    // No connection is held across argon2 (seconds, in a line), nor while the throttles' counter
-    // takes its own: a burst of logins mustn't take the pool from everything else.
-    drop(db);
-    let hash = match user.as_ref().and_then(|u| u.password_hash.as_deref()) {
-        Some(hash) => hash.to_owned(),
-        // A wrong email takes as long as a wrong password.
-        None => passwords::dummy_hash().await?.to_owned(),
-    };
-    let Some(check) = passwords::verify_login_in(&ARGON2_SLOTS, &hash, &body.password, old).await
-    else {
-        refund().await?;
-        return Err(busy());
-    };
-    let check = check?;
-    let user = match user {
-        Some(user) if user.password_hash.is_some() && check != LoginCheck::Wrong => user,
-        _ => return Err(refused(StatusCode::UNAUTHORIZED, "invalid_credentials")),
-    };
-    if check == LoginCheck::Old {
-        // The hash of the authKey from Ensydo's labels takes its place; best effort.
-        match passwords::hash_in(&ARGON2_SLOTS, &body.password).await {
-            Some(Ok(new)) => {
-                let upgraded = async {
-                    let db = state.pool.get().await?;
-                    auth::upgrade_hash(&**db, user.id, &hash, &new).await
-                };
-                if let Err(err) = upgraded.await {
-                    tracing::warn!("upgrading a password hash failed: {err}");
+    // A few rounds: argon2 takes a while, and when the account's hash changed meanwhile (another
+    // login brought it up to date, or the password was changed), the password is checked again.
+    let mut rounds = 0;
+    let (user, proven) = loop {
+        rounds += 1;
+        let db = state.pool.get().await?;
+        let user = auth::find_password_user(&**db, &state.data_key, &email).await?;
+        // No connection is held across argon2 (seconds, in a line), nor while the throttles'
+        // counter takes its own: a burst of logins mustn't take the pool from everything else.
+        drop(db);
+        let hash = match user.as_ref().and_then(|u| u.password_hash.as_deref()) {
+            Some(hash) => hash.to_owned(),
+            // A wrong email takes as long as a wrong password.
+            None => passwords::dummy_hash().await?.to_owned(),
+        };
+        let Some(check) =
+            passwords::verify_login_in(&ARGON2_SLOTS, &hash, &body.password, old).await
+        else {
+            refund().await?;
+            return Err(busy());
+        };
+        let check = check?;
+        let user = match user {
+            Some(user) if user.password_hash.is_some() && check != LoginCheck::Wrong => user,
+            _ => return Err(refused(StatusCode::UNAUTHORIZED, "invalid_credentials")),
+        };
+        // The hash this login proved, as the account has it from here on.
+        let mut proven = hash;
+        if check == LoginCheck::Old {
+            // The hash of the authKey from Ensydo's labels takes its place; best effort.
+            match passwords::hash_in(&ARGON2_SLOTS, &body.password).await {
+                Some(Ok(new)) => {
+                    let upgraded = async {
+                        let db = state.pool.get().await?;
+                        auth::upgrade_hash(&**db, user.id, &proven, &new).await
+                    };
+                    match upgraded.await {
+                        Ok(true) => proven = new,
+                        Ok(false) => {}
+                        Err(err) => tracing::warn!("upgrading a password hash failed: {err}"),
+                    }
                 }
+                Some(Err(err)) => tracing::warn!("upgrading a password hash failed: {err}"),
+                None => {}
             }
-            Some(Err(err)) => tracing::warn!("upgrading a password hash failed: {err}"),
-            None => {}
         }
-    }
+        let db = state.pool.get().await?;
+        if still_proven(&**db, user.id, &proven).await? {
+            break (user, proven);
+        }
+        drop(db);
+        if rounds == 3 {
+            refund().await?;
+            return Err(busy());
+        }
+    };
     refund().await?;
-    limits.throttle.succeed(&pair).await?;
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    // A password changed since ended every login with the old one, this one too. The lock holds a
+    // change back until this session is there for it to end.
+    if !still_proven(&tx, user.id, &proven).await? {
+        return Err(refused(StatusCode::UNAUTHORIZED, "invalid_credentials"));
+    }
     // The password was right: this device gets a token for the address either way.
     let fresh = match device {
         Some(d) if known => d.to_owned(),
         _ => login_devices::new_login_device(&state.data_key, &email)?,
     };
-    let db = state.pool.get().await?;
     // Two-step sign-in on (nLGOWYoo): no session yet, the code comes first (POST
     // /auth/two-step with this token).
-    if crate::two_step::is_on(&**db, user.id).await? {
-        let challenge = crate::two_step::create_challenge(&**db, user.id).await?;
+    if crate::two_step::is_on(&tx, user.id).await? {
+        let challenge = crate::two_step::create_challenge(&tx, user.id).await?;
+        tx.commit().await?;
+        drop(db);
+        limits.throttle.succeed(&pair).await?;
         return Ok(Json(json!({ "twoStep": challenge, "device": fresh })).into_response());
     }
     let token = auth::create_session(
-        &**db,
+        &tx,
         user.id,
         client.user_agent.as_deref(),
         auth::from_extension(client.origin.as_deref()),
@@ -588,6 +619,9 @@ pub(super) async fn password_login(
         true,
     )
     .await?;
+    tx.commit().await?;
+    drop(db);
+    limits.throttle.succeed(&pair).await?;
     Ok(session_answer(
         &state,
         &client,
@@ -595,6 +629,18 @@ pub(super) async fn password_login(
         body.app == Some(true),
         fresh,
     ))
+}
+
+/// Whether the account still has the password hash a login proved; in a transaction, the lock
+/// holds a password change back until it's over.
+async fn still_proven(db: &impl GenericClient, user: Uuid, hash: &str) -> Result<bool, ApiError> {
+    Ok(db
+        .query_opt(
+            "select 1 from users where id = $1 and password_hash = $2 for share",
+            &[&user, &hash],
+        )
+        .await?
+        .is_some())
 }
 
 /// POST /api/auth/logout: the session goes, and the cookie with it.
@@ -1096,7 +1142,7 @@ pub(super) async fn two_step(
         return Err(too_many());
     }
     let code_failures = LoginThrottle::new(state.counter.clone(), "two-step-code");
-    let db = state.pool.get().await?;
+    let mut db = state.pool.get().await?;
     let answer = crate::two_step::answer_challenge(
         &**db,
         &state.data_key,
@@ -1117,8 +1163,12 @@ pub(super) async fn two_step(
     };
     limits.ip_failures.refund(ip).await?;
     code_failures.succeed(&user_id.to_string()).await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    if !crate::two_step::finish_challenge(&tx, user_id, &body.challenge).await? {
+        return Err(refused(StatusCode::BAD_REQUEST, "expired"));
+    }
     let token = auth::create_session(
-        &**db,
+        &tx,
         user_id,
         client.user_agent.as_deref(),
         auth::from_extension(client.origin.as_deref()),
@@ -1126,6 +1176,7 @@ pub(super) async fn two_step(
         true,
     )
     .await?;
+    tx.commit().await?;
     let mut headers = HeaderMap::new();
     let mut answer = Map::new();
     if body.app == Some(true) {
