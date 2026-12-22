@@ -599,6 +599,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     listName = state.browse?.name(cardList) ?: "Inbox",
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
+                    rowLines = { id -> ui.rowLines[id] ?: 2 },
                     onSave = { title -> vm.addTask(title, req.section, req.at) },
                     quickMarks = { text, kept ->
                         picks?.retitle(text, kept)

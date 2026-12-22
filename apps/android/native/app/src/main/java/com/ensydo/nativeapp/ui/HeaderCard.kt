@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -49,17 +48,20 @@ fun HeaderCard(
     val motion = LocalMotion.current
     val g = remember { Animatable(if (open) 1f else 0f) }
     var shown by remember { mutableStateOf(open) }
+    val peek = rememberBackPeek()
     LaunchedEffect(open) {
         if (open) {
             shown = true
+            peek.settle()
             g.animateTo(1f, motion.tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
         } else if (shown) {
             g.animateTo(0f, motion.tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
             shown = false
+            peek.reset()
         }
     }
     if (!shown) return
-    BackHandler(enabled = open, onBack = onDismiss)
+    PeekBack(peek, enabled = open, onBack = onDismiss)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().tap(role = null, onClick = onDismiss))
@@ -69,6 +71,7 @@ fun HeaderCard(
                 .padding(top = status + 52.dp, start = 12.dp, end = 12.dp, bottom = 12.dp)
                 .widthIn(max = width)
                 .fillMaxWidth()
+                .peekBack(peek) { TransformOrigin(1f, 0f) }
                 .graphicsLayer {
                     val s = lerpF(0.9f, 1f, g.value)
                     scaleX = s
