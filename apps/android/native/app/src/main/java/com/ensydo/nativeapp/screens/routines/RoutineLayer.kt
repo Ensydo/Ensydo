@@ -12,7 +12,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -39,6 +38,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.NOTE_MS
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
+import com.ensydo.nativeapp.ui.ToastButton
 import com.ensydo.nativeapp.ui.UNDO_MS
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.sheetLook
@@ -352,9 +352,9 @@ internal fun BoxScope.RoutineToastHost(
                     Modifier.testTag("routine-toast"),
                     action = {
                         Row {
-                            if (end is CheckinEnd.Toast && !end.slip) TextButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
+                            if (end is CheckinEnd.Toast && !end.slip) ToastButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
                             if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded) {
-                                TextButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
+                                ToastButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
                             }
                         }
                     },

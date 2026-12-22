@@ -131,7 +131,7 @@ private fun LinkRow(title: String, desc: String, icon: List<String>, tag: String
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Txt(title, Type.rowMedium, c.foreground)
-                Txt(desc, Type.meta, c.mutedForeground)
+                Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
             Ico(icon, c.mutedForeground, 16.dp)
         }

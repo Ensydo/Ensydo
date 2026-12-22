@@ -159,7 +159,7 @@ fun CardChecklistSection(
                 append(stringResource(R.string.checklist))
                 checklist.progress?.let { p ->
                     append(" ")
-                    withStyle(SpanStyle(color = c.primary, fontFeatureSettings = "tnum")) { append("${p.done}/${p.total}") }
+                    withStyle(SpanStyle(color = c.primaryText, fontFeatureSettings = "tnum")) { append("${p.done}/${p.total}") }
                 }
             },
             Modifier.padding(bottom = 4.dp).testTag("checklist-count"),
@@ -169,7 +169,7 @@ fun CardChecklistSection(
         // Add an item: a + and a field that wraps like a line.
         Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 29.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
-                Ico(LucidePaths.Plus, c.primary, 19.dp)
+                Ico(LucidePaths.Plus, c.primaryText, 19.dp)
             }
             val add = stringResource(R.string.checklist_add)
             BasicTextField(
