@@ -3,8 +3,9 @@
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
 use ensydo_core::screens::Cx;
+use ensydo_core::screens::browse::ListIcon;
 use ensydo_core::screens::search::{
-    Ago, AgoUnit, FilterKind, FilterOption, HitSource, SearchResults, ago, build,
+    Ago, AgoUnit, FilterKind, FilterOption, HitSource, ListMark, SearchResults, ago, build,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_kernel::view::{Record, ViewOptions, project};
@@ -467,4 +468,49 @@ fn how_long_ago_is_the_largest_whole_unit() {
     // Later than now (another device's clock), or not a time: just now.
     assert_eq!(at("2026-12-16T10:00:00.000Z"), None);
     assert_eq!(at("soon"), None);
+}
+
+/// Found lists and list chips carry the list's icon and colour, as Browse draws it (the web's
+/// `ListIcon` in SearchDialog).
+#[test]
+fn found_lists_and_list_chips_carry_their_icon_and_colour() {
+    let mut r = base();
+    r.push(rec(
+        "garden",
+        "garden",
+        "list",
+        &json!({ "name": "garden", "order": "a2", "icon": "lucide:flower", "color": "green", "deletedAt": null }),
+    ));
+    r.push(task("t", "inbox", "x", &json!({ "tags": ["x"] })));
+    let found = search(r.clone(), "gard");
+    let garden = found.lists.iter().find(|l| l.id == "garden").unwrap();
+    assert_eq!(
+        garden.mark,
+        ListMark {
+            icon: ListIcon::Lucide {
+                name: "flower".into()
+            },
+            color: Some("green".into()),
+            inbox: false,
+        }
+    );
+    // Flat in the JSON, as the shells read a hit.
+    let json = serde_json::to_value(garden).unwrap();
+    assert_eq!(json["color"], "green");
+    assert_eq!(json["icon"]["name"], "flower");
+    assert_eq!(json["inbox"], false);
+    // A list chip: the Inbox's tray; a tag's chip has none.
+    let chips = search(r, "in:inbox #x").filters;
+    let inbox = chips.iter().find(|f| f.token == "in:inbox").unwrap();
+    let mark = inbox.mark.as_ref().unwrap();
+    assert!(mark.inbox);
+    assert_eq!(mark.icon, ListIcon::of(None, true));
+    assert!(
+        chips
+            .iter()
+            .find(|f| f.token == "#x")
+            .unwrap()
+            .mark
+            .is_none()
+    );
 }
