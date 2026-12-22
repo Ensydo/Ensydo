@@ -41,10 +41,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ListScreenshotTest {
-    private fun capture(name: String, model: ListModel = sampleList, folded: Set<String> = setOf("s2"), card: Boolean = false, more: Boolean = false) =
+    private fun capture(name: String, model: ListModel = sampleList, folded: Set<String> = setOf("s2"), card: Boolean = false, more: Boolean = false, typed: String? = null) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme {
                 val ui = remember { Chrome().also { if (card) it.headerMenu = HeaderMenu.View } }
+                // What the look holds opens the field with it.
+                val filter = typed?.let { rememberPageFilter(ui, it, {}) }
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     ListContent(
                         ScreenState.Ready(model),
@@ -56,6 +58,7 @@ class ListScreenshotTest {
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
                         viewMoreOpen = more,
+                        pageFilter = filter,
                     )
                 }
             }
@@ -104,6 +107,20 @@ class ListScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun filtersDark() = capture("list-filters-dark", model = sampleFilteredList)
+
+    // The page filter's field open under the title, what's typed matching one task.
+    // @feature:views.page-filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun pageFilterLight() = capture("list-page-filter-light", model = samplePageFiltered, typed = "ven")
+
+    // @feature:views.page-filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun pageFilterDark() = capture("list-page-filter-dark", model = samplePageFiltered, typed = "ven")
+
+    /** [sampleList] as the core lays it out for "ven": Book the venue, in its section. */
+    private val samplePageFiltered = sampleList.copy(parts = sampleList.parts.filter { it.key == "sec:s1" }.map { p -> p.copy(rows = p.rows.take(1), open = 1) })
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

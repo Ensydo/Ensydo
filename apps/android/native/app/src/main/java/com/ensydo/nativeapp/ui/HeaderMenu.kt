@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.list.PageFilterMenuRow
 import com.ensydo.nativeapp.screens.share.ShareListRow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +44,9 @@ import kotlinx.coroutines.launch
 internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
     HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
+        // Filter tasks (the web's ⋯ `menu-filter`, F): first, as there.
+        // @feature:views.page-filter
+        PageFilterMenuRow(ui) { ui.headerMenu = null }
         ui.listDescribed?.let { described ->
             MenuRow(
                 LucidePaths.NotebookText,

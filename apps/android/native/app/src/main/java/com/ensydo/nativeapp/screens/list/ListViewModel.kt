@@ -50,6 +50,9 @@ class ListViewModel(
     private val _look = MutableStateFlow<ListLook?>(null)
     val look: StateFlow<ListLook?> = _look.asStateFlow()
 
+    /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
+    @Volatile private var typed = ""
+
     /** Folded sections' keys (the section's id, `none:<list>`, `<list>:pinned`). */
     private val _folded = MutableStateFlow<Set<String>>(emptySet())
     val folded: StateFlow<Set<String>> = _folded.asStateFlow()
@@ -102,7 +105,9 @@ class ListViewModel(
         viewModelScope.launch(io) {
             _folded.value = store.folded()
             // This device's defaults for lists travel in every list's look (the core measures against them).
-            _look.value = store.look(listId).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
+            val stored = store.look(listId).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
+            // What was typed before the look was read (a restored filter field) isn't dropped.
+            _look.value = withQuery(stored, typed)
         }
         // Use for new lists on another list (this one kept open behind it) re-keys this one too.
         viewModelScope.launch(io) {
@@ -285,6 +290,19 @@ class ListViewModel(
         val look = _look.value ?: return
         val next = change(look.filter ?: ListFilter())
         setLook(look.copy(filter = next.takeIf { !it.isEmpty }))
+    }
+
+    /**
+     * What's typed in the page filter: it rides in the look's filter, as the chips' choices do,
+     * and isn't kept on the device (nor written there on each keystroke).
+     */
+    private fun withQuery(look: ListLook, query: String): ListLook =
+        look.copy(filter = (look.filter ?: ListFilter()).copy(query = query).takeIf { !it.isEmpty })
+
+    // @feature:views.page-filter
+    fun setQuery(query: String) {
+        typed = query
+        _look.update { look -> look?.let { withQuery(it, query) } }
     }
 
     /**
