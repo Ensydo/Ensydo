@@ -16,6 +16,8 @@ import com.ensydo.nativeapp.screens.view.groupHeadOf
 import com.ensydo.nativeapp.screens.view.groupKeyOf
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * A day of Upcoming's Schedule (calendars.rs `ScheduleDay`): its [date] and how far from today
@@ -99,6 +101,20 @@ data class UpcomingModel(
             if (i < parts.size) out += parts[i]
         }
         return copy(parts = out, slots = emptyList())
+    }
+
+    /**
+     * With a heading for [date], a day from today on without tasks (one picked in the week strip):
+     * the core's own slot in the week ahead, before Later beyond it.
+     */
+    fun withDay(date: String): UpcomingModel {
+        val key = dayKey(date)
+        if (parts.any { it.key == key }) return this
+        val slot = slots.firstOrNull { it.second.key == key }
+        val at = slot?.first ?: parts.indexOfFirst { it.key == LATER || it.key == NO_DATE }.let { if (it < 0) parts.size else it }
+        val days = ChronoUnit.DAYS.between(LocalDate.parse(today), LocalDate.parse(date))
+        val part = slot?.second ?: ListPart(key, PartHead.Group("day", date, days, 0, null, null), emptyList(), 0)
+        return copy(parts = parts.take(at) + part + parts.drop(at), slots = emptyList())
     }
 
     val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
@@ -208,12 +224,17 @@ data class UpcomingModel(
         }
 
         private const val PINNED = "pinned"
-        private const val DONE = "done"
+        internal const val DONE = "done"
+        internal const val LATER = "later"
+        internal const val NO_DATE = "noDate"
+
+        /** The key of [date]'s part. */
+        internal fun dayKey(date: String) = "day:$date"
 
         /** A group's heading from the core's `DayGroup` (`kind`, `date`, `days`). */
         private fun dayHead(g: JSONObject): PartHead.Group {
             val kind = when (val k = g.getString("kind")) {
-                "none" -> "noDate"
+                "none" -> NO_DATE
                 else -> k
             }
             return PartHead.Group(
@@ -228,7 +249,7 @@ data class UpcomingModel(
 
         /** A part's stable key: its kind, and a day's date. */
         private fun keyOf(head: PartHead): String = when (head) {
-            is PartHead.Group -> if (head.date != null) "day:" + head.date else head.kind
+            is PartHead.Group -> if (head.date != null) dayKey(head.date) else head.kind
             else -> PINNED
         }
 

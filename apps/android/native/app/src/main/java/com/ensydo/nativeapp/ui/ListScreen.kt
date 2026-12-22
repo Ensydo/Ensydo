@@ -156,6 +156,13 @@ fun ListScreen(
 }
 
 /**
+ * A header that stays put over the page's rows (Upcoming with the new bottom bar): [actions] in it,
+ * left of search, and what's [under] it. The rows start below, and no pill comes.
+ */
+@Immutable
+class PagePin(val actions: @Composable () -> Unit, val under: @Composable () -> Unit = {})
+
+/**
  * A page ([flat]: with one of ListHeader.kt's headers instead): the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
  * 10 dp of scroll the title moves into a 52 dp header pill. Every top-level screen is one.
  */
@@ -183,6 +190,8 @@ fun Page(
     sectionMenu: (@Composable () -> Unit)? = null,
     /** A list page's header look ([headerLook]): the header scrolls away and no pill comes; null: the pill. */
     flat: String? = null,
+    /** The header stays put, with these in and under it ([flat] is off then); null: it scrolls away. */
+    pin: PagePin? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -205,8 +214,8 @@ fun Page(
     // The header pill: on past 10 dp of scroll, off again under 3 dp.
     var pill by remember { mutableStateOf(false) }
     val pillTState = animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
-    LaunchedEffect(listState, flat != null) {
-        if (flat != null) {
+    LaunchedEffect(listState, flat != null || pin != null) {
+        if (flat != null || pin != null) {
             pill = false
             return@LaunchedEffect
         }
@@ -247,55 +256,60 @@ fun Page(
     val first = LocalFirstSync.current
     val retry = LocalFirstSyncRetry.current
     val notice = LocalSyncNotice.current
-    Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
+    val header: @Composable () -> Unit = {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp + status),
+        ) {
+            Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                PageTitle(
+                    head,
+                    Modifier
+                        .weight(1f)
+                        .onGloballyPositioned {
+                            move.title = it
+                            move.header()?.let { at -> titleAt = at }
+                            titleSize = it.size
+                        }
+                        // The pill's title (below) is this one while the pill shows.
+                        .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
+                    Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
+                )
+                pin?.actions?.invoke()
+                if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
+                if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
+                if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
+                HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
+            }
+            if (head.subtitle != null) {
+                Txt(
+                    head.subtitle,
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier
+                        .padding(start = 40.dp, end = 12.dp)
+                        .offset(y = (-6).dp)
+                        .graphicsLayer { alpha = 1f - pillT }
+                        .testTag("view-subtitle"),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+    val rows: @Composable () -> Unit = {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + nav),
         ) {
             item(key = "header") {
-                if (flat != null) {
+                if (flat != null && pin == null) {
                     FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
                     return@item
                 }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp, top = 12.dp + status),
-                ) {
-                    Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PageTitle(
-                            head,
-                            Modifier
-                                .weight(1f)
-                                .onGloballyPositioned {
-                                    move.title = it
-                                    move.header()?.let { at -> titleAt = at }
-                                    titleSize = it.size
-                                }
-                                // The pill's title (below) is this one while the pill shows.
-                                .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
-                            Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
-                        )
-                        if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
-                        if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
-                        if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
-                        HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
-                    }
-                    if (head.subtitle != null) {
-                        Txt(
-                            head.subtitle,
-                            Type.xs,
-                            c.mutedForeground,
-                            Modifier
-                                .padding(start = 40.dp, end = 12.dp)
-                                .offset(y = (-6).dp)
-                                .graphicsLayer { alpha = 1f - pillT }
-                                .testTag("view-subtitle"),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
+                // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
+                if (pin == null) header() else Spacer(Modifier.height(1.dp))
             }
 
             // A sync a limit held back says so under the title, until it's closed or a sync gets through.
@@ -303,10 +317,24 @@ fun Page(
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
+    }
 
-        overlay()
+    Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
+        if (pin == null) {
+            rows()
+            overlay()
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                header()
+                pin.under()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    rows()
+                    overlay()
+                }
+            }
+        }
 
-        run {
+        if (pin == null) {
             // Under the status bar's bottom, the header's gone (read as on or off only).
             val statusPx = with(density) { status.roundToPx() }
             val gone by remember(listState, statusPx) {
