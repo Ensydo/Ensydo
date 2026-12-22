@@ -80,6 +80,9 @@ pub struct TaskChange {
     pub before: Option<LinkTask>,
     /// The task after (`None`: it went).
     pub after: Option<LinkTask>,
+    /// The whole task as the view had it (`None`: it came), so a shell that keeps something made
+    /// of each task needn't keep a copy of the task with it (zQK6zDIE).
+    pub was: Option<Obj>,
 }
 
 /// What [`ViewBuilder::update`] changed in the view: the entries of its maps by key, its arrays by
@@ -129,6 +132,50 @@ impl ViewDelta {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Whether what changed is tasks alone, with the lists, subtasks and trash they're in.
+    #[must_use]
+    pub fn is_tasks_alone(&self) -> bool {
+        // (Every field by name: a new one is to be thought of here.)
+        let Self {
+            full,
+            tasks: _,
+            subtasks: _,
+            lists: _,
+            list_order,
+            trashed_tasks: _,
+            habits,
+            calendars,
+            filters,
+            templates,
+            profiles,
+            profile_spaces,
+            follows,
+            notify_levels,
+            seen,
+            looked,
+            reminders_seen,
+            devices,
+        } = self;
+        ![
+            full,
+            list_order,
+            habits,
+            calendars,
+            filters,
+            templates,
+            profiles,
+            profile_spaces,
+            follows,
+            notify_levels,
+            seen,
+            looked,
+            reminders_seen,
+            devices,
+        ]
+        .into_iter()
+        .any(|changed| *changed)
     }
 }
 
@@ -511,6 +558,7 @@ impl ViewBuilder {
                 id: id.clone(),
                 before: old.as_ref().map(|o| link_task(id, o)),
                 after: new.as_ref().map(|n| link_task(id, n)),
+                was: old,
             });
         }
         for list in sort_anew {

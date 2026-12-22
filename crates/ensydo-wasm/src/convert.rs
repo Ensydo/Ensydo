@@ -169,6 +169,11 @@ pub fn json_out(value: &serde_json::Value) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&ensydo_kernel::js::stringify(value))
 }
 
+/// [`json_out`] of an object's fields, without a copy of them.
+pub fn fields_out(fields: &Obj) -> Result<JsValue, JsValue> {
+    js_sys::JSON::parse(&ensydo_kernel::js::stringify_fields(fields))
+}
+
 /// An error of the core's class `name`, constructed with `args` as TS constructs it (a plain
 /// `Error` with `fallback` for an unknown name): `HttpError(status, code)`.
 pub fn error_args(name: &str, args: &[JsValue], fallback: &str) -> JsValue {
