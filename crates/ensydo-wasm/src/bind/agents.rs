@@ -117,8 +117,11 @@ pub fn add_agent_key(
             &name,
         )
         .await?;
-        object(&[("id", key_id.into()), ("agentKey", agent_key.as_str().into())])
-            .map_err(|err| api.keep(err))
+        object(&[
+            ("id", key_id.into()),
+            ("agentKey", agent_key.as_str().into()),
+        ])
+        .map_err(|err| api.keep(err))
     })
 }
 
