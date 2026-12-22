@@ -66,7 +66,7 @@ pub(super) fn hold<G: Clone, R>(
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::view::ViewData;
 
-use super::row::{Rows, task_row};
+use super::row::Rows;
 use super::{Screen, ScreenKey};
 
 /// Whether screen `key` keeps the task held: the smart views, as the web's (not a list's page or an
@@ -172,7 +172,7 @@ pub(super) fn apply(
             if shown(n) {
                 return;
             }
-            let fresh = |_: &super::row::TaskRow| task_row(view, t, today, me);
+            let fresh = |_: &super::row::TaskRow| rows.make(t, None, true);
             if b.groups.iter().any(|g| g.rows.iter().any(|r| r.id == id)) {
                 hold(
                     &b.groups,

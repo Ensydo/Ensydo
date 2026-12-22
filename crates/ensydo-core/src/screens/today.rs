@@ -22,7 +22,7 @@ use super::arrange::{
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListLook, ListOptions, text};
 use super::routines::{self, RoutineRow};
-use super::row::{TaskRow, list_name, task_row_on};
+use super::row::{Rows, TaskRow, list_name};
 use super::views::VIEW_GROUPINGS;
 
 /// The list a group of Today's is, for its heading (grouped by list).
@@ -203,7 +203,8 @@ pub fn build(
         picks.open.extend(open);
         picks.done.extend(done);
     }
-    build_from(view, cx, people, &picks, look)
+    let rows = Rows::fresh(view, &cx.today, cx.me.as_deref());
+    build_from(&rows, view, cx, people, &picks, look)
 }
 
 /// Some tasks Today shows: open ones in Today and ones done today, by id, in their lists' order.
@@ -337,6 +338,7 @@ pub(super) fn arrange_today<'a>(
 
 /// [`build`] of the tasks [`picks_of`] picked from every shown list, in the lists' order.
 pub(super) fn build_from(
+    made: &Rows<'_>,
     view: &ViewData,
     cx: &Cx,
     people: &dyn Fn(&str) -> Option<Vec<String>>,
@@ -358,10 +360,9 @@ pub(super) fn build_from(
     }
     let parts = arrange_today(view, &shown, config, today);
 
+    // (Made now, not kept: Today's rows don't say their start on its day.)
     let rows = |ts: &[&Obj]| -> Vec<TaskRow> {
-        ts.iter()
-            .map(|t| task_row_on(view, t, today, cx.me.as_deref(), Some(today)))
-            .collect()
+        ts.iter().map(|t| made.make(t, Some(today), true)).collect()
     };
     let groups = parts
         .groups
