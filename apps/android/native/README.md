@@ -54,7 +54,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   Routines and the hold menu's Routine open the editor in a sheet (the core's `routine_editor`
   call keeps the draft and its rules; Save is the `routine` `save` event): name, description,
   kind, How often (presets and Custom), How much, the icon and colour (the icon's tile: the
-  palette or a custom hue; any Lucide icon or emoji, searched or by category, from the assets
+  palette or a custom hue; any Lucide icon by search or a few hundred in everyday groups, or an emoji, from the assets
   `pnpm icons:android` writes, `tokens/icons.ts`) and the reminders' times (our time picker,
   `ui/TimePicker.kt`). Not yet: the reminders' notifications on the phone, Move and sharing, the
   View options and the shown-routines filter.

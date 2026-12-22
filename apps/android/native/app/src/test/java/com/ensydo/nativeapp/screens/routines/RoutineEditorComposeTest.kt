@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -134,6 +136,8 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("icon-search").performScrollTo()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-grid").performScrollTo()
+        rule.onNodeWithTag("icon-categories").performScrollToNode(hasTestTag("icon-categories-general"))
+        rule.onNodeWithTag("icon-categories-general").performClick()
         rule.onNodeWithTag("icon-heart").performClick()
         rule.onNodeWithTag("icon-search").performScrollTo().performTextInput("cart")
         rule.onNodeWithTag("icon-grid").performScrollTo()

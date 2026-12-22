@@ -23,7 +23,7 @@ class IconsModelTest {
         assertTrue(lucide.size > 1500)
         assertSame(lucide, Icons.lucideNow())
         assertSame(lucide, runBlocking { Icons.lucide(context) })
-        assertEquals(listOf("list", "inbox", "briefcase"), lucide.popular.take(3))
+        assertEquals(listOf("list", "inbox", "star"), lucide.groups.first().icons.take(3))
     }
 
     @Test
@@ -49,14 +49,28 @@ class IconsModelTest {
     }
 
     @Test
-    fun theCategoryRowIsInTheLanguagesOrder() {
-        val en = lucide.categories("en")
-        val de = lucide.categories("de")
-        assertEquals("home", en.first())
-        assertEquals(en.toSet(), de.toSet())
-        // A language without its own order takes English's.
-        assertEquals(en, lucide.categories("fr"))
-        assertTrue(lucide.category("home").isNotEmpty())
+    fun theGroupsAreAFewHundredIconsTheSetHasEachInOne() {
+        assertEquals(ICON_GROUPS.keys.toList(), lucide.groups.map { it.id })
+        val all = lucide.groups.flatMap { it.icons }
+        assertTrue("${all.size} icons", all.size in 200..300)
+        assertEquals(all.distinct(), all)
+        // Under their current names, and drawn.
+        assertEquals(emptyList<String>(), all.filter { lucide.current(it) != it || lucide.paths(it) == null })
+        assertEquals("home", lucide.groupOf("house")?.id)
+    }
+
+    @Test
+    fun anIconInNoGroupIsFoundAndStaysAmongTheRecentOnes() {
+        assertEquals(null, lucide.groupOf("biohazard"))
+        assertTrue("biohazard" in lucide.search("biohazard"))
+        // A list's stored one, before and after another is picked; under its old name too.
+        assertEquals(listOf("biohazard", "heart"), lucide.recent(listOf("heart"), "biohazard", "biohazard"))
+        assertEquals(listOf("biohazard", "heart"), lucide.recent(listOf("heart"), "biohazard", "heart"))
+        assertEquals(listOf("alarm-clock-check"), lucide.recent(emptyList(), "alarm-check", null))
+        // One a search picked, once; one in a group is in its group.
+        assertEquals(listOf("heart", "biohazard"), lucide.recent(listOf("heart"), null, "biohazard"))
+        assertEquals(listOf("heart", "biohazard"), lucide.recent(listOf("heart", "biohazard"), "house", "biohazard"))
+        assertEquals(emptyList<String>(), lucide.recent(emptyList(), "house", "no-such-icon"))
     }
 
     @Test
