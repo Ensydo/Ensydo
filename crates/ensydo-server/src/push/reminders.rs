@@ -29,6 +29,8 @@ pub const USER_BUDGET: Duration = Duration::from_secs(240);
 /// push.ts `CLAIM_BATCH`: reminders claimed per query; a tick claims batches until one comes
 /// back short.
 pub const CLAIM_BATCH: i64 = 500;
+/// How often a tick asks for the devices of the reminders it claimed before it gives up.
+const SUBSCRIPTION_TRIES: u32 = 3;
 /// main.ts' scheduler interval (`startReminderScheduler`'s default `intervalMs`, 15 s).
 pub const TICK: Duration = Duration::from_secs(15);
 
@@ -118,40 +120,54 @@ async fn push_one(
 }
 
 /// The claim: push.ts `sendDueReminders`' `update reminders set sent_at`, all that are due in
-/// batches of [`CLAIM_BATCH`].
+/// batches of [`CLAIM_BATCH`]. When a later batch fails, those claimed so far are returned to be
+/// sent (marked sent, nothing would claim them again); the rest wait for the next tick.
 async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiError> {
     let mut due = Vec::new();
     loop {
-        let db = pool.get().await?;
-        let rows = db
-            .query(
-                "update reminders set sent_at = $1
-                 where (user_id, token, fire_at) in (
-                   select user_id, token, fire_at from reminders
-                   where sent_at is null and fire_at <= $1
-                   order by fire_at limit $2 for update skip locked)
-                 returning user_id, token, fire_at,
-                   to_char(fire_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
-                     as fire_at_iso,
-                   floor(extract(epoch from fire_at) * 1000)::bigint as fire_at_ms",
-                &[&now, &CLAIM_BATCH],
-            )
-            .await?;
-        drop(db);
-        let batch = rows.len();
-        for row in &rows {
-            due.push(DueReminder {
-                user_id: row.try_get("user_id")?,
-                token: row.try_get("token")?,
-                fire_at: row.try_get("fire_at")?,
-                fire_at_ms: row.try_get("fire_at_ms")?,
-                fire_at_iso: row.try_get("fire_at_iso")?,
-            });
-        }
-        if i64::try_from(batch).map_or(true, |n| n < CLAIM_BATCH) {
-            return Ok(due);
+        match claim_batch(pool, now, &mut due).await {
+            Ok(n) if n < CLAIM_BATCH => return Ok(due),
+            Ok(_) => {}
+            Err(err) if due.is_empty() => return Err(err),
+            Err(err) => {
+                tracing::error!("claiming more due reminders failed: {err}");
+                return Ok(due);
+            }
         }
     }
+}
+
+/// One batch of [`claim`], added to `due`. How many.
+async fn claim_batch(
+    pool: &Pool,
+    now: SystemTime,
+    due: &mut Vec<DueReminder>,
+) -> Result<i64, ApiError> {
+    let db = pool.get().await?;
+    let rows = db
+        .query(
+            "update reminders set sent_at = $1
+             where (user_id, token, fire_at) in (
+               select user_id, token, fire_at from reminders
+               where sent_at is null and fire_at <= $1
+               order by fire_at limit $2 for update skip locked)
+             returning user_id, token, fire_at,
+               to_char(fire_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
+                 as fire_at_iso,
+               floor(extract(epoch from fire_at) * 1000)::bigint as fire_at_ms",
+            &[&now, &CLAIM_BATCH],
+        )
+        .await?;
+    for row in &rows {
+        due.push(DueReminder {
+            user_id: row.try_get("user_id")?,
+            token: row.try_get("token")?,
+            fire_at: row.try_get("fire_at")?,
+            fire_at_ms: row.try_get("fire_at_ms")?,
+            fire_at_iso: row.try_get("fire_at_iso")?,
+        });
+    }
+    Ok(i64::try_from(rows.len()).unwrap_or(i64::MAX))
 }
 
 /// Sends reminders that are due: push.ts `sendDueReminders`; fixtures: `tests/push_reminders.rs`.
@@ -195,25 +211,23 @@ pub async fn send_due_reminders(
     if users.is_empty() {
         return Ok(due.len());
     }
-    let rows = {
-        let db = pool.get().await?;
-        db.query(
-            "select endpoint, user_id, p256dh, auth from push_subscriptions
-             where user_id = any($1)",
-            &[&users],
-        )
-        .await?
+    // The reminders are claimed, so no later tick sends them: a database that fails for a moment
+    // is asked again, and the emails go out even if it stays away.
+    let mut tries = 1;
+    let subs = loop {
+        match subscriptions(pool, &users).await {
+            Ok(subs) => break subs,
+            Err(err) if tries < SUBSCRIPTION_TRIES => {
+                tracing::warn!("reminders: reading the devices failed, trying again: {err}");
+                tries += 1;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            Err(err) => {
+                tracing::error!("reminders: {} not pushed: {err}", fresh.len());
+                break BTreeMap::new();
+            }
+        }
     };
-    let mut subs: BTreeMap<Uuid, Vec<Subscription>> = BTreeMap::new();
-    for row in &rows {
-        subs.entry(row.try_get("user_id")?)
-            .or_default()
-            .push(Subscription {
-                endpoint: row.try_get("endpoint")?,
-                p256dh: row.try_get("p256dh")?,
-                auth: row.try_get("auth")?,
-            });
-    }
     let pushes = async {
         let limit = Arc::new(Semaphore::new(SEND_CONCURRENCY));
         let mut each: BTreeMap<Uuid, Vec<(Subscription, Arc<String>)>> = BTreeMap::new();
@@ -266,6 +280,33 @@ pub async fn send_due_reminders(
     };
     tokio::join!(pushes, emails);
     Ok(due.len())
+}
+
+/// The devices of these users that take pushes.
+async fn subscriptions(
+    pool: &Pool,
+    users: &[Uuid],
+) -> Result<BTreeMap<Uuid, Vec<Subscription>>, ApiError> {
+    let rows = pool
+        .get()
+        .await?
+        .query(
+            "select endpoint, user_id, p256dh, auth from push_subscriptions
+             where user_id = any($1)",
+            &[&users],
+        )
+        .await?;
+    let mut subs: BTreeMap<Uuid, Vec<Subscription>> = BTreeMap::new();
+    for row in &rows {
+        subs.entry(row.try_get("user_id")?)
+            .or_default()
+            .push(Subscription {
+                endpoint: row.try_get("endpoint")?,
+                p256dh: row.try_get("p256dh")?,
+                auth: row.try_get("auth")?,
+            });
+    }
+    Ok(subs)
 }
 
 /// Checks for due reminders every interval: push.ts `startReminderScheduler`.
