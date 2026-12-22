@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Appearance's buttons in task details (screens/settings/DetailActions.kt) and the
+     card's buttons for them; the web's messages of the same name. -->
+<resources>
+    <string name="settings_detail_actions">Buttons in task details</string>
+    <string name="settings_detail_actions_desc">Shown as icons next to ⋯ at the bottom of a task\'s details. The rest stay in ⋯. On all your devices.</string>
+    <string name="settings_detail_actions_choose">Choose buttons</string>
+    <string name="settings_detail_actions_shown">%1$d shown</string>
+    <string name="add_subtask">Add a subtask</string>
+    <string name="comment_add">Add a comment</string>
+    <string name="history_tab">Activity</string>
+</resources>

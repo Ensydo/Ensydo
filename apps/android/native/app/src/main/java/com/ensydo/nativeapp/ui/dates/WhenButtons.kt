@@ -27,13 +27,16 @@ import com.ensydo.nativeapp.ui.PressBox
  */
 // @feature:tasks.due-date
 @Composable
-fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier = Modifier) {
+fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier = Modifier, due: Boolean = true, deadline: Boolean = true) {
+    // @feature:tasks.detail-actions
+    // Each only where chosen for the band (Settings › Appearance) and not set yet.
+    if (!(due && model.start == null && !model.someday) && !(deadline && model.deadline == null)) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (model.start == null && !model.someday) {
+        if (due && model.start == null && !model.someday) {
             IconButton(LucidePaths.CalendarDays, stringResource(R.string.`when`), "when-open") { onOpen(WhenPage.Main) }
         }
         // @feature:tasks.deadline
-        if (model.deadline == null) {
+        if (deadline && model.deadline == null) {
             IconButton(LucidePaths.Hourglass, stringResource(R.string.deadline), "deadline-open") { onOpen(WhenPage.Deadline) }
         }
     }

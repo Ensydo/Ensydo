@@ -123,6 +123,10 @@ import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
@@ -726,7 +730,10 @@ fun TaskCardOverlay(
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
     }
-    val menu = if (!moreOpen && keyed.value == null) emptyList() else if (task == null) draftMenu else buildList {
+    val attachOpen = remember { CardAttachOpen() }
+    val shown = LocalSynced.current.detailShown
+    attachOpen.shown = "attach" in shown
+    val fullMenu = if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
         if (task.kind != "note" || task.done) add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
@@ -762,6 +769,10 @@ fun TaskCardOverlay(
         }
         if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         addAll(moreEntries)
+        if (order == null && keyed.value == null && checklist.allowed && "checklist" !in shown) {
+            add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(task, ChecklistTap.Mode(!checklist.on)) })
+        }
+        if (order == null && keyed.value == null && attachButton != null && !attachOpen.shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attachOpen.open.value = true })
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
@@ -770,6 +781,17 @@ fun TaskCardOverlay(
         }
         add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
+    val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
+    // @feature:tasks.detail-actions
+    val quick = CardQuick.of(
+        shown,
+        listOfNotNull(
+            if (canPriority) CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(facts.priority).takeIf { facts.priority > 0 }) { priorityOpen = true } else null,
+            onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
+            onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
+        ) + fullMenu,
+        done = task?.done == true,
+    )
 
     CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
@@ -987,6 +1009,9 @@ fun TaskCardOverlay(
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = attachButton,
+                    quick = quick,
+                    onQuick = { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() },
+                    attachOpen = attachOpen,
                     attachments = attachments,
                     onChecklist = { tap ->
                         if (task == null) {
@@ -1187,6 +1212,9 @@ private fun CardContent(
     asked: CardAsked = remember { CardAsked() },
     /** A new task restored from the one given up last time, untouched: its chip starts empty instead. */
     onRestart: (() -> Unit)? = null,
+    quick: CardQuick = CardQuick(emptyList(), emptyList()),
+    onQuick: (CardMenuEntry) -> Unit = {},
+    attachOpen: CardAttachOpen? = null,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -1444,8 +1472,11 @@ private fun CardContent(
                     onMoved(send)
                 }
             }
+            // @feature:tasks.detail-actions
+            // The actions chosen for the band (Settings › Appearance), in the web's order.
+            val shown = LocalSynced.current.detailShown
             if (dates != null) {
-                WhenButtons(dates, onWhen)
+                WhenButtons(dates, onWhen, due = "due" in shown, deadline = "deadline" in shown)
             }
             val toggleChecklist = { on: Boolean ->
                 // The line being typed is added first (its field's blur), before the mode changes (the web's order).
@@ -1455,8 +1486,10 @@ private fun CardContent(
             }
             LaunchedEffect(asked.checklist) { if (asked.checklist > 0) toggleChecklist(!checklist.on) }
             LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
-            if (checklist.allowed) ChecklistToggle(checklist.on, toggleChecklist)
-            attachButton?.invoke()
+            CardQuickButtons(quick.before, onQuick)
+            if (checklist.allowed && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
+            CompositionLocalProvider(LocalCardAttach provides attachOpen) { attachButton?.invoke() }
+            CardQuickButtons(quick.after, onQuick)
             if (onMore != null) {
                 // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
                 Box(

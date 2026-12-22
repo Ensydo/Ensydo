@@ -163,6 +163,7 @@ fun SettingsScreen(
         onTestLater = device::testLater,
         onQuickAdd = device::quickAdd,
         onWake = device::chooseWake,
+        onDetailAction = synced::detailAction,
         page = page,
         onBack = onBack,
         version = BuildConfig.VERSION_NAME,
@@ -246,13 +247,15 @@ fun SettingsContent(
     safetyCode: (@Composable () -> Unit)? = null,
     /** Your data's backup and restore (backup/BackupSettings.kt). */
     backup: (@Composable () -> Unit)? = null,
+    /** Appearance's buttons in task details: one switched on or off. */
+    onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }
@@ -262,6 +265,7 @@ fun SettingsContent(
 internal val appearancePage: SettingsPage = { a ->
     appearance(a.look, a.synced, a.onChange, a.onSync)
     bottomBar(a.bar, a.onBarPick)
+    detailActions(a.synced, a.onDetailAction)
 }
 
 /**
