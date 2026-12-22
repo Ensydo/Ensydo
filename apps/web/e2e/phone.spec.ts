@@ -3,6 +3,7 @@ import {
   test,
   account,
   holdToSelect,
+  stillPoint,
   fromMore,
   layers,
   phoneTool,
@@ -1037,8 +1038,8 @@ test("phone: holding a task that can't be dragged selects it, not its text, and 
   await a.setViewportSize({ width: 390, height: 800 });
   const cdp = await ctx.newCDPSession(a);
   const row = tasks(a).filter({ hasText: 'High one' });
-  const box = (await row.getByTestId('task-title').boundingBox())!;
-  const at = (dy: number) => [{ x: box.x + 20, y: box.y + box.height / 2 + dy }];
+  const { x, y } = await stillPoint(row.getByTestId('task-title'));
+  const at = (dy: number) => [{ x, y: y + dy }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
   // Held: Chromium's long press is a contextmenu (headless sends none by itself). It selects the
   // task, as a drag would start elsewhere; the browser selects no text (none can be).
