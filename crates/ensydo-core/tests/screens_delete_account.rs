@@ -37,6 +37,7 @@ fn member(v: &Value) -> Member {
         direct: None,
         groups: Vec::new(),
         invited_by: None,
+        key_status: None,
     }
 }
 

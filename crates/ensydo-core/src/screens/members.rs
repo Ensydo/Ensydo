@@ -10,8 +10,9 @@
 //! Not yet as the web: the user's role is the one the server gives their own row (the web's comes
 //! from the synced spaces: the same, but `owner` for a list the server doesn't know yet as well),
 //! the user's own profile isn't in the records the core reads (their row shows their address's
-//! name), "Deleted user" and the names of the user's own agents aren't known, and a row doesn't
-//! say whether the person's key changed (`checkKey`). An initial outside the BMP is the whole
+//! name), and "Deleted user" and the names of the user's own agents aren't known. Whether a
+//! person's key changed is the kernel's `checkKey`, asked by [`sharing::Event::Members`] for each
+//! row as the web's `person()` does. An initial outside the BMP is the whole
 //! character, where the web takes its first UTF-16 unit.
 //!
 //! [`sharing::Event::Members`]: crate::features::sharing::Event::Members
@@ -23,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
-use crate::features::sharing::{Member, Pending};
+use crate::features::sharing::{KeyState, Member, Pending};
 
 /// The server's answer for a list's people ([`crate::features::sharing::Outcome::Members`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -106,6 +107,9 @@ pub struct PersonRow {
     pub avatar: Avatar,
     /// The security code of their keys (groups of four hex digits); empty without a key.
     pub fingerprint: String,
+    /// Their key changed since the user last shared with them (`checkKey`'s `changed`): the row
+    /// warns, and their details say so.
+    pub key_changed: bool,
 }
 
 /// An invitation by email that waits for an account (`PendingInvites.svelte`).
@@ -135,6 +139,11 @@ pub struct MembersScreen {
     pub can_invite: bool,
     /// The user may leave the list (anyone but its owner).
     pub can_leave: bool,
+    /// The user only watches it (a viewer): leaving it is "Stop watching" (LeaveListDialog).
+    pub watching: bool,
+    /// The owner's name, for the leave question ("{owner} can invite you again"); none when the
+    /// server's answer names no owner (or no name for them).
+    pub owner_name: Option<String>,
     /// Members, then invitations, each in the server's order.
     pub people: Vec<PersonRow>,
     /// Invitations by email, in the server's order.
@@ -201,6 +210,7 @@ pub fn build(
             can_remove: removable(m),
             avatar: avatar(profile, &m.id, m.email.as_deref()),
             fingerprint: fingerprint(&m.public_key, m.kem_public_key.as_deref()),
+            key_changed: m.key_status == Some(KeyState::Changed),
             name,
         }
     };
@@ -220,11 +230,20 @@ pub fn build(
             can_withdraw: owner || (me.is_some() && x.invited_by.as_deref() == me),
         })
         .collect();
+    // LeaveListDialog's owner: `app.nameOf(o.id, o.email)`, the address's name when no profile.
+    let owner_name = p
+        .members
+        .iter()
+        .find(|m| m.role == Some(SpaceRole::Owner))
+        .map(|m| name_of(profile_of(view, &m.id), false, m.email.as_deref()))
+        .filter(|n| !n.is_empty());
     MembersScreen {
         list: list.to_owned(),
         fetch,
         can_invite: role != SpaceRole::Viewer,
         can_leave: !owner,
+        watching: role == SpaceRole::Viewer,
+        owner_name,
         people,
         pending,
         can_assign: assignees.len() >= 2,

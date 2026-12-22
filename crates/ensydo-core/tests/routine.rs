@@ -4543,3 +4543,113 @@ fn the_editor_words_its_draft_again_once_its_lists_people_are_known() {
     let chore = w.change(e.draft, EditorChange::Kind { kind: Kind::Chore });
     assert!(chore.show_who);
 }
+
+// @feature:share.area
+#[test]
+fn inviting_someone_to_an_area_seals_each_list_inside_it_for_them() {
+    use ensydo_core::features::sharing::{Event as SharingEvent, SharingOp};
+    let mut w = World::new(&[]);
+    let garden = w.list("Garden");
+    let errands = w.list("Errands");
+    w.notes.clear();
+    w.event(Event::Lists(ListsEvent::CreateArea {
+        now: NOW,
+        name: "Home".into(),
+        icon: None,
+        color: None,
+        personal_name: "Personal".into(),
+    }));
+    w.settle();
+    let area = std::mem::take(&mut w.notes)
+        .into_iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Lists { made: Some(id), .. },
+                error: None,
+            } => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    for id in [&garden, &errands] {
+        w.event(Event::Lists(ListsEvent::MoveToArea {
+            now: NOW,
+            id: id.clone(),
+            area: Some(area.clone()),
+            to: None,
+        }));
+        w.settle();
+    }
+    let bob = account("bob", "bob@example.com", 0x42);
+    let mut server = Server::default();
+    server
+        .accounts
+        .insert("bob@example.com".into(), bob.clone());
+    w.server = Some(server);
+    w.event(Event::Sharing(SharingEvent::Invite {
+        now: NOW,
+        list: area.clone(),
+        email: "bob@example.com".into(),
+        role: None,
+        trusted_fingerprint: None,
+    }));
+    w.settle();
+    assert!(
+        w.sharing.iter().any(|e| matches!(
+            e,
+            Effect::Sharing(SharingOp::Done {
+                result: SharingOutcome::Invited { user_id },
+                ..
+            }) if user_id == "bob"
+        )),
+        "{:?}",
+        w.sharing
+    );
+    // An invitation to the area and to each list in it, each with that list's key sealed for
+    // Bob (from the user's identity), the lists naming the area as their parent.
+    let me = ensydo_kernel::keys::derive_identity(&MASTER).unwrap();
+    let identity = ensydo_kernel::keys::derive_identity(&[0x42; 32]).unwrap();
+    let kem = ensydo_kernel::pq::derive_kem_identity(&[0x42; 32]).unwrap();
+    let recipient = ensydo_kernel::pq::Recipient {
+        public_key: &identity.public_key,
+        secret_key: identity.secret_key.as_slice(),
+        kem_public_key: &kem.public_key,
+        kem_secret_key: kem.secret_key.as_slice(),
+    };
+    let shares = &w.server().shares;
+    let mut sealed: Vec<(String, Value)> = shares
+        .iter()
+        .map(|(list, body)| {
+            assert_eq!(body["to"], "bob", "{body}");
+            let text = ensydo_kernel::pq::open_from_user(
+                body["sealed"].as_str().unwrap(),
+                &me.public_key,
+                &recipient,
+            )
+            .unwrap();
+            (list.clone(), serde_json::from_slice(&text).unwrap())
+        })
+        .collect();
+    sealed.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut want = vec![area.clone(), garden.clone(), errands.clone()];
+    want.sort();
+    assert_eq!(
+        sealed.iter().map(|(l, _)| l.clone()).collect::<Vec<_>>(),
+        want
+    );
+    for (list, message) in &sealed {
+        assert_eq!(message["spaceId"], json!(list));
+        assert!(
+            message["key"].as_str().is_some_and(|k| !k.is_empty()),
+            "{message}"
+        );
+        let parent = if *list == area {
+            Value::Null
+        } else {
+            json!(area)
+        };
+        assert_eq!(
+            message.get("parent").cloned().unwrap_or(Value::Null),
+            parent
+        );
+    }
+}
