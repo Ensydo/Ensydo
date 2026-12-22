@@ -141,6 +141,27 @@ sealed interface AccountNote {
         override fun toString() = "TwoStep"
     }
 
+    /**
+     * The password signed in but doesn't open the data: the recovery key comes next, or the
+     * sign-in is put aside. [passphrase]: a passphrase from before wraps it (else the password was
+     * set anew by the server's admin).
+     */
+    @Immutable
+    data class NeedsRecoveryKey(val passphrase: Boolean) : AccountNote
+
+    /** `approveLink`: whether the master key went to the other device (no: the link is gone or not its key). */
+    @Immutable
+    data class LinkApproved(val approved: Boolean) : AccountNote
+
+    /** `askLink`: the link (and its QR code) for an unlocked device; it holds the link's secret. */
+    class LinkAsked(val url: String) : AccountNote {
+        override fun toString() = "LinkAsked"
+    }
+
+    /** `checkLink`: no answer yet; [expired]: the link is gone, none will come. */
+    @Immutable
+    data class LinkWaiting(val expired: Boolean) : AccountNote
+
     /** `forgotPassword`: the server took it (a link went out if the address has an account). */
     data object ResetMailed : AccountNote
 
@@ -839,6 +860,10 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         }
     }
     "twoStep" -> AccountNote.TwoStep(result.getString("challenge"))
+    "needsRecoveryKey" -> AccountNote.NeedsRecoveryKey(result.optString("reason") == "passphrase")
+    "linkApproved" -> AccountNote.LinkApproved(result.getBoolean("approved"))
+    "linkAsked" -> AccountNote.LinkAsked(result.getString("url"))
+    "linkWaiting" -> AccountNote.LinkWaiting(result.getBoolean("expired"))
     "unlocked" -> AccountNote.Unlocked(result.getBoolean("unlocked"))
     "signedOut" -> AccountNote.SignedOut
     "deleted" -> AccountNote.Deleted

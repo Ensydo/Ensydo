@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unlocking a device from another one with a link or its QR code (W3vTuRs0). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="link_unlock">Unlock with another device</string>
+    <string name="link_title">Scan this with a device where Ensydo is unlocked</string>
+    <string name="link_desc">On a phone, point its camera at the code. On a computer, copy the link and open it where Ensydo is unlocked. That device asks before it unlocks this one.</string>
+    <string name="link_waiting">Waiting for the other device…</string>
+    <string name="link_expired">The code expired. Show a new one?</string>
+    <string name="link_new">New code</string>
+    <string name="link_wrong">That didn\'t come from this account\'s other device.</string>
+    <string name="link_ask_title">Unlock another device?</string>
+    <string name="link_ask_desc">A device signed in to your account showed this code. Only go on if it\'s yours and in front of you: it gets full access to your data.</string>
+    <string name="link_ask_ok">Unlock it</string>
+    <string name="link_done">The other device is unlocked.</string>
+    <string name="link_gone">That code has expired or was used. Show a new one on the other device.</string>
+    <!-- Android only: a phone opens a link while it is itself still locked. -->
+    <string name="link_locked">Unlock Ensydo on this device first, then open the link again.</string>
+</resources>
