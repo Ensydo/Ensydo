@@ -1,0 +1,77 @@
+# Looking at the real native app
+
+`native-inspect.yml` ("Native app inspection") boots an Android 15 emulator (Pixel 6, 411 dp wide,
+gesture navigation), signs the native app in to a seeded account, runs a list of steps and gives
+you screenshots, video and UI trees. Use it to see a change in the real app before you call it done.
+It isn't a gate, and it's no test: a main path belongs in `../smoke/smoke.sh`.
+
+## Run it
+
+From the repo root, on a pushed branch (it inspects that branch's app):
+
+```sh
+apps/android/native/inspect/run --script card                 # a file of steps/
+apps/android/native/inspect/run --steps 'tap nav-browse ;; wait 800 ;; shot browse'
+apps/android/native/inspect/run --script tour --theme dark --font 1.5 --language de
+apps/android/native/inspect/run --script back --run <run ID>  # with the app that run built
+```
+
+`run` starts the workflow, waits, and unpacks what it saw into a folder (`--out`, else a new one in
+`$TMPDIR`), which it prints. Start it in the background: the first round builds the app, the next
+ones take that APK (and server) with `--run`, for 14 days, whatever the branch holds by then. Or press Run workflow
+in GitHub's Actions.
+
+`--run` takes the app from that run, but the steps and the seed from the branch: so a round that only
+changes steps needs no build.
+
+## What you get
+
+- `NN-<name>.png`: each `shot`, in order. `NN-<name>.txt`: what was on the screen as text, with
+  each node's place and size in dp, its testTag, its words, and `under-48dp` on small touch targets
+  (Compose may give one more room than its node shows). `NN-<name>.xml`: the raw tree.
+- `<name>.mp4`, and `<name>-frames-NN.png`: a recording, and its frames ten a second in rows of eight.
+- `log.txt`: each step, whether it worked and how long it took. A missed step leaves
+  `failed-N.png` and the run goes on; the third ends it. The run is red if any step failed.
+- `logcat.txt`, `seed.log`, `emulator.log`.
+
+**The emulator draws on a shared runner's CPU:** its video shows where things are and in what order
+they move, not how smooth it is. Don't judge frame rates, jank or durations from it.
+
+## Steps
+
+One per line (or separated by `;;`, with its spaces), `#` starts a comment, quotes keep words
+together: a target with a space needs them. The list is checked before the emulator boots.
+
+| Step                                                 | What it does                                                                |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `tap <where>`, `hold <where> [ms]`                   | a tap, a long press                                                         |
+| `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                            |
+| `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile    |
+| `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                          |
+| `back-start [left\|right] [percent]`                 | Back's gesture from that edge, held after this much of the width (40)       |
+| `back-end release\|cancel`                           | lets it go, or takes it back to the edge first                              |
+| `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, …)                                  |
+| `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only    |
+| `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                     |
+| `shot <name>`                                        | a screenshot, with the UI tree unless a finger is down or a recording runs  |
+| `record start <name>`, `record stop`                 | a video, 3 minutes at most                                                  |
+| `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                             |
+| `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen        |
+| `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below) |
+
+`<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
+(`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a
+place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-20%`). `[2]` after a
+target takes the second match, `@10%,50%` a place inside it. A tap waits up to 15 s for its target.
+
+`other` takes the CLI's `add`, `edit`, `done`, `reopen`, `cancel`, `rm`, `comment`, `list`, `area` and
+`section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`.
+
+Animations take their real time: `wait` for one to end before you `shot`.
+
+## The seeded account
+
+`seed.sh`, written by the CLI as another device: an Inbox with every kind of row, two areas with
+four lists (sections, a list long enough to scroll, an empty one, German names), a task with notes,
+subtasks and a comment. No routines or calendar events yet. Add what a screen needs there, and a
+script worth keeping to `steps/`.
