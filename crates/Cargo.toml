@@ -24,6 +24,9 @@ serde_bytes = "0.11.19"
 # Notes (ensydo-core `markdown`, the native notes editor): reads Markdown into the editor's
 # document. MIT, small (bitflags, memchr, unicase), no IO; the writing is ours (Tiptap's form).
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# The device link's QR code on Android (ensydo-core-uniffi `qr_code`): Nayuki's QR Code generator,
+# MIT, no dependencies, no IO; the app draws its modules. The web's is uqr.
+qrcodegen = "1.8.0"
 # Error types; the core returns errors, never panics.
 thiserror = "2.0.21"
 # Crypto of the kernel (ensydo-kernel), byte for byte as libsodium

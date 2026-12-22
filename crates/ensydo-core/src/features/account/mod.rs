@@ -20,6 +20,8 @@
 
 pub mod api;
 #[cfg(feature = "screens")]
+pub mod device_link;
+#[cfg(feature = "screens")]
 pub mod devices;
 #[cfg(feature = "screens")]
 pub mod instance;
@@ -28,13 +30,20 @@ pub mod join_link;
 #[cfg(feature = "screens")]
 pub mod passkeys;
 #[cfg(feature = "screens")]
+mod recover;
+#[cfg(feature = "screens")]
 pub mod reset_link;
 #[cfg(feature = "screens")]
 pub mod two_step;
 
+#[cfg(feature = "screens")]
+pub use self::recover::RecoverReason;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
+#[cfg(feature = "screens")]
+use ensydo_kernel::account::AccountApi;
 use ensydo_kernel::account::{
     LoginWrapKeys, bind_device, bind_local, is_bound, open_password_keys, unlock_from_session,
     unlock_on_device,
@@ -43,7 +52,11 @@ use ensydo_kernel::keys::{
     KeyError, PARAMS_BEFORE, checked_login_params, generate_key, unwrap_recovery_slot,
     uses_login_key, wrap_with_login_key,
 };
+#[cfg(feature = "screens")]
+use ensydo_kernel::keys::{acceptable_login_kdf, login_slot_kdf, same_kdf};
 use ensydo_kernel::legacy_labels::AllLoginKeys;
+#[cfg(feature = "screens")]
+use ensydo_kernel::legacy_labels::login_slot_params;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::unsynced_changes;
@@ -551,6 +564,64 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// A sign-in whose password doesn't open the data ([`Outcome::NeedsRecoveryKey`]): the
+    /// recovery key opens it, and the password unlocks from then on (the web's `recover`). Ends
+    /// as the sign-in would have; a wrong key may be typed again.
+    #[cfg(feature = "screens")]
+    UnlockWithRecoveryKey {
+        /// The time.
+        now: i64,
+        /// The recovery key.
+        recovery_key: Password,
+    },
+    /// Puts aside a sign-in that waits for its recovery key or its second step: its session on
+    /// the server ends.
+    #[cfg(feature = "screens")]
+    DropSignIn {
+        /// The time.
+        now: i64,
+    },
+    /// Hands the master key to a new device whose link this device was opened with
+    /// (`approveLink`; `device_link::device_link` reads the link): [`Outcome::LinkApproved`].
+    /// A link on another server than this device's account is refused (`other_server`): its device
+    /// can't be one of this account's.
+    #[cfg(feature = "screens")]
+    ApproveLink {
+        /// The time.
+        now: i64,
+        /// The server the link is on (its origin).
+        server: String,
+        /// The server this device's account is on (the shell's session).
+        home: String,
+        /// The link's id.
+        id: String,
+        /// The hash of the new device's key.
+        key_hash: String,
+        /// The link's secret (none from builds before device link v3).
+        #[serde(default)]
+        secret: Option<Password>,
+    },
+    /// A sign-in waiting for its recovery key asks an unlocked device instead (`openLink`): a new
+    /// link on `server`, [`Outcome::LinkAsked`]; then [`Event::CheckLink`] until it's answered.
+    #[cfg(feature = "screens")]
+    AskLink {
+        /// The time.
+        now: i64,
+        /// The server the sign-in went to (the link's origin).
+        server: String,
+    },
+    /// Whether the unlocked device answered the link: [`Outcome::LinkWaiting`], or signed in.
+    #[cfg(feature = "screens")]
+    CheckLink {
+        /// The time.
+        now: i64,
+    },
+    /// The link asked with goes; the sign-in keeps waiting for its recovery key.
+    #[cfg(feature = "screens")]
+    DropLink {
+        /// The time.
+        now: i64,
+    },
 }
 
 impl Event {
@@ -596,6 +667,13 @@ impl Event {
             | Self::RevokeOtherSessions { now, .. }
             | Self::Instance { now, .. }
             | Self::ForgetResetPasskey { now } => *now,
+            #[cfg(feature = "screens")]
+            Self::UnlockWithRecoveryKey { now, .. }
+            | Self::DropSignIn { now }
+            | Self::ApproveLink { now, .. }
+            | Self::AskLink { now, .. }
+            | Self::CheckLink { now }
+            | Self::DropLink { now } => *now,
         }
     }
 
@@ -662,6 +740,18 @@ impl Event {
             Self::ResetPasskey { .. } => Call::ResetPasskey,
             #[cfg(feature = "screens")]
             Self::ForgetResetPasskey { .. } => Call::ForgetResetPasskey,
+            #[cfg(feature = "screens")]
+            Self::UnlockWithRecoveryKey { .. } => Call::UnlockWithRecoveryKey,
+            #[cfg(feature = "screens")]
+            Self::DropSignIn { .. } => Call::DropSignIn,
+            #[cfg(feature = "screens")]
+            Self::ApproveLink { .. } => Call::ApproveLink,
+            #[cfg(feature = "screens")]
+            Self::AskLink { .. } => Call::AskLink,
+            #[cfg(feature = "screens")]
+            Self::CheckLink { .. } => Call::CheckLink,
+            #[cfg(feature = "screens")]
+            Self::DropLink { .. } => Call::DropLink,
         }
     }
 }
@@ -791,6 +881,24 @@ pub enum Call {
     /// [`Event::ForgetResetPasskey`]
     #[cfg(feature = "screens")]
     ForgetResetPasskey,
+    /// [`Event::UnlockWithRecoveryKey`]
+    #[cfg(feature = "screens")]
+    UnlockWithRecoveryKey,
+    /// [`Event::DropSignIn`]
+    #[cfg(feature = "screens")]
+    DropSignIn,
+    /// [`Event::ApproveLink`]
+    #[cfg(feature = "screens")]
+    ApproveLink,
+    /// [`Event::AskLink`]
+    #[cfg(feature = "screens")]
+    AskLink,
+    /// [`Event::CheckLink`]
+    #[cfg(feature = "screens")]
+    CheckLink,
+    /// [`Event::DropLink`]
+    #[cfg(feature = "screens")]
+    DropLink,
 }
 
 /// Where a password reset goes next (the web's ResetPassword steps), for the shell to draw:
@@ -917,6 +1025,32 @@ pub enum Outcome {
     TwoStep {
         /// The challenge.
         challenge: String,
+    },
+    /// The password signed in but doesn't open the data: [`Event::UnlockWithRecoveryKey`] (or
+    /// [`Event::DropSignIn`]). The session waits in the core until then.
+    #[cfg(feature = "screens")]
+    NeedsRecoveryKey {
+        /// Why the password doesn't open it.
+        reason: RecoverReason,
+    },
+    /// [`Event::ApproveLink`]: whether the master key went to the new device (no: the link is
+    /// gone, or the server's key isn't the one in the link).
+    #[cfg(feature = "screens")]
+    LinkApproved {
+        /// Whether it did.
+        approved: bool,
+    },
+    /// [`Event::AskLink`]: the link for the unlocked device (a QR code of it, or the link itself).
+    #[cfg(feature = "screens")]
+    LinkAsked {
+        /// The link; its fragment holds the secret.
+        url: Sensitive,
+    },
+    /// [`Event::CheckLink`]: no answer yet; `expired`: the link is gone, none will come.
+    #[cfg(feature = "screens")]
+    LinkWaiting {
+        /// Whether it's gone.
+        expired: bool,
     },
     /// [`Event::Unlock`]: whether the master key opened (no: ask for the password).
     Unlocked {
@@ -1123,6 +1257,20 @@ struct PendingLogin {
     challenge: String,
     keys: AllLoginKeys,
     device: Option<String>,
+    again: Option<Again>,
+}
+
+/// The address and password a sign-in was typed with, while it may still need them: the login
+/// slot is tried once more with its own parameters when this login's don't open it
+/// ([`slot_keys`], the web's `openLoginSlot`).
+#[derive(Clone)]
+#[cfg_attr(
+    not(feature = "screens"),
+    expect(dead_code, reason = "only the native retry (`slot_keys`) reads it")
+)]
+struct Again {
+    email: String,
+    password: Password,
 }
 
 /// A passkey opened the data during a password reset ([`Event::ResetPasskey`]): kept until
@@ -1141,14 +1289,18 @@ pub struct State {
     pending: Rc<RefCell<Option<PendingLogin>>>,
     /// A password reset's master key, opened with a passkey.
     reset_key: Rc<RefCell<Option<ResetKey>>>,
+    #[cfg(feature = "screens")]
+    recover: Rc<RefCell<Option<recover::Waiting>>>,
 }
 
 impl std::fmt::Debug for State {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("State")
-            .field("pending", &self.pending.borrow().is_some())
-            .field("reset_key", &self.reset_key.borrow().is_some())
-            .finish()
+        let mut d = f.debug_struct("State");
+        d.field("pending", &self.pending.borrow().is_some())
+            .field("reset_key", &self.reset_key.borrow().is_some());
+        #[cfg(feature = "screens")]
+        d.field("recover", &self.recover.borrow().is_some());
+        d.finish()
     }
 }
 
@@ -1169,6 +1321,9 @@ struct Ctx {
     master_key: Rc<RefCell<Option<Key>>>,
     pending: Rc<RefCell<Option<PendingLogin>>>,
     reset_key: Rc<RefCell<Option<ResetKey>>>,
+    /// A sign-in waiting for its recovery key.
+    #[cfg(feature = "screens")]
+    recover: Rc<RefCell<Option<recover::Waiting>>>,
     /// The engine's gate and slot ([`Host::engine_handle`]): signing out stops it.
     engine: (Gate, Rc<RefCell<Option<Rc<Engine>>>>),
 }
@@ -1190,6 +1345,8 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
         master_key: host.master_key(),
         pending: Rc::clone(&state.pending),
         reset_key: Rc::clone(&state.reset_key),
+        #[cfg(feature = "screens")]
+        recover: Rc::clone(&state.recover),
         engine: host.engine_handle(),
     };
     host.spawn_task(async move {
@@ -1223,6 +1380,32 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             challenge, code, ..
         } => two_step(ctx, &challenge, &code).await,
         Event::Unlock { user_id, .. } => unlock(ctx, &user_id).await,
+        #[cfg(feature = "screens")]
+        Event::UnlockWithRecoveryKey { recovery_key, .. } => {
+            recover::unlock_with_recovery_key(ctx, &recovery_key).await
+        }
+        #[cfg(feature = "screens")]
+        Event::DropSignIn { .. } => recover::drop_sign_in(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::ApproveLink {
+            server,
+            home,
+            id,
+            key_hash,
+            secret,
+            ..
+        } => {
+            if !device_link::same_server(&server, &home) {
+                return Err(Failure::code("other_server"));
+            }
+            device_link::approve(ctx, &id, &key_hash, secret.as_ref()).await
+        }
+        #[cfg(feature = "screens")]
+        Event::AskLink { server, .. } => device_link::ask(ctx, &server).await,
+        #[cfg(feature = "screens")]
+        Event::CheckLink { .. } => device_link::check(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::DropLink { .. } => device_link::drop_link(ctx).await,
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::DeleteLocal { .. } => delete_local(ctx).await,
         Event::SignOut { force, .. } => sign_out(ctx, force).await,
@@ -1643,7 +1826,7 @@ async fn sign_up(
             Some(&Value::Object(body)),
         )
         .await?;
-    signed_in(ctx, keys, None, &answer).await
+    signed_in(ctx, keys, None, None, &answer).await
 }
 
 async fn sign_in(
@@ -1674,7 +1857,11 @@ async fn sign_in(
             )
             .await?;
         if (200..300).contains(&status) {
-            return signed_in(ctx, keys, device, &json).await;
+            let again = Again {
+                email: email.to_owned(),
+                password: password.clone(),
+            };
+            return signed_in(ctx, keys, device, Some(again), &json).await;
         }
         let failure = Failure::of(status, &json);
         // The account's parameters may have changed since they were asked (strengthened on
@@ -1705,6 +1892,7 @@ async fn two_step(ctx: &mut Ctx, challenge: &str, code: &Sensitive) -> Result<Ou
         challenge: _,
         keys,
         device,
+        again,
     }) = taken
     else {
         return Err(Failure::code("no_sign_in"));
@@ -1722,6 +1910,7 @@ async fn two_step(ctx: &mut Ctx, challenge: &str, code: &Sensitive) -> Result<Ou
                 challenge: challenge.to_owned(),
                 keys,
                 device,
+                again,
             });
             return Err(failure);
         }
@@ -1737,11 +1926,12 @@ async fn two_step(ctx: &mut Ctx, challenge: &str, code: &Sensitive) -> Result<Ou
                 challenge: challenge.to_owned(),
                 keys,
                 device,
+                again,
             });
         }
         return Err(failure);
     }
-    signed_in(ctx, keys, device, &json).await
+    signed_in(ctx, keys, device, again, &json).await
 }
 
 /// After the server took the login: the second step, or the session, the user, the master key
@@ -1750,6 +1940,7 @@ async fn signed_in(
     ctx: &mut Ctx,
     keys: AllLoginKeys,
     device: Option<String>,
+    again: Option<Again>,
     answer: &Value,
 ) -> Result<Outcome, Failure> {
     let text = |key: &str| answer.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -1758,6 +1949,7 @@ async fn signed_in(
             challenge: challenge.clone(),
             keys,
             device,
+            again,
         });
         return Ok(Outcome::TwoStep { challenge });
     }
@@ -1767,7 +1959,25 @@ async fn signed_in(
     let token = Sensitive(Zeroizing::new(token));
     let device = text("device").or(device);
     ctx.api.sign_in(&token.0);
-    match open_session(ctx, keys).await {
+    #[cfg(feature = "screens")]
+    let keys_kept = keys.clone();
+    let opened = open_session(ctx, keys).await;
+    #[cfg(feature = "screens")]
+    let opened = match opened {
+        // Another device may have moved the login slot to stronger parameters since this login
+        // asked for them: the password opens it with the slot's own (the web's `openLoginSlot`),
+        // before the recovery key is asked, whose write-back would put the slot back under this
+        // login's.
+        Err(failure) if failure.code == "wrong_password" => match again.as_ref() {
+            Some(again) => match slot_keys(ctx, again, &keys_kept).await {
+                Some(slot_keys) => open_session(ctx, slot_keys).await.or(Err(failure)),
+                None => Err(failure),
+            },
+            None => Err(failure),
+        },
+        other => other,
+    };
+    match opened {
         Ok((user_id, recovery_key)) => Ok(Outcome::SignedIn {
             user_id,
             token,
@@ -1776,6 +1986,11 @@ async fn signed_in(
             revoked: None,
         }),
         Err(failure) => {
+            // The password signed in but doesn't open the data: the recovery key comes next.
+            #[cfg(feature = "screens")]
+            if let Some(reason) = recover::reason(&failure) {
+                return Ok(recover::wait(ctx, reason, keys_kept, token, device));
+            }
             // The server made a session this device won't use: end it rather than leave it.
             if let Err(e) = ctx.api.ok(Method::Post, "/auth/logout", None).await {
                 ctx.api
@@ -1786,6 +2001,26 @@ async fn signed_in(
             Err(failure)
         }
     }
+}
+
+/// The password's keys under the stored login slot's own parameters, when they differ from this
+/// login's (and are ones a login may have, `acceptable_login_kdf`); `None` otherwise, or when the
+/// blob can't be fetched.
+#[cfg(feature = "screens")]
+async fn slot_keys(ctx: &Ctx, again: &Again, keys: &AllLoginKeys) -> Option<AllLoginKeys> {
+    let stored = AccountApi::get_keys(&ctx.api).await.ok()??;
+    let UnlockSlot::Login(slot) = stored.blob.passphrase else {
+        return None;
+    };
+    let kdf = login_slot_kdf(&slot);
+    if same_kdf(&kdf, &keys.kdf) || !acceptable_login_kdf(&kdf) {
+        return None;
+    }
+    let params = login_slot_params(&slot);
+    ctx.api
+        .login_keys(&again.email, &again.password, &params, false)
+        .await
+        .ok()
 }
 
 /// The signed-in part of [`signed_in`]: the user, the master key (set up on first use) and the
@@ -2233,7 +2468,7 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
     let revoked = answer
         .get("revoked")
         .and_then(|r| serde_json::from_value::<Revoked>(r.clone()).ok());
-    let mut outcome = signed_in(ctx, fresh, None, &answer).await?;
+    let mut outcome = signed_in(ctx, fresh, None, None, &answer).await?;
     if let Outcome::SignedIn { revoked: slot, .. } = &mut outcome {
         *slot = revoked;
     }
