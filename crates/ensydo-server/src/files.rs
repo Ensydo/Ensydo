@@ -301,6 +301,13 @@ async fn add_row(db: &mut Object, files: &Files, f: NewFile) -> Result<bool, Api
     // Checked with the new row in, so the transaction rolls it back when over.
     if added {
         check_quota(&*tx, files, owner, 0).await?;
+    } else {
+        // Of two at once, the later write is the file: the row counts the larger one.
+        tx.execute(
+            "update files set size = $3 where space_id = $1 and id = $2 and size < $3",
+            &[&f.space, &f.id, &size],
+        )
+        .await?;
     }
     tx.commit().await?;
     Ok(added)
@@ -578,7 +585,7 @@ pub struct Copy {
 /// `not_found` for a source the user can't read or that isn't there, `no_access`, `quota`; the
 /// disk or database fails.
 pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), ApiError> {
-    let db = pool.get().await?;
+    let mut db = pool.get().await?;
     if role_in(&**db, req.from, req.user).await?.is_none() {
         return Err(not_found());
     }
@@ -600,18 +607,8 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
     // whose item is still there stays as it is. One statement, so the cleanup either sees the new
     // row or ran before.
     let back = req.from != req.space && req.source == req.id;
-    let moved = db
-        .query_opt(
-            "update files f set item_id = $3, created_at = now()
-             where f.space_id = $1 and f.id = $2
-               and ($4 or not exists (
-                 select 1 from records r
-                 where r.space_id = f.space_id and r.id = f.item_id and r.ciphertext is not null))
-             returning 1",
-            &[&req.space, &req.id, &req.item, &back],
-        )
-        .await?;
-    if moved.is_some() {
+    let moved = take_row(&mut db, files, &req, size, back).await?;
+    if moved {
         drop(db);
         // The cleanup may have deleted the file and not got to its row (a stop, a lost answer):
         // copied again, the row never points at a file that isn't there. A source that's gone
@@ -646,6 +643,51 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
     };
     record_stored(pool, files, file).await?;
     Ok(())
+}
+
+/// Gives the row a copy finds in the target list to its item (see [`copy_file_to`]); false when
+/// there's none to take. The row counts at least the `size` it now stands for, within the list
+/// owner's quota.
+async fn take_row(
+    db: &mut Object,
+    files: &Files,
+    req: &Copy,
+    size: u64,
+    back: bool,
+) -> Result<bool, ApiError> {
+    let size = i64::try_from(size).unwrap_or(i64::MAX);
+    let tx = db.transaction().await?;
+    // A row's size never goes down, so one that's large enough now stays so.
+    let grows = tx
+        .query_opt(
+            "select 1 from files where space_id = $1 and id = $2 and size < $3",
+            &[&req.space, &req.id, &size],
+        )
+        .await?
+        .is_some();
+    let holder = quota_holder(&*tx, req.space, req.user).await?;
+    if grows {
+        // As add_row: one at a time per owner.
+        tx.execute("select 1 from users where id = $1 for update", &[&holder])
+            .await?;
+    }
+    let moved = tx
+        .query_opt(
+            "update files f set item_id = $3, created_at = now(), size = greatest(f.size, $5)
+             where f.space_id = $1 and f.id = $2
+               and ($4 or not exists (
+                 select 1 from records r
+                 where r.space_id = f.space_id and r.id = f.item_id and r.ciphertext is not null))
+             returning 1",
+            &[&req.space, &req.id, &req.item, &back, &size],
+        )
+        .await?
+        .is_some();
+    if moved && grows {
+        check_quota(&*tx, files, holder, 0).await?;
+    }
+    tx.commit().await?;
+    Ok(moved)
 }
 
 /// `cleanUpFiles`: deletes files whose item is gone (purged, its list deleted, or never pushed
