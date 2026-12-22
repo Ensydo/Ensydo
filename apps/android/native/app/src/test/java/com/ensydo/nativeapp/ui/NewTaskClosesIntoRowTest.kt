@@ -25,7 +25,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
     private val ends = AddEnds()
 
     /** [late]: an earlier add, still running, ends just before this one (its row on screen too). */
-    private fun show(row: Rect?, late: Boolean = false, core: NotesCore = FakeNotesCore()) = rule.setContent {
+    private fun show(row: Rect?, late: Boolean = false, core: NotesCore = FakeNotesCore(), beforeAdd: suspend () -> Unit = {}) = rule.setContent {
         EnsydoTheme {
             TaskCardOverlay(
                 req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
@@ -34,6 +34,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
                 rowRect = { id -> if (id == "n1" || id == "a") row else null },
                 onSave = {},
                 onSaveNew = { title, _, _ ->
+                    beforeAdd()
                     saved += title
                     ends.sent()
                     // The core's adds end in order, each with its new task's id.
@@ -99,6 +100,25 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
         assertEquals(emptyList<String>(), saved)
         ready.countDown()
         await { saved.isNotEmpty() }
+        await { rule.mainClock.advanceTimeBy(100); done.isNotEmpty() }
+        assertEquals(listOf<String?>("n1"), done)
+    }
+
+    // What was picked on the card is settled before the add is sent (App.kt): that isn't the wait for its row either.
+    // @feature:tasks.add
+    @Test
+    fun slowPicksDoNotSendItBackIntoThePlus() {
+        val picked = kotlinx.coroutines.CompletableDeferred<Unit>()
+        show(Rect(0f, 300f, 400f, 344f), beforeAdd = { picked.await() })
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task-input").performTextInput("Buy milk")
+        rule.onNodeWithTag("new-task-save").performClick()
+        repeat(10) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        }
+        assertEquals(emptyList<String?>(), done)
+        picked.complete(Unit)
         await { rule.mainClock.advanceTimeBy(100); done.isNotEmpty() }
         assertEquals(listOf<String?>("n1"), done)
     }
