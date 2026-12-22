@@ -2,12 +2,13 @@
  * The native Android app's icon and emoji pickers' data, from the web app's (BFysQHqP): every
  * Lucide icon of the web's `lucide-static` as SVG path data (its circles, rects, lines and
  * polygons turned into paths, as `Ico` draws them), with its English tags, the German keywords,
- * old names, Lucide's categories and the Popular icons; and the emoji of the web's
+ * old names and the groups shown while browsing (`icon-groups.json` here: the web still browses
+ * Lucide's categories); and the emoji of the web's
  * `@emoji-mart/data` set, by category, with their names and keywords.
  *
  *   pnpm icons:android          writes app/src/main/assets/lucide.json and emoji.json
  *
- * icons.test.ts fails when the files are stale (a Lucide or emoji-mart update, a new keyword).
+ * icons.test.ts fails when the files are stale (a Lucide or emoji-mart update, a new keyword, a group's icons changed).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -71,55 +72,11 @@ export function pathOf([tag, a]: Node): string {
   }
 }
 
-/** The Popular icons (`icons/popular.ts`: `LIST_ICONS`' names, then its own), read from the source. */
-function popular(): string[] {
-  const names = (src: string) =>
-    [...src.matchAll(/^\s+'?([a-z0-9-]+)'?(?::|,)/gm)].map((m) => m[1]!);
-  const list = readFileSync(join(web, 'src/lib/list-icons.ts'), 'utf8');
-  const listIcons = list.slice(list.indexOf('export const LIST_ICONS'));
-  const own = readFileSync(join(icons, 'popular.ts'), 'utf8');
-  return [
-    ...names(listIcons.slice(0, listIcons.indexOf('};'))),
-    ...names(own.slice(own.indexOf('...Object.keys(LIST_ICONS),') + 1)),
-  ];
-}
-
-/** Everyday topics first in the category row (`icons/categories.ts` `FIRST`), read from the source. */
-function firstCategories(): string[] {
-  const src = readFileSync(join(icons, 'categories.ts'), 'utf8');
-  const first = src.slice(src.indexOf('const FIRST = ['));
-  return [...first.slice(0, first.indexOf('];')).matchAll(/'([a-z-]+)'/g)].map((m) => m[1]!);
-}
-
-/**
- * The category row's order in each of the app's languages (`sortCategories`): the everyday
- * topics first, then the rest by their name in that language (`icons_cat_*`, else the ID's words).
- */
-function categoryOrder(ids: string[]): Record<string, string[]> {
-  const first = firstCategories();
-  const rank = (id: string) => (first.includes(id) ? first.indexOf(id) : first.length);
-  return Object.fromEntries(
-    ['en', 'de'].map((lang) => {
-      const messages = json<Record<string, string>>(join(web, `messages/${lang}.json`));
-      const label = (id: string) => {
-        const own = messages[`icons_cat_${id.replace(/-/g, '_')}`];
-        if (own) return own;
-        const s = id.replace('-', ' & ').replace(/-/g, ' ');
-        return s.charAt(0).toUpperCase() + s.slice(1);
-      };
-      const order = [...ids].sort(
-        (a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b), lang),
-      );
-      return [lang, order];
-    }),
-  );
-}
-
 export function lucide(): string {
   const nodes = json<Record<string, Node[]>>(require.resolve('lucide-static/icon-nodes.json'));
   const tags = json<Record<string, string[]>>(require.resolve('lucide-static/tags.json'));
   const names = Object.keys(nodes).sort();
-  const categories = json<Record<string, string[]>>(join(icons, 'lucide-categories.json'));
+  const groups = json<Record<string, string[]>>(join(import.meta.dirname, 'icon-groups.json'));
   // Read once: per icon (~1,600 of them) its 116 KB parse took most of the 2 s this takes, and
   // the test's 5 s timeout under CI's coverage load (VZbYkqFI).
   const keywordsDe = json<Record<string, string>>(join(icons, 'lucide-keywords.de.json'));
@@ -134,13 +91,11 @@ export function lucide(): string {
       }),
     ),
     aliases: json<Record<string, string>>(join(icons, 'lucide-aliases.json')),
-    categories,
-    /** The categories' order in the row, per language */
-    order: categoryOrder(Object.keys(categories)),
-    popular: popular(),
+    /** The groups shown while browsing, in the row's order */
+    groups: Object.entries(groups).map(([id, names]) => ({ id, icons: names })),
   };
-  for (const name of out.popular)
-    if (!out.icons[name]) throw new Error(`a Popular icon Lucide doesn't have: ${name}`);
+  for (const name of Object.values(groups).flat())
+    if (!out.icons[name]) throw new Error(`a group's icon Lucide doesn't have: ${name}`);
   return `${JSON.stringify(out)}\n`;
 }
 
