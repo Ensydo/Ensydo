@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
@@ -196,6 +197,7 @@ object ReminderActions {
         // Signed out: nothing to write to.
         val session = keys.session() ?: return false
         val db = File(c.noBackupFilesDir, AppViewModel.DB)
+        CoreLibrary.load()
         val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
         val notes = Notes(deadline)
         val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)

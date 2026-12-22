@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import uniffi.ensydo_core_uniffi.uniffiEnsureInitialized
 
 /** What the device keeps for a start: who is signed in, the list that was open and the Inbox's id. */
 class Kept(val session: Session?, val lastSpace: String?, val inbox: String?)
@@ -36,9 +35,9 @@ object ColdStart {
         if (begun) return
         begun = true
         val app = c.applicationContext
-        // Whoever needs the library first waits for this load; a failed one fails there again, and is told there.
+        // Whoever needs the library first waits for this load ([CoreLibrary]); a failed one fails there again, and is told there.
         scope.launch {
-            runCatching { uniffiEnsureInitialized() }.onFailure { Log.e("Ensydo", "the core's library didn't load: ${it::class.simpleName}") }
+            runCatching { CoreLibrary.load() }.onFailure { Log.e("Ensydo", "the core's library didn't load: ${it::class.simpleName}") }
             StartMarks.mark("library")
         }
         early = scope.async { read(app) }
