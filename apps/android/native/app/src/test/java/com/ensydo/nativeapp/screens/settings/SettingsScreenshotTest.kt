@@ -91,14 +91,14 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun licenses() = captureRoboImage("screenshots/settings-licenses.png") {
-        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample(), remember { Chrome() }) {} } }
     }
 
     // @feature:settings.licenses
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun licensesDark() = captureRoboImage("screenshots/settings-licenses-dark.png") {
-        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample(), remember { Chrome() }) {} } }
     }
 
     @Test
@@ -166,4 +166,20 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dataDark() = capture("settings-data-dark", page = "data")
+
+    // Long names and values at a large text size: a name wraps, a value that doesn't fit goes under it.
+    // @feature:settings.sections-nav
+    @Test
+    @Config(qualifiers = "de-w412dp-h1500dp-xxhdpi", fontScale = 1.5f)
+    fun sectionsGermanLargeText() = home("settings-sections-de-large")
+
+    // @feature:settings.swipe-actions @feature:settings.text-size
+    @Test
+    @Config(qualifiers = "de-w412dp-h1800dp-xxhdpi", fontScale = 1.5f)
+    fun appearanceGermanLargeText() = capture("settings-de-large", synced = SettingsModel(swipeRight = "delete"))
+
+    // @feature:settings.notifications
+    @Test
+    @Config(qualifiers = "de-w412dp-h2600dp-xxhdpi", fontScale = 1.5f)
+    fun notificationsGermanLargeText() = capture("settings-notifications-de-large", synced = notifySample(), device = healthSample, page = "notifications")
 }

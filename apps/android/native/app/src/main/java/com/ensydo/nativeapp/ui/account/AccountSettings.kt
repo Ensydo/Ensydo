@@ -1,9 +1,6 @@
 package com.ensydo.nativeapp.ui.account
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,12 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -38,19 +32,18 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * Settings › Account (the web's Sign-in group, SignInGroup.svelte): the email's confirmation and
@@ -324,11 +317,14 @@ internal fun ColumnScope.ConfirmEmailBody(
             ImeAction.Done,
         )
         Txt(stringResource(R.string.email_code_sent, email), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 3)
-        Txt(
+        TextAction(
             stringResource(R.string.email_code_again),
-            Type.xs.copy(fontWeight = FontWeights.fontMedium),
-            c.primaryText,
-            Modifier.padding(horizontal = 20.dp, vertical = 6.dp).tap(enabled = !busy, onClick = onSendCode).testTag("email-confirm-again"),
+            "email-confirm-again",
+            Modifier.padding(horizontal = 8.dp),
+            enabled = !busy,
+            style = Type.xs.copy(fontWeight = FontWeights.fontMedium),
+            color = c.primaryText,
+            onClick = onSendCode,
         )
     } else {
         Txt(stringResource(R.string.email_confirm_hint, email), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
@@ -351,12 +347,7 @@ internal fun FormError(text: String, tag: String) {
 
 @Composable
 internal fun ColumnScope.Cancel(busy: Boolean, tag: String, onCancel: () -> Unit) {
-    Txt(
-        stringResource(R.string.action_cancel),
-        Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(enabled = !busy, onClick = onCancel).testTag(tag),
-    )
+    TextAction(stringResource(R.string.action_cancel), tag, Modifier.align(Alignment.CenterHorizontally), enabled = !busy, onClick = onCancel)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -393,32 +384,10 @@ internal fun SettingRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(title, Type.row, c.foreground)
+            Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             Txt(desc, Type.meta, c.mutedForeground, maxLines = 2)
             details()
         }
         if (action != null) OutlineAction(action.first, "$tag-action", onClick = action.second)
-    }
-}
-
-/** A row's action: a small outlined button (the web's `variant="outline" size="sm"`). */
-@Composable
-internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val shape = RoundedCornerShape(Radii.radiusControl)
-    PressBox(
-        onClick = { if (enabled) onClick() },
-        modifier = modifier
-            .heightIn(min = ControlsTouch.controlSm)
-            .border(1.dp, c.outline, shape)
-            .testTag(tag),
-        shape = shape,
-    ) {
-        val color = when {
-            !enabled -> c.mutedForeground
-            destructive -> c.destructive
-            else -> c.foreground
-        }
-        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp))
     }
 }

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -18,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import androidx.compose.ui.unit.dp
 
 /** A forgotten password: the sign-in's link, the forgot form, and the reset link's steps. */
 class ResetComposeTest : NotesComposeTest() {
@@ -36,7 +38,7 @@ class ResetComposeTest : NotesComposeTest() {
     fun forgotPasswordAsksTheTypedServerForTheTypedAddress() {
         rule.setContent { EnsydoTheme { Column { SignInBody(signedOut, onForgot = { s, e -> taps += "forgot:$s:$e" }) { _, _, _ -> } } } }
         rule.onNodeWithTag("signin-email").performTextInput("ada@example.com")
-        rule.onNodeWithTag("login-forgot").assertTextContains("Forgot password?").performClick()
+        rule.onNodeWithTag("login-forgot").assertTextContains("Forgot password?").assertHeightIsAtLeast(44.dp).performClick()
         assertEquals(listOf("forgot:https://app.ensydo.com:ada@example.com"), taps)
     }
 

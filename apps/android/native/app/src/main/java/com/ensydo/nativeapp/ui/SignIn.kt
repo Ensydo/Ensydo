@@ -77,26 +77,17 @@ internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit,
     )
     if (!switched) SignInError(state.signInError, backup = backup)
     PrimaryButton(stringResource(R.string.action_login), "signin-code-submit", enabled = !state.signingIn && code.isNotBlank()) { onSubmit(code) }
-    Txt(
+    TextAction(
         stringResource(if (backup) R.string.two_step_login_use_app else R.string.two_step_login_use_backup),
-        Type.row,
-        muted,
-        Modifier
-            .align(Alignment.CenterHorizontally)
-            .tap(enabled = !state.signingIn) {
-                backup = !backup
-                code = ""
-                switched = true
-            }
-            .padding(8.dp)
-            .testTag("signin-code-other"),
-    )
-    Txt(
-        stringResource(R.string.action_back),
-        Type.row,
-        muted,
-        Modifier.align(Alignment.CenterHorizontally).tap(onClick = onBack).padding(8.dp).testTag("signin-code-back"),
-    )
+        "signin-code-other",
+        Modifier.align(Alignment.CenterHorizontally),
+        enabled = !state.signingIn,
+    ) {
+        backup = !backup
+        code = ""
+        switched = true
+    }
+    TextAction(stringResource(R.string.action_back), "signin-code-back", Modifier.align(Alignment.CenterHorizontally), onClick = onBack)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -154,12 +145,9 @@ internal fun ColumnScope.SignInBody(
                 maxLines = 3,
             )
         }
-        Txt(
-            stringResource(R.string.login_forgot),
-            Type.row,
-            LocalColors.current.mutedForeground,
-            Modifier.align(Alignment.End).padding(horizontal = 20.dp, vertical = 4.dp).tap(enabled = !state.signingIn) { onForgot(server, email) }.testTag("login-forgot"),
-        )
+        TextAction(stringResource(R.string.login_forgot), "login-forgot", Modifier.align(Alignment.End).padding(horizontal = 8.dp), enabled = !state.signingIn) {
+            onForgot(server, email)
+        }
     }
     if (up) {
         Txt(
@@ -189,20 +177,14 @@ internal fun ColumnScope.SignInBody(
         }
     }
     // @feature:account.sign-up
-    Txt(
+    TextAction(
         stringResource(if (joining) R.string.join_have_account else if (up) R.string.login_to_login else R.string.login_to_signup),
-        Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = { onMode(!up, server) }).testTag("signin-mode"),
-    )
+        "signin-mode",
+        Modifier.align(Alignment.CenterHorizontally),
+    ) { onMode(!up, server) }
     // @feature:account.privacy-note
     if (!up) {
-        Txt(
-            stringResource(R.string.privacy),
-            Type.xs,
-            LocalColors.current.mutedForeground,
-            Modifier.align(Alignment.CenterHorizontally).tap(onClick = { privacy = true }).padding(horizontal = 8.dp, vertical = 4.dp).testTag("login-privacy"),
-        )
+        TextAction(stringResource(R.string.privacy), "login-privacy", Modifier.align(Alignment.CenterHorizontally), style = Type.xs) { privacy = true }
     }
     Spacer(Modifier.height(8.dp))
 }
