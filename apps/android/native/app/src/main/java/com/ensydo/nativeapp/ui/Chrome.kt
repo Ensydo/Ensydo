@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,4 +81,11 @@ class Chrome {
 
     /** The list page's sections, for Browse slid left; null: no list's sections on screen. */
     var barSections by mutableStateOf<BarSections?>(null)
+}
+
+/** Tells the core which task the card shows (null: it closed), which it keeps in the smart views until then (dZMelzwY). */
+@Composable
+internal fun TellCardTask(ui: Chrome, tell: (String?) -> Unit) {
+    val id = ui.card?.task?.id
+    LaunchedEffect(id) { tell(id) }
 }
