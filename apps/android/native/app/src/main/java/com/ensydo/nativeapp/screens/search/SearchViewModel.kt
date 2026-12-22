@@ -57,6 +57,14 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
         viewModelScope.launch(Dispatchers.IO) { store.save(next) }
     }
 
+    /** Logged out: the searches go, on screen and on this device. */
+    fun forget() {
+        _recent.value = emptyList()
+        chips.value = emptyList()
+        type("")
+        viewModelScope.launch(Dispatchers.IO) { store.save(emptyList()) }
+    }
+
     /** A recent search tapped: its chips and words again. */
     fun restore(search: RecentSearch) {
         chips.value = search.chips

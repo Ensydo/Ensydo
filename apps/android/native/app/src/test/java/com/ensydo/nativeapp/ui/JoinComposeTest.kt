@@ -8,11 +8,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.Join
+import com.ensydo.nativeapp.LinkAsk
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Signing up through an invitation link: the join form, the expired invitation, and signed in already. */
@@ -80,5 +82,26 @@ class JoinComposeTest : NotesComposeTest() {
         rule.onNodeWithText("This app is signed in already. Log out first to use the invitation.").assertIsDisplayed()
         rule.onNodeWithTag("join-signed-in-done").performClick()
         assertEquals(listOf("done"), taps)
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anInvitationForAnotherServerIsAskedAboutFirst() {
+        assertNull(LinkAsk.of("https://app.ensydo.com"))
+        val ask = LinkAsk.of("https://evil.example:8443")!!
+        rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = { taps += "$it" }) } }
+        rule.onNodeWithText("Join on evil.example:8443?").assertIsDisplayed()
+        rule.onNodeWithText("app.ensydo.com", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("link-ask-cancel").performClick()
+        rule.onNodeWithTag("link-ask-ok").performClick()
+        assertEquals(listOf("false", "true"), taps)
+    }
+
+    // @feature:account.forgot-password
+    @Test
+    fun aResetLinkForAnotherServerIsAskedAboutFirst() {
+        val ask = LinkAsk.of("https://evil.example", reset = true)!!
+        rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = {}) } }
+        rule.onNodeWithText("Reset your password on evil.example?").assertIsDisplayed()
     }
 }
