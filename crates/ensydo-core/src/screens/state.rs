@@ -728,10 +728,7 @@ impl Screens {
     /// gone or has no payload (one the device can't read yet).
     pub(super) fn take(&mut self, id: &str, record: Option<LocalRecord>) {
         if let Some(r) = &record
-            && self
-                .revs
-                .get(id)
-                .is_some_and(|&(rev, seq)| rev > r.rev || seq > r.seq)
+            && self.revs.get(id).is_some_and(|&known| older(r, known))
         {
             return;
         }
@@ -799,7 +796,9 @@ impl Screens {
         let mut moved = Vec::new();
         for (id, rev, seq) in versions {
             gone.remove(&id);
-            if self.revs.get(&id) != Some(&(rev, seq)) {
+            // (One never readable here is at 0 and 0, and nothing of it shows: not read each time.)
+            let known = self.revs.get(&id);
+            if known != Some(&(rev, seq)) && (known.is_some() || (rev, seq) != (0, 0)) {
                 moved.push(id);
             }
         }
@@ -860,4 +859,11 @@ impl Screens {
             crate::Waiting::Screens(Waiting::Reread { generation, ids }),
         );
     }
+}
+
+/// Whether `r` was read before what's known at (`rev`, `seq`). A local write moves `rev`; what
+/// comes from the server moves `seq`, which only goes back when the server lost data and every
+/// record goes out again, with `rev` moved: so `seq` alone doesn't say it.
+const fn older(r: &LocalRecord, (rev, seq): (u64, u64)) -> bool {
+    (r.rev < rev && r.seq <= seq) || (r.rev == rev && r.seq < seq)
 }
