@@ -18,6 +18,14 @@ class DriverSyncNoteTest {
         assertEquals(SyncNote.ListsDone("l1"), note("""{"call":"lists","made":"l1","ids":["l1"]}"""))
     }
 
+    // @feature:onboarding.local-mode
+    @Test
+    fun theInboxAStartMadeIsTakenAsTheInboxNotOpened() {
+        assertEquals(SyncNote.InboxMade("in"), note("""{"call":"lists","made":"in","madeInbox":true,"ids":["in"]}"""))
+        // There already: nothing written, still the Inbox.
+        assertEquals(SyncNote.InboxMade("in"), note("""{"call":"lists","made":"in","madeInbox":true,"ids":[]}"""))
+    }
+
     // @feature:board.columns
     @Test
     fun anAddedSectionIsSaidToBeOne() {

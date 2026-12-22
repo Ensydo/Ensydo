@@ -51,6 +51,8 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.onboarding.StartActions
+import com.ensydo.nativeapp.screens.onboarding.StartScreen
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
@@ -185,7 +187,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (signedOut) {
             ui.barCard = null
             ui.card = null
-            ui.sheet = SheetKind.SignIn
+            // The start screen offers the ways in; its links open the sign-in sheet.
+            ui.sheet = null
         } else if (ui.sheet == SheetKind.SignIn) {
             // Signed in: the password manager offers to save the email and password now.
             autofill?.commit()
@@ -311,6 +314,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         ui.openRoutineEditor = vm.routineEditor::open
+        ui.newTask = ::newTask
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null
@@ -866,6 +870,27 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val cardItem = ui.card?.task?.id
         LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
 
+        // Signed out: the start screen, Get started or the ways with an account (onboarding.start-choice).
+        if (signedOut) {
+            StartScreen(
+                busy = state.signingIn,
+                error = state.signInError,
+                actions = remember(vm) {
+                    StartActions(
+                        onStart = vm::getStarted,
+                        onSync = {
+                            vm.startSignUp(DEFAULT_SERVER)
+                            ui.sheet = SheetKind.SignIn
+                        },
+                        onLogin = {
+                            vm.toSignIn()
+                            ui.sheet = SheetKind.SignIn
+                        },
+                    )
+                },
+            )
+        }
+
         // The account menu (Browse's head opens it).
         // @feature:account.menu
         val session = state.session
@@ -876,7 +901,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val appearance = remember(context) { AppearanceStore.of(context) }
                 val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
                 val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme) {
-                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
+                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit).copy(local = session.local)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(
@@ -956,6 +981,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
     }
 }
+
+/** The server an account is made on unless another is typed (the sign-in sheet's first address). */
+internal const val DEFAULT_SERVER = "https://app.ensydo.com"
 
 /** The website and its guide (the web's `site-links.ts`). */
 internal const val SITE = "https://ensydo.com/"

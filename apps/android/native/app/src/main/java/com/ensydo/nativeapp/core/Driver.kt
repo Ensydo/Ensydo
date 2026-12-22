@@ -53,6 +53,8 @@ sealed interface SyncNote {
     /** A lists Create ended without an error; [made] is the list it made, an area when [area] (`madeArea`). */
     @Immutable
     data class ListsDone(val made: String, val area: Boolean = false) : SyncNote
+    /** A lists ensureInbox ended: [id] is the Inbox, made now or there already (`madeInbox`). */
+    data class InboxMade(val id: String) : SyncNote
     /** A lists addSection ended without an error; [id] is the section it made (opened for renaming). */
     @Immutable
     data class SectionAdded(val id: String) : SyncNote
@@ -680,7 +682,8 @@ class Driver(
                     routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
                     // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
                     call == "lists" -> op.getJSONObject("call").let { c ->
-                        UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
+                        c.optString("made").takeIf { c.optBoolean("madeInbox") && it.isNotEmpty() }?.let(SyncNote::InboxMade)
+                            ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
                             ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea")) }
                             ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
                             ?: SyncNote.Ended(call, undid)
@@ -736,6 +739,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // an Export's carries its file.
             call == "lists" -> op.getJSONObject("call").let { c ->
                 c.optJSONObject("exported")?.let { SyncNote.Exported(it.getString("kind"), it.getString("name"), it.getString("text")) }
+                    ?: c.optString("made").takeIf { c.optBoolean("madeInbox") && it.isNotEmpty() }?.let(SyncNote::InboxMade)
                     ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
                     ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
                     ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)

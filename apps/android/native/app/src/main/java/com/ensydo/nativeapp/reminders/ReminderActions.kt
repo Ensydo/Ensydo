@@ -122,7 +122,7 @@ object ReminderActions {
             val at = System.currentTimeMillis()
             d.send { AppViewModel.screensStart(session, at) }
             d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
-            d.send { AppViewModel.event("account", "unlock").put("now", at).put("userId", session.userId) }
+            d.send { AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
             val unlocked = notes.await(STEP_MS) { it as? AccountNote }
             if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
                 Log.w(TAG, "a reminder's action: not unlocked ($unlocked)")
@@ -143,6 +143,8 @@ object ReminderActions {
             }
             // The alarms as they are after the write (the screens follow it before the next note).
             keep(c, d, deadline)
+            // Just this device: nothing to push.
+            if (session.local) return
             d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
             notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
         } finally {

@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.LogOut
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings
+import com.ensydo.nativeapp.ui.lucide.Smartphone
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -72,6 +73,8 @@ data class AccountView(
     val sync: SyncShown,
     val theme: String,
     val limit: SyncLimit? = null,
+    /** A profile on this device only (`onboarding.local-mode`): no account, no sync, nothing to log out of. */
+    val local: Boolean = false,
 ) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
@@ -116,12 +119,22 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         // The account: its letter, email and server.
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
-                Txt(view.email.take(1).uppercase().ifEmpty { "?" }, Type.rowSemibold, c.onPrimary)
+                if (view.local) Ico(LucidePaths.Smartphone, c.onPrimary, size = 18.dp)
+                else Txt(view.email.take(1).uppercase().ifEmpty { "?" }, Type.rowSemibold, c.onPrimary)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"))
-                if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground)
+                if (view.local) {
+                    // @feature:onboarding.local-mode
+                    Txt(stringResource(R.string.local_this_device), Type.rowSemibold, c.foreground)
+                    Row(Modifier.testTag("account-local"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
+                        Txt(stringResource(R.string.local_only_here), Type.xs, c.mutedForeground)
+                    }
+                } else {
+                    Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"))
+                    if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground)
+                }
             }
         }
         // Where its sync stands, and Sync now (the web's card). A limit says which, and that the
@@ -142,7 +155,9 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         // @feature:sync.limits
         val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error || view.limit != null
         val syncNow = stringResource(R.string.sync_now)
-        if (!bad) {
+        if (view.local) {
+            // Nothing syncs: no sync line.
+        } else if (!bad) {
             // All well: one quiet line with Sync now as an icon, inert while a sync runs.
             Row(
                 Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp).testTag("account-sync"),
@@ -248,9 +263,9 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         GroupGap()
         MenuRow(LucidePaths.CircleQuestionMark, stringResource(R.string.menu_help), tag = "menu-help", onClick = actions.onHelp)
         MenuRow(LucidePaths.Globe, stringResource(R.string.app_menu_site), tag = "app-menu-site", onClick = actions.onSite)
-        GroupGap()
         // @feature:account.logout
-        MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", ink = c.mutedForeground, onClick = actions.onLogout)
+        if (!view.local) GroupGap()
+        if (!view.local) MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", ink = c.mutedForeground, onClick = actions.onLogout)
     }
 }
 

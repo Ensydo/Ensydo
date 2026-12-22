@@ -539,7 +539,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // The screens first: their kept models are read before every record.
         startScreens(session)
         val at = now()
-        d.send { event("account", "unlock").put("now", at).put("userId", session.userId) }
+        // Just this device: the core opens the profile's key kept here (or makes it), never a server.
+        d.send { event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
+    }
+
+    /**
+     * The start screen's Get started (`onboarding.local-mode`): a profile on this device only, no
+     * account and no server (the web's `getStarted`). The core makes its master key and keeps it
+     * here; the Inbox is made once the engine is open. Nothing waits for a network.
+     */
+    // @feature:onboarding.local-mode
+    fun getStarted() {
+        if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
+        state = state.copy(signingIn = true, signInError = null)
+        viewModelScope.launch {
+            val session = Session.local()
+            val saved = withContext(Dispatchers.IO) { runCatching { keys.save(session) } }
+            if (saved.isFailure) {
+                Log.w(TAG, "the local profile couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
+                state = state.copy(signingIn = false, signInError = "device")
+                return@launch
+            }
+            state = state.copy(signingIn = false)
+            start(session)
+        }
+    }
+
+    /**
+     * A local profile unlocked: its engine opens with no sync and no poll (the web's local mode
+     * never asks a server), and the Inbox is made when this device has none.
+     */
+    private fun startLocal(userId: String) {
+        val at = now()
+        driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
+        for (e in waitingActions) driver?.send { e }
+        waitingActions.clear()
+        driver?.send { event("lists", "ensureInbox").put("now", at) }
     }
 
     /**
@@ -819,7 +854,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             note is AccountNote.Unlocked && note.unlocked -> {
                 unlockedAs = session
-                startSync(session.userId)
+                if (session.local) startLocal(session.userId) else startSync(session.userId)
+            }
+            // A local profile whose key this device can't open (the keystore lost it): nothing
+            // to sign in to; the data stays as it is, and the start screen says so.
+            session.local -> {
+                Log.w(TAG, "the local profile didn't open: $note")
+                closeDriver()
+                state = UiState(phase = Phase.SignedOut, signInError = "local_keys")
             }
             // The master key can't be opened here (no device copy, the session refused): the
             // session goes and the password is asked for again.
@@ -882,7 +924,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     // @feature:account.logout
     fun logout(force: Boolean = false) {
-        if (state.loggingOut || state.phase != Phase.Ready) return
+        // A profile on this device only has no account to log out of (its sheet offers none).
+        if (state.loggingOut || state.phase != Phase.Ready || state.session?.local == true) return
         // An unlock (the cold start's, or a retry) is on the core now: the log-out follows its end.
         if (flow != null) {
             logoutWaiting = true
@@ -1190,6 +1233,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         open(note.made)
                         nav.go(Route.List(note.made))
+                    }
+                    // The Inbox a local start made (or found): Browse names it too; until then it's opened here.
+                    is SyncNote.InboxMade -> {
+                        if (note.id != state.inboxId) withContext(Dispatchers.IO) { prefs.edit().putString(INBOX, note.id).apply() }
+                        val fallback = state.session?.userId
+                        state = state.copy(inboxId = note.id)
+                        if (state.spaceId == null || state.spaceId == fallback) open(note.id)
                     }
                     is SyncNote.SectionAdded -> screens.sectionAdded(note.id)
                     // An Export's file: the picker asks where it goes (ui/HeaderMenu.kt `ExportSaver`).

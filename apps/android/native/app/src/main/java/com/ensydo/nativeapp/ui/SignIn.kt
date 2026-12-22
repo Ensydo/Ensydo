@@ -86,7 +86,7 @@ internal fun ColumnScope.SignInBody(
     passwordState: MutableState<String> = remember { mutableStateOf("") },
     onSubmit: (String, String, String) -> Unit,
 ) {
-    var server by rememberSaveable { mutableStateOf("https://app.ensydo.com") }
+    var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by passwordState
     val up = state.signingUp

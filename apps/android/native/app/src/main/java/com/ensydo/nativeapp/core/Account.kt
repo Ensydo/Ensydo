@@ -8,18 +8,25 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.newStorageKey
 
-/** Who is signed in on this device, and where. */
+/**
+ * Who is signed in on this device, and where. [local]: the profile of "Just this device" (the
+ * web's local profile, `onboarding.local-mode`): no server, no email, no token, never synced.
+ */
 @Immutable
-data class Session(val server: String, val email: String, val userId: String, val token: String) {
+data class Session(val server: String, val email: String, val userId: String, val token: String, val local: Boolean = false) {
     // The token stays out of logs.
-    override fun toString() = "Session($server, $userId)"
+    override fun toString() = if (local) "Session(local, $userId)" else "Session($server, $userId)"
 
-    fun toJson(): String = JSONObject().put("server", server).put("email", email).put("userId", userId).put("token", token).toString()
+    fun toJson(): String = JSONObject().put("server", server).put("email", email).put("userId", userId).put("token", token)
+        .apply { if (local) put("local", true) }.toString()
 
     companion object {
         fun fromJson(json: String): Session = JSONObject(json).let {
-            Session(it.getString("server"), it.getString("email"), it.getString("userId"), it.getString("token"))
+            Session(it.getString("server"), it.getString("email"), it.getString("userId"), it.getString("token"), it.optBoolean("local"))
         }
+
+        /** A new profile on this device only, under a random id that stays its own. */
+        fun local(): Session = Session("", "", java.util.UUID.randomUUID().toString(), "", local = true)
     }
 }
 
