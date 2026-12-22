@@ -62,10 +62,16 @@ pub struct ListFilter {
     /// ([`PageQuery`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub query: String,
+    /// Tasks added while filtering (`TaskFilter.added`): shown though they don't match, so a task
+    /// written under the filter doesn't vanish as it's saved (OLyuWU5R). The shell adds the add's
+    /// new id while the filter is on and empties it when the filter changes. On their own they
+    /// filter nothing ([`Self::is_empty`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub added: BTreeSet<String>,
 }
 
 impl ListFilter {
-    /// Nothing chosen and nothing typed.
+    /// Nothing chosen and nothing typed (what was added aside: it only keeps tasks shown).
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.chips_empty() && self.query.split(is_space).all(str::is_empty)
@@ -114,8 +120,8 @@ impl ListFilter {
             )
     }
 
-    /// The ids of the tasks among `tasks` to show: those that pass, and the tasks they're inside
-    /// of, so a subtask that matches keeps its parent.
+    /// The ids of the tasks among `tasks` to show: those that pass or were [`Self::added`], and
+    /// the tasks they're inside of, so a subtask that matches keeps its parent.
     #[must_use]
     pub fn shown<'a>(&self, view: &'a ViewData, tasks: &[&'a Obj]) -> BTreeSet<&'a str> {
         let picks = self.picks();
@@ -123,7 +129,11 @@ impl ListFilter {
         let mut query = PageQuery::new(&self.query);
         let mut ids: BTreeSet<&str> = BTreeSet::new();
         for t in tasks {
-            if (chips && !self.passes(t, &picks)) || !query.matches(t) {
+            let added = t
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|i| self.added.contains(i));
+            if !added && ((chips && !self.passes(t, &picks)) || !query.matches(t)) {
                 continue;
             }
             let mut at: Option<&Obj> = Some(t);
