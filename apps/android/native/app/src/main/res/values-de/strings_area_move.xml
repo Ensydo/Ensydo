@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="area_share_title">„%1$s“ teilen?</string>
+    <string name="area_share_body">Alle in %1$s sehen dann „%2$s“ und ihre Aufgaben.</string>
+    <string name="area_share_confirm">Teilen</string>
+    <string name="area_unshare_title">„%1$s“ nicht mehr teilen?</string>
+    <string name="area_unshare_body">Sie ist geteilt, weil sie in %1$s liegt. Wenn du sie verschiebst, kannst du sie weiter mit denselben Leuten teilen oder nur für dich behalten.</string>
+    <string name="area_unshare_confirm">Nicht mehr teilen</string>
+    <string name="area_unshare_keep">Geteilt lassen</string>
+</resources>

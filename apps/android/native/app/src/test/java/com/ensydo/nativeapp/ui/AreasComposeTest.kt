@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.Movable
 import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.core.ShareAsk
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.list.MoveTarget
 import org.junit.Assert.assertEquals
@@ -165,7 +166,7 @@ class AreasComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 Text("anchor")
-                MoveToAreaMenu(true, targets, { closed++ }) { picked += it }
+                MoveToAreaMenu(true, targets, { closed++ }) { picked += it.id }
             }
         }
         rule.onNodeWithText("Untitled").assertExists()
@@ -173,5 +174,42 @@ class AreasComposeTest : NotesComposeTest() {
         assertEquals(1, closed)
         rule.onNodeWithTag("area-move-to-job").performClick()
         assertEquals(listOf("job"), picked)
+    }
+
+    // A move into a shared area asks first: Cancel leaves it, Share moves it.
+    // @feature:areas.share-confirm
+    @Test
+    fun aMoveIntoASharedAreaAsksBeforeSharing() {
+        val answers = mutableListOf<Pair<Boolean, Boolean>>()
+        var move by mutableStateOf<AreaMove?>(AreaMove("g", "f", ask = ShareAsk.Share, listName = "Groceries", areaName = "Family"))
+        rule.setContent {
+            EnsydoTheme {
+                move?.let { m -> AreaMoveDialog(m) { go, stop -> answers += go to stop; move = null } }
+            }
+        }
+        rule.onNodeWithText("Share “Groceries”?").assertExists()
+        rule.onNodeWithText("Everyone in Family will see “Groceries” and its tasks.").assertExists()
+        rule.onNodeWithTag("area-move-cancel").performClick()
+        move = AreaMove("g", "f", ask = ShareAsk.Share, listName = "Groceries", areaName = "Family")
+        rule.onNodeWithTag("area-move-share").performClick()
+        assertEquals(listOf(false to false, true to false), answers)
+    }
+
+    // Out of the shared area that shares it: keep sharing it, or stop.
+    // @feature:areas.share-confirm
+    @Test
+    fun aMoveOutOfTheSharedAreaAsksWhetherItStaysShared() {
+        val answers = mutableListOf<Pair<Boolean, Boolean>>()
+        var move by mutableStateOf<AreaMove?>(AreaMove("c", null, ask = ShareAsk.Unshare("Club"), listName = "Chess"))
+        rule.setContent {
+            EnsydoTheme {
+                move?.let { m -> AreaMoveDialog(m) { go, stop -> answers += go to stop; move = null } }
+            }
+        }
+        rule.onNodeWithText("Stop sharing “Chess”?").assertExists()
+        rule.onNodeWithTag("area-move-keep").performClick()
+        move = AreaMove("c", null, ask = ShareAsk.Unshare("Club"), listName = "Chess")
+        rule.onNodeWithTag("area-move-stop").performClick()
+        assertEquals(listOf(true to false, true to true), answers)
     }
 }

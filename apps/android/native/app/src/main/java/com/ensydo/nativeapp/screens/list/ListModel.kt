@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.ShareAsk
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.linkedTasks
@@ -95,9 +96,12 @@ data class ListOptions(
     val columnWidth: Int = COLUMN_WIDTH,
 )
 
-/** An area a list's Move to area offers ([here]: the one it shows in now, checked). */
+/**
+ * An area a list's Move to area offers ([here]: the one it shows in now, checked; [ask]: what
+ * moving there asks first, as the move changes who sees the list).
+ */
 @Immutable
-data class MoveTarget(val id: String, val name: String, val here: Boolean = false)
+data class MoveTarget(val id: String, val name: String, val here: Boolean = false, val ask: ShareAsk? = null)
 
 /**
  * A list's screen as the core publishes it (crates/ensydo-core/src/screens/list.rs `ListScreen`):
@@ -169,7 +173,7 @@ data class ListModel(
         /** The core's `moveTargets`. */
         private fun moveTargetsOf(json: JSONObject): List<MoveTarget> {
             val a = json.optJSONArray("moveTargets") ?: return emptyList()
-            return (0 until a.length()).map { a.getJSONObject(it) }.map { MoveTarget(it.getString("id"), it.optString("name"), it.optBoolean("here")) }
+            return (0 until a.length()).map { a.getJSONObject(it) }.map { MoveTarget(it.getString("id"), it.optString("name"), it.optBoolean("here"), ShareAsk.of(it.optJSONObject("ask"))) }
         }
 
         /** The core's `ListOptions` (also a board's). */

@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.core.ShareAsk
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,13 +32,25 @@ class ListModelTest {
         )
 
     // @feature:areas.move-list
+    // @feature:areas.share-confirm
     @Test
     fun readsWhatItsMoveToAreaOffers() {
         val json = screen("section", archived = true).put(
             "moveTargets",
-            org.json.JSONArray("""[{"id":"h","name":"Home","here":true},{"id":"j","name":""}]"""),
+            org.json.JSONArray(
+                """[{"id":"h","name":"Home","here":true},{"id":"j","name":""},{"id":"f","name":"Family","ask":{"kind":"share"}},""" +
+                    """{"id":"c","name":"Club","ask":{"kind":"unshare","area":"Chess"}}]""",
+            ),
         )
-        assertEquals(listOf(MoveTarget("h", "Home", here = true), MoveTarget("j", "")), ListModel.parse(json).moveTargets)
+        assertEquals(
+            listOf(
+                MoveTarget("h", "Home", here = true),
+                MoveTarget("j", ""),
+                MoveTarget("f", "Family", ask = ShareAsk.Share),
+                MoveTarget("c", "Club", ask = ShareAsk.Unshare("Chess")),
+            ),
+            ListModel.parse(json).moveTargets,
+        )
         assertTrue(ListModel.parse(screen("section")).moveTargets.isEmpty())
     }
 

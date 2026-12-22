@@ -20,6 +20,21 @@ class BrowseModelTest {
             """{"id":null,"name":null,"shared":true,"lists":[{"id":"s","name":"Groceries","count":{"late":1,"today":0},"reach":"others"}]}]}""",
     )
 
+    // A drop into a shared area asks to share it (`asks`); out of the one that shares it, whether it stays shared (`leaves`).
+    // @feature:areas.share-confirm
+    @Test
+    fun readsWhatADropAsksFirst() {
+        val b = BrowseModel.parse(
+            JSONObject(
+                """{"inbox":null,"smart":[],"filters":[],"headings":true,"areas":[{"id":"c","name":"Club","shared":false,"lists":""" +
+                    """[{"id":"x","name":"Chess","count":{"late":0,"today":0},"asks":["f"],"leaves":"c"}]}]}""",
+            ),
+        )!!
+        val x = b.areas.single().lists.single()
+        assertEquals(listOf("f"), x.asks)
+        assertEquals("c", x.leaves)
+    }
+
     @Test
     fun readsTheInboxAndTheAreasLists() {
         val b = BrowseModel.parse(json)!!

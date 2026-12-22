@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.ui.AreaMark
+import com.ensydo.nativeapp.ui.arrangeMove
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -314,7 +315,7 @@ internal fun ArrangeSheet(visible: Boolean, browse: BrowseModel?, vm: AppViewMod
     EnsydoSheet(visible = visible && browse != null, onDismiss = onDismiss) {
         ArrangeBody(browse ?: return@EnsydoSheet, { m ->
             when (m) {
-                is ArrangeMove.List -> vm.moveToArea(m.id, m.area, m.to)
+                is ArrangeMove.List -> browse?.let { arrangeMove(it, m.id, m.area, m.to) }?.let { vm.moveToArea(it) }
                 is ArrangeMove.Area -> vm.moveArea(m.id, m.to)
             }
         }, onDismiss)
