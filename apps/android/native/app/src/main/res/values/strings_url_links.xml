@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Links to views and tasks (views.url-links): the web's messages of the same name. -->
+<resources>
+    <string name="copy_link">Copy link</string>
+    <string name="link_no_access">That list or task isn\'t shared with you, or it\'s gone.</string>
+</resources>
