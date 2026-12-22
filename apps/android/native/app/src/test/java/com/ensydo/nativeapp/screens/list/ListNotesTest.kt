@@ -27,6 +27,7 @@ import org.junit.Test
 class ListNotesTest : NotesComposeTest() {
     private val written = mutableListOf<String>()
     private val ui = Chrome()
+    private val core = FakeNotesCore()
 
     private fun text(tag: String) =
         rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text.removePrefix(SENTINEL.toString())
@@ -92,5 +93,36 @@ class ListNotesTest : NotesComposeTest() {
         on = false
         rule.waitForIdle()
         assertEquals(listOf("md1"), written)
+    }
+
+    // Another device changes the description while it's typed in: the typed text stays, and is what's written.
+    // @feature:notes.list-description
+    @Test
+    fun aChangeFromElsewhereDoesNotReplaceWhatIsBeingTyped() {
+        var stored by mutableStateOf("Plan")
+        rule.setContent { EnsydoTheme { ListNotes("l1", stored, 0L, { written += it }, core) } }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        await { text("notes-row-0") == "edit1" }
+        stored = "from the tablet"
+        repeat(5) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); Thread.sleep(20) }
+        assertEquals("edit1", text("notes-row-0"))
+        await { rule.mainClock.advanceTimeBy(100); written.isNotEmpty() }
+        assertEquals(listOf("md1"), written)
+    }
+
+    // Edit description builds the editor anew: with what was written, not what the page opened with.
+    // @feature:notes.list-description
+    @Test
+    fun editDescriptionOpensWhatWasWritten() {
+        var stored by mutableStateOf("Plan")
+        var describe by mutableStateOf(0L)
+        rule.setContent { EnsydoTheme { ListNotes("l1", stored, describe, { written += it; stored = it }, core) } }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        await { rule.mainClock.advanceTimeBy(100); written == listOf("md1") }
+        rule.waitForIdle()
+        describe = 1L
+        await { count("notes-row-0") > 0 && text("notes-row-0") == "md1" }
     }
 }
