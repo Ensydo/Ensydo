@@ -1,0 +1,110 @@
+# Looking at the real native Android app (apps/android/native/inspect, its README): started by hand,
+# it boots the emulator, signs the app in to a seeded test account, runs a list of steps (taps,
+# typing, a held finger, Back's gesture, recordings) and keeps the screenshots, videos and UI trees
+# as the artifact `native-inspect`. Not a gate: nothing waits for it.
+# The app is the one of the branch it's started on. `run` takes the APK, server and CLI an earlier
+# run of this workflow built (their artifacts stay 14 days), so a round takes minutes.
+# The steps are data (words.py splits and checks them, no shell runs them), and every input goes
+# through env.
+name: Native app inspection
+run-name: 'Native app inspection: ${{ inputs.label || inputs.script }}'
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: The steps to run, a file of apps/android/native/inspect/steps (without .steps)
+        default: tour
+      steps:
+        description: Or the steps themselves, separated by " ;; " or new lines (inspect/README.md)
+        default: ''
+      theme:
+        description: Theme
+        type: choice
+        options: [light, dark]
+        default: light
+      font:
+        description: Font size (Android's scale, 1.0 to 2.0)
+        default: '1.0'
+      language:
+        description: Language
+        type: choice
+        options: [en, de]
+        default: en
+      run:
+        description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
+        default: ''
+      label:
+        description: What this run is for, shown in its name
+        default: ''
+
+jobs:
+  build:
+    if: ${{ inputs.run == '' }}
+    uses: ./.github/workflows/native-app.yml
+    with:
+      parts: true
+
+  inspect:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.run != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # `actions: read`: another run's artifacts.
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+          run-id: ${{ inputs.run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+        with:
+          run-id: ${{ inputs.run || github.run_id }}
+      # The recordings as pictures too (inspect.sh). Only an extra: a slow mirror costs the pictures, not the run.
+      - name: ffmpeg
+        run: |
+          apt() { sudo timeout -k 5 "$1" apt-get -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 "${@:2}" > /dev/null; }
+          command -v ffmpeg || { apt 60 update && apt 120 install -y --no-install-recommends ffmpeg; } ||
+            echo "::warning::No ffmpeg: the recordings come as MP4 only, without their frames as pictures."
+
+      - name: Inspect
+        timeout-minutes: 30
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+          INSPECT_SCRIPT: ${{ inputs.script }}
+          INSPECT_STEPS: ${{ inputs.steps }}
+          INSPECT_THEME: ${{ inputs.theme }}
+          INSPECT_FONT: ${{ inputs.font }}
+          INSPECT_LANGUAGE: ${{ inputs.language }}
+        run: apps/android/native/inspect/inspect.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect"
+
+      - name: Upload what it saw
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-inspect
+          path: |
+            ${{ runner.temp }}/inspect
+            !${{ runner.temp }}/inspect/cli-home
+          if-no-files-found: ignore
+          retention-days: 14

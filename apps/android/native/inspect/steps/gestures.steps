@@ -1,0 +1,42 @@
+# A row under a slow finger: swiped part of the way and back, picked up and dragged, and the
+# Browse sheet pulled between its heights.
+record start row-swipe
+finger down "row:Call the dentist"
+finger move +25%,+0% 700
+shot row-swiped-right
+finger move +0%,+0% 100
+finger move -25%,+0% 700
+finger up
+wait 700
+finger down "row:Call the dentist"
+finger move -25%,+0% 700
+shot row-swiped-left
+finger move +25%,+0% 700
+finger up
+wait 700
+record stop
+record start row-drag
+finger down "row:Water the plants"
+wait 700
+finger move +0%,+6% 600
+finger move +0%,+10% 1200
+shot row-dragged
+finger up
+wait 1000
+record stop
+shot after-drag
+tap nav-browse
+wait 900
+record start browse-sheet
+finger down 50%,55%
+finger move +0%,-15% 900
+shot browse-half-way
+finger move +0%,-20% 900
+finger up
+wait 900
+finger down 50%,30%
+finger move +0%,+30% 900
+finger up
+wait 900
+record stop
+shot browse-after

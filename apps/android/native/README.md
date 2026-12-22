@@ -214,3 +214,5 @@ shown, a task added and one ticked in the app and seen by the CLI, the CLI's nex
 cold start. It times five cold starts to the last opened list painted (`reportFullyDrawn`, the log
 line `EnsydoStart listPainted <ms> ms`) and writes the median to the run's summary; the goal is
 ≤ 1 s on a phone. Screenshots and logcat are the run's `ensydo-native-smoke` artifact.
+To look at a screen, a gesture or an animation of the real app yourself, run a list of steps on the
+emulator: [inspect/](inspect/README.md).

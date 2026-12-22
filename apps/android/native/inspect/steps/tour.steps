@@ -1,0 +1,49 @@
+# Every main screen once, top and scrolled where it's long.
+shot inbox
+swipe 50%,75% 50%,25%
+wait 800
+shot inbox-scrolled
+tap nav-browse
+wait 800
+shot browse
+swipe 50%,70% 50%,15%
+wait 800
+shot browse-tall
+tap "~Website relaunch"
+wait 1000
+shot list
+swipe 50%,75% 50%,20%
+wait 800
+shot list-scrolled
+tap nav-browse
+wait 800
+tap ~Wohnungsrenovierung
+wait 1000
+shot list-long-name
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Empty list"
+wait 1000
+shot list-empty
+tap nav-browse
+wait 800
+tap browse-calendar
+wait 1200
+shot calendar
+tap nav-browse
+wait 800
+tap browse-routines
+wait 1200
+shot routines-empty
+tap nav-browse
+wait 800
+tap browse-reminders
+wait 1200
+shot reminders
+tap nav-browse
+wait 800
+tap account-open
+wait 1000
+shot account

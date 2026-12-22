@@ -71,7 +71,11 @@ describe('native-sees (VZbYkqFI)', () => {
   });
 
   it('every repo path the native workflow and the server action name is one the plan sees', () => {
-    const named = ['.github/workflows/native-app.yml', '.github/actions/server/action.yml']
+    const named = [
+      '.github/workflows/native-app.yml',
+      '.github/actions/server/action.yml',
+      '.github/actions/native-server/action.yml',
+    ]
       .map((f) => readFileSync(join(repo, f), 'utf8'))
       .join('\n')
       // (Not the comments: they name docs and the release tooling.)

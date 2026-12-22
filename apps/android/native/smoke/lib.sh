@@ -1,0 +1,214 @@
+# shellcheck shell=bash
+# What the native app's emulator runs share, sourced by smoke.sh (the gate) and by
+# ../inspect/inspect.sh (screenshots and video on demand): the CLI as the account's second device,
+# booting the emulator, the APK, finding and tapping what's on screen, signing in.
+# The caller sets `set -euo pipefail`, OUT (where screenshots and dumps go) and the env
+# smoke.sh's head lists (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER).
+
+# ${#var} counts characters (a password field's dots) only in a UTF-8 locale.
+export LC_ALL=C.UTF-8
+SMOKE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+read -ra cli <<< "${SMOKE_CLI:?set SMOKE_CLI}"
+host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
+app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
+SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+IMAGE="system-images;android-35;google_apis;x86_64"
+PKG=com.ensydo.nativeapp
+export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+
+new_account() {
+  # The second device: the CLI, in a home of its own.
+  export XDG_CONFIG_HOME="$OUT/cli-home"
+  mkdir -p "$XDG_CONFIG_HOME"
+  email="smoke-$(date +%s)-$RANDOM@example.test"
+  # Letters and digits only: adb's `input text` mangles the rest.
+  password="Smoke$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+  export ENSYDO_PASSWORD=$password
+  "${cli[@]}" signup "$host_server" "$email" < /dev/null
+}
+
+boot_emulator() {
+  # avdmanager and the emulator look for AVDs in different default places on some images.
+  export ANDROID_AVD_HOME="$HOME/.android/avd"
+  mkdir -p "$ANDROID_AVD_HOME"
+  sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null < <(yes)
+  echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
+  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+    > "$OUT/emulator.log" 2>&1 &
+  booted=
+  for _ in $(seq 1 150); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
+    sleep 2
+  done
+  if [ -z "$booted" ]; then
+    echo "the emulator didn't boot:" >&2
+    tail -40 "$OUT/emulator.log" >&2
+    exit 1
+  fi
+}
+
+# Installs the APK ($1).
+install_app() {
+  # The screen stays on: an app off screen stops polling, and smoke.sh's step 4 waits for a poll.
+  adb shell svc power stayon true
+  adb install -r "$1"
+  # Reminders may show without the app asking first (its dialog would cover the screens the run taps).
+  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+  adb logcat -c
+  # The driver's trace (each effect's kind, each server call's path, status and time; never content).
+  adb shell setprop log.tag.EnsydoDriver DEBUG
+}
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+# Prints the screen's UI tree, or nothing when uiautomator can't read it yet ("null root node"
+# while a window is still coming up): the callers retry, and `set -e` mustn't end the run on it.
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
+# Taps the centre of the first node whose text, content-desc or resource-id (testTag) matches.
+tap() {
+  local bounds
+  for _ in $(seq 1 20); do
+    dump > "$OUT/ui.xml"
+    bounds=$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" "$1")
+    if [ -n "$bounds" ]; then
+      # shellcheck disable=SC2086 # "x y"
+      adb shell input tap $bounds
+      return 0
+    fi
+    sleep 1
+  done
+  echo "not found: $1" >&2
+  dump > "$OUT/ui-missing.xml"
+  return 1
+}
+# Waits until the screen shows this text (up to $2 seconds, default 60), measured by the clock:
+# a dump can take seconds on the emulator. Stops early when the sign-in sheet shows its error.
+see() {
+  local end=$((SECONDS + ${2:-60}))
+  while [ "$SECONDS" -lt "$end" ]; do
+    dump > "$OUT/ui.xml"
+    grep -qF "$1" "$OUT/ui.xml" && return 0
+    if grep -q 'resource-id="signin-error"' "$OUT/ui.xml"; then
+      echo "the sign-in failed while waiting for: $1" >&2
+      break
+    fi
+    sleep 1
+  done
+  echo "never saw: $1" >&2
+  cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
+  return 1
+}
+type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
+# Fills a text field (by testTag): taps it, waits until it has the focus (else the keys land in the
+# field before it), empties it and types, then reads it back and types again when keys were lost.
+# A secret field shows a dot for each character, so only its length is compared.
+fill() {
+  local tag=$1 want=$2 secret=${3:-} got focused
+  for _ in $(seq 1 3); do
+    tap "$tag"
+    focused=
+    for _ in $(seq 1 10); do
+      dump > "$OUT/ui.xml"
+      [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" focused)" = true ] && focused=1 && break
+      sleep 1
+    done
+    # Without the focus the keys would land in the field before it: tap it again.
+    if [ -z "$focused" ]; then
+      echo "$tag: didn't take the focus, tapping it again" >&2
+      continue
+    fi
+    # The keyboard can still be bound to the field before it for a moment after the focus moved.
+    sleep 1
+    adb shell input keyevent KEYCODE_MOVE_END
+    got=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" text)
+    # shellcheck disable=SC2046 # one keycode per word
+    adb shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 $((${#got} + 2))))
+    type_text "$want"
+    dump > "$OUT/ui.xml"
+    got=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" text)
+    if [ -n "$secret" ]; then [ "${#got}" = "${#want}" ] && return 0; else [ "$got" = "$want" ] && return 0; fi
+    echo "$tag: the typed text didn't arrive whole, again" >&2
+  done
+  echo "$tag: couldn't type into it" >&2
+  return 1
+}
+# The id of the task with this title, from the node tagged task-<id> that holds it.
+task_id() {
+  local id
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    id=$(task_id_in "$OUT/ui.xml" "$1")
+    [ -n "$id" ] && { echo "$id"; return 0; }
+    sleep 1
+  done
+  return 1
+}
+task_id_in() {
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+# The row's tag comes first, its title somewhere inside it.
+for m in re.finditer(r'resource-id="task-([0-9a-f-]+)"', xml):
+    rest = xml[m.end():]
+    nxt = rest.find('resource-id="task-')
+    if 'text="%s"' % sys.argv[2] in (rest if nxt < 0 else rest[:nxt]):
+        print(m.group(1))
+        break
+PY
+}
+# Retries a CLI listing until it shows the title (the CLI syncs on each call).
+cli_sees() {
+  local title=$1
+  shift
+  for _ in $(seq 1 30); do
+    "${cli[@]}" ls "$@" 2>/dev/null | grep -qF "$title" && return 0
+    sleep 2
+  done
+  echo "the CLI never saw: $title" >&2
+  "${cli[@]}" ls "$@" >&2 || true
+  return 1
+}
+
+# Signs the app in, from its sign-in sheet on screen, and waits for the text $2 (a task of the
+# account) to show. $1: the filled sheet's screenshot name, or empty for none.
+sign_in() {
+  # Keys meant for one field can still land in the one before it (the server read
+  # "…example.test", run 49883993977), so read every field back and fill again what's wrong.
+  local filled try tunnel
+  filled=
+  for _ in 1 2 3; do
+    fill signin-server "$app_server"
+    fill signin-email "$email"
+    fill signin-password "$password" secret
+    dump > "$OUT/ui.xml"
+    [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" signin-server text)" = "$app_server" ] &&
+      [ "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" signin-email text)" = "$email" ] && filled=1 && break
+    echo "the sign-in fields changed after they were filled, filling them again" >&2
+  done
+  if [ -z "$filled" ]; then
+    echo "the sign-in fields kept changing after they were filled" >&2
+    exit 1
+  fi
+  [ -z "${1:-}" ] || shot "$1"
+  tap signin-submit
+  # Argon2id on the emulator's CPU, then the first sync. Right after boot the emulator's network
+  # can still refuse the connection to the host ("unreachable", queue run 49711672863): the sheet
+  # says so and stays open, so try again as a person would, a few times, and say so in the log.
+  # The emulator's route to the host (10.0.2.2) can refuse it for the whole run (every try within a
+  # second, run 49955963352): from the second such try on, the app signs in through adb's reverse
+  # tunnel instead (127.0.0.1 on the device is the server's port here), which doesn't go through it.
+  tunnel=
+  for try in 1 2 3 4 5; do
+    see "$2" 180 && break
+    # Only when this try failed as unreachable (the app's warning, not the sheet's wording).
+    [ "$try" -lt 5 ] && [ "$(adb logcat -d -s Ensydo:W | grep -c 'sign-in failed: unreachable')" -ge "$try" ] || exit 1
+    echo "the sign-in couldn't reach the server (try $try), signing in again" >&2
+    if [ "$try" -ge 2 ] && [ -z "$tunnel" ]; then
+      tunnel="http://127.0.0.1:${app_server##*:}"
+      adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+      echo "the emulator doesn't reach $app_server, signing in at $tunnel through adb's tunnel" >&2
+      fill signin-server "$tunnel"
+    fi
+    sleep $((try * 3))
+    tap signin-submit
+  done
+}

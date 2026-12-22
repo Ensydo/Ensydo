@@ -1,0 +1,48 @@
+# The task card: a short one, a full one (notes, subtasks, comment), its When picker and its
+# keyboard, and a new task's card. The opening and closing are recorded.
+record start card-open-close
+tap "row:Call the dentist"
+wait 1200
+back
+wait 1000
+record stop
+tap "row:Call the dentist"
+wait 1000
+shot card-short
+tap when-chip
+wait 1000
+shot when-picker
+back
+wait 800
+tap card-title
+wait 1200
+shot card-keyboard
+back
+wait 600
+back
+wait 1000
+tap "~A title that goes on"
+wait 1000
+shot card-long-title
+back
+wait 1000
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+tap "~Write the launch"
+wait 1200
+shot card-full
+swipe 50%,50% 50%,15%
+wait 900
+shot card-scrolled
+back
+wait 1000
+tap new-task
+wait 1200
+shot new-task
+type "Proofread the footer tomorrow 5pm !high"
+wait 800
+shot new-task-typed

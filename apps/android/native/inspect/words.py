@@ -1,0 +1,92 @@
+"""The steps' grammar: splits a step into words, checked, before anything runs.
+
+  words.py <steps file>          checks them all: prints what's wrong, by line, and exits 1
+  words.py <steps file> <line>   prints that line's words, each ended by a NUL (none: a comment)
+
+Words are split as a shell would split them, quotes included, without a shell: nothing is expanded.
+"""
+import re
+import shlex
+import sys
+
+WHERE = r".+"
+MS = r"0|[1-9][0-9]{0,5}"
+SECONDS = r"[1-9][0-9]{0,2}"
+PERCENT = r"0|[1-9][0-9]?|100"
+NAME = r"[A-Za-z0-9._-]+"
+THEME = r"light|dark"
+FONT = r"[0-9](?:\.[0-9]+)?"
+LANGUAGE = r"[a-z]{2}"
+# What adb's `input text` can type, less what the device's shell would read as its own.
+PLAIN = r"[A-Za-z0-9 .,:@/~#!+-]+"
+FIELD = r"[A-Za-z0-9 .,:@/+-]*"
+CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
+
+# Each verb's forms: a pattern per word; one in a list may be left out, `...` takes any more words.
+VERBS = {
+    "tap": [(WHERE,)],
+    "hold": [(WHERE, [MS])],
+    "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
+    "swipe": [(WHERE, WHERE, [MS])],
+    "back-start": [([r"left|right"], [PERCENT])],
+    "back-end": [([r"release|cancel"],)],
+    "back": [()],
+    "key": [(r"[A-Z0-9_]+",)],
+    "type": [(PLAIN,)],
+    "fill": [(NAME, FIELD)],
+    "see": [(WHERE, [SECONDS])],
+    "wait": [(MS,)],
+    "shot": [(NAME,)],
+    "record": [("start", NAME), ("stop",)],
+    "theme": [(THEME,)],
+    "font": [(FONT,)],
+    "language": [(LANGUAGE,)],
+    "app": [(r"start|stop|home",)],
+    "other": [(CLI, ...)],
+}
+
+
+def fits(form, words):
+    if ... in form:
+        form = form[: form.index(...)]
+        words = words[: len(form)]
+    least = sum(not isinstance(p, list) for p in form)
+    return least <= len(words) <= len(form) and all(
+        re.fullmatch(p[0] if isinstance(p, list) else p, w) for p, w in zip(form, words)
+    )
+
+
+def words_of(line):
+    """The step's words; raises ValueError with what's wrong."""
+    try:
+        words = shlex.split(line, comments=True)
+    except ValueError as e:
+        raise ValueError(f"can't read it ({e}); a word with an apostrophe goes in double quotes")
+    if not words:
+        return []
+    forms = VERBS.get(words[0])
+    if forms is None:
+        raise ValueError(f"no such step: {words[0]} (inspect/README.md lists them)")
+    if not any(fits(f, words[1:]) for f in forms):
+        raise ValueError(f"{words[0]} doesn't take these words (inspect/README.md); a target with spaces goes in quotes")
+    return words
+
+
+def main(path, number=None):
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    if number is not None:
+        sys.stdout.write("".join(w + "\0" for w in words_of(lines[int(number) - 1])))
+        return 0
+    bad = 0
+    for n, line in enumerate(lines, 1):
+        try:
+            words_of(line)
+        except ValueError as e:
+            bad += 1
+            print(f"step {n}: {line}\n  {e}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

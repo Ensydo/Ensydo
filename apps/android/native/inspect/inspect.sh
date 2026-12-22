@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# Looks at the real native app: boots the emulator, signs in to a seeded account and runs a list of
+# steps (tap, type, a held finger, Back with its progress, recordings), leaving screenshots, UI
+# trees and video in <out>. Animations run at their real length. How to use it: README.md here.
+#   apps/android/native/inspect/inspect.sh <apk> <out dir>
+# Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), and
+#   INSPECT_SCRIPT  a file of steps/ without its ending (default: tour), or
+#   INSPECT_STEPS   the steps themselves, separated by new lines or " ;; "
+#   INSPECT_THEME light|dark, INSPECT_FONT (1.0), INSPECT_LANGUAGE (en, de)
+# A step is data: words.py splits it into words and checks each, and no shell ever runs it.
+set -euo pipefail
+INSPECT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+APK=$1
+OUT=$2
+mkdir -p "$OUT"
+# shellcheck source=../smoke/lib.sh
+. "$INSPECT/../smoke/lib.sh"
+# shellcheck source=seed.sh
+. "$INSPECT/seed.sh"
+
+script=${INSPECT_SCRIPT:-tour}
+theme=${INSPECT_THEME:-light}
+font=${INSPECT_FONT:-1.0}
+language=${INSPECT_LANGUAGE:-en}
+[[ $script =~ ^[a-z0-9-]+$ ]] || { echo "not a script name: $script" >&2; exit 2; }
+[[ $theme =~ ^(light|dark)$ ]] || { echo "not a theme: $theme" >&2; exit 2; }
+[[ $font =~ ^[0-9](\.[0-9]+)?$ ]] || { echo "not a font size: $font" >&2; exit 2; }
+[[ $language =~ ^[a-z]{2}$ ]] || { echo "not a language: $language" >&2; exit 2; }
+steps="$OUT/steps.txt"
+if [ -n "${INSPECT_STEPS:-}" ]; then
+  printf '%s\n' "${INSPECT_STEPS// ;; /$'\n'}" > "$steps"
+else
+  [ -f "$INSPECT/steps/$script.steps" ] || { echo "no steps/$script.steps; there are:" >&2; ls "$INSPECT/steps" >&2; exit 2; }
+  cp "$INSPECT/steps/$script.steps" "$steps"
+fi
+# Before the emulator boots: a mistyped step costs seconds, not a round.
+python3 "$INSPECT/words.py" "$steps" >&2 || exit 2
+
+shots=0     # numbers the files in the order they were taken
+failed=0
+x=0 y=0     # where the finger was last, px
+down=       # set while the finger is down
+edge=       # the side a held Back gesture came from
+recording=  # the running recording's name
+
+device() { adb shell "$@" < /dev/null; }
+set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
+set_font() { device settings put system font_scale "$1"; }
+set_language() { device cmd locale set-app-locales "$PKG" --locales "$1"; }
+open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
+
+# Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
+locate() {
+  local at end=$((SECONDS + ${2:-15}))
+  while :; do
+    # A place on the screen needs no tree, and reading one waits for the app to be idle.
+    if [[ $1 =~ ^[+-]?[0-9.]+%,[+-]?[0-9.]+%$ ]]; then echo > "$OUT/ui.xml"; else dump > "$OUT/ui.xml"; fi
+    at=$(python3 "$INSPECT/at.py" "$OUT/ui.xml" "$width" "$height" "$x" "$y" "$1")
+    [ -n "$at" ] && break
+    [ "$SECONDS" -lt "$end" ] || { echo "not on the screen: $1"; return 1; }
+    sleep 0.5
+  done
+  read -r px py <<< "$at"
+}
+# The finger moves to px,py over about $1 ms, in one shell on the device so the moves come quickly.
+glide() {
+  local n=$(($1 / 40)) i moves=
+  [ "$n" -ge 2 ] || n=2
+  [ "$n" -le 120 ] || n=120
+  for i in $(seq 1 "$n"); do
+    moves+="input motionevent MOVE $((x + (px - x) * i / n)) $((y + (py - y) * i / n));"
+  done
+  device "$moves"
+  x=$px y=$py
+}
+press() { x=$px y=$py; device input motionevent DOWN "$x" "$y"; down=1; }
+lift() { device input motionevent UP "$x" "$y"; down=; }
+seconds() { awk -v ms="$1" 'BEGIN { print ms / 1000 }'; }
+held() { [ -n "$down" ] || { echo "no finger is down"; return 1; }; }
+
+# The screen as it is now; its UI tree too, unless a finger is down or a recording runs (reading
+# the tree waits for the app to be idle, which a held gesture never is).
+look() {
+  local file
+  shots=$((shots + 1))
+  file=$(printf '%02d-%s' "$shots" "$1")
+  shot "$file"
+  [ -z "$down$recording" ] || return 0
+  dump > "$OUT/$file.xml"
+  if [ -s "$OUT/$file.xml" ]; then
+    python3 "$INSPECT/tree.py" "$OUT/$file.xml" "$dpi" > "$OUT/$file.txt"
+  else
+    echo "no UI tree for $file (the app wasn't idle)"
+  fi
+}
+record() {
+  case $1 in
+    start)
+      [ -z "$recording" ] || { echo "still recording $recording"; return 1; }
+      recording=$2
+      adb shell screenrecord --bit-rate 8000000 --time-limit 180 "/sdcard/$2.mp4" < /dev/null > "$OUT/screenrecord.log" 2>&1 &
+      recorder=$!
+      # It misses what happens before its encoder is up.
+      sleep 1.5
+      ;;
+    stop)
+      [ -n "$recording" ] || { echo "nothing is recording"; return 1; }
+      local name=$recording
+      recording=
+      sleep 0.5
+      device pkill -INT screenrecord || true
+      wait "$recorder" || true
+      sleep 1
+      adb pull "/sdcard/$name.mp4" "$OUT/$name.mp4" > /dev/null || return 1
+      # The video as pictures, for who can't play it: ten a second, in reading order.
+      if command -v ffmpeg > /dev/null; then
+        ffmpeg -nostdin -loglevel error -y -i "$OUT/$name.mp4" \
+          -vf "fps=10,scale=270:-2,tile=8x4:padding=6:color=gray" "$OUT/$name-frames-%02d.png" || return 1
+      fi
+      ;;
+  esac
+}
+
+# Runs one step, its words checked by words.py.
+step() {
+  local verb=$1
+  shift
+  case $verb in
+    tap) locate "$1" && device input tap "$px" "$py" ;;
+    hold) locate "$1" && press && sleep "$(seconds "${2:-700}")" && lift ;;
+    finger)
+      case $1 in
+        down) locate "$2" && press ;;
+        move) held && locate "$2" && glide "${3:-400}" ;;
+        up) held && lift ;;
+      esac ;;
+    swipe) # a flick, with Android's own timing
+      local from
+      locate "$1" && from="$px $py" && x=$px y=$py && locate "$2" &&
+        device input swipe "${from% *}" "${from#* }" "$px" "$py" "${3:-250}" && x=$px y=$py ;;
+    back-start) # Back's gesture, held there for a look
+      edge=${1:-left}
+      local to=${2:-40}
+      py=$((height * 55 / 100))
+      if [ "$edge" = right ]; then px=$((width - 2)); else px=2; fi
+      press
+      if [ "$edge" = right ]; then px=$((width - 1 - (width - 1) * to / 100)); else px=$(((width - 1) * to / 100)); fi
+      glide 400 ;;
+    back-end) # cancel: back to its edge, then up
+      held || return 1
+      if [ "${1:-release}" = cancel ]; then
+        if [ "$edge" = right ]; then px=$((width - 2)); else px=2; fi
+        glide 300
+      fi
+      lift ;;
+    back) device input keyevent KEYCODE_BACK ;;
+    key) device input keyevent "KEYCODE_$1" ;;
+    # adb's `input text` takes plain characters only; titles with others come from `other add`.
+    type) device "input text '${1// /%s}'" ;;
+    fill) fill "$1" "$2" ;;
+    see) locate "~$1" "${2:-30}" ;;
+    wait) sleep "$(seconds "$1")" ;;
+    shot) look "$1" ;;
+    record) record "$@" ;;
+    theme) set_theme "$1" ;;
+    font) set_font "$1" ;;
+    language) set_language "$1" ;;
+    app)
+      case $1 in
+        start) open_app ;;
+        stop) device am force-stop "$PKG" ;; # the next start is cold
+        home) device input keyevent KEYCODE_HOME ;;
+      esac ;;
+    other) # the account's other device; task:<title> stands for that task's id
+      local words=() word
+      for word in "$@"; do
+        if [[ $word == task:* ]]; then
+          word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
+        fi
+        words+=("$word")
+      done
+      "${cli[@]}" "${words[@]}" ;;
+  esac
+}
+
+finish() {
+  local code=$?
+  [ -z "$recording" ] || record stop || true
+  adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
+  if [ "$code" -ne 0 ]; then
+    shot zz-last 2> /dev/null || true
+    echo "the app's warnings:"
+    grep -E " [WE] Ensydo[A-Za-z]* *:" "$OUT/logcat.txt" | tail -40 || true
+  fi
+  if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then
+    echo "the app crashed:"
+    grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
+    code=1
+  fi
+  rm -f "$OUT/ui.xml"
+  adb emu kill > /dev/null 2>&1 || true
+  exit "$code"
+}
+trap finish EXIT
+
+# The data goes in while the emulator boots.
+new_account
+seed > "$OUT/seed.log" 2>&1 &
+seeding=$!
+boot_emulator
+# Animations at their real length (smoke.sh turns them off), gesture navigation, and the on-screen
+# keyboard although the emulator has a hardware one.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  device settings put global "$scale" 1
+done
+device cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+device settings put secure show_ime_with_hard_keyboard 1
+install_app "$APK"
+set_theme "$theme"
+set_font "$font"
+[ "$language" = en ] || set_language "$language"
+size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+width=${size%x*} height=${size#*x}
+dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
+wait "$seeding" || { echo "the seed failed:" >&2; tail -20 "$OUT/seed.log" >&2; exit 1; }
+open_app
+sign_in "" "Seeded"
+echo "signed in after $SECONDS s; ${width}x$height at $dpi dpi, $theme, font $font, $language"
+
+mapfile -t lines < "$steps"
+ended=
+for n in "${!lines[@]}" end; do
+  [ "$n" != end ] || { ended=1; break; }
+  line=${lines[n]}
+  python3 "$INSPECT/words.py" "$steps" $((n + 1)) > "$OUT/words"
+  mapfile -d '' -t words < "$OUT/words"
+  [ "${#words[@]}" -gt 0 ] || continue
+  started=$(date +%s%N)
+  # Not in an `if`: errors inside are each step's own `&&` and `return`.
+  if step "${words[@]}" < /dev/null > "$OUT/step.log" 2>&1; then ok=ok; else ok=FAILED; fi
+  printf '%-6s %6d ms  %s\n' "$ok" $((($(date +%s%N) - started) / 1000000)) "$line" | tee -a "$OUT/log.txt"
+  sed 's/^/                   /' "$OUT/step.log" | tee -a "$OUT/log.txt"
+  if [ "$ok" = FAILED ]; then
+    failed=$((failed + 1))
+    shot "failed-$failed"
+    # What follows a missed step is seldom worth its wait.
+    [ "$failed" -lt 3 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
+  fi
+done
+rm -f "$OUT/step.log" "$OUT/words"
+# bash leaves a loop on some errors and goes on after it: steps nobody ran mustn't look like a green run.
+[ -n "$ended" ] || { echo "stopped at step $((n + 1)): ${lines[n]}" >&2; exit 1; }
+[ "$failed" -eq 0 ] || { echo "$failed steps failed" >&2; exit 1; }
+echo "inspect: done, $shots screenshots"

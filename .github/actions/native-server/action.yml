@@ -1,0 +1,66 @@
+# What the native app's emulator runs need around them, for native-app.yml's smoke run and
+# native-inspect.yml: the Rust server (native-app.yml's `server` job built it) running at
+# http://127.0.0.1:8080 on a throwaway database, the CLI in apps/cli/dist, Node, and KVM.
+# Same rules as the workflows (packages/release src/github-workflows.test.ts): actions pinned to a
+# commit, no expression in a run block (values go through env).
+name: Native app's server
+description: Starts the Rust server for the native app's emulator runs, with the CLI as a second device.
+
+inputs:
+  run-id:
+    description: The run whose native-smoke-parts to take (this one's by default)
+    default: ${{ github.run_id }}
+  token:
+    description: The job's read-only token, to read another run's artifact
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the server and the CLI
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: native-smoke-parts
+        path: ${{ runner.temp }}/parts
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.token }}
+    # The server into the app image's last stage (the Dockerfile), with a stub for the web app (the
+    # server won't start without an index.html; the runs only talk to the API). The CLI back
+    # where SMOKE_CLI looks for it.
+    - name: Unpack them
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/server-out" "$RUNNER_TEMP/web-out/public" apps/cli/dist
+        tar -C "$RUNNER_TEMP/server-out" -xf "$RUNNER_TEMP/parts/server-out.tar"
+        tar -C apps/cli/dist -xf "$RUNNER_TEMP/parts/cli-dist.tar"
+        echo '<!doctype html><title>Ensydo</title>' > "$RUNNER_TEMP/web-out/public/index.html"
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+    - name: The Rust server's image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: .
+        build-contexts: |
+          server-out=${{ runner.temp }}/server-out
+          web-out=${{ runner.temp }}/web-out
+        load: true
+        tags: ensydo-rs:ci
+    - name: Start the Rust server
+      shell: bash
+      run: |
+        ENSYDO_IMAGE=ensydo-rs:ci docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml up -d --wait
+        for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
+        curl -sf http://127.0.0.1:8080/api/health
+    - name: Set up Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+    - name: KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        test -c /dev/kvm && echo "/dev/kvm is there"

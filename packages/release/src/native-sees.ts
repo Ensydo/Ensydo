@@ -141,7 +141,7 @@ export const pathPattern = (p: string) => new RegExp(`^${escape(p)}${p.endsWith(
  * The repo paths besides the build graphs': the Cargo workspace's own files (its manifest, lockfile
  * and toolchain), the scripts the jobs run from crates/dev (core-android.sh, the wasm-bindgen
  * install with its checksums), the JavaScript workspace's root files, the Dockerfile whose last
- * stage runs the server, and the workflow.
+ * stage runs the server, the workflow and its action.
  */
 export const NATIVE_FIXED = [
   'crates/Cargo.toml',
@@ -153,6 +153,7 @@ export const NATIVE_FIXED = [
   'pnpm-workspace.yaml',
   'Dockerfile',
   '.github/workflows/native-app.yml',
+  '.github/actions/native-server/',
 ];
 
 /** native-sees.json from `cargo metadata` (needs cargo, run from the repo). */
