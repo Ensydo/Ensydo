@@ -232,10 +232,7 @@ class ListViewModel(
     }
 
     private fun send(a: Asked) {
-        screens.send {
-            JSONObject().put("feature", "screens").put("event", "window")
-                .put("key", JSONObject(a.key)).put("from", a.from).put("to", a.to)
-        }
+        screens.send { listWindow(a.key, a.from, a.to) }
     }
 
     /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
@@ -348,6 +345,11 @@ class ListViewModel(
 
 /** The first window: a phone's screens of rows, and some. */
 private const val FIRST = 60
+
+/** Asks for the items [from] to before [to] of the list [key]; before it's shown, so its first model is a window already. */
+internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST): JSONObject =
+    JSONObject().put("feature", "screens").put("event", "window")
+        .put("key", JSONObject(key)).put("from", from).put("to", to)
 
 /** How far past the rows shown a window reads, and how close they may come to its edge. */
 private const val AROUND = 40
