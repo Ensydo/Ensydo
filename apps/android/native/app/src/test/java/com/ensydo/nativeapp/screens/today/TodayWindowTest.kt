@@ -72,11 +72,11 @@ class TodayWindowTest {
             count = 15,
         )
         val layout = todayLayout(model, routinesFolded = false, now = 0)
-        // The page's head is item 0; overdue's heading 1, its rows 2..4; the list's heading 5, its rows 6..15.
-        assertEquals(mapOf("overdue" to 1, "list:l" to 5), layout.heads)
-        assertEquals(1..2, coreRange(model, layout, 0, 3))
-        assertEquals(3..7, coreRange(model, layout, 4, 8))
-        assertNull(coreRange(model, layout, 0, 1))
+        // The page's head is item 0, Get started's place 1; overdue's heading 2, its rows 3..5; the list's heading 6, its rows 7..16.
+        assertEquals(mapOf("overdue" to 2, "list:l" to 6), layout.heads)
+        assertEquals(1..2, coreRange(model, layout, 1, 4))
+        assertEquals(3..7, coreRange(model, layout, 5, 9))
+        assertNull(coreRange(model, layout, 1, 2))
     }
 
     /**
@@ -102,11 +102,11 @@ class TodayWindowTest {
         )
         val n = model.routines.size
         val layout = todayLayout(model, routinesFolded = false, now = 0)
-        // Header 0, chip 1, overdue's heading 2 and rows 3..4 above the routines (5..5+n), then the group's rows, headless.
-        assertEquals(mapOf("overdue" to 2, "routines" to 5), layout.heads)
-        assertEquals(mapOf("overdue" to 3, "all" to 6 + n), layout.rowsAt)
+        // Header 0, Get started 1, chip 2, overdue's heading 3 and rows 4..5 above the routines (6..6+n), then the group's rows, headless.
+        assertEquals(mapOf("overdue" to 3, "routines" to 6), layout.heads)
+        assertEquals(mapOf("overdue" to 4, "all" to 7 + n), layout.rowsAt)
         assertEquals(listOf("overdue", "routines"), layout.order)
-        assertEquals(1..4, coreRange(model, layout, 0, 6 + n + 1))
+        assertEquals(1..4, coreRange(model, layout, 0, 7 + n + 1))
     }
 
     @Test
