@@ -89,6 +89,7 @@ import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.Kept
+import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
@@ -556,6 +557,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             attachments.sweep(began)
             // What the attach button offers on this phone, once (package manager and Play services calls).
             launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
+            // Lucide's whole set, so the next icon the app doesn't bundle draws at once (one on the
+            // first screen has asked for it itself).
+            launch { Icons.lucide(getApplication()) }
         }
         viewModelScope.launch { files.ended.collect(viewer::ended) }
         // @feature:attachments.remove
