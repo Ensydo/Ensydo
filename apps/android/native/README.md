@@ -80,6 +80,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   routine progress).
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
+  With the new bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
+  which stays put, shows the list or the calendar in its place, kept on the device.
+  Under the header the week (`WeekStrip`, from the core's `calendarDays`) stays put too: it follows
+  the day the list is at, a tap goes to a day, and a day the list doesn't have opens the calendar.
+  Pulled down it's the month (`StripPull`; the core's `calendar`), until a day is picked or Back.
 - **Settings, its sections** (`SettingsSections.kt`; FBi7xRUQ): the web's phone layout, the
   sections in their groups as the core's Settings screen lists them (`sections`, settings.rs
   `SECTIONS`), each opening its page on the back stack (`Route.SettingsPage(id)`, the web's section

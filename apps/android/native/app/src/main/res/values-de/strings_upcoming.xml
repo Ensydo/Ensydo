@@ -3,4 +3,13 @@
 <resources>
     <string name="view_upcoming">Demnächst</string>
     <string name="empty_all">Keine offenen Aufgaben.</string>
+    <!-- The week strip (Android only so far): a day without anything on it, and how much is on one. -->
+    <string name="upcoming_nothing">Nichts geplant</string>
+    <plurals name="upcoming_items">
+        <item quantity="one">%d Eintrag</item>
+        <item quantity="other">%d Einträge</item>
+    </plurals>
+    <!-- The strip's handle, for TalkBack. -->
+    <string name="upcoming_show_month">Monat anzeigen</string>
+    <string name="upcoming_show_week">Woche anzeigen</string>
 </resources>
