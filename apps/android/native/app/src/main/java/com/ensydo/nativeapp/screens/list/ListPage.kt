@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
@@ -920,7 +923,7 @@ internal fun HeadingIconButton(
     icon: List<String>,
     label: String,
     tag: String,
-    color: Color = LocalColors.current.subtleForeground,
+    color: Color = LocalRowGround.current?.tint?.hint ?: LocalColors.current.subtleForeground,
     onClick: () -> Unit,
 ) {
     Box(
@@ -953,13 +956,14 @@ internal fun PartHeadingRow(
     lead: (@Composable () -> Unit)? = null,
     /** The name's colour for a section of a list (the list's own colour, [sectionTone]). */
     tone: Color? = null,
+    folds: Boolean = onTap != null,
 ) {
     val look = groupLook(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
     HeadingRow(
         headingText(head), folded, onTap, modifier,
         icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
-        title = title, end = end, background = background, lead = lead,
+        title = title, end = end, background = background, lead = lead, folds = folds,
     )
 }
 
@@ -995,12 +999,15 @@ internal fun HeadingRow(
     background: Color = LocalColors.current.background,
     /** Drawn before the name in place of [icon] (an area's list: its mark). */
     lead: (@Composable () -> Unit)? = null,
+    /** Whether [onTap] folds its rows away (an area's list opens instead). */
+    folds: Boolean = onTap != null,
 ) {
     val c = LocalColors.current
     // In groups (P8CiNqqg): no hairline, over its group in line with the rows, or on it as its top.
     val look = LocalGroupLook.current
     val ground = LocalRowGround.current
     val nameInk = if (ground != null && tone != null) ground.tint.ink ?: tone else tone ?: c.foreground
+    val quiet = ground?.tint?.hint ?: c.subtleForeground
     val sides = when {
         look == null -> Modifier.padding(horizontal = 16.dp)
         ground != null -> Modifier.padding(start = GROUP_PAD + 8.dp, end = if (end != null) 4.dp else GROUP_PAD + 8.dp)
@@ -1013,6 +1020,18 @@ internal fun HeadingRow(
             .height(if (ground != null) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT)
             .then(if (ground == null) Modifier.background(background) else Modifier)
             .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
+            // TalkBack: a heading to jump by, that says whether its rows are folded away.
+            // (A name being edited is a field of its own.)
+            .then(
+                if (title != null) {
+                    Modifier
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {
+                        heading()
+                        if (folds && onTap != null) if (folded) expand { onTap(); true } else collapse { onTap(); true }
+                    }
+                },
+            )
             .then(sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1020,7 +1039,7 @@ internal fun HeadingRow(
             lead()
             Spacer(Modifier.width(6.dp))
         } else if (icon != null) {
-            Ico(icon, iconColor ?: c.foreground, 16.dp, fillAlpha = iconFill)
+            Ico(icon, (iconColor ?: c.foreground).let { ground?.tint?.icon(it) ?: it }, 16.dp, fillAlpha = iconFill)
             Spacer(Modifier.width(6.dp))
         }
         if (title != null) {
@@ -1033,11 +1052,11 @@ internal fun HeadingRow(
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
                 // Its own width (short: a date and a distance), so the line takes all the rest.
-                Txt(hint, Type.xs, c.subtleForeground, Modifier.alignByBaseline())
+                Txt(hint, Type.xs, quiet, Modifier.alignByBaseline())
             }
             if (folded) {
                 Spacer(Modifier.width(4.dp))
-                Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp, modifier = Modifier.align(Alignment.CenterVertically))
+                Ico(LucidePaths.ChevronRight, quiet, 14.dp, modifier = Modifier.align(Alignment.CenterVertically))
             }
             Spacer(Modifier.width(10.dp))
             if (look != null) {

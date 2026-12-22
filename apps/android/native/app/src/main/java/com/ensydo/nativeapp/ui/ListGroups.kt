@@ -108,7 +108,7 @@ class GroupLook(
 ) {
     fun tint(tone: Color, c: EnsydoColors): GroupTint {
         fun over(by: Pair<Float, Float>) = Ok.mix(tone, c.background, if (c.dark) by.second else by.first)
-        return GroupTint(over(fill), over(STRONG), over(cap), if (headed) Ok.mix(tone, c.foreground, HEAD_INK) else null, over(LINE))
+        return GroupTint(over(fill), over(STRONG), over(cap), if (headed) Ok.mix(tone, c.foreground, HEAD_INK).readOn(over(cap), c.foreground) else null, over(LINE), c)
     }
 
     companion object {
@@ -129,7 +129,9 @@ class GroupLook(
 
         /** The look picked on this device; null: today's rows. */
         @Composable
-        fun picked(): GroupLook? = when (devPick(DevSwitches.ListGroups)) {
+        fun picked(): GroupLook? = named(devPick(DevSwitches.ListGroups))
+
+        internal fun named(look: String?): GroupLook? = when (look) {
             "A" -> A
             "B" -> B
             "C" -> C
@@ -140,11 +142,21 @@ class GroupLook(
 
 /** A group's colours: its rows', a selected or lifted row's, its heading's ([ink] on it) and its hairlines'. */
 @Immutable
-class GroupTint(val fill: Color, val strong: Color, val cap: Color, val ink: Color?, val line: Color)
+class GroupTint(val fill: Color, val strong: Color, val cap: Color, val ink: Color?, val line: Color, page: EnsydoColors) {
+    /** The page's colours as they read on its rows, and on a selected or lifted one. */
+    val colors by lazy(LazyThreadSafetyMode.NONE) { page.onTint(fill) }
+    val strongColors by lazy(LazyThreadSafetyMode.NONE) { page.onTint(strong) }
+    /** A headed look's heading: its hint, and its quiet icons (the folded chevron, the section's ⋯). */
+    val hint by lazy(LazyThreadSafetyMode.NONE) { page.subtleForeground.readOn(cap, page.foreground) }
+
+    /** An icon's [color] as it shows on the heading. */
+    fun icon(color: Color) = color.readOn(cap, foreground, SHOWS)
+    private val foreground = page.foreground
+}
 
 /** A page's groups: the look and each group's colours by its key, worked out once per model. */
 @Immutable
-class PageGroups(val look: GroupLook, private val tints: Map<String, GroupTint>, internal val colors: EnsydoColors) {
+class PageGroups(val look: GroupLook, private val tints: Map<String, GroupTint>) {
     fun tint(key: String): GroupTint = tints.getValue(key)
 }
 
@@ -159,7 +171,7 @@ fun rememberPageGroups(tones: Map<String, Color?>, base: Color = LocalColors.cur
     return remember(look, tones, base, c) {
         // Most groups share a few colours: each is mixed once.
         val mixed = HashMap<Color, GroupTint>()
-        PageGroups(look, tones.mapValues { (_, tone) -> mixed.getOrPut(tone ?: base) { look.tint(tone ?: base, c) } }, c.onTint())
+        PageGroups(look, tones.mapValues { (_, tone) -> mixed.getOrPut(tone ?: base) { look.tint(tone ?: base, c) } })
     }
 }
 
@@ -207,7 +219,7 @@ fun Grounded(groups: PageGroups?, group: String, place: GroupPlace, key: Any = g
     val bottom = animateFloatAsState(now.value.bottom.outer, spec, label = "groundBottom")
     val tint = groups.tint(group)
     val ground = remember(groups.look, tint, now) { RowGround(groups.look, tint, top, bottom, now) }
-    CompositionLocalProvider(LocalRowGround provides ground, LocalColors provides groups.colors, content = content)
+    CompositionLocalProvider(LocalRowGround provides ground, LocalColors provides tint.colors, content = content)
 }
 
 /** A heading of [group]: on the group's ground in a headed look ([alone]: folded or empty), else as it is. */
