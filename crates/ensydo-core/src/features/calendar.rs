@@ -280,7 +280,7 @@ pub fn update(
         return;
     };
     let id = id.clone();
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => run(&engine, &id, &event).await,
             None => Err("the engine isn't open".to_owned()),
@@ -373,7 +373,7 @@ fn make_task(
 /// Writes [`Event::Layers`]: `calendarHidden` on the settings record when it changes, and each
 /// switched calendar's own `hidden` (`updateCalendar`).
 fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_>) {
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => write_layers(&engine, &changes).await,
             None => Err("the engine isn't open".to_owned()),
@@ -402,7 +402,7 @@ fn layers(host: &mut sync::Host, now: i64, changes: Changes, fx: &mut Effects<'_
 /// that's there (`updateCalendar`; none that's gone, or nothing to change, writes nothing).
 /// Ends in one [`SyncOp::Done`] for [`Call::Batch`] with its id when it wrote, then a push soon.
 pub fn write(host: &mut sync::Host, now: i64, w: CalendarWrite, fx: &mut Effects<'_>) {
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => write_calendar(&engine, w).await,
             None => Err("the engine isn't open".to_owned()),

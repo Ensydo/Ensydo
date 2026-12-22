@@ -13,6 +13,8 @@
 
 pub mod host;
 pub mod random;
+#[cfg(feature = "screens")]
+pub(crate) mod turns;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -372,6 +374,9 @@ pub struct Host {
     /// The master key once an account flow unlocked it (signing in, unlocking from the device):
     /// [`Event::Open`] takes a copy when [`Secrets`] brought none. Never in a request or trace.
     master_key: Rc<RefCell<Option<Key>>>,
+    /// The edits' queue ([`Host::run_edit`]).
+    #[cfg(feature = "screens")]
+    edits: turns::Turns,
 }
 
 impl std::fmt::Debug for Host {
@@ -564,6 +569,22 @@ impl Host {
             }
         }));
         self.run(fx);
+    }
+
+    /// [`Host::run_task`] for a change worked out from what's stored (a date's time kept, a
+    /// checklist's next place): after the one before it, so each starts from what the last one
+    /// wrote. Only for changes that never wait for a server: the next edit would wait too.
+    #[cfg(feature = "screens")]
+    pub(crate) fn run_edit<F, Fut>(&mut self, now: i64, fx: &mut Effects<'_>, edit: F)
+    where
+        F: FnOnce(Option<Rc<Engine>>) -> Fut + 'static,
+        Fut: Future<Output = Vec<Effect>> + 'static,
+    {
+        let turn = self.edits.turn();
+        self.run_task(now, fx, move |engine| async move {
+            turn.wait().await;
+            edit(engine).await
+        });
     }
 
     /// Polls what's woken, then hands what the tasks asked for to the shell.
