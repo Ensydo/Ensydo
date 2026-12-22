@@ -61,6 +61,8 @@ class Chrome {
 
     /** Each row's bounds in the root, written as rows are placed. */
     val rowBounds = HashMap<String, Rect>()
+    /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */
+    val rowLines = HashMap<String, Int>()
 
     /** A row to flash (task id, nonce): the card just closed into it. */
     var flash by mutableStateOf<Pair<String, Long>?>(null)

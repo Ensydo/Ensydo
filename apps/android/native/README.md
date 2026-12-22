@@ -94,9 +94,15 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   a theme kept by the sheet before (prefs `ensydo`, `theme`) is taken over. `EnsydoTheme(appearance)` applies them at once:
   the text size scales every sp (the web's root font size; `TextScale`), the density sets the task
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
-  animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the card's
-  and the bottom pill's own animators (`CardGeo.run`, `BarCardState.run`) and the stock M3
+  animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the bottom
+  pill's own animator (`BarCardState.run`) and the stock M3
   components' own motion (sheets, dialogs, segmented buttons).
+- Predictive back (`ui/BackPeek.kt`, 8Etc6fBo): under the back gesture the open card, the search and
+  a header card shrink to 90 % and move away from the edge swiped (`PeekBack`, `Modifier.peekBack`);
+  let go they close from there, taken back they return. With reduced motion they only close.
+- The card's motion is tested at fixed clock times (`CardMotionTest`): cut short, it goes on from
+  where it's drawn. Move a test's finger by fractions of a pixel: Compose leaves out a move that
+  ends at the same place in a node that follows it.
 - An area's page (`screens/area/`, ZqLVYZTM): an area's heading in Browse opens it (`Route.Area`).
   The core's area screen, read by windows as a list is: each of its lists' heading (mark, name,
   open count) over its open tasks, subtasks under them; a heading opens its list over the area,

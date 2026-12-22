@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import android.icu.text.RelativeDateTimeFormatter
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -247,6 +247,7 @@ fun FloatSearchContent(
     var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val lift = remember { Animatable(if (animate) 0f else 1f) }
     var closing by remember { mutableStateOf(false) }
+    val peek = rememberBackPeek()
 
     fun close(then: () -> Unit = {}) {
         if (closing) return
@@ -274,7 +275,8 @@ fun FloatSearchContent(
         focus.requestFocus()
         lift.animateTo(1f, motion.tween(EnsydoTokens.duration.enter, easing = Ease.Sheet))
     }
-    BackHandler { close() }
+    // While it closes too: a second Back must not reach the page under it.
+    PeekBack(peek) { close() }
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -292,6 +294,7 @@ fun FloatSearchContent(
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                .peekBack(peek) { TransformOrigin(0.5f, 1f) }
                 .graphicsLayer {
                     alpha = lift.value
                     translationY = (1f - lift.value) * 80.dp.toPx()

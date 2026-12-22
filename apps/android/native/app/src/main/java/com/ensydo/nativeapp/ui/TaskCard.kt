@@ -1,10 +1,8 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -30,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
@@ -39,10 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,8 +74,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.offset
@@ -198,11 +201,17 @@ class CardGeo(private val scope: CoroutineScope) {
     var cardTop = 0f
     var screenH = 0f
     var density = 1f
-    var radius = 18f
+    /** Drawn by the surface: state, so it's drawn again when only the corners change (under the back gesture). */
+    var radius by mutableFloatStateOf(18f)
     /** The card's inside width (px): full screen keeps what's inside at it. */
     var innerW = 0
+    /** The middle of the card's box on the screen (0 to 1): what the back gesture shrinks it around. */
+    var middle by mutableStateOf(TransformOrigin.Center)
+    var motion = Motion()
 
     private var job: Job? = null
+    /** The opening's ride and veil: a finger's drag ([job]) may start while they still play. */
+    private var opening: Job? = null
     private var active = false
     private var startedFull = false
     private var wentUp = false
@@ -215,18 +224,15 @@ class CardGeo(private val scope: CoroutineScope) {
     fun run(
         ms: Int,
         easing: Easing,
-        ride: Float? = null,
         m: Float? = null,
         ty: Float? = null,
         then: suspend () -> Unit = {},
     ) {
         job?.cancel()
         job = scope.launch {
-            val r0 = this@CardGeo.ride
             val m0 = this@CardGeo.m
             val t0 = this@CardGeo.ty
-            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ ->
-                if (ride != null) this@CardGeo.ride = lerpF(r0, ride, t)
+            animate(0f, 1f, animationSpec = motion.tween(ms, easing = easing)) { t, _ ->
                 if (m != null) this@CardGeo.m = lerpF(m0, m, t)
                 if (ty != null) this@CardGeo.ty = lerpF(t0, ty, t)
             }
@@ -234,8 +240,19 @@ class CardGeo(private val scope: CoroutineScope) {
         }
     }
 
+    /** The card comes: its ride (or its rise) and the veil, which a close or a drag takes over where they are. */
+    fun open(ms: Int, easing: Easing) {
+        opening = scope.launch {
+            launch { animate(veil, 1f, animationSpec = motion.tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> veil = v } }
+            animate(ride, 1f, animationSpec = motion.tween(ms, easing = easing)) { v, _ -> ride = v }
+            if (phase == CardPhase.Opening) phase = CardPhase.Rest
+        }
+    }
+
     fun stop() {
         job?.cancel()
+        opening?.cancel()
+        active = false
     }
 
     private fun predicted(): Landing = when {
@@ -246,7 +263,7 @@ class CardGeo(private val scope: CoroutineScope) {
 
     /** A finger's vertical move (px, + down) on the card; returns what the card used. */
     fun drag(dy: Float): Float {
-        if (phase != CardPhase.Rest && phase != CardPhase.Full && phase != CardPhase.Drag) return 0f
+        if (phase == CardPhase.Closing) return 0f
         var left = dy
         var m1 = m
         var ty1 = ty
@@ -307,7 +324,8 @@ class CardGeo(private val scope: CoroutineScope) {
 
     /** Let go (v px/ms, + down): Android's BottomSheetBehavior-like decider ("material"). */
     fun release(v0: Float, close: () -> Unit, flingOff: (Float) -> Unit): Boolean {
-        if (!active) return false
+        // A finger still down as the card closes (Back, the veil) no longer moves it.
+        if (!active || phase == CardPhase.Closing) return false
         active = false
         val v = if (abs(v0) < 0.05f * density) 0f else v0
         val target = when {
@@ -355,6 +373,8 @@ fun TaskCardOverlay(
     listName: String,
     inInbox: Boolean,
     rowRect: (String) -> Rect?,
+    /** After how many lines its row cuts the title (0: never). */
+    rowLines: (String) -> Int = { 2 },
     onSave: (title: String) -> Unit,
     /**
      * A new task's quick add: the marks on its title as typed (the core's), but for the words kept
@@ -446,6 +466,8 @@ fun TaskCardOverlay(
     val focus = LocalFocusManager.current
     val geo = remember { CardGeo(scope) }
     geo.density = density.density
+    geo.motion = motion
+    val peek = rememberBackPeek()
     geo.onTick = { haptics.tick() }
     geo.onDragStart = { focus.clearFocus() }
 
@@ -527,7 +549,7 @@ fun TaskCardOverlay(
         geo.stop()
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
-        val adding = if (task == null && awaitAdded != null && !leaving && title.isNotBlank() && geo.m <= 0.01f && geo.ty < 1f) {
+        val adding = if (task == null && awaitAdded != null && !leaving && title.isNotBlank() && geo.m < 0.5f && geo.ty < 1f) {
             scope.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(ADDED_WAIT_MS) { awaitAdded() } }
         } else {
             null
@@ -557,8 +579,9 @@ fun TaskCardOverlay(
             }
             val rideTo = if (row != null && task != null) task.id else if (addedRow != null) added else null
             when {
-                geo.m > 0.01f -> {
+                geo.m >= 0.5f -> {
                     // From full screen: slides down by its height + 40 on the `in` curve.
+                    peek.settle(EnsydoTokens.duration.cardExit)
                     animate(geo.ty, geo.screenH + 40f * px, animationSpec = motion.tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
                     onDone(null)
                 }
@@ -567,20 +590,33 @@ fun TaskCardOverlay(
                 rideTo != null && (addedRow != null || geo.ty < 1f || req.origin is CardOrigin.Row) -> {
                     // The ride back into the row (where it is now): inOut for every track; the body fades 15 % → 55 %.
                     geo.back = row ?: addedRow!!
+                    // From where it's drawn: Back may come while it still opens, or settles from an enlarge.
+                    val ride0 = geo.ride
+                    val m0 = geo.m
+                    val body0 = geo.body
+                    peek.settle(EnsydoTokens.duration.ride)
                     if (geo.ty != 0f) {
                         launch { animate(geo.ty, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.ty = v } }
                     }
                     animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
-                        geo.ride = 1f - Ease.InOut.transform(k)
+                        val left = 1f - Ease.InOut.transform(k)
+                        geo.ride = ride0 * left
+                        geo.m = m0 * left
                         // A row that moves on (the list sorted again after the edit) is followed.
                         rowRect(rideTo)?.let { geo.back = it }
-                        geo.body = 1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f)
+                        geo.body = body0 * (1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f))
                     }
                     onDone(rideTo)
                 }
                 req.origin is CardOrigin.Plus && geo.ty < 1f && !leaving -> {
-                    animate(geo.ride, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.ride = v }
+                    val ride0 = geo.ride
+                    val m0 = geo.m
+                    peek.settle(EnsydoTokens.duration.cardPlus)
+                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ ->
+                        geo.ride = ride0 * v
+                        geo.m = m0 * v
+                    }
                     onDone(null)
                 }
                 else -> {
@@ -647,6 +683,7 @@ fun TaskCardOverlay(
             close()
             return
         }
+        geo.stop()
         focus.clearFocus()
         // A new task is added once its notes have caught up with the last keystroke ([addNew]).
         if (task != null) commit()
@@ -670,16 +707,17 @@ fun TaskCardOverlay(
             return@LaunchedEffect
         }
         // The ride starts the frame after the tap; the veil fades in over 380 ms.
-        launch { animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
         val (ms, easing) = when (req.origin) {
             is CardOrigin.Row -> 510 to Ease.Sheet
             is CardOrigin.Plus -> 340 to Ease.Sheet
             CardOrigin.None -> 450 to Ease.Out
         }
-        geo.run(ms, easing, ride = 1f) { geo.phase = CardPhase.Rest }
+        geo.open(ms, easing)
     }
 
-    BackHandler(enabled = geo.phase != CardPhase.Closing) { close() }
+    // @feature:tasks.open-details
+    // Under the back gesture the card shrinks with the finger; let go, it closes from there.
+    PeekBack(peek, enabled = geo.phase != CardPhase.Closing) { close() }
 
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
@@ -750,7 +788,7 @@ fun TaskCardOverlay(
         )
 
         Layout(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle },
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
@@ -772,7 +810,7 @@ fun TaskCardOverlay(
                         drawRoundRect(c.taskCard.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))
                         if (req.origin is CardOrigin.Plus && !intoRow) {
                             // A copy of the +'s face fades as the window grows out of it.
-                            val face = (1f - geo.ride * 2.5f).coerceIn(0f, 1f)
+                            val face = plusFace(geo.ride)
                             if (face > 0f) drawRoundRect(c.primary.copy(alpha = face), cornerRadius = CornerRadius(r))
                         }
                     },
@@ -798,6 +836,8 @@ fun TaskCardOverlay(
                     facts = if (isNew) facts else facts.copy(unread = facts.unread || hadUnread),
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
+                    row = geo.back ?: rowOrigin?.rect,
+                    rowLines = task?.let { rowLines(it.id) } ?: 2,
                     titleDx = titleDx,
                     boxDx = boxDx,
                     connection = connection,
@@ -916,25 +956,35 @@ fun TaskCardOverlay(
                 is CardOrigin.Plus -> Rect(o.center.x - 30f * px, o.center.y - 30f * px, o.center.x + 30f * px, o.center.y + 30f * px)
                 CardOrigin.None -> null
             }
-            val box = when {
-                m > 0f -> lerpRect(cardRect, fullRect, m)
-                origin != null -> lerpRect(origin, cardRect, ride)
-                else -> cardRect
-            }
-            geo.radius = when {
-                m > 0f -> 18f * px * (1f - m)
+            // The ride and the growth to full screen add up, so either goes on when the other is cut short.
+            val ridden = if (origin != null) lerpRect(origin, cardRect, ride) else cardRect
+            val box = if (m > 0f) lerpRect(ridden, fullRect, m) else ridden
+            geo.middle = TransformOrigin(box.center.x / w, (box.center.y + geo.ty) / h)
+            val rideRadius = when {
                 intoRow -> lerpF(8f * px, 18f * px, ride)
                 req.origin is CardOrigin.Plus -> lerpF(30f * px, 18f * px, ride)
                 else -> 18f * px
             }
+            // Full screen, its corners come back as it shrinks under the back gesture.
+            geo.radius = if (m > 0f) max(rideRadius * (1f - m), 18f * px * min(1f, peek.value * 4f) * m) else rideRadius
             val rise = if (req.origin == CardOrigin.None) 12f * px * (1f - ride) else 0f
             val ty = geo.ty + rise
-            val rideDy = if (rowOrigin != null && m <= 0f) (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride) else 0f
+            val rideDy = when {
+                rowOrigin != null -> (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride)
+                // Out of the + (and back) the content's last row, the band, stays on the window's bottom edge.
+                req.origin is CardOrigin.Plus -> (ridden.bottom - cardRect.bottom) * (1f - m)
+                else -> 0f
+            }
             val surface = ms[0].measure(
                 Constraints.fixed(box.width.roundToInt().coerceAtLeast(1), box.height.roundToInt().coerceAtLeast(1)),
             )
             val radius = geo.radius
-            val fade = if (req.origin == CardOrigin.None) ride * geo.alpha else geo.alpha
+            val fade = geo.alpha * when {
+                req.origin == CardOrigin.None -> ride
+                // The other half of the +'s face, which fades as the content comes.
+                req.origin is CardOrigin.Plus && !intoRow -> 1f - plusFace(ride)
+                else -> 1f
+            }
             layout(cons.maxWidth, cons.maxHeight) {
                 surface.placeWithLayer(box.left.roundToInt(), (box.top + ty).roundToInt()) {
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
@@ -970,6 +1020,9 @@ private fun CardContent(
     facts: CardFacts,
     done: Boolean,
     rowRide: Boolean,
+    /** The row it rides from or back to, while there is one. */
+    row: Rect?,
+    rowLines: Int,
     titleDx: Float,
     boxDx: Float,
     connection: NestedScrollConnection,
@@ -1008,7 +1061,7 @@ private fun CardContent(
     val focusManager = LocalFocusManager.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
-    val full = geo.m > 0f
+    val full by remember(geo) { derivedStateOf { geo.m > 0f } }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1022,7 +1075,10 @@ private fun CardContent(
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) }),
             contentAlignment = Alignment.Center,
         ) {
-            Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
+            // A row has no grip: it comes as the card leaves the row, and goes before it lands.
+            Box(Modifier.testTag("card-grip").graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
+                Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
+            }
         }
         Column(
             Modifier
@@ -1087,6 +1143,9 @@ private fun CardContent(
                     onSave = onSave,
                     modifier = titleMod,
                     keep = keep,
+                    geo = geo,
+                    row = row,
+                    rowMaxLines = rowLines,
                 )
             }
             // The notes, under the title (a new task's too: added with it).
@@ -1228,6 +1287,12 @@ private fun CardContent(
     }
 }
 
+/** How much of the +'s face shows on the window growing out of it. */
+private fun plusFace(ride: Float): Float = (1f - ride * 2.5f).coerceIn(0f, 1f)
+
+/** How much of the row's own line breaks shows on the title as it rides: all at the row, none from half way on. */
+internal fun rowBreaks(ride: Float): Float = 1f - ((ride - 0.2f) / 0.25f).coerceIn(0f, 1f)
+
 /** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
 internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
     lerpRect(card, full, m).bottom - contentTop
@@ -1266,6 +1331,9 @@ private fun TitleField(
     onSave: () -> Unit,
     modifier: Modifier,
     keep: QuickKeep? = null,
+    geo: CardGeo,
+    row: Rect?,
+    rowMaxLines: Int,
 ) {
     val c = LocalColors.current
     val scope = rememberCoroutineScope()
@@ -1304,7 +1372,37 @@ private fun TitleField(
             onTitle(next)
         }
     }
+    // A title of more than a line breaks at other words in its row (another width and size, and the
+    // row cuts it short): riding, it cross-fades with a copy laid out as the row's (the web's `wrapTwin`).
+    val riding by remember(geo) { derivedStateOf { geo.ride < 1f } }
+    val twin = row != null && riding && pieces.isEmpty() && title.isNotBlank()
+    var rowLines by remember { mutableIntStateOf(1) }
+    fun breaks() = if (twin && (rowLines > 1 || (layout?.lineCount ?: 1) > 1)) rowBreaks(geo.ride) else 0f
     Box(modifier) {
+        if (twin && row != null) {
+            BasicText(
+                title,
+                style = Type.rowTitle.copy(color = if (done) c.mutedForeground else c.foreground),
+                maxLines = if (rowMaxLines <= 0) Int.MAX_VALUE else rowMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { rowLines = it.lineCount },
+                modifier = Modifier
+                    // In the row's type and as wide as its title, so it cuts the same letters; it takes no room.
+                    .layout { measurable, _ ->
+                        val wide = (row.width - 46f * geo.density).roundToInt().coerceAtLeast(1)
+                        val p = measurable.measure(Constraints(maxWidth = wide))
+                        layout(0, 0) { p.place(0, 0) }
+                    }
+                    .graphicsLayer {
+                        alpha = breaks()
+                        // The title's own scale takes it back to the row's size at the row.
+                        scaleX = 16.5f / 16f
+                        scaleY = 16.5f / 16f
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }
+                    .clearAndSetSemantics { testTag = "card-title-row" },
+            )
+        }
         BasicTextField(
             value = title,
             onValueChange = { typed ->
@@ -1324,6 +1422,7 @@ private fun TitleField(
             onTextLayout = { layout = it },
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = 1f - breaks() }
                 .linkTaps(finder) { link, at ->
                     val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
                     tapped = LinkTap(link, link.text.orEmpty(), IntOffset(at.x.roundToInt(), bottom.roundToInt()))
