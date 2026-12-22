@@ -69,7 +69,7 @@ SOFTWARE.
 
 Icon paths copied from [Lucide](https://lucide.dev): `apps/web/src/lib/viewer-open.ts`,
 `apps/android/android/app/src/main/res/drawable/shortcut_mic_glyph.xml` and `shortcut_plus.xml`,
-and the categories in `apps/web/src/lib/icons/lucide-categories.json`.
+and the old names in `apps/web/src/lib/icons/lucide-aliases.json`.
 
 ```text
 ISC License
