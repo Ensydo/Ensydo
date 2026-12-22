@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -40,7 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -496,28 +495,6 @@ private fun animationsLabel(key: String): String = if (key == AnimationsChoice.O
 } else {
     val now = stringResource(if (systemAnimates()) R.string.animations_on else R.string.animations_off)
     "${stringResource(R.string.format_auto)} ($now)"
-}
-
-/**
- * A setting that's on or off (SettingsRow with a Switch): its name and the stock M3 switch; the
- * whole row toggles. `tag` is the row.
- */
-@Composable
-internal fun SwitchRow(title: String, on: Boolean, tag: String, desc: String? = null, onToggle: (Boolean) -> Unit) {
-    val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
-            .toggleable(on, role = Role.Switch, onValueChange = onToggle)
-            .testTag(tag)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Titled(title, desc, Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = null)
-    }
 }
 
 /** A row's name, and what it does under it ([desc], SettingsRow's `desc`). */
