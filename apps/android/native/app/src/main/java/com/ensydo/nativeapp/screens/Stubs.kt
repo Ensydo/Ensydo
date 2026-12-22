@@ -14,12 +14,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
@@ -47,7 +49,7 @@ import org.json.JSONObject
 fun StubScreen(route: Route, ui: Chrome) {
     val c = LocalColors.current
     val head = when (route) {
-        Route.Routines -> PageHead("Routines", LucidePaths.Repeat, c.foreground)
+        Route.Routines -> PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
         else -> PageHead("", LucidePaths.List, c.foreground)
     }
     Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag)) {

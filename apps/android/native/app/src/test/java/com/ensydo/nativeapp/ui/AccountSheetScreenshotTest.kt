@@ -59,6 +59,12 @@ class AccountSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun limitDark() = capture("account-sheet-limit-dark", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Writes, theme = ThemeChoice.DARK))
 
+    /** Longer words and a bigger font: the theme's choices go below their name, none is cut. */
+    // @feature:account.menu
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun germanLarge() = capture("account-sheet-de-large", previewAccount)
+
     // @feature:sync.update-required
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

@@ -12,12 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -38,8 +42,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
@@ -228,7 +234,14 @@ private fun MissedSection(missed: List<MissedReminder>, actions: ReminderActions
     AgendaDay(
         "reminders-missed-day",
         date = {
-            Txt(stringResource(R.string.reminders_missed), Type.label, c.primaryText)
+            // Wider than a date (German's "Verpasst"): it takes the room beside its column, then smaller letters.
+            BasicText(
+                stringResource(R.string.reminders_missed),
+                Modifier.requiredWidth(60.dp),
+                style = Type.label.copy(color = c.primaryText, textAlign = TextAlign.Center),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = Type.label.fontSize, stepSize = 0.5.sp),
+            )
             Txt(missed.size.toString(), Type.section, c.primaryText)
         },
     ) {
@@ -349,7 +362,7 @@ private fun ComingRow(r: ReminderRow, actions: ReminderActions) {
     val words = currentRowWords()
     val hours24 = is24Hour()
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reminder-coming"), verticalAlignment = Alignment.CenterVertically) {
-        Txt(words.time(r.time), Type.body, c.mutedForeground, Modifier.width(if (hours24) 44.dp else 64.dp))
+        Txt(words.time(r.time), Type.body, c.mutedForeground, Modifier.widthIn(min = if (hours24) 44.dp else 64.dp))
         DoneBox(r, fresh = false, actions)
         PressBox(
             onClick = { open(r, actions) },

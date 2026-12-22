@@ -24,9 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -34,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -229,35 +227,31 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                 }
             }
         }
-        // The theme.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                ThemeChoice.all.forEachIndexed { i, t ->
-                    SegmentedButton(
-                        selected = view.theme == t,
-                        onClick = { actions.onTheme(t) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ThemeChoice.all.size),
-                        modifier = Modifier.testTag("theme-$t"),
-                        colors = segmentColors(),
-                        icon = {},
-                    ) {
-                        Text(
-                            stringResource(
-                                when (t) {
-                                    ThemeChoice.LIGHT -> R.string.theme_light
-                                    ThemeChoice.DARK -> R.string.theme_dark
-                                    else -> R.string.theme_system
-                                },
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                }
+        // The theme: beside its name, or below it where large letters need the whole width.
+        val pick: @Composable () -> Unit = {
+            Choice(ThemeChoice.all, view.theme, "theme", label = { t ->
+                stringResource(
+                    when (t) {
+                        ThemeChoice.LIGHT -> R.string.theme_light
+                        ThemeChoice.DARK -> R.string.theme_dark
+                        else -> R.string.theme_system
+                    },
+                )
+            }, onPick = actions.onTheme)
+        }
+        if (LocalDensity.current.fontScale >= LARGE_FONT) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
+                pick()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
+                Box(Modifier.weight(1f)) { pick() }
             }
         }
         GroupGap()

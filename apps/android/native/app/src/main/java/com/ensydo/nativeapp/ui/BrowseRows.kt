@@ -121,7 +121,7 @@ private val inboxRow: BrowseRows = {
     BrowseRow(
         ui,
         "place:inbox",
-        "Inbox",
+        stringResource(R.string.list_inbox),
         { mono -> ListMark(inbox = true, color = null, mono = mono) },
         browse?.inbox?.late ?: 0,
         inboxOpen,

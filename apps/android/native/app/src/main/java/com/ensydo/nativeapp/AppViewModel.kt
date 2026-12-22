@@ -661,7 +661,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val session = _states.value.session ?: return
         if (!screensLanguage.changedTo(Locale.getDefault().language)) return
         val at = now()
-        driver?.send { screensStart(session, at) }
+        driver?.send { screensStart(session, at, getApplication<Application>().getString(R.string.list_inbox)) }
     }
 
     /** The network came back after it was lost. */
@@ -676,7 +676,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startScreens(session: Session) {
         val at = now()
         screensLanguage.started(Locale.getDefault().language)
-        driver?.send { screensStart(session, at) }
+        driver?.send { screensStart(session, at, getApplication<Application>().getString(R.string.list_inbox)) }
         driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
         screens.attach(driver)
@@ -2287,11 +2287,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** The store's file, in `noBackupFilesDir`. */
         const val DB = "ensydo.db"
 
-        /** The screens' start: the time, the phone's zone, language and region, the account. */
-        fun screensStart(session: Session, at: Long): JSONObject {
+        /** The screens' start: the time, the phone's zone, language and region, the account, the Inbox's name in its language. */
+        fun screensStart(session: Session, at: Long, inboxName: String): JSONObject {
             val zone = ZoneId.systemDefault().id
             val locale = Locale.getDefault()
-            return event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", "Inbox")
+            return event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", inboxName)
                 .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
                 // The region's; the settings' weekStart, when set, goes first in the core.
                 .put("weekStartsOn", regionWeekStart(locale))

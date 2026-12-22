@@ -6,12 +6,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.RouteScope
@@ -37,7 +39,7 @@ fun RouteScope.listRoutes() {
 private fun RouteScope.ListRoute(route: Route) {
     // The list's id: the route's, or the Inbox's once the core's Browse named it.
     val listId = if (route is Route.List) route.id else state.inboxId
-    val head = if (route is Route.List) pageHead(state, Place.Inbox) else PageHead("Inbox", LucidePaths.Inbox, LocalColors.current.info)
+    val head = if (route is Route.List) pageHead(state, Place.Inbox) else PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, LocalColors.current.info)
     if (state.phase != Phase.Ready) {
         ListScreen(
             state = state,
