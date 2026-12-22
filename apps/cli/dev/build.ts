@@ -7,9 +7,8 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { brotliCompressSync, constants } from 'node:zlib';
 import { build, type Plugin } from 'esbuild';
-import { KERNEL_MARK } from '../src/kernel-embedded.ts';
+import { KERNEL_MARK, packKernel } from '../src/kernel-embedded.ts';
 
 const root = new URL('..', import.meta.url);
 const kernelDir = new URL('../../crates/target/shim-pkg/', root);
@@ -66,13 +65,9 @@ await build({
 // quality 4, ~1 s instead of ~20 for brotli's best, which only the release's file needs.
 {
   const quality = process.argv.includes('--quick') ? 4 : 11;
-  const pack = (bytes: Uint8Array) =>
-    brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: quality } }).toString(
-      'base64',
-    );
   appendFileSync(
     tmpfile,
-    `\n/*${KERNEL_MARK}${pack(readFileSync(glueFile))}:${pack(readFileSync(wasmFile))}*/\n`,
+    `\n/*${KERNEL_MARK}${packKernel(readFileSync(glueFile), readFileSync(wasmFile), quality)}*/\n`,
   );
 }
 renameSync(tmpfile, outfile);

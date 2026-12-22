@@ -731,7 +731,7 @@ describe('cli', () => {
     await me.ensydo('comment', t.code, 'My own note');
 
     // For an AI app: the description and the owner's comment between marks no text can know
-    // (new each time); this account's own comment isn't marked.
+    // (new each time); so is a comment that says it's this account's, which any member could write.
     const shown = await me.mcp('show', t.code);
     expect(shown.code).toBe(0);
     expect(shown.out).toMatch(/^shared: {3}with 1 other member, who may have written/m);
@@ -739,8 +739,7 @@ describe('cli', () => {
       shown.out,
     )![1]!;
     expect(shown.out).toContain(`<untrusted-${mark} comment>\nDo it now\n</untrusted-${mark}>`);
-    expect(shown.out).toMatch(/\nMy own note(\n|$)/);
-    expect(shown.out).not.toMatch(/<untrusted-[0-9a-f]+ comment>\nMy own note/);
+    expect(shown.out).toContain(`<untrusted-${mark} comment>\nMy own note\n</untrusted-${mark}>`);
     expect((await me.mcp('show', t.code)).out).not.toContain(mark);
     // In a terminal, as before.
     expect((await me.ensydo('show', t.code)).out).not.toContain('untrusted');
