@@ -219,7 +219,10 @@ pub fn matches_filter(task: &Obj, rules: &Obj, today: &str, me: Option<&str>) ->
         return false;
     }
     if let Some(priorities) = rule(rules, "priorities")
-        && !includes(priorities, task.get("priority"))
+        && !includes(
+            priorities,
+            task.get("priority").or(Some(&Value::Number(0.into()))),
+        )
     {
         return false;
     }
