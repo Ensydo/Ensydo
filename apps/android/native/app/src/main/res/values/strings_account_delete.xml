@@ -3,7 +3,7 @@
 <resources>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_desc">Deletes your account on this server and everything only you have.</string>
-    <string name="delete_account_what">Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can\'t be undone. What you wrote in other people\'s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Your data).</string>
+    <string name="delete_account_what">Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can\'t be undone. What you wrote in other people\'s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Backup &amp; export).</string>
     <string name="delete_account_list_kept">Stays for its members</string>
     <string name="delete_account_list_deleted">Deleted for everyone in it</string>
     <string name="delete_account_hand_to">Hand over to %1$s</string>

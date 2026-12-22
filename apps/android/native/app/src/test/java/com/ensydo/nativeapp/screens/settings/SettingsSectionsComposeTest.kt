@@ -219,7 +219,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     @Test
     fun theLicensesListWhatShipsAndGoBackToAbout() {
         var back = 0
-        rule.setContent { EnsydoTheme { LicensesContent(licensesSample()) { back++ } } }
+        rule.setContent { EnsydoTheme { LicensesContent(licensesSample(), remember { Chrome() }) { back++ } } }
         rule.onNodeWithTag("licenses-title").assertExists()
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("Java Native Access")).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("settings-back").performClick()
@@ -266,5 +266,16 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         val changes = e.getJSONObject("changes")
         assertEquals(0, changes.getJSONObject("tipsSeen").length())
         assertTrue(changes.getBoolean("tips"))
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun clearingTheSearchBringsTheSectionsBack() {
+        home()
+        rule.onNodeWithTag("settings-search").performTextInput("night")
+        rule.onNodeWithTag("settings-group-app").assertDoesNotExist()
+        rule.onNodeWithTag("settings-search-clear").performClick()
+        rule.onNodeWithTag("settings-group-app").assertExists()
+        rule.onNodeWithTag("settings-search-clear").assertDoesNotExist()
     }
 }

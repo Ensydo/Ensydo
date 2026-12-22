@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,19 +30,17 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.Rule
-import com.ensydo.nativeapp.ui.lucide.ChevronRight
-import com.ensydo.nativeapp.ui.lucide.ExternalLink
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Server
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -66,11 +63,12 @@ internal fun ColumnScope.EncryptedNote(onPrivacy: () -> Unit) {
         Ico(LucidePaths.Lock, c.mutedForeground, 14.dp, modifier = Modifier.padding(top = 1.dp))
         Txt(stringResource(R.string.privacy_short), Type.xs, c.mutedForeground, maxLines = 3, align = TextAlign.Center)
     }
-    Txt(
+    TextAction(
         stringResource(R.string.privacy),
-        Type.xs.copy(textDecoration = TextDecoration.Underline),
-        c.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).tap(onClick = onPrivacy).padding(horizontal = 8.dp, vertical = 4.dp).testTag("privacy-open"),
+        "privacy-open",
+        Modifier.align(Alignment.CenterHorizontally),
+        style = Type.xs.copy(textDecoration = TextDecoration.Underline),
+        onClick = onPrivacy,
     )
 }
 
@@ -99,11 +97,11 @@ internal fun PrivacyGroup(info: InstanceInfo?, onOpened: () -> Unit, modifier: M
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
     Group(stringResource(R.string.privacy), modifier = modifier) {
-        LinkRow(stringResource(R.string.privacy_how), ENCRYPTION_PAGE.removePrefix("https://").removeSuffix("/"), LucidePaths.ExternalLink, "privacy-encryption") {
+        LinkRow(stringResource(R.string.privacy_how), ENCRYPTION_PAGE.removePrefix("https://").removeSuffix("/"), "privacy-encryption") {
             openInBrowser(context, ENCRYPTION_PAGE)
         }
         Rule()
-        LinkRow(stringResource(R.string.privacy_server_notice), stringResource(R.string.privacy_server_notice_desc), LucidePaths.ChevronRight, "privacy-server") {
+        LinkRow(stringResource(R.string.privacy_server_notice), stringResource(R.string.privacy_server_notice_desc), "privacy-server", out = false) {
             open = true
             onOpened()
         }
@@ -113,30 +111,6 @@ internal fun PrivacyGroup(info: InstanceInfo?, onOpened: () -> Unit, modifier: M
 
 /** The website's page on how the data is protected (the web's `${SITE}docs/encryption/`). */
 private const val ENCRYPTION_PAGE = "https://ensydo.com/docs/encryption/"
-
-/** A row that opens something: its name, a line below and the icon at the end. */
-@Composable
-private fun LinkRow(title: String, desc: String, icon: List<String>, tag: String, onClick: () -> Unit) {
-    val c = LocalColors.current
-    PressBox(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag(tag),
-        shape = RoundedCornerShape(0.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(title, Type.rowMedium, c.foreground)
-                Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-            }
-            Ico(icon, c.mutedForeground, 16.dp)
-        }
-    }
-}
 
 /** The note itself (PrivacyNote.svelte), one column. */
 // @feature:account.privacy-note

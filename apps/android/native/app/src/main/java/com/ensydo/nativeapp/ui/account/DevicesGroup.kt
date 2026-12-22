@@ -34,6 +34,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -123,7 +124,7 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Txt(deviceLabel(row.name), Type.rowMedium, c.foreground, Modifier.weight(1f, fill = false))
+                Txt(deviceLabel(row.name), Type.row, c.foreground, Modifier.weight(1f, fill = false))
                 if (row.current) {
                     val pill = RoundedCornerShape(50)
                     Txt(

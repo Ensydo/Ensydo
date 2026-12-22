@@ -73,12 +73,8 @@ private fun Sub(text: String, tag: String? = null) = Txt(
 
 /** A quiet link under the buttons (the web's QuietLink). */
 @Composable
-private fun ColumnScope.Quiet(text: String, tag: String, onClick: () -> Unit) = Txt(
-    text,
-    Type.row,
-    LocalColors.current.mutedForeground,
-    Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onClick).testTag(tag),
-)
+private fun ColumnScope.Quiet(text: String, tag: String, onClick: () -> Unit) =
+    TextAction(text, tag, Modifier.align(Alignment.CenterHorizontally), onClick = onClick)
 
 /** A bordered note in the sheet (the web's KeyWarning and the start-over list). */
 @Composable
@@ -136,13 +132,16 @@ internal fun ColumnScope.ForgotSentBody(state: UiState, onAgain: () -> Unit, onB
         )
     } else {
         // Only "Send it again" is the link (the web's QuietLink inside the line).
-        Row(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp).testTag("forgot-resend"), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.CenterHorizontally).testTag("forgot-resend"), verticalAlignment = Alignment.CenterVertically) {
             Txt(stringResource(R.string.login_forgot_none) + " ", Type.xs, c.mutedForeground)
-            Txt(
+            TextAction(
                 stringResource(R.string.login_forgot_again),
-                Type.xs,
-                c.foreground,
-                Modifier.tap(enabled = !state.signingIn, onClick = onAgain).testTag("forgot-again"),
+                "forgot-again",
+                enabled = !state.signingIn,
+                style = Type.xs,
+                color = c.foreground,
+                inset = 0.dp,
+                onClick = onAgain,
             )
         }
     }
@@ -267,18 +266,17 @@ private fun NewPassword(state: UiState, destructive: Boolean, enabled: Boolean, 
             maxLines = 3,
         )
         // Lost the phone: a backup code instead (the web's switch under the field).
-        Txt(
+        TextAction(
             stringResource(if (backup) R.string.two_step_login_use_app else R.string.two_step_login_use_backup),
-            Type.xs,
-            LocalColors.current.foreground,
-            Modifier
-                .padding(horizontal = 20.dp, vertical = 4.dp)
-                .tap(enabled = !state.signingIn) {
-                    backup = !backup
-                    code = ""
-                }
-                .testTag("reset-code-switch"),
-        )
+            "reset-code-switch",
+            Modifier.padding(horizontal = 8.dp),
+            enabled = !state.signingIn,
+            style = Type.xs,
+            color = LocalColors.current.foreground,
+        ) {
+            backup = !backup
+            code = ""
+        }
     }
     ResetError(state.signInError, backup)
     val ready = enabled && !state.signingIn && password.isNotEmpty() && (!twoStep || code.isNotBlank())

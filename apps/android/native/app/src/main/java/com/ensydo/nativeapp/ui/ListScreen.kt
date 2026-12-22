@@ -497,6 +497,15 @@ private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifie
     }
 }
 
+/** [Page]'s header for a page whose list isn't ours (the licenses): the title with ⋮, scrolling away with the list; `<tag>` the name. */
+@Composable
+internal fun PageHeadRow(head: PageHead, ui: Chrome, tag: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        PageTitle(head, Modifier.weight(1f), Modifier.testTag(tag))
+        HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
+    }
+}
+
 /** A header button; [menu], when it has one, drops from it (the header's or the pill's, whichever shows). */
 @Composable
 private fun HeaderButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {

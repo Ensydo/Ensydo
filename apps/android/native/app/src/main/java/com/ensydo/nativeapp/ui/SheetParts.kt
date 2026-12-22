@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -182,4 +183,23 @@ internal fun SecondaryButton(text: String, tag: String, enabled: Boolean = true,
     ) {
         Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp))
     }
+}
+
+/** Words to tap under a sheet's buttons or field (Cancel, Back, "Forgot password?"): quiet, but as tall as any control. */
+@Composable
+internal fun TextAction(
+    text: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    style: TextStyle = Type.row,
+    color: Color = LocalColors.current.mutedForeground,
+    /** Its room at the sides, part of what's tapped (0: inside a line of text). */
+    inset: Dp = 12.dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.heightIn(min = ControlsTouch.control).tap(enabled = enabled, onClick = onClick).testTag(tag).padding(horizontal = inset),
+        contentAlignment = Alignment.Center,
+    ) { Txt(text, style, color, maxLines = 2, align = TextAlign.Center) }
 }

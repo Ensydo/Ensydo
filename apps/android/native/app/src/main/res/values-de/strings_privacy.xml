@@ -50,7 +50,7 @@
     <string name="privacy_extension_title">Browser-Erweiterung</string>
     <string name="privacy_extension_text">Die Erweiterung liest eine Seite nur, wenn du sie speicherst: Titel, Adresse und den markierten Text oder den Artikel. Sie schickt sie nur Ende-zu-Ende-verschlüsselt an diesen Server, wie jede Aufgabe. Die heutigen Aufgaben behält sie für ihr Popup im Erweiterungsspeicher des Browsers, bis du dich abmeldest, und sie sendet keine Diagnosedaten.</string>
     <string name="privacy_backup_title">Sicherungen</string>
-    <string name="privacy_backup_text">Wer den Server betreibt, sichert, was er hat, meist täglich für 30 Tage. Deine eigenen Sicherungen (Einstellungen › Deine Daten) sind verschlüsselte Dateien, die nur dein Wiederherstellungsschlüssel öffnet.</string>
+    <string name="privacy_backup_text">Wer den Server betreibt, sichert, was er hat, meist täglich für 30 Tage. Deine eigenen Sicherungen (Einstellungen › Sicherung &amp; Export) sind verschlüsselte Dateien, die nur dein Wiederherstellungsschlüssel öffnet.</string>
     <string name="privacy_delete_title">Konto löschen</string>
     <string name="privacy_delete_text">Einstellungen › Datenschutz &amp; Sicherheit › Konto löschen entfernt dein Konto und alles, was nur du hast. Geteilte Listen gehen an ein anderes Mitglied oder werden gelöscht. Deine Kommentare in Listen anderer bleiben, als die eines gelöschten Kontos. Die Sicherungen des Servers behalten deine verschlüsselten Daten, bis sie ersetzt werden. Kannst du dich nicht anmelden, frag, wer den Server betreibt.</string>
     <string name="privacy_server_notice">Datenschutzhinweis dieses Servers</string>

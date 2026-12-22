@@ -80,18 +80,13 @@ internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Un
     PrimaryButton(stringResource(R.string.action_continue), "signup-code-submit", enabled = !state.signingIn && code.isNotBlank()) {
         onSubmit(code)
     }
-    Txt(
+    TextAction(
         stringResource(R.string.signup_code_none) + " " + stringResource(R.string.email_code_again),
-        Type.row,
-        muted,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onResend).testTag("signup-code-again"),
+        "signup-code-again",
+        Modifier.align(Alignment.CenterHorizontally),
+        onClick = onResend,
     )
-    Txt(
-        stringResource(R.string.action_back),
-        Type.row,
-        muted,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onBack).testTag("signup-code-back"),
-    )
+    TextAction(stringResource(R.string.action_back), "signup-code-back", Modifier.align(Alignment.CenterHorizontally), onClick = onBack)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -121,26 +116,22 @@ internal fun ColumnScope.RecoveryKeyBody(key: RecoveryKey, onDone: () -> Unit) {
             maxLines = 3,
         )
     }
-    Txt(
+    TextAction(
         stringResource(if (copied) R.string.action_copied else R.string.action_copy),
-        Type.row,
-        c.primaryText,
-        Modifier
-            .align(Alignment.CenterHorizontally)
-            .padding(8.dp)
-            .tap(onClick = {
-                val clip = ClipData.newPlainText("", key.value).apply {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-                    }
-                }
-                scope.launch {
-                    clipboard.setClipEntry(ClipEntry(clip))
-                    copied = true
-                }
-            })
-            .testTag("rk-copy"),
-    )
+        "rk-copy",
+        Modifier.align(Alignment.CenterHorizontally),
+        color = c.primaryText,
+    ) {
+        val clip = ClipData.newPlainText("", key.value).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            }
+        }
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(clip))
+            copied = true
+        }
+    }
     PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next", onClick = onDone)
     Spacer(Modifier.height(8.dp))
 }
