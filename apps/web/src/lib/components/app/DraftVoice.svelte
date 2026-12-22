@@ -166,15 +166,10 @@
       {m.voice_explain_next()}
     </p>
     <div class="mt-2 flex justify-end gap-2">
-      <Button
-        size="lg"
-        variant="ghost"
-        class="rounded-full px-4"
-        onclick={() => (explaining = false)}
-      >
+      <Button size="lg" variant="ghost" class="px-4" onclick={() => (explaining = false)}>
         {m.voice_explain_later()}
       </Button>
-      <Button size="lg" class="rounded-full px-5" data-testid="voice-explain-go" onclick={go}>
+      <Button size="lg" class="px-5" data-testid="voice-explain-go" onclick={go}>
         {m.voice_explain_go()}
       </Button>
     </div>
