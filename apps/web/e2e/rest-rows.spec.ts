@@ -154,3 +154,92 @@ test('desktop: the rows past the first screen wait for the list switch to fade i
   await expect.poll(() => tasks(a).count()).toBe(N);
   await ctx.close();
 });
+
+// A list's sections stay mounted as another list takes their place, and the chunks of rows near the
+// screen in the one before (WindowedRows) were all built in the tap that opened the next: 90 rows
+// for a screen of 21, in every switch between two long lists.
+test('desktop: opening a long list from another long one builds only its first screen at first', async ({
+  page: a,
+}) => {
+  test.setTimeout(120_000);
+  await a.setViewportSize({ width: 1280, height: 800 });
+  await setUp(a, `e2e-switch-rows-${Date.now()}`, async (s) => {
+    const titles = (name: string) => Array.from({ length: 200 }, (_, i) => `${name} ${i + 1}`);
+    const list = await s.list('Long', { tasks: titles('Task') });
+    await s.list('Other', { tasks: titles('Other') });
+    s.open(list);
+  });
+  const chunks = a.locator('main [data-rows-chunk]');
+  for (const [name, title] of [
+    ['Other', 'Other 1'],
+    ['Long', 'Task 1'],
+  ] as const) {
+    // The list before has the chunks around its first screen.
+    await expect.poll(() => chunks.count()).toBeGreaterThanOrEqual(2);
+    await settled(a);
+    // Its rows in the first frame that has any
+    await a.evaluate(
+      ([rows, title]) => {
+        const w = window as unknown as { __firstRows: number };
+        w.__firstRows = 0;
+        const sample = () => {
+          const all = [...document.querySelectorAll(rows)];
+          if (all[0]?.querySelector('[data-testid=task-title]')?.textContent?.trim() === title)
+            w.__firstRows = all.length;
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      },
+      [`main ${TASK_ROWS}`, title] as const,
+    );
+    await a.getByRole('link', { name, exact: true }).click();
+    const first = () =>
+      a.evaluate(() => (window as unknown as { __firstRows: number }).__firstRows);
+    await expect.poll(first).toBeGreaterThan(0);
+    // (The screen's rows and a few more, first-rows.ts; three chunks of them before.)
+    expect(await first(), `${name}'s first rows`).toBeLessThan(45);
+    // The rest near the screen follow.
+    await expect.poll(() => tasks(a).count()).toBeGreaterThan(45);
+  }
+});
+
+// Scrolled down, the list keeps its place as another takes it: the rows there come with the first
+// frame, not boxes that stay empty until an observer has reported them.
+test('desktop: opening a long list from another scrolled down shows its rows there at once', async ({
+  page: a,
+}) => {
+  test.setTimeout(120_000);
+  await a.setViewportSize({ width: 1280, height: 800 });
+  await setUp(a, `e2e-switch-scrolled-${Date.now()}`, async (s) => {
+    const titles = (name: string) => Array.from({ length: 200 }, (_, i) => `${name} ${i + 1}`);
+    const list = await s.list('Long', { tasks: titles('Task') });
+    await s.list('Other', { tasks: titles('Other') });
+    s.open(list);
+  });
+  await expect(tasks(a).first()).toBeVisible();
+  await a.mouse.move(700, 500);
+  await expect(async () => {
+    await a.mouse.wheel(0, 400);
+    await expect(tasks(a).filter({ hasText: 'Task 80' })).toBeInViewport({ timeout: 100 });
+  }).toPass();
+  await settled(a);
+  // The new list's rows on the screen in the first frame that has any of its rows
+  await a.evaluate((rows) => {
+    const w = window as unknown as { __inSight: number | null };
+    w.__inSight = null;
+    const sample = () => {
+      const all = [...document.querySelectorAll(rows)];
+      if (!all[0]?.textContent?.includes('Other 1')) return void requestAnimationFrame(sample);
+      w.__inSight = all.filter((row) => {
+        const r = row.getBoundingClientRect();
+        return r.height > 0 && r.bottom > 100 && r.top < innerHeight;
+      }).length;
+    };
+    requestAnimationFrame(sample);
+  }, `main ${TASK_ROWS}`);
+  await a.getByRole('link', { name: 'Other', exact: true }).click();
+  const inSight = () =>
+    a.evaluate(() => (window as unknown as { __inSight: number | null }).__inSight);
+  await expect.poll(inSight).not.toBeNull();
+  expect(await inSight()).toBeGreaterThan(10);
+});
