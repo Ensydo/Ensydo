@@ -96,7 +96,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     val c = LocalColors.current
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
-    val seen by animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
+    val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
     val scope = rememberCoroutineScope()
     val sections = remember(model) { jumpSections(model) }
     fun go(index: Int, offset: Int = 0) {
@@ -116,7 +116,9 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
         ui.barSections = mine
         onDispose { if (ui.barSections === mine) ui.barSections = null }
     }
-    if (seen == 0f) return
+    // Read as on or off only: the fade is drawn, not composed.
+    val there by remember { derivedStateOf { seen.value > 0f } }
+    if (!there) return
     val label = stringResource(R.string.jump_menu)
     // The section at the top when it opens: marked (the web's `here`).
     val here = if (open) {
@@ -129,9 +131,9 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
         Box(
             Modifier
                 .graphicsLayer {
-                    alpha = seen
-                    scaleX = 0.8f + 0.2f * seen
-                    scaleY = 0.8f + 0.2f * seen
+                    alpha = seen.value
+                    scaleX = 0.8f + 0.2f * seen.value
+                    scaleY = 0.8f + 0.2f * seen.value
                 }
                 // (48 dp to the finger around the 40 dp circle)
                 .minimumInteractiveComponentSize()
@@ -159,10 +161,10 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
 /**
  * The jump menu dropped from the pill's section row (C3b, 3KkysFsI): the page's [sections] (a tap
  * scrolls to [indexOf] its heading, [inset] under the top), [current] marked, then to the top and
- * to the bottom, while [open].
+ * to the bottom, while [open]. ([sections] are worked out only then: a closed menu costs nothing.)
  */
 @Composable
-fun SectionJumpMenu(sections: List<JumpSection>, indexOf: (String) -> Int?, listState: LazyListState, inset: Int, current: String?, open: Boolean, onClose: () -> Unit) {
+fun SectionJumpMenu(sections: @Composable () -> List<JumpSection>, indexOf: (String) -> Int?, listState: LazyListState, inset: Int, current: String?, open: Boolean, onClose: () -> Unit) {
     val motion = LocalMotion.current
     val scope = rememberCoroutineScope()
     fun go(index: Int, offset: Int = 0) {
@@ -175,7 +177,7 @@ fun SectionJumpMenu(sections: List<JumpSection>, indexOf: (String) -> Int?, list
         shape = RoundedCornerShape(Radii.radiusXl),
         modifier = Modifier.testTag("island-section-menu"),
     ) {
-        JumpItems(sections, current, listState, { s -> indexOf(s.key)?.let { go(it, -inset) } ?: onClose() }, { go(it) })
+        JumpItems(sections(), current, listState, { s -> indexOf(s.key)?.let { go(it, -inset) } ?: onClose() }, { go(it) })
     }
 }
 

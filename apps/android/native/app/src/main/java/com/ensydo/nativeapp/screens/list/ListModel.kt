@@ -43,6 +43,9 @@ class WindowRows(override val size: Int, private val lo: Int, private val read: 
         return row ?: PartRow(TaskRow("#$index", "", false, ""), 0, placeholder = true)
     }
 
+    /** Where task [id]'s row is, among the rows read; -1 when it isn't. */
+    fun indexOfTask(id: String): Int = read.indexOfFirst { it.task.id == id }.let { if (it < 0) -1 else lo + it }
+
     // Equal only to another window's rows (comparing with a whole list would walk the placeholders):
     // a model read by windows is never equal to one read whole, which only redraws it once.
     override fun equals(other: Any?): Boolean =
@@ -50,6 +53,10 @@ class WindowRows(override val size: Int, private val lo: Int, private val read: 
 
     override fun hashCode(): Int = (size * 31 + lo) * 31 + read.hashCode()
 }
+
+/** Where task [id]'s row is, -1 when it isn't read: a long list's placeholders aren't walked (each is made as it's asked for). */
+internal fun List<PartRow>.indexOfTask(id: String): Int =
+    if (this is WindowRows) indexOfTask(id) else indexOfFirst { !it.placeholder && it.task.id == id }
 
 /**
  * A run of rows under one heading, in the order the core gave. [head] null: no heading (the tasks

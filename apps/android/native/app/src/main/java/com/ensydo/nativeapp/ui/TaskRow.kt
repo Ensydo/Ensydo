@@ -20,6 +20,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,7 +102,6 @@ fun TaskRow(
     val tick = remember { Animatable(if (task.done) 1f else 0f) }
     val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
-    val hidden = ui.cardTaskId == task.id
     val pickLabel = stringResource(R.string.swipe_select)
 
     suspend fun checkOff() {
@@ -137,16 +137,20 @@ fun TaskRow(
             tick.snapTo(1f)
         }
     }
-    LaunchedEffect(ui.checkOff) {
-        if (ui.checkOff == task.id) {
+    // Only this row's own: another row's check-off or flash doesn't recompose it.
+    val asked by remember(ui, task.id) { derivedStateOf { ui.checkOff == task.id } }
+    LaunchedEffect(asked) {
+        if (asked) {
             ui.checkOff = null
             // In the row's own scope: clearing the key restarts this effect, which would cancel the animation.
             scope.launch { checkOff() }
         }
     }
-    LaunchedEffect(ui.flash) {
-        val f = ui.flash
-        if (f != null && f.first == task.id) {
+    val flashed by remember(ui, task.id) { derivedStateOf { ui.flash?.takeIf { it.first == task.id } } }
+    LaunchedEffect(flashed) {
+        if (flashed == null) {
+            flash.snapTo(0f)
+        } else {
             flash.snapTo(1f)
             flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
         }
@@ -167,7 +171,7 @@ fun TaskRow(
         modifier
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
-            .graphicsLayer { alpha = if (hidden) 0f else 1f }
+            .graphicsLayer { alpha = if (ui.cardTaskId == task.id) 0f else 1f }
             .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
             .drawBehind {
                 if (wash.value > 0f) {

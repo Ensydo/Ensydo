@@ -229,8 +229,7 @@ fun ViewPageContent(
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
             {
-                val sections = jumpSections(m)
-                SectionJumpMenu(sections, { k -> headingIndexOf(m, k, chip) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
+                SectionJumpMenu({ jumpSections(m) }, { k -> headingIndexOf(m, k, chip) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {

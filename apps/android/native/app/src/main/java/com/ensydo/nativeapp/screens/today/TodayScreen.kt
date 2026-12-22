@@ -245,7 +245,7 @@ fun TodayContent(
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
             {
-                SectionJumpMenu(todayJumpSections(m, layout?.order.orEmpty()), { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
+                SectionJumpMenu({ todayJumpSections(m, layout?.order.orEmpty()) }, { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
