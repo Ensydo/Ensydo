@@ -31,13 +31,14 @@ enum Words {
     }
   }
 
-  static func due(_ due: QuickAdd.Due) -> String {
+  static func due(_ due: QuickAdd.Due, evening: Bool = false) -> String {
     let days =
       Calendar.current.dateComponents(
         [.day], from: Calendar.current.startOfDay(for: .now), to: date(due.date)
       ).day ?? 0
     let day =
       switch days {
+      case 0 where evening: String(localized: "This Evening")
       case 0: String(localized: "Today")
       case 1: String(localized: "Tomorrow")
       default: date(due.date).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))

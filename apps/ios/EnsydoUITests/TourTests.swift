@@ -47,7 +47,9 @@ nonisolated final class TourTests: XCTestCase {
     look(1.2)
     app.buttons["add it"].tap()
     look(0.8)
-    app.swipeDown(velocity: .fast)
+    // It stays open for the next one; a tap on the page above closes it.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
     see(app.buttons["check Water the tomatoes"], "the new task on Today")
     look(1.5)
 

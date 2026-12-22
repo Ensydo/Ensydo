@@ -231,6 +231,11 @@ struct SessionTests {
         "Work: Update the client on the timeline",
       ])
     #expect(today.evening.map(\.title) == ["Call Grandma"])
+    // Every date and deadline typed was understood: no words of them are left in a title.
+    let upcoming = try await screen(s, .upcoming, as: Upcoming.self)
+    let coming = upcoming.groups.flatMap(\.rows).map(\.title)
+    #expect(coming.contains("Return the library books"))
+    #expect(coming.contains("Slides for Thursday’s presentation"))
     let move = try await screen(s, .list(places[1].id), as: ListScreen.self)
     #expect(move.parts.flatMap(\.rows).count == 7)
   }
