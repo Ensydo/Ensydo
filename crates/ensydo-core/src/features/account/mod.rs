@@ -24,6 +24,7 @@ pub mod devices;
 pub mod instance;
 #[cfg(feature = "screens")]
 pub mod join_link;
+pub mod passkeys;
 #[cfg(feature = "screens")]
 pub mod reset_link;
 pub mod two_step;
@@ -440,6 +441,84 @@ pub enum Event {
         /// The two-step code (or a backup code), when [`Outcome::ResetCheck`] said `two_step`.
         #[serde(default)]
         code: Option<Sensitive>,
+        /// The data opens with the master key a passkey opened ([`Event::ResetPasskey`] for this
+        /// link) instead of `recovery_key`.
+        #[serde(default)]
+        passkey: bool,
+    },
+    /// Signs in with a passkey and unlocks with its PRF output (`signInWithPasskey`,
+    /// `openWithPasskey`; [`passkeys`]). A passkey that can't unlock fails
+    /// `passkey_cant_unlock` (the password signs in instead); the ceremony's own failures are
+    /// `cancelled`, `none` (no passkey here), `unknown_passkey`, `too_many_attempts`.
+    PasskeySignIn {
+        /// The time.
+        now: i64,
+        /// The host of the server the shell talks to: the only RP ID (or a parent domain of
+        /// it) a ceremony may use ([`passkeys::rp_id_allowed`]).
+        server_host: String,
+        /// Only a passkey on this device, without a tap (none: `cancelled`).
+        #[serde(default)]
+        immediate: bool,
+    },
+    /// The account's passkeys ([`Outcome::Passkeys`]).
+    Passkeys {
+        /// The time.
+        now: i64,
+    },
+    /// Registers a passkey (`addPasskey`); it unlocks too where its authenticator has PRF.
+    /// `reauth_required` when the session must sign in again first ([`Event::ReauthPasskey`]).
+    AddPasskey {
+        /// The time.
+        now: i64,
+        /// The host of the server the shell talks to: the only RP ID (or a parent domain of
+        /// it) a ceremony may use ([`passkeys::rp_id_allowed`]).
+        server_host: String,
+    },
+    /// Makes a passkey that only signs in unlock too (`enablePasskeyUnlock`).
+    EnablePasskeyUnlock {
+        /// The time.
+        now: i64,
+        /// The host of the server the shell talks to: the only RP ID (or a parent domain of
+        /// it) a ceremony may use ([`passkeys::rp_id_allowed`]).
+        server_host: String,
+        /// The passkey.
+        id: String,
+    },
+    /// Removes a passkey (`removePasskey`).
+    RemovePasskey {
+        /// The time.
+        now: i64,
+        /// The passkey.
+        id: String,
+    },
+    /// Proves who the user is with one of their passkeys, before a sign-in change
+    /// (`reauthWithPasskey`): [`Outcome::Reauthed`], or `none` without a passkey.
+    ReauthPasskey {
+        /// The time.
+        now: i64,
+        /// The host of the server the shell talks to: the only RP ID (or a parent domain of
+        /// it) a ceremony may use ([`passkeys::rp_id_allowed`]).
+        server_host: String,
+    },
+    /// A password reset's data opened with a passkey instead of the recovery key
+    /// (`ResetPassword.svelte`'s `usePasskey`): [`Outcome::ResetPasskeyOpened`], then
+    /// [`Event::ResetPassword`] with `passkey`. `passkey_cant_unlock`, `wrong_passkey`.
+    ResetPasskey {
+        /// The time.
+        now: i64,
+        /// The host of the server the shell talks to: the only RP ID (or a parent domain of
+        /// it) a ceremony may use ([`passkeys::rp_id_allowed`]).
+        server_host: String,
+        /// The link's token.
+        token: Password,
+        /// The link's address.
+        email: String,
+    },
+    /// The reset went back from a passkey's opened data (`ResetPassword.svelte`'s step back):
+    /// the master key [`Event::ResetPasskey`] held goes. [`Outcome::ResetPasskeyForgotten`].
+    ForgetResetPasskey {
+        /// The time.
+        now: i64,
     },
 }
 
@@ -475,7 +554,15 @@ impl Event {
             | Self::SafetyCode { now }
             | Self::ForgotPassword { now, .. }
             | Self::CheckReset { now, .. }
-            | Self::ResetPassword { now, .. } => *now,
+            | Self::ResetPassword { now, .. }
+            | Self::PasskeySignIn { now, .. }
+            | Self::Passkeys { now }
+            | Self::AddPasskey { now, .. }
+            | Self::EnablePasskeyUnlock { now, .. }
+            | Self::RemovePasskey { now, .. }
+            | Self::ReauthPasskey { now, .. }
+            | Self::ResetPasskey { now, .. }
+            | Self::ForgetResetPasskey { now } => *now,
         }
     }
 
@@ -511,6 +598,14 @@ impl Event {
             Self::ForgotPassword { .. } => Call::ForgotPassword,
             Self::CheckReset { .. } => Call::CheckReset,
             Self::ResetPassword { .. } => Call::ResetPassword,
+            Self::PasskeySignIn { .. } => Call::PasskeySignIn,
+            Self::Passkeys { .. } => Call::Passkeys,
+            Self::AddPasskey { .. } => Call::AddPasskey,
+            Self::EnablePasskeyUnlock { id, .. } => Call::EnablePasskeyUnlock { id: id.clone() },
+            Self::RemovePasskey { id, .. } => Call::RemovePasskey { id: id.clone() },
+            Self::ReauthPasskey { .. } => Call::ReauthPasskey,
+            Self::ResetPasskey { .. } => Call::ResetPasskey,
+            Self::ForgetResetPasskey { .. } => Call::ForgetResetPasskey,
         }
     }
 }
@@ -596,6 +691,28 @@ pub enum Call {
     CheckReset,
     /// [`Event::ResetPassword`]
     ResetPassword,
+    /// [`Event::PasskeySignIn`]
+    PasskeySignIn,
+    /// [`Event::Passkeys`]
+    Passkeys,
+    /// [`Event::AddPasskey`]
+    AddPasskey,
+    /// [`Event::EnablePasskeyUnlock`]
+    EnablePasskeyUnlock {
+        /// The passkey.
+        id: String,
+    },
+    /// [`Event::RemovePasskey`]
+    RemovePasskey {
+        /// The passkey.
+        id: String,
+    },
+    /// [`Event::ReauthPasskey`]
+    ReauthPasskey,
+    /// [`Event::ResetPasskey`]
+    ResetPasskey,
+    /// [`Event::ForgetResetPasskey`]
+    ForgetResetPasskey,
 }
 
 /// Where a password reset goes next (the web's ResetPassword steps), for the shell to draw:
@@ -750,7 +867,7 @@ pub enum Outcome {
     },
     /// [`Event::TurnOffTwoStep`]: it's off.
     TwoStepOff,
-    /// The user proved it's them ([`Event::ReauthPassword`], or a passkey's re-check): the
+    /// The user proved it's them ([`Event::ReauthPassword`], [`Event::ReauthPasskey`]): the
     /// change that asked for it can go again.
     Reauthed,
     /// [`Event::Methods`]: what the server offers.
@@ -839,7 +956,7 @@ pub enum Outcome {
     ResetCheck {
         /// The account has data: the reset needs its recovery key, or starts over.
         has_data: bool,
-        /// How many of its passkeys can unlock (passkey unlocking isn't in the core yet).
+        /// How many of its passkeys can unlock ([`Event::ResetPasskey`] opens the data with one).
         passkeys: u64,
         /// Two-step sign-in is on: the reset needs its code.
         two_step: bool,
@@ -847,6 +964,44 @@ pub enum Outcome {
         /// the new password, with the code when two-step sign-in is on.
         step: ResetStep,
     },
+    /// [`Event::PasskeySignIn`]: signed in and unlocked, as [`Outcome::SignedIn`]; the passkey
+    /// named no address, so the server's is here, for the shell's session.
+    PasskeySignedIn {
+        /// The user.
+        user_id: String,
+        /// The session's token.
+        token: Sensitive,
+        /// The account's address.
+        email: String,
+    },
+    /// [`Event::Passkeys`]: the account's passkeys.
+    Passkeys {
+        /// Them, as the server lists them.
+        passkeys: Vec<passkeys::PasskeyInfo>,
+        /// Them as Settings › Passkeys lists them, at the event's time (the native screens').
+        #[cfg(feature = "screens")]
+        rows: Vec<passkeys::PasskeyRow>,
+    },
+    /// [`Event::AddPasskey`]: the passkey was added.
+    PasskeyAdded {
+        /// It.
+        passkey: passkeys::PasskeyInfo,
+        /// It unlocks too (else it signs in only: the password still unlocks).
+        unlocks: bool,
+    },
+    /// [`Event::EnablePasskeyUnlock`]: whether the passkey unlocks now (no: its authenticator
+    /// has no PRF; it still signs in).
+    PasskeyUnlock {
+        /// Whether it does.
+        unlocks: bool,
+    },
+    /// [`Event::RemovePasskey`]: the passkey is gone.
+    PasskeyRemoved,
+    /// [`Event::ResetPasskey`]: the passkey opened this account's data; the reset's new password
+    /// comes next ([`Event::ResetPassword`] with `passkey`).
+    ResetPasskeyOpened,
+    /// [`Event::ForgetResetPasskey`]: the master key it held is gone.
+    ResetPasskeyForgotten,
     /// It failed; nothing of it stayed, unless the code says so.
     Failed(Failure),
 }
@@ -882,12 +1037,15 @@ struct PendingLogin {
 #[derive(Default)]
 pub struct State {
     pending: Rc<RefCell<Option<PendingLogin>>>,
+    /// A password reset's master key, opened with a passkey.
+    reset_key: Rc<RefCell<Option<passkeys::ResetKey>>>,
 }
 
 impl std::fmt::Debug for State {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("State")
             .field("pending", &self.pending.borrow().is_some())
+            .field("reset_key", &self.reset_key.borrow().is_some())
             .finish()
     }
 }
@@ -908,6 +1066,7 @@ struct Ctx {
     rng: Rng,
     master_key: Rc<RefCell<Option<Key>>>,
     pending: Rc<RefCell<Option<PendingLogin>>>,
+    reset_key: Rc<RefCell<Option<passkeys::ResetKey>>>,
     /// The engine's gate and slot ([`Host::engine_handle`]): signing out stops it.
     engine: (Gate, Rc<RefCell<Option<Rc<Engine>>>>),
 }
@@ -928,6 +1087,7 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
         rng: Rng(random),
         master_key: host.master_key(),
         pending: Rc::clone(&state.pending),
+        reset_key: Rc::clone(&state.reset_key),
         engine: host.engine_handle(),
     };
     host.spawn_task(async move {
@@ -1211,6 +1371,8 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             recovery_key,
             ..
         } => {
+            // A check (the link opened again, or the recovery key) is no longer the passkey's reset.
+            *ctx.reset_key.borrow_mut() = None;
             let check = check_reset(&ctx.api, &token.0, &email)
                 .await
                 .map_err(reset_failure)?;
@@ -1238,6 +1400,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             recovery_key,
             start_over,
             code,
+            passkey,
             ..
         } => {
             let reset = Reset {
@@ -1247,8 +1410,31 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 recovery_key: recovery_key.as_ref(),
                 start_over,
                 code: code.as_ref(),
+                passkey,
             };
             reset_password(ctx, &reset).await.map_err(reset_failure)
+        }
+        Event::PasskeySignIn {
+            immediate,
+            server_host,
+            ..
+        } => passkeys::sign_in(ctx, &server_host, immediate).await,
+        Event::Passkeys { now } => passkeys::passkeys(ctx, now).await,
+        Event::AddPasskey { server_host, .. } => passkeys::add(ctx, &server_host).await,
+        Event::EnablePasskeyUnlock {
+            id, server_host, ..
+        } => passkeys::enable_unlock(ctx, &server_host, &id).await,
+        Event::RemovePasskey { id, .. } => passkeys::remove(ctx, &id).await,
+        Event::ReauthPasskey { server_host, .. } => passkeys::reauth(ctx, &server_host).await,
+        Event::ResetPasskey {
+            token,
+            email,
+            server_host,
+            ..
+        } => passkeys::reset(ctx, &server_host, &token, &email).await,
+        Event::ForgetResetPasskey { .. } => {
+            *ctx.reset_key.borrow_mut() = None;
+            Ok(Outcome::ResetPasskeyForgotten)
         }
     }
 }
@@ -1767,6 +1953,9 @@ pub fn safety_code(master_key: &[u8]) -> Result<String, Failure> {
 #[serde(rename_all = "camelCase")]
 struct ResetCheck {
     keys: Option<ResetKeys>,
+    /// The account's sharing public key: a passkey's master key must derive it.
+    #[serde(default)]
+    public_key: Option<String>,
     #[serde(default)]
     passkeys: u64,
     #[serde(default)]
@@ -1810,16 +1999,32 @@ struct Reset<'a> {
     recovery_key: Option<&'a Password>,
     start_over: bool,
     code: Option<&'a Sensitive>,
+    /// The master key a passkey opened for this link ([`Event::ResetPasskey`]).
+    passkey: bool,
 }
 
 /// `ResetPassword.svelte`'s `save` with `api.resetPassword`: the check again (the recovery slot
 /// and its rev), the master key from the recovery key, the new password's keys and the master
 /// key wrapped with them; then signed in as [`sign_in`] ends, so the new login slot opens it.
 async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Failure> {
+    // Starting over or with the recovery key, a passkey's master key isn't needed: it goes now,
+    // whether or not this reset goes through.
+    if !reset.passkey || reset.start_over {
+        *ctx.reset_key.borrow_mut() = None;
+    }
     check_new_password(reset.password)?;
     let check = check_reset(&ctx.api, reset.token, reset.email).await?;
     // Asked before the password's Argon2id: the server would refuse the same.
+    let mut via_passkey = None;
     let opened = match (&check.keys, reset.start_over) {
+        (Some(keys), false) if reset.passkey => {
+            let held = ctx.reset_key.borrow();
+            let Some(held) = held.as_ref().filter(|k| *k.token == *reset.token) else {
+                return Err(Failure::code("keys_required"));
+            };
+            via_passkey = Some(held.passkey.clone());
+            Some((held.master_key.clone(), keys))
+        }
         (Some(keys), false) => {
             let Some(recovery_key) = reset.recovery_key else {
                 return Err(Failure::code("keys_required"));
@@ -1866,6 +2071,10 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
     if reset.start_over {
         body.insert("startOver".into(), true.into());
     }
+    // The passkey that opened the data stays; the reset removes the others.
+    if let Some(passkey) = via_passkey {
+        body.insert("passkey".into(), passkey.into());
+    }
     if let Some(code) = code {
         body.insert("code".into(), code.into());
     }
@@ -1886,6 +2095,7 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
         stop_engine(ctx);
         clear(ctx).await;
     }
+    *ctx.reset_key.borrow_mut() = None;
     let revoked = answer
         .get("revoked")
         .and_then(|r| serde_json::from_value::<Revoked>(r.clone()).ok());

@@ -78,6 +78,8 @@ pub enum Expects {
     /// [`Answer::Response`] or [`Answer::FileFailed`]: a [`crate::TransferOp::Upload`] or
     /// [`crate::TransferOp::Download`], whose file the shell may fail to read or write
     Transfer,
+    /// [`Answer::Passkey`] or [`Answer::PasskeyFailed`]
+    Passkey,
 }
 
 impl Expects {
@@ -97,6 +99,10 @@ impl Expects {
                 | (Self::Transfer, Answer::FileFailed { .. })
                 | (Self::Computed, Answer::Computed(_))
                 | (Self::Chunk, Answer::Chunk { .. })
+                | (
+                    Self::Passkey,
+                    Answer::Passkey { .. } | Answer::PasskeyFailed { .. }
+                )
         )
     }
 }
