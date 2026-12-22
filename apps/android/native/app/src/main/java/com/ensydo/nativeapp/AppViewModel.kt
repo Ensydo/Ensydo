@@ -2208,6 +2208,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "dropDay").put("now", at).put("id", id).put("day", day) }
     }
 
+    /** Task [id] let go on a group of Today: the core's batch `dropToday` to [to] (`evening`, `{"list": id}`). */
+    fun dropToday(id: String, to: Any) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "dropToday").put("now", at).put("id", id).put("to", to) }
+    }
+
     /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
     fun setTitle(id: String, title: String, listId: String? = null) {
         val clean = title.trim()
