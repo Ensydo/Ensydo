@@ -173,6 +173,7 @@ overrides:
   plist@<5.0.1: ^5.0.1
 
 patchedDependencies:
+  '@dnd-kit/abstract@0.5.3': cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61
   '@dnd-kit/dom@0.5.3': 0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d
   '@tiptap/extension-list@3.34.0': 21232561efddb515668b935c985236af7431bfbe0258fc93311c1bea4b70616a
   bits-ui@2.21.0: c2ecd64121a49f72bcc7fe885e9ea145ae8d51fc1b84ba82d4da0187b05f86a5
@@ -370,7 +371,7 @@ importers:
         version: 8.6.2
       '@dnd-kit/abstract':
         specifier: 0.5.3
-        version: 0.5.3
+        version: 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/dom':
         specifier: 0.5.3
         version: 0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)
@@ -8696,7 +8697,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@dnd-kit/abstract@0.5.3':
+  '@dnd-kit/abstract@0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)':
     dependencies:
       '@dnd-kit/geometry': 0.5.3
       '@dnd-kit/state': 0.5.3
@@ -8704,13 +8705,13 @@ snapshots:
 
   '@dnd-kit/collision@0.5.3':
     dependencies:
-      '@dnd-kit/abstract': 0.5.3
+      '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/geometry': 0.5.3
       tslib: 2.8.1
 
   '@dnd-kit/dom@0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)':
     dependencies:
-      '@dnd-kit/abstract': 0.5.3
+      '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/collision': 0.5.3
       '@dnd-kit/geometry': 0.5.3
       '@dnd-kit/state': 0.5.3
@@ -8723,7 +8724,7 @@ snapshots:
 
   '@dnd-kit/helpers@0.5.3':
     dependencies:
-      '@dnd-kit/abstract': 0.5.3
+      '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       tslib: 2.8.1
 
   '@dnd-kit/state@0.5.3':
@@ -8733,7 +8734,7 @@ snapshots:
 
   '@dnd-kit/svelte@0.5.3(svelte@5.57.3(patch_hash=ea8b5953dfb3356f36525383d34580c175078df4f7f80de9735af3bbb5e74307)(@typescript-eslint/types@8.72.2))':
     dependencies:
-      '@dnd-kit/abstract': 0.5.3
+      '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/dom': 0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)
       '@dnd-kit/state': 0.5.3
       svelte: 5.57.3(patch_hash=ea8b5953dfb3356f36525383d34580c175078df4f7f80de9735af3bbb5e74307)(@typescript-eslint/types@8.72.2)
