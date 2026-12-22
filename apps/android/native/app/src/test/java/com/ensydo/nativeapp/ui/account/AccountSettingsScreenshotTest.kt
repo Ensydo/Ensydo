@@ -76,4 +76,12 @@ class AccountSettingsScreenshotTest {
         SafetyCodeGroup("d1db 3b5d 5fda 7e21 285e 6501 646b 00e8")
         DeleteAccountGroup({}, Modifier.padding(top = 24.dp))
     }
+
+    /** The code is there to be compared, so all of it shows at a large text size too. */
+    // @feature:account.safety-code
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun safetyCodeLarge() = capture("account-safety-code-large", sheet = false) {
+        SafetyCodeGroup("d1db 3b5d 5fda 7e21 285e 6501 646b 00e8")
+    }
 }
