@@ -175,13 +175,15 @@ function keyboardRoom(scroller: HTMLElement, end: number) {
     // list's, as the page growing back under it shows it in a browser.)
     const curve = curveOf(m.easing);
     // (On the keyboard's clock from when it started: a frame held up by the card closing meanwhile
-    // catches up with it, not starting late.)
+    // catches up with it, not starting late. In frame time, as the card and the sheets ride it: by
+    // the time each step ran, the list was up to 60 ms off them on a busy phone.)
+    const at = Math.min(m.at, Number(document.timeline.currentTime ?? m.at));
     let wrote = from;
-    const step = () => {
+    const step = (now: number) => {
       if (scroller.dataset.keyboardRoom === undefined) return;
       // (A finger scrolling it meanwhile: it's theirs, the room goes as it is.)
       if (Math.abs(scroller.scrollTop - wrote) > 1) return done();
-      const x = Math.min(1, Math.max(0, (performance.now() - m.at) / m.ms));
+      const x = Math.min(1, Math.max(0, (now - at) / m.ms));
       scroller.scrollTop = wrote = devicePx(from + (to - from) * curve.y(x));
       if (x >= 1) done();
       else requestAnimationFrame(step);
