@@ -732,9 +732,10 @@ impl Screens {
     /// removed records without telling (a list left, a purge), so reading what it named isn't
     /// enough.
     pub(super) fn reload(&mut self, fx: &mut Effects<'_>) {
-        if self.cx.is_none() || !self.loaded {
+        if self.cx.is_none() || !(self.loaded || self.load_failed) {
             return;
         }
+        self.load_failed = false;
         fx.ask(
             Effect::Storage(StorageOp::All),
             crate::Waiting::Screens(Waiting::Load {
@@ -767,6 +768,9 @@ impl Screens {
         }
         if !self.loaded {
             self.stale.extend(ids);
+            if self.load_failed {
+                self.reload(fx);
+            }
             return;
         }
         let generation = self.generation;

@@ -8,6 +8,7 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
+use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
@@ -289,6 +290,104 @@ fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
     assert!(core.view().error.is_some());
     let id = asked(&started(&mut core, start(NOON)))[0].0;
     assert!(core.resolve(id, Answer::Done).is_err());
+}
+
+/// The end of a sync, which failed here (no engine is open): the screens read again after it all
+/// the same, as part of it may have come in.
+fn sync(core: &mut Core) -> Vec<Request> {
+    core.update(Event::Sync(SyncEvent::Sync { now: NOON }))
+}
+
+fn fail(core: &mut Core, id: u32) {
+    let message = "closed".into();
+    core.resolve(id, Answer::Failed { message }).unwrap();
+}
+
+#[test]
+fn a_failed_load_is_tried_again_after_the_next_sync() {
+    let mut core = Core::new();
+    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    fail(&mut core, id);
+    assert!(core.view().error.is_some());
+    let out = sync(&mut core);
+    let [(id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    // One read at a time.
+    assert!(asked(&sync(&mut core)).is_empty());
+    let records = vec![list(), task("a", "Call", 1)];
+    core.resolve(id, Answer::Records { records }).unwrap();
+    assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+    assert!(core.view().error.is_none());
+}
+
+/// A first read that works says nothing about what else failed meanwhile.
+#[test]
+fn a_first_load_keeps_an_error_of_something_else() {
+    let mut core = Core::new();
+    let all = asked(&started(&mut core, start(NOON)))[0].0;
+    let list =
+        serde_json::from_value(json!({ "feature": "list", "event": "open", "spaceId": "l1" }));
+    let out = core.update(list.unwrap());
+    fail(&mut core, asked(&out)[0].0);
+    assert!(core.view().error.is_some());
+    core.resolve(all, Answer::Records { records: vec![] })
+        .unwrap();
+    assert!(core.view().error.is_some());
+}
+
+/// A profile without an account never syncs: the next screen shown tries again. An error of
+/// something else meanwhile stays.
+#[test]
+fn a_failed_load_is_tried_again_without_a_sync() {
+    let show = || ev(screens::Event::Show { key: task_key("a") });
+    let tick = || ev(screens::Event::Tick { now: NOON });
+    let changed = || {
+        ev(screens::Event::Changed {
+            ids: vec!["a".into()],
+        })
+    };
+    for event in [show(), tick(), changed()] {
+        let mut core = Core::new();
+        let id = asked(&started(&mut core, start(NOON)))[0].0;
+        fail(&mut core, id);
+        let out = core.update(event);
+        let [(id, StorageOp::All)] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+        // Once: not again while it's on its way.
+        assert!(asked(&core.update(show())).is_empty());
+        let list =
+            serde_json::from_value(json!({ "feature": "list", "event": "open", "spaceId": "l1" }));
+        let out = core.update(list.unwrap());
+        let message = "another".into();
+        core.resolve(asked(&out)[0].0, Answer::Failed { message })
+            .unwrap();
+        let records = vec![self::list(), task("a", "Call", 1)];
+        core.resolve(id, Answer::Records { records }).unwrap();
+        assert_eq!(title(&core, "a").as_deref(), Some("Call"));
+        assert!(core.view().error.is_some());
+    }
+}
+
+/// A list left while the first read was on its way: the read may still have its tasks.
+#[test]
+fn a_sync_during_the_first_load_reads_everything_again_after_it() {
+    let mut core = Core::new();
+    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    core.update(ev(screens::Event::Show { key: task_key("a") }));
+    assert!(asked(&sync(&mut core)).is_empty());
+    let records = vec![list(), task("a", "Call", 1)];
+    let out = core.resolve(id, Answer::Records { records }).unwrap();
+    let [(id, StorageOp::All)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core
+        .resolve(id, Answer::Records { records: vec![] })
+        .unwrap();
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Missing));
+    assert!(asked(&out).is_empty());
 }
 
 #[test]
@@ -914,6 +1013,12 @@ fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
         ScreenKey::Alarms,
         ScreenKey::CalendarLayers,
         ScreenKey::Area { id: "l1".into() },
+        ScreenKey::Bar {
+            slots: vec![],
+            opens: vec![],
+            recent: vec![],
+            current: None,
+        },
     ];
     for key in keys {
         let mut core = loaded();
