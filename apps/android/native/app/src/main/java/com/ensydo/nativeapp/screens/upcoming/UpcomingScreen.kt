@@ -78,6 +78,7 @@ import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
@@ -248,10 +249,13 @@ fun UpcomingContent(
                 slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
             },
         ) {
-            // Nothing until the core's first model: no spinner for the few ms it takes.
             if (model != null) {
                 schedule(model.events, now, onOpenEvent)
                 upcoming(model, ui, onOpenTask, onCheck)
+            } else if (state is ScreenState.Loading) {
+                // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
+                // @feature:lists.loading
+                item(key = "loading", contentType = "loading") { PageLoading() }
             }
         }
     }
