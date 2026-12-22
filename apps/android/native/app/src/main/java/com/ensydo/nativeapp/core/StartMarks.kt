@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.core
 
 import android.os.Process
 import android.os.SystemClock
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * When each step of a cold start was reached, in ms since the process began: which step waits for
@@ -10,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
  * emulator's start runs (inspect/start.sh). Names and times only, never content.
  */
 object StartMarks {
-    private val at = ConcurrentHashMap<String, Long>()
+    private val reached = LinkedHashMap<String, Long>()
 
     @Volatile
     private var done = false
@@ -18,7 +17,7 @@ object StartMarks {
     /** [step] is reached now; only its first time counts, and nothing after the report. Any thread. */
     fun mark(step: String) {
         if (done) return
-        at.putIfAbsent(step, now())
+        synchronized(reached) { if (step !in reached) reached[step] = now() }
     }
 
     /** Ms since the process began. */
@@ -27,7 +26,7 @@ object StartMarks {
     /** The steps in the order they were reached, `name=ms`, and the CPU time the process took; ends the marking. */
     fun report(): String {
         done = true
-        val steps = at.entries.sortedBy { it.value }.joinToString(" ") { "${it.key}=${it.value}" }
+        val steps = synchronized(reached) { reached.entries.joinToString(" ") { (step, ms) -> "$step=$ms" } }
         return "$steps cpu=${Process.getElapsedCpuTime()}"
     }
 }

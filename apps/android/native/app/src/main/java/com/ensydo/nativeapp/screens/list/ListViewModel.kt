@@ -105,8 +105,7 @@ class ListViewModel(
         viewModelScope.tickAtDayEnd(screens, _state.map { (it as? ScreenState.Ready)?.model?.nextDayAt })
         viewModelScope.launch(io) {
             _folded.value = store.folded()
-            // This device's defaults for lists travel in every list's look (the core measures against them).
-            val stored = store.look(listId).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
+            val stored = store.deviceLook(listId)
             // What was typed before the look was read (a restored filter field) isn't dropped.
             _look.value = withQuery(stored, typed)
         }

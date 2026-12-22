@@ -46,6 +46,9 @@ interface ListStore {
     val defaultColumnWidths: Flow<Int> get() = emptyFlow()
 }
 
+/** List [listId]'s look as its page starts with it: this device's defaults for lists travel in every list's look (the core measures against them). */
+fun ListStore.deviceLook(listId: String): ListLook = look(listId).copy(defaultView = defaultView(), defaultColumnWidth = defaultColumnWidth())
+
 /** [ListStore] in the app's SharedPreferences: one JSON string per list, and the folded keys. */
 class PrefsListStore(context: Context) : ListStore {
     private val app = context.applicationContext

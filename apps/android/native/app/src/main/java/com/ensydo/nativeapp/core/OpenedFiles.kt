@@ -17,8 +17,12 @@ class OpenedFiles(private val dir: File) {
         file(name)?.delete()
     }
 
-    /** Deletes every opened file left over (handed to another app, or a run that ended while one showed); how many. */
-    fun sweep(): Int = dir.listFiles { f -> f.isFile && f.name.endsWith(PLAIN) }?.count { it.delete() } ?: 0
+    /**
+     * Deletes every opened file left over from before [olderThan] (handed to another app, or a run
+     * that ended while one showed); how many. One opened since then is on screen now: it stays.
+     */
+    fun sweep(olderThan: Long): Int =
+        dir.listFiles { f -> f.isFile && f.name.endsWith(PLAIN) && f.lastModified() < olderThan }?.count { it.delete() } ?: 0
 
     companion object {
         private const val PLAIN = ".plain"
