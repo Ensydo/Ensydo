@@ -54,7 +54,7 @@ fun CardSubtasks(
             buildAnnotatedString {
                 append(stringResource(R.string.subtasks))
                 append(" ")
-                withStyle(SpanStyle(color = c.primary, fontFeatureSettings = "tnum")) { append("${progress.done}/${progress.total}") }
+                withStyle(SpanStyle(color = c.primaryText, fontFeatureSettings = "tnum")) { append("${progress.done}/${progress.total}") }
                 append("  ")
                 withStyle(SpanStyle(color = c.subtleForeground, fontWeight = FontWeights.fontNormal)) {
                     append(stringResource(R.string.subtasks_own, listName))

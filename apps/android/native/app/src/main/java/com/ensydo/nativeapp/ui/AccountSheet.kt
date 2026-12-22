@@ -18,15 +18,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -115,7 +116,8 @@ class AccountActions(
 @Composable
 fun AccountSheetBody(view: AccountView, actions: AccountActions) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp).testTag("account-sheet")) {
+    // Scrolls where the sheet doesn't fit: a phone on its side, a split screen, large text.
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).testTag("account-sheet")) {
         // The account: its letter, email and server.
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
@@ -193,16 +195,15 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                 // A limit is a problem whatever the sync's state: the warning sign, while its retries run too.
                 SyncIcon(if (view.limit != null) SyncShown.Error else view.sync, 18.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    // A limit's words are whole sentences: all of them, on as many lines as they take.
-                    val lines = if (view.limit != null) Int.MAX_VALUE else 1
+                    // Whole sentences: all of them, on as many lines as they take (German's are longer).
                     Txt(
                         stringResource(head),
                         Type.meta.copy(fontWeight = FontWeights.fontSemibold),
                         c.foreground,
                         Modifier.testTag("account-sync-text"),
-                        maxLines = lines,
+                        maxLines = Int.MAX_VALUE,
                     )
-                    Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = lines)
+                    Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     // The web's outline xs button: the page's fill and an outline on the red card.
                     // Too old for the server: Update instead of Sync now, which can't get through
                     // until the app is newer (the web's update-now.ts).
@@ -242,6 +243,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                         onClick = { actions.onTheme(t) },
                         shape = SegmentedButtonDefaults.itemShape(i, ThemeChoice.all.size),
                         modifier = Modifier.testTag("theme-$t"),
+                        colors = segmentColors(),
                         icon = {},
                     ) {
                         Text(

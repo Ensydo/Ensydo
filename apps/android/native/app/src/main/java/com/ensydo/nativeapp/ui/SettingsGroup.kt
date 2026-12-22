@@ -55,7 +55,7 @@ internal fun Group(
             Modifier.fillMaxWidth().clip(shape).background(c.taskCard).border(1.dp, c.outline, shape).padding(vertical = 4.dp),
             content = rows,
         )
-        if (note != null) Txt(note, Type.meta, c.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
+        if (note != null) Txt(note, Type.meta, c.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp), maxLines = Int.MAX_VALUE)
     }
 }
 

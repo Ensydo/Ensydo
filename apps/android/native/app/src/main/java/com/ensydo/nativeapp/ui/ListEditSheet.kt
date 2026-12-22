@@ -121,6 +121,7 @@ fun ListEditBody(
                         onClick = { board = isBoard },
                         shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
                         modifier = Modifier.testTag(if (isBoard) "list-kind-board" else "list-kind-list"),
+                        colors = segmentColors(),
                     ) { Text(stringResource(label)) }
                 }
             }

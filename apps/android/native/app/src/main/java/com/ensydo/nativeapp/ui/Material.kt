@@ -1,25 +1,31 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton as M3TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +136,12 @@ internal val materialShapes = Shapes(
 internal fun EnsydoMaterial(dark: Boolean, page: String? = null, content: @Composable () -> Unit) {
     val scheme = remember(dark, page) { materialColors(dark, page) }
     MaterialTheme(colorScheme = scheme, typography = materialType, shapes = materialShapes) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides ControlsTouch.control, content = content)
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentSize provides ControlsTouch.control,
+            // M3 starts from black outside a Surface: the date picker's month arrow was black on dark.
+            LocalContentColor provides scheme.onBackground,
+            content = content,
+        )
     }
 }
 
@@ -178,7 +189,16 @@ internal fun filterChipBorder(selected: Boolean): BorderStroke =
 @Composable
 internal fun switchColors(): SwitchColors {
     val c = LocalColors.current
+    // Off as the web's: the track filled, the knob in the page's white (light) or the text's (dark).
+    // M3's own takes `outline` for both the knob and the edge, 1.2:1 on the track.
+    val offThumb = if (c.dark) c.foreground else c.background
     return SwitchDefaults.colors(
+        uncheckedThumbColor = offThumb,
+        uncheckedTrackColor = c.input,
+        uncheckedBorderColor = c.input,
+        disabledUncheckedThumbColor = offThumb.copy(alpha = 0.5f),
+        disabledUncheckedTrackColor = c.input.copy(alpha = 0.5f),
+        disabledUncheckedBorderColor = Color.Transparent,
         disabledCheckedTrackColor = c.primary.copy(alpha = 0.5f),
         disabledCheckedThumbColor = c.onPrimary,
         disabledCheckedBorderColor = Color.Transparent,
@@ -189,3 +209,32 @@ internal fun switchColors(): SwitchColors {
 /** An outlined button's colours (the web's `outline` Button): its text in the foreground, not the primary. */
 @Composable
 internal fun outlinedButtonColors(): ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground)
+
+/**
+ * The stock text button with its label in `primary-text` (the web's `link` colour): M3 takes
+ * `primary`, the fill blue, which is 2.4:1 on a dark card. Use this one, never M3's own.
+ */
+@Composable
+internal fun TextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.textButtonColors(contentColor = LocalColors.current.primaryText),
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) = M3TextButton(onClick, modifier, enabled = enabled, colors = colors, contentPadding = contentPadding, content = content)
+
+/** A snackbar's action: on the inverse surface, so in the other theme's `primary-text`. */
+@Composable
+internal fun ToastButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    M3TextButton(
+        onClick,
+        modifier,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+        content = content,
+    )
+
+/** The stock switch in [switchColors]. Use this one, never M3's own. */
+@Composable
+internal fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    M3Switch(checked, onCheckedChange, modifier, enabled = enabled, colors = switchColors())

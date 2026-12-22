@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +40,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -519,8 +519,8 @@ internal fun SwitchRow(title: String, on: Boolean, tag: String, desc: String? = 
 private fun Titled(title: String, desc: String?, modifier: Modifier) {
     val c = LocalColors.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Txt(title, Type.row, c.foreground)
-        if (desc != null) Txt(desc, Type.meta, c.mutedForeground)
+        Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+        if (desc != null) Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
     }
 }
 

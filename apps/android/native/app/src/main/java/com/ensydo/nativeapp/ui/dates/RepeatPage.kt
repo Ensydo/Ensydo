@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
 import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -26,7 +27,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.segmentColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -156,6 +157,7 @@ private fun Segments(tag: String, options: List<Pair<String, String>>, current: 
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 icon = {},
                 modifier = Modifier.testTag("$tag-$value"),
+                colors = segmentColors(),
             ) { Text(label, maxLines = 1) }
         }
     }

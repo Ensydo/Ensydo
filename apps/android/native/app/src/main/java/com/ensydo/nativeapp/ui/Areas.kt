@@ -18,7 +18,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -221,7 +220,7 @@ fun AreaListsDialog(ask: AreaAsk, onAnswer: (withLists: Boolean) -> Unit, onCanc
                 TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("area-lists-all")) {
                     Text(
                         stringResource(if (ask.trash) R.string.trash_inside_all else R.string.area_archive_all),
-                        color = if (ask.trash) c.destructive else c.primary,
+                        color = if (ask.trash) c.destructive else c.primaryText,
                     )
                 }
             }

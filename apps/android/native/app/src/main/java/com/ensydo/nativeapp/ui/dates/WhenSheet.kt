@@ -103,6 +103,7 @@ import com.ensydo.nativeapp.ui.sheetLook
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
+import com.ensydo.nativeapp.ui.segmentColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -490,6 +491,7 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 icon = { Ico(if (timed) LucidePaths.Clock else LucidePaths.CalendarDays, c.foreground, 16.dp) },
                 modifier = Modifier.testTag(if (timed) "timed" else "all-day"),
+                colors = segmentColors(),
             ) { Text(stringResource(label)) }
         }
     }
