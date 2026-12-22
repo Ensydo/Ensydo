@@ -135,7 +135,8 @@ class ShareIntentPlugin : Plugin() {
          * have us copy one of our private files into an attachment.
          */
         fun streams(intent: Intent, ownPackage: String): List<Uri> = all(intent).filter { u ->
-            val authority = u.authority.orEmpty()
+            // (Without the user in front, `0@…`: Android opens the same provider.)
+            val authority = u.authority.orEmpty().substringAfterLast('@')
             u.scheme == ContentResolver.SCHEME_CONTENT && authority.isNotEmpty() &&
                 authority != ownPackage && !authority.startsWith("$ownPackage.")
         }
