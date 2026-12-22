@@ -719,6 +719,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return withTimeoutOrNull(SYNC_TIMEOUT_MS) { waiter.await() } ?: false
     }
 
+    /**
+     * After a sync, as the web's sync loop: the server is told when the reminders fire (times and
+     * tokens, no task; the core sends them only when they changed), for the reminder emails and
+     * the user's other devices (a1jkqT0O). Not in local mode: no server.
+     */
+    // @feature:reminders.email
+    private fun uploadReminders() {
+        if (state.session?.local != false) return
+        val at = now()
+        driver?.send { event("reminder", "upload").put("now", at) }
+    }
+
     private fun syncDone(ok: Boolean) {
         // Taken before it's completed: completing may resume the poll at once (the main thread's
         // immediate dispatch), whose next sync sets the next waiter, which must stay.
@@ -832,6 +844,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Settings › Account: changing the password. */
         data object ChangePassword : Flow
 
+        /** Settings › Notifications: whether reminders can be emailed, and are (`reminderEmails`). */
+        data object ReminderEmails : Flow
+
+        /** Settings › Notifications: turning reminder emails on or off (`setReminderEmails`). */
+        data object SetReminderEmails : Flow
+
         /** Settings › Account: the signed-in devices (`sessions`). */
         data object Sessions : Flow
 
@@ -871,6 +889,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Flow.CheckReset -> resetChecked(f, note)
             is Flow.ResetPassword -> resetDone(f, note)
             Flow.EmailStatus -> emailStatus(note)
+            Flow.ReminderEmails -> reminderEmailsRead(note)
+            Flow.SetReminderEmails -> reminderEmailsSet(note)
             Flow.EmailCode -> emailCodeSent(note)
             Flow.ConfirmEmail -> emailConfirmed(note)
             Flow.ChangePassword -> passwordChanged(note)
@@ -1209,6 +1229,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (ok) loadDevices()
     }
 
+    /** Settings › Notifications is shown, signed in: whether reminders can be emailed, and are. */
+    // @feature:reminders.email
+    fun reminderEmailsShown() {
+        if (state.session?.local != false) return
+        accountFlow(Flow.ReminderEmails, { it }) { at -> event("account", "reminderEmails").put("now", at) }
+    }
+
+    private fun reminderEmailsRead(note: AccountNote) {
+        if (note is AccountNote.ReminderEmails) account { it.copy(reminderEmails = note.emails) }
+        else Log.w(TAG, "reminder emails: ${failure(note)}")
+    }
+
+    /** "Email me when a reminder is due", in the app's language (as the web's `toggleEmails`). */
+    // @feature:reminders.email
+    fun setReminderEmails(on: Boolean) {
+        val emails = state.accountSettings.reminderEmails ?: return
+        if (emails.busy) return
+        val locale = if (getApplication<Application>().resources.configuration.locales[0].language == "de") "de" else "en"
+        accountFlow(Flow.SetReminderEmails, { it.copy(reminderEmails = emails.copy(busy = true, failed = false)) }) { at ->
+            event("account", "setReminderEmails").put("now", at).put("on", on).put("locale", locale)
+        }
+    }
+
+    private fun reminderEmailsSet(note: AccountNote) {
+        val ok = note as? AccountNote.ReminderEmailsSet
+        if (ok == null) Log.w(TAG, "reminder emails: ${failure(note)}")
+        account { a ->
+            a.copy(reminderEmails = a.reminderEmails?.let { e -> e.copy(on = ok?.on ?: e.on, busy = false, failed = ok == null) })
+        }
+    }
+
     private fun emailStatus(note: AccountNote) {
         if (note is AccountNote.EmailStatus) account { it.copy(emailVerified = note.verified) }
         else Log.w(TAG, "email status: ${failure(note)}")
@@ -1352,7 +1403,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         // (an Add section that failed: nothing to rename)
                         if (note.call == "lists") screens.sectionAdded(null)
                     }
-                    SyncNote.Synced -> syncDone(true)
+                    SyncNote.Synced -> {
+                        syncDone(true)
+                        uploadReminders()
+                    }
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // A new list or area opens once it's written, as the web shows it after New list
                     // or New area: an area its page.

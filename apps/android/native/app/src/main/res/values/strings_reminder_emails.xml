@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Notifications › Reminders: "Email me when a reminder is due" (screens/settings/ReminderEmails.kt), the web's messages of the same name (NotificationsPage.svelte). -->
+<resources>
+    <string name="settings_reminder_emails">Email me when a reminder is due</string>
+    <string name="settings_reminder_emails_desc">To %1$s. The email only says that a reminder is due: the server can\'t read your tasks.</string>
+    <string name="settings_reminder_emails_unconfirmed">To %1$s, once you confirm it with the link we emailed you. The email only says a reminder is due: the server can\'t read your tasks.</string>
+    <string name="settings_reminder_emails_limit">At most 50 reminder emails a day (UTC); past that, reminders aren\'t emailed.</string>
+</resources>
