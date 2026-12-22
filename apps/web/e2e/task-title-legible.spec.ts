@@ -68,6 +68,9 @@ const scrollUnder = async (page: Page, row: Locator) => {
   await row.evaluate((r) => {
     let s: HTMLElement | null = r.parentElement;
     while (s && !/(auto|scroll)/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+    // No scrollbar: a phone's lies over the row's right edge and fades out after a scroll, so on a
+    // busy runner it was in one of the two pictures `bleed` compares and not in the other.
+    s!.style.scrollbarWidth = 'none';
     s!.scrollTop = 400;
   });
   await frames(page, 6);
