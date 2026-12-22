@@ -1,6 +1,8 @@
-//! `add-to-calendar.ts` (apps/web): a dated task as the event "Add to calendar" hands a calendar
-//! app (`taskEvent`), and the file it goes in (`icsName`). The web and the core (Android's card)
-//! both make it here, so the .ics is the same whichever app writes it.
+//! `add-to-calendar.ts` (apps/web) ported: a dated task as the event "Add to calendar" hands a
+//! calendar app (`taskEvent`), and the file it goes in (`icsName`). The core (Android's card) makes
+//! it here; the web still has its own TS copy, which is the reference until the web moves to this.
+//! `fixtures/add-to-calendar.fixture.json` holds the cases both are checked against
+//! (`tests/add_to_calendar.rs`, `add-to-calendar.test.ts`), so the two can't drift.
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -112,7 +114,8 @@ pub fn ics_name(title: &str) -> String {
         spaced.push(' ');
     }
     let trimmed = spaced.trim_matches(is_js_space);
-    // `.slice(0, 60)`: UTF-16 units.
+    // `.slice(0, 60)`: UTF-16 units. Where an emoji's two straddle the 60th, JS keeps a lone
+    // surrogate; a String can't, so it stops before the emoji (the fixture's note).
     let mut base = String::new();
     let mut units = 0;
     for c in trimmed.chars() {
