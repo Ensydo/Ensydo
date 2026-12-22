@@ -37,7 +37,7 @@ use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
 use ensydo_kernel::tags::tag_key;
-use ensydo_kernel::tasks::{order_at_end, with_tag};
+use ensydo_kernel::tasks::{order_at_end, section_groups, with_tag};
 use ensydo_kernel::view::{ListOut, Record, ViewData, ViewOptions, project};
 use ensydo_kernel::zone::Zone as _;
 use indexmap::IndexMap;
@@ -188,12 +188,27 @@ pub enum AddedFrom {
     Other,
 }
 
-/// Where in a list (`new-task.ts` `Place`, without `beside` and `pinned`).
+/// Where in a list (`new-task.ts` `Place`, without `pinned`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
     /// The section; none: with the tasks that have none.
     pub section: Option<String>,
+    /// Right above or below this task, in its section (+ dragged in, Shift+Enter's next task):
+    /// `besideOrder`. A task no longer in the list's open tasks: at the section's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<Box<Beside>>,
+}
+
+/// `Place.beside`: a task of the list, and whether the new one goes above it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Beside {
+    /// The task's id.
+    pub id: String,
+    /// Above it; else below.
+    #[serde(default)]
+    pub before: bool,
 }
 
 /// The feature's state: the last order a new task got, by list and section (`addTask`'s
@@ -233,6 +248,8 @@ impl Drop for Over {
 struct ListEnd {
     sections: Vec<String>,
     tasks: Vec<Obj>,
+    /// Its open tasks, by order (for [`Place::beside`]).
+    open: Vec<Obj>,
 }
 
 /// What [`plan`] works out of the event: the task's values and where it goes.
@@ -246,6 +263,9 @@ pub struct Plan {
     pub note: bool,
     /// Put off to Someday (no start date, added from Someday).
     pub someday: bool,
+    /// Right above or below a task of the list (the place's `beside`), when it goes to the list
+    /// it was added from.
+    pub beside: Option<Beside>,
 }
 
 /// Why nothing was added (as `submit` returns false).
@@ -464,11 +484,21 @@ pub fn plan(
         || has_note_prefix(&title)
         || notebooks.contains(&goes)
         || *from == AddedFrom::Notes;
+    let beside = match from {
+        AddedFrom::List {
+            place: Some(Place {
+                beside: Some(b), ..
+            }),
+            ..
+        } if goes == draft_list => Some(Beside::clone(b)),
+        _ => None,
+    };
     Ok(Plan {
         list_id: goes,
         values,
         note,
         someday,
+        beside,
     })
 }
 
@@ -583,7 +613,17 @@ fn list_end(view: &ViewData, list: &ListOut, cutoff: &str) -> ListEnd {
         .filter(hot)
         .cloned()
         .collect();
-    ListEnd { sections, tasks }
+    let open = list
+        .open
+        .iter()
+        .filter_map(|id| view.tasks.get(id))
+        .cloned()
+        .collect();
+    ListEnd {
+        sections,
+        tasks,
+        open,
+    }
 }
 
 /// The list `id` of the view's `lists` (not archived or in the trash), as `addTask` finds it.
@@ -625,6 +665,40 @@ fn pick_order(
     };
     ends.insert(key, order.clone());
     Ok(order)
+}
+
+/// `besideOrder`: the order and section for a task right above or below `beside` among the
+/// top-level tasks of its section; none when it isn't one of the list's open tasks.
+fn beside_order(
+    list: &ListEnd,
+    beside: &Beside,
+) -> Result<Option<(String, Option<String>)>, String> {
+    let open: Vec<&Obj> = list.open.iter().collect();
+    let sections: Vec<&str> = list.sections.iter().map(String::as_str).collect();
+    let order_of = |k: Option<&usize>| {
+        k.and_then(|&k| open.get(k))
+            .and_then(|t| t.get("order"))
+            .and_then(Value::as_str)
+    };
+    for (s, group) in section_groups(&open, &sections) {
+        let Some(i) = group.iter().position(|&k| {
+            open.get(k)
+                .and_then(|t| t.get("id"))
+                .and_then(Value::as_str)
+                == Some(beside.id.as_str())
+        }) else {
+            continue;
+        };
+        let (a, b) = if beside.before {
+            (i.checked_sub(1).and_then(|j| group.get(j)), group.get(i))
+        } else {
+            (group.get(i), group.get(i + 1))
+        };
+        let order = order_between(order_of(a), order_of(b)).map_err(|e| e.to_string())?;
+        let section = s.and_then(|s| sections.get(s)).map(|s| (*s).to_owned());
+        return Ok(Some((order, section)));
+    }
+    Ok(None)
 }
 
 /// The list's end from storage (`hotListFromStorage`): its space's records, but cold and later ones.
@@ -681,10 +755,19 @@ async fn add(
         Some(l) => Some(l),
         None => stored_list(engine.as_ref(), &plan.list_id, &cx, &cutoff).await?,
     };
-    let section = plan.values.get("section").and_then(Value::as_str);
-    let order = pick_order(&ends, &plan.list_id, list.as_ref(), section)?;
+    let near = match (&plan.beside, &list) {
+        (Some(b), Some(l)) => beside_order(l, b)?,
+        _ => None,
+    };
     let mut values = task_values(&plan);
-    values.insert("order".into(), json!(order));
+    if let Some((order, section)) = near {
+        values.insert("section".into(), section.map_or(Value::Null, Value::String));
+        values.insert("order".into(), json!(order));
+    } else {
+        let section = plan.values.get("section").and_then(Value::as_str);
+        let order = pick_order(&ends, &plan.list_id, list.as_ref(), section)?;
+        values.insert("order".into(), json!(order));
+    }
     let mut values = with_reminder(values, &reminder);
     // Its checklist's lines with it, in one write: a cut never leaves it without them.
     if !lines.is_empty() {
