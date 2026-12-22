@@ -20,7 +20,7 @@ use ensydo_kernel::view::ViewData;
 use serde_json::Value;
 
 use super::arrange::{Grouping, Sorting};
-use super::list::{DoneMode, ListPart, ListRow, ListScreen};
+use super::list::{DoneMode, ListPart, ListRow, ListScreen, PartHead};
 use super::list_chips::Chips;
 use super::row::{Row, Rows};
 use super::state::Change;
@@ -345,6 +345,8 @@ fn part_remove(parts: &mut Vec<ListPart>, at: usize, row: &ListRow) -> Option<()
             }
             if p.rows.is_empty() && p.key == "none" {
                 parts.remove(i);
+            } else {
+                heading_plus(p);
             }
             return Some(());
         }
@@ -385,7 +387,15 @@ fn part_insert(parts: &mut Vec<ListPart>, at: usize, row: &ListRow) -> Option<()
     if opens(row) {
         p.open += 1;
     }
+    heading_plus(p);
     Some(())
+}
+
+/// `p`'s section heading takes the + while it shows no rows ([`PartHead::Section`]'s `plus`).
+fn heading_plus(p: &mut ListPart) {
+    if let Some(PartHead::Section { plus, .. }) = &mut p.head {
+        *plus = p.rows.is_empty();
+    }
 }
 
 /// The same rows at the same places.
