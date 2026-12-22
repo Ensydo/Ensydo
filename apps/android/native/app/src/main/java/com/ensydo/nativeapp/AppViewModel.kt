@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
+import com.ensydo.nativeapp.core.ClosedLimit
 import com.ensydo.nativeapp.core.SyncStream
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.links.HeldLink
@@ -899,7 +900,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             syncStream?.takeIf { !it.started }?.start()
         } else {
             syncStream?.close()
-            syncPoll?.down()
+            syncPoll?.closed()
         }
         syncPoll?.visible(on)
         calendarWake.shown(on)
@@ -1589,18 +1590,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         override fun onSync(note: SyncNote) {
             viewModelScope.launch {
                 when (note) {
-                    is SyncNote.Status -> state = state.copy(
-                        syncStatus = note.status,
-                        syncError = note.error,
-                        syncLimit = nextSyncLimit(state.syncLimit, note.status, note.code),
-                        // Ran into a limit again: its banner comes back, as the web warns again.
-                        syncNoticeClosed = state.syncNoticeClosed && syncLimit(note.code) == null,
-                    )
+                    is SyncNote.Status -> nextSyncLimit(state.syncLimit, note.status, note.code).let { limit ->
+                        // A banner closed stays closed for the same limit; another one shows.
+                        state = state.copy(syncStatus = note.status, syncError = note.error, syncLimit = limit, syncNoticeClosed = closedLimit.closes(limit))
+                    }
                     // Records changed underneath: the core's screens follow them.
                     SyncNote.Received, SyncNote.WriteDone -> Unit
                     is SyncNote.FirstSync -> if (state.session?.local != true) state = state.copy(firstSyncPulled = note.pulled.takeIf { note.on })
                     // After the sync's `idle` (which cleared the last limit): lists it left out.
-                    is SyncNote.LeftOut -> state = state.copy(syncLimit = syncLimit(note.code) ?: state.syncLimit, syncNoticeClosed = false)
+                    is SyncNote.LeftOut -> (syncLimit(note.code) ?: state.syncLimit).let { limit ->
+                        state = state.copy(syncLimit = limit, syncNoticeClosed = closedLimit.closes(limit))
+                    }
                     is SyncNote.Added -> addEnds.ended(note.id)
                     SyncNote.PushSoon -> {
                         pushSoon?.cancel()
@@ -2843,11 +2843,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "colorTag").put("now", at).put("tag", tag).put("color", color ?: JSONObject.NULL) }
     }
 
-    /** The sync limit's banner closed (its ×): it comes back when a sync runs into a limit again. */
+    /** The sync limit's banner closed (its ×): it comes back only for another limit ([ClosedLimit]). */
     // @feature:sync.limits
     fun closeSyncNotice() {
+        closedLimit.close(state.syncLimit)
         state = state.copy(syncNoticeClosed = true)
     }
+
+    private val closedLimit = ClosedLimit()
 
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */
     fun sync() {

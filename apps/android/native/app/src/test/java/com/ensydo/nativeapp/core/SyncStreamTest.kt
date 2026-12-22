@@ -131,4 +131,46 @@ class SyncStreamTest {
         assertEquals(null, b.line("data: "))
         assertEquals(SseBlock(null, null), b.line(""))
     }
+
+    // Anything that breaks one connection (not only I/O) is a failed connection that's tried
+    // again, never a crash of the app.
+    // @feature:sync.live
+    @Test
+    fun aConnectionThatBreaksInAnyWayIsTriedAgain() = runTest {
+        val broken = object : SyncStream.Source {
+            override val status = 200
+            override fun readLine(): String = throw IllegalStateException("broken")
+            override fun close() {}
+        }
+        val s = Setup(this, ArrayDeque(listOf({ broken }, { throw SecurityException("no network") })))
+        s.stream.start()
+        runCurrent()
+        assertEquals(1, s.drops)
+        advanceTimeBy(SyncStream.RETRY_MS[0])
+        runCurrent()
+        assertEquals(2, s.opened)
+        assertEquals(2, s.drops)
+        s.stream.close()
+    }
+
+    // Closed, it says nothing more, even an event it read just before.
+    // @feature:sync.live
+    @Test
+    fun aClosedStreamSaysNothingMore() = runTest {
+        lateinit var s: Setup
+        val lines = ArrayDeque(listOf("event: sync", "data: ", ""))
+        val closing = object : SyncStream.Source {
+            override val status = 200
+            override fun readLine(): String? = lines.removeFirstOrNull() ?: run {
+                // The event is read and on its way: the app closes the stream now.
+                s.stream.close()
+                null
+            }
+            override fun close() {}
+        }
+        s = Setup(this, ArrayDeque(listOf({ closing })))
+        s.stream.start()
+        runCurrent()
+        assertEquals(emptyList<String>(), s.events)
+    }
 }

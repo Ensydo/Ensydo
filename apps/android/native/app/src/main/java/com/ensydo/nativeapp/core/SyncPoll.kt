@@ -89,6 +89,15 @@ class SyncPoll(
         schedule()
     }
 
+    /**
+     * The app closed the stream (off screen): not a cut, so the next one's `ready` catches up at
+     * once instead of waiting as after a server's restart.
+     */
+    fun closed() {
+        lastHeard = 0
+        down()
+    }
+
     /** The app came on screen (sync to catch up) or went off it (then only retries run). */
     fun visible(shown: Boolean) {
         visible = shown
