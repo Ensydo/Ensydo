@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- A new task spoken with its mic (tasks.voice-add): asked for at the first use. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- usesCleartextTraffic: a self-hosted server on the LAN, and CI's test server, speak plain HTTP. -->
     <application
         android:icon="@mipmap/ic_launcher"
@@ -135,6 +137,10 @@
     </application>
     <!-- Which apps view a file (Android 11's package visibility): none means the card says so. -->
     <queries>
+        <!-- The speech recognizer a new task's mic uses (Android 11's package visibility). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />

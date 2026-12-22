@@ -375,7 +375,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.undo', title: 'Undo the last change from the Undo card, toast or Ctrl+Z', web: 'done', android: 'partial:hkuvXXNi', ios: 'partial:K5EMCfye' },
   { id: 'tasks.unnest', title: 'Turn a subtask into a normal task (menu or drag out)', web: 'done', android: 'partial:hkuvXXNi' },
   { id: 'tasks.unsaved-drafts', title: 'Changes to a task deleted or moved away elsewhere are kept under Drafts', web: 'done', android: 'gap:hkuvXXNi' },
-  { id: 'tasks.voice-add', title: 'Speak a new task with the microphone button', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.voice-add', title: 'Speak a new task with the microphone button', web: 'done', android: 'done' },
   { id: 'tasks.wont-do', title: 'Close a task as Won\'t do without counting it as done; reopen it', web: 'done', android: 'done' },
   { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'gap:Ij4MOvRG' },
   { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'gap:mRBdsDZS' },

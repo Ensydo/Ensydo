@@ -646,6 +646,11 @@ fun TaskCardOverlay(
         }
     }
 
+    // @feature:tasks.voice-add
+    // A new task's mic, in place of ✓ while nothing's written (the device has a recognizer).
+    val voice = if (task == null) rememberVoiceInput() else null
+    var bodyBlank by remember { mutableStateOf(true) }
+
     // @feature:tasks.add-again
     // Shift+Enter: added, and the next card follows (once, however often it's pressed); nothing typed: it closes.
     var again by remember { mutableStateOf(false) }
@@ -865,9 +870,14 @@ fun TaskCardOverlay(
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
                     body = if (isNew) "" else notes.shown,
-                    onBody = notes::typed,
+                    onBody = {
+                        notes.typed(it)
+                        bodyBlank = it.isBlank()
+                    },
                     onWriting = { notes.writing = it },
                     notesRevision = notes.revision,
+                    // (A description written: ✓ adds it as an unnamed task, the mic gives way.)
+                    voice = if (bodyBlank) voice else voice?.takeIf { it.listening },
                     isNote = task?.kind == "note" || (isNew && req.note),
                     notesCore = notesCore,
                     onNotesSettle = { notesSettled[0] = it },
@@ -1072,6 +1082,7 @@ private fun CardContent(
     titleDx: Float,
     boxDx: Float,
     onSaveAgain: () -> Unit = {},
+    voice: VoiceInput? = null,
     connection: NestedScrollConnection,
     dragState: androidx.compose.foundation.gestures.DraggableState,
     onDragStopped: (Float) -> Unit,
@@ -1367,7 +1378,9 @@ private fun CardContent(
             }
             // The buttons side by side, ✓ a little apart from them (the web's `data-quick-actions`).
             Spacer(Modifier.width(8.dp))
-            PressBox(
+            if (voice != null && isNew && (voice.listening || title.isBlank())) {
+                VoiceButton(voice, title, onTitle)
+            } else PressBox(
                 onClick = onSave,
                 modifier = Modifier
                     .size(42.dp)

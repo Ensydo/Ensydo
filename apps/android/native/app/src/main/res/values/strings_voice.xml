@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Speaking a new task (its mic): the web's messages of the same name. -->
+<resources>
+    <string name="voice_speak">Speak the task</string>
+    <string name="voice_listening">Listening</string>
+    <string name="voice_stop">Stop listening</string>
+    <string name="voice_explain_title">Speak a task</string>
+    <string name="voice_explain_device">Your phone turns what you say into text, right on the phone: what you say doesn\'t leave it.</string>
+    <string name="voice_explain_phone">Your phone\'s speech recognition turns what you say into text. Whether that happens on the phone or online depends on your phone\'s settings.</string>
+    <string name="voice_explain_text_only">Ensydo only gets the text, never the recording.</string>
+    <string name="voice_explain_next">Next, you\'ll be asked to allow the microphone.</string>
+    <string name="voice_explain_go">Continue</string>
+    <string name="voice_explain_later">Not now</string>
+    <string name="voice_denied">Allow the microphone to speak tasks</string>
+    <string name="voice_language">Speech recognition doesn\'t know this language on this device</string>
+    <string name="voice_failed">Didn\'t catch that</string>
+</resources>
