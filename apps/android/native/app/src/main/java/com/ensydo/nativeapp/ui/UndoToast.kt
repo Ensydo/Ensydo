@@ -81,6 +81,9 @@ fun undoText(t: UndoToast): String? {
         // A list's Export that failed (the core's or the file's), the web's warning.
         "exportFailed" -> stringResource(R.string.export_failed)
         "calendarRemoved" -> stringResource(R.string.calendars_removed)
+        // @feature:views.url-links
+        "linkCopied" -> stringResource(R.string.link_copied)
+        "linkUnknown" -> stringResource(R.string.link_no_access)
         "listTrashed" -> stringResource(
             if (t.inside) R.string.toast_list_trashed_inside else R.string.toast_list_trashed,
             t.name.ifEmpty { stringResource(R.string.untitled) },

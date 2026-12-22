@@ -46,6 +46,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.links.copyLinkEntry
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
@@ -227,6 +228,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.cardTaskId = if (onScreen) task.id else null
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None, more = more)
     }
+    // A link's task (views.url-links): its card, over the place the link opened.
+    val linkCard by vm.links.card.collectAsState()
+    LaunchedEffect(linkCard) { linkCard?.let { openTask(it); vm.links.cardOpened() } }
     val rowWrites = remember(vm) {
         RowWrites(trash = vm::trash, startIn = vm::startIn, pickDate = { rowWhen = it }, menu = { openTask(it, more = true) })
     }
@@ -685,6 +689,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onDraftPriority = picks?.let { it::priority },
                     onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
+                    // @feature:views.url-links
+                    moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty(),
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,

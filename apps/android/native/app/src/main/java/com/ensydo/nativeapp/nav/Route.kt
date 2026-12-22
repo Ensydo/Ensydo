@@ -216,6 +216,15 @@ class Nav(start: Route = Route.Inbox) {
         _stack.update { s -> if (s.last() == route) s else s + route }
     }
 
+    /**
+     * A link's [routes] (views.url-links): on top of where the user is, so back returns there; with
+     * [fresh] (the app was opened with the link) in place of the stack, so back leaves the app.
+     */
+    fun open(routes: List<Route>, fresh: Boolean) {
+        if (routes.isEmpty()) return
+        _stack.update { s -> if (fresh) routes else if (s.takeLast(routes.size) == routes) s else s + routes }
+    }
+
     /** Pops the top; false when there's nothing under it (the system's back leaves the app then). */
     fun back(): Boolean {
         if (_stack.value.size <= 1) return false
