@@ -288,7 +288,7 @@ fun Page(
                     Type.xs,
                     c.mutedForeground,
                     Modifier
-                        .padding(start = 40.dp, end = 12.dp)
+                        .padding(start = 32.dp, end = 12.dp)
                         .offset(y = (-6).dp)
                         .graphicsLayer { alpha = 1f - pillT }
                         .testTag("view-subtitle"),
@@ -517,7 +517,7 @@ private val PILL_TITLE_SCALE = TextSizes.textXl.value / TextSizes.text2xl.value
 @Composable
 private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.CenterStart) {
             GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
         }
         Spacer(Modifier.width(8.dp))
