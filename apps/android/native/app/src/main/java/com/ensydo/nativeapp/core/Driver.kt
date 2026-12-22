@@ -743,47 +743,6 @@ class Driver(
     }
 
     companion object {
-        /** A `sync` effect as the app reads it. */
-        internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
-            "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null }, op.optString("code").ifEmpty { null })
-            "received" -> SyncNote.Received
-            "done" -> {
-                val call = op.optJSONObject("call")?.optString("call").orEmpty()
-                val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
-                // An Undo's end: the number it was sent with (the core's `undid`).
-                val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
-                val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared" || call == "routineCategory" || call == "routineLeft"
-                when {
-                    // A routine's write that failed: its screen says so (the web's `change_not_saved`).
-                    error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
-                    error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
-                        SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
-                    error != null -> SyncNote.Failed(call, error, undid)
-                    call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
-                    call == "write" -> SyncNote.WriteDone
-                    call == "sync" -> SyncNote.Synced
-                    routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
-                    // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both.
-                    call == "lists" -> op.getJSONObject("call").let { c ->
-                        c.optString("made").takeIf { c.optBoolean("madeInbox") && it.isNotEmpty() }?.let(SyncNote::InboxMade)
-                            ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
-                            ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea")) }
-                            ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
-                            ?: SyncNote.Ended(call, undid)
-                    }
-                    call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
-                        ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
-                    call.isNotEmpty() -> SyncNote.Ended(call)
-                    else -> SyncNote.Other
-                }
-            }
-            "pushSoon" -> SyncNote.PushSoon
-            "firstSync" -> SyncNote.FirstSync(op.optBoolean("on"), op.optLong("pulled"))
-            "leftOut" -> SyncNote.LeftOut(op.optString("code"))
-            "warn" -> SyncNote.Warn(op.optString("message"))
-            else -> SyncNote.Other
-        }
-
         private const val TAG = "EnsydoDriver"
         private const val SLOW_MS = 50L
 
@@ -809,14 +768,14 @@ class Driver(
 
 /** A sync notification (`{"effect":"sync",…}`) as the app reads it, parsed on the core's thread. */
 internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
-    "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null })
+    "status" -> SyncNote.Status(op.getString("status"), op.optString("error").ifEmpty { null }, op.optString("code").ifEmpty { null })
     "received" -> SyncNote.Received
     "done" -> {
         val call = op.optJSONObject("call")?.optString("call").orEmpty()
         val error = op.optString("error").takeIf { op.has("error") && !op.isNull("error") }
         // An Undo's end: the number it was sent with (the core's `undid`).
         val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
-        val routine = call == "checkin" || call == "routineSet" || call == "routineJoined" || call == "routineSaved" || call == "routineMoved" || call == "routineShared" || call == "routineLeft"
+        val routine = call in ROUTINE_CALLS
         when {
             // A routine's write that failed: its screen says so (the web's `change_not_saved`).
             error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
@@ -836,7 +795,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
                 c.optJSONObject("exported")?.let { SyncNote.Exported(it.getString("kind"), it.getString("name"), it.getString("text")) }
                     ?: c.optString("made").takeIf { c.optBoolean("madeInbox") && it.isNotEmpty() }?.let(SyncNote::InboxMade)
                     ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
-                    ?: c.optString("made").ifEmpty { null }?.let(SyncNote::ListsDone)
+                    ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea")) }
                     ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
                     ?: SyncNote.Ended(call, undid)
             }
@@ -852,6 +811,9 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
     "warn" -> SyncNote.Warn(op.optString("message"))
     else -> SyncNote.Other
 }
+
+/** The routines' calls: their ends go to the routine screens ([SyncNote.Checkin]). */
+private val ROUTINE_CALLS = setOf("checkin", "routineSet", "routineJoined", "routineSaved", "routineMoved", "routineShared", "routineCategory", "routineLeft")
 
 /** A flow's end (`result` of `{"op":"done"}`, the core's `Outcome`) as an [AccountNote]; on the core's thread. */
 internal fun accountResult(result: JSONObject): AccountNote = when (result.optString("outcome")) {
