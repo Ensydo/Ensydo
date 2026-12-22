@@ -68,6 +68,9 @@ class TodayViewModel(
 
     fun releaseEvent(key: String) = events.release(key)
 
+    /** Event [key] made a task in the Inbox. */
+    fun makeEventTask(key: String, untitled: String) = events.makeTask(key, untitled)
+
     override fun onCleared() {
         events.close()
         super.onCleared()

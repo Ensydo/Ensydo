@@ -53,6 +53,12 @@ class EventHold(private val screens: ScreenSource, private val scope: CoroutineS
         return Open(key, watch, job, state.asStateFlow()).also { open = it }.state
     }
 
+    /** Event [key] made a task in the Inbox (`calendar.makeTask`; the core's toast offers its Undo). */
+    fun makeTask(key: String, untitled: String) = screens.send {
+        JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", System.currentTimeMillis())
+            .put("key", key).put("untitled", untitled)
+    }
+
     /** Lets event [key] go, if it's the one held. */
     fun release(key: String) {
         open?.takeIf { it.key == key }?.let(::close)

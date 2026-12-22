@@ -4,16 +4,21 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -44,11 +49,15 @@ class CalendarNavTest {
 
     private fun json(name: String) = JSONObject(javaClass.getResource("/$name")!!.readText())
     private val month = CalendarModel.parse(json("calendar-month.json"))
-    private val days = CalendarDaysModel.parse(json("calendar-days.json"))
+    private val run = CalendarDaysModel.parse(json("calendar-days.json"))
+
+    private val layers = CalendarLayersModel.parse(json("calendar-layers.json"))
 
     private var range by mutableStateOf(CalendarRange.Month)
     private var anchor by mutableStateOf<String?>("unset")
     private val asked = mutableListOf<String?>()
+    private val days = mutableListOf<String>()
+    private val shown = mutableListOf<LayerChanges>()
 
     private fun show() = compose.setContent {
         EnsydoTheme {
@@ -62,8 +71,11 @@ class CalendarNavTest {
                 now = { java.time.LocalTime.of(10, 0) },
                 daysOf = { from ->
                     asked += from
-                    ScreenState.Ready(days)
+                    ScreenState.Ready(run)
                 },
+                layersOf = { ScreenState.Ready(layers) },
+                onLayers = { shown += it },
+                onDay = { days += it },
             )
         }
     }
@@ -98,5 +110,63 @@ class CalendarNavTest {
         compose.onNodeWithTag("calendar-today").performClick()
         compose.waitForIdle()
         assertEquals(null, anchor)
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun aDayTappedInTheMonthOpensIt() {
+        show()
+        // The days on screen (the pager keeps the months beside it composed, not placed).
+        val all = compose.onAllNodesWithTag("calendar-month-day")
+        val shownDays = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.width > 0f }.map { it.index }
+        // A day mid-month: the third week's first.
+        all[shownDays[14]].performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertEquals(listOf(month.weeks[2].days[0].date), days)
+    }
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun aMonthsChipsGrowWithTheTextSoNoTitleIsCut() {
+        show()
+        // The chips drawn (the months beside are composed, not placed).
+        val chips = compose.onAllNodesWithTag("calendar-month-item", useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { it.size.height > 0 }
+        assertTrue(chips.isNotEmpty())
+        for (chip in chips) {
+            val text = chip.children.single { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val needs = layouts.single().multiParagraph.height
+            assertTrue("a chip ${chip.size.height} px tall cuts its $needs px title", needs <= chip.size.height + 0.5f)
+        }
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun weekIsOneOfTheViews() {
+        show()
+        compose.onNodeWithTag("calendar-view").performClick()
+        compose.onNodeWithTag("calendar-view-week").performClick()
+        compose.waitForIdle()
+        assertEquals(CalendarRange.Week, range)
+        compose.onAllNodesWithTag("calendar-days").onFirst().assertExists()
+    }
+
+    // @feature:calendar.layers
+    @Test
+    fun theViewMenuShowsOrHidesCompletedAndDeclined() {
+        show()
+        // The sample hides declined events and shows done tasks.
+        compose.onNodeWithTag("calendar-view").performClick()
+        compose.onNodeWithTag("calendar-show-completed").performClick()
+        compose.onNodeWithTag("calendar-view").performClick()
+        compose.onNodeWithTag("calendar-show-declined").performClick()
+        compose.waitForIdle()
+        assertEquals(
+            listOf(LayerChanges(emptyList(), listOf("completed")), LayerChanges(listOf("declined"), emptyList())),
+            shown,
+        )
     }
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.LocalColors
@@ -76,9 +77,12 @@ internal val HOUR = 48.dp
 private val GUTTER = 46.dp
 /** Room at the grid's right edge. */
 private val EDGE = 4.dp
-/** A chip's line in the all-day area. */
+/** A block's least height in the hour grid. */
 private val CHIP = 15.dp
-private val LINE = 16.dp
+
+/** A chip in the all-day area and its line, in sp: larger text makes them taller (see the month's). */
+private val ALL_DAY_CHIP: Dp @Composable get() = with(LocalDensity.current) { 15.sp.toDp() }
+private val ALL_DAY_LINE: Dp @Composable get() = ALL_DAY_CHIP + 1.dp
 /** The most chip lines the all-day area shows before "+n". */
 private const val ALL_DAY_LINES = 3
 
@@ -224,11 +228,11 @@ private fun AllDay(model: CalendarDaysModel) {
     if (barLines == 0 && most == 0) return
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE, bottom = 4.dp).testTag("calendar-all-day")) {
         val col = maxWidth / model.days.size.coerceAtLeast(1)
-        Row(Modifier.fillMaxWidth().padding(top = LINE * barLines)) {
+        Row(Modifier.fillMaxWidth().padding(top = ALL_DAY_LINE * barLines)) {
             for (day in model.days) {
                 val shown = if (day.untimed.size > ALL_DAY_LINES) ALL_DAY_LINES - 1 else day.untimed.size
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(CHIP).opens(item.task(), item.event()))
+                    for (item in day.untimed.take(shown)) Item(item, Modifier.fillMaxWidth().height(ALL_DAY_CHIP).opens(item.task(), item.event()))
                     val more = day.untimed.size - shown
                     if (more > 0) Txt("+$more", Type.chip, c.mutedForeground, Modifier.padding(horizontal = 2.dp))
                 }
@@ -238,9 +242,9 @@ private fun AllDay(model: CalendarDaysModel) {
             Bar(
                 bar,
                 Modifier
-                    .offset(x = col * bar.start + 1.dp, y = LINE * bar.line)
+                    .offset(x = col * bar.start + 1.dp, y = ALL_DAY_LINE * bar.line)
                     .width(col * (bar.end - bar.start + 1) - 2.dp)
-                    .height(CHIP)
+                    .height(ALL_DAY_CHIP)
                     .opens(bar.task(), bar.event()),
             )
         }

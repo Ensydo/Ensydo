@@ -66,6 +66,10 @@ data class CalendarLayersModel(
     val hidden: Int,
     val showEverything: LayerChanges,
     val hideEverything: LayerChanges,
+    /** Whether done tasks show (the view menu's Show completed). */
+    val completed: Boolean = true,
+    /** Whether events the user declined show (Show declined). */
+    val declined: Boolean = true,
 ) {
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
@@ -111,6 +115,8 @@ data class CalendarLayersModel(
             hidden = json.getInt("hidden"),
             showEverything = changes(json.getJSONObject("showEverything")),
             hideEverything = changes(json.getJSONObject("hideEverything")),
+            completed = json.getBoolean("completed"),
+            declined = json.getBoolean("declined"),
         )
     }
 }
