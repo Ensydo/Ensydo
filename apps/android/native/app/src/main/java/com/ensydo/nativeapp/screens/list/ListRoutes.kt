@@ -1,12 +1,12 @@
 package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,7 +51,7 @@ private fun RouteScope.ListRoute(route: Route) {
         Page(head, ui, listState, Modifier.testTag(route.tag), flat = headerLook()) {}
     } else {
         // The page's list is the open one, so adding, the card and ticking follow it.
-        LaunchedEffect(listId, state.spaceId) { if (state.spaceId != listId) vm.open(listId) }
+        LaunchedEffect(listId, state.spaceId, below) { if (!below && state.spaceId != listId) vm.open(listId) }
         val listVm = rememberListViewModel(vm, listId)
         ListPageScreen(
             vm = listVm,
@@ -61,7 +61,7 @@ private fun RouteScope.ListRoute(route: Route) {
             listState = listState,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
-            onPainted = vm::pagePainted,
+            onPainted = if (below) ({}) else vm::pagePainted,
             onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
             onDescribe = { md -> vm.setListDescription(listId, md) },
             notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
@@ -74,16 +74,35 @@ private fun RouteScope.ListRoute(route: Route) {
 
 /**
  * The view model of list [listId]'s page, in a store of its own that's cleared when the list
- * changes (another account's Inbox) or the page leaves, so its watch never outlives it.
+ * changes (another account's Inbox) or the route leaves the back stack, so its watch never outlives
+ * it. Under another page it stays, so the list is there at once, where it was scrolled, when it's
+ * back.
  */
 @Composable
 private fun rememberListViewModel(vm: AppViewModel, listId: String): ListViewModel {
     val context = LocalContext.current
     val store = remember { PrefsListStore(context) }
-    val owner = remember(listId) {
-        val s = ViewModelStore()
-        object : ViewModelStoreOwner { override val viewModelStore = s }
-    }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val holder = viewModel { ListOwner() }
+    val owner = remember(holder, listId) { holder.of(listId) }
     return viewModel(owner) { ListViewModel(vm.screens, listId, store) }
+}
+
+/** Holds the store of a route's list, one list at a time. */
+internal class ListOwner : ViewModel() {
+    private var held: Pair<String, ViewModelStoreOwner>? = null
+
+    fun of(listId: String): ViewModelStoreOwner {
+        held?.let { (id, owner) ->
+            if (id == listId) return owner
+            owner.viewModelStore.clear()
+        }
+        val s = ViewModelStore()
+        val owner = object : ViewModelStoreOwner { override val viewModelStore = s }
+        held = listId to owner
+        return owner
+    }
+
+    override fun onCleared() {
+        held?.second?.viewModelStore?.clear()
+    }
 }

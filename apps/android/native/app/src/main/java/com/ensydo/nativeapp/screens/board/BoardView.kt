@@ -152,7 +152,7 @@ fun BoardColumns(
             (nearest?.let { shown.getOrNull(it.index) } as? Shown.Tasks)?.column?.section
         }
     }
-    LaunchedEffect(inView) { ui.boardSection = inView }
+    LaunchedEffect(ui, inView) { ui.boardSection = inView }
     DisposableEffect(ui) { onDispose { ui.boardSection = null } }
     val drag = remember { BoardDrag() }
     val cards = board.options.view.cards == true

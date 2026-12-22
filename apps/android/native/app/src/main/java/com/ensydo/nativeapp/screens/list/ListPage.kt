@@ -161,8 +161,8 @@ fun ListPageScreen(
     val state by vm.state.collectAsState()
     // ⋮ offers the list's description while its page is on screen.
     val described = (state as? ScreenState.Ready)?.model?.description?.isNotBlank()
-    LaunchedEffect(described) { ui.listDescribed = described }
-    DisposableEffect(Unit) { onDispose { ui.listDescribed = null } }
+    LaunchedEffect(ui, described) { ui.listDescribed = described }
+    DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // The first content is on its way to the screen: the cold-start report waits for it.
     if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
     val folded by vm.folded.collectAsState()
@@ -459,7 +459,7 @@ fun ListContent(
     }
 
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
-    DisposableEffect(model) {
+    DisposableEffect(ui, model) {
         ui.listShown = model
         onDispose { if (ui.listShown === model) ui.listShown = null }
     }

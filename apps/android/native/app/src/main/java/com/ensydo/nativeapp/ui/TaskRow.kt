@@ -153,7 +153,7 @@ fun TaskRow(
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id) } }
+    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id) } }
     val shift = LocalRowShift.current
     // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
     // over itself takes the item's corners, and only its content is indented.
