@@ -105,8 +105,8 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             }
         }
         // Copy & export: a copy right below it, the Inbox's too (not of an archived list, as on
-        // the web), and Export as JSON or CSV, any list's.
-        // @feature:lists.duplicate @feature:lists.export
+        // the web), Save as template and Export as JSON or CSV, any list's.
+        // @feature:lists.duplicate @feature:lists.export @feature:settings.templates
         if (shown != null) {
             val original = when {
                 shown.inbox -> stringResource(R.string.list_inbox)
@@ -115,6 +115,7 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             val copyName = stringResource(R.string.list_copy_name, original)
             ListCopiesRow(
                 onDuplicate = if (shown.archived) null else ({ ui.headerMenu = null; vm.duplicateList(shown.id, copyName) }),
+                onSaveTemplate = { ui.headerMenu = null; vm.saveTemplate(shown.id, original) },
             ) { kind ->
                 ui.headerMenu = null
                 vm.exportList(shown.id, kind)

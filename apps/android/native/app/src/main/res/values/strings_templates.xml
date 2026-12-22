@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- List templates (New list's Template; Settings › Templates, a list's Save as template): the web's messages of the same name. -->
 <resources>
     <string name="template">Template</string>
     <string name="template_none">Empty list</string>
     <string name="list_area">Area</string>
+    <string name="settings_templates_empty">No templates yet. Save a list as a template from its ⋯ menu.</string>
+    <plurals name="template_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <string name="template_use">New list from %1$s</string>
+    <string name="rename_template">Rename template</string>
+    <string name="save_as_template">Save as template</string>
+    <string name="toast_template_saved">Saved %1$s as a template</string>
+    <string name="toast_template_deleted">Template %1$s deleted</string>
 </resources>

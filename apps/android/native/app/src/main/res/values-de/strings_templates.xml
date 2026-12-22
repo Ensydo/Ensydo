@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- List templates (New list's Template; Settings › Templates, a list's Save as template): the web's messages of the same name. -->
 <resources>
     <string name="template">Vorlage</string>
     <string name="template_none">Leere Liste</string>
     <string name="list_area">Bereich</string>
+    <string name="settings_templates_empty">Noch keine Vorlagen. Speichere eine Liste über ihr ⋯-Menü als Vorlage.</string>
+    <plurals name="template_tasks">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+    <string name="template_use">Neue Liste aus %1$s</string>
+    <string name="rename_template">Vorlage umbenennen</string>
+    <string name="save_as_template">Als Vorlage speichern</string>
+    <string name="toast_template_saved">%1$s als Vorlage gespeichert</string>
+    <string name="toast_template_deleted">Vorlage %1$s gelöscht</string>
 </resources>

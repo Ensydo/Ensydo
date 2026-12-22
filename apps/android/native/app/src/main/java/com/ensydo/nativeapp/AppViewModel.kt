@@ -431,6 +431,45 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("lists", "export").put("now", at).put("id", id).put("kind", kind) }
     }
 
+    /**
+     * The list's Save as template (the web's `saveTemplate`): the core keeps its look, sections and
+     * open tasks with this device's layout and View options for it, named [name] (the list's, the
+     * Inbox's or "Untitled"); its toast's Undo removes the template.
+     */
+    // @feature:settings.templates
+    fun saveTemplate(id: String, name: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            // (built on the core's thread: the look is read off the main thread)
+            val look = listStore.look(id)
+            event("lists", "saveTemplate").put("now", at).put("id", id).put("name", name).apply {
+                look.layout?.let { put("layout", it) }
+                look.view?.let { put("view", it.toJson()) }
+            }
+        }
+    }
+
+    /** Settings › Templates' buttons: the core's lists events; a new list from one opens once written. */
+    // @feature:settings.templates
+    val templateActions: com.ensydo.nativeapp.screens.settings.TemplateActions = object : com.ensydo.nativeapp.screens.settings.TemplateActions {
+        // New list with the template's name, icon and colour, as the web's Use.
+        override fun use(t: com.ensydo.nativeapp.screens.settings.TemplateRow) =
+            createList("", board = false, color = t.color, icon = t.storedIcon, template = t.id)
+
+        override fun rename(id: String, name: String) {
+            if (unlockedAs == null) return
+            val at = now()
+            driver?.send { event("lists", "renameTemplate").put("now", at).put("id", id).put("name", name) }
+        }
+
+        override fun delete(id: String) {
+            if (unlockedAs == null) return
+            val at = now()
+            driver?.send { event("lists", "deleteTemplate").put("now", at).put("id", id) }
+        }
+    }
+
     /** The picker for [ask] opened: a rotation doesn't open it again. */
     fun exportAsked(ask: ExportAsk) {
         _export.compareAndSet(ask, ask.copy(asked = true))
