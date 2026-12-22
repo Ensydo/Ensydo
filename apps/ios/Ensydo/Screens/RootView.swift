@@ -17,7 +17,7 @@ struct RootView: View {
         } description: {
           if why == Session.noKey {
             Text(
-              "The key to them stayed on the phone they were made on. With an account you can sign in again and get them back."
+              "The key to them stayed on the phone they were made on. With an account you can log in again and get them back."
             )
           } else {
             Text("They’re still on this phone. (\(why))")
