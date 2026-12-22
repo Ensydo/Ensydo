@@ -82,6 +82,23 @@ const PREFS = {
 type PrefName = keyof typeof PREFS;
 type PrefValues = { [K in PrefName]: (typeof PREFS)[K]['fallback'] };
 
+/** The rest of the synced settings: no copy of their own here, the default until the record is read */
+const OTHERS = {
+  // null is the neutral one, picked on purpose.
+  accent: DEFAULT_ACCENT as string | null,
+  tagColors: {} as Record<string, string>,
+  timeFormat: 'auto' as TimeFormat,
+  dateFormat: 'auto' as DateFormat,
+  weekStart: 'auto' as WeekStart,
+};
+type OtherName = keyof typeof OTHERS;
+type SettingName = PrefName | OtherName;
+/** Where `formats` has them */
+const FORMATS = { timeFormat: 'time', dateFormat: 'date', weekStart: 'week' } as const;
+const isPref = (name: SettingName): name is PrefName => name in PREFS;
+const isFormat = (name: SettingName): name is keyof typeof FORMATS => name in FORMATS;
+const NAMES = [...Object.keys(PREFS), ...Object.keys(OTHERS)] as SettingName[];
+
 function readCopy(name: PrefName): { value: PrefValues[PrefName]; stored: boolean } {
   const { key, fallback } = PREFS[name];
   try {
@@ -118,15 +135,15 @@ export class SyncedSettings {
   /** This device's old per-device choices were offered to the settings record (once a start) */
   #carried = false;
   /**
-   * The preferences with a change still being written, how many each: the record read meanwhile
+   * The settings with a change still being written, how many each: the record read meanwhile
    * is older than what shows (it put an earlier choice back on screen, and a quick next click
    * worked from that, ruEDnnlU), so `load` leaves them alone until it's stored.
    */
-  #writing = new Map<PrefName, number>();
+  #writing = new Map<SettingName, number>();
   /** Those of them a record came for meanwhile */
-  #skipped = new Set<PrefName>();
-  /** Writes started, by preference: a record read after one finished counts only if none started since */
-  #started = new Map<PrefName, number>();
+  #skipped = new Set<SettingName>();
+  /** Writes started, by setting: a record read after one finished counts only if none started since */
+  #started = new Map<SettingName, number>();
 
   constructor(
     private readonly engine: () => SyncEngine | null,
@@ -176,20 +193,20 @@ export class SyncedSettings {
   }
 
   /**
-   * Takes the preferences from the settings record (null: none yet). One the record doesn't have
+   * Takes the settings from the settings record (null: none yet). One the record doesn't have
    * yet keeps this device's choice, which is saved to the record, so a choice made while it was
    * per device carries over.
    */
   load(fields: SettingsFields | null) {
     const carry: Partial<PrefValues> = {};
-    for (const name of Object.keys(PREFS) as PrefName[]) {
+    for (const name of NAMES) {
       if (this.#writing.has(name)) {
         this.#skipped.add(name);
         continue;
       }
       const synced = fields?.[name];
-      if (synced !== undefined) {
-        if (this.#set(name, synced)) writeCopy(name, synced);
+      if (!isPref(name) || synced !== undefined) {
+        this.#take(name, synced);
         continue;
       }
       const copy = readCopy(name);
@@ -202,8 +219,18 @@ export class SyncedSettings {
     }
   }
 
-  /** Sets a preference unless it holds that already (its readers would run again); true if set */
-  #set(name: PrefName, value: unknown): boolean {
+  /** Shows what the record has for a setting (undefined: nothing) */
+  #take(name: SettingName, synced: unknown) {
+    if (!isPref(name)) this.#set(name, synced === undefined ? OTHERS[name] : synced);
+    else if (synced !== undefined && this.#set(name, synced)) writeCopy(name, synced);
+  }
+
+  /** Sets a setting unless it holds that already (its readers would run again); true if set */
+  #set(name: SettingName, value: unknown): boolean {
+    if (isFormat(name)) {
+      (formats[FORMATS[name]] as unknown) = value;
+      return true;
+    }
     const now = $state.snapshot(this.values[name]);
     if (now === value || JSON.stringify(now) === JSON.stringify(value)) return false;
     (this.values[name] as unknown) = value;
@@ -264,14 +291,14 @@ export class SyncedSettings {
     if (weekStart) formats.week = weekStart;
     const engine = this.engine();
     if (!engine) return;
-    const names = (Object.keys(PREFS) as PrefName[]).filter((n) => rest[n] !== undefined);
+    const names = NAMES.filter((n) => changes[n] !== undefined);
     for (const n of names) {
       this.#writing.set(n, (this.#writing.get(n) ?? 0) + 1);
       this.#started.set(n, (this.#started.get(n) ?? 0) + 1);
     }
     let stored = false;
-    /** The preferences done writing that a record came for meanwhile, with the writes started then */
-    const settle = new Map<PrefName, number>();
+    /** The settings done writing that a record came for meanwhile, with the writes started then */
+    const settle = new Map<SettingName, number>();
     try {
       // Counted as a local write (`saving`): the update reload and logout (`storePending`) wait
       // for it, and so do tests before a reload; one cut off put the record's older choice back
@@ -302,8 +329,7 @@ export class SyncedSettings {
       }
       for (const [n, started] of settle) {
         if (this.#writing.has(n) || this.#started.get(n) !== started) continue;
-        const synced = fields?.[n];
-        if (synced !== undefined && this.#set(n, synced)) writeCopy(n, synced);
+        if (fields) this.#take(n, fields[n]);
       }
     }
     this.changed();
