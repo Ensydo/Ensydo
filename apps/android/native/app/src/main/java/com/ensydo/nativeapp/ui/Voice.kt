@@ -2,6 +2,18 @@ package com.ensydo.nativeapp.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.ComponentName
+import android.provider.Settings
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -63,6 +75,11 @@ fun voiceTitle(before: String, heard: String, locale: Locale = Locale.getDefault
     return "$before $heard"
 }
 
+private val VOICE_BARS = floatArrayOf(0.55f, 1f, 0.75f)
+
+/** A level bar's height in dp: 4 to 16 with the voice, a quarter up while it's quiet (the web's). */
+fun voiceBar(level: Float, k: Float): Float = 4f + 12f * minOf(1f, level * k + if (level > 0f) 0f else 0.25f)
+
 /** The note a go's end leaves (none: nothing to say), as `DraftVoice.svelte`'s `ended`. */
 fun voiceNote(end: VoiceEnd, title: String): Int? = when {
     end == VoiceEnd.Denied -> R.string.voice_denied
@@ -81,8 +98,33 @@ internal fun voiceEnd(error: Int): VoiceEnd = when (error) {
 }
 
 /**
- * A new task's mic (`DraftVoice.svelte`): explained once a device, then the microphone asked
- * for, then Android's speech recognizer listens and its words go into the title as they come.
+ * Where a go's speech is turned into text, as the explanation before the first use says it
+ * (the web's `VoiceWhere` on Android): [Device] only when the on-device recognizer has the
+ * language, and then that's the one that listens; else the phone's usual one, [Service] named.
+ */
+enum class VoiceWhere { Device, Service, Phone }
+
+data class VoiceInfo(val where: VoiceWhere, val service: String? = null)
+
+/** What the phone tells (Android 13's support check; the usual recognizer's name) as a [VoiceInfo]. */
+fun voiceInfo(onDevice: Boolean, service: String?): VoiceInfo = when {
+    onDevice -> VoiceInfo(VoiceWhere.Device)
+    !service.isNullOrBlank() -> VoiceInfo(VoiceWhere.Service, service)
+    else -> VoiceInfo(VoiceWhere.Phone)
+}
+
+/** The explanation's words for [info] (not looked yet: the phone's, which promises nothing). */
+@Composable
+fun voiceExplanation(info: VoiceInfo?): String = when (info?.where) {
+    VoiceWhere.Device -> stringResource(R.string.voice_explain_device)
+    VoiceWhere.Service -> stringResource(R.string.voice_explain_service, info.service.orEmpty())
+    else -> stringResource(R.string.voice_explain_phone)
+}
+
+/**
+ * A new task's mic (`DraftVoice.svelte`, its Android plugin `VoicePlugin.kt`): explained once a
+ * device, then the microphone asked for, then Android's speech recognizer listens and its words
+ * go into the title as they come. A pause doesn't end it, a while without a word does.
  * The recognizer's calls must be made on the main thread (Android's requirement); it does its
  * work in its own service, so they're cheap.
  */
@@ -92,6 +134,11 @@ class VoiceInput(private val context: Context) {
         private set
     var explaining by mutableStateOf(false)
     var note by mutableStateOf<Int?>(null)
+    /** The voice's level, 0 to 1 (0: quiet or not listening). */
+    var level by mutableFloatStateOf(0f)
+        private set
+    /** Where it's turned into text (null until [look]ed). */
+    var info by mutableStateOf<VoiceInfo?>(null)
 
     private var recognizer: SpeechRecognizer? = null
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -103,66 +150,135 @@ class VoiceInput(private val context: Context) {
     val allowed: Boolean
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    private val language: String get() = Locale.getDefault().toLanguageTag()
+
+    /** Looks where it would be turned into text: the on-device recognizer only when it has the language. */
+    suspend fun look() {
+        if (info != null) return
+        info = voiceInfo(onDeviceHas(language), serviceName())
+    }
+
+    private suspend fun onDeviceHas(language: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !onDevice(context)) return false
+        return suspendCancellableCoroutine { k ->
+            val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            fun done(has: Boolean) {
+                r.destroy()
+                if (k.isActive) k.resume(has)
+            }
+            k.invokeOnCancellation { r.destroy() }
+            r.checkRecognitionSupport(
+                intent(language),
+                context.mainExecutor,
+                object : RecognitionSupportCallback {
+                    override fun onSupportResult(support: RecognitionSupport) {
+                        val lang = Locale.forLanguageTag(language).language
+                        done(support.installedOnDeviceLanguages.any { Locale.forLanguageTag(it).language == lang })
+                    }
+
+                    override fun onError(error: Int) = done(false)
+                },
+            )
+        }
+    }
+
+    /** The name of the phone's usual recognizer (Settings › Voice input), if it has one. */
+    private fun serviceName(): String? {
+        val setting = Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
+        val component = setting?.let { ComponentName.unflattenFromString(it) } ?: return null
+        return try {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(component.packageName, 0)).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /** Listens: [onTitle] gets the title with what's heard after [before]. */
     fun start(before: String, onTitle: (String) -> Unit) {
         stop()
         note = null
         val start = before.trim()
+        // The parts already finished in this go (the recognizer starts again after each pause).
         var heard = ""
-        val r = SpeechRecognizer.createSpeechRecognizer(context)
+        var silences = 0
+        // Where it was explained: the on-device recognizer only when that's what was said.
+        val device = info?.where == VoiceWhere.Device && onDevice(context)
+        val r = if (device) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
+        val speech = intent(language)
         recognizer = r
         listening = true
         fun ended(end: VoiceEnd) {
             if (recognizer !== r) return
             recognizer = null
             listening = false
+            level = 0f
             r.destroy()
             note = voiceNote(end, voiceTitle(start, heard))
         }
-        fun words(results: Bundle?): String? = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+        fun words(results: Bundle?): String = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+        fun send(part: String) {
+            val all = listOf(heard, part).filter { it.isNotEmpty() }.joinToString(" ")
+            if (all.isNotEmpty()) onTitle(voiceTitle(start, all))
+        }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                // About -2 dB in silence to 10 when speaking.
+                if (recognizer === r) level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            override fun onError(error: Int) = ended(voiceEnd(error))
+            override fun onError(error: Int) {
+                if (recognizer !== r) return
+                val end = voiceEnd(error)
+                if (end == VoiceEnd.Silence && ++silences < MAX_SILENCES) {
+                    r.startListening(speech)
+                    return
+                }
+                ended(end)
+            }
             override fun onPartialResults(partialResults: Bundle?) {
-                val w = words(partialResults)?.takeIf { it.isNotEmpty() } ?: return
-                heard = w
-                onTitle(voiceTitle(start, w))
+                if (recognizer === r) send(words(partialResults))
             }
             override fun onResults(results: Bundle?) {
-                words(results)?.takeIf { it.isNotEmpty() }?.let {
-                    heard = it
-                    onTitle(voiceTitle(start, it))
-                }
-                ended(if (heard.isEmpty()) VoiceEnd.Silence else VoiceEnd.Done)
+                if (recognizer !== r) return
+                val part = words(results)
+                send(part)
+                if (part.isNotEmpty()) heard = listOf(heard, part).filter { it.isNotEmpty() }.joinToString(" ")
+                r.startListening(speech)
             }
         })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        r.startListening(intent)
+        r.startListening(speech)
     }
+
+    private fun intent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
 
     /** Stops listening: what was heard so far stays. */
     fun stop() {
         val r = recognizer ?: return
         recognizer = null
         listening = false
+        level = 0f
         r.destroy()
     }
 
     companion object {
         private const val PREFS = "ensydo.voice"
         private const val EXPLAINED = "explained"
+        private const val MAX_SILENCES = 3
 
         /** A recognizer this device has (none: no mic, ✓ as before, the web's Brave). */
-        fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+        fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context) || onDevice(context)
 
-        /** The recognizer runs on the phone (Android 12's on-device one): what's said doesn't leave it. */
+        /** The phone has an on-device recognizer (Android 12's): what it hears doesn't leave the phone. */
         fun onDevice(context: Context): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
     }
@@ -174,6 +290,8 @@ fun rememberVoiceInput(): VoiceInput? {
     val context = LocalContext.current
     val voice = remember(context) { if (VoiceInput.available(context)) VoiceInput(context) else null }
     DisposableEffect(voice) { onDispose { voice?.stop() } }
+    // Leaving the app ends it: the mic isn't kept on in the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { voice?.stop() }
     return voice
 }
 
@@ -185,7 +303,6 @@ fun rememberVoiceInput(): VoiceInput? {
 @Composable
 fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
     val c = LocalColors.current
-    val context = LocalContext.current
     val density = LocalDensity.current
     val current by rememberUpdatedState(title)
     val set by rememberUpdatedState(onTitle)
@@ -194,6 +311,8 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
     }
     fun go() = if (voice.allowed) voice.start(current, set) else ask.launch(Manifest.permission.RECORD_AUDIO)
     val label = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_speak)
+    // Where it'd be turned into text, looked before the explanation can show.
+    LaunchedEffect(voice) { voice.look() }
     Box {
         PressBox(
             onClick = {
@@ -204,14 +323,27 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
                 }
             },
             modifier = Modifier
-                .size(42.dp)
+                .height(42.dp)
+                .widthIn(min = 42.dp)
                 .testTag(if (voice.listening) "voice-stop" else "voice-speak")
                 .semantics { contentDescription = label },
             shape = CircleShape,
             fill = if (voice.listening) c.destructive else c.primary,
-            pressed = Ok.mix(Color.Black, c.primary, 0.12f),
+            pressed = Ok.mix(Color.Black, if (voice.listening) c.destructive else c.primary, 0.12f),
         ) {
-            Ico(LucidePaths.Mic, c.onPrimary, 22.dp)
+            if (voice.listening) {
+                // Listening (the web's red pill): a stop square and the voice's level in three bars.
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(14.dp).background(c.onPrimary, RoundedCornerShape(4.dp)))
+                    Row(Modifier.height(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (k in VOICE_BARS) {
+                            Box(Modifier.width(3.dp).height(voiceBar(voice.level, k).dp).background(c.onPrimary, CircleShape))
+                        }
+                    }
+                }
+            } else {
+                Ico(LucidePaths.Mic, c.onPrimary, 22.dp)
+            }
         }
         val note = voice.note
         if (note != null) {
@@ -232,7 +364,7 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
             }
         }
     }
-    VoiceExplain(voice.explaining, VoiceInput.onDevice(context), onLater = { voice.explaining = false }) {
+    VoiceExplain(voice.explaining, voice.info, onLater = { voice.explaining = false }) {
         voice.markExplained()
         voice.explaining = false
         go()
@@ -241,13 +373,13 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
 
 /** Before the first use (`voice-explain`): where what's said is turned into text, and that the mic is asked for next. */
 @Composable
-private fun VoiceExplain(visible: Boolean, onDevice: Boolean, onLater: () -> Unit, onGo: () -> Unit) {
+private fun VoiceExplain(visible: Boolean, info: VoiceInfo?, onLater: () -> Unit, onGo: () -> Unit) {
     EnsydoSheet(visible = visible, onDismiss = onLater) {
         val c = LocalColors.current
         val pad = Modifier.padding(horizontal = 20.dp)
         Txt(stringResource(R.string.voice_explain_title), Type.section, c.foreground, pad.padding(top = 8.dp, bottom = 8.dp))
         Txt(
-            stringResource(if (onDevice) R.string.voice_explain_device else R.string.voice_explain_phone) + " " + stringResource(R.string.voice_explain_text_only),
+            voiceExplanation(info) + " " + stringResource(R.string.voice_explain_text_only),
             Type.row,
             c.mutedForeground,
             pad.padding(bottom = 8.dp).testTag("voice-explain-where"),
