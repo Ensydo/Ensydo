@@ -269,3 +269,49 @@ async fn a_move_back_brings_the_bytes_where_the_cleanup_stopped_before_the_row()
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
+
+#[tokio::test]
+async fn a_copy_over_a_smaller_file_counts_its_size_within_the_quota() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (list, other) = (db.list(ann).await, db.list(ann).await);
+    let (mut files, dir) = files();
+    files.cfg.quota_bytes = 1500;
+    let id = new_id();
+    for (space, body) in [(list, vec![3; 2]), (other, vec![3; 900])] {
+        let up = upload(space, id, ann);
+        put_file(&db.pool, &files, up, Body::from(body))
+            .await
+            .unwrap();
+    }
+    let copy = Copy {
+        from: other,
+        source: id,
+        space: list,
+        id,
+        item: new_id(),
+        user: ann,
+    };
+    let used = async || {
+        let conn = db.pool.get().await.unwrap();
+        ensydo_server::files::used_bytes(&**conn, ann)
+            .await
+            .unwrap()
+    };
+    // 900 more don't fit: nothing changes, the file neither.
+    assert!(copy_file_to(&db.pool, &files, copy).await.is_err());
+    assert_eq!(used().await, 902);
+    let at = dir.join(list.to_string()).join(id.to_string());
+    assert_eq!(std::fs::read(&at).unwrap().len(), 2);
+
+    files.cfg.quota_bytes = 1800;
+    copy_file_to(&db.pool, &files, copy).await.unwrap();
+    assert_eq!(used().await, 1800);
+    assert_eq!(std::fs::read(&at).unwrap().len(), 900);
+    // Again (Undo) needs no more room, even over the quota.
+    files.cfg.quota_bytes = 1000;
+    copy_file_to(&db.pool, &files, copy).await.unwrap();
+    assert_eq!(used().await, 1800);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
