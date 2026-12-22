@@ -94,6 +94,11 @@ fn seen(log: &Log) -> Vec<(Uuid, Urgency)> {
     log.lock().unwrap().clone()
 }
 
+/// The app's own pool, as small as it goes.
+fn one_connection(url: &str) -> Pool {
+    db::connect(&format!("{url}?max=1")).unwrap()
+}
+
 struct World {
     app: Router,
     pool: Pool,
@@ -112,7 +117,7 @@ fn world(url: &str) -> World {
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    let mut state = AppState::new(config, one_connection(url), "test".into(), 7).unwrap();
     let log = Log::default();
     // No debounce: every change that wakes anyone is sent at once and can be counted.
     state.push.waker = Waker::new(

@@ -71,6 +71,11 @@ async fn fresh_db(admin: &str) -> (String, String) {
     (url, name)
 }
 
+/// The app's own pool, as small as it goes.
+fn one_connection(url: &str) -> Pool {
+    db::connect(&format!("{url}?max=1")).unwrap()
+}
+
 struct World {
     app: Router,
     pool: Pool,
@@ -98,7 +103,7 @@ fn world_with(url: &str, more: &[(&str, &str)]) -> World {
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    let mut state = AppState::new(config, one_connection(url), "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = Some(sender);
     let state = Arc::new(state);
