@@ -57,7 +57,7 @@ class ForgetFilesTest {
         val local = com.ensydo.nativeapp.core.Transfers.localOf(app).apply { mkdirs() }
         File(local, "a.local").writeBytes(byteArrayOf(1, 2, 3))
         val db = File(app.filesDir, "local-test.db").apply { writeText("db") }
-        Thread { AppViewModel.deletedLocally(app, com.ensydo.nativeapp.core.DeviceKeys(app), db) }.apply { start() }.join()
+        Thread { AppViewModel.deletedLocally(app, com.ensydo.nativeapp.core.DeviceKeys(app), db, move = false) }.apply { start() }.join()
         assertFalse(local.exists())
         assertFalse(db.exists())
     }

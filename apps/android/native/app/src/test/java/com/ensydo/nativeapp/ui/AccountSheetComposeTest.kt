@@ -150,6 +150,32 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_offline))
     }
 
+    /** A profile's tasks that go in once online: said quietly in the sheet, never over the app (round 5, M1). */
+    // @feature:sync.local-tasks-choice
+    @Test
+    fun tasksThatWaitForTheNetworkAreSaidInTheSheet() {
+        var waiting by androidx.compose.runtime.mutableStateOf<Long?>(12)
+        rule.setContent { EnsydoTheme { AccountSheetBody(previewAccount.copy(sync = SyncShown.Offline, waiting = waiting), actions) } }
+        rule.onNodeWithText("12 tasks from this phone will be added when you're online.").assertExists()
+        rule.runOnIdle { waiting = 0 }
+        rule.onNodeWithText("The lists from this phone will be added when you're online.").assertExists()
+        rule.runOnIdle { waiting = null }
+        rule.onNodeWithTag("account-local-waiting").assertDoesNotExist()
+    }
+
+    /** A Start syncing's kept tasks that can't be read: said while signed in to an account too (round 6, L-g). */
+    // @feature:sync.start
+    @Test
+    fun keptTasksThatCantBeReadAreSaidInTheSheet() {
+        var unreadable by androidx.compose.runtime.mutableStateOf<Boolean?>(false)
+        rule.setContent { EnsydoTheme { AccountSheetBody(previewAccount.copy(unreadable = unreadable), actions) } }
+        rule.onNodeWithText(str(R.string.start_move_unreadable_account)).assertExists()
+        rule.runOnIdle { unreadable = true }
+        rule.onNodeWithText(str(R.string.start_move_broken_account)).assertExists()
+        rule.runOnIdle { unreadable = null }
+        rule.onNodeWithTag("account-local-unreadable").assertDoesNotExist()
+    }
+
     // @feature:onboarding.local-mode
     @Test
     fun aProfileOnThisDeviceSaysSoWithNoSyncOrLogOut() {

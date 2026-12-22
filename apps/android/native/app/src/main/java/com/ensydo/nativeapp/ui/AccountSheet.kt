@@ -79,6 +79,10 @@ data class AccountView(
     val reply: Boolean = false,
     /** The user's circle as their profile has it (Browse's `me`); null: the email's letter. */
     val avatar: CardAssignee? = null,
+    /** A profile's tasks that go into this account once it's online (`sync.local-tasks-choice`): their count; null: none wait. */
+    val waiting: Long? = null,
+    /** A Start syncing's kept tasks that can't be read (`sync.start`): true for good, false for now; null: none. */
+    val unreadable: Boolean? = null,
 ) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
@@ -108,6 +112,8 @@ class AccountActions(
     val onLogout: () -> Unit,
     /** Update, for a sync the server refused for this version; null: the site's download page ([openUpdate]). */
     val onUpdate: (() -> Unit)? = null,
+    /** Start syncing, for a profile on this device only (`sync.start`). */
+    val onStartSync: (() -> Unit)? = null,
 )
 
 /**
@@ -160,7 +166,9 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
         val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error || view.limit != null
         val syncNow = stringResource(R.string.sync_now)
         if (view.local) {
-            // Nothing syncs: no sync line.
+            // Nothing syncs: no sync line, but the way to start.
+            // @feature:sync.start
+            actions.onStartSync?.let { MenuRow(LucidePaths.RefreshCw, stringResource(R.string.sync_start), tag = "start-syncing", onClick = it) }
         } else if (!bad) {
             // All well: one quiet line with Sync now as an icon, inert while a sync runs.
             Row(
@@ -228,6 +236,44 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                         )
                     }
                 }
+            }
+        }
+        // A profile's tasks that wait for the network to go into the account: said here, quietly,
+        // never over the app (the question's Not now, or a quiet Add that was offline).
+        // @feature:sync.local-tasks-choice
+        view.waiting?.let { n ->
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-waiting"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
+                Txt(
+                    if (n > 0) pluralStringResource(R.plurals.local_waiting, n.toInt(), n.toInt()) else stringResource(R.string.local_waiting_lists),
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier.weight(1f),
+                    maxLines = Int.MAX_VALUE,
+                )
+            }
+        }
+        // Kept tasks of a Start syncing that can't be read: said here too, quietly (on the start
+        // screen once signed out, with their Delete).
+        // @feature:sync.start
+        view.unreadable?.let { broken ->
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-unreadable"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
+                Txt(
+                    stringResource(if (broken) R.string.start_move_broken_account else R.string.start_move_unreadable_account),
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier.weight(1f),
+                    maxLines = Int.MAX_VALUE,
+                )
             }
         }
         // The theme: beside its name, or below it where large letters need the whole width.

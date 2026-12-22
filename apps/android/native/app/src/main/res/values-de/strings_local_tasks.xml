@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start syncing for a profile on this phone only, and the question after the log-in (a1jkqT0O). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="sync_start">Synchronisieren starten</string>
+    <string name="local_tasks_title_phone">Auf diesem Handy gibt es schon Aufgaben</string>
+    <plurals name="local_tasks_made">
+        <item quantity="one">%1$s wurde hier angelegt, bevor du dich bei %2$s angemeldet hast.</item>
+        <item quantity="other">%1$s wurden hier angelegt, bevor du dich bei %2$s angemeldet hast.</item>
+    </plurals>
+    <string name="local_tasks_made_unknown">Hier wurden Aufgaben angelegt, bevor du dich bei %1$s angemeldet hast.</string>
+    <plurals name="local_n_tasks">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+    <plurals name="local_n_lists">
+        <item quantity="one">%d Liste</item>
+        <item quantity="other">%d Listen</item>
+    </plurals>
+    <string name="local_and">%1$s und %2$s</string>
+    <string name="local_tasks_inbox">Aufgaben im Eingang kommen in deinen Eingang</string>
+    <string name="local_tasks_lists">Listen kommen so, wie sie sind, neben deine</string>
+    <string name="local_tasks_unchanged">In deinem Konto wird nichts geändert oder ersetzt</string>
+    <string name="local_tasks_add">Zu meinem Konto hinzufügen</string>
+    <string name="local_tasks_adding">Wird hinzugefügt…</string>
+    <string name="local_tasks_keep_phone">Nur auf diesem Handy weitermachen</string>
+    <string name="local_tasks_delete_phone">Von diesem Handy löschen…</string>
+    <string name="local_tasks_delete_title">Die hier angelegten Aufgaben löschen?</string>
+    <string name="local_tasks_delete_text">Sie sind nur hier: Ohne Sicherung sind sie für immer weg. In deinem Konto ändert sich nichts.</string>
+    <string name="local_tasks_delete_action">Löschen</string>
+    <string name="local_tasks_offline">Du bist offline. Sie bleiben auf diesem Handy und kommen in dein Konto, sobald du online bist.</string>
+    <string name="local_tasks_failed">Das hat nicht geklappt. Sie bleiben auf diesem Handy, bis du es noch einmal versuchst.</string>
+    <string name="sync_start_failed">Synchronisieren starten hat nicht geklappt. Deine Aufgaben sind alle noch auf diesem Handy.</string>
+    <string name="sync_start_files">Aufgaben mit Anhängen können von diesem Handy noch nicht in ein Konto umziehen. Deine Aufgaben sind alle noch hier.</string>
+    <string name="local_tasks_skipped">Einige davon ließen sich nicht hinzufügen; die anderen sind schon in deinem Konto. Alle bleiben auch auf diesem Handy: versuch es noch einmal, oder behalte oder lösche sie.</string>
+    <string name="sync_start_kept">Einige Aufgaben eines früheren Synchronisieren starten ließen sich nicht hinzufügen und sind noch auf diesem Handy, deshalb kann es noch nicht wieder starten.</string>
+    <string name="local_move_broken">Deine Aufgaben von vorher ließen sich nicht zurückholen: die auf diesem Handy aufbewahrte Kopie ist beschädigt. Lösch sie, um dieses Profil neu zu beginnen.</string>
+    <string name="local_move_back">Deine Aufgaben sind diesmal nicht zurückgekommen. Sie sind noch auf diesem Handy aufbewahrt, und die App versucht es beim nächsten Start noch einmal.</string>
+    <string name="start_move_locked">Deine Aufgaben sind auf diesem Handy aufbewahrt, lassen sich aber gerade nicht lesen. Versuch es gleich noch einmal.</string>
+    <string name="start_move_broken">Deine auf diesem Handy aufbewahrten Aufgaben lassen sich nicht mehr lesen.</string>
+    <string name="start_open_as_is">So öffnen, wie es ist</string>
+    <string name="start_delete_kept">Aufbewahrte Aufgaben löschen…</string>
+    <string name="local_delete_moving">Deine Aufgaben ziehen gerade um. Warte, bis sie umgezogen sind, dann lösch sie.</string>
+    <string name="start_move_back">Deine Aufgaben sind gerade nicht zurückgekommen. Sie sind noch auf diesem Handy aufbewahrt: versuch es noch einmal.</string>
+    <string name="local_moving_title">Deine Aufgaben ziehen um</string>
+    <string name="local_moving_text">Lass das hier kurz offen.</string>
+    <string name="local_tasks_not_now">Nicht jetzt</string>
+    <string name="local_tasks_partly">Einige davon sind schon in diesem Konto. Fügst du sie noch einmal hinzu, werden diese nicht kopiert, und bleibst du nur auf diesem Handy, bleiben sie trotzdem im Konto.</string>
+    <plurals name="local_waiting">
+        <item quantity="one">%d Aufgabe von diesem Handy wird hinzugefügt, sobald du online bist.</item>
+        <item quantity="other">%d Aufgaben von diesem Handy werden hinzugefügt, sobald du online bist.</item>
+    </plurals>
+    <string name="local_waiting_lists">Die Listen von diesem Handy werden hinzugefügt, sobald du online bist.</string>
+    <string name="start_move_bound">Auf diesem Handy ist jetzt ein anderes Profil, deshalb können deine aufbewahrten Aufgaben nicht dorthin zurück. Lösch sie, oder melde dich an, um sie einem Konto hinzuzufügen.</string>
+    <string name="start_move_bound_only">Auf diesem Handy ist jetzt ein anderes Profil, deshalb können deine aufbewahrten Aufgaben nicht dorthin zurück. Lösch sie, um weiterzumachen.</string>
+    <string name="local_tasks_not_pulled">Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem Handy: versuch es gleich noch einmal.</string>
+    <string name="sync_start_photos">Hier aufgenommene Fotos oder Scans sind noch nicht angehängt und können nicht mit deinen Aufgaben umziehen. Speichere oder verwirf sie zuerst bei ihren Aufgaben. Deine Aufgaben sind alle noch hier.</string>
+    <plurals name="sync_start_drafts">
+        <item quantity="one">%d nicht gesendeter Kommentar geht verloren.</item>
+        <item quantity="other">%d nicht gesendete Kommentare gehen verloren.</item>
+    </plurals>
+    <string name="sync_start_drafts_continue">Weiter</string>
+    <string name="start_move_unreadable_account">Von Synchronisieren starten auf diesem Handy aufbewahrte Aufgaben lassen sich gerade nicht lesen. Nichts wurde gelöscht.</string>
+    <string name="start_move_broken_account">Von Synchronisieren starten auf diesem Handy aufbewahrte Aufgaben lassen sich nicht mehr lesen.</string>
+</resources>
