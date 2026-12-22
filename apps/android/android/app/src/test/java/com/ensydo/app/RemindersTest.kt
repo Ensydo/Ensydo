@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -279,16 +280,52 @@ class RemindersTest : AppTest() {
 
     @Test
     fun doneFromTheNotificationArmsTheNextOccurrence() {
-        // Today's fired and shows; Done on it (x9r0Vqk6): tomorrow's alarm is armed by the Done
-        // itself, with no background run, though a snooze of today's is still stored.
+        // Today's fired and shows, and was snoozed; Done on it (x9r0Vqk6), the process killed
+        // as it drops the snooze: tomorrow's alarm is armed and the Done queued all the same.
         val tomorrow = now + 24 * hour - minute
         reminders(reminder("a", now - minute, "2026-10-20"), reminder("a", tomorrow, "2026-10-21"))
         Reminders.arm(c)
         Reminders.snooze(c, "a", "2026-10-20", "a", "", Reminders.SNOOZE_SHORT)
-        Reminders.done(c, "a", "2026-10-20")
+        Reminders.killedHere = { throw IllegalStateException("killed") }
+        try {
+            Reminders.done(c, "a", "2026-10-20")
+            fail("the kill")
+        } catch (_: IllegalStateException) {
+        } finally {
+            Reminders.killedHere = {}
+        }
         assertEquals(tomorrow, Store.prefs(c).getLong("nextAlarm", 0))
         assertEquals("done", queued().last().getString("type"))
-        assertFalse(Reminders.entries(c).any { it.occ == "2026-10-20" })
+        // The next start arms from what's stored: the same.
+        Store.prefs(c).edit().remove("nextAlarm").commit()
+        Reminders.arm(c)
+        assertEquals(tomorrow, Store.prefs(c).getLong("nextAlarm", 0))
+        assertEquals(listOf("a@2026-10-21"), entries())
+    }
+
+    @Test
+    fun aDoneOccurrencesSnoozeGoesWithItsMark() {
+        // Killed after the Done queued, before its snooze went: the snooze stays stored.
+        val tomorrow = now + 24 * hour - minute
+        reminders(reminder("a", now - minute, "2026-10-20"), reminder("a", tomorrow, "2026-10-21"))
+        Reminders.snooze(c, "a", "2026-10-20", "a", "", Reminders.SNOOZE_SHORT)
+        Reminders.killedHere = { throw IllegalStateException("killed") }
+        try {
+            Reminders.done(c, "a", "2026-10-20")
+        } catch (_: IllegalStateException) {
+        } finally {
+            Reminders.killedHere = {}
+        }
+        val done = queued().single { it.getString("type") == "done" }.getString("qid")
+        // The web code applies it and writes the snapshot after it: the mark goes, and the
+        // snooze of that occurrence with it, so it never fires for a done occurrence or hides
+        // tomorrow's.
+        Store.ack(c, JSONArray().put(done))
+        reminders(reminder("a", tomorrow, "2026-10-21"))
+        assertFalse(Reminders.isDone(c, "a", "2026-10-20"))
+        assertEquals(listOf("a@2026-10-21"), entries())
+        Reminders.arm(c)
+        assertEquals(tomorrow, Store.prefs(c).getLong("nextAlarm", 0))
     }
 
     @Test

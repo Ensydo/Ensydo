@@ -312,30 +312,18 @@ function runBackgroundJob(): boolean {
 }
 
 /**
- * How far away WorkManager's jobs are (ms), from JobScheduler's dump: the latest of the app's, so a
- * periodic run held for days isn't hidden by one due now; null if the app has none. A job's
- * `TIME=<earliest>:<latest>` says `+15m0s0ms` for one that waits, `-3s` or `none` for one that
- * may run now (a renewed periodic run's first run is at once: x9r0Vqk6), and a job with neither
- * has no `TIME=` at all: those wait 0.
+ * How far away the periodic background run is (ms; 0 when it may run now), as WorkManager has it
+ * (TestHooks' TEST_PERIODIC: the unique periodic work's WorkInfo), so another job of the app (the
+ * one-time `ensydo-now` run) can't stand in for it; null if there's no periodic run.
  */
 function periodicDelay(): number | null {
-  const dump = sh('dumpsys jobscheduler');
-  const jobs = new RegExp(
-    `JobStatus\\{[^}]*${PKG.replace(/[.\\]/g, '\\$&')}/androidx\\.work[^}]*\\}`,
-    'g',
-  );
-  let latest: number | null = null;
-  for (const [job] of dump.matchAll(jobs)) {
-    const earliest = /TIME=([^:\s}]+)/.exec(job)?.[1] ?? 'none';
-    let ms = 0;
-    if (earliest.startsWith('+')) {
-      for (const [, n, unit] of earliest.matchAll(/(\d+)(d|h|ms|m|s)/g)) {
-        ms += Number(n) * { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000, ms: 1 }[unit as 'd'];
-      }
-    }
-    latest = Math.max(latest ?? 0, ms);
-  }
-  return latest;
+  sh(`rm -f /data/data/${PKG}/files/native/test-periodic.json`);
+  sh(`am broadcast -n ${PKG}/.TestHooks -a ${PKG}.TEST_PERIODIC >/dev/null`);
+  const info = JSON.parse(
+    sh(`cat /data/data/${PKG}/files/native/test-periodic.json 2>/dev/null || true`) || '{}',
+  ) as { periodic?: boolean; next?: number };
+  if (!info.periodic || !info.next) return null;
+  return Math.max(0, info.next - phoneNow());
 }
 
 /**

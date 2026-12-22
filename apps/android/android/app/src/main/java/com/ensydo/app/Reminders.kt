@@ -217,16 +217,33 @@ object Reminders {
         val queued = Store.queue(c).objects().map { it.optString("qid") }.toSet()
         val cutoff = System.currentTimeMillis() - DONE_KEEP_MS
         val keep = JSONObject()
+        val dropped = HashSet<String>()
         for (k in done.keys()) {
             val m = done.optJSONObject(k)
-            if (m == null || m.optLong("at") < cutoff) continue
-            val qids = m.optJSONArray("qids") ?: JSONArray()
+            val qids = m?.optJSONArray("qids") ?: JSONArray()
             val still = JSONArray()
             for (i in 0 until qids.length()) if (qids.optString(i) in queued) still.put(qids.optString(i))
-            if (still.length() == 0) continue
+            if (m == null || m.optLong("at") < cutoff || still.length() == 0) {
+                dropped.add(k)
+                continue
+            }
             keep.put(k, JSONObject().put("qids", still).put("at", m.optLong("at")))
         }
         Store.prefs(c).edit().putString("done", keep.toString()).commit()
+        // A done occurrence's snoozes go with its mark: Done drops them only after it queued
+        // (x9r0Vqk6), and one left by a kill in between would come back once the mark is gone.
+        if (dropped.isNotEmpty()) dropLocalDone(c, dropped)
+    }
+
+    /** The local snoozes (not the test reminders) of the occurrences [keys] (`id|occ`). */
+    private fun dropLocalDone(c: Context, keys: Set<String>) {
+        val all = local(c)
+        val keep = JSONArray()
+        for (r in all.objects()) {
+            if (!r.optBoolean("test") && doneKey(r.optString("id"), r.optString("occ")) in keys) continue
+            keep.put(r)
+        }
+        if (keep.length() != all.length()) putLocal(c, keep)
     }
 
     /** A task's current occurrence ("" if it has no reminders here). */
@@ -553,9 +570,14 @@ object Reminders {
         // (x9r0Vqk6), and a repeating task's next reminder mustn't wait for a background run.
         markDone(c, itemId, o, qid)
         Store.enqueue(c, q)
-        // Its snoozes go after: the mark already keeps them from firing (entries).
+        // Its snoozes go after: the mark already keeps them from firing (entries), and once the
+        // mark is forgotten they go with it (forgetApplied), so a kill here loses nothing.
+        killedHere()
         dropLocal(c, itemId)
     }
+
+    /** Tests only: runs where Done drops the task's snoozes, to stand for a kill there. */
+    internal var killedHere: () -> Unit = {}
 
     /**
      * When a snooze ends: SNOOZE_SHORT in SNOOZE_MINUTES, SNOOZE_MORNING the next morning at
