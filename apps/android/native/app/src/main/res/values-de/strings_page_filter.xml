@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page filter (F, ⋮'s Filter tasks): the web's messages of the same names. -->
+<resources>
+    <string name="filter_tasks">Aufgaben filtern</string>
+    <string name="filter_close">Filter schließen</string>
+</resources>

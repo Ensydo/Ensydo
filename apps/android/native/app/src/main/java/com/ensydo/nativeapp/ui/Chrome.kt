@@ -60,6 +60,10 @@ class Chrome {
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
     var listDescribed by mutableStateOf<Boolean?>(null)
 
+    /** A page whose tasks can be filtered by typing is on screen: ⋮'s Filter tasks opens its field; null: none is. */
+    // @feature:views.page-filter
+    var pageFilter by mutableStateOf<(() -> Unit)?>(null)
+
     /** ⋮'s Add/Edit description was picked: the list's page opens its description and focuses it (a nonce). */
     var describe by mutableStateOf(0L)
 
