@@ -45,6 +45,7 @@ pub mod delete_account;
 pub mod draft_card;
 pub mod event_text;
 mod held;
+pub mod invitations;
 mod kept;
 pub mod link;
 pub mod list;
@@ -105,6 +106,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub use self::cx::QuickSource;
+pub(crate) use self::invitations::invitations;
 pub(crate) use self::people::people;
 pub(crate) use self::update::follow;
 pub use self::update::{calendar_write, resolve, update};
@@ -350,6 +352,9 @@ pub enum ScreenKey {
     },
     /// The external calendars and how their fetching goes (Settings).
     Calendars,
+    /// Invitations to shared lists that wait for an answer ([`invitations`]): the core asks the
+    /// server for them while it's shown. Show it only with an account.
+    Invitations,
     /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
     Calendar {
         /// The month, `YYYY-MM`; none: today's.
@@ -625,6 +630,8 @@ pub enum Screen {
     SmartBoard(Box<smart_board::SmartBoard>),
     /// [`ScreenKey::Members`].
     Members(Box<members::MembersScreen>),
+    /// [`ScreenKey::Invitations`].
+    Invitations(Box<invitations::InvitationsScreen>),
     /// [`ScreenKey::DeleteAccount`].
     DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
@@ -815,6 +822,8 @@ pub struct Screens {
     asking: BTreeSet<String>,
     /// Members screens shown in this step: told once, by [`people`].
     unannounced: BTreeSet<ScreenKey>,
+    /// The invitations the server gave last ([`invitations`]).
+    invites: invitations::InvitesSlot,
     /// The external calendars: their kept files, occurrences and fetches.
     calendars: calendars::Calendars,
     /// The records in `builder` that have a part in reminders (`concerns_reminders`), kept as
@@ -852,6 +861,16 @@ impl Screens {
             picks.done.extend(done.iter().cloned());
         }
         picks
+    }
+
+    /// The user's own profile ([`invitations::own_profile`]), once the spaces were read.
+    fn own_profile(&self, v: &ViewData, cx: &Cx) -> Option<invitations::OwnProfile> {
+        invitations::own_profile(
+            v,
+            self.spaces_read.then_some(self.spaces.as_slice()),
+            cx.me.as_deref(),
+            cx.email.as_deref(),
+        )
     }
 
     fn compute(&self, key: &ScreenKey) -> Screen {
@@ -960,7 +979,19 @@ impl Screens {
             }
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
-                Screen::Settings(Box::new(settings::build(v, self.settings_fields())))
+                let mut s = settings::build(v, self.settings_fields());
+                s.profile = self.own_profile(v, cx);
+                Screen::Settings(Box::new(s))
+            }
+            ScreenKey::Invitations => {
+                let own = self.own_profile(v, cx);
+                let kept = self.invites.data.as_deref().unwrap_or_default();
+                Screen::Invitations(Box::new(invitations::build(
+                    v,
+                    kept,
+                    own.as_ref(),
+                    cx.email.as_deref(),
+                )))
             }
             ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
                 v,
@@ -1268,6 +1299,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::AreaBoard { .. }
             | ScreenKey::CalendarLayers
             | ScreenKey::Alarms
+            | ScreenKey::Invitations
+            | ScreenKey::Settings
     )
 }
 
