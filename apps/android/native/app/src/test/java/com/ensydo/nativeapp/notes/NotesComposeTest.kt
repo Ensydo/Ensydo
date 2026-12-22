@@ -1,9 +1,16 @@
 package com.ensydo.nativeapp.notes
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
@@ -35,6 +42,20 @@ abstract class NotesComposeTest {
     protected fun count(tag: String) = rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().size
 
     protected fun await(until: () -> Boolean) = rule.await(until)
+}
+
+/**
+ * A phone's touch slop, 8 dp: Robolectric's is 16 px at density 1, so a list there starts to scroll
+ * later than on any phone (and than a row's own 10 dp).
+ */
+@Composable
+fun PhoneTouch(content: @Composable () -> Unit) {
+    val base = LocalViewConfiguration.current
+    val slop = with(LocalDensity.current) { 8.dp.toPx() }
+    CompositionLocalProvider(
+        LocalViewConfiguration provides remember(base, slop) { object : ViewConfiguration by base { override val touchSlop = slop } },
+        content = content,
+    )
 }
 
 /**

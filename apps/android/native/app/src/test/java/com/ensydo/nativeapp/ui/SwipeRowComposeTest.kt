@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -20,8 +23,10 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.RowSwipe
 import com.ensydo.nativeapp.screens.settings.SettingsModel
@@ -323,5 +328,77 @@ class SwipeRowComposeTest : NotesComposeTest() {
         assertEquals(listOf("start:t1", "end:true"), lifts)
         assertTrue(picked.isEmpty())
         assertEquals(0, opened)
+    }
+
+    /** Rows in a list that scrolls, as every page has them; [steps] is one finger's steps from the third row on. */
+    private fun onAScrollingList(steps: androidx.compose.ui.test.TouchInjectionScope.() -> Unit): LazyListState {
+        val list = LazyListState()
+        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { lifts += "end:$it" })
+        rule.setContent {
+            PhoneTouch { EnsydoTheme {
+                val ui = remember { Chrome() }
+                CompositionLocalProvider(
+                    LocalRowSelection provides RowSelection(toggle = { picked += "toggle:$it" }, hold = { picked += it }),
+                    LocalRowDrag provides drag,
+                    LocalSynced provides published(),
+                ) {
+                    LazyColumn(Modifier.fillMaxWidth().height(300.dp).testTag("rows"), list) {
+                        items(40) { i ->
+                            val row = task.copy(id = "t$i")
+                            SwipeRow(row, ui, { t, d -> checked += t.id to d }) {
+                                TaskRow(row, ui, onOpen = { opened++ }, onCheck = { t, d -> checked += t.id to d })
+                            }
+                        }
+                    }
+                }
+            } }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("rows").performTouchInput {
+            down(Offset(300f, 150.dp.toPx()))
+            steps()
+            up()
+        }
+        rule.waitForIdle()
+        return list
+    }
+
+    private fun nothingHappened() {
+        assertTrue("lifted: $lifts", lifts.isEmpty())
+        assertTrue("picked: $picked", picked.isEmpty())
+        assertTrue("checked: $checked", checked.isEmpty())
+        assertEquals(0, opened)
+    }
+
+    // The row moves along under the finger once the list scrolls: that's no finger held still.
+    // @feature:tasks.move
+    @Test
+    fun a_very_slow_scroll_is_no_hold() {
+        val list = onAScrollingList { repeat(80) { moveBy(Offset(0f, -1f), delayMillis = 16) } }
+        assertTrue("scrolled", list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 20)
+        nothingHappened()
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun a_scroll_that_stops_with_the_finger_down_is_no_hold() {
+        val list = onAScrollingList {
+            // Just past the list's own slop, within the row's.
+            repeat(9) { moveBy(Offset(0f, -1.dp.toPx()), delayMillis = 16) }
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
+            moveBy(Offset.Zero)
+        }
+        assertTrue("scrolled", list.firstVisibleItemScrollOffset > 0)
+        nothingHappened()
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun a_slow_scroll_that_drifts_sideways_is_no_swipe() {
+        onAScrollingList {
+            repeat(40) { moveBy(Offset(0f, -1.dp.toPx()), delayMillis = 8) }
+            repeat(40) { moveBy(Offset(6.dp.toPx(), 0f), delayMillis = 8) }
+        }
+        nothingHappened()
     }
 }
