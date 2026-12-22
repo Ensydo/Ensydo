@@ -168,12 +168,27 @@ cli_sees() {
   return 1
 }
 
-# Signs the app in, from its sign-in sheet on screen, and waits for the text $2 (a task of the
-# account) to show. $1: the filled sheet's screenshot name, or empty for none.
+# Opens the sign-in sheet of a signed-out app: Log in on its start screen, unless the sheet is
+# there already. Up to $1 seconds (default 60); returns 1 when it never came.
+open_sign_in() {
+  local end=$((SECONDS + ${1:-60}))
+  while [ "$SECONDS" -lt "$end" ]; do
+    dump > "$OUT/ui.xml"
+    grep -q 'resource-id="signin-email"' "$OUT/ui.xml" && return 0
+    if grep -q 'resource-id="start-login"' "$OUT/ui.xml"; then tap start-login; fi
+    sleep 1
+  done
+  echo "the sign-in sheet never opened" >&2
+  cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
+  return 1
+}
+# Signs the app in, from its start screen or its sign-in sheet, and waits for the text $2 (a task
+# of the account) to show. $1: the filled sheet's screenshot name, or empty for none.
 sign_in() {
   # Keys meant for one field can still land in the one before it (the server read
   # "…example.test", run 49883993977), so read every field back and fill again what's wrong.
   local filled try tunnel
+  open_sign_in
   filled=
   for _ in 1 2 3; do
     fill signin-server "$app_server"
