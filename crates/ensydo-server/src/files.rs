@@ -625,6 +625,11 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
             .store
             .copy((req.from, req.source), (req.space, req.id))
             .await?;
+        // Deleted while it was copied: the copy goes too.
+        let there = exists(&**pool.get().await?, req.space, req.id).await?;
+        if !there {
+            files.store.delete(req.space, req.id).await?;
+        }
         return Ok(());
     }
     if exists(&**db, req.space, req.id).await? {

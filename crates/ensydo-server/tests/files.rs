@@ -23,7 +23,9 @@ use ensydo_server::auth::create_password_user;
 use ensydo_server::config::FilesConfig;
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
-use ensydo_server::files::{Copy, Files, Upload, clean_up_files, copy_file_to, put_file};
+use ensydo_server::files::{
+    Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, put_file,
+};
 use uuid::Uuid;
 
 #[expect(
@@ -340,6 +342,54 @@ async fn the_cleanup_takes_a_deleted_lists_files_at_once() {
     assert!(!dir.join(list.to_string()).join(id.to_string()).exists());
     assert_eq!(db.rows(other).await, [id], "within its day");
     drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (list, other) = (db.list(ann).await, db.list(ann).await);
+    let (files, dir) = files();
+    let id = new_id();
+    for space in [list, other] {
+        let up = upload(space, id, ann);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    // Large, so the copy is still running when the file is deleted.
+    let source = dir.join(other.to_string()).join(id.to_string());
+    std::fs::write(&source, vec![7; 300_000_000]).unwrap();
+    let item = new_id();
+    let copy = copy_file_to(
+        &db.pool,
+        &files,
+        Copy {
+            from: other,
+            source: id,
+            space: list,
+            id,
+            item,
+            user: ann,
+        },
+    );
+    let delete = async {
+        let conn = db.pool.get().await.unwrap();
+        let taken = "select 1 from files where space_id = $1 and item_id = $2";
+        while conn
+            .query_opt(taken, &[&list, &item])
+            .await
+            .unwrap()
+            .is_none()
+        {}
+        delete_file(&db.pool, &files, list, id, ann).await.unwrap();
+    };
+    let (copied, ()) = tokio::join!(copy, delete);
+    copied.unwrap();
+    assert!(db.rows(list).await.is_empty());
+    assert!(!dir.join(list.to_string()).join(id.to_string()).exists());
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
