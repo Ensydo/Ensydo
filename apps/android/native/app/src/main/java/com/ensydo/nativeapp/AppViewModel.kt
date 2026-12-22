@@ -2275,7 +2275,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
-    fun createList(name: String, board: Boolean, color: String?, icon: String?, template: String? = null) {
+    fun createList(name: String, board: Boolean, color: String?, icon: String?, template: String? = null, into: String? = null) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
@@ -2284,6 +2284,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .put("color", color ?: JSONObject.NULL).put("icon", icon ?: JSONObject.NULL)
                 // @feature:tasks.templates
                 .apply { if (template != null) put("template", template) }
+                // The area it goes in (the sheet's Area, else the area shown).
+                .apply { if (into != null) put("into", into) }
         }
     }
 

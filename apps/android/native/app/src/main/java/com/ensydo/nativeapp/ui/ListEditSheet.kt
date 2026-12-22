@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseTemplate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,8 +60,15 @@ fun ListEditBody(
     area: Boolean = false,
     /** The templates a new list can be made from (the core's Browse `templates`). */
     templates: List<BrowseTemplate> = emptyList(),
-    /** [template]: the template a new list is made from, null for an empty one. */
-    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?) -> Unit,
+    /** The areas a new list can go in ([newListAreas]); its Area row shows while there are two or more. */
+    areas: List<BrowseArea> = emptyList(),
+    /** The area a new list starts in (the area page shown), else the first of [areas]. */
+    startArea: String? = null,
+    /**
+     * [template]: the template a new list is made from, null for an empty one. [into]: the area it
+     * goes in (the Area row's, else [startArea]), null for none (the web's `newList` `into`).
+     */
+    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?, into: String?) -> Unit,
 ) {
     val creating = name == null
     var text by rememberSaveable { mutableStateOf(name.orEmpty()) }
@@ -68,6 +76,8 @@ fun ListEditBody(
     var colour by rememberSaveable { mutableStateOf(color) }
     var glyph by rememberSaveable { mutableStateOf(icon) }
     var template by rememberSaveable { mutableStateOf<String?>(null) }
+    // (The first area: where a list without one shows)
+    var into by rememberSaveable { mutableStateOf(areas.firstOrNull { it.id == startArea }?.id ?: areas.firstOrNull()?.id) }
     var picking by rememberSaveable { mutableStateOf(false) }
     // The core's swatches for the colour held, asked for when the sheet opens (off the main thread,
     // as the picker does), so the second page has them; a pick's answer brings the next colour's.
@@ -133,6 +143,9 @@ fun ListEditBody(
                 }
             }
         }
+        if (creating && !area && areas.size > 1) {
+            AreaPick(areas, into, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { into = it }
+        }
         // @feature:tasks.templates
         if (creating && !area && templates.isNotEmpty()) {
             TemplatePick(templates, template, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { id ->
@@ -151,7 +164,7 @@ fun ListEditBody(
         }
         PrimaryButton(stringResource(save), "list-save") {
             // Only what was changed: a list the sheet couldn't read the looks of keeps them.
-            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template)
+            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea)
         }
     }
 }
@@ -201,5 +214,5 @@ private fun ListEditBodyPreview() {
     val colors = object : ColorPicker {
         override suspend fun pick(color: String?, change: ColorPick?) = ColorChoice(color, ColorPanel(color == null, emptyList(), null))
     }
-    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _, _ -> } }
+    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _, _, _ -> } }
 }

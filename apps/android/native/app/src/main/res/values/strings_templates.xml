@@ -2,4 +2,5 @@
 <resources>
     <string name="template">Template</string>
     <string name="template_none">Empty list</string>
+    <string name="list_area">Area</string>
 </resources>
