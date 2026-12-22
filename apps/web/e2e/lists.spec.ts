@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   account,
   addTask,
@@ -1201,9 +1201,11 @@ test("desktop: a section's Add a task and N over a task write a new task in plac
   await expect(near).toHaveText(['Trip']);
   // (Only the check: no section icon.)
   await expect(near.locator('svg')).toHaveCount(1);
-  const textLeft = (l: Locator) =>
-    l.locator('span.truncate').evaluate((el) => el.getBoundingClientRect().left);
-  expect(await textLeft(near)).toBeCloseTo(await textLeft(a.getByTestId('move-near-list')), 0);
+  // (Both in one frame: the menu may still be growing open, and each moves with it.)
+  const [listLeft, nearLeft] = await a
+    .locator(':is([data-testid=move-near-list], [data-testid=move-near]) span.truncate')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+  expect(nearLeft).toBeCloseTo(listLeft!, 0);
   await expect(a.getByRole('menu').last().getByRole('separator')).toHaveCount(1);
   await a.screenshot({ path: test.info().outputPath('move-menu-near.png') });
   await a.keyboard.press('Escape');
