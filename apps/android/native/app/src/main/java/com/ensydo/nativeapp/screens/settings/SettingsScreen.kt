@@ -1,9 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import android.Manifest
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +47,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.reminders.HealthFix
+import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
 import androidx.compose.foundation.lazy.LazyListScope
 import com.ensydo.nativeapp.ui.NotYet
 import com.ensydo.nativeapp.nav.Route
@@ -125,7 +123,6 @@ fun SettingsScreen(
     val spoken = language?.state?.collectAsState()?.value
     val notify by device.state.collectAsState()
     val context = LocalContext.current
-    val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     // Again when the app comes back: from the system's settings, or its prompt; and the language,
     // which the system's App languages page may have changed meanwhile.
@@ -134,18 +131,7 @@ fun SettingsScreen(
         language?.load()
         onPauseOrDispose { }
     }
-    val settingsPage = { runCatching { context.startActivity(device.systemSettings()) } }
-    // Whether Android would explain before the prompt, read off the main thread around it: false
-    // before and after a refusal means it showed no prompt (refused for good), and its settings
-    // page is where they're allowed. A refusal in the prompt itself is the user's answer.
-    val explains = suspend {
-        activity?.let { a -> withContext(Dispatchers.IO) { a.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) } } ?: false
-    }
-    var explainedBefore by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        device.refresh()
-        if (!granted) scope.launch { if (!explainedBefore && !explains()) settingsPage() }
-    }
+    val turnOn = rememberTurnOnNotifications(device::refresh)
     SettingsContent(
         look ?: Appearance(),
         (settings as? ScreenState.Ready)?.model,
@@ -156,17 +142,15 @@ fun SettingsScreen(
         language = spoken,
         onLanguage = { language?.set(it) },
         device = notify,
-        onDevice = {
-            if (notify.allowed != true && notify.asks) {
-                scope.launch {
-                    explainedBefore = explains()
-                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            } else {
-                settingsPage()
+        onDevice = turnOn,
+        onTest = device::test,
+        onFix = { what ->
+            scope.launch {
+                val pages = withContext(Dispatchers.IO) { device.fix(what) }
+                pages.firstOrNull { runCatching { context.startActivity(it) }.isSuccess }
             }
         },
-        onTest = device::test,
+        onTestLater = device::testLater,
         page = page,
         onBack = onBack,
         version = BuildConfig.VERSION_NAME,
@@ -189,7 +173,8 @@ fun SettingsScreen(
  * to the core ([onSync], a field and its value; [onSyncAll], several in one change) and shows once
  * the core publishes it. [language] is this device's language (`null`: no choice, before Android
  * 13), [device] its notifications:
- * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one.
+ * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one,
+ * [onFix] opens the system's page for a check of On this phone, [onTestLater] sends a test reminder in a minute.
  * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
  * the app's (About), [onLink] follows one of About's links, and [onDeleteLocal] deletes everything
  * on this device (Your data); [tags] renames, removes and colours a tag (Tags).
@@ -207,6 +192,8 @@ fun SettingsContent(
     device: DeviceNotify = DeviceNotify(),
     onDevice: () -> Unit = {},
     onTest: () -> Unit = {},
+    onFix: (HealthFix) -> Unit = {},
+    onTestLater: () -> Unit = {},
     page: String = "appearance",
     onBack: () -> Unit = {},
     version: String = "",
@@ -229,7 +216,7 @@ fun SettingsContent(
     Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }

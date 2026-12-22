@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import com.ensydo.nativeapp.reminders.HealthFix
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -30,6 +31,9 @@ class SettingsPageArgs(
     val dev: DevState = DevState(),
     val onDev: ((DevState) -> DevState) -> Unit = {},
     val onDeveloper: () -> Unit = {},
+    /** On this phone: a check's Fix, and the test reminder in a minute. */
+    val onFix: (HealthFix) -> Unit = {},
+    val onTestLater: () -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

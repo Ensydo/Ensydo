@@ -443,6 +443,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val alarmsWatch = screens.watch(AlarmsModel.KEY) { alarmsChanged() }
 
+    /** The phone has a reminder to fire: where it asks for notifications, with why first (NotifyExplain). */
+    private val _hasAlarms = MutableStateFlow(false)
+    val hasAlarms: StateFlow<Boolean> = _hasAlarms.asStateFlow()
+
     /** One arming at a time, and changes that come while one runs make one more. */
     private val alarmWork = Executors.newSingleThreadExecutor { Thread(it, "ensydo-alarms-app").apply { isDaemon = true } }
     private val alarmsDirty = AtomicBoolean()
@@ -453,7 +457,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             alarmWork.execute {
                 alarmsDirty.set(false)
                 val json = screens.read(AlarmsModel.KEY) ?: return@execute
-                if (AlarmsModel.parse(JSONObject(json)) == null) return@execute
+                val alarms = AlarmsModel.parse(JSONObject(json)) ?: return@execute
+                _hasAlarms.value = alarms.isNotEmpty()
                 val app = getApplication<Application>()
                 if (AlarmBook.save(app, json)) Notices.arm(app)
             }

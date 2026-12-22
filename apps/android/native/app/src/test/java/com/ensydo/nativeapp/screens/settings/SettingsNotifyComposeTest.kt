@@ -93,7 +93,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
     }
 
-    // @feature:settings.notifications
+    // @feature:settings.notifications @feature:reminders.default
     @Test
     fun theDefaultReminderGoesToTheCore() {
         show()
@@ -110,7 +110,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         assertEquals(listOf<Pair<String, Any>>("defaultReminder" to -60, "defaultReminder" to JSONObject.NULL), sent)
     }
 
-    // @feature:settings.notifications
+    // @feature:settings.notifications @feature:reminders.overdue-digest
     @Test
     fun theOverdueDigestAndTheStreakGoToTheCore() {
         show()
@@ -194,7 +194,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         val device = NotifyDevice(app)
         device.refresh()
         await { device.state.value.allowed != null }
-        assertEquals(DeviceNotify(allowed = true, asks = true), device.state.value)
+        assertEquals(DeviceNotify(allowed = true, asks = true), device.state.value.copy(health = null))
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         device.refresh()

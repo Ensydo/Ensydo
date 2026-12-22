@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.reminders.NotificationsOffNote
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -114,6 +115,8 @@ internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) ->
                 }
             }
         }
+        // Set, but they can't show here: "Notifications are off on this device. Turn on".
+        if (r.set.isNotEmpty()) NotificationsOffNote(Modifier.padding(horizontal = 2.dp))
         if (r.chips.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // The chips say only what differs; the label above them says the rest.
