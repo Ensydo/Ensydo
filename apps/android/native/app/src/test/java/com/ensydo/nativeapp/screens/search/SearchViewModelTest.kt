@@ -166,6 +166,48 @@ class SearchViewModelTest {
         assertEquals("passport", vm.query)
     }
 
+    // @feature:views.jump-to-recent
+    @Test
+    fun theTasksOpenedOrAddedLastGoWithAnEmptySearch() {
+        val saved = java.util.concurrent.atomic.AtomicReference<RecentTasks>()
+        val core = Fake()
+        val store = object : SearchStore {
+            override fun load() = emptyList<RecentSearch>()
+
+            override fun save(searches: List<RecentSearch>) = Unit
+
+            override fun loadTasks() = RecentTasks(listOf("a", "b"), "a")
+
+            override fun saveTasks(tasks: RecentTasks) = saved.set(tasks)
+        }
+        val vm = SearchViewModel(core, store)
+        waitFor { vm.tasks.value.ids == listOf("a", "b") }
+        vm.rememberTask("b")
+        // One added since comes first; the one opened last stays marked.
+        vm.rememberTask("new", added = true)
+        assertEquals(RecentTasks(listOf("new", "b", "a"), "b"), vm.tasks.value)
+        waitFor { saved.get() == vm.tasks.value }
+
+        vm.hold()
+        waitFor { SearchViewModel.keyOf("", listOf("new", "b", "a")) in core.watching }
+        // Typed, they play no part.
+        vm.type("m")
+        waitFor { SearchViewModel.keyOf("m") in core.watching }
+        vm.release()
+
+        for (i in 1..9) vm.rememberTask("t$i")
+        assertEquals((9 downTo 2).map { "t$it" }, vm.tasks.value.ids)
+    }
+
+    @Test
+    fun theKeptTasksReadBackAsWritten() {
+        val tasks = RecentTasks(listOf("a", "b"), "b")
+        assertEquals(tasks, SearchStore.readTasks(SearchStore.writeTasks(tasks)))
+        assertEquals(RecentTasks(listOf("a")), SearchStore.readTasks(SearchStore.writeTasks(RecentTasks(listOf("a")))))
+        assertEquals(RecentTasks(), SearchStore.readTasks(null))
+        assertEquals(RecentTasks(), SearchStore.readTasks("not json"))
+    }
+
     @Test
     fun theKeptSearchesReadBackAsWritten() {
         val searches = listOf(
@@ -192,8 +234,14 @@ class SearchViewModelTest {
 
             val vm = SearchViewModel(Fake(), SearchStore.prefs(context))
             waitFor { vm.recent.value == searches }
+            vm.rememberTask("a")
+            waitFor { SearchStore.prefs(context).loadTasks().ids == listOf("a") }
+            // No searches kept leaves the recent tasks.
+            SearchStore.prefs(context).save(emptyList())
+            assertEquals(listOf("a"), SearchStore.prefs(context).loadTasks().ids)
             vm.type("passport")
             vm.forget()
+            assertEquals(RecentTasks(), vm.tasks.value)
             assertEquals(emptyList<RecentSearch>(), vm.recent.value)
             assertEquals("", vm.query)
             waitFor { file.all.isEmpty() }

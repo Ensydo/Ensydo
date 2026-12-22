@@ -293,6 +293,10 @@ pub enum ScreenKey {
     Search {
         /// The query.
         query: String,
+        /// The tasks opened or added last on this device, newest first (`ensydo:recent-tasks`):
+        /// first among the recent ones, with nothing typed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opened: Vec<String>,
     },
     /// A view of tasks from every list: Anytime, Someday, a saved filter.
     View {
@@ -950,8 +954,8 @@ impl Screens {
                 views::build_from(&rows, v, cx, view, look, &picks)
                     .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
             }
-            ScreenKey::Search { query } => {
-                Screen::Search(Box::new(search::build_from(&rows, v, cx, query)))
+            ScreenKey::Search { query, opened } => {
+                Screen::Search(Box::new(search::build_from(&rows, v, cx, query, opened)))
             }
             ScreenKey::Selection { ids } => {
                 Screen::Selection(Box::new(selection::build(v, cx, ids)))
@@ -1043,7 +1047,7 @@ impl Screens {
             ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
-            ScreenKey::Search { query } => any(&|t| search::concerns(v, cx, query, t)),
+            ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
             // Words only: no task changes it.

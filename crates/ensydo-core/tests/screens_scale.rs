@@ -173,6 +173,7 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::Browse,
         ScreenKey::Search {
             query: "Task 1".into(),
+            opened: Vec::new(),
         },
         ScreenKey::View {
             view: screens::views::ViewKind::Someday,
@@ -411,6 +412,7 @@ fn every() -> Vec<ScreenKey> {
         ScreenKey::Browse,
         ScreenKey::Search {
             query: "Task 1".into(),
+            opened: Vec::new(),
         },
         ScreenKey::View {
             view: screens::views::ViewKind::Anytime,
@@ -535,6 +537,7 @@ fn capped() -> Vec<(ScreenKey, usize)> {
         (
             ScreenKey::Search {
                 query: "Task".into(),
+                opened: Vec::new(),
             },
             40_000,
         ),

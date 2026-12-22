@@ -3,7 +3,10 @@
 <resources>
     <string name="search_placeholder">Search</string>
     <string name="search_none">No tasks found.</string>
-    <string name="search_recent">Recently changed</string>
+    <string name="nav_recent_tasks">Recent tasks</string>
+    <string name="nav_recent_lists">Recent lists</string>
+    <string name="note">Note</string>
+    <string name="search_last_open">Last open</string>
     <string name="search_in_description">Description</string>
     <string name="search_in_checklist">Checklist</string>
     <string name="search_in_tag">Tag</string>
