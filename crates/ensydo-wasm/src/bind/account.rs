@@ -266,7 +266,9 @@ impl ensydo_kernel::agents::AgentKeysApi for JsApi {
         key: ensydo_kernel::api_keys::KeyRequest<'_>,
     ) -> KResult<()> {
         let key = key_request(self, &key)?;
-        self.ask("create", &[&agent_id.into(), &key]).await.map(drop)
+        self.ask("create", &[&agent_id.into(), &key])
+            .await
+            .map(drop)
     }
 }
 
