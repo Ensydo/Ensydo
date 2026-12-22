@@ -272,6 +272,14 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
       write(el, '--fade-bottom-at', `${bottomAt}px`);
     };
   };
+  /**
+   * Marks it while the caret is in what sticks to its bottom (layout.css: no room kept clear for it
+   * then). Not a `:has(… :focus-within)`: Chrome searched all it holds on every restyle (aKZOf0oA).
+   */
+  const writing = () => {
+    const bar = document.activeElement?.closest('[data-sticky-bottom]');
+    el.toggleAttribute('data-fade-writing', !!bar && el.contains(bar));
+  };
   /** Something but a scroll asked for a look since the last one */
   let changed = true;
   const update = () => {
@@ -295,13 +303,19 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
   el.addEventListener('scroll', scrolled, { passive: true });
   // Its content changes size and number without the scroller itself resizing, and starts or
   // stops sticking to the bottom (the comment field).
-  const mo = new MutationObserver(update);
+  const mo = new MutationObserver(() => {
+    writing();
+    update();
+  });
   mo.observe(el, {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: ['data-sticky-bottom'],
   });
+  writing();
+  el.addEventListener('focusin', writing);
+  el.addEventListener('focusout', writing);
   // It starts or stops being a scroller (the task card's title, by its class).
   const restyled = new MutationObserver(update);
   restyled.observe(el, { attributes: true, attributeFilter: ['class'] });
@@ -313,6 +327,9 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
     frame?.();
     clearTimeout(settle);
     el.removeEventListener('scroll', scrolled);
+    el.removeEventListener('focusin', writing);
+    el.removeEventListener('focusout', writing);
+    el.removeAttribute('data-fade-writing');
     ro.disconnect();
     keepRo.disconnect();
     ended.disconnect();

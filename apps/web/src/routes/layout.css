@@ -1844,8 +1844,8 @@ html[data-scroll-edge='fade'] .scroll-edge {
 }
 /* Not while the caret is in what sticks to the bottom (the comment field): it's in that room by
    design, so the browser scrolled the text above by the room on every letter typed, the field
-   sticking where it was (T022pbmj). */
-[data-fade]:has([data-sticky-bottom]:focus-within) {
+   sticking where it was (T022pbmj). (Marked by scroll-fade.ts, not found by `:has()`.) */
+[data-fade][data-fade-writing] {
   scroll-padding-bottom: 0;
 }
 [data-fade][data-fade-top] {
@@ -1942,11 +1942,11 @@ html[data-scroll-edge='fade'] .scroll-edge {
     opacity var(--motion-move) var(--ease-out),
     translate var(--motion-move) var(--ease-out);
 }
-[data-add-rows]:has(
-    :is([data-add-group], [data-add-part]):where([data-pointer='mouse'] *):hover
-      [data-add-row]:not([data-fallback])
-  )
-  [data-add-row][data-fallback]:not(
+/* (`data-elsewhere`: the pointer is over a part with a row of its own, lib/add-rows.ts. Named
+   twice to be over the rule before.) */
+:root[data-pointer='mouse']
+  [data-add-rows]
+  [data-add-row][data-fallback][data-elsewhere][data-elsewhere]:not(
     :focus-visible:where(
       :not(:root[data-modality='pointer'] :not(input, textarea, select, [contenteditable]))
     ),
@@ -2532,8 +2532,9 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
       transition-delay: 0ms;
     }
   }
-  [data-slot='sidebar-wrapper']:not(:has([data-slot='sidebar'][data-state='expanded']))
-    [data-sidebar-handle] {
+  /* (Its own mark, SidebarHandle: a `:has()` on the wrapper searched the whole app for the
+     sidebar's state on every restyle, aKZOf0oA.) */
+  [data-sidebar-handle][data-folded] {
     display: none !important;
   }
   /* The sidebar's lists scroll with a thin bar of their own, in their right padding: the rows
