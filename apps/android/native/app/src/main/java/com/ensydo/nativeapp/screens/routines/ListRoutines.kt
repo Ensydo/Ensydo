@@ -50,6 +50,14 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.tap
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ensydo.nativeapp.ui.Grounded
+import com.ensydo.nativeapp.ui.GroupHead
+import com.ensydo.nativeapp.ui.LocalRowGround
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.rowFrame
 
 /*
  * Routines beside tasks (`ListHabits.svelte`, `ListHabitRow.svelte`): a list's routines above its
@@ -87,13 +95,18 @@ fun LazyListScope.routineBlock(
     folded: Boolean,
     taps: RoutineTaps,
     faces: RoutineFaces = emptyMap(),
+    /** The page's groups and the block's key among them (P8CiNqqg). */
+    groups: PageGroups? = null,
+    group: String = key,
+    /** The room above the heading when another group comes before it. */
+    above: Dp = 0.dp,
     head: @Composable () -> Unit,
 ) {
     if (routines.isEmpty()) return
-    item(key = "$key:head", contentType = "routines-head") { head() }
+    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide(groups).padding(top = above)) { GroupHead(groups, group, alone = folded) { head() } } }
     if (folded) return
-    items(routines, key = { "$key/" + it.id }, contentType = { "routine" }) { r ->
-        ListRoutineRow(r, taps, faces[r.listId].orEmpty())
+    itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
+        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(groups)) }
     }
 }
 
@@ -112,8 +125,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
     Box(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .rowFrame()
             .tap { taps.open(r.id) }
             .testTag("list-habit")
             .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom),
@@ -211,7 +223,7 @@ private fun Faces(r: ListRoutine, people: Map<String, CardAssignee>, c: EnsydoCo
     Row(Modifier.testTag("list-habit-faces"), horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
         for (id in r.checkedBy.take(4)) {
             val who = people[id] ?: CardAssignee(id, "", false, "", "")
-            Box(Modifier.border(2.dp, c.background, CircleShape).padding(2.dp)) { PersonAvatar(who, FACE) }
+            Box(Modifier.border(2.dp, LocalRowGround.current?.tint?.fill ?: c.background, CircleShape).padding(2.dp)) { PersonAvatar(who, FACE) }
         }
     }
 }
