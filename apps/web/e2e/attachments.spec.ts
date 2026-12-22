@@ -121,10 +121,12 @@ test('attachments: attach, see, download, remove with Undo, drop, move along to 
 
   // Moving the task takes its files along.
   const was = await tasks(a).filter({ hasText: 'Receipt' }).getAttribute('data-task-id');
-  // The move stores its copy (a new ID), then copies the files on the server: held here.
+  // The move copies the files on the server (held here), then stores its copy (a new ID): closed
+  // in between, the task is still whole in its old list (mpSMH99I).
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   const copies = (url: URL) => /\/files\/[^/]+\/copy$/.test(url.pathname);
+  const copying = a.waitForRequest((r) => r.method() === 'POST' && copies(new URL(r.url())));
   await a.route(copies, async (route) => {
     if (route.request().method() === 'POST') await held;
     await route.fallback();
@@ -132,14 +134,17 @@ test('attachments: attach, see, download, remove with Undo, drop, move along to 
   await detail.getByTestId('detail-more').click();
   await a.getByTestId('more-move').click();
   await a.getByRole('menuitem', { name: 'Other' }).click();
+  await copying;
+  // Meanwhile it's shown moved: gone from the Inbox, and once in the other list (UKCrFhhR: twice
+  // for as long as the files took).
+  await expect(tasks(a).filter({ hasText: 'Receipt' })).toHaveCount(0);
   await a.getByTestId('list').filter({ hasText: 'Other' }).click();
-  // Meanwhile the task is there once, as its copy: not also as the old one, shown moved at once
-  // (UKCrFhhR: twice for as long as the files took).
-  await expect(tasks(a).filter({ hasText: 'Receipt' })).not.toHaveAttribute('data-task-id', was!);
   await expect(tasks(a).filter({ hasText: 'Receipt' })).toHaveCount(1);
+  await expect(tasks(a).filter({ hasText: 'Receipt' })).toHaveAttribute('data-task-id', was!);
   release();
   await a.unroute(copies);
-  // (Its old row may still be sliding out of the Inbox's list for a moment, unseen.)
+  // Then as its copy, still once.
+  await expect(tasks(a).filter({ hasText: 'Receipt' })).not.toHaveAttribute('data-task-id', was!);
   await expect(tasks(a).filter({ hasText: 'Receipt' })).toHaveCount(1);
   await tasks(a).filter({ hasText: 'Receipt' }).getByTestId('task-title').click();
   await expect(detail.getByTestId('attachment')).toHaveCount(3);
