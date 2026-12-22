@@ -1,0 +1,97 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.ensydo.nativeapp.AddEnds
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.NewTaskDraft
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+// Shift+Enter keeps adding (the web's NewTaskDraft `submit(again)`): a new task's title on a
+// hardware keyboard adds it, and the next card opens right below it once the core has added it.
+
+/** A new task's add with its title, the words kept as text and its draft (the card's `onSaveNew`). */
+typealias AddNew = (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit
+
+/** Enter ([onSave]) and, in a new task's title, Shift+Enter ([onAgain]) on a hardware keyboard: true when it's one of them. */
+internal fun enterKey(e: KeyEvent, isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Boolean {
+    if (e.key != Key.Enter && e.key != Key.NumPadEnter) return false
+    // (Its key up too, so no line break gets in.)
+    if (e.type != KeyEventType.KeyDown) return true
+    if (e.isShiftPressed && isNew) onAgain() else onSave()
+    return true
+}
+
+/** A title field's Enter and Shift+Enter ([enterKey]). */
+internal fun Modifier.enterKeys(isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Modifier =
+    onPreviewKeyEvent { enterKey(it, isNew, onSave, onAgain) }
+
+/**
+ * A new task's card's side of Shift+Enter: it adds once, however often it's pressed (the next
+ * card takes over); where tasks don't chain ([fire]'s `add` null) or nothing's written, it closes.
+ */
+// @feature:tasks.add-again
+internal class AddAgain {
+    private var fired = false
+
+    /** [draft]: what's on the card once its notes have caught up (title, kept words, draft). */
+    fun fire(scope: CoroutineScope, add: AddNew?, close: () -> Unit, draft: suspend () -> Triple<String, List<String>, NewTaskDraft>?) {
+        if (add == null) return close()
+        if (fired) return
+        fired = true
+        scope.launch {
+            val (title, kept, d) = draft() ?: return@launch close()
+            add(title, kept, d)
+        }
+    }
+}
+
+/** How long the next card waits for the core's add before it gives up (and the card closes). */
+internal const val ADD_AGAIN_WAIT_MS = 10_000L
+
+/**
+ * The app's side of Shift+Enter: [send]s the add and waits for its end ([ends]); the next card,
+ * right below the task added, in its section; null when nothing was sent (blank, locked), the add
+ * failed or it took too long, so the card closes rather than waiting for an end that won't come.
+ */
+// @feature:tasks.add-again
+internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boolean): CardRequest? = coroutineScope {
+    // Listened for before it's sent, so its end can't be missed.
+    val added = async(start = CoroutineStart.UNDISPATCHED) { ends.next() }
+    if (!send()) {
+        added.cancel()
+        return@coroutineScope null
+    }
+    val id = withTimeoutOrNull(ADD_AGAIN_WAIT_MS) { added.await() }
+    added.cancel()
+    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false)) }
+}
+
+/**
+ * A new task's card's Shift+Enter ([AddNew]): in a list ([inList]; not a note's card, a view or
+ * the calendar, as on the web), the task is added and the next card follows once the core has
+ * added it, for a task right below it ([nextCard]). Null where tasks don't chain (Enter's close).
+ */
+// @feature:tasks.add-again
+internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean, scope: CoroutineScope, picks: DraftPicks?): AddNew? {
+    if (req.note || req.at != null || !inList) return null
+    return { title, kept, draft ->
+        scope.launch {
+            val d = draft.copy(picks = picks?.settled() ?: draft.picks)
+            val next = nextCard(req, addEnds) { addTask(title, req.section, null, kept, d, beside = req.beside) }
+            // (Still this card: else it was closed or another opened meanwhile.)
+            if (ui.card?.nonce == req.nonce) ui.card = next
+        }
+    }
+}

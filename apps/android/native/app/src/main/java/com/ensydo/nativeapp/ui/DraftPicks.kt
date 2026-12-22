@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.AddFrom
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,7 @@ class DraftPicks(
     /** The list it goes to (its people for the assignee). */
     private val list: String?,
     /** The screen it's added from, as the add gets it (the core's `AddedFrom`). */
-    private val from: JSONObject,
+    private val from: AddFrom,
     scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     /** A new note's card: its title is read as a note's. */
@@ -113,21 +114,25 @@ class DraftPicks(
     private suspend fun apply(edit: JSONObject?) {
         val given = picks
         val at = now()
-        val input = JSONObject()
-            .put("picks", JSONObject(given))
-            .put("title", JSONObject().put("input", JSONObject().put("text", title).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)).put("from", from))
-            .put("list", list ?: JSONObject.NULL)
-            .put("now", at)
-            .apply { if (edit != null) put("edit", edit) }
-            .toString()
+        val text = title
+        val kept = ignored
         val out = withContext(Dispatchers.Default) {
+            val input = JSONObject()
+                .put("picks", JSONObject(given))
+                .put("title", JSONObject().put("input", JSONObject().put("text", text).put("ignored", JSONArray(kept)).put("now", at).put("note", note)).put("from", from.json()))
+                .put("list", list ?: JSONObject.NULL)
+                .put("now", at)
+                .apply { if (edit != null) put("edit", edit) }
+                .toString()
             screens.draftCard(input)?.let { json ->
                 val o = JSONObject(json)
-                Triple(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() })
+                Answer(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() })
             }
         } ?: return
-        picks = out.first
-        card = out.second
-        goes = out.third
+        picks = out.picks
+        card = out.card
+        goes = out.goes
     }
 }
+
+private class Answer(val picks: String, val card: CardModel, val goes: String?)

@@ -73,13 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -417,7 +410,7 @@ fun TaskCardOverlay(
      * Shift+Enter in a new task's title (a hardware keyboard): adds it as [onSaveNew] does and the
      * caller opens the next card right below it. Null where tasks don't chain (Enter's close).
      */
-    onAddAgain: ((title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
+    onAddAgain: AddNew? = null,
     /**
      * The id of the next task added (the core's add call's end): a new task's card, confirmed,
      * closes into its row as an open one does (the web's FloatNewCards), when its row is on screen.
@@ -652,18 +645,12 @@ fun TaskCardOverlay(
     var bodyBlank by remember { mutableStateOf(true) }
 
     // @feature:tasks.add-again
-    // Shift+Enter: added, and the next card follows (once, however often it's pressed); nothing typed: it closes.
-    var again by remember { mutableStateOf(false) }
-    fun addAgain() {
-        val add = onAddAgain
-        if (add == null || task != null || title.isBlank()) return close()
-        if (again) return
-        again = true
-        scope.launch {
-            notesSettled[0]?.invoke()
-            notes.flush()?.let(saveNotes)
-            add(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone))
-        }
+    // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
+    val again = remember { AddAgain() }
+    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close() }) {
+        notesSettled[0]?.invoke()
+        notes.flush()?.let(saveNotes)
+        Triple(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)).takeIf { it.first.isNotEmpty() }
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
@@ -1438,6 +1425,8 @@ private fun TitleField(
     isNew: Boolean,
     focus: FocusRequester,
     onSave: () -> Unit,
+    /** Shift+Enter in a new task's title (AddAgain.kt). */
+    onSaveAgain: () -> Unit,
     modifier: Modifier,
     keep: QuickKeep? = null,
     geo: CardGeo,
@@ -1546,7 +1535,7 @@ private fun TitleField(
                 .linkTaps(markFinder) { m, _ -> keep?.keepAsText(title.substring(m.start, m.end)) }
                 .focusRequester(focus)
                 // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
-                .onPreviewKeyEvent { e -> enterKey(e, isNew, onSave, onSaveAgain) }
+                .enterKeys(isNew, onSave, onSaveAgain)
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {
@@ -1565,15 +1554,6 @@ private fun TitleField(
             )
         }
     }
-}
-
-/** Enter ([onSave]) and, in a new task's title, Shift+Enter ([onAgain]) on a hardware keyboard: true when it's one of them. */
-internal fun enterKey(e: KeyEvent, isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Boolean {
-    if (e.key != Key.Enter && e.key != Key.NumPadEnter) return false
-    // (Its key up too, so no line break gets in.)
-    if (e.type != KeyEventType.KeyDown) return true
-    if (e.isShiftPressed && isNew) onAgain() else onSave()
-    return true
 }
 
 /** A new task's checklist as its card shows it: its open lines, then its ticked ones. */

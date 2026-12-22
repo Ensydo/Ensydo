@@ -2,6 +2,7 @@ package com.ensydo.nativeapp
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 
@@ -38,4 +39,12 @@ class AddEnds {
         val mine = sent + 1
         return ends.first { it.first == mine }.second
     }
+}
+
+/**
+ * Where a new task is added from (the core's `AddedFrom`), as the screen was when it was tapped;
+ * its JSON is written by [json] where it's used, off the main thread.
+ */
+class AddFrom(private val build: () -> JSONObject) {
+    fun json(): JSONObject = build()
 }

@@ -103,6 +103,7 @@ fun TaskRow(
     depth: Int = 0,
     lines: Int = 2,
     description: String? = null,
+    plus: Boolean = false,
 ) {
     val c = LocalColors.current
     val motion = LocalMotion.current
@@ -178,15 +179,18 @@ fun TaskRow(
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id) } }
+    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id) } }
     val shift = LocalRowShift.current
     // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
     // over itself takes the item's corners, and only its content is indented.
     val ground = LocalRowGround.current
     val under = ground?.tint?.fill ?: c.background
     val bounds = Modifier.onGloballyPositioned {
-        ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f)
+        val r = it.boundsInRoot().translate(-shift(), 0f)
+        ui.rowBounds[task.id] = r
         ui.rowLines[task.id] = lines
+        // @feature:tasks.add-drag-plus
+        if (plus) ui.plusBounds[task.id] = r else ui.plusBounds.remove(task.id)
     }
     Box(
         modifier
