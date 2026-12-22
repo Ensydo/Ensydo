@@ -116,6 +116,9 @@ fun TaskRow(
     // What TalkBack says and offers on the row: its priority (else only the ring's colour), whether
     // it's selected, and its swipes and the hold that selects, which it can't do itself.
     val swipes = LocalRowActions.current
+    val drag = LocalRowDrag.current
+    val upLabel = stringResource(R.string.section_move_up)
+    val downLabel = stringResource(R.string.section_move_down)
     val selecting = LocalRowSelection.current
     val urgency = priorityWord(task.priority)?.let { stringResource(R.string.group_priority) + ": " + it }
 
@@ -204,6 +207,8 @@ fun TaskRow(
                 if (selecting.picked.isNotEmpty()) selected = task.id in selecting.picked else if (urgency != null) stateDescription = urgency
                 customActions = buildList {
                     listOfNotNull(swipes?.right, swipes?.left).forEach { a -> add(CustomAccessibilityAction(a.label) { a.run(); true }) }
+                    drag?.step(task.id, true)?.let { move -> add(CustomAccessibilityAction(upLabel) { move(); true }) }
+                    drag?.step(task.id, false)?.let { move -> add(CustomAccessibilityAction(downLabel) { move(); true }) }
                     val pick = selecting.toggle
                     if (pick != null && none { it.label == pickLabel }) add(CustomAccessibilityAction(pickLabel) { pick(task.id); true })
                 }
