@@ -380,6 +380,7 @@ fn changes(a: &ViewData, b: &ViewData) -> super::ViewDelta {
                 id: id.clone(),
                 before: None,
                 after: None,
+                was: a.tasks.get(id).cloned(),
             });
         }
     }
@@ -466,6 +467,7 @@ fn the_patched_view_is_the_view_built_at_once() {
             for t in &delta.tasks {
                 assert_eq!(t.before.is_some(), before.tasks.contains_key(&t.id));
                 assert_eq!(t.after.is_some(), b.view().tasks.contains_key(&t.id));
+                assert_eq!(t.was.as_ref(), before.tasks.get(&t.id));
             }
             assert!(
                 want.subtasks.is_subset(&delta.subtasks),

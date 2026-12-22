@@ -152,19 +152,21 @@ fn write(value: &Value, out: &mut String) {
             }
             out.push(']');
         }
-        Value::Object(map) => {
-            out.push('{');
-            for (i, (k, v)) in map.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                quote(k, out);
-                out.push(':');
-                write(v, out);
-            }
-            out.push('}');
-        }
+        Value::Object(map) => write_fields(map, out),
     }
+}
+
+fn write_fields(map: &Map<String, Value>, out: &mut String) {
+    out.push('{');
+    for (i, (k, v)) in map.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        quote(k, out);
+        out.push(':');
+        write(v, out);
+    }
+    out.push('}');
 }
 
 /// `JSON.stringify(value)`, byte for byte, keys in the order they're in.
@@ -172,6 +174,14 @@ fn write(value: &Value, out: &mut String) {
 pub fn stringify(value: &Value) -> String {
     let mut out = String::new();
     write(value, &mut out);
+    out
+}
+
+/// [`stringify`] of an object's fields (as `Value::Object` of them, which would take a copy).
+#[must_use]
+pub fn stringify_fields(fields: &Map<String, Value>) -> String {
+    let mut out = String::new();
+    write_fields(fields, &mut out);
     out
 }
 

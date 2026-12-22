@@ -14,7 +14,7 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 use super::links::{LinkIndex, Source, State};
-use crate::convert::{get, json_in, json_out};
+use crate::convert::{fields_out, get, json_in, json_out};
 
 type Obj = serde_json::Map<String, Value>;
 
@@ -107,7 +107,7 @@ fn object_of(before: Option<&(Obj, JsValue)>, value: &Obj) -> Result<JsValue, Js
     match before {
         Some((v, js)) if v == value => Ok(js.clone()),
         Some((v, js)) => changed(value, v, js),
-        None => json_out(&Value::Object(value.clone())),
+        None => fields_out(value),
     }
 }
 
@@ -150,7 +150,7 @@ impl Objects {
 /// keep their objects, as the TS's spread of the task made from the record does, and so do the
 /// items with IDs (comments, checklist lines, attachments) of an array that changed.
 fn changed(value: &Obj, old: &Obj, old_js: &JsValue) -> Result<JsValue, JsValue> {
-    let js = json_out(&Value::Object(value.clone()))?;
+    let js = fields_out(value)?;
     for (k, v) in value {
         let Some(before) = old.get(k).filter(|b| b.is_object() || b.is_array()) else {
             continue;
@@ -367,7 +367,9 @@ thread_local! {
 /// What's kept from view to view.
 #[derive(Default)]
 struct Shown {
-    tasks: Objects,
+    /// The tasks' objects by ID. What each was made of isn't kept beside it (a whole copy of the
+    /// account, zQK6zDIE): the kernel's delta brings a changed task as it was.
+    tasks: IndexMap<String, JsValue>,
     /// The tasks' objects by ID, changed in place: each view's `tasks` is a window on it.
     task_map: Map,
     lists: IndexMap<String, ListJs>,
@@ -625,15 +627,16 @@ impl ViewBuilder {
         let text = |o: &Obj, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
         if full {
             for (id, t) in &data.tasks {
-                let js = shown.tasks.keep(id, t)?;
+                let js = fields_out(t)?;
                 shown.task_map.set(&JsValue::from(id.as_str()), &js);
+                shown.tasks.insert(id.clone(), js);
             }
             lists.extend(data.all_lists.keys().map(String::as_str));
             parents.extend(data.subtasks.keys().map(String::as_str));
         }
         for c in delta.tasks.iter().filter(|_| !full) {
             let key = JsValue::from(c.id.as_str());
-            if let Some((old, _)) = shown.tasks.by_id.get(&c.id) {
+            if let Some(old) = &c.was {
                 trash |= truthy(old.get("deletedAt"));
                 places.push((text(old, "listId"), text(old, "parent")));
             }
@@ -641,14 +644,19 @@ impl ViewBuilder {
                 Some(t) => {
                     trash |= truthy(t.get("deletedAt"));
                     places.push((text(t, "listId"), text(t, "parent")));
-                    if shown.tasks.by_id.get(&c.id).is_none_or(|(v, _)| v != t) {
+                    let js = match (&c.was, shown.tasks.get(&c.id)) {
+                        (Some(old), Some(js)) if old == t => js.clone(),
+                        (Some(old), Some(js)) => changed(t, old, js)?,
+                        _ => fields_out(t)?,
+                    };
+                    if !shown.tasks.get(&c.id).is_some_and(|had| same(had, &js)) {
                         fresh.insert(c.id.clone());
+                        shown.task_map.set(&key, &js);
+                        shown.tasks.insert(c.id.clone(), js);
                     }
-                    let js = shown.tasks.keep(&c.id, t)?;
-                    shown.task_map.set(&key, &js);
                 }
                 None => {
-                    shown.tasks.by_id.swap_remove(&c.id);
+                    shown.tasks.swap_remove(&c.id);
                     shown.task_map.delete(&key);
                 }
             }
@@ -657,12 +665,8 @@ impl ViewBuilder {
             lists.extend(list.as_deref());
             parents.extend(parent.as_deref());
         }
-        let by_id = &shown.tasks.by_id;
-        let object = |id: &str| {
-            by_id
-                .get(id)
-                .map_or(JsValue::UNDEFINED, |(_, js)| js.clone())
-        };
+        let tasks = &shown.tasks;
+        let object = |id: &str| tasks.get(id).cloned().unwrap_or(JsValue::UNDEFINED);
         let objects =
             |ids: &[String]| -> Vec<JsValue> { ids.iter().map(|id| object(id)).collect() };
 

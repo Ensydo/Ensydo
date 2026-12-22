@@ -1,7 +1,8 @@
 /**
  * The view at 1k, 10k and 100k tasks: built at once (`project`, what every change cost before the
  * view was kept up to date) against one change applied to a `ViewBuilder` (checking off a task,
- * editing a title, adding one), in Node.
+ * editing a title, adding one), in Node, and the memory outside the JS heap (the WASM's) that the
+ * first view took.
  *
  *   pnpm --filter @ensydo/kernel exec tsx dev/bench-view.ts
  */
@@ -62,11 +63,14 @@ const time = (fn: () => void, runs = 5) => {
 
 for (const n of [1_000, 10_000, 100_000]) {
   const records = [list, ...Array.from({ length: n }, (_, i) => task(i))];
-  const full = time(() => project(records), 3);
   const builder = new ViewBuilder();
+  const held = process.memoryUsage().external;
   const s = performance.now();
   builder.reset(records);
   const first = (performance.now() - s).toFixed(0);
+  const mb = ((process.memoryUsage().external - held) / 1024 ** 2).toFixed(0);
+  // (After the builder: WASM memory grows and never shrinks.)
+  const full = time(() => project(records), 3);
   let k = 0;
   const check = time(() => {
     const i = 1 + 3 * (k++ % 1000);
@@ -78,6 +82,6 @@ for (const n of [1_000, 10_000, 100_000]) {
   );
   const add = time(() => builder.update([task(n + k++)]), 21);
   console.log(
-    `${n} tasks: project ${full} ms | builder first ${first} ms, check off ${check} ms, edit ${edit} ms, add ${add} ms`,
+    `${n} tasks: project ${full} ms | builder first ${first} ms (${mb} MB more), check off ${check} ms, edit ${edit} ms, add ${add} ms`,
   );
 }

@@ -29,14 +29,7 @@ pub(super) fn touched(
     view: &ViewData,
 ) -> Option<Touched> {
     // (`trashed_tasks` is the Trash's alone: its tasks are touched, in the trash as they were or are.)
-    let rest = ViewDelta {
-        tasks: Vec::new(),
-        subtasks: BTreeSet::new(),
-        lists: BTreeSet::new(),
-        trashed_tasks: false,
-        ..delta.clone()
-    };
-    if !rest.is_empty() {
+    if !delta.is_tasks_alone() {
         return None;
     }
     let mut tasks: Vec<Obj> = Vec::new();
