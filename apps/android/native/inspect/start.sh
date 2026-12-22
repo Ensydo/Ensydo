@@ -83,7 +83,7 @@ start() {
   pid=$(adb shell pidof "$PKG" | tr -d '\r')
   [ -n "$pid" ] || { echo "the app isn't running" >&2; return 1; }
   line=
-  for _ in $(seq 1 120); do
+  for _ in $(seq 1 60); do
     log=$(adb logcat -d --pid="$pid" -s EnsydoStart:I | tr -d '\r')
     if [[ $log == *"steps "* ]]; then
       line="listPainted=$(sed -n 's/.*listPainted \([0-9]*\) ms.*/\1/p' <<< "$log" | head -1) $(sed -n 's/.*steps //p' <<< "$log" | head -1)"
@@ -91,7 +91,14 @@ start() {
     fi
     sleep 0.5
   done
-  [ -n "$line" ] || { echo "the list never painted" >&2; return 1; }
+  if [ -z "$line" ]; then
+    echo "the list never painted" >&2
+    # Where every thread is: a start that hangs says nothing in the log.
+    adb root > /dev/null && adb wait-for-device
+    device debuggerd -j "$pid" > "$OUT/hung-java.txt" 2>&1 || true
+    device debuggerd -b "$pid" > "$OUT/hung-native.txt" 2>&1 || true
+    return 1
+  fi
   # What goes on after the list isn't cut off: the next start would pay for it.
   sleep 2
 }
