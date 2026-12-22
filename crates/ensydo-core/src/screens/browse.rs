@@ -57,10 +57,14 @@ pub struct Place {
     /// Where Arrange may drag it (area-drag's `mayGo`); always among its own area's lists.
     #[serde(default, skip_serializing_if = "Reach::is_own")]
     pub reach: Reach,
-    /// The areas shared with others it may not be dropped into yet: the move would change who
-    /// sees it, which the web asks first (AreaMoveDialog) and the shell doesn't.
+    /// The areas shared with others a drop into asks about first: the move shares it with their
+    /// people (AreaMoveDialog's "Share … ?").
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<String>,
+    /// The user's own list shared through this shared area (its id): a drop into any other area
+    /// asks first whether it stays shared (AreaMoveDialog's "Stop sharing … ?").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaves: Option<String>,
 }
 
 /// Where a list may be dragged to from its area (area-drag's `mayGo`).
@@ -72,8 +76,7 @@ pub enum Reach {
     Own,
     /// Someone else's, not shared through its area: into any area, "Shared with you" too.
     Others,
-    /// It stays in its area: someone else's shared through it (its owner moves it out), or the
-    /// user's own shared through a shared area (moving it out asks first, AreaMoveDialog).
+    /// It stays in its area: someone else's shared through it (its owner moves it out).
     Stays,
 }
 
@@ -236,6 +239,23 @@ pub struct MoveTarget {
     /// The list shows there now (checked; picking it does nothing).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub here: bool,
+    /// The move changes who sees the list: the shell asks first (AreaMoveDialog).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AreaAsk>,
+}
+
+/// What a list's move into or out of a shared area asks first (the web's AreaMoveDialog).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AreaAsk {
+    /// Into an area shared with others: "Share … ?" (its people get the list); Share moves it.
+    Share,
+    /// Out of the shared area that shares it: "Stop sharing … ?"; Keep sharing moves it,
+    /// Stop sharing moves it and removes the others (`moveToArea`'s `stop`).
+    Unshare {
+        /// The shared area's name (empty: the shell's "Untitled").
+        area: String,
+    },
 }
 
 /// What Browse shows.
@@ -399,6 +419,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             sections: fields.map(sections_of).unwrap_or_default(),
             reach: Reach::Own,
             asks: Vec::new(),
+            leaves: None,
         }
     };
 
@@ -487,7 +508,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
                     .iter()
                     .filter_map(|(i, name)| {
                         area_lists.get(*i).map(|l| {
-                            let (reach, asks) = arrange_reach(
+                            let (reach, asks, leaves) = arrange_reach(
                                 view,
                                 spaces,
                                 &l.id,
@@ -497,6 +518,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
                             Place {
                                 reach,
                                 asks,
+                                leaves,
                                 ..place(&l.id, name.clone())
                             }
                         })
@@ -554,15 +576,16 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
     }
 }
 
-/// Where Arrange may drag list `id`, shown in area `here` (area-drag's `mayGo`), and the shared
-/// areas a drop into would change who sees it ([`Place::asks`], as [`move_targets`] leaves out).
+/// Where Arrange may drag list `id`, shown in area `here` (area-drag's `mayGo`), the shared
+/// areas a drop into shares it ([`Place::asks`]) and the shared area that shares it, which a drop
+/// elsewhere asks about ([`Place::leaves`]).
 fn arrange_reach(
     view: &ViewData,
     spaces: &[SpaceInfo],
     id: &str,
     here: Option<&str>,
     shared_areas: &[&str],
-) -> (Reach, Vec<String>) {
+) -> (Reach, Vec<String>, Option<String>) {
     let text = |key: &str| {
         view.all_lists
             .get(id)
@@ -578,25 +601,25 @@ fn arrange_reach(
         } else {
             Reach::Others
         };
-        return (reach, Vec::new());
+        return (reach, Vec::new(), None);
     }
     // Out of the shared area that shares it: every move asks first.
-    if shared_parent.is_some_and(|p| shared_in(spaces, p)) {
-        return (Reach::Stays, Vec::new());
-    }
+    let leaves = shared_parent
+        .filter(|p| shared_in(spaces, p))
+        .map(str::to_owned);
     let asks = shared_areas
         .iter()
         .filter(|to| Some(**to) != here && Some(**to) != parent && Some(**to) != shared_parent)
         .map(|to| (*to).to_owned())
         .collect();
-    (Reach::Own, asks)
+    (Reach::Own, asks, leaves)
 }
 
 /// The areas list `id`'s Move to area offers (`ListMenuItems.svelte` `areaChoices`), the one it
-/// shows in now marked `here`: every live area, but those where the web's `moveToArea` would ask
-/// first because the move changes who sees the list (AreaMoveDialog: into an area shared with
-/// others, or out of the shared area that shares it), which the shell doesn't ask yet. None for
-/// an area, the Inbox, or a list that's gone. `spaces`: the stored roles and members.
+/// shows in now marked `here`: every live area, each with the question the web's `moveToArea`
+/// asks first when the move changes who sees a list the user owns (AreaMoveDialog: into an area
+/// shared with others, or out of the shared area that shares it). None for an area, the Inbox,
+/// or a list that's gone. `spaces`: the stored roles and members.
 #[must_use]
 pub fn move_targets(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Vec<MoveTarget> {
     let Some(list) = view.all_lists.get(id) else {
@@ -625,19 +648,30 @@ pub fn move_targets(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Vec<Move
     let text = |key: &str| field(key).and_then(Value::as_str).filter(|v| !v.is_empty());
     let (parent, shared_parent) = (text("parent"), text("sharedParent"));
     let owned = mine(id);
-    let leaves_shared = shared_parent.is_some_and(|p| shared_in(spaces, p));
+    let leaves = shared_parent
+        .filter(|p| shared_in(spaces, p))
+        .and_then(|p| area_lists.iter().find(|a| a.id == p));
     area_lists
         .iter()
         .filter(|a| a.is_area && !a.archived && !a.deleted)
-        .filter(|a| {
+        .map(|a| {
             let to = a.id.as_str();
-            let asks_share = shared_in(spaces, to) && shared_parent != Some(to);
-            Some(to) == here || !owned || parent == Some(to) || !(asks_share || leaves_shared)
-        })
-        .map(|a| MoveTarget {
-            id: a.id.clone(),
-            name: a.name.clone(),
-            here: Some(a.id.as_str()) == here,
+            let still = Some(to) == here || !owned || parent == Some(to);
+            let ask = if still {
+                None
+            } else if shared_in(spaces, to) && shared_parent != Some(to) {
+                Some(AreaAsk::Share)
+            } else {
+                leaves.map(|l| AreaAsk::Unshare {
+                    area: l.name.clone(),
+                })
+            };
+            MoveTarget {
+                id: a.id.clone(),
+                name: a.name.clone(),
+                here: Some(to) == here,
+                ask,
+            }
         })
         .collect()
 }

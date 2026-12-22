@@ -198,10 +198,12 @@ pub enum Event {
         /// Its new index among them.
         to: u32,
     },
-    /// A list into an area or out of one (`#moveToArea`, the answer "move" to the web's
-    /// question when it changes who sees the list, which the shell asks): nested there
+    /// A list into an area or out of one (`#moveToArea`, after the web's question when it changes
+    /// who sees the list, which the shell asks: a target's or a place's `ask`): nested there
     /// (`nestList`: a shared area shares a list the user owns with its people), then at `to`
-    /// among the lists the sidebar shows there, where the user may change the list.
+    /// among the lists the sidebar shows there, where the user may change the list. With `stop`
+    /// (the answer "Stop sharing" to a move out of the shared area that shared it), everyone else
+    /// is removed from it afterwards (`confirmAreaMove('stop')`).
     MoveToArea {
         /// The time (ms).
         now: i64,
@@ -213,6 +215,9 @@ pub enum Event {
         /// Its index among the lists shown there now; none for after them (the ⋯'s Move to).
         #[serde(default)]
         to: Option<u32>,
+        /// Stop sharing it once it's out (the answer "Stop sharing").
+        #[serde(default)]
+        stop: bool,
     },
     /// Duplicate (`duplicateList`): a copy of the list right below it among its area's lists (the
     /// Inbox's at the end), with its look, sections and open tasks; its `Done` names the copy as
@@ -958,7 +963,9 @@ async fn run(
             *made.list = Some(id);
         }
         Event::MoveArea { id, to, .. } => areas::move_area(engine, &id, to, wrote).await?,
-        Event::MoveToArea { id, area, to, .. } => {
+        Event::MoveToArea {
+            id, area, to, stop, ..
+        } => {
             areas::move_to_area(
                 Rc::clone(on.engine),
                 on.flows,
@@ -967,6 +974,12 @@ async fn run(
                 wrote,
             )
             .await?;
+            if stop {
+                on.flows
+                    .stop_sharing(Rc::clone(on.engine), on.bridge, &id)
+                    .await?;
+                wrote.push(id);
+            }
         }
         Event::Export { now, id, kind } => {
             let whole = whole.unwrap_or_else(|| Err(format!("No list {id}")))?;

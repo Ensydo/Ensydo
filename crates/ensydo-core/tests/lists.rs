@@ -1694,6 +1694,7 @@ fn a_list_into_an_area_of_the_users_own_is_placed_there_for_them_alone() {
         id: "l1".into(),
         area: Some("a2".into()),
         to: None,
+        stop: false,
     }));
     assert_eq!(error, None);
     assert_eq!(placed(&w, "l1"), Some(json!("a2")));
@@ -1705,6 +1706,7 @@ fn a_list_into_an_area_of_the_users_own_is_placed_there_for_them_alone() {
         id: "l1".into(),
         area: Some("a2".into()),
         to: Some(0),
+        stop: false,
     });
     assert!(order(&w, "l1") < order(&w, "l2"));
     // Out of it: no area.
@@ -1713,6 +1715,7 @@ fn a_list_into_an_area_of_the_users_own_is_placed_there_for_them_alone() {
         id: "l1".into(),
         area: None,
         to: None,
+        stop: false,
     });
     assert_eq!(placed(&w, "l1"), Some(Value::Null));
 }
@@ -1727,6 +1730,7 @@ fn a_list_into_a_shared_area_gets_its_parent_for_everyone_and_out_of_it_loses_it
         id: "l1".into(),
         area: Some("s1".into()),
         to: None,
+        stop: false,
     }));
     assert_eq!(error, None);
     assert!(ids.contains(&"l1".to_owned()));
@@ -1743,9 +1747,37 @@ fn a_list_into_a_shared_area_gets_its_parent_for_everyone_and_out_of_it_loses_it
         id: "l1".into(),
         area: None,
         to: None,
+        stop: false,
     });
     assert!(w.fields("l1")["parent"].is_null());
     assert_eq!(placed(&w, "l1"), Some(Value::Null));
+}
+
+// "Stop sharing" to a move out of the shared area that shares it: the list leaves the area,
+// then its people are asked for to remove them (offline here: the move stays, the error says why).
+// @feature:areas.share-confirm
+#[test]
+fn a_list_moved_out_of_its_shared_area_with_stop_asks_for_its_people_to_remove_them() {
+    let mut w = world(&[
+        area("s1"),
+        list("l1", &json!({ "parent": "s1", "sharedParent": "s1" })),
+    ]);
+    spaces(&mut w, &[("s1", "owner", 2), ("l1", "owner", 2)]);
+    let (_, ids, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+        stop: true,
+    }));
+    assert!(w.fields("l1")["parent"].is_null());
+    assert!(ids.contains(&"l1".to_owned()), "{ids:?}");
+    assert!(
+        w.asked.iter().any(|p| p.ends_with("/spaces/l1/members")),
+        "{:?}",
+        w.asked
+    );
+    assert_eq!(error.as_deref(), Some("unreachable"));
 }
 
 // @feature:areas.move-list
@@ -1762,6 +1794,7 @@ fn a_list_the_user_only_views_moves_for_them_but_keeps_its_order() {
         id: "l1".into(),
         area: Some("a1".into()),
         to: Some(0),
+        stop: false,
     }));
     assert_eq!(error, None);
     assert_eq!(placed(&w, "l1"), Some(json!("a1")));
@@ -1935,6 +1968,7 @@ fn the_area_events_read_as_json_with_their_defaults() {
             id: "l1".into(),
             area: Some("a1".into()),
             to: None,
+            stop: false,
         }
     );
     let e: ListsEvent =
@@ -2003,6 +2037,7 @@ fn someone_elses_list_out_of_an_area_goes_to_shared_with_you() {
         id: "l1".into(),
         area: None,
         to: None,
+        stop: false,
     }));
     assert_eq!(error, None);
     assert!(w.fields("l1")["parent"].is_null());
@@ -2013,6 +2048,7 @@ fn someone_elses_list_out_of_an_area_goes_to_shared_with_you() {
         id: "l1".into(),
         area: None,
         to: Some(0),
+        stop: false,
     });
     assert!(order(&w, "l1") < order(&w, "l5"));
 }
@@ -2033,6 +2069,7 @@ fn moved_to_an_area_a_list_goes_after_the_lists_right_inside_it_not_the_loose_on
         id: "l1".into(),
         area: Some("a1".into()),
         to: None,
+        stop: false,
     });
     assert_eq!(placed(&w, "l1"), Some(json!("a1")));
     let o = order(&w, "l1");
