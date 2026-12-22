@@ -123,7 +123,7 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.plan-mode', title: 'Plan mode: To schedule list, booked hours and free stretches, drag or tap to place', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.repeats', title: 'Repeating tasks shown with their coming dates, faded', web: 'done', android: 'partial:1GSQVFon' },
   { id: 'calendar.routine-rings', title: 'A day\'s routines shown as a ring that checks them off', web: 'done', android: 'gap:1GSQVFon' },
-  { id: 'calendar.views', title: 'Calendar Day, Week, Month, 4 days and Schedule; phone Schedule, Day, 3 days, Month', web: 'done', android: 'partial:1GSQVFon' },
+  { id: 'calendar.views', title: 'Calendar Day, Week, Month, 4 days and Schedule; phone Schedule, Day, 3 days, Month', web: 'done', android: 'done' },
   { id: 'calendars.add-ics', title: 'Add a read-only calendar by its ICS link, with name and colour', web: 'done', android: 'done' },
   { id: 'calendars.events-in-today', title: 'Show calendar events in Today and Upcoming', web: 'done', android: 'partial:1GSQVFon' },
   { id: 'calendars.manage', title: 'Show, refresh, change link, notify and remove subscribed calendars', web: 'done', android: 'partial:1GSQVFon' },
