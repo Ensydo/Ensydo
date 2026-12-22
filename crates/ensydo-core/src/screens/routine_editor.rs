@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::arrange::plain_title;
 use super::colors::{self, ColorChange, PALETTE, hue_of};
 pub use super::colors::{ColorPanel, CustomHue, Swatch};
 use super::members::{self, Fetch, People};
@@ -556,6 +557,10 @@ pub enum EditorInput {
         /// A new routine's category (a category's +).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         category: Option<String>,
+        /// What a new routine starts with (an idea picked, a task made a routine); none: as empty
+        /// as any new one. Nothing is written until it's saved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        given: Option<Box<Given>>,
     },
     /// Applies `change` to `draft`.
     Change {
@@ -571,6 +576,84 @@ pub enum EditorInput {
         /// The draft as it is.
         draft: Box<Draft>,
     },
+}
+
+/// What a new routine starts with; what's left out is a new routine's own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Given {
+    /// Its name, or a task's title (its links as their text).
+    #[serde(default)]
+    pub name: String,
+    /// A Lucide icon, by its name (`sprout`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// A palette colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// How often.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub often: Option<DraftOften>,
+    /// How often, as a task's repeat (where there's no `often`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<GivenRepeat>,
+}
+
+/// A task's repeat as its repeat page has it (the facts of
+/// [`RepeatFacts`](super::task::RepeatFacts) a routine can say).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GivenRepeat {
+    /// `daily`, `weekly`, `monthly` or `yearly`.
+    pub freq: String,
+    /// Every how many.
+    pub interval: i64,
+    /// The weekdays a weekly one falls on (0 = Sunday).
+    #[serde(default)]
+    pub days: Vec<i64>,
+    /// The weekdays picked for it; none when it falls on the start's day.
+    #[serde(default)]
+    pub own_days: Vec<i64>,
+    /// Counted from the day it's completed.
+    #[serde(default)]
+    pub from_done: bool,
+}
+
+impl GivenRepeat {
+    /// As far as a routine can say it: it has weekdays only every week, no day of the month, and
+    /// no years (twelve months each). When it ends and a pause are left out.
+    fn often(&self) -> DraftOften {
+        let every = |n: i64, unit| DraftOften::Every {
+            n: n.clamp(1, MAX_EVERY),
+            unit,
+            from: if self.from_done {
+                Anchor::Done
+            } else {
+                Anchor::Schedule
+            },
+        };
+        match self.freq.as_str() {
+            "daily" if self.interval > 1 => every(self.interval, Per::Day),
+            // After it's done with no days of its own it's a week later, not on a weekday.
+            "weekly" if self.interval > 1 || (self.from_done && self.own_days.is_empty()) => {
+                every(self.interval, Per::Week)
+            }
+            "weekly" => {
+                let mut days = self.days.clone();
+                days.retain(|d| (0..7).contains(d));
+                days.sort_unstable();
+                days.dedup();
+                DraftOften::Times {
+                    per: Per::Day,
+                    count: 1,
+                    days: (!days.is_empty() && days.len() < 7).then_some(days),
+                }
+            }
+            "monthly" => every(self.interval, Per::Month),
+            "yearly" => every(self.interval.saturating_mul(12), Per::Month),
+            _ => DraftOften::times(Per::Day, 1),
+        }
+    }
 }
 
 /// What the user did in the editor.
@@ -1062,11 +1145,18 @@ pub fn editor<'a>(
             now,
             list,
             category,
-        } => Draft {
-            list,
-            category,
-            ..new_draft(view, now)
-        },
+            given,
+        } => {
+            let d = Draft {
+                list,
+                category,
+                ..new_draft(view, now)
+            };
+            match given {
+                Some(g) => started(d, *g),
+                None => d,
+            }
+        }
         EditorInput::Show { draft } => *draft,
         EditorInput::Change { draft, change } => {
             let before = places(view, cx, members_of, &draft);
@@ -1144,6 +1234,31 @@ fn new_draft(view: &ViewData, now: i64) -> Draft {
         list: None,
         mode: Mode::Together,
     }
+}
+
+/// The new draft `d` with what it's `given`.
+fn started(mut d: Draft, given: Given) -> Draft {
+    d.name = one_line(&plain_title(&given.name));
+    if let Some(icon) = given.icon.as_deref().and_then(lucide_icon) {
+        d.icon = Some(icon);
+    }
+    if given.color.is_some() {
+        recolor(&mut d, ColorChange::Color { color: given.color });
+    }
+    if let Some(often) = given.often.or_else(|| given.repeat.map(|r| r.often())) {
+        set_often(&mut d, often);
+    }
+    d
+}
+
+/// A Lucide icon as stored (`lucide:<name>`); none for what can't be one's name.
+fn lucide_icon(name: &str) -> Option<String> {
+    let ok = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    ok.then(|| format!("lucide:{name}"))
 }
 
 /// `freshColor`: one of the palette's, preferring a hue none of `used` has, else one used the
@@ -1339,13 +1454,8 @@ fn changed(mut d: Draft, change: Change, at: &Places) -> Draft {
             .fit(&d.often);
         }
         Change::Lucide { name } => {
-            let ok = !name.is_empty()
-                && name.len() <= 64
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-            if ok {
-                d.icon = Some(format!("lucide:{name}"));
+            if let Some(icon) = lucide_icon(&name) {
+                d.icon = Some(icon);
             }
         }
         Change::Emoji { emoji } => {

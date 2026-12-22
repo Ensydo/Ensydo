@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.HeadingNameField
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -64,6 +65,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Flame
@@ -192,10 +194,13 @@ fun RoutinesContent(
     val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
     val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
     val fontScale = LocalDensity.current.fontScale
+    // The ideas a page without routines offers.
+    val ideas: ((RoutineGiven) -> Unit)? = if (devOn(DevSwitches.BarTrial)) ({ ui.openRoutineEditor(RoutineEditing.New(given = it)) }) else null
+    val none = ideas != null && (state as? ScreenState.Ready)?.model?.any == false
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val grid = cardGrid((state as? ScreenState.Ready)?.model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
         Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
-            item(key = "subtitle", contentType = "subtitle") {
+            if (!none) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
                     stringResource(R.string.habits_subtitle),
                     Type.xs,
@@ -207,7 +212,7 @@ fun RoutinesContent(
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
                 ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened), "") }
-                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories)
+                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas)
             }
         }
     }
@@ -248,9 +253,11 @@ private fun LazyListScope.routines(
     grid: CardGrid,
     taps: PageTaps,
     categories: CategoryMenus?,
+    ideas: ((RoutineGiven) -> Unit)?,
 ) {
     if (!model.any) {
-        item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
+        if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
+        else item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
         return
     }
     if (model.allHidden) {
