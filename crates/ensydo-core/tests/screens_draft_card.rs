@@ -27,8 +27,16 @@ fn view() -> ViewData {
         .as_object()
         .cloned(),
     };
+    let garden = Record {
+        id: "garden".into(),
+        space_id: "garden".into(),
+        payload: json!({ "type": "list", "schema": 4, "t": "00000000100aa",
+            "fields": { "name": "Garden", "order": "a1" } })
+        .as_object()
+        .cloned(),
+    };
     project(
-        vec![inbox],
+        vec![inbox, garden],
         &ViewOptions {
             inbox_name: "Inbox",
             me: Some("me"),
@@ -244,4 +252,36 @@ fn todays_date_holds_with_a_blank_title() {
     );
     assert_eq!(d.picks["start"]["date"], "2030-01-01");
     assert!(d.picks["repeat"].is_object());
+}
+
+/// A `~list` in the title: the card says where it goes (`goesTo`), and nothing when that's the
+/// card's own list (hkuvXXNi).
+#[test]
+fn the_titles_list_shows_where_it_goes() {
+    let input = |text: &str| DraftInput {
+        picks: Obj::new(),
+        title: Some(Title {
+            input: QuickAddInput {
+                text: text.into(),
+                ignored: vec![],
+                now: NOW,
+                note: false,
+            },
+            from: AddedFrom::List {
+                id: "inbox".into(),
+                place: None,
+            },
+        }),
+        list: Some("inbox".into()),
+        now: NOW,
+        edit: None,
+    };
+    assert_eq!(
+        build(&view(), &cx(), input("Mow ~garden")).goes.as_deref(),
+        Some("garden")
+    );
+    assert_eq!(build(&view(), &cx(), input("Mow")).goes, None);
+    assert_eq!(build(&view(), &cx(), input("")).goes, None);
+    let out = serde_json::to_value(build(&view(), &cx(), input("Mow ~garden"))).unwrap();
+    assert_eq!(out["goes"], "garden");
 }
