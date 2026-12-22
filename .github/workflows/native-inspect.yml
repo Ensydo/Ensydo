@@ -55,7 +55,7 @@ jobs:
     uses: ./.github/workflows/native-app.yml
     with:
       parts: true
-      readable: ${{ inputs.what == 'record' }}
+      readable: true
 
   inspect:
     needs: build
@@ -123,7 +123,8 @@ jobs:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-          START_TRACE: '1'
+          START_ROUNDS: '1'
+          START_RUNS: '25'
           START_RECORD: ${{ inputs.what == 'record' && '1' || '' }}
         run: |
           apks=(after="$RUNNER_TEMP/ensydo-native.apk")
