@@ -50,6 +50,24 @@ class SettingsModelTest {
         )
     }
 
+    /** The detail actions' row: every one in order and the chosen ones (settings.rs `detailOptions`, `detailShown`); before the core says, its fallback. */
+    // @feature:tasks.detail-actions
+    @Test
+    fun readsTheDetailActions() {
+        val json = JSONObject(
+            """{"prefs":{"showCounts":true,"showProgress":false,"swipeRight":"complete","swipeLeft":"select","notifyAssigned":true,""" +
+                """"notifyComments":true,"notifyCompleted":true,"notifyAll":false,"notifyOwnDevices":true,"tips":true,"askReports":false,"alwaysReports":false,"lightBackground":"white","darkBackground":"ash"},""" +
+                """"swipeOptions":[],"swipes":{},"sections":[],"search":[],""" +
+                """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
+                """"reminderWords":{"choices":[],"picked":null},""" +
+                """"detailOptions":["due","deadline","pin"],"detailShown":["deadline","pin"]}""",
+        )
+        val m = SettingsModel.parse(json)
+        assertEquals(listOf("due", "deadline", "pin"), m.detailOptions)
+        assertEquals(listOf("deadline", "pin"), m.detailShown)
+        assertEquals(listOf("due", "checklist"), SettingsModel().detailShown)
+    }
+
     /** Plan mode's hours as the record keeps them: seven days, Sunday first, a day off null. */
     // @feature:calendar.plan-hours
     @Test

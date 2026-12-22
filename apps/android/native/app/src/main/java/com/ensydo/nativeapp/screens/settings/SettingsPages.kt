@@ -49,6 +49,8 @@ class SettingsPageArgs(
     val safetyCode: (@Composable () -> Unit)? = null,
     /** On this phone: how updates from other devices arrive, picked ("auto", "off", a distributor). */
     val onWake: (String) -> Unit = {},
+    /** Settings › Appearance: a detail action switched on or off. */
+    val onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 /** A Settings page's rows, added to the page's list. */
