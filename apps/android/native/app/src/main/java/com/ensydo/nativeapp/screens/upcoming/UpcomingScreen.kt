@@ -22,10 +22,16 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.ensydo.nativeapp.screens.list.DRAG_EDGE
 import com.ensydo.nativeapp.screens.list.DRAG_SPEED
-import com.ensydo.nativeapp.screens.list.DropLine
+import com.ensydo.nativeapp.screens.list.DROP_ANSWER_MS
+import com.ensydo.nativeapp.screens.list.DropGap
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.Shown
+import com.ensydo.nativeapp.screens.list.dropShift
+import com.ensydo.nativeapp.screens.list.dropShifts
+import com.ensydo.nativeapp.screens.list.liftPlaces
+import com.ensydo.nativeapp.screens.list.nearestGap
+import kotlinx.coroutines.delay
 import com.ensydo.nativeapp.screens.list.LaidOut
-import com.ensydo.nativeapp.screens.list.nearestSlot
 import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowDrag
 import com.ensydo.nativeapp.ui.RowDrag
@@ -156,7 +162,10 @@ fun UpcomingContent(
     // A row dragged to another day (tasks.drag-reorder): the task and its part; while it's held,
     // every day of the week, Later and No date show, the empty ones too (the web's `groupSlots`).
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val model = remember(ready, dragging != null) { if (dragging != null) ready?.dragging() else ready }
+    // After a drop they stay until the new order arrives, so nothing moves twice ([landing], as a list's).
+    var landing by remember { mutableStateOf<UpcomingModel?>(null) }
+    val slots = dragging != null || (landing != null && landing === ready)
+    val model = remember(ready, slots) { if (slots) ready?.dragging() else ready }
     val density = LocalDensity.current
     val inset = pageInset()
     val line = pageLine()
@@ -184,6 +193,53 @@ fun UpcomingContent(
     }
 
     var slot by remember { mutableStateOf<DropSlot?>(null) }
+    // The lifted row's item (its key and height): the rows make room where it would drop, as a
+    // list's (ListPage.kt). Its index and top as last laid out, kept while it's scrolled off.
+    var lifted by remember { mutableStateOf<Pair<Any, Int>?>(null) }
+    val liftedAt = remember { intArrayOf(0, 0) }
+    fun liftedPlace(): IntArray {
+        val key = lifted?.first
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { liftedAt[0] = it.index; liftedAt[1] = it.offset }
+        return liftedAt
+    }
+    val held by rememberUpdatedState(ready)
+    val headed by rememberUpdatedState(groups?.look?.headed)
+    val gap = remember {
+        val settled = derivedStateOf { landing != null && held !== landing }
+        DropGap(
+            shifts = derivedStateOf {
+                val s = slot
+                val l = lifted
+                if (s == null || l == null || settled.value) {
+                    emptyMap()
+                } else {
+                    dropShifts(listState.layoutInfo.visibleItemsInfo.map { Shown(it.key, it.index, it.offset) }, liftedPlace()[0], l.second, s.y)
+                }
+            },
+            settled = settled,
+            landing = derivedStateOf { landing != null },
+            places = derivedStateOf {
+                val s = slot
+                val key = lifted?.first as? String
+                val m = shown
+                val h = headed
+                if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m.parts, key, s, h)
+            },
+        )
+    }
+    fun clearLift() {
+        slot = null
+        lifted = null
+        landing = null
+    }
+    LaunchedEffect(gap.settled.value, landing) {
+        if (gap.settled.value) {
+            clearLift()
+        } else if (landing != null) {
+            delay(DROP_ANSWER_MS) // No new order came (refused): glide back.
+            clearLift()
+        }
+    }
     var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     // Off the page: on the bar's Browse, or onto another list in Browse (tasks.move).
@@ -196,12 +252,14 @@ fun UpcomingContent(
         val info = listState.layoutInfo
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
-        val next = nearestSlot(daySlots(m, from, items), y)
-        if (next != null && next.part != slot?.part) haptics.tick()
+        val h = lifted?.second ?: 0
+        val origin = liftedPlace()[1]
+        // Nearest its own place, it goes back there: letting go changes nothing (as on the web).
+        val next = nearestGap(daySlots(m, from, items) + DropSlot(from, null, origin), y, origin, h)?.takeIf { it.part != from }
+        if (next?.part != slot?.part) haptics.tick()
         slot = next
     }
     val drop by rememberUpdatedState(onDropDay)
-    val held by rememberUpdatedState(ready)
     val rowDrag = remember(onDropDay != null) {
         if (onDropDay == null) {
             null
@@ -212,6 +270,12 @@ fun UpcomingContent(
                     val part = held?.let { partOf(it, id) }
                     if (part != null) {
                         dragging = id to part
+                        landing = null
+                        lifted = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "$part/$id" }?.let {
+                            liftedAt[0] = it.index
+                            liftedAt[1] = it.offset
+                            it.key to it.size
+                        }
                         listDrop?.start(id)
                     }
                 },
@@ -230,11 +294,15 @@ fun UpcomingContent(
                     val d = dragging
                     val s = slot
                     dragging = null
-                    slot = null
                     away = false
                     val moved = listDrop?.end(dropped && d != null) == true
                     val day = s?.let { shown?.drops?.get(it.part) }
-                    if (!moved && dropped && d != null && day != null) drop?.invoke(d.first, day)
+                    if (!moved && dropped && d != null && day != null) {
+                        landing = held
+                        drop?.invoke(d.first, day)
+                    } else {
+                        clearLift()
+                    }
                 },
             )
         }
@@ -278,10 +346,6 @@ fun UpcomingContent(
                     SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> starts.firstOrNull { it.second == k }?.first }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                 }
             },
-            overlay = {
-                // Where a lifted row would drop: a line under the day's heading.
-                slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
-            },
         ) {
             if (model != null) {
                 // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
@@ -289,7 +353,7 @@ fun UpcomingContent(
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
                 }
                 schedule(model.events, now, onOpenEvent, groups)
-                upcoming(model, ui, onOpenTask, onCheck, groups)
+                upcoming(model, ui, onOpenTask, onCheck, groups, gap)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -357,30 +421,38 @@ private fun LazyListScope.upcoming(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
+    gap: DropGap,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups)) {
-                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
+                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
+                    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
                 }
             }
         }
         itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
+            val key = part.key + "/" + row.task.id
             val place = groupPlace(i, part.rows.size, headed && h != null)
             if (row.placeholder) {
-                Grounded(groups, part.key, place) { RowRoom(ROW_HEIGHT) }
+                Grounded(groups, part.key, place, key, gap.places) { RowRoom(ROW_HEIGHT, Modifier.dropShift(key, gap)) }
                 return@itemsIndexed
             }
-            Grounded(groups, part.key, place) { SwipeRow(
+            Grounded(groups, part.key, place, key, gap.places) { SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                modifier = Modifier
+                    .animateItem(
+                        fadeInSpec = null,
+                        placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
+                        fadeOutSpec = rowLeaves(groups, gap.landing.value),
+                    )
+                    .dropShift(key, gap),
             ) {
                 TaskRowView(
                     task = row.task,
