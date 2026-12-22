@@ -46,6 +46,7 @@ pub mod draft_card;
 pub mod event_text;
 mod held;
 mod kept;
+pub mod link;
 pub mod list;
 mod list_chips;
 pub mod list_filter;
