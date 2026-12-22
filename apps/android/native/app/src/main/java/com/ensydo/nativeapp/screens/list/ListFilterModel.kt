@@ -32,8 +32,14 @@ data class ListFilter(
     val tags: Map<String, FilterPick> = emptyMap(),
     val assignees: Map<String, FilterPick> = emptyMap(),
     val hiddenKinds: Set<String> = emptySet(),
+    /** What's typed in the page filter (F), as typed: the core matches it (`ListFilter.query`). */
+    // @feature:views.page-filter
+    val query: String = "",
 ) {
-    val isEmpty: Boolean get() = tags.isEmpty() && assignees.isEmpty() && hiddenKinds.isEmpty()
+    val isEmpty: Boolean get() = tags.isEmpty() && assignees.isEmpty() && hiddenKinds.isEmpty() && query.isBlank()
+
+    /** The chips' choices gone, what's typed kept (Reset, the web's `clearTags`); null when that leaves nothing. */
+    fun withoutChips(): ListFilter? = ListFilter(query = query).takeIf { !it.isEmpty }
 
     fun withTag(tag: String, pick: FilterPick?): ListFilter = copy(tags = put(tags, tag, pick))
 
@@ -52,6 +58,7 @@ data class ListFilter(
         if (tags.isNotEmpty()) o.put("tags", picks(tags))
         if (assignees.isNotEmpty()) o.put("assignees", picks(assignees))
         if (hiddenKinds.isNotEmpty()) o.put("hiddenKinds", JSONArray(hiddenKinds.toSortedSet()))
+        if (query.isNotEmpty()) o.put("query", query)
     }
 
     private companion object {

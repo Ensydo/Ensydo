@@ -176,6 +176,9 @@ fun ListPageScreen(
     // A routine's details over the page while one is open (its id).
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
     val routineTaps = rememberListRoutineTaps(state, routines, ui) { routineOpen = it }
+    // @feature:views.page-filter
+    val shownModel = (state as? ScreenState.Ready)?.model
+    val pageFilter = rememberPageFilter(ui, look?.filter?.query.orEmpty(), vm::setQuery, available = shownModel?.board != true, slow = shownModel?.windowed == true)
     Box(Modifier.fillMaxSize()) {
     ListContent(
         state = state,
@@ -206,6 +209,7 @@ fun ListPageScreen(
         onColumnWidth = vm::setColumnWidth,
         onColumnWidthDrag = vm::dragColumnWidth,
         routineTaps = routineTaps,
+        pageFilter = pageFilter,
     )
     if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local)
     }
@@ -273,6 +277,7 @@ fun ListContent(
     onColumnWidth: ((Int) -> Unit)? = null,
     onColumnWidthDrag: (Int) -> Unit = {},
     routineTaps: RoutineTaps = RoutineTaps(),
+    pageFilter: PageFilter? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     // Who checked in to the list's routines today: its people, watched once (a board watches its own).
@@ -493,7 +498,7 @@ fun ListContent(
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore)
+                        PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore) }
                     }
                     item(key = "filters", contentType = "filters") {
                         FilterBar(model, onCycleDone, onReset, onFilter, filter)
