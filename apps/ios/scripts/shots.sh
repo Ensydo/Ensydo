@@ -37,6 +37,7 @@ shot() {
 for look in light dark; do
   xcrun simctl ui "$sim" appearance "$look"
   shot "welcome-$look" -fresh YES
+  shot "signin-$look" -fresh YES -signin YES
   shot "today-$look" -demo YES
   shot "upcoming-$look" -demo YES -tab upcoming
   shot "card-$look" -demo YES -card "Order internet for the new flat"
