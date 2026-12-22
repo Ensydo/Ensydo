@@ -345,7 +345,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.delete', title: 'Delete a task to the trash with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.description', title: 'Write a Markdown description (headings, bold, lists, links, tables, tick boxes)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.description-diagrams', title: 'Draw Mermaid diagrams written in a description or comment', web: 'done', android: 'done' },
-  { id: 'tasks.detail-actions', title: 'Choose which action buttons the task details show; the rest sit in the more menu', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.detail-actions', title: 'Choose which action buttons the task details show; the rest sit in the more menu', web: 'done', android: 'partial:hkuvXXNi' },
   { id: 'tasks.draft-kept', title: 'A new task thrown away or interrupted is kept as a draft for the next one', web: 'done', android: 'done' },
   { id: 'tasks.drag-reorder', title: 'Drag tasks to reorder them, between sections, or onto sidebar lists and Today', web: 'done', android: 'done' },
   { id: 'tasks.due-date', title: 'Set a start date (and time) so the task shows in Today on that day', web: 'done', android: 'done', ios: 'done' },
