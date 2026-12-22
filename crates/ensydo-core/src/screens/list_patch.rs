@@ -291,6 +291,8 @@ fn apply(
             apart: None,
             // Under its section's heading: without its name, as laid out.
             task: rows.row_bare(t),
+            // (Patched only by section in the dragged order: an open top-level task.)
+            plus: true,
             description: None,
         };
         part_insert(&mut model.parts, at, &row)?;

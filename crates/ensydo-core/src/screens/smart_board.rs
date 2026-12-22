@@ -292,6 +292,7 @@ fn card(
                 depth,
                 apart: None,
                 task: rows.row_on(k, on),
+                plus: false,
                 description: None,
             });
             under(view, rows, kid, depth.saturating_add(1), on, show_done, out);
@@ -303,6 +304,7 @@ fn card(
         depth: 0,
         apart: None,
         task: rows.row_on(t, on),
+        plus: false,
         description: None,
     });
     if let Some(id) = t.get("id").and_then(serde_json::Value::as_str) {
