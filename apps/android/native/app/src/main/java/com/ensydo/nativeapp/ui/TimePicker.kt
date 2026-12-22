@@ -7,18 +7,20 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,11 +41,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -120,25 +124,9 @@ fun TimePicker(kind: String, onPick: (String) -> Unit, modifier: Modifier = Modi
     val h = draft.take(2).toInt()
     val m = draft.takeLast(2).toInt()
     Column(modifier.testTag("time-picker"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SUGGESTED.forEach { t ->
-                val on = t == draft
-                val shape = RoundedCornerShape(EnsydoTokens.radius.control)
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(shape)
-                        .background(if (on) c.state else c.fillQuiet, shape)
-                        .clickable {
-                            touched = true
-                            draft = t
-                        }
-                        .testTag("time-suggest-$t")
-                        .semantics { selected = on },
-                    contentAlignment = Alignment.Center,
-                ) { Txt(timeLabel(t), Type.row, if (on) c.stateForeground else c.foreground) }
-            }
+        Suggested(draft) {
+            touched = true
+            draft = it
         }
         Wheels(h, m, exact) { hh, mm ->
             touched = true
@@ -159,12 +147,47 @@ fun TimePicker(kind: String, onPick: (String) -> Unit, modifier: Modifier = Modi
                 modifier = Modifier.testTag("time-exact"),
             )
             Txt(stringResource(R.string.time_exact), Type.row, c.mutedForeground, Modifier.weight(1f))
-            Button(onClick = {
+            PrimaryButton(stringResource(R.string.time_set, timeLabel(draft)), "time-set", modifier = Modifier) {
                 val time = draft
                 scope.launch { LastTimes.remember(context, kind, time) }
                 onPick(time)
-            }, modifier = Modifier.testTag("time-set"), shape = RoundedCornerShape(EnsydoTokens.radius.control)) {
-                Txt(stringResource(R.string.time_set, timeLabel(draft)), Type.row, c.onPrimary)
+            }
+        }
+    }
+}
+
+/** The common times side by side, equally wide; three to a row when the longest ("12:00 PM", large text) doesn't fit so. */
+@Composable
+private fun Suggested(draft: String, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    val gap = 8.dp
+    val measurer = rememberTextMeasurer()
+    val labels = SUGGESTED.map { timeLabel(it) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widest = with(LocalDensity.current) { labels.maxOf { measurer.measure(it, Type.row, maxLines = 1).size.width }.toDp() }
+        val cell = (maxWidth - gap * (SUGGESTED.size - 1)) / SUGGESTED.size
+        val columns = if (widest + 4.dp <= cell) SUGGESTED.size else 3
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            SUGGESTED.zip(labels).chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { (t, label) ->
+                        val on = t == draft
+                        val shape = RoundedCornerShape(EnsydoTokens.radius.control)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(shape)
+                                .background(if (on) c.state else c.fillQuiet, shape)
+                                .clickable { onPick(t) }
+                                .testTag("time-suggest-$t")
+                                .semantics { selected = on },
+                            contentAlignment = Alignment.Center,
+                        ) { Txt(label, Type.row, if (on) c.stateForeground else c.foreground) }
+                    }
+                    // The last row's times keep the columns' width.
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }

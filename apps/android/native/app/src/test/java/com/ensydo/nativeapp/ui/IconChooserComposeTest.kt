@@ -49,6 +49,10 @@ class IconChooserComposeTest : NotesComposeTest() {
         // (The search runs off the main thread.)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-shopping-cart").performClick()
+        // The X empties the search; with nothing typed there's none.
+        rule.onNodeWithTag("icon-search-clear").performClick()
+        rule.onNodeWithTag("icon-search-clear").assertDoesNotExist()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-heart").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-type-emoji").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-search").performScrollTo().performTextInput("thumbs up")

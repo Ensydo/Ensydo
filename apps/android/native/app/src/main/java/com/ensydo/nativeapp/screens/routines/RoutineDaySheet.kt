@@ -16,13 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +49,9 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -150,8 +149,8 @@ private fun Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> Unit, onCance
     }
     Txt(note, Type.body, c.mutedForeground, Modifier.testTag("routine-slip-note"))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onLog, Modifier.fillMaxWidth().testTag("routine-slip-log")) { Text(stringResource(R.string.routine_card_slip_log)) }
-        OutlinedButton(onCancel, Modifier.fillMaxWidth(), colors = outlinedButtonColors()) { Text(stringResource(R.string.action_cancel)) }
+        PrimaryButton(stringResource(R.string.routine_card_slip_log), "routine-slip-log", modifier = Modifier.fillMaxWidth(), onClick = onLog)
+        SecondaryButton(stringResource(R.string.action_cancel), "routine-slip-cancel", modifier = Modifier.fillMaxWidth(), onClick = onCancel)
     }
 }
 
@@ -323,19 +322,19 @@ private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(stringResource(R.string.routine_card_amount), Type.xs, c.mutedForeground)
         var focused by remember { mutableStateOf(false) }
-        OutlinedTextField(
+        SheetField(
+            label = null,
             value = typed,
-            onValueChange = { typed = it },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("routine-amount-field")
-                .onFocusChanged {
-                    if (focused && !it.isFocused) apply()
-                    focused = it.isFocused
-                },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { apply() }),
+            onChange = { typed = it },
+            tag = "routine-amount-field",
+            keyboard = KeyboardType.Decimal,
+            ime = ImeAction.Done,
+            inset = 0.dp,
+            modifier = Modifier.weight(1f).onFocusChanged {
+                if (focused && !it.hasFocus) apply()
+                focused = it.hasFocus
+            },
+            onDone = { apply() },
         )
         Txt(unitWord(d.unit, amountOf(typed, comma) ?: 0.0), Type.xs, c.mutedForeground)
     }

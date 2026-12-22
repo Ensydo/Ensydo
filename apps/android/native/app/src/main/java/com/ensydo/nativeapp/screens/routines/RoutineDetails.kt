@@ -28,12 +28,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -250,6 +252,11 @@ private fun Modifier.hold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
 private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, modifier: Modifier = Modifier) {
     val r = model.routine
     val done = r.done
+    val amount = num(model.todayAmount)
+    val both = amount + "/" + num(model.todayNeed)
+    // "1500/2000" runs over the ring: then only how much is done, the goal still read out.
+    val measurer = rememberTextMeasurer()
+    val fits = with(LocalDensity.current) { measurer.measure(both, RoutineType.value, maxLines = 1).size.width.toDp() } <= 47.dp
     Box(
         modifier
             .size(56.dp)
@@ -259,7 +266,7 @@ private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColo
     ) {
         when {
             done && r.kind != "avoid" -> Ico(LucidePaths.Check, ink.on, 24.dp, stroke = 3f)
-            model.todayNeed > 1 -> Txt(num(model.todayAmount) + "/" + num(model.todayNeed), RoutineType.value, c.foreground)
+            model.todayNeed > 1 -> Txt(if (fits) both else amount, RoutineType.value, c.foreground, if (fits) Modifier else Modifier.semantics { contentDescription = both })
             else -> Unit
         }
     }

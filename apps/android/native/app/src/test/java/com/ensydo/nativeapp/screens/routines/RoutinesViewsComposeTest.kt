@@ -5,11 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -93,5 +95,12 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-check").performTouchInput { longClick() }
         rule.onNodeWithTag("routine-line").performClick()
         assertEquals(listOf("ring", "hold", "open"), sent)
+    }
+
+    // @feature:habits.page
+    @Test
+    fun a_page_that_fails_says_so() {
+        rule.setContent { EnsydoTheme { RoutinesContent(ScreenState.Failed, remember { Chrome() }, rememberLazyListState(), onView = {}) {} } }
+        rule.onNodeWithText("Something went wrong.").assertIsDisplayed()
     }
 }
