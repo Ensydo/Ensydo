@@ -66,6 +66,7 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +97,7 @@ import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
+import com.ensydo.nativeapp.screens.list.listWindow
 import uniffi.ensydo_core_uniffi.joinLink
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
@@ -583,7 +585,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
     private suspend fun openCore(server: String, token: String?): Driver? =
-        // NonCancellable: a core opened while the view model is cleared comes back here to be closed.
+        // NonCancellable: opening isn't cut off halfway; a view model cleared meanwhile closes it ([unclaimed]).
         opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token) })
 
     /** The store and a core over it; not the app's yet ([opened]). */
@@ -598,13 +600,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
             StartMarks.mark("store")
             val h = Http(server, token)
-            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { ReminderActions.live = reminderActions }
+            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { (d, _) ->
+                ReminderActions.live = reminderActions
+                unclaimed.set(d)
+                if (cleared) closeUnclaimed()
+            }
         }
+    }
+
+    /**
+     * The core [openOffMain] opened, until [opened] takes it. A cancelled scope drops what it was
+     * waiting for, so a view model cleared meanwhile closes this one here: else it stays open, and
+     * the reminders' buttons go to it.
+     */
+    private val unclaimed = AtomicReference<Driver?>()
+
+    private fun closeUnclaimed() {
+        val d = unclaimed.getAndSet(null) ?: return
+        if (ReminderActions.live === reminderActions) ReminderActions.live = null
+        d.close()
     }
 
     /** What [openOffMain] opened is the app's from now on (main thread); null, and signed out, when it failed. */
     private fun opened(result: Result<Pair<Driver, Http>>): Driver? =
         result.fold({ (d, h) ->
+            unclaimed.set(null)
             if (cleared) {
                 d.close()
                 return null
@@ -626,7 +646,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun openEarly(session: Session, inbox: String?): Result<Pair<Driver, Http>> =
         openOffMain(session.server, session.token).onSuccess { (d, _) ->
             startScreens(session, d)
-            if (inbox != null) firstList = screens.watch(listKey(inbox, listStore.deviceLook(inbox))) {}
+            if (inbox != null) {
+                val key = listKey(inbox, listStore.deviceLook(inbox))
+                d.send { listWindow(key) }
+                firstList = screens.watch(key) {}
+            }
         }
 
     /** The first page's list, shown before the page is there to ask for it; closed once it's painted ([pagePainted]). */
@@ -2540,12 +2564,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
+        closeUnclaimed()
         routineEditor.close()
         closeDriver()
         alarmsWatch.close()
         alarmWork.shutdown()
     }
 
+    @Volatile
     private var cleared = false
 
     private fun dbPath() = getApplication<Application>().noBackupFilesDir.resolve(DB).absolutePath
