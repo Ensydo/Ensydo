@@ -45,7 +45,7 @@ together: a target with a space needs them. The list is checked before the emula
 
 | Step                                                 | What it does                                                                |
 | ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `tap <where>`, `hold <where> [ms]`                   | a tap, a long press                                                         |
+| `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                   |
 | `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                            |
 | `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile    |
 | `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                          |
