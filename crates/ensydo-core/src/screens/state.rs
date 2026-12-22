@@ -423,6 +423,12 @@ impl Screens {
             let told = list_progress::patch(model, &touched.tasks, self.builder.view());
             return list_patch::Patched::Done(told);
         }
+        // A filtered view is laid out again on each change: a task changed may match or stop to.
+        if let ScreenKey::View { look, .. } | ScreenKey::Upcoming { look } = key
+            && look.filter.as_ref().is_some_and(|f| !f.is_empty())
+        {
+            return list_patch::Patched::Not;
+        }
         if let Some(picker @ (Picker::View(_) | Picker::Upcoming)) = Picker::of(key) {
             let view = self.builder.view();
             let current = self.view_picked.as_ref().is_some_and(|(generation, day)| {

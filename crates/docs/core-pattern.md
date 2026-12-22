@@ -343,7 +343,12 @@ add's parser for nothing).
   `assignees` taken `in` or left `out`, `hiddenKinds`), which the shell doesn't keep with the
   rest: the model shows only the tasks that pass and the tasks they're inside of, and its
   `filters` say what each chip offers (Types' kinds, Assigned to's people, Tags' tags with counts)
-  and says while chosen (`screens/list_filter.rs`). A filtered list is laid out again on each change.
+  and says while chosen (`screens/list_filter.rs`). Its `query` is what's typed in the page
+  filter (F, `fuzzy.ts`): every word, folded as the web's `fold` (NFD, marks off, lower case),
+  in the title loosely (its letters in order) or in the description or a tag as written
+  (`PageQuery`, checked against `fuzzyMatches` by `fixtures/page-filter.fixture.json`); it isn't
+  a chip (`filters.active` leaves it out). Today, Upcoming and the views take the look's `filter`
+  too. A filtered list or view is laid out again on each change.
   The look's `view` also keeps the title lines (`lines`, 0 for all, 2 unset), the description
   (`notes`) and a board's cards (`cards`). The model's `options` say all of it as it applies
   (`lines` with the `lineChoices` offered, `notes`, `dirApplies` when the sort has a direction

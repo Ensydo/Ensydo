@@ -3,6 +3,9 @@
 //! either), sent in the list's [`super::list::ListLook::filter`]; the core picks the tasks shown
 //! and works out what each chip offers ([`ListFilters`]).
 //!
+//! The page filter (F, `fuzzy.ts`) rides along in [`ListFilter::query`]: what's typed narrows the
+//! tasks further ([`PageQuery`]).
+//!
 //! The web's Types chip also counts a list's routines; the native list doesn't show routines, so
 //! its kinds are tasks and notes.
 
@@ -15,6 +18,8 @@ use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization as _;
+use unicode_normalization::char::is_combining_mark;
 
 use super::list::text;
 use super::list_chips::Chips;
@@ -53,12 +58,22 @@ pub struct ListFilter {
     /// Kinds hidden: `task`, `note`.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_kinds: BTreeSet<String>,
+    /// What's typed in the page filter (`TaskFilter.query`, F), as typed: every word must match
+    /// ([`PageQuery`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query: String,
 }
 
 impl ListFilter {
-    /// Nothing chosen.
+    /// Nothing chosen and nothing typed.
     #[must_use]
     pub fn is_empty(&self) -> bool {
+        self.chips_empty() && self.query.split(is_space).all(str::is_empty)
+    }
+
+    /// Nothing chosen in the chips (what's typed aside): Reset doesn't show.
+    #[must_use]
+    pub fn chips_empty(&self) -> bool {
         self.tags.is_empty() && self.assignees.is_empty() && self.hidden_kinds.is_empty()
     }
 
@@ -104,9 +119,11 @@ impl ListFilter {
     #[must_use]
     pub fn shown<'a>(&self, view: &'a ViewData, tasks: &[&'a Obj]) -> BTreeSet<&'a str> {
         let picks = self.picks();
+        let chips = !self.chips_empty();
+        let mut query = PageQuery::new(&self.query);
         let mut ids: BTreeSet<&str> = BTreeSet::new();
         for t in tasks {
-            if !self.passes(t, &picks) {
+            if (chips && !self.passes(t, &picks)) || !query.matches(t) {
                 continue;
             }
             let mut at: Option<&Obj> = Some(t);
@@ -125,6 +142,168 @@ impl ListFilter {
         }
         ids
     }
+}
+
+/// `fuzzy.ts` `fold`: lower case, without accents ("Café" finds "cafe"): NFD, the marks
+/// (`\p{M}`) taken off, then the whole string lower-cased as JS's `toLowerCase` does (a final
+/// sigma included); plain ASCII only lower-cased. Appended to `out`.
+fn fold_into(s: &str, out: &mut String) {
+    if s.is_ascii() {
+        let at = out.len();
+        out.push_str(s);
+        if let Some(added) = out.get_mut(at..) {
+            added.make_ascii_lowercase();
+        }
+    } else {
+        let bare: String = s.nfd().filter(|c| !is_combining_mark(*c)).collect();
+        out.push_str(&bare.to_lowercase());
+    }
+}
+
+/// `fuzzy.ts` `fold`, on its own.
+#[must_use]
+pub fn fold(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    fold_into(s, &mut out);
+    out
+}
+
+/// JS's `\s` (what `fuzzy.ts` splits the query on).
+const fn is_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// `fuzzy.ts` `subsequence`: the letters of `term` appear in `text` in that order, gaps allowed
+/// ("rpt" finds "report").
+fn subsequence(term: &str, text: &str) -> bool {
+    let mut rest = text;
+    for c in term.chars() {
+        let Some(at) = rest.find(c) else {
+            return false;
+        };
+        rest = rest.get(at + c.len_utf8()..).unwrap_or_default();
+    }
+    true
+}
+
+/// What's typed in the page filter, ready to match many tasks (`fuzzy.ts` `fuzzyMatcher`): the
+/// query folded and split into words once; each task's title, and its description and tags only
+/// when a word isn't in the title, folded once per task into buffers kept between tasks.
+pub struct PageQuery {
+    words: Vec<String>,
+    title: String,
+    /// The description and the tags, folded, one per line: a word (no whitespace in it) can't
+    /// match across two of them.
+    rest: String,
+}
+
+impl PageQuery {
+    /// The query's words (`fold(query).split(/\s+/).filter(Boolean)`).
+    #[must_use]
+    pub fn new(query: &str) -> Self {
+        Self {
+            words: fold(query)
+                .split(is_space)
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            title: String::new(),
+            rest: String::new(),
+        }
+    }
+
+    /// Nothing typed but whitespace: every task matches.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// `fuzzyMatches(query, title, rest)`: every word is in `title` loosely (its letters in
+    /// order) or in one of `rest` as written, both folded.
+    pub fn texts_match<'a>(
+        &mut self,
+        title: &str,
+        rest: impl IntoIterator<Item = &'a str>,
+    ) -> bool {
+        let Self {
+            words,
+            title: t,
+            rest: r,
+        } = self;
+        if words.is_empty() {
+            return true;
+        }
+        t.clear();
+        fold_into(title, t);
+        let mut rest = Some(rest);
+        for w in words.iter() {
+            if subsequence(w, t) {
+                continue;
+            }
+            if let Some(texts) = rest.take() {
+                r.clear();
+                for o in texts {
+                    fold_into(o, r);
+                    r.push('\n');
+                }
+            }
+            if !r.contains(w.as_str()) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether task `t` matches: its title loosely, its description (`body`) and tags as written
+    /// (`TaskFilter.shown`'s `matches(f.title, f.rest)`).
+    pub fn matches(&mut self, t: &Obj) -> bool {
+        if self.words.is_empty() {
+            return true;
+        }
+        let str_of = |k: &str| t.get(k).and_then(Value::as_str).unwrap_or_default();
+        let tags = t
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        self.texts_match(str_of("title"), std::iter::once(str_of("body")).chain(tags))
+    }
+}
+
+/// Narrows a smart view's tasks (Today, Upcoming, a view) to what `filter` shows, when anything
+/// is chosen or typed (`TaskFilter.hides`, which every view of tasks takes): `open` and `done`
+/// keep the tasks that pass and the tasks a passing one is inside of.
+pub(super) fn narrow<'a>(
+    view: &'a ViewData,
+    filter: Option<&ListFilter>,
+    open: &mut Vec<&'a Obj>,
+    done: &mut Vec<&'a Obj>,
+) {
+    let Some(filter) = filter.filter(|f| !f.is_empty()) else {
+        return;
+    };
+    // Every task is matched, as the web's `TaskFilter.shown` does: a matching subtask that isn't
+    // on this screen still keeps the task it's inside of.
+    let all: Vec<&Obj> = view.tasks.values().collect();
+    let shown = filter.shown(view, &all);
+    let keep = |t: &&Obj| {
+        t.get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|i| shown.contains(i))
+    };
+    open.retain(keep);
+    done.retain(keep);
 }
 
 fn tags_of(t: &Obj) -> Vec<String> {
@@ -400,6 +579,6 @@ pub(super) fn options_of(
         assignees_chip,
         tags,
         tags_chip,
-        active: !filter.is_empty(),
+        active: !filter.chips_empty(),
     }
 }
