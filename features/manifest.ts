@@ -72,11 +72,9 @@ export const FEATURES: Feature[] = [
   // Android reorders areas with Move up and down in an area's ⋯ (no Arrange sheet); a member's
   // area offers no Archive or Delete there, and no Leave yet.
   { id: 'areas.manage', title: 'Create, rename, recolour and delete areas that hold lists', web: 'done', android: 'done' },
-  // Android: Move to area in the list's ⋮ only, no drag in Browse; the core leaves out the moves
-  // into or out of an area shared with others until areas.share-confirm asks first.
-  { id: 'areas.move-list', title: 'Move a list into an area by drag or Move to area', web: 'done', android: 'partial:ZqLVYZTM' },
+  { id: 'areas.move-list', title: 'Move a list into an area by drag or Move to area', web: 'done', android: 'done' },
   { id: 'areas.page', title: 'Open an area to see all its lists\' tasks grouped by list', web: 'done', android: 'partial:ZqLVYZTM' },
-  { id: 'areas.share-confirm', title: 'Moving a list into a shared area asks before sharing it', web: 'done', android: 'gap:ZqLVYZTM' },
+  { id: 'areas.share-confirm', title: 'Moving a list into a shared area asks before sharing it', web: 'done', android: 'done' },
   { id: 'ask.ask', title: 'Ask questions about my tasks with a model I choose', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.changes', title: 'Ask proposes changes with before/after preview, apply, and undo the last change', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.consent', title: 'Confirm before tasks are sent to a model', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },

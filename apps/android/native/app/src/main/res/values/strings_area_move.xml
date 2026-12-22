@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- %1$s the list -->
+    <string name="area_share_title">Share “%1$s”?</string>
+    <!-- %1$s the area, %2$s the list -->
+    <string name="area_share_body">Everyone in %1$s will see “%2$s” and its tasks.</string>
+    <string name="area_share_confirm">Share</string>
+    <!-- %1$s the list -->
+    <string name="area_unshare_title">Stop sharing “%1$s”?</string>
+    <!-- %1$s the area -->
+    <string name="area_unshare_body">It’s shared because it’s in %1$s. If you move it out, you can keep sharing it with the same people or keep it just for you.</string>
+    <string name="area_unshare_confirm">Stop sharing</string>
+    <string name="area_unshare_keep">Keep sharing</string>
+</resources>

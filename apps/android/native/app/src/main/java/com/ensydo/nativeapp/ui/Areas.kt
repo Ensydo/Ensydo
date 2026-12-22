@@ -242,12 +242,12 @@ fun AreaListsDialog(ask: AreaAsk, onAnswer: (withLists: Boolean) -> Unit, onCanc
 
 /**
  * A list's Move to area (the web's list ⋯ submenu): a stock Material 3 menu of the core's
- * [targets] (the areas a move needs no question for), the one it shows in checked; picking another
- * sends it there, after that area's lists.
+ * [targets], the one it shows in checked; picking another gives it to [onPick] (which sends it
+ * there, after that area's lists, or asks first when the target says so).
  */
 // @feature:areas.move-list
 @Composable
-fun MoveToAreaMenu(expanded: Boolean, targets: List<MoveTarget>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun MoveToAreaMenu(expanded: Boolean, targets: List<MoveTarget>, onDismiss: () -> Unit, onPick: (MoveTarget) -> Unit) {
     val c = LocalColors.current
     DropdownMenu(
         expanded = expanded,
@@ -259,7 +259,7 @@ fun MoveToAreaMenu(expanded: Boolean, targets: List<MoveTarget>, onDismiss: () -
             DropdownMenuItem(
                 text = { Text(a.name.ifEmpty { stringResource(R.string.untitled) }, maxLines = 1) },
                 leadingIcon = { Ico(if (a.here) LucidePaths.Check else LucidePaths.Layers, if (a.here) c.foreground else c.mutedForeground, 18.dp) },
-                onClick = { if (a.here) onDismiss() else onPick(a.id) },
+                onClick = { if (a.here) onDismiss() else onPick(a) },
                 modifier = Modifier.testTag("area-move-to-${a.id}"),
             )
         }

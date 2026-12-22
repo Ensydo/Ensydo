@@ -886,6 +886,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
+        // @feature:areas.share-confirm
+        vm.areaMove.collectAsState().value?.let { AreaMoveDialog(it) { go, stop -> vm.answerAreaMove(go, stop) } }
         val exportAsk by vm.exportAsk.collectAsState()
         ExportSaver(exportAsk, onAsked = vm::exportAsked, onPicked = vm::saveExport)
         // @feature:account.forgot-password

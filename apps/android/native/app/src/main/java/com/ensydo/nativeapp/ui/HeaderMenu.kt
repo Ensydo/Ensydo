@@ -102,17 +102,17 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                     ui.sheet = SheetKind.ShareList
                 }
             }
-            // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, the
-            // areas a move needs no question for.
+            // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, each
+            // saying what it asks first (sharing it with a shared area, or whether it stays shared).
             // @feature:areas.move-list
             if (list.moveTargets.isNotEmpty()) {
                 var moving by remember { mutableStateOf(false) }
                 Box {
                     MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
-                    MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { area ->
+                    MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { t ->
                         moving = false
                         ui.headerMenu = null
-                        vm.moveToArea(list.id, area)
+                        vm.moveToArea(AreaMove(list.id, t.id, ask = t.ask, listName = list.name, areaName = t.name))
                     }
                 }
             }
