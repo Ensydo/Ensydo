@@ -62,8 +62,8 @@ so the next round starts from it.
 - **The app icon keeps a readable tick** in every variant.
 - **Prices are flat** in every currency (no .99).
 - **The phone's bar (the pill and +) is app chrome, not part of a screen**: a transition between
-  screens (Back's peek of the list before, a list switch) never moves, shrinks or fades it with
-  the screen; it stays where it is.
+  screens (a list switch, the page following Back's gesture in the native Android app) never
+  moves, shrinks or fades it with the screen; it stays where it is.
 
 ## Copy
 

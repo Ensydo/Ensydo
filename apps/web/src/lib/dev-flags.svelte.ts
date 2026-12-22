@@ -51,12 +51,6 @@ export const askFlag = devFlag(
   'Ask (search, ⌘K, the sidebar, holding +), Suggest steps in a task’s menu, and Ask’s model in Settings › Assist.',
   'RDDu4kBq',
 );
-export const predictiveBackFlag = devFlag(
-  'predictive-back',
-  'Predictive Back',
-  'Android: Back’s gesture peeks what it goes back to (the open card or sheet, the list before) and shows Android’s home peek with nothing to close. After a restart of the app.',
-  'hYNd0mag',
-);
 export const assistantFlag = devFlag(
   'assistant',
   'Assistant',
