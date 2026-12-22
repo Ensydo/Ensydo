@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# A throwaway Ensydo server on this Mac at http://127.0.0.1:8080, for inspect.sh: Postgres from
+# Homebrew on an empty database and the workspace's own server, as the Android app's smoke run has
+# in containers (apps/android/native/smoke/compose.yaml). Writes the server's process id to
+# <dir>/server.pid.
+#
+#   apps/ios/inspect/server.sh <dir>
+set -euo pipefail
+dir=${1:?usage: server.sh <dir>}
+mkdir -p "$dir/web" "$dir/files"
+dir=$(cd "$dir" && pwd)
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+export LC_ALL=en_US.UTF-8 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+brew list postgresql@17 >/dev/null 2>&1 || brew install --quiet postgresql@17 >"$dir/brew.log" 2>&1
+pg=$(brew --prefix postgresql@17)/bin
+"$pg/initdb" -D "$dir/pg" -U ensydo --auth=trust >"$dir/initdb.log"
+"$pg/pg_ctl" -D "$dir/pg" -l "$dir/pg.log" -o "-p 5433 -c listen_addresses=127.0.0.1 -k ''" -w start >/dev/null
+"$pg/createdb" -h 127.0.0.1 -p 5433 -U ensydo ensydo
+# The server won't start without a web app; nothing here opens it.
+echo '<!doctype html><title>Ensydo</title>' >"$dir/web/index.html"
+# The data key is the e2e servers' (dev/compose.e2e.yaml): test data only.
+DATABASE_URL=postgres://ensydo@127.0.0.1:5433/ensydo \
+  ENSYDO_DATA_KEY=CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk= \
+  ENSYDO_APP_URL=http://localhost:8080 PORT=8080 STATIC_DIR="$dir/web" \
+  ENSYDO_FILES_DIR="$dir/files" ENSYDO_PASSWORD_SIGNUP=open \
+  ENSYDO_ANDROID_RELEASES=off ENSYDO_TELEMETRY_DEFAULT=off \
+  nohup "${ENSYDO_SERVER_BIN:-$root/crates/target/debug/ensydo-server}" >"$dir/server.log" 2>&1 &
+echo $! >"$dir/server.pid"
+for _ in $(seq 1 60); do
+  curl -sf http://127.0.0.1:8080/api/health >/dev/null && exit 0
+  sleep 1
+done
+echo "the server didn't start:" >&2
+tail -20 "$dir/server.log" >&2
+exit 1

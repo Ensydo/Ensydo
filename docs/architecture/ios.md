@@ -32,7 +32,8 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 The core works out what there is to tell and when, 35 days ahead (`screens/alarms.rs`), and the session keeps that screen on show. `Reminders.swift` hands it to iOS, which fires it with the app closed and offline: a task's times, routines (those of one minute as one notification), the morning's overdue summary and calendars' events. Dates go by the clock on the wall, so they hold after a flight; a snooze and a timed event are at an instant.
 
 - iOS keeps 64 notifications of an app and drops the rest, so it gets the 60 soonest; the later ones follow at the next start or change. **Whoever doesn't open the app for long gets no more after those.** What another device changes also reaches iOS only once the app syncs: there's no push yet.
-- Only what changed is handed over again (`NoticeRequest.mark`), and a notification on screen whose reminder is settled elsewhere is taken away at the next sync.
+- Only what changed is handed over again (`NoticeRequest.mark`), and a notification on screen whose reminder is settled elsewhere is taken away at the next sync. One that grew older than the core's 12 h stays.
+- One whose time went by before iOS had it (synced too late, passed over on a flight) is shown at once, and only once: the reminders iOS was given are kept as ids and times (`NoticeCenter.told`).
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
 - iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
 
@@ -49,3 +50,5 @@ English in the code, German in `Localizable.xcstrings`; plurals are there for bo
 ## CI
 
 The workflow `ios.yml` builds the app on a macOS runner, takes screenshots in light and dark and records the UI tests (`EnsydoUITests`). It's not part of `gate`.
+
+`ios-inspect.yml` runs the app with an account (`apps/ios/inspect`): it starts a server and the CLI beside the simulator, logs in to the account the Android inspection seeds, checks that a change goes both ways, and takes the screens of `screens.txt`, the last with the server gone. Android's side is `apps/android/native/inspect/run --script pairs --theme light`; `node apps/ios/inspect/pairs.ts <android> <ios> light out.html` puts them side by side.

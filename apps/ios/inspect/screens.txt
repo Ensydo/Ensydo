@@ -1,0 +1,10 @@
+# The screens the iOS app and the native Android app are compared on (pairs.ts): a name, and the
+# arguments (Launch, Ensydo/EnsydoApp.swift) that open it on iOS. Android's side is
+# apps/android/native/inspect/steps/pairs.steps, with the same names and the same account.
+today|
+upcoming|-tab upcoming
+browse|-tab lists
+list|-list 'Website relaunch'
+list-long-name|-list 'Wohnungsrenovierung und Umzugsvorbereitungen'
+list-empty|-list 'Empty list'
+card|-card 'Call the dentist'

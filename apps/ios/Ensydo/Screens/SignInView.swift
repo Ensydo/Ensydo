@@ -5,7 +5,7 @@ import SwiftUI
 struct SignInView: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
-  @State private var server = "https://app.ensydo.com"
+  @State private var server = Launch.server ?? "https://app.ensydo.com"
   @State private var email = ""
   @State private var password = ""
   @State private var code = ""

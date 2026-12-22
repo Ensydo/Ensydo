@@ -41,7 +41,7 @@
         "dev/cloud/*.mjs",
         "crates/dev/*.mjs",
         "features/manifest.ts",
-        "apps/ios/scripts/*.ts",
+        "apps/ios/{scripts,inspect}/*.ts",
       ],
     },
     "apps/android": {

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# The iOS app with an account, in the simulator (K5EMCfye): logs in to the account the Android
+# inspection seeds (apps/android/native/inspect/seed.sh), checks that both devices see each other's
+# changes, then takes the screens of screens.txt, and one with the server gone. Needs core.sh sim,
+# build.sh, server.sh and the built CLI.
+#
+#   apps/ios/inspect/inspect.sh <out> <server.sh's dir>
+# Env: SMOKE_CLI, the CLI's command (node apps/cli/dist/ensydo.mjs).
+set -euo pipefail
+out=${1:?usage: inspect.sh <out> <server dir>}
+server=$(cd "${2:?usage: inspect.sh <out> <server dir>}" && pwd)
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+cd "$root"
+url=http://127.0.0.1:8080
+read -ra cli <<<"${SMOKE_CLI:?set SMOKE_CLI}"
+
+# seed.sh takes these two.
+INSPECT=$root/apps/android/native/inspect
+# shellcheck source=../../android/native/inspect/seed.sh
+. "$INSPECT/seed.sh"
+export XDG_CONFIG_HOME=$server/cli-home
+mkdir -p "$XDG_CONFIG_HOME"
+email="ios-$(date +%s)-$RANDOM@example.test"
+password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
+seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
+echo "seeded after $SECONDS s"
+
+cd apps/ios
+. scripts/sim.sh
+xcrun simctl status_bar "$sim" override --time 9:41 --batteryState charged --batteryLevel 100 \
+  --cellularBars 4 --wifiBars 3
+xcrun simctl install "$sim" build/dd/Build/Products/Debug-iphonesimulator/Ensydo.app
+
+# The account's other device: once the phone's task is there, it adds one of its own.
+other() {
+  for _ in $(seq 1 120); do
+    if (cd "$root" && "${cli[@]}" ls 2>/dev/null) | grep -qF "Added on the iPhone"; then
+      (cd "$root" && "${cli[@]}" add "Added on the other device" --start today)
+      return
+    fi
+    sleep 2
+  done
+  echo "the other device never saw the iPhone's task"
+}
+other >"$out/other.log" 2>&1 &
+other=$!
+xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/login.mp4" 2>/dev/null &
+recorder=$!
+status=0
+# xcodebuild hands TEST_RUNNER_X to the tests as X.
+TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
+  xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+  -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
+  -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
+  -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
+  status=1
+  grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
+}
+kill -INT "$recorder" || true
+wait "$recorder" || true
+kill "$other" 2>/dev/null || true
+cat "$out/other.log"
+if [ "$status" != 0 ]; then
+  xcrun simctl io "$sim" screenshot "$out/failed.png" 2>/dev/null || true
+  exit "$status"
+fi
+
+# look <name> <arguments of Launch>
+look() {
+  local name=$1
+  shift
+  xcrun simctl launch --terminate-running-process "$sim" com.ensydo.ios "$@" >/dev/null
+  sleep 5
+  xcrun simctl io "$sim" screenshot "$out/$name.png" 2>/dev/null
+}
+for theme in light dark; do
+  xcrun simctl ui "$sim" appearance "$theme"
+  while IFS='|' read -r name arguments; do
+    case $name in '' | '#'*) continue ;; esac
+    # The list's words, as a shell would split them.
+    eval "words=($arguments)"
+    look "$name-$theme" "${words[@]+"${words[@]}"}" </dev/null
+  done <inspect/screens.txt
+done
+xcrun simctl ui "$sim" appearance light
+
+# No server: a cold start shows the same Today.
+kill "$(cat "$server/server.pid")"
+look today-offline
+echo "inspected after $SECONDS s"
