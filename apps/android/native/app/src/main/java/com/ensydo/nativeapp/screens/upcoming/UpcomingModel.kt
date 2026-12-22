@@ -4,11 +4,16 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
 import com.ensydo.nativeapp.screens.today.TodayEvents
+import com.ensydo.nativeapp.screens.view.groupHeadOf
+import com.ensydo.nativeapp.screens.view.groupKeyOf
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,7 +56,9 @@ data class UpcomingEvents(
  * the web's order: its pinned tasks, then overdue, each day of the week ahead, later, no date.
  * Each is a [ListPart] with its heading (a [PartHead.Group] of kind `overdue`, `day`, `later` or
  * `noDate`), as a list's groups are, so the page draws them with the list's headings and rows.
- * Above them, the calendars' [events] of the week by day. Nothing is cut, sorted or grouped here.
+ * Grouped otherwise by this device's View options ([options]), the core's `parts` (a view's
+ * groups) stand for the days; then the Completed section while the chip puts it there. Above
+ * them, the calendars' [events] of the week by day. Nothing is cut, sorted or grouped here.
  */
 @Immutable
 data class UpcomingModel(
@@ -74,8 +81,13 @@ data class UpcomingModel(
      * `drop`: a day's `{"on": date}`, `later`, `none`); a part without one (Pinned, Overdue) takes none.
      */
     val drops: Map<String, Any> = emptyMap(),
+    /** View options as they apply (the core's `ListOptions`). */
+    val options: ListOptions = DEFAULT_OPTIONS,
 ) {
     val windowed: Boolean get() = count >= 0
+
+    /** The Completed chip shows: there are completed tasks, or it's on. */
+    val doneChip: Boolean get() = doneCount > 0 || options.doneMode != DoneMode.Off
 
     /** What a drag shows: [parts] with the [slots] put in where the core says. */
     fun dragging(): UpcomingModel {
@@ -89,14 +101,18 @@ data class UpcomingModel(
         return copy(parts = out, slots = emptyList())
     }
 
-    val empty: Boolean get() = parts.all { it.rows.isEmpty() }
+    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
 
     companion object {
+        /** Upcoming's options before the core sent any (its defaults: by date, by date). */
+        private val DEFAULT_OPTIONS = ListOptions("due", "due", "asc", DoneMode.Off, emptyList(), emptyList())
+
         fun parse(json: JSONObject): UpcomingModel {
             val today = json.getString("today")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
-            if (json.has("items")) return windowed(json, today, linked)
+            val options = json.optJSONObject("options")?.let(ListModel::optionsOf) ?: DEFAULT_OPTIONS
+            if (json.has("items")) return windowed(json, today, options, linked)
             val drops = HashMap<String, Any>()
             val parts = buildList {
                 val pinned = rows(json.optJSONArray("pinned"), linked)
@@ -109,9 +125,27 @@ data class UpcomingModel(
                     val rows = rows(g.optJSONArray("rows"), linked)
                     add(ListPart(keyOf(head), head, rows, rows.count { !it.task.done }))
                 }
+                // Grouped otherwise: a view's groups (a pinned one among them stands for the pinned tasks above).
+                val others = json.optJSONArray("parts") ?: JSONArray()
+                for (i in 0 until others.length()) {
+                    val g = others.getJSONObject(i)
+                    val key = g.getJSONObject("key")
+                    val rows = rows(g.optJSONArray("rows"), linked)
+                    val part = ListPart(groupKeyOf(key), groupHeadOf(key, g), rows, rows.count { !it.task.done })
+                    if (part.key == PINNED) removeAll { it.key == PINNED }
+                    add(part)
+                }
+                // The Completed section, as the core's windows have it: only while the chip puts it there.
+                if (options.doneMode == DoneMode.Section) {
+                    val done = rows(json.optJSONArray("done"), linked)
+                    add(ListPart(DONE, PartHead.Completed, done, done.size))
+                }
             }
             val slots = slots(json, drops)
-            return UpcomingModel(today, parts, json.optJSONArray("done")?.length() ?: 0, slots = slots, drops = drops, events = UpcomingEvents.parse(json.optJSONObject("events")))
+            return UpcomingModel(
+                today, parts, json.optJSONArray("done")?.length() ?: 0, slots = slots, drops = drops,
+                events = UpcomingEvents.parse(json.optJSONObject("events")), options = options,
+            )
         }
 
         /** A group's `drop`, null when it takes none. */
@@ -133,7 +167,7 @@ data class UpcomingModel(
          * with the window's rows read and placeholders for the others. Costs the window and the
          * parts, however many tasks are coming up.
          */
-        private fun windowed(json: JSONObject, today: String, linked: Map<String, LinkedTask>): UpcomingModel {
+        private fun windowed(json: JSONObject, today: String, options: ListOptions, linked: Map<String, LinkedTask>): UpcomingModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
@@ -146,17 +180,35 @@ data class UpcomingModel(
                 val hi = minOf(at + size, from + items.length())
                 val read = (lo until hi).map { PartRow(task(items.getJSONObject(it - from).getJSONObject("task"), linked), 0) }
                 val h = p.optJSONObject("head")
-                val head = when {
-                    h == null -> null
-                    h.has("day") -> dayHead(h.getJSONObject("day")).also { d -> dropOf(h.getJSONObject("day"))?.let { drops[keyOf(d)] = it } }
-                    else -> PartHead.Pinned
+                val group = h?.optJSONObject("group")
+                val done = h?.optJSONObject("done")
+                val rows = WindowRows(size, (lo - at).coerceAtLeast(0), read)
+                when {
+                    h == null -> ListPart("rows:$i", null, rows, p.getInt("open"), at)
+                    h.has("day") -> {
+                        val d = dayHead(h.getJSONObject("day"))
+                        dropOf(h.getJSONObject("day"))?.let { drops[keyOf(d)] = it }
+                        ListPart(keyOf(d), d, rows, p.getInt("open"), at)
+                    }
+                    // A pinned group's, or one of another grouping (a view's group).
+                    group != null -> {
+                        val key = group.getJSONObject("key")
+                        val head = groupHeadOf(key, group)
+                        ListPart(if (head == null) "rows:$i" else groupKeyOf(key), head, rows, p.getInt("open"), at)
+                    }
+                    // The Completed heading counts what it holds, as a list's does.
+                    done != null -> ListPart(DONE, PartHead.Completed, rows, done.optInt("count"), at)
+                    else -> ListPart("rows:$i", null, rows, p.getInt("open"), at)
                 }
-                ListPart(if (head == null) "rows:$i" else keyOf(head), head, WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at)
             }
-            return UpcomingModel(today, parts, json.optInt("doneCount"), json.getInt("count"), events = UpcomingEvents.parse(json.optJSONObject("events")), slots = slots(json, drops), drops = drops)
+            return UpcomingModel(
+                today, parts, json.optInt("doneCount"), json.getInt("count"), events = UpcomingEvents.parse(json.optJSONObject("events")),
+                slots = slots(json, drops), drops = drops, options = options,
+            )
         }
 
         private const val PINNED = "pinned"
+        private const val DONE = "done"
 
         /** A group's heading from the core's `DayGroup` (`kind`, `date`, `days`). */
         private fun dayHead(g: JSONObject): PartHead.Group {

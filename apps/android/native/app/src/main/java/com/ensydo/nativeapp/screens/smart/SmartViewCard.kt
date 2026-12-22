@@ -1,0 +1,33 @@
+package com.ensydo.nativeapp.screens.smart
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.ViewOptionsCard
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.HeaderCard
+import com.ensydo.nativeapp.ui.HeaderMenu
+
+/**
+ * A smart view's View options (Today, Upcoming, Anytime, Someday; 4jaNp1Lu): the lists' card
+ * ([ViewOptionsCard]) from the header's View button, with the groupings and sortings the core
+ * offers the view ([options]) and, on Today, the Overdue place ([overdue]). A choice, or Reset
+ * (to what the core says, null: the view's defaults), is the view's new config ([onView]),
+ * kept on this device.
+ */
+// @feature:views.options
+@Composable
+fun SmartViewCard(ui: Chrome, options: ListOptions?, onView: (ViewConfig?) -> Unit, overdue: Boolean = false) {
+    HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
+        // (Closing after the model went: the last options it had.)
+        val last = remember { arrayOfNulls<ListOptions>(1) }
+        if (options != null) last[0] = options
+        val shown = last[0] ?: return@HeaderCard
+        ViewOptionsCard(shown, onView, onReset = onView, onUseForNew = {}, smart = true, overdue = overdue)
+    }
+}
+
+/** The View options card's width, as a list's (the web's `min(22rem, 100vw - 1.5rem)`). */
+private val VIEW_CARD_WIDTH = 352.dp

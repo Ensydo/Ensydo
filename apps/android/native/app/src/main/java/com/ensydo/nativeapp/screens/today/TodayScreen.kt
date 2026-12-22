@@ -28,6 +28,13 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.SECTION_GAP
 import com.ensydo.nativeapp.screens.list.sectionTone
+import com.ensydo.nativeapp.screens.list.DoneChipBar
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.screens.smart.SmartViewCard
+import com.ensydo.nativeapp.ui.HeaderMenu
+import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.lucide.Star
@@ -95,6 +102,7 @@ import androidx.compose.ui.graphics.Color
 import com.ensydo.nativeapp.screens.calendar.BETWEEN
 import com.ensydo.nativeapp.screens.calendar.afterLine
 import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.screens.list.partTone
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
 import com.ensydo.nativeapp.ui.LocalGroupLook
@@ -160,7 +168,11 @@ fun TodayScreen(
             now = now,
             onOpenEvent = { openEvent = it },
             onWindow = vm::window,
+            onView = { ui.headerMenu = HeaderMenu.View },
+            onCycleDone = vm::cycleDone,
         )
+        // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
+        SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView, overdue = true)
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
@@ -187,6 +199,10 @@ fun TodayContent(
     now: Long = System.currentTimeMillis(),
     onOpenEvent: (String) -> Unit = {},
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    /** The header's View button (View options); null: none. */
+    onView: (() -> Unit)? = null,
+    /** The Completed chip's tap. */
+    onCycleDone: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
@@ -203,18 +219,19 @@ fun TodayContent(
     val groups = rememberPageGroups(tones, c.pageTone(head))
     // (Today's heading item holds the gap above it: its section starts a gap further down.)
     val gapPx = with(density) { (groups?.look?.between ?: SECTION_GAP).roundToPx() }
-    val heads = remember(model, routinesFolded, now) { model?.let { todayHeadings(it, routinesFolded, now) }.orEmpty() }
+    val layout = remember(model, routinesFolded, now) { model?.let { todayLayout(it, routinesFolded, now) } }
+    val heads = layout?.heads.orEmpty()
     val currentKey by remember(model, linePx, gapPx) {
         derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
     }
     var sectionsOpen by remember { mutableStateOf(false) }
     // Which of the core's items the rows on screen are, for the view model to read around them.
-    val shown by rememberUpdatedState(model?.takeIf { it.windowed }?.let { it to heads })
+    val shown by rememberUpdatedState(model?.takeIf { it.windowed }?.let { m -> layout?.let { m to it } })
     LaunchedEffect(listState) {
         snapshotFlow {
-            val (m, h) = shown ?: return@snapshotFlow null
+            val (m, l) = shown ?: return@snapshotFlow null
             val visible = listState.layoutInfo.visibleItemsInfo
-            if (visible.isEmpty()) null else coreRange(m, h, visible.first().index, visible.last().index)
+            if (visible.isEmpty()) null else coreRange(m, l, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
     CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
@@ -223,11 +240,12 @@ fun TodayContent(
         listState,
         Modifier.testTag(Route.Today.tag),
         flat = headerLook(),
+        onView = onView,
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
             {
-                SectionJumpMenu(todayJumpSections(m), { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
+                SectionJumpMenu(todayJumpSections(m, layout?.order.orEmpty()), { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
@@ -237,6 +255,10 @@ fun TodayContent(
             ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
             ScreenState.Missing, ScreenState.Failed -> Unit
             is ScreenState.Ready -> {
+                // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
+                if (state.model.doneChip) {
+                    item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(state.model.doneCount, state.model.options.doneMode, onCycleDone) }
+                }
                 schedule(state.model.events, now, onOpenEvent, groups)
                 today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups)
             }
@@ -255,6 +277,9 @@ private fun LazyListScope.today(
     onFoldRoutines: () -> Unit,
     groups: PageGroups?,
 ) {
+    // With Overdue on top, the groups up to it go above the routines (the web's `overdueFirst`).
+    val split = model.aboveRoutines
+    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list")
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
     routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above) {
@@ -262,24 +287,43 @@ private fun LazyListScope.today(
     }
     // @feature:onboarding.empty-states
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
-    for (group in model.groups) {
-        item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups) } }
-        itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
-            val place = groupPlace(i, group.rows.size, groups?.look?.headed == true)
-            // A row outside the window read so far: its room, until its window comes.
-            if (TodayRows.isPlaceholder(t)) {
-                Grounded(groups, group.key, place) { RowRoom(ROW_HEIGHT) }
-                return@itemsIndexed
-            }
-            Grounded(groups, group.key, place) { SwipeRow(
+    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list")
+}
+
+/** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
+private fun LazyListScope.group(
+    group: TodayGroup,
+    lines: Int,
+    ui: Chrome,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+    groups: PageGroups?,
+    showList: Boolean,
+) {
+    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups) } }
+    itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
+        val place = groupPlace(i, group.rows.size, group.headed && groups?.look?.headed == true)
+        // A row outside the window read so far: its room, until its window comes.
+        if (TodayRows.isPlaceholder(t)) {
+            Grounded(groups, group.key, place) { RowRoom(ROW_HEIGHT) }
+            return@itemsIndexed
+        }
+        Grounded(groups, group.key, place) { SwipeRow(
+            task = t,
+            ui = ui,
+            onCheck = onCheck,
+            modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+        ) {
+            TaskRowView(
                 task = t,
                 ui = ui,
+                onOpen = { onOpenTask(t) },
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
-            ) {
-                TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
-            } }
-        }
+                // Each row says its list, unless the group's heading names it (SmartView.svelte).
+                showList = showList || group.section == TodaySection.Done,
+                lines = lines,
+            )
+        } }
     }
 }
 
@@ -298,6 +342,8 @@ private fun SectionHead(group: TodayGroup, groups: PageGroups?) {
             TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
             TodaySection.Overdue -> PartHeadingRow(PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag)
             TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = null, modifier = tag)
+            // Another grouping's (a day, a priority, a tag), as a view's group.
+            TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = false, onTap = null, modifier = tag) }
             TodaySection.Evening -> HeadingRow(
                 stringResource(R.string.this_evening), folded = false, onTap = null, modifier = tag,
                 icon = LucidePaths.Moon, iconColor = c.mutedForeground,
@@ -318,6 +364,8 @@ private fun EnsydoColors.groupTone(g: TodayGroup): Color? = when (g.section) {
     TodaySection.Done -> mutedForeground
     TodaySection.Evening -> null
     TodaySection.List -> tone(g.color)?.fill ?: if (g.inbox) info else primary
+    // Another grouping's (a day, a priority, a tag), as a view's group.
+    TodaySection.Group -> partTone(g.head, null)
 }
 
 /** The section a list item of Today is in, from its [key]: Schedule, the routines, a group; null for the page's header. */
@@ -331,36 +379,61 @@ internal fun todaySectionOf(model: TodayModel, key: Any): String? {
     }
 }
 
-/** Each of Today's headings' list item, as [TodayContent] lays them out (for its sections' menu). */
-internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long): Map<String, Int> {
-    val out = HashMap<String, Int>()
-    var i = 1
+/**
+ * Where Today's items are, as [TodayContent] lays them out: each heading's list item ([heads]:
+ * the Schedule's, the routines', each group's that has one), each group's first row's ([rowsAt]),
+ * and the headed sections in the page's order ([order], for its sections' menu).
+ */
+@Immutable
+internal class TodayLayout(val heads: Map<String, Int>, val rowsAt: Map<String, Int>, val order: List<String>)
+
+internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long): TodayLayout {
+    val heads = HashMap<String, Int>()
+    val rowsAt = HashMap<String, Int>()
+    val order = ArrayList<String>()
+    // The page's header, and the Completed chip under it.
+    var i = 1 + if (model.doneChip) 1 else 0
     val ev = model.events
     if (ev.count > 0) {
-        out[SCHEDULE] = i
+        heads[SCHEDULE] = i
+        order.add(SCHEDULE)
         i += 1 + ev.chips.size + ev.rows.size + ev.rows.indices.count { nowBefore(ev.rows, it, now) }
     }
+    fun groups(from: Int, to: Int) {
+        for (g in model.groups.subList(from, to)) {
+            if (g.headed) {
+                heads[g.key] = i++
+                order.add(g.key)
+            }
+            rowsAt[g.key] = i
+            i += g.rows.size
+        }
+    }
+    val split = model.aboveRoutines
+    groups(0, split)
     if (model.routines.isNotEmpty()) {
-        out[ROUTINES] = i
+        heads[ROUTINES] = i
+        order.add(ROUTINES)
         i += 1 + if (routinesFolded) 0 else model.routines.size
     }
     if (model.empty) i++
-    for (g in model.groups) {
-        out[g.key] = i
-        i += 1 + g.rows.size
-    }
-    return out
+    groups(split, model.groups.size)
+    return TodayLayout(heads, rowsAt, order)
 }
+
+/** Each of Today's headings' list item, as [TodayContent] lays them out (for its sections' menu). */
+internal fun todayHeadings(model: TodayModel, routinesFolded: Boolean, now: Long): Map<String, Int> =
+    todayLayout(model, routinesFolded, now).heads
 
 /**
  * The core's items (`TodayGroup.at` on) the rows among list items [first] to [last] are, as
- * [today] lays them out ([heads]: [todayHeadings]); null when none is a row.
+ * [today] lays them out ([layout]: [todayLayout]); null when none is a row.
  */
-internal fun coreRange(model: TodayModel, heads: Map<String, Int>, first: Int, last: Int): IntRange? {
+internal fun coreRange(model: TodayModel, layout: TodayLayout, first: Int, last: Int): IntRange? {
     var lo = Int.MAX_VALUE
     var hi = -1
     for (g in model.groups) {
-        val rowsAt = (heads[g.key] ?: continue) + 1
+        val rowsAt = layout.rowsAt[g.key] ?: continue
         val a = maxOf(first, rowsAt)
         val b = minOf(last, rowsAt + g.rows.size - 1)
         if (a <= b && g.at >= 0) {
@@ -374,14 +447,14 @@ internal fun coreRange(model: TodayModel, heads: Map<String, Int>, first: Int, l
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
 
-/** Today's sections in its menu (C3b): the Schedule, the routines, then each group with its count. */
+/** Today's sections in its menu (C3b): each headed one in the page's [order] (the Schedule, the routines, each group with its count). */
 @Composable
-private fun todayJumpSections(model: TodayModel): List<JumpSection> {
-    val out = ArrayList<JumpSection>()
-    if (model.events.count > 0) out.add(JumpSection(SCHEDULE, stringResource(R.string.schedule), model.events.count))
-    if (model.routines.isNotEmpty()) out.add(JumpSection(ROUTINES, stringResource(R.string.list_habits), model.routines.size))
-    for (g in model.groups) out.add(JumpSection(g.key, todayName(g), g.rows.size))
-    return out
+private fun todayJumpSections(model: TodayModel, order: List<String>): List<JumpSection> = order.mapNotNull { key ->
+    when (key) {
+        SCHEDULE -> JumpSection(SCHEDULE, stringResource(R.string.schedule), model.events.count)
+        ROUTINES -> JumpSection(ROUTINES, stringResource(R.string.list_habits), model.routines.size)
+        else -> model.groups.firstOrNull { it.key == key }?.let { g -> JumpSection(g.key, todayName(g), g.rows.size) }
+    }
 }
 
 @Composable
@@ -391,6 +464,7 @@ private fun todayName(g: TodayGroup): String = when (g.section) {
     TodaySection.Done -> stringResource(R.string.view_completed)
     TodaySection.Evening -> stringResource(R.string.this_evening)
     TodaySection.List -> g.name.orEmpty()
+    TodaySection.Group -> g.head?.let { headingText(it) }.orEmpty()
 }
 
 /** The pill's section row for Today's section [key], as its heading draws it. */
@@ -406,6 +480,7 @@ private fun todayIsland(model: TodayModel, key: String): IslandSection? {
                 TodaySection.Pinned -> headIsland(key, PartHead.Pinned)
                 TodaySection.Overdue -> headIsland(key, PartHead.Group("overdue", null, 0, 0, null, null))
                 TodaySection.Done -> headIsland(key, PartHead.Completed)
+                TodaySection.Group -> g.head?.let { headIsland(key, it) }
                 TodaySection.Evening -> IslandSection(key, todayName(g), c.foreground, LucidePaths.Moon, c.mutedForeground)
                 TodaySection.List -> IslandSection(key, todayName(g), sectionTone(g.color, g.inbox) ?: c.foreground, lead = { ListMark(g.inbox, g.color, g.icon, size = 16.dp) })
             }
@@ -484,6 +559,27 @@ internal val sampleToday = TodayModel(
         ),
         TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox"))),
         TodayGroup("done", TodaySection.Done, null, listOf(TaskRow("d1", "Morning run", true, "inbox"))),
+    ),
+    // Completed in their section (the chip's third stop), so the sample has every section.
+    options = ListOptions("list", "due", "asc", DoneMode.Section, emptyList(), emptyList()),
+    doneCount = 1,
+)
+
+/**
+ * Today grouped by priority with Overdue at the bottom (View options, 4jaNp1Lu): the groups headed
+ * as a view's, overdue after this evening, as the core orders them.
+ */
+internal val sampleTodayByPriority = TodayModel(
+    date = "2026-12-16",
+    groups = listOf(
+        TodayGroup("priority:3", TodaySection.Group, null, listOf(TaskRow("t3", "Review the release notes", false, "work")), head = PartHead.Group("priority", null, 0, 3, null, null)),
+        TodayGroup("priority:0", TodaySection.Group, null, listOf(TaskRow("t1", "Call the dentist", false, "inbox"), TaskRow("t2", "Water the plants", false, "inbox")), head = PartHead.Group("priority", null, 0, 0, null, null)),
+        TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox"))),
+        TodayGroup("overdue", TodaySection.Overdue, null, listOf(TaskRow("o1", "Send the invoice", false, "work"))),
+    ),
+    options = ListOptions(
+        "priority", "due", "asc", DoneMode.Off, listOf("none", "list", "due", "priority", "tag"), listOf("manual", "due", "priority", "title", "changed"),
+        view = com.ensydo.nativeapp.screens.list.ViewConfig("priority", "due", "asc", overdue = "bottom"),
     ),
 )
 

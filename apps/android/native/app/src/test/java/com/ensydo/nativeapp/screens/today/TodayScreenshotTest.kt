@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -25,10 +27,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
+            val ui = remember { Chrome().apply { if (card) headerMenu = HeaderMenu.View } }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, now = now)
+                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {})
+                SmartViewCard(ui, model.options, {}, overdue = true)
             }
         }
     }
@@ -69,4 +73,26 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun eventsDark() = capture("today-events-dark", withEvents, noon)
+
+    // Grouped by priority, Overdue at the bottom (View options, 4jaNp1Lu): the groups headed as a view's.
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun byPriorityLight() = capture("today-by-priority-light", sampleTodayByPriority)
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun byPriorityDark() = capture("today-by-priority-dark", sampleTodayByPriority)
+
+    // Today's View options card: Sort, Group, the Overdue place, no defaults line (as the web's).
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun viewOptionsLight() = capture("today-view-options-light", sampleTodayByPriority, card = true)
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun viewOptionsDark() = capture("today-view-options-dark", sampleTodayByPriority, card = true)
 }

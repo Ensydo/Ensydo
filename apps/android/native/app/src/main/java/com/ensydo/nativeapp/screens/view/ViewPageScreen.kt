@@ -29,8 +29,13 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListNotes
+import com.ensydo.nativeapp.screens.smart.SmartViewCard
+import com.ensydo.nativeapp.ui.HeaderMenu
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
@@ -121,7 +126,9 @@ fun viewEmpty(kind: Route.ViewKind): ViewEmpty = ViewEmpty(viewHead(kind).title,
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
- * saved filter's writes its description with [onDescribe].
+ * saved filter's writes its description with [onDescribe]. [smart]: Anytime's or Someday's, with
+ * View options and the Completed chip (its look is this device's, 4jaNp1Lu); a tag's view and a
+ * saved filter's have neither.
  */
 // @feature:tags.view
 @Composable
@@ -139,6 +146,7 @@ fun ViewPageScreen(
     onMissing: () -> Unit = {},
     /** Under the page the back gesture takes away: it leaves only once it's on top. */
     below: Boolean = false,
+    smart: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
@@ -147,7 +155,15 @@ fun ViewPageScreen(
     val described = (state as? ScreenState.Ready)?.model?.takeIf { it.filter }?.description?.isNotBlank()
     LaunchedEffect(ui, described) { ui.listDescribed = described }
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
-    ViewPageContent(state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore)
+    Box(Modifier.fillMaxSize()) {
+        ViewPageContent(
+            state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
+            onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
+            onCycleDone = if (smart) vm::cycleDone else null,
+        )
+        // @feature:views.options
+        if (smart) SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
+    }
 }
 
 /**
@@ -169,13 +185,18 @@ fun ViewPageContent(
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     onDescribe: (String) -> Unit = {},
     notesCore: NotesCore = UniffiNotesCore(""),
+    /** The header's View button (View options); null: none. */
+    onView: (() -> Unit)? = null,
+    /** The Completed chip's tap; null: no chip (a tag's view, a saved filter's). */
+    onCycleDone: (() -> Unit)? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
+    val chip = onCycleDone != null && model?.doneChip == true
     val density = LocalDensity.current
     val line = pageLine()
     // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
     val linePx = with(density) { line.roundToPx() }
-    val starts = remember(model) { model?.let(::partStarts).orEmpty() }
+    val starts = remember(model, chip) { model?.let { partStarts(it, chip) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
@@ -188,11 +209,12 @@ fun ViewPageContent(
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
+    val chipShown by rememberUpdatedState(chip)
     LaunchedEffect(listState) {
         snapshotFlow {
             val m = shown?.takeIf { it.windowed }
             val visible = listState.layoutInfo.visibleItemsInfo
-            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index)
+            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index, chipShown)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
@@ -202,16 +224,21 @@ fun ViewPageContent(
         listState,
         Modifier.testTag(tag),
         flat = headerLook(),
+        onView = onView,
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
             {
                 val sections = jumpSections(m)
-                SectionJumpMenu(sections, { k -> headingIndexOf(m, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
+                SectionJumpMenu(sections, { k -> headingIndexOf(m, k, chip) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
         if (model != null) {
+            // The Completed chip (the web's filter bar), while it has anything to say.
+            if (chip && onCycleDone != null) {
+                item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
+            }
             // A saved filter's description, as a list's (ListDescription): always an item, so the rows' indices stay put.
             // @feature:notes.list-description
             if (model.filter) {
@@ -280,12 +307,15 @@ private val ROW_HEIGHT = 44.dp
 /** The room above a heading (the web's mt-5). */
 private val SECTION_GAP = 20.dp
 
-/** The items above the first part: the page's header, a saved filter's description and the empty state when there is one. */
-private fun itemsAbove(model: ViewPageModel) = 1 + (if (model.filter) 1 else 0) + if (model.empty) 1 else 0
+/**
+ * The items above the first part: the page's header, the Completed chip ([chip]), a saved
+ * filter's description and the empty state, when they show.
+ */
+private fun itemsAbove(model: ViewPageModel, chip: Boolean) = 1 + (if (chip) 1 else 0) + (if (model.filter) 1 else 0) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [view] lays the items out. */
-private inline fun walk(model: ViewPageModel, on: (ListPart, Int) -> Unit) {
-    var i = itemsAbove(model)
+private inline fun walk(model: ViewPageModel, chip: Boolean, on: (ListPart, Int) -> Unit) {
+    var i = itemsAbove(model, chip)
     for (part in model.parts) {
         if (part.head != null) i++ // the gap
         on(part, i)
@@ -295,16 +325,16 @@ private inline fun walk(model: ViewPageModel, on: (ListPart, Int) -> Unit) {
 }
 
 /** Where each part starts among the list items, with its key while it has a heading (the section an item is in, C3b). */
-internal fun partStarts(model: ViewPageModel): List<Pair<Int, String?>> {
+internal fun partStarts(model: ViewPageModel, chip: Boolean = false): List<Pair<Int, String?>> {
     val out = ArrayList<Pair<Int, String?>>()
-    walk(model) { part, i -> out.add(i to part.key.takeIf { part.head != null }) }
+    walk(model, chip) { part, i -> out.add(i to part.key.takeIf { part.head != null }) }
     return out
 }
 
 /** The list item of part [key]'s heading; null when it has none. */
-private fun headingIndexOf(model: ViewPageModel, key: String): Int? {
+private fun headingIndexOf(model: ViewPageModel, key: String, chip: Boolean): Int? {
     var found: Int? = null
-    walk(model) { part, i -> if (part.key == key && part.head != null) found = i }
+    walk(model, chip) { part, i -> if (part.key == key && part.head != null) found = i }
     return found
 }
 
@@ -317,10 +347,10 @@ private fun jumpSections(model: ViewPageModel): List<JumpSection> =
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as
  * [view] lays them out; null when none is a row.
  */
-internal fun coreRange(model: ViewPageModel, first: Int, last: Int): IntRange? {
+internal fun coreRange(model: ViewPageModel, first: Int, last: Int, chip: Boolean = false): IntRange? {
     var lo = Int.MAX_VALUE
     var hi = -1
-    walk(model) { part, i ->
+    walk(model, chip) { part, i ->
         val rowsAt = if (part.head != null) i + 1 else i
         val a = maxOf(first, rowsAt)
         val b = minOf(last, rowsAt + part.rows.size - 1)

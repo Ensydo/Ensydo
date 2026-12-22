@@ -6,7 +6,10 @@ import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.List
 import org.json.JSONObject
+import com.ensydo.nativeapp.screens.list.PartHead
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,12 +21,23 @@ class TodayModelTest {
         """{"id":"$id","listId":"$list","listName":"L","kind":"task","title":"Task $id","done":$done,"cancelled":false,""" +
             """"hasNotes":false,"priority":0,"pinned":false,"start":null,"deadline":null}"""
 
+    /** Today's View options as the core writes them (a view's `ListOptions`). */
+    private fun options(group: String = "list", done: String = "off", overdue: String? = null): String {
+        val view = """{"group":"$group","sort":"due","dir":"asc"${if (overdue != null) ",\"overdue\":\"$overdue\"" else ""}}"""
+        return """{"group":"$group","sort":"due","dir":"asc","dirApplies":true,"doneMode":"$done","groupings":["none","list","due","priority","tag"],""" +
+            """"sortings":["manual","due","priority","title","changed"],"lines":2,"lineChoices":[1,2,3,4,0],"notes":false,"view":$view,"changed":[],"columnWidth":288}"""
+    }
+
+    /** A list's group as the core writes it: its key, its list, its rows. */
+    private fun listGroup(id: String, name: String, vararg rows: String) =
+        """{"key":{"kind":"list","id":"$id"},"list":{"listId":"$id","name":"$name","icon":{"kind":"lucide","name":"list"},"color":null,"inbox":false},"rows":[${rows.joinToString(",")}]}"""
+
     /** As the core writes it (screens/today.rs): the web's order, empty sections left out. */
     @Test
     fun readsTheSectionsInTheWebsOrder() {
         val json = JSONObject(
-            """{"screen":"today","today":"2026-12-16","nextDayAt":1,"pinned":[],"overdue":[${row("o", "w")}],""" +
-                """"groups":[{"listId":"i","name":"Inbox","rows":[${row("a", "i")},${row("b", "i")}]}],""" +
+            """{"screen":"today","today":"2026-12-16","nextDayAt":1,"options":${options(done = "section")},"pinned":[],"overdue":[${row("o", "w")}],""" +
+                """"groups":[${listGroup("i", "Inbox", row("a", "i"), row("b", "i"))}],""" +
                 """"evening":[${row("e", "i")}],"done":[${row("d", "i", true)}],"routines":[]}""",
         )
         val model = TodayModel.parse(json)
@@ -90,5 +104,114 @@ class TodayModelTest {
         val model = TodayModel.parse(json)
         assertEquals(0, model.events.count)
         assertEquals(5L, model.nextTickAt)
+    }
+
+    // @feature:views.options
+    @Test
+    fun readsTodaysViewOptions() {
+        val json = JSONObject("""{"today":"2026-12-16","options":${options(group = "priority", overdue = "top")},"pinned":[],"overdue":[],"groups":[],"evening":[],"done":[]}""")
+        val o = TodayModel.parse(json).options
+        assertEquals("priority", o.group)
+        assertEquals("top", o.view.overdue)
+        assertEquals(listOf("none", "list", "due", "priority", "tag"), o.groupings)
+        assertEquals(listOf("manual", "due", "priority", "title", "changed"), o.sortings)
+    }
+
+    /** Completed tasks show as the Completed chip says: off (counted only), in a section at the end. */
+    // @feature:views.completed-toggle
+    @Test
+    fun completedTasksShowOnlyInTheirSectionWhileTheChipPutsThemThere() {
+        fun today(done: String) = TodayModel.parse(
+            JSONObject(
+                """{"today":"2026-12-16","options":${options(done = done)},"pinned":[],"overdue":[],""" +
+                    """"groups":[${listGroup("i", "Inbox", row("a", "i"))}],"evening":[],"done":[${row("d", "i", true)},${row("f", "i", true)}]}""",
+            ),
+        )
+        val off = today("off")
+        assertEquals(listOf("list:i"), off.groups.map { it.key })
+        assertEquals(2, off.doneCount)
+        assertTrue(off.doneChip)
+        val section = today("section")
+        assertEquals(listOf("list:i", "done"), section.groups.map { it.key })
+        assertEquals(TodaySection.Done, section.groups.last().section)
+        assertEquals(2, section.groups.last().rows.size)
+        // Nothing completed and the chip off: no chip.
+        val none = TodayModel.parse(JSONObject("""{"today":"2026-12-16","options":${options()},"pinned":[],"overdue":[],"groups":[],"evening":[],"done":[]}"""))
+        assertFalse(none.doneChip)
+    }
+
+    /** Overdue at the bottom: after this evening, as the core's items have it. */
+    // @feature:views.options
+    @Test
+    fun overdueAtTheBottomComesAfterThisEvening() {
+        val json = JSONObject(
+            """{"today":"2026-12-16","options":${options(overdue = "bottom")},"pinned":[${row("p", "i")}],"overdue":[${row("o", "w")}],""" +
+                """"groups":[${listGroup("i", "Inbox", row("a", "i"))}],"evening":[${row("e", "i")}],"done":[]}""",
+        )
+        val model = TodayModel.parse(json)
+        assertEquals(listOf("pinned", "list:i", "evening", "overdue"), model.groups.map { it.key })
+        assertEquals(0, model.aboveRoutines)
+        // On top: the pinned and overdue groups go above the routines.
+        val top = TodayModel.parse(JSONObject(json.toString().replace("\"overdue\":\"bottom\"", "\"overdue\":\"top\"")))
+        assertEquals(listOf("pinned", "overdue", "list:i", "evening"), top.groups.map { it.key })
+        assertEquals(2, top.aboveRoutines)
+    }
+
+    /** Grouped by another grouping: each group by its `GroupKey`, headed as a view's; none for `all`. */
+    // @feature:views.sort-group
+    @Test
+    fun aGroupOfAnotherGroupingIsHeadedByItsKey() {
+        val json = JSONObject(
+            """{"today":"2026-12-16","options":${options(group = "priority")},"pinned":[],"overdue":[],"evening":[],"done":[],"groups":[""" +
+                """{"key":{"kind":"priority","priority":3},"list":null,"rows":[${row("a", "i")}]},""" +
+                """{"key":{"kind":"tag","tag":"home"},"rows":[${row("b", "i")}]},""" +
+                """{"key":{"kind":"all"},"list":null,"rows":[${row("c", "i")}]}]}""",
+        )
+        val (high, home, all) = TodayModel.parse(json).groups
+        assertEquals("priority:3", high.key)
+        assertEquals(TodaySection.Group, high.section)
+        assertEquals(PartHead.Group("priority", null, 0, 3, null, null), high.head)
+        assertEquals("tag:home", home.key)
+        assertEquals("home", (home.head as PartHead.Group).tag)
+        assertEquals("all", all.key)
+        assertNull(all.head)
+        assertFalse(all.headed)
+        assertTrue(high.headed)
+    }
+
+    /** Read by windows: a group's head of another grouping, the pinned one's, and the Completed section's. */
+    @Test
+    fun aWindowsHeadsOfEveryKind() {
+        fun part(head: String, at: Int, rows: Int) = """{"head":$head,"at":$at,"rows":$rows,"open":$rows}"""
+        val items = """[{"group":{"key":{"kind":"pinned"},"listName":null}},{"task":${row("p", "i")}},""" +
+            """{"heading":{"name":"overdue"}},{"task":${row("o", "w")}},""" +
+            """{"group":{"key":{"kind":"day","date":"2026-12-16","days":0},"listName":null}},{"task":${row("a", "i")}},""" +
+            """{"todayList":{"listId":"w","name":"Work","icon":{"kind":"lucide","name":"list"},"color":"violet","inbox":false}},{"task":${row("b", "w")}},""" +
+            """{"heading":{"name":"evening"}},{"task":${row("e", "i")}},""" +
+            """{"done":{"count":1}},{"task":${row("d", "i", true)}}]"""
+        val parts = listOf(
+            part("""{"group":{"key":{"kind":"pinned"},"listName":null}}""", 1, 1),
+            part("""{"heading":{"name":"overdue"}}""", 3, 1),
+            part("""{"group":{"key":{"kind":"day","date":"2026-12-16","days":0},"listName":null}}""", 5, 1),
+            part("""{"todayList":{"listId":"w","name":"Work","icon":{"kind":"lucide","name":"list"},"color":"violet","inbox":false}}""", 7, 1),
+            part("""{"heading":{"name":"evening"}}""", 9, 1),
+            part("""{"done":{"count":1}}""", 11, 1),
+        )
+        val json = JSONObject(
+            """{"screen":"today","today":"2026-12-16","options":${options(group = "due", done = "section")},"count":12,"doneCount":1,"from":0,""" +
+                """"parts":[${parts.joinToString(",")}],"items":$items,"routines":[]}""",
+        )
+        val model = TodayModel.parse(json)
+        assertTrue(model.windowed)
+        assertEquals(listOf("pinned", "overdue", "day:2026-12-16", "list:w", "evening", "done"), model.groups.map { it.key })
+        assertEquals(
+            listOf(TodaySection.Pinned, TodaySection.Overdue, TodaySection.Group, TodaySection.List, TodaySection.Evening, TodaySection.Done),
+            model.groups.map { it.section },
+        )
+        assertEquals("day", (model.groups[2].head as PartHead.Group).kind)
+        assertEquals("Work", model.groups[3].name)
+        assertEquals("due", model.options.group)
+        assertEquals(1, model.doneCount)
+        assertEquals(listOf("Task p", "Task o", "Task a", "Task b", "Task e", "Task d"), model.groups.map { it.rows.single().title })
     }
 }
