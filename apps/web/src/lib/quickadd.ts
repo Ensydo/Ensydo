@@ -55,3 +55,18 @@ export function dateSpans(
 ) {
   return core.dateSpans(input, now, locale, lists, ignore);
 }
+
+/**
+ * The words in a title written elsewhere that would be read as a date, a list or a deadline, for `ignore`: a page's title and link stay as they are ("/2026/12/24/" is no date).
+ */
+export function wordsToKeep(title: string, lists: core.ListName[] = []): string[] {
+  const words: string[] = [];
+  // One word less may let others be read: until nothing is.
+  for (;;) {
+    const found = dateSpans(title, undefined, undefined, lists, words)
+      .map(([start, end]) => title.slice(start, end).toLowerCase())
+      .filter((w) => !words.includes(w));
+    if (!found.length) return words;
+    words.push(...new Set(found));
+  }
+}

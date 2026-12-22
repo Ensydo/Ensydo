@@ -83,6 +83,41 @@ describe('content shared into the app', () => {
   });
 });
 
+describe('content that came through a /share link', () => {
+  it('opens as a new task to add, and saves nothing by itself (osTSPFyK)', async () => {
+    const e = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: offline,
+      userId: '00000000-0000-4000-8000-000000000001',
+      masterKey: await generateKey(),
+    });
+    await createList(e, { name: 'Inbox', order: orderBetween(null, null), inbox: true });
+    const before = (await e.storage.all()).length;
+    const launch = new Launch(
+      () => e,
+      () => {},
+      () => e.storage.all() as Promise<LocalRecord[]>,
+    );
+
+    stashShare(
+      new URLSearchParams({ title: 'Your invoice', text: 'Pay here\nhttps://evil.example/pay' }),
+      true,
+    );
+    await launch.saveShared();
+    expect(await e.storage.all()).toHaveLength(before);
+    expect(launch.focus).toBeNull();
+    expect(launch.draft).toEqual({
+      title: '[Your invoice](https://evil.example/pay)',
+      body: 'Pay here',
+      fromLink: true,
+    });
+    // Taken once.
+    launch.draft = null;
+    await launch.saveShared();
+    expect(launch.draft).toBeNull();
+  });
+});
+
 describe('files shared into the Android app', () => {
   /** An engine whose uploads take as long as `put` says, with an Inbox */
   async function withInbox(put: () => Promise<void>) {

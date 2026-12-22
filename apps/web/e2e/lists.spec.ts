@@ -453,10 +453,17 @@ test('trash, another device, share target, settings', async ({ browser }) => {
   await expect(b.getByText('The trash is empty.')).toBeVisible();
   await ctxB.close();
 
-  // Share target: a shared page becomes a task in the Inbox linking to it, shown right away.
+  // Share target: a shared page fills in a new task, linking to it. Any site can open that URL, so
+  // nothing is saved until Add (osTSPFyK).
   await a.goto('/share?title=A%20shared%20page&text=https%3A%2F%2Fexample.com%2Fpage');
-  // The Inbox, with the new task open (in the URL once it shows).
-  await expect(a).toHaveURL(/\/(t\/\w+)?$/);
+  await expect(
+    a.getByTestId('new-task-card').getByRole('textbox', { name: 'Title', exact: true }),
+  ).toHaveValue('[A shared page](https://example.com/page)');
+  await expect(tasks(a)).toHaveCount(0);
+  await a.keyboard.press('Enter');
+  // The app opened where it was; the task is in the Inbox.
+  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+  await a.getByRole('link', { name: 'Inbox', exact: true }).first().click();
   await expect(heading).toHaveText('Inbox');
   await expect(tasks(a)).toHaveText(['A shared page']);
   // The title links to the page.
@@ -464,21 +471,7 @@ test('trash, another device, share target, settings', async ({ browser }) => {
     'href',
     'https://example.com/page',
   );
-  // Open, with the caret at its title's end, to put it in other words. The title is a link, so
-  // it's edited as shown (RichTitle): the caret after the link.
-  const title = a.getByRole('textbox', { name: 'Title', exact: true });
-  await expect(title).toBeFocused();
-  await expect(title).toHaveText('A shared page');
-  expect(
-    await title.evaluate((el) => {
-      const sel = getSelection();
-      if (!sel?.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return false;
-      const before = document.createRange();
-      before.selectNodeContents(el);
-      before.setEnd(sel.anchorNode, sel.anchorOffset);
-      return before.toString() === el.textContent;
-    }),
-  ).toBe(true);
+  await a.keyboard.press('Escape');
 
   // Theme: per device, survives a reload.
   const html = a.locator('html');

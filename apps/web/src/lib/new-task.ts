@@ -39,9 +39,12 @@ export type NewTask = {
 /** A new task written outside the app's own forms, to go on with in them. */
 export type QuickDraft = {
   title: string;
+  body?: string;
   start?: Due | null;
   listId?: string | null;
   priority?: number;
+  /** A link to the app wrote it (`/share?…`), which any page can make: saved only by adding it */
+  fromLink?: boolean;
 };
 
 /**
@@ -59,4 +62,6 @@ export type Place = {
   pinned?: boolean | 'view';
   /** Files dragged onto the app: the card opens with them attached (kRyyv2ka) */
   files?: File[];
+  /** Written elsewhere (a share, the Android app's quick add): the card opens with it */
+  draft?: QuickDraft;
 };

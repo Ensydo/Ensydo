@@ -5,27 +5,37 @@ export interface Shared {
   url: string;
 }
 
+/** Shared content waiting for the app to open. */
+export interface StashedShare extends Shared {
+  /**
+   * It came through a link (`/share?…`), which any web page can make: the user adds it, or not.
+   * What the Android app's own share sheet hands over (native/index.ts) is saved at once.
+   */
+  ask?: boolean;
+}
+
 const SHARE_KEY = 'ensydo:share';
 const MAX_TITLE = 500;
 /** A link longer than this isn't put into the title (it's in the description) */
 const MAX_LINK = 2000;
 
 /** Keeps shared content for the app to pick up after login and unlock (this tab only). */
-export function stashShare(params: URLSearchParams) {
-  const shared: Shared = {
+export function stashShare(params: URLSearchParams, ask = false) {
+  const shared: StashedShare = {
     title: params.get('title') ?? '',
     text: params.get('text') ?? '',
     url: params.get('url') ?? '',
+    ...(ask && { ask }),
   };
   if (shared.title || shared.text || shared.url) {
     sessionStorage.setItem(SHARE_KEY, JSON.stringify(shared));
   }
 }
 
-export function peekShare(): Shared | null {
+export function peekShare(): StashedShare | null {
   try {
     const raw = sessionStorage.getItem(SHARE_KEY);
-    return raw ? (JSON.parse(raw) as Shared) : null;
+    return raw ? (JSON.parse(raw) as StashedShare) : null;
   } catch {
     return null;
   }

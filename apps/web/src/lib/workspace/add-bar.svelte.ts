@@ -678,7 +678,8 @@ export class AddBar {
   };
 
   /**
-   * Adds the card's task if it has a title: what's typed is saved when its field lets go. Whether
+   * Adds the card's task if it has a title, as its card closes (not what a link wrote and nobody
+   * changed): what's typed is saved when its field lets go. Whether
    * it was added (in place, the card then goes by itself, shrinking into the task's row).
    */
   submitNewCard = () => {
@@ -688,7 +689,7 @@ export class AddBar {
       active.closest('[data-testid=new-task-card],[data-testid=new-task-panel]')
     )
       active.blur();
-    return this.newCardEl?.submit() ?? false;
+    return this.newCardEl?.submit(true) ?? false;
   };
 
   /**

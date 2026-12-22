@@ -438,7 +438,7 @@ export class SyncLoop {
     void this.sealPlain();
     this.triggers.start({ live: !this.app.local });
     this.localMode.startBackups();
-    // What was shared into the app (the Android share sheet, the Web Share Target) opens as a task
+    // What was shared into the app (the Android share sheet; the Web Share Target, not saved yet) opens as a task
     // now, from this device's data: after the first sync it showed a second or more after the app,
     // the server's round trips in between (WDYeGRm7). Only into an Inbox this device has: one still
     // on the server (a first sync not done) waits for the sync, or a new one would be a second.

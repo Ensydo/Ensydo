@@ -26,6 +26,8 @@ export type DraftContents = {
   picked: boolean;
   /** Words of the title clicked to stay text (lower case); missing in drafts kept before */
   ignored?: string[];
+  /** The title as a link wrote it: nothing is read from it until it's changed */
+  literal?: string | null;
   /** Picked with the flag, not "!high" in the title */
   pickedPriority: number | null;
   lines: Record<string, ChecklistValues>;
@@ -45,6 +47,8 @@ export type DraftHandoff = {
   restored: boolean;
   /** Restored and not changed since: its chip still shows */
   untouched: boolean;
+  /** A link to the app wrote it, and it hasn't been changed since */
+  fromLink: boolean;
 };
 
 const KEY = 'new';
