@@ -554,10 +554,18 @@ async fn accept_group_invite(
             .await?;
         // Under the list's lock: only if the list is still shared with them.
         let open = tx
-            .execute("delete from space_shares where id = $1", &[&id])
+            .query_opt(
+                "delete from space_shares where id = $1 returning role",
+                &[&id],
+            )
             .await?;
-        if open > 0 {
-            join_space(&*tx, space, user, Some(group), "editor").await?;
+        if let Some(open) = open {
+            // The owner may have made them a viewer meanwhile.
+            let role = match open.try_get::<_, Option<String>>("role")?.as_deref() {
+                Some("viewer") => "viewer",
+                _ => "editor",
+            };
+            join_space(&*tx, space, user, Some(group), role).await?;
         }
     }
     tx.execute(
