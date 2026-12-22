@@ -116,3 +116,20 @@ fun ScreenSource.setRoutine(id: String, set: RoutineSet) {
     val now = System.currentTimeMillis()
     send { JSONObject().put("feature", "routine").put("event", "set").put("id", id).put("now", now).put("set", RoutineSet.json(set)) }
 }
+
+/**
+ * Files routine [id], one the user only watches, in [category] (null: back under Shared with me),
+ * last there (the core's `routine::Event::File`).
+ */
+// @feature:habits.watch
+fun ScreenSource.fileRoutine(id: String, category: String?) {
+    val now = System.currentTimeMillis()
+    send { JSONObject().put("feature", "routine").put("event", "file").put("id", id).put("category", category ?: JSONObject.NULL).put("now", now) }
+}
+
+/** Leaves routine [id]'s list: Stop watching, or Leave routine (the core's `routine::Event::Leave`). */
+// @feature:habits.watch
+fun ScreenSource.leaveRoutine(id: String) {
+    val now = System.currentTimeMillis()
+    send { JSONObject().put("feature", "routine").put("event", "leave").put("id", id).put("now", now) }
+}

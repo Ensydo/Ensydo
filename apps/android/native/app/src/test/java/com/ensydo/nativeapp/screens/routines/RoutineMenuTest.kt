@@ -65,10 +65,51 @@ class RoutineMenuTest : NotesComposeTest() {
         assertEquals(tops.sorted(), tops)
         rule.onNodeWithTag("routine-menu-move").performClick()
         assertEquals(1, moved)
-        // A routine the user only watches: no Edit, no Move.
+        // A routine the user only watches: Category and Stop watching alone (`HabitDetail.svelte`).
         watching = true
         rule.onNodeWithTag("routine-menu-edit").assertDoesNotExist()
         rule.onNodeWithTag("routine-menu-move").assertDoesNotExist()
-        rule.onNodeWithTag("routine-menu-delete").assertExists()
+        rule.onNodeWithTag("routine-menu-archive").assertDoesNotExist()
+        rule.onNodeWithTag("routine-menu-delete").assertDoesNotExist()
+        rule.onNodeWithTag("routine-menu-category").assertExists()
+        rule.onNodeWithTag("routine-menu-unwatch").assertExists()
+    }
+
+    // @feature:habits.watch
+    @Test
+    fun stopWatchingCategoryAndLeaveCallTheirs() {
+        var watching by mutableStateOf(true)
+        var canLeave by mutableStateOf(false)
+        var left = 0
+        var filed = 0
+        rule.setContent {
+            EnsydoTheme {
+                RoutineMenu("Read", archived = false, watching = watching, onEdit = {}, onMove = {}, canLeave = canLeave, onLeave = { left++ }, onFile = { filed++ }) {}
+            }
+        }
+        rule.onNodeWithTag("routine-menu-category").performClick()
+        rule.onNodeWithTag("routine-menu-unwatch").performClick()
+        assertEquals(1, filed)
+        assertEquals(1, left)
+        // Someone else's routine the user does too: Leave routine, before Delete (the web's order).
+        watching = false
+        rule.onNodeWithTag("routine-menu-leave").assertDoesNotExist()
+        canLeave = true
+        val leave = rule.onNodeWithTag("routine-menu-leave").fetchSemanticsNode().boundsInRoot.top
+        val delete = rule.onNodeWithTag("routine-menu-delete").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(true, leave < delete)
+        rule.onNodeWithTag("routine-menu-leave").performClick()
+        assertEquals(2, left)
+    }
+
+    // @feature:habits.watch
+    @Test
+    fun aLeaveEndToastsAndOneNotLeftSaysNothing() {
+        assertEquals(
+            CheckinEnd.Left("h", "Read", true),
+            CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"Read","watched":true,"left":true}"""),
+        )
+        assertNull(CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"","watched":false,"left":false}"""))
+        assertEquals(CheckinEnd.Failed, CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"Read","watched":true,"left":false,"error":"x"}"""))
     }
 }

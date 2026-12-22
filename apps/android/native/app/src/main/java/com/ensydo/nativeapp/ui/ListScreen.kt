@@ -88,6 +88,7 @@ import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
+import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlin.math.hypot
 import kotlinx.coroutines.coroutineScope
@@ -168,6 +169,8 @@ fun Page(
     onView: (() -> Unit)? = null,
     /** A menu the View button opens, anchored to it (a `DropdownMenu` its caller keeps open). */
     viewMenu: (@Composable () -> Unit)? = null,
+    /** The Routines page's Layers button (before View): which routines it shows, in a sheet. */
+    onLayers: (() -> Unit)? = null,
     /** Drawn over the rows, under the header pill (Upcoming's drop line). */
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
@@ -275,6 +278,7 @@ fun Page(
                             Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
                         )
                         if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
+                        if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
                         if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
                         HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
                     }
@@ -356,6 +360,7 @@ fun Page(
                         Spacer(Modifier.weight(1f))
                     }
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
+                    if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "pill-habits-layers-button", onClick = onLayers)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
