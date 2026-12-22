@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -26,10 +28,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -98,7 +106,16 @@ internal fun FilterBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (mode != DoneMode.Off || f.active) {
-            Chip(stringResource(R.string.filter_reset), false, "filter-reset", onReset, icon = { ChipIcon(LucidePaths.RotateCcw, false) })
+            // (It does something, so it isn't a filter's chip, which TalkBack says is on or off.)
+            AssistChip(
+                onClick = onReset,
+                label = { Txt(stringResource(R.string.filter_reset), Type.body, LocalColors.current.mutedForeground) },
+                leadingIcon = { ChipIcon(LucidePaths.RotateCcw, false) },
+                shape = CircleShape,
+                colors = AssistChipDefaults.assistChipColors(containerColor = Color.Transparent),
+                border = filterChipBorder(false),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("filter-reset"),
+            )
         }
         if (showDone) {
             Chip(
@@ -151,7 +168,7 @@ internal fun FilterBar(
         SheetBody(stringResource(R.string.filter_assigned), "assignee-filter-sheet") {
             AllRow(f.assigneesChip == null) { onFilter { it.copy(assignees = emptyMap()) } }
             for (p in f.assignees) {
-                PickRow(personLabel(p, p.pick), null, p.pick, "assignee-filter-row", { PersonIcon(p, 20) }) {
+                PickRow(personLabel(p, p.pick), null, p.pick, "assignee-filter-row", icon = { PersonIcon(p, 20) }) {
                     // From the session's choice, not the model: quick taps still go round.
                     onFilter { it.withAssignee(p.id, FilterPick.cycle(it.assignees[p.id])) }
                 }
@@ -163,7 +180,7 @@ internal fun FilterBar(
         SheetBody(stringResource(R.string.tags), "tag-filter-sheet") {
             AllRow(f.tagsChip == null) { onFilter { it.copy(tags = emptyMap()) } }
             for (t in f.tags) {
-                PickRow(t.tag, t.count, t.pick, "tag-filter-row", { Dot(t.color) }) {
+                PickRow(t.tag, t.count, t.pick, "tag-filter-row", if (t.pick == FilterPick.Out) stringResource(R.string.filter_not, t.tag) else null, { Dot(t.color) }) {
                     onFilter { it.withTag(t.tag, FilterPick.cycle(it.tags[t.tag])) }
                 }
             }
@@ -257,7 +274,8 @@ private fun Chip(
         shape = CircleShape,
         colors = filterChipColors(),
         border = filterChipBorder(on),
-        modifier = Modifier.heightIn(min = 32.dp).testTag(tag),
+        // (A chip is a checkbox to TalkBack, also one that opens a sheet.)
+        modifier = Modifier.heightIn(min = 32.dp).then(if (menu) Modifier.semantics { role = Role.DropdownList } else Modifier).testTag(tag),
     )
 }
 
@@ -289,7 +307,7 @@ private fun SheetBody(title: String, tag: String, rows: @Composable () -> Unit) 
             title,
             Type.sheetTitle,
             c.foreground,
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
             align = TextAlign.Center,
         )
         rows()
@@ -299,8 +317,11 @@ private fun SheetBody(title: String, tag: String, rows: @Composable () -> Unit) 
 
 /** A sheet row: 48 dp, rounded as a control. */
 @Composable
-private fun SheetRow(tag: String, onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
-    val m = Modifier.padding(horizontal = 8.dp).fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+private fun SheetRow(tag: String, onClick: (() -> Unit)?, on: Boolean = false, state: String? = null, content: @Composable RowScope.() -> Unit) {
+    val m = Modifier.padding(horizontal = 8.dp).fillMaxWidth().heightIn(min = 48.dp).semantics {
+        if (on) selected = true
+        if (state != null) stateDescription = state
+    }.testTag(tag)
     if (onClick == null) {
         Box(m, contentAlignment = Alignment.CenterStart) { Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() } }
     } else {
@@ -314,18 +335,18 @@ private fun SheetRow(tag: String, onClick: (() -> Unit)?, content: @Composable R
 @Composable
 private fun AllRow(on: Boolean, onClick: () -> Unit) {
     val c = LocalColors.current
-    SheetRow("filter-all", onClick) {
+    SheetRow("filter-all", onClick, on) {
         Txt(stringResource(R.string.filter_all), if (on) Type.rowSemibold else Type.row, c.foreground, Modifier.weight(1f))
         if (on) Ico(LucidePaths.Check, c.foreground, 18.dp)
     }
 }
 
-/** An option: a tap goes off, in (✓), out (−, struck through), off. */
+/** An option: a tap goes off, in (✓), out (−, struck through), off. [said]: its state in words, where [label] doesn't have it. */
 @Composable
-private fun PickRow(label: String, count: Int?, pick: FilterPick?, tag: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
+private fun PickRow(label: String, count: Int?, pick: FilterPick?, tag: String, said: String? = null, icon: @Composable () -> Unit, onClick: () -> Unit) {
     val c = LocalColors.current
     val out = pick == FilterPick.Out
-    SheetRow(tag, onClick) {
+    SheetRow(tag, onClick, pick == FilterPick.In, said) {
         Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.size(10.dp))
         val style = (if (pick == FilterPick.In) Type.rowSemibold else Type.row).let { if (out) it.copy(textDecoration = TextDecoration.LineThrough) else it }

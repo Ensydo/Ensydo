@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DatePickerState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.ui.LocalMotion
@@ -78,6 +80,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
@@ -335,7 +338,8 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .fillMaxWidth()
             .semantics {
-                contentDescription = label
+                // (With a text, a description would be read in its place.)
+                if (text.isEmpty()) contentDescription = label
                 if (invalid) error(label)
             }
             .testTag("when-type"),
@@ -526,12 +530,12 @@ internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
     Row(
         Modifier
             .padding(start = 8.dp, top = 4.dp, bottom = 6.dp)
-            .heightIn(min = 36.dp)
-            .semantics { contentDescription = "$back: $title" },
+            .heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PressBox(onClick = onBack, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 36.dp).testTag("page-back")) {
-            Row(Modifier.padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PressBox(onClick = onBack, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 36.dp).testTag("page-back").semantics { heading(); contentDescription = "$back: $title" }) {
+            // (The button's name has the title.)
+            Row(Modifier.padding(start = 8.dp, end = 12.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
                 Ico(LucidePaths.ChevronLeft, c.mutedForeground, 16.dp)
                 Spacer(Modifier.width(4.dp))
                 if (deadline) {
@@ -597,7 +601,9 @@ private fun RowScope.PageTile(
     Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = height), propagateMinConstraints = true) {
         PressBox(
             onClick = { if (enabled) onClick() },
-            modifier = Modifier.fillMaxWidth().testTag("tile-$name").semantics { contentDescription = if (value != null) "$label: $value" else label },
+            modifier = Modifier.fillMaxWidth().testTag("tile-$name").semantics {
+                if (!enabled) disabled()
+            },
             shape = shape,
             fill = c.fillQuiet,
             contentAlignment = Alignment.CenterStart,
