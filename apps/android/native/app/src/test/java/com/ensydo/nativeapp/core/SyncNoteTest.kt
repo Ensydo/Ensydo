@@ -25,6 +25,17 @@ class SyncNoteTest {
         assertEquals(SyncNote.Exported("csv", "Work-2026-12-16.csv", text), read(done.toString()))
     }
 
+    // A Stop sharing that failed names its list (the core's `unshare`), with the core's code, as the app's driver reads it too.
+    // @feature:areas.share-confirm
+    @Test
+    fun aFailedStopSharingIsKnownAsItsList() {
+        val json = """{"op":"done","call":{"call":"lists","unshare":"l1","ids":["l1"]},"error":"still_in_lists"}"""
+        assertEquals(SyncNote.UnshareFailed("l1", "still_in_lists"), read(json))
+        assertEquals(SyncNote.UnshareFailed("l1", "still_in_lists"), Driver.syncNote(JSONObject(json)))
+        // One that went through is any lists call's end.
+        assertEquals(SyncNote.Ended("lists"), read("""{"op":"done","call":{"call":"lists","unshare":"l1","ids":["l1"]},"error":null}"""))
+    }
+
     // One that failed has no file but still names the export (the core's `export`): the web's warning.
     // @feature:lists.export
     @Test

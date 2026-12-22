@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import com.ensydo.nativeapp.ui.AreaMove
+import com.ensydo.nativeapp.ui.UnshareFailed
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
@@ -1458,6 +1459,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
+                    // @feature:areas.share-confirm
+                    is SyncNote.UnshareFailed -> {
+                        Log.w(TAG, "stop sharing failed: ${note.error}")
+                        val name = stopping?.takeIf { it.list == note.list }?.listName.orEmpty()
+                        _unshareFailed.value = UnshareFailed(note.list, name, note.error == "still_in_lists")
+                    }
                     is SyncNote.Failed -> {
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         if (note.call == "reminder") ReminderActions.liveEnded(false)
@@ -2507,7 +2514,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun answerAreaMove(go: Boolean, stop: Boolean = false) {
         val move = _areaMove.value ?: return
         _areaMove.value = null
+        if (go && stop) stopping = move
         if (go) moveToArea(move.list, move.area, move.to, stop)
+    }
+
+    /** The last move answered Stop sharing, for its name should it fail. */
+    private var stopping: AreaMove? = null
+
+    /** A Stop sharing that failed (the list moved, its people stay), while its note is up (ui/AreaMoveDialog.kt). */
+    private val _unshareFailed = MutableStateFlow<UnshareFailed?>(null)
+    val unshareFailed: StateFlow<UnshareFailed?> = _unshareFailed.asStateFlow()
+
+    /** Its note was closed, or its Share sheet opened. */
+    fun unshareFailedSeen() {
+        _unshareFailed.value = null
     }
 
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */

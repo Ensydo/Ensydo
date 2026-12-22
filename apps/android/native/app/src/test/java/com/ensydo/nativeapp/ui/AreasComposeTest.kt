@@ -212,4 +212,24 @@ class AreasComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("area-move-stop").performClick()
         assertEquals(listOf(true to false, true to true), answers)
     }
+
+    // A Stop sharing that failed says so and offers the list's Share sheet; Close only closes it.
+    // @feature:areas.share-confirm
+    @Test
+    fun aStopSharingThatFailedPointsToShare() {
+        var shared = 0
+        var closed = 0
+        var failed by mutableStateOf<UnshareFailed?>(UnshareFailed("c", "Chess"))
+        rule.setContent {
+            EnsydoTheme {
+                failed?.let { f -> UnshareFailedDialog(f, onShare = { shared++; failed = null }, onDismiss = { closed++; failed = null }) }
+            }
+        }
+        rule.onNodeWithText("Couldn’t stop sharing “Chess”").assertExists()
+        rule.onNodeWithTag("unshare-failed-share").performClick()
+        failed = UnshareFailed("c", "Chess", stillIn = true)
+        rule.onNodeWithText("It moved, but some of its people are still in a list inside it.", substring = true).assertExists()
+        rule.onNodeWithTag("unshare-failed-ok").performClick()
+        assertEquals(1 to 1, shared to closed)
+    }
 }
