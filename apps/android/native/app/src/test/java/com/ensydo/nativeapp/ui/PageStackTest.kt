@@ -54,12 +54,12 @@ class PageStackTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val nonces = mutableSetOf<Triple<Route, Long, Pair<String, Long>?>>()
 
-    private fun show(motion: Motion = Motion()) {
+    private fun show(motion: Motion = Motion(), follows: Boolean = true) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
             EnsydoTheme {
-                CompositionLocalProvider(LocalMotion provides motion, LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
+                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows), LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
                     val stack by nav.stack.collectAsState()
                     PageStack(stack, ui, onBack = { nav.back() }) { route, pageUi, under ->
                         val list = rememberLazyListState()
@@ -107,8 +107,8 @@ class PageStackTest : NotesComposeTest() {
     private fun drawn(route: Route) = rule.onNodeWithTag("page-${route.tag}").fetchSemanticsNode().boundsInRoot
 
     /** Today, scrolled, with a list over it (as an area's page opens one). */
-    private fun twoPages(motion: Motion = Motion()) {
-        show(motion)
+    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true) {
+        show(motion, follows)
         rule.runOnUiThread { runBlocking { lists.getValue(Route.Today).scrollToItem(20) } }
         step()
         rule.runOnUiThread { nav.push(garden) }
@@ -262,8 +262,13 @@ class PageStackTest : NotesComposeTest() {
     }
 
     @Test
-    fun withReducedMotionThePageStaysStill() {
-        twoPages(Motion(reduced = true))
+    fun withReducedMotionThePageStaysStill() = staysStill(Motion(reduced = true), follows = true)
+
+    @Test
+    fun withTheSwitchOffThePageStaysStill() = staysStill(Motion(), follows = false)
+
+    private fun staysStill(motion: Motion, follows: Boolean) {
+        twoPages(motion, follows)
         gesture(1f)
         assertEquals(412f, drawn(garden).width, 0.01f)
         assertNull(below[Route.Today])
@@ -272,21 +277,41 @@ class PageStackTest : NotesComposeTest() {
         assertEquals(listOf<Route>(Route.Today), nav.stack.value)
     }
 
-    @Test
-    fun theBarsCardStartsToCloseUnderTheGestureAndComesBack() {
-        lateinit var cards: BarCardState
-        var open = true
+    private lateinit var cards: BarCardState
+    private var open = true
+
+    /** The bar's card, open and settled, with Back wired as App.kt has it. */
+    private fun barCard(follows: Boolean) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
             val scope = rememberCoroutineScope()
             cards = remember { BarCardState(scope).also { it.open(BarCard.Browse) } }
-            FollowBack(true, { cards.back(peekProgress(it)) }, { cards.back(null) }) {
-                open = false
-                cards.close()
+            CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows)) {
+                FollowBack(true, { cards.back(peekProgress(it)) }, { cards.back(null) }) {
+                    open = false
+                    cards.close()
+                }
             }
         }
         repeat(4) { step(200) }
+    }
+
+    @Test
+    fun withTheSwitchOffTheBarsCardOnlyCloses() {
+        barCard(follows = false)
+        gesture(1f)
+        assertEquals(1f, cards.e, 0f)
+        back()
+        step()
+        assertFalse(open)
+        repeat(5) { step(200) }
+        assertNull(cards.shown)
+    }
+
+    @Test
+    fun theBarsCardStartsToCloseUnderTheGestureAndComesBack() {
+        barCard(follows = true)
         assertEquals(1f, cards.e, 0f)
         gesture(1f)
         assertEquals(PEEK_SCALE, cards.e, 0.001f)
