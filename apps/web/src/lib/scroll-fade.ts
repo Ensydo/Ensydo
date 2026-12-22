@@ -10,6 +10,7 @@ import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
 import { CURVES, REST } from '#lib/motion/runtime/plan.js';
 import { ownerOf, play, type Playing } from '#lib/motion/runtime/play.js';
 import { touchOnly } from '#lib/pointer.js';
+import { found } from '#lib/found.js';
 import { readThenWrite } from '#lib/frame-batch.js';
 import { remPx } from '#lib/root-style.js';
 /** Something that follows a sticky element has slid under it: it's really stuck. (What follows
@@ -36,6 +37,9 @@ export function holdFades(on: boolean) {
 }
 
 const rem = remPx;
+
+/** What sticks at an end, or turns that end's fade off while it's there */
+const AT_ENDS = ['data-sticky-top', 'data-sticky-heading', 'data-sticky-bottom', 'data-fade-keep'];
 
 /**
  * A list of tasks: no fade at the top (it faded rows still being read). Once scrolled, an edge
@@ -94,6 +98,7 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
       curve: CURVES.out,
     });
   };
+  const atEnds = found(el, AT_ENDS.map((a) => `[${a}]`).join(), { own: AT_ENDS });
   /** The edge showing, and what it's under (null: the top of the list) */
   let active = 0;
   let under: Element | null = null;
@@ -164,9 +169,8 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
     let topAt = 0;
     let bottomAt = 0;
     let stuck: Element | null = null;
-    for (const s of el.querySelectorAll<HTMLElement>(
-      '[data-sticky-top],[data-sticky-heading],[data-sticky-bottom]',
-    )) {
+    for (const s of atEnds.all()) {
+      if (!AT_ENDS.slice(0, 3).some((a) => s.hasAttribute(a))) continue;
       const r = s.getBoundingClientRect();
       if (!r.height || r.bottom <= box.top || r.top >= box.bottom) continue;
       if (s.hasAttribute('data-sticky-bottom')) {
@@ -187,7 +191,8 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
     // (--fade resolves to a length: rem or px.)
     const size = style.getPropertyValue('--fade').trim();
     const fade = parseFloat(size) * (size.endsWith('rem') ? rem() : 1) || 0;
-    for (const k of el.querySelectorAll<HTMLElement>('[data-fade-keep]')) {
+    for (const k of atEnds.all()) {
+      if (!k.hasAttribute('data-fade-keep')) continue;
       // It grows and shrinks as it opens and closes, without the scroller resizing.
       if (!kept.has(k)) {
         kept.add(k);
@@ -330,6 +335,7 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
     el.removeEventListener('focusin', writing);
     el.removeEventListener('focusout', writing);
     el.removeAttribute('data-fade-writing');
+    atEnds.stop();
     ro.disconnect();
     keepRo.disconnect();
     ended.disconnect();
