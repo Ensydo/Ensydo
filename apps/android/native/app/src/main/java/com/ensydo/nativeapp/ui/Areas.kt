@@ -103,15 +103,16 @@ class AreaMenus(val actions: AreaActions) {
 }
 
 /**
- * An area's heading in Browse: small, as the others, over its lists; a tap opens the area's page
+ * An area's heading in Browse, over its lists: its icon and name on the same two edges as the
+ * views' ([BrowseEdge]), so its lists' icons start under its name. A tap opens the area's page
  * ([onOpen]), which the chevron says, filled while that page shows ([current]); then its ⋯
  * ([onMenu]; none: no menu).
  */
 // @feature:areas.manage
 @Composable
-fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, look: TreeLook.Heading = TreeLook.Heading.Quiet, onMenu: (() -> Unit)?) {
+fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, onMenu: (() -> Unit)?) {
     val c = LocalColors.current
-    Row(Modifier.fillMaxWidth().padding(top = look.above), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PressBox(
             onClick = onOpen,
             modifier = Modifier.weight(1f).height(36.dp).testTag("area:$id"),
@@ -119,14 +120,14 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
             fill = if (current) c.sidebarAccent else Color.Transparent,
             contentAlignment = Alignment.CenterStart,
         ) {
-            Row(Modifier.padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = BrowseEdge.START, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Its icon (3KkysFsI: areas showed none), as the web's: an area's on a square in its
                 // colour (AreaMark), a list heading a group (legacy nesting) as a list's.
                 if (icon != null) {
-                    if (legacy) ListMark(false, color, icon, size = 16.dp) else AreaMark(color, icon)
-                    Spacer(Modifier.width(8.dp))
+                    if (legacy) ListMark(false, color, icon) else AreaMark(color, icon, size = BrowseEdge.MARK)
+                    Spacer(Modifier.width(BrowseEdge.GAP))
                 }
-                Txt(name, look.type, if (current || look.ink) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
+                Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(4.dp))
                 Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
             }

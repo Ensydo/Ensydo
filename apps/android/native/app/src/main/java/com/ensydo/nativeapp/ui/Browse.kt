@@ -244,6 +244,16 @@ private fun BrowseSearch(onOpen: () -> Unit) {
     }
 }
 
+/** Where a row of Browse starts its icon ([START]), how wide that is ([MARK]) and its [GAP] to the name. */
+internal object BrowseEdge {
+    val START = 12.dp
+    val MARK = 20.dp
+    val GAP = 12.dp
+
+    /** From an icon's start to its name's: a list steps in this far, so its icon starts under its area's name. */
+    val STEP = MARK + GAP
+}
+
 /**
  * One Browse row: 44 dp, radius 14; filled when current; inverted while a sliding finger is on it.
  * Its numbers are the web's DueCount: the missed ones ([count], red), then Today's ([today], grey).
@@ -282,9 +292,9 @@ internal fun BrowseRow(
         pressed = if (lit) c.foreground else c.accent,
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.padding(start = 12.dp + indent, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = BrowseEdge.START + indent, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             mark(if (lit) c.background else null)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(BrowseEdge.GAP))
             Txt(name, if (current) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
             // The web's DueCount: the missed ones in red, then Today's in grey; none when
             // Settings › Sidebar turned the counts off (the synced showCounts).

@@ -4,13 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
@@ -27,7 +24,6 @@ import com.ensydo.nativeapp.ui.lucide.Sprout
 import com.ensydo.nativeapp.ui.lucide.Target
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -65,72 +61,54 @@ private val LIVED_IN = UiState(
     ),
 )
 
-/** The looks to pick from for areas and their lists in Browse ([TreeLook]), and today's when none is picked. */
-class TreeLookTest : NotesComposeTest() {
+/** Areas and their lists in Browse: a list steps in, its icon under its area's name (6mdGTUh4). */
+class AreaTreeTest : NotesComposeTest() {
     @Composable
-    private fun Browse(option: String?) = EnsydoTheme {
-        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.ListTree, option)) {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                val scope = rememberCoroutineScope()
-                val full = with(LocalDensity.current) { 860.dp.toPx() }
-                val ui = remember { Chrome() }
-                val cards = remember {
-                    BarCardState(scope).apply {
-                        shown = BarCard.Browse
-                        e = 1f
-                        browseH = full
-                    }
+    private fun Browse() = EnsydoTheme {
+        Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+            val scope = rememberCoroutineScope()
+            val full = with(LocalDensity.current) { 860.dp.toPx() }
+            val ui = remember { Chrome() }
+            val cards = remember {
+                BarCardState(scope).apply {
+                    shown = BarCard.Browse
+                    e = 1f
+                    browseH = full
                 }
-                BarLayer(
-                    ui = ui,
-                    cards = cards,
-                    current = 4,
-                    barAlpha = 1f,
-                    barSink = 0f,
-                    onPlace = { _, _ -> },
-                    onSearchAgain = {},
-                    onNewTask = {},
-                    onHoldPick = {},
-                    browse = { BrowseCard(LIVED_IN, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
-                    search = {},
-                )
             }
+            BarLayer(
+                ui = ui,
+                cards = cards,
+                current = 4,
+                barAlpha = 1f,
+                barSink = 0f,
+                onPlace = { _, _ -> },
+                onSearchAgain = {},
+                onNewTask = {},
+                onHoldPick = {},
+                browse = { BrowseCard(LIVED_IN, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
+                search = {},
+            )
         }
     }
 
     private fun left(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
 
-    private fun step(option: String?): Float {
-        rule.setContent { Browse(option) }
-        return left("Household") - left("Upcoming")
-    }
-
+    // @feature:areas.manage
     @Test
-    fun offTheListsAreFlushAsNow() {
-        assertEquals(0f, step(null), 0.5f)
-        rule.onAllNodesWithTag("area-surface", useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
+    fun aListsIconStartsUnderItsAreasName() {
+        rule.setContent { Browse() }
+        val step = with(rule.density) { BrowseEdge.STEP.toPx() }
+        // The areas' names on the views' names' edge, the lists' one icon and gap further in.
+        assertEquals(left("Upcoming"), left("Home"), 0.5f)
+        assertEquals(left("Home") + step, left("Household"), 0.5f)
     }
 
-    @Test
-    fun dStepsTheListsIn() = assertTrue(step("D") > 10f)
-
-    @Test
-    fun bGivesEachAreaItsSurface() {
-        assertEquals(0f, step("B"), 0.5f)
-        assertEquals(3, rule.onAllNodesWithTag("area-surface", useUnmergedTree = true).fetchSemanticsNodes().size)
-        rule.onNodeWithTag("area:work", useUnmergedTree = true).assertExists()
-    }
-
-    private fun shoot(theme: String) {
-        for (o in listOf("A", "B", "C", "D")) captureRoboImage("screenshots/list-tree-${o.lowercase()}-$theme.png") { Browse(o) }
-    }
-
-    // Goes with the switch, once a look is picked.
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun light() = shoot("light")
+    fun light() = captureRoboImage("screenshots/browse-areas-light.png") { Browse() }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun dark() = shoot("dark")
+    fun dark() = captureRoboImage("screenshots/browse-areas-dark.png") { Browse() }
 }
