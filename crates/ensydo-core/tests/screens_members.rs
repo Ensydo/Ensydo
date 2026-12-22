@@ -19,6 +19,7 @@ use ensydo_core::screens::members::{
 };
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp};
+use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -79,6 +80,10 @@ struct Shell {
     done: Vec<(Call, Outcome)>,
     /// The screens told changed, in the order told.
     told: Vec<Vec<ScreenKey>>,
+    /// The records written, in order.
+    put: Vec<LocalRecord>,
+    /// The server's other calls, as `METHOD path`.
+    calls: Vec<String>,
 }
 
 impl Shell {
@@ -95,6 +100,8 @@ impl Shell {
             open: Vec::new(),
             done: Vec::new(),
             told: Vec::new(),
+            put: Vec::new(),
+            calls: Vec::new(),
         }
     }
 
@@ -164,6 +171,28 @@ impl Shell {
         }
     }
 
+    /// Answers what the store is asked, and nothing of the server.
+    fn settle_storage(&mut self) {
+        while let Some((i, op)) = self
+            .open
+            .iter()
+            .enumerate()
+            .find_map(|(i, r)| match &r.effect {
+                Effect::Storage(op) => Some((i, op.clone())),
+                _ => None,
+            })
+        {
+            let r = self.open.remove(i);
+            let answer = self.store(&op);
+            let step = self.core.step(Input::AnswerAt {
+                id: r.id.unwrap(),
+                now: T0,
+                answer,
+            });
+            self.take(step.output.unwrap());
+        }
+    }
+
     fn store(&mut self, op: &StorageOp) -> Answer {
         let all = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
             records: self.records.iter().filter(|r| f(r)).cloned().collect(),
@@ -184,9 +213,15 @@ impl Shell {
                 self.meta.insert(key.clone(), value.clone());
                 Answer::Done
             }
-            StorageOp::PutIfUnchanged { .. } | StorageOp::SetMetaIf { .. } => {
+            StorageOp::PutIfUnchanged { rows } => {
+                for row in rows {
+                    self.records.retain(|r| r.id != row.record.id);
+                    self.records.push(row.record.clone());
+                    self.put.push(row.record.clone());
+                }
                 Answer::Put { conflicts: vec![] }
             }
+            StorageOp::SetMetaIf { .. } => Answer::Put { conflicts: vec![] },
             StorageOp::RemoveUnchanged { .. } => Answer::Ids { ids: vec![] },
             StorageOp::Remove { .. } | StorageOp::Clear => Answer::Done,
             _ => Answer::Records { records: vec![] },
@@ -194,9 +229,16 @@ impl Shell {
     }
 
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, .. } = op else {
+        let ServerOp::Fetch { path, method, .. } = op else {
             panic!("not a fetch: {op:?}")
         };
+        self.calls.push(format!("{method:?} {path}"));
+        if path.ends_with("/spaces/l1/pending/p1") {
+            return Answer::Response {
+                status: 200,
+                body: b"{}".to_vec(),
+            };
+        }
         if path.ends_with("/spaces/l1/members") {
             self.asked += 1;
             let (status, body) = &self.members;
@@ -375,6 +417,7 @@ fn a_change_to_the_people_asks_again_and_keeps_the_rows_meanwhile() {
         },
     });
     s.take(step.output.unwrap());
+    s.settle_storage();
     assert!(
         s.done
             .iter()
@@ -481,6 +524,23 @@ fn a_change_while_asking_asks_again_after_the_answer() {
             pending: "p1".into(),
         })));
     s.take(step.output.unwrap());
+    // With nothing kept yet, the withdrawal asks for the people itself (the newest ask).
+    let own = s
+        .open
+        .iter()
+        .rposition(|r| matches!(&r.effect, Effect::Server(ServerOp::Fetch { path, .. }) if path.ends_with("/members")))
+        .unwrap();
+    let r = s.open.remove(own);
+    let step = s.core.step(Input::AnswerAt {
+        id: r.id.unwrap(),
+        now: T0,
+        answer: Answer::Response {
+            status: 200,
+            body: serde_json::to_vec(&alice_owns()).unwrap(),
+        },
+    });
+    s.take(step.output.unwrap());
+    s.settle_storage();
     let withdraw = s
         .open
         .iter()
@@ -688,4 +748,229 @@ fn a_new_start_keeps_the_people_today_has() {
     }));
     assert_eq!(s.asked, 1, "not asked again");
     assert_eq!(today_routines(&s), ["h1"]);
+}
+
+/// A key of 32 equal bytes, base64.
+fn key_of(byte: u8) -> String {
+    use base64ct::Encoding as _;
+    base64ct::Base64::encode_string(&[byte; 32])
+}
+
+/// The contact record the user's devices keep for `user` (its id worked out from the master
+/// key, as the kernel's), with `public_key` pinned.
+fn contact_for(user: &str, public_key: &str) -> LocalRecord {
+    let id_key = derive_id_key(&[0x5c; 32]).unwrap();
+    let id = record_ids::contact(id_key.as_slice(), user).unwrap();
+    record(
+        &id,
+        ME,
+        &json!({ "type": "contact", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "userId": user, "publicKey": public_key, "verified": true,
+                            "keyEpoch": 99 } }),
+    )
+}
+
+#[test]
+fn a_row_warns_when_the_persons_key_changed() {
+    let mut s = Shell::new();
+    // Carol's key is pinned as A; the server gives B now. Dave's is pinned as it is.
+    s.records.push(contact_for("u3", &key_of(1)));
+    s.records.push(contact_for("u4", &key_of(4)));
+    let mut s = s.start();
+    let mut people = alice_owns();
+    people["members"][0]["publicKey"] = json!(key_of(9));
+    people["members"][2]["publicKey"] = json!(key_of(2));
+    people["invited"][0]["publicKey"] = json!(key_of(4));
+    s.members = (200, people);
+    s.show();
+    let m = s.screen();
+    let changed: Vec<_> = m.people.iter().map(|p| p.key_changed).collect();
+    // The user's own row, Bob (no key: new), Carol (changed), the agent, Dave (known).
+    assert_eq!(changed, [false, false, true, false, false]);
+    assert!(!m.people[2].fingerprint.is_empty(), "her code to compare");
+    // The check is the kernel's checkKey: it leaves a changed key as it was pinned.
+    assert!(s.put.is_empty(), "nothing trusted by looking: {:?}", s.put);
+}
+
+#[test]
+fn the_leave_question_names_the_owner() {
+    let mut s = Shell::started();
+    let mut people = alice_owns();
+    people["members"][0]["role"] = json!("viewer");
+    people["members"][1]["role"] = json!("owner");
+    s.members = (200, people);
+    s.show();
+    let m = s.screen();
+    assert!(m.can_leave && m.watching);
+    assert_eq!(m.owner_name.as_deref(), Some("Bob Builder"));
+}
+
+#[test]
+fn withdrawing_an_invitation_the_user_sent_marks_it_done() {
+    let id_key = derive_id_key(&[0x5c; 32]).unwrap();
+    let noted = record_ids::invited(id_key.as_slice(), "l1", "erin@example.com").unwrap();
+    let mut s = Shell::new();
+    s.records.push(record(
+        &noted,
+        ME,
+        &json!({ "type": "invited", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "list": "l1", "email": "erin@example.com",
+                            "at": "2026-12-01T00:00:00.000Z" } }),
+    ));
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    s.show();
+    s.event(Event::Sharing(SharingEvent::WithdrawInvite {
+        now: T0,
+        list: "l1".into(),
+        pending: "p1".into(),
+    }));
+    assert!(s.calls.iter().any(|c| c.ends_with("/spaces/l1/pending/p1")));
+    assert!(
+        s.done
+            .iter()
+            .any(|(c, o)| matches!(c, Call::WithdrawInvite { .. })
+                && matches!(o, Outcome::Withdrawn)),
+        "{:?}",
+        s.done
+    );
+    let done = s
+        .put
+        .iter()
+        .find(|r| r.id == noted)
+        .expect("the note written");
+    let fields = done.payload.as_ref().unwrap()["fields"].clone();
+    assert_eq!(fields["done"], json!(true), "not sent later: {fields}");
+}
+
+#[test]
+fn withdrawing_someone_elses_invitation_leaves_the_users_notes() {
+    let mut s = Shell::started();
+    let mut people = alice_owns();
+    people["pending"][0]["invitedBy"] = json!("u2");
+    s.members = (200, people);
+    s.show();
+    s.event(Event::Sharing(SharingEvent::WithdrawInvite {
+        now: T0,
+        list: "l1".into(),
+        pending: "p1".into(),
+    }));
+    assert!(s.done.iter().any(|(_, o)| matches!(o, Outcome::Withdrawn)));
+    assert!(s.put.is_empty(), "{:?}", s.put);
+}
+
+fn task(id: &str, assignee: &str) -> LocalRecord {
+    record(
+        id,
+        "l1",
+        &json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "kind": "task", "title": id, "order": id, "listId": "l1",
+                            "assignee": assignee } }),
+    )
+}
+
+#[test]
+fn leaving_unassigns_the_users_tasks_first() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    s.records.push(task("t-mine", ME));
+    s.records.push(task("t-bob", "u2"));
+    let mut s = s.start();
+    s.event(Event::Sharing(SharingEvent::Leave {
+        now: T0,
+        list: "l1".into(),
+    }));
+    let written: Vec<_> = s.put.iter().map(|r| r.id.as_str()).collect();
+    assert!(written.contains(&"t-mine"), "{written:?}");
+    assert!(!written.contains(&"t-bob"), "{written:?}");
+    let mine = s.put.iter().rfind(|r| r.id == "t-mine").unwrap();
+    assert_eq!(
+        mine.payload.as_ref().unwrap()["fields"]["assignee"],
+        Value::Null
+    );
+    // Offline (this server answers nothing), the sync fails: the user stays in the list.
+    assert!(
+        s.done
+            .iter()
+            .any(|(c, o)| matches!(c, Call::Leave { .. }) && matches!(o, Outcome::Failed(_))),
+        "{:?}",
+        s.done
+    );
+    assert!(
+        !s.calls.iter().any(|c| c.contains("/members/")),
+        "{:?}",
+        s.calls
+    );
+}
+
+#[test]
+fn a_viewer_leaving_writes_nothing_first() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    s.records.push(task("t-mine", ME));
+    s.meta.insert(
+        "spaces".into(),
+        json!([{ "id": "l1", "kind": "list", "role": "viewer", "members": 2 }]).to_string(),
+    );
+    let mut s = s.start();
+    s.calls.clear();
+    s.event(Event::Sharing(SharingEvent::Leave {
+        now: T0,
+        list: "l1".into(),
+    }));
+    assert!(!s.put.iter().any(|r| r.id == "t-mine"), "{:?}", s.put);
+    assert!(
+        !s.calls.iter().any(|c| c.contains("/sync/")),
+        "{:?}",
+        s.calls
+    );
+    // Straight to leaving (this server refuses it).
+    assert!(
+        s.calls.iter().any(|c| c.contains("/spaces/l1/members/")),
+        "{:?}",
+        s.calls
+    );
+}
+
+#[test]
+fn withdrawing_with_no_people_kept_asks_for_them_and_marks_it_done() {
+    let id_key = derive_id_key(&[0x5c; 32]).unwrap();
+    let noted = record_ids::invited(id_key.as_slice(), "l1", "erin@example.com").unwrap();
+    let mut s = Shell::new();
+    s.records.push(record(
+        &noted,
+        ME,
+        &json!({ "type": "invited", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "list": "l1", "email": "erin@example.com",
+                            "at": "2026-12-01T00:00:00.000Z" } }),
+    ));
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    // The screen isn't shown: nothing kept.
+    s.event(Event::Sharing(SharingEvent::WithdrawInvite {
+        now: T0,
+        list: "l1".into(),
+        pending: "p1".into(),
+    }));
+    assert_eq!(s.asked, 1);
+    assert!(s.done.iter().any(|(_, o)| matches!(o, Outcome::Withdrawn)));
+    let done = s
+        .put
+        .iter()
+        .find(|r| r.id == noted)
+        .expect("the note written");
+    assert_eq!(
+        done.payload.as_ref().unwrap()["fields"]["done"],
+        json!(true)
+    );
 }
