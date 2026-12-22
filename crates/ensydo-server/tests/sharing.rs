@@ -1473,3 +1473,59 @@ with_db!(a_viewer_s_agent_only_reads_too, async |url: String| {
         .get(0);
     assert_eq!(role, "viewer");
 });
+
+with_db!(
+    a_role_set_before_joining_through_a_group_stays,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (group, list) = (new_id(), w.list(&ann).await);
+        let send = async |who: &User, method: &str, path: String, body: Option<Value>| {
+            let a = w.call(who, method, &path, body).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{path}: {}", a.body);
+        };
+        let new = json!({ "id": group.to_string(), "sealed": NAME });
+        send(&ann, "POST", "/api/groups".into(), Some(new)).await;
+        let link = json!({ "group": group.to_string() });
+        send(
+            &ann,
+            "POST",
+            format!("/api/spaces/{list}/groups"),
+            Some(link),
+        )
+        .await;
+        let invite = json!({ "to": bob.sid, "sealed": SEALED,
+            "shares": [{ "spaceId": list.to_string(), "sealed": SEALED }] });
+        send(
+            &ann,
+            "POST",
+            format!("/api/groups/{group}/invites"),
+            Some(invite),
+        )
+        .await;
+        let role = json!({ "role": "viewer" });
+        let member = format!("/api/spaces/{list}/members/{}", bob.sid);
+        send(&ann, "PUT", member, Some(role)).await;
+        let id = w.groups(&bob).await["invites"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        send(
+            &bob,
+            "POST",
+            format!("/api/groups/invites/{id}/accept"),
+            None,
+        )
+        .await;
+        let db = w.pool.get().await.unwrap();
+        let role: String = db
+            .query_one(
+                "select role from space_members where space_id = $1 and user_id = $2",
+                &[&list, &bob.id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(role, "viewer");
+    }
+);
