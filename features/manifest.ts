@@ -331,7 +331,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.due-date', title: 'Set a start date (and time) so the task shows in Today on that day', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.duplicate', title: 'Duplicate a task', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.duration', title: 'Give a timed task a duration shown as a block in the calendar', web: 'done', android: 'gap:hkuvXXNi' },
-  { id: 'tasks.emoji-icons', title: 'Pick an emoji or icon and colour for lists, areas, sections and routines', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.emoji-icons', title: 'Pick an emoji or icon and colour for lists, areas, sections and routines', web: 'done', android: 'done' },
   { id: 'tasks.follow', title: 'Follow a task to be notified of its comments and completion', web: 'done', android: 'done' },
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (optional, off by default)', web: 'done', android: 'gap:hkuvXXNi' },
