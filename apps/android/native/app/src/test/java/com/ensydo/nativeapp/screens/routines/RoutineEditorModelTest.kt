@@ -153,6 +153,37 @@ class RoutineEditorModelTest {
         assertEquals(canon(want), canon(got))
     }
 
+    // @feature:habits.in-list @feature:habits.chores
+    @Test
+    fun theEditorShowsItsListsPeopleAndWordsTheDraftAgainWhenTheyChange() = runBlocking {
+        val asked = mutableListOf<JSONObject>()
+        val watched = mutableListOf<String>()
+        var changed: (() -> Unit)? = null
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+                synchronized(watched) { watched += key }
+                changed = onChange
+                return AutoCloseable {}
+            }
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {}
+            override fun routineEditor(input: String): String {
+                synchronized(asked) { asked += JSONObject(input) }
+                return sample.getJSONArray("placeEditors").getJSONObject(0).toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, RoutineEditing.New(list = "l1"))
+        withTimeout(5000) { vm.state.first { it != null } }
+        withTimeout(5000) { while (synchronized(watched) { watched.isEmpty() }) kotlinx.coroutines.delay(5) }
+        assertEquals(listOf("""{"screen":"members","list":"l1"}"""), synchronized(watched) { watched.toList() })
+        // Its people arrived: the same draft, worded again.
+        changed!!()
+        withTimeout(5000) { while (synchronized(asked) { asked.size } < 2) kotlinx.coroutines.delay(5) }
+        val show = synchronized(asked) { asked[1] }
+        assertEquals("show", show.getString("op"))
+        assertEquals(canon(JSONObject(vm.state.value!!.draft.json)), canon(show.getJSONObject("draft")))
+    }
+
     @Test
     fun theTapsAreTheCoresChanges() {
         val look = sample.getJSONArray("lookInputs")
