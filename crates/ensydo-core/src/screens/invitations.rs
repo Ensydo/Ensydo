@@ -1,0 +1,373 @@
+//! Invitations to shared lists that wait for an answer (feature `share.invitations`): the web's
+//! `InvitationBanner.svelte` and `Invitations.svelte` (who, which list, to watch or for a
+//! routine, a changed key, one that can't be opened), and `NamePrompt.svelte`'s question (feature
+//! `share.name-prompt`: the user's profile has no name yet, with `ask-name.svelte.ts` `guessName`
+//! to start from). Facts only: the shell words them.
+//!
+//! The invitations come from the server: while [`super::ScreenKey::Invitations`] is shown the core
+//! sends sharing's [`sharing::Event::ReceiveShares`] itself (once when it's shown first, again
+//! after every sync that reached the server, as the web's `#sync` does) and keeps what it brought
+//! ([`invitations`]). An invitation accepted or declined goes at once and the server is asked
+//! again. The answers are sharing's [`sharing::Event::Accept`] and [`sharing::Event::Decline`],
+//! which the shell sends; the shell syncs after a [`sharing::Outcome::Joined`].
+//!
+//! The user's own profile is the one in their profile space (a `profile` space they own, of the
+//! stored spaces), as Settings › Profile shows it ([`own_profile`]).
+//!
+//! [`sharing::Event::ReceiveShares`]: crate::features::sharing::Event::ReceiveShares
+//! [`sharing::Event::Accept`]: crate::features::sharing::Event::Accept
+//! [`sharing::Event::Decline`]: crate::features::sharing::Event::Decline
+//! [`sharing::Outcome::Joined`]: crate::features::sharing::Outcome::Joined
+
+use ensydo_kernel::view::ViewData;
+use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::Screens;
+use super::members::{self, Avatar};
+use crate::boundary::{Effect, SyncOp};
+use crate::feature::Effects;
+use crate::features::sharing::{self, Invitation};
+use crate::features::sync::Call as SyncCall;
+
+/// What an invitation is to (`InvitationBanner.svelte`'s words).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InviteKind {
+    /// A list, to edit.
+    List,
+    /// A list, to watch only (its routines show on the Routines page, 6p0xZrPZ).
+    Watch,
+    /// A list made for one routine.
+    Routine,
+}
+
+/// An invitation as a row or the banner draws it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationRow {
+    /// The share ([`sharing::Event::Accept`], [`sharing::Event::Decline`]).
+    ///
+    /// [`sharing::Event::Accept`]: crate::features::sharing::Event::Accept
+    /// [`sharing::Event::Decline`]: crate::features::sharing::Event::Decline
+    pub share_id: String,
+    /// The list it's to.
+    pub space_id: String,
+    /// The list's name (a routine's: the routine's); none when it can't be opened.
+    pub list: Option<String>,
+    /// What it's to.
+    pub kind: InviteKind,
+    /// Who sent it, by name (`nameOf`: their profile's, else their address's).
+    pub name: String,
+    /// Their address, as the sidebar's rows say it (`{email} shared …`).
+    pub email: Option<String>,
+    /// Their address under the banner's line, when it isn't their name.
+    pub shown_email: Option<String>,
+    /// Their circle.
+    pub avatar: Avatar,
+    /// Their keys' fingerprint as shown ([`sharing::Sender::fingerprint`]): Accept sends it back
+    /// (`expectedFingerprint`), so the keys joined are the ones shown.
+    ///
+    /// [`sharing::Sender::fingerprint`]: crate::features::sharing::Sender::fingerprint
+    pub fingerprint: String,
+    /// Their key isn't the one this user's devices remembered: warn, and Accept is the
+    /// destructive kind.
+    pub key_changed: bool,
+    /// Accept can work: the invitation opened (else it was sent with another key).
+    pub can_accept: bool,
+    /// Accepting opens the Routines page (one to watch, or a routine's), else the list.
+    pub opens_routines: bool,
+}
+
+/// The invitations screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationsScreen {
+    /// In the server's order.
+    pub invitations: Vec<InvitationRow>,
+    /// Ask for a name before answering (`NamePrompt.svelte`): there are invitations and the
+    /// user's profile has no name.
+    pub ask_name: bool,
+    /// What the name field starts from: a first name from the user's address (`guessName`).
+    pub name_guess: String,
+}
+
+/// The user's own profile (Settings › Profile).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnProfile {
+    /// Their name; empty: none yet.
+    pub name: String,
+    /// The letters they picked; empty: from the name.
+    pub initials: String,
+    /// The colour they picked; empty: their own from their id.
+    pub color: String,
+    /// How their circle looks to others.
+    pub avatar: Avatar,
+}
+
+/// What the screens keep of the invitations ([`invitations`]).
+#[derive(Debug, Default)]
+pub(super) struct InvitesSlot {
+    /// The last invitations the server gave.
+    pub(super) data: Option<Vec<Invitation>>,
+    /// To be asked: shown for the first time, a sync reached the server, or one was answered.
+    pub(super) stale: bool,
+    /// An ask is on its way.
+    pub(super) asking: bool,
+    /// The account's ask generation, sent with each ask: a new account takes the next one, so
+    /// an answer still on its way for the last account is dropped, never shown to this one.
+    pub(super) generation: u32,
+}
+
+/// `ask-name.svelte.ts` `guessName`: a first name from an address to start from:
+/// "bob.smith@…" → "Bob", "ux-bob-1101@…" → "Bob"; empty when there's nothing to go on.
+#[must_use]
+pub fn guess_name(email: Option<&str>) -> String {
+    let email = email.unwrap_or("");
+    let local = email.split('@').next().unwrap_or("");
+    let parts: Vec<&str> = local
+        .split(|c: char| {
+            matches!(c, '.' | '_' | '-' | '+') || c.is_whitespace() || c.is_ascii_digit()
+        })
+        .filter(|p| !p.is_empty() && p.chars().all(char::is_alphabetic))
+        .collect();
+    // The first part that looks like a name; two letters only when there's nothing else.
+    let Some(part) = parts
+        .iter()
+        .find(|p| p.chars().count() >= 3)
+        .or_else(|| parts.first())
+    else {
+        return String::new();
+    };
+    let mut chars = part.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first
+            .to_uppercase()
+            .chain(chars.flat_map(char::to_lowercase))
+            .collect()
+    })
+}
+
+/// The user's own profile: the record of the `profile` space they own among `spaces`. `None`
+/// until the spaces were read, and while that record isn't here (the web's `!!profile`): this
+/// device can't write it yet (sharing's `UpdateProfile` says `no_profile`), so nothing asks
+/// for a name and Settings' field waits.
+#[must_use]
+pub fn own_profile(
+    view: &ViewData,
+    spaces: Option<&[SpaceInfo]>,
+    me: Option<&str>,
+    email: Option<&str>,
+) -> Option<OwnProfile> {
+    let space = spaces?
+        .iter()
+        .find(|s| s.kind == SpaceKind::Profile && s.role == SpaceRole::Owner);
+    let fields = Some(view.profiles.get(&space?.id)?);
+    let text = |k: &str| {
+        fields
+            .and_then(|f| f.get(k))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    Some(OwnProfile {
+        name: text("name"),
+        initials: text("initials"),
+        color: text("color"),
+        avatar: members::avatar_of(fields, me.unwrap_or(""), email),
+    })
+}
+
+/// The screen from the kept invitations.
+#[must_use]
+pub fn build(
+    view: &ViewData,
+    invitations: &[Invitation],
+    own: Option<&OwnProfile>,
+    email: Option<&str>,
+) -> InvitationsScreen {
+    let rows: Vec<InvitationRow> = invitations
+        .iter()
+        .map(|i| {
+            let (name, shown_email, avatar) =
+                members::person_named(view, &i.from.id, i.from.email.as_deref());
+            let kind = if i.viewer {
+                InviteKind::Watch
+            } else if i.routine {
+                InviteKind::Routine
+            } else {
+                InviteKind::List
+            };
+            InvitationRow {
+                share_id: i.share_id.clone(),
+                space_id: i.space_id.clone(),
+                list: i.name.clone(),
+                kind,
+                name,
+                email: i.from.email.clone(),
+                shown_email,
+                avatar,
+                fingerprint: i.from.fingerprint.clone(),
+                key_changed: i.key_status == sharing::KeyState::Changed,
+                can_accept: i.name.is_some(),
+                opens_routines: kind != InviteKind::List,
+            }
+        })
+        .collect();
+    InvitationsScreen {
+        ask_name: !rows.is_empty() && own.is_some_and(|p| p.name.trim().is_empty()),
+        invitations: rows,
+        name_guess: guess_name(email),
+    }
+}
+
+/// After any call, while [`super::ScreenKey::Invitations`] is shown: takes what a finished
+/// [`sharing::Event::ReceiveShares`] brought, drops an answered invitation, and asks the server
+/// (`ask`) when it's stale and no ask is on its way. A sync that reached the server, or an
+/// answer, makes it stale. Tells the screen when it changed.
+///
+/// [`sharing::Event::ReceiveShares`]: crate::features::sharing::Event::ReceiveShares
+pub(crate) fn invitations(
+    s: &mut Screens,
+    fx: &mut Effects<'_>,
+    mut ask: impl FnMut(u32, &mut Effects<'_>),
+) {
+    let shown = s.shown.contains_key(&super::ScreenKey::Invitations);
+    let mut seen = 0;
+    let mut changed = false;
+    loop {
+        let requests = fx.requests();
+        for r in requests.get(seen..).unwrap_or_default() {
+            if let Effect::Sync(SyncOp::Done {
+                call: SyncCall::Sync,
+                error: None,
+            }) = &r.effect
+            {
+                s.invites.stale = true;
+                continue;
+            }
+            let Effect::Sharing(sharing::SharingOp::Done { call, result }) = &r.effect else {
+                continue;
+            };
+            match (call, result) {
+                (sharing::Call::ReceiveShares { ask }, _) if *ask != Some(s.invites.generation) => {
+                    // Asked for another account (or not by this screen): not this one's.
+                }
+                (
+                    sharing::Call::ReceiveShares { .. },
+                    sharing::Outcome::Received { invitations, .. },
+                ) => {
+                    s.invites.asking = false;
+                    s.invites.data = Some(invitations.clone());
+                    changed = true;
+                }
+                (sharing::Call::ReceiveShares { .. }, _) => {
+                    // Failed (offline): what was there stays, asked again after the next sync.
+                    s.invites.asking = false;
+                }
+                (
+                    sharing::Call::Accept { share_id } | sharing::Call::Decline { share_id },
+                    sharing::Outcome::Joined { .. } | sharing::Outcome::Declined,
+                ) => {
+                    if let Some(data) = s.invites.data.as_mut() {
+                        data.retain(|i| i.share_id != *share_id);
+                    }
+                    s.invites.stale = true;
+                    changed = true;
+                }
+                (sharing::Call::Accept { .. } | sharing::Call::Decline { .. }, _) => {
+                    // Gone meanwhile, or another key now: what the server has now.
+                    s.invites.stale = true;
+                }
+                _ => {}
+            }
+        }
+        seen = requests.len();
+        if !(shown && s.invites.stale && !s.invites.asking) {
+            break;
+        }
+        s.invites.stale = false;
+        s.invites.asking = true;
+        ask(s.invites.generation, fx);
+    }
+    if changed && shown {
+        // Only this screen: what came in changes no other.
+        let key = super::ScreenKey::Invitations;
+        let next = s.compute(&key);
+        if s.shown.get(&key) != Some(&next) {
+            s.shown.insert(key.clone(), next);
+            fx.tell(Effect::Screens { changed: vec![key] });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{InvitesSlot, invitations};
+    use crate::boundary::Effect;
+    use crate::feature::Effects;
+    use crate::features::sharing::{Call, Invitation, KeyState, Outcome, Sender, SharingOp};
+    use crate::screens::cx::fallback_cx;
+    use crate::screens::{Screen, ScreenKey, Screens};
+
+    fn invite(id: &str, list: &str) -> Invitation {
+        Invitation {
+            share_id: id.into(),
+            space_id: list.into(),
+            name: Some("Groceries".into()),
+            routine: false,
+            from: Sender {
+                id: "u2".into(),
+                email: Some("bob@example.com".into()),
+                public_key: "k".into(),
+                kem_public_key: None,
+                fingerprint: "f".into(),
+            },
+            key_status: KeyState::Known,
+            viewer: false,
+        }
+    }
+
+    /// A joined invitation goes from the screen at once, and the server is asked again.
+    #[test]
+    fn an_accepted_invitation_goes_and_the_server_is_asked_again() {
+        let mut s = Screens {
+            cx: Some(fallback_cx(0)),
+            loaded: true,
+            invites: InvitesSlot {
+                data: Some(vec![invite("s1", "l1"), invite("s2", "l2")]),
+                stale: false,
+                asking: false,
+                generation: 0,
+            },
+            ..Screens::default()
+        };
+        s.shown.insert(ScreenKey::Invitations, Screen::Loading);
+        let open = BTreeMap::new();
+        let mut fx = Effects::new(&open, 1);
+        fx.tell(Effect::Sharing(SharingOp::Done {
+            call: Call::Accept {
+                share_id: "s1".into(),
+            },
+            result: Outcome::Joined {
+                space_id: "l1".into(),
+            },
+        }));
+        let mut asked = 0;
+        invitations(&mut s, &mut fx, |_, _| asked += 1);
+        assert_eq!(asked, 1, "asked again");
+        assert!(s.invites.asking);
+        let Some(Screen::Invitations(m)) = s.shown.get(&ScreenKey::Invitations) else {
+            panic!("{:?}", s.shown.get(&ScreenKey::Invitations))
+        };
+        let ids: Vec<&str> = m.invitations.iter().map(|r| r.share_id.as_str()).collect();
+        assert_eq!(ids, ["s2"]);
+        assert_eq!(m.invitations[0].fingerprint, "f", "shown, to be sent back");
+        let (_, _, requests) = fx.finish();
+        assert!(requests.iter().any(|r| matches!(&r.effect, Effect::Screens { changed } if changed.contains(&ScreenKey::Invitations))));
+    }
+}

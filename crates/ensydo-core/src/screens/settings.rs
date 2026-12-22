@@ -170,6 +170,10 @@ pub struct SettingsScreen {
     pub sections: Vec<Section>,
     /// What searching Settings finds besides the sections' names ([`SEARCH_ROWS`]).
     pub search: Vec<SearchRow>,
+    /// The user's own profile (Settings › Profile, feature `account.profile`): none until the
+    /// stored spaces were read; empty fields while they have none yet. Changed with sharing's
+    /// `UpdateProfile`.
+    pub profile: Option<super::invitations::OwnProfile>,
 }
 
 /// A section of Settings (`sections.ts` `SETTINGS_SECTIONS`): its id (the web's, so a link
@@ -668,5 +672,6 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         swipe_options: SWIPE_ACTIONS.iter().map(|(a, _)| (*a).to_owned()).collect(),
         swipes,
         tags,
+        profile: None,
     }
 }

@@ -26,6 +26,7 @@
 //! | [`Event::ReceiveShares`] | `receiveShares` (`account.ts`) |
 //! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
 //! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
+//! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space |
 //!
 //! **Which lists:** the flows that walk the lists inside a list (`inviteToList`, `setRole`,
 //! `removeFromList`, `makeOwner`, `leaveList`, the housekeeping) get them from the records the
@@ -76,12 +77,14 @@ use ensydo_kernel::nesting::{
     nested_lists_of, note_invited, reencrypt_lists, rekey_lists, remove_from_list, resend_invites,
     set_role, take_new_keys,
 };
-use ensydo_kernel::sharing::{KeyStatus, SharingError, check_key, list_contacts, trust_contact};
+use ensydo_kernel::sharing::{
+    KeyStatus, SharingError, check_key, list_contacts, trust_contact, update_profile,
+};
 use ensydo_kernel::sync::gate::Lock;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
 use ensydo_kernel::view::{Record, ViewOptions, project};
-use ensydo_types::protocol::SpaceRole;
+use ensydo_types::protocol::{SpaceKind, SpaceRole};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -223,6 +226,10 @@ pub enum Event {
     ReceiveShares {
         /// The time.
         now: i64,
+        /// Which ask of the invitations screen this is, given back in [`Call::ReceiveShares`]:
+        /// an answer started for an account signed out meanwhile is dropped by it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<u32>,
     },
     /// Joins a list somebody shared (an invitation of [`Outcome::Received`]); the shell syncs
     /// after it, which brings the list.
@@ -234,11 +241,16 @@ pub enum Event {
         /// The user compared the fingerprints of the sender's key.
         #[serde(default)]
         verified: bool,
-        /// The fingerprint of the sender's keys as the user compared it
-        /// ([`Sender::fingerprint`]): with `verified`, the share's keys must still have exactly
-        /// that fingerprint, else `key_changed`.
+        /// The fingerprint of the sender's keys as the user saw it ([`Sender::fingerprint`], the
+        /// invitation row's `fingerprint`): when given, the share's keys must still have exactly
+        /// that fingerprint, else `key_changed` (the server can't swap them between what was
+        /// shown and what is joined). With `verified` it must be given.
         #[serde(default)]
         expected_fingerprint: Option<String>,
+        /// The list the user saw it was for (the invitation row's `spaceId`): when given, the
+        /// share must still be for it, else `share_gone`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space_id: Option<String>,
     },
     /// Declines an invitation.
     Decline {
@@ -253,7 +265,23 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// Changes this user's own profile, what the people they share lists with see
+    /// (`updateProfile`): in their profile space, the one the stored spaces name (kind `profile`,
+    /// theirs), with its key on this device; else `no_profile` (never a key of its own: one
+    /// minted here would be a second version 1). Works offline.
+    UpdateProfile {
+        /// The time.
+        now: i64,
+        /// The fields to change ([`PROFILE_FIELDS`]), each a text or `null` (none): `name` and
+        /// `initials` are trimmed (`initials` upper-cased), and empty is none, as the web saves
+        /// them.
+        changes: serde_json::Map<String, Value>,
+    },
 }
+
+/// The fields of a profile [`Event::UpdateProfile`] changes (`ProfileValues`), in the order it
+/// writes them.
+pub const PROFILE_FIELDS: [&str; 4] = ["name", "initials", "color", "avatar"];
 
 impl Event {
     fn now(&self) -> i64 {
@@ -268,10 +296,11 @@ impl Event {
             | Self::MakeOwner { now, .. }
             | Self::Leave { now, .. }
             | Self::Contacts { now }
-            | Self::ReceiveShares { now }
+            | Self::ReceiveShares { now, .. }
             | Self::Accept { now, .. }
             | Self::Decline { now, .. }
-            | Self::Refresh { now } => *now,
+            | Self::Refresh { now }
+            | Self::UpdateProfile { now, .. } => *now,
         }
     }
 
@@ -299,7 +328,7 @@ impl Event {
             Self::MakeOwner { list, .. } => Call::MakeOwner { list: list.clone() },
             Self::Leave { list, .. } => Call::Leave { list: list.clone() },
             Self::Contacts { .. } => Call::Contacts,
-            Self::ReceiveShares { .. } => Call::ReceiveShares,
+            Self::ReceiveShares { ask, .. } => Call::ReceiveShares { ask: *ask },
             Self::Accept { share_id, .. } => Call::Accept {
                 share_id: share_id.clone(),
             },
@@ -307,6 +336,7 @@ impl Event {
                 share_id: share_id.clone(),
             },
             Self::Refresh { .. } => Call::Refresh,
+            Self::UpdateProfile { .. } => Call::UpdateProfile,
         }
     }
 }
@@ -375,7 +405,11 @@ pub enum Call {
     /// [`Event::Contacts`]
     Contacts,
     /// [`Event::ReceiveShares`]
-    ReceiveShares,
+    ReceiveShares {
+        /// [`Event::ReceiveShares`]' `ask`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<u32>,
+    },
     /// [`Event::Accept`]
     Accept {
         /// The share.
@@ -388,6 +422,8 @@ pub enum Call {
     },
     /// [`Event::Refresh`]
     Refresh,
+    /// [`Event::UpdateProfile`]
+    UpdateProfile,
 }
 
 /// A contact: someone this user's devices remember (`Contact`, without the keys).
@@ -592,6 +628,11 @@ pub enum Outcome {
     },
     /// The invitation is declined.
     Declined,
+    /// This user's profile changed.
+    ProfileUpdated {
+        /// Their profile space.
+        space_id: String,
+    },
     /// The housekeeping is done: how many of each it did.
     Refreshed {
         /// Lists that got a new owner or a note of theirs.
@@ -609,7 +650,10 @@ pub enum Outcome {
     },
     /// It failed. Codes of its own: `not_open`, `already_member`, `share_gone`, `key_conflict`,
     /// `still_in_lists` (the message lists the lists), `no_such_list`, `no_kem_key`,
-    /// `bad_share`, `key_changed` ([`Event::Accept`]: the sender's key isn't the one compared), plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
+    /// `bad_share`, `bad_profile` ([`Event::UpdateProfile`]: a field it doesn't know, or not a
+    /// text), `no_profile` ([`Event::UpdateProfile`]: this device holds no profile space with its
+    /// key yet), `key_changed` ([`Event::Accept`]: the sender's key isn't the one compared, or
+    /// isn't the one shown), plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
     Failed(Failure),
 }
 
@@ -1039,7 +1083,7 @@ async fn run(
                 .map_err(|e| sharing_failure(&e))?;
             Ok(Outcome::Left)
         }
-        Event::ReceiveShares { now } => {
+        Event::ReceiveShares { now, .. } => {
             let _held = gate.lock().await;
             receive(s, now).await
         }
@@ -1047,10 +1091,15 @@ async fn run(
             share_id,
             verified,
             expected_fingerprint,
+            space_id,
             ..
         } => {
             let _held = gate.lock().await;
-            accept(s, &share_id, verified, expected_fingerprint.as_deref()).await
+            let seen = Seen {
+                fingerprint: expected_fingerprint.as_deref(),
+                space_id: space_id.as_deref(),
+            };
+            accept(s, &share_id, verified, seen).await
         }
         Event::Decline { share_id, .. } => {
             s.api
@@ -1063,6 +1112,7 @@ async fn run(
             let _held = gate.lock().await;
             refresh(s, registered, now).await
         }
+        Event::UpdateProfile { changes, .. } => update_own_profile(s, &changes).await,
     }
 }
 
@@ -1160,6 +1210,82 @@ async fn unassign_me(s: &CoreSharer, lists: &[NestedList], list: &str) -> Result
         .await
         .map_err(|e| Failure::from_engine(&e))?;
     Ok(())
+}
+
+/// [`Event::UpdateProfile`]'s changes as `updateProfile` takes them, the way the web saves them
+/// (`name.trim() || null`, `letters.trim().toUpperCase() || null`); `bad_profile` for a field
+/// that isn't a profile's or a value that isn't a text or `null`.
+///
+/// # Errors
+/// `bad_profile`.
+pub fn profile_changes(
+    changes: &serde_json::Map<String, Value>,
+) -> Result<Vec<(String, Option<Value>)>, Failure> {
+    if changes
+        .keys()
+        .any(|k| !PROFILE_FIELDS.contains(&k.as_str()))
+    {
+        return Err(Failure::code("bad_profile"));
+    }
+    let mut out = Vec::new();
+    for field in PROFILE_FIELDS {
+        let Some(value) = changes.get(field) else {
+            continue;
+        };
+        let value = match value {
+            Value::Null => Value::Null,
+            Value::String(t) => {
+                let t = match field {
+                    "name" => t.trim().to_owned(),
+                    "initials" => t.trim().to_uppercase(),
+                    _ => t.clone(),
+                };
+                if t.is_empty() { Value::Null } else { json!(t) }
+            }
+            _ => return Err(Failure::code("bad_profile")),
+        };
+        out.push((field.to_owned(), Some(value)));
+    }
+    Ok(out)
+}
+
+/// This user's profile space: the one the stored spaces name (a `profile` space they own), with
+/// its key on this device; else `no_profile` (the web's Settings › Profile and name prompt wait
+/// for the profile the same way).
+async fn own_profile_space(s: &CoreSharer) -> Result<String, Failure> {
+    let fail = |e: ensydo_kernel::sync::engine::EngineError| Failure::from_engine(&e);
+    let spaces = s.engine.spaces().await.map_err(fail)?;
+    let Some(space) = spaces
+        .iter()
+        .find(|x| x.kind == SpaceKind::Profile && x.role == SpaceRole::Owner)
+    else {
+        return Err(Failure::code("no_profile"));
+    };
+    // Its key comes with the account's keys (the device that made the space minted it): without
+    // it, writing would mint a second version 1 of it (`ensureProfile`), which no other device
+    // and nobody the profile is shared with could read.
+    if s.engine
+        .current_key_id(&space.id)
+        .await
+        .map_err(fail)?
+        .is_none()
+    {
+        return Err(Failure::code("no_profile"));
+    }
+    Ok(space.id.clone())
+}
+
+/// `updateProfile(engine, profileSpace, changes)`, in the profile space this device holds the key of.
+async fn update_own_profile(
+    s: &CoreSharer,
+    changes: &serde_json::Map<String, Value>,
+) -> Result<Outcome, Failure> {
+    let changes = profile_changes(changes)?;
+    let space_id = own_profile_space(s).await?;
+    update_profile(&s.engine, &space_id, &changes)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(Outcome::ProfileUpdated { space_id })
 }
 
 /// `registerIdentity(api, engine)`.
@@ -1531,12 +1657,22 @@ async fn receive(s: &CoreSharer, now: i64) -> Result<Outcome, Failure> {
     })
 }
 
+/// What the user saw of an invitation they accept ([`Event::Accept`]): the share must still be
+/// that.
+struct Seen<'a> {
+    /// The sender's keys' fingerprint.
+    fingerprint: Option<&'a str>,
+    /// The list it's for.
+    space_id: Option<&'a str>,
+}
+
 async fn accept(
     s: &CoreSharer,
     share_id: &str,
     verified: bool,
-    expected_fingerprint: Option<&str>,
+    seen: Seen<'_>,
 ) -> Result<Outcome, Failure> {
+    let expected_fingerprint = seen.fingerprint;
     let shares = s
         .api
         .get_shares()
@@ -1549,10 +1685,17 @@ async fn accept(
     else {
         return Err(Failure::code("share_gone"));
     };
-    // Vouching for keys is for the keys the user compared (both, by their fingerprint), not
-    // whatever the share carries now.
+    // The list shown is the list joined: the server can't point the share at another one.
+    if seen.space_id.is_some_and(|id| id != share.space_id) {
+        return Err(Failure::code("share_gone"));
+    }
+    // Joining is for the keys the user saw (both, by their fingerprint), not whatever the share
+    // carries now: vouching for them needs the ones compared, and the ones shown must not have
+    // been swapped since (the web joins the very share it showed).
     let fingerprint = fingerprint_of(&share.from.public_key, share.from.kem_public_key.as_deref());
-    if verified && (fingerprint.is_empty() || expected_fingerprint != Some(fingerprint.as_str())) {
+    if (verified || expected_fingerprint.is_some())
+        && (fingerprint.is_empty() || expected_fingerprint != Some(fingerprint.as_str()))
+    {
         return Err(Failure::code("key_changed"));
     }
     join_list(&s.api, &s.engine, share, verified)

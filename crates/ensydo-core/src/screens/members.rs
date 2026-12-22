@@ -367,6 +367,13 @@ pub(crate) fn person_named(
     (name, shown, avatar(profile, user, email))
 }
 
+/// `MemberAvatar.svelte` for a profile's `fields` (none: no profile): the picture, else the
+/// letters on their colour.
+#[must_use]
+pub fn avatar_of(profile: Option<&Obj>, user: &str, email: Option<&str>) -> Avatar {
+    avatar(profile, user, email)
+}
+
 /// `MemberAvatar.svelte`: the picture, else the letters on their colour.
 fn avatar(profile: Option<&Obj>, user: &str, email: Option<&str>) -> Avatar {
     let picture = Some(text(profile, "avatar"))
