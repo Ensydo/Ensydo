@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Menu
 import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -609,7 +611,7 @@ private fun BarButtons(
         // Without the bar (the bulk bar replaces it) there's no Browse button to drop on.
         DisposableEffect(listDrop) { onDispose { listDrop.browseSlot = Rect.Zero } }
         // The places, then Browse.
-        val browseLabel = "Browse"
+        val browseLabel = stringResource(R.string.nav_browse)
         for (i in 0..places.size) {
             val place = places.getOrNull(i)
             val search = place?.kind == ChoiceKind.Search

@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.reminders
 import android.content.Context
 import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
@@ -120,7 +121,7 @@ object ReminderActions {
         val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)
         try {
             val at = System.currentTimeMillis()
-            d.send { AppViewModel.screensStart(session, at) }
+            d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
             d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
             d.send { AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
             val unlocked = notes.await(STEP_MS) { it as? AccountNote }

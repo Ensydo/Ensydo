@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.Inbox
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -41,17 +42,24 @@ class ListLoadingComposeTest : NotesComposeTest() {
     // @feature:lists.loading
     @Test
     fun anEmptyListShowsNoSpinner() {
-        show(
-            ScreenState.Ready(
-                ListModel(
-                    id = "inbox",
-                    name = "Inbox",
-                    options = ListOptions("none", "manual", "asc", DoneMode.Off, listOf("none"), listOf("manual")),
-                    parts = emptyList(),
-                    doneCount = 0,
-                ),
-            ),
-        )
+        show(ScreenState.Ready(empty))
         assertEquals(0, count("page-loading"))
     }
+
+    // @feature:lists.loading
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
+    fun anEmptyListSpeaksThePhonesLanguage() {
+        show(ScreenState.Ready(empty))
+        rule.onNodeWithText("Noch keine Aufgaben oder Notizen").assertExists()
+        rule.onNodeWithText("Tippe auf +, um eine Aufgabe oder Notiz hinzuzufügen.").assertExists()
+    }
+
+    private val empty = ListModel(
+        id = "work",
+        name = "Work",
+        options = ListOptions("none", "manual", "asc", DoneMode.Off, listOf("none"), listOf("manual")),
+        parts = emptyList(),
+        doneCount = 0,
+    )
 }

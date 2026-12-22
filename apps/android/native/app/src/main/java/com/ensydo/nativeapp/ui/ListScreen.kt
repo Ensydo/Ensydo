@@ -122,14 +122,14 @@ fun pageHead(state: UiState, place: Place): PageHead {
         // The Inbox (or, before the core named it, the account's space that stands for it), else
         // the open list, named as Browse names it.
         Place.Inbox -> if (state.spaceId == null || state.spaceId == state.inboxId || state.spaceId == state.session?.userId) {
-            PageHead("Inbox", LucidePaths.Inbox, c.info)
+            PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, c.info)
         } else {
             val list = state.browse?.place(state.spaceId)
             listHead(list?.name ?: "List", list?.icon, list?.color)
         }
-        Place.Today -> PageHead("Today", LucidePaths.CalendarCheck, c.amber500)
-        Place.Upcoming -> PageHead("Upcoming", LucidePaths.CalendarRange, c.red500)
-        Place.Routines -> PageHead("Routines", LucidePaths.Repeat, c.foreground)
+        Place.Today -> PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
+        Place.Upcoming -> PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
+        Place.Routines -> PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
     }
 }
 
@@ -532,8 +532,9 @@ fun EmptyState(heading: String, text: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt(heading, Type.rowSemibold, c.foreground)
-        Txt(text, Type.body, c.mutedForeground, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Txt(heading, Type.rowSemibold, c.foreground, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+        // Whole at every font size: nothing else says it.
+        Txt(text, Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
