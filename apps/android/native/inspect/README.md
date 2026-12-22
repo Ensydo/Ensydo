@@ -76,3 +76,17 @@ Animations take their real time: `wait` for one to end before you `shot`.
 four lists (sections, a list long enough to scroll, an empty one, German names), a task with notes,
 subtasks and a comment. No routines or calendar events yet. Add what a screen needs there, and a
 script worth keeping to `steps/`.
+
+## Cold starts
+
+`inspect/run --what start` times the app's cold starts on the emulator, step by step (`start.sh`):
+activity made, library loaded, store open, first list published, composed, painted. Emulators differ a lot from
+run to run, so compare two builds **in one run**: `--compare <run ID>` takes the APK of another run (its
+artifact) as "before", and the two take turns, several starts each. `start.md` is the table;
+`threads-*`, `stack-*` and `waits-*` say which threads work meanwhile and what the main one waits
+for. A start that hangs leaves every thread's stack (`hung-java.txt`). Each APK is timed twice: `fresh`, as right after an
+install, and `compiled`, with the code of the baseline profile compiled ahead.
+
+`inspect/run --what record` records which code a start and the first taps run (`baseline-prof.txt`).
+The release build's profile, `app/src/main/baseline-prof.txt`, names whole packages: record again when
+the start goes through another one, and add it there.
