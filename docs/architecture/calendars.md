@@ -108,7 +108,12 @@ logging or reading them, and only for calendars the user agreed to
   Snooze, a tap opens the app), so they fire with the app closed.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
-  day's chips into its row.
+  day's chips into its row. Day, 3 days and Schedule (`calendar_days.rs`) carry a day's routines
+  ring (`calendar_rings.rs`: the shown routines but Avoid ones, the screen's `routines`, and per
+  day up to today their `routineDayState`s with how many are done and count); the shell draws it
+  under the date or beside Schedule's heading, lists the routines in a stock M3 menu and checks
+  one in with the routine's `checkin` (`day`, a chore today `ring`), the asks and toasts the
+  routines' layer as on Today.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

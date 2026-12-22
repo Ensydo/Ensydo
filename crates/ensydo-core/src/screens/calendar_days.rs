@@ -15,6 +15,7 @@ use super::calendar_page::{
     Collected, ItemKind, Layers, MonthBar, MonthItem, POINT_ROOM, SNAP, Span, Timed, collect,
     on_grid, span_bars,
 };
+use super::calendar_rings::{DayRing, RingRoutine};
 use super::calendars::{Calendars, collate};
 use super::views::ViewPicks;
 
@@ -57,6 +58,9 @@ pub struct DaysDay {
     pub untimed: Vec<MonthItem>,
     /// Its timed items by start, placed.
     pub blocks: Vec<DayBlock>,
+    /// Its routines' ring (today and before, while a routine shows): the screen's `routines`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring: Option<DayRing>,
 }
 
 /// The screen [`super::ScreenKey::CalendarDays`].
@@ -78,6 +82,9 @@ pub struct CalendarDays {
     pub bars: Vec<MonthBar>,
     /// The days, in order.
     pub days: Vec<DaysDay>,
+    /// The routines the days' rings count, in their order (`calendar_rings`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routines: Vec<RingRoutine>,
 }
 
 /// The run's first day: `from` (none: today); for a run of 7 days, the first day of its week
@@ -240,10 +247,13 @@ pub(super) fn build(
     let step = f64::from(count.clamp(1, 7));
     let Collected { spans, days_out } = collect(view, cx, cals, layers, &days, picks);
     let bars = span_bars(&spans, &days);
+    let routines = super::calendar_rings::routines(view, layers);
+    let rings = super::calendar_rings::rings(&routines, &days, &cx.today, cx.week_start);
     let out = days
         .iter()
         .zip(days_out)
-        .map(|(date, (untimed, timed))| {
+        .zip(rings)
+        .map(|((date, (untimed, timed)), ring)| {
             let covers =
                 |s: &&Span| cmp_utf16(&s.from, date).is_le() && cmp_utf16(&s.to, date).is_gt();
             DaysDay {
@@ -260,6 +270,7 @@ pub(super) fn build(
                 untimed,
                 blocks: place(timed),
                 date: date.clone(),
+                ring,
             }
         })
         .collect();
@@ -271,6 +282,7 @@ pub(super) fn build(
         next_day_at: cx.tz.next_midnight(cx.now),
         bars,
         days: out,
+        routines: routines.into_iter().map(|(r, _)| r).collect(),
     }
 }
 
