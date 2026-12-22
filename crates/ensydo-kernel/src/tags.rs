@@ -125,6 +125,23 @@ pub fn clean_tag_name(input: &str) -> String {
         .to_owned()
 }
 
+/// A task's stored tags with each there once (in any spelling, the first stays), `None` when they
+/// are already: the CLI and older versions could write one twice, and lists keyed by the tag break
+/// on it.
+#[must_use]
+pub fn unique_tags(tags: &[Value]) -> Option<Vec<Value>> {
+    if tags.len() < 2 {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    let out: Vec<Value> = tags
+        .iter()
+        .filter(|t| t.as_str().is_none_or(|t| seen.insert(tag_key(t))))
+        .cloned()
+        .collect();
+    (out.len() < tags.len()).then_some(out)
+}
+
 /// `renameTags`: the tags after `from` (and everything inside it) is renamed `to`; tags that
 /// become the same are merged (the first stays). `None` if nothing changes.
 #[must_use]

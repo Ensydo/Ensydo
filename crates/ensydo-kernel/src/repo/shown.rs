@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use super::items::split_end;
+use super::items::stored_values;
 use super::write::changed_by;
 use super::{Result, type_of};
 use crate::merge::{MERGE_STRATEGIES, Obj, normalize};
@@ -33,7 +33,7 @@ pub fn with_shown_fields(
         return Ok(rec.clone());
     };
     let asked = if type_of(p) == "item" {
-        split_end(given)
+        stored_values(given)
     } else {
         given.clone()
     };
