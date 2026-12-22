@@ -46,6 +46,36 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import org.json.JSONObject
 
+// A number of path data, and the commands with the numbers after them.
+private val PathNumber = Regex("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?")
+private val ArcCommand = Regex("([Aa])([^A-Za-z]*(?:[eE][+-]?\\d[^A-Za-z]*)*)")
+
+/**
+ * [d] with every arc's numbers apart. SVG lets an arc's two flags stand against the next number
+ * (`a2 2 0 0022 17` is `0 0 22`), as many of Lucide's paths do; Compose's PathParser reads `0022`
+ * as one number, and the icon came out broken (a book as a box).
+ */
+internal fun spacedArcs(d: String): String {
+    if ('a' !in d && 'A' !in d) return d
+    return ArcCommand.replace(d) { m ->
+        val args = m.groupValues[2]
+        val out = StringBuilder(m.groupValues[1])
+        var at = 0
+        var n = 0
+        while (true) {
+            while (at < args.length && (args[at].isWhitespace() || args[at] == ',')) at++
+            if (at >= args.length) break
+            // The 4th and 5th of an arc's seven are its flags: one digit each.
+            val number = if (n % 7 == 3 || n % 7 == 4) args.substring(at, at + 1) else PathNumber.matchAt(args, at)?.value ?: return@replace m.value
+            if (n > 0) out.append(' ')
+            out.append(number)
+            at += number.length
+            n++
+        }
+        out.toString()
+    }
+}
+
 /** A lucide icon as an ImageVector: stroke 2 (or [stroke]), round caps and joins, 24 viewport. */
 fun lucide(paths: List<String>, stroke: Float = 2f, fillAlpha: Float = 0f): ImageVector {
     val b = ImageVector.Builder(
@@ -56,7 +86,7 @@ fun lucide(paths: List<String>, stroke: Float = 2f, fillAlpha: Float = 0f): Imag
     )
     for (d in paths) {
         b.addPath(
-            pathData = PathParser().parsePathString(d).toNodes(),
+            pathData = PathParser().parsePathString(spacedArcs(d)).toNodes(),
             fill = if (fillAlpha > 0f) SolidColor(Color.Black.copy(alpha = fillAlpha)) else null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = stroke,
