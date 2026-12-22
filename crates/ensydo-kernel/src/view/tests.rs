@@ -5,7 +5,9 @@
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use super::{Record, ViewBuilder, ViewData, ViewOptions, project, reference};
+use super::{
+    Record, ViewBuilder, ViewData, ViewOptions, project, reference, whole_task, whole_task_json,
+};
 
 /// A small deterministic random source (xorshift64*), so a failing seed replays.
 pub(super) struct Rng(u64);
@@ -355,7 +357,21 @@ fn the_indexed_build_is_the_old_one() {
             };
             let records: Vec<&Record> = b.ids().filter_map(|id| b.get(id)).collect();
             let old = reference::build(&records, &options);
-            let new = b.build(&options);
+            let mut new = b.build(&options);
+            // The old one has each task whole.
+            for (id, t) in &mut new.tasks {
+                let whole = whole_task(t);
+                assert_eq!(
+                    whole_task_json(t),
+                    crate::js::stringify(&Value::Object(whole.clone()))
+                );
+                // (In the same order too.)
+                assert!(
+                    old.tasks.get(id).is_some_and(|o| o.keys().eq(whole.keys())),
+                    "seed {seed}, step {step}"
+                );
+                *t = whole;
+            }
             same(&new, &old, &format!("seed {seed}, step {step}"));
             assert_eq!(orders(&new), orders(&old), "seed {seed}, step {step}");
         }
@@ -533,8 +549,7 @@ fn breaking_a_loop_moves_the_task_that_was_on_top() {
         b.view()
             .tasks
             .get(id)
-            .and_then(|t| t.get("parent"))
-            .cloned()
+            .and_then(|t| whole_task(t).get("parent").cloned())
     };
     assert_eq!(parent(&b, "a"), Some(Value::Null));
     // c leaves the loop: a shows under b again, though only c's record changed.
