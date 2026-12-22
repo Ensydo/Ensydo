@@ -564,6 +564,13 @@ pub enum EditorInput {
         /// What the user did.
         change: Change,
     },
+    /// Words `draft` again as it is: the shell asks once the people of the draft's list are
+    /// known (it shows that list's `members` screen while the editor is open, which fetches them),
+    /// so Together · Each of us and Who appear without a change.
+    Show {
+        /// The draft as it is.
+        draft: Box<Draft>,
+    },
 }
 
 /// What the user did in the editor.
@@ -1060,6 +1067,7 @@ pub fn editor<'a>(
             category,
             ..new_draft(view, now)
         },
+        EditorInput::Show { draft } => *draft,
         EditorInput::Change { draft, change } => {
             let before = places(view, cx, members_of, &draft);
             changed(*draft, change, &before)
