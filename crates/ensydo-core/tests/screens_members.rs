@@ -199,6 +199,13 @@ impl Shell {
         };
         match op {
             StorageOp::All | StorageOp::Tagged { .. } => all(&|_| true),
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .iter()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
             StorageOp::BySpace { space_id } => all(&|r| r.space_id == *space_id),
             StorageOp::GetMany { ids } => Answer::Many {
                 records: ids

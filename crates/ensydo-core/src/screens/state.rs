@@ -772,27 +772,44 @@ impl Screens {
         }
     }
 
-    /// Reads every record again, keeping the models meanwhile: after a sync, which may also have
+    /// Reads again what moved, keeping the models meanwhile: after a sync, which may also have
     /// removed records without telling (a list left, a purge), so reading what it named isn't
-    /// enough.
+    /// enough: every record's version is compared ([`Screens::reread_moved`]). Every record,
+    /// when the first read failed.
     pub(super) fn reload(&mut self, fx: &mut Effects<'_>) {
         if self.cx.is_none() || !(self.loaded || self.load_failed) {
             return;
         }
         self.load_failed = false;
-        self.loads_open += 1;
-        fx.ask(
-            Effect::Storage(StorageOp::All),
-            crate::Waiting::Screens(Waiting::Load {
-                generation: self.generation,
-            }),
-        );
+        self.reads_open += 1;
+        let generation = self.generation;
+        let (op, waiting) = if self.loaded {
+            (StorageOp::Versions, Waiting::Versions { generation })
+        } else {
+            (StorageOp::All, Waiting::Load { generation })
+        };
+        fx.ask(Effect::Storage(op), crate::Waiting::Screens(waiting));
         self.read_spaces(fx);
     }
 
-    /// Whether a read of every record after a sync is on its way: the records are older.
+    /// Reads again the records whose stored version isn't the one the screens have, and those
+    /// the store no longer has (which then come back as missing).
+    pub(super) fn reread_moved(&mut self, versions: Vec<(String, u64, u64)>, fx: &mut Effects<'_>) {
+        let mut gone: BTreeSet<&String> = self.revs.keys().collect();
+        let mut moved = Vec::new();
+        for (id, rev, seq) in versions {
+            gone.remove(&id);
+            if self.revs.get(&id) != Some(&(rev, seq)) {
+                moved.push(id);
+            }
+        }
+        moved.extend(gone.into_iter().cloned());
+        self.reread(moved, fx);
+    }
+
+    /// Whether reads of the records are on their way: the ones here may be older.
     pub(crate) fn reloading(&self) -> bool {
-        self.loads_open > 0
+        self.reads_open > 0
     }
 
     /// Keeps a reminder upload asked at `now` for once the records are read again.
@@ -837,6 +854,7 @@ impl Screens {
             return;
         }
         let generation = self.generation;
+        self.reads_open += 1;
         fx.ask(
             Effect::Storage(StorageOp::GetMany { ids: ids.clone() }),
             crate::Waiting::Screens(Waiting::Reread { generation, ids }),

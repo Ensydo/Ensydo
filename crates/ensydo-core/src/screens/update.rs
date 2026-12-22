@@ -47,7 +47,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.load_failed = false;
             s.load_error = None;
             s.behind = false;
-            s.loads_open = 0;
+            s.reads_open = 0;
             s.stale.clear();
             // The kept screens first, then every record.
             fx.ask(
@@ -235,12 +235,18 @@ pub fn resolve(
     answer: Answer,
     fx: &mut Effects<'_>,
 ) -> Result<(), WrongAnswer> {
+    if let Waiting::Load { generation }
+    | Waiting::Versions { generation }
+    | Waiting::Reread { generation, .. } = &waiting
+        && *generation == s.generation
+    {
+        s.reads_open = s.reads_open.saturating_sub(1);
+    }
     match (waiting, answer) {
         (Waiting::Load { generation }, Answer::Records { records }) => {
             if generation != s.generation {
                 return Ok(());
             }
-            s.loads_open = s.loads_open.saturating_sub(1);
             // Only what moved goes to the builder: a record at the `rev` and `seq` it has is as it
             // was, one it knows newer is kept (a write read again meanwhile: `take`), one the
             // read doesn't have went (a list left, a purge).
@@ -275,6 +281,11 @@ pub fn resolve(
             s.reread(stale.into_iter().collect(), fx);
             if std::mem::take(&mut s.behind) {
                 s.reload(fx);
+            }
+        }
+        (Waiting::Versions { generation }, Answer::Versions { versions }) => {
+            if generation == s.generation {
+                s.reread_moved(versions, fx);
             }
         }
         (Waiting::Reread { generation, ids }, Answer::Many { records }) => {
@@ -348,7 +359,7 @@ pub fn resolve(
             if !s.kept.is_empty() {
                 calendars::read_ahead(&mut s.calendars, fx);
             }
-            s.loads_open += 1;
+            s.reads_open += 1;
             fx.ask(
                 Effect::Storage(StorageOp::All),
                 crate::Waiting::Screens(Waiting::Load { generation }),
@@ -373,13 +384,12 @@ pub fn resolve(
             }
         }
         (
-            waiting @ (Waiting::Load { generation } | Waiting::Reread { generation, .. }),
+            waiting @ (Waiting::Load { generation }
+            | Waiting::Versions { generation }
+            | Waiting::Reread { generation, .. }),
             Answer::Failed { message },
         ) => {
             if generation == s.generation {
-                if matches!(waiting, Waiting::Load { .. }) {
-                    s.loads_open = s.loads_open.saturating_sub(1);
-                }
                 s.load_failed = !s.loaded && matches!(waiting, Waiting::Load { .. });
                 let error = ViewError::Shell { message };
                 if s.load_failed {
@@ -404,7 +414,7 @@ pub fn resolve(
 
 /// What a call's requests say changed in storage: records a sync brought in, and records a
 /// write finished with (the screens read those again); and whether a sync or an open finished
-/// (the screens read everything again).
+/// (the screens compare every record's version: [`Screens::reload`]).
 pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
     let mut ids = BTreeSet::new();
     let mut synced = false;

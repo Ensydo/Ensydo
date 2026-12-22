@@ -95,6 +95,9 @@ pub enum StorageOp {
     // The rest are the sync engine's (`features::sync`), one per `StorageAdapter` method.
     /// Every record (`all`). Answer: [`Answer::Records`].
     All,
+    /// Every record's id, `rev` and `seq`, nothing decrypted: what the screens compare after a
+    /// sync, to read only what moved. Answer: [`Answer::Versions`].
+    Versions,
     /// Every list's own record (`listRecords`). Answer: [`Answer::Records`].
     ListRecords,
     /// Items whose parent, and comments whose task, is one of `parents` (`childrenOf`). Answer:
@@ -210,8 +213,8 @@ pub struct CachedCalendar {
 }
 
 impl StorageOp {
-    /// Whether the op only reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`,
-    /// `Tagged`, `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second
+    /// Whether the op only reads (`GetMany`, `All`, `Versions`, `BySpace`, `ListRecords`,
+    /// `ChildrenOf`, `Tagged`, `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second
     /// connection.
     #[must_use]
     pub const fn is_read(&self) -> bool {
@@ -219,6 +222,7 @@ impl StorageOp {
             Self::BySpace { .. }
             | Self::GetMany { .. }
             | Self::All
+            | Self::Versions
             | Self::ListRecords
             | Self::ChildrenOf { .. }
             | Self::Tagged { .. }
@@ -642,6 +646,11 @@ pub enum Answer {
     Many {
         /// The records.
         records: Vec<Option<LocalRecord>>,
+    },
+    /// To [`StorageOp::Versions`].
+    Versions {
+        /// Each record's id, `rev` and `seq`.
+        versions: Vec<(String, u64, u64)>,
     },
     /// To [`StorageOp::PutIfUnchanged`]: the ids whose `rev` or `seq` had moved. Empty: every row was written;
     /// otherwise none was.

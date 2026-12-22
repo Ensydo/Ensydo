@@ -337,6 +337,21 @@ impl SqliteReader {
         self.records(SELECT, [])
     }
 
+    /// Every record's id, `rev` and `seq`, without reading or decrypting its content.
+    ///
+    /// # Errors
+    /// SQLite can't read them.
+    pub fn versions(&self) -> Result<Vec<(String, u64, u64)>> {
+        let mut query = self
+            .db
+            .prepare_cached("select id, rev, seq from records")
+            .map_err(failed)?;
+        query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .and_then(Iterator::collect)
+            .map_err(failed)
+    }
+
     /// The items tagged `tag` or a tag inside it, in any spelling, by the tag index
     /// (`record_tags`); every record while the index isn't complete. A superset: the core checks
     /// each one's tags ([`StorageOp::Tagged`]).
@@ -582,7 +597,7 @@ impl SqliteReader {
     }
 
     /// Carries out one of the core's storage requests if it only reads (`GetMany`, `All`,
-    /// `BySpace`, `ListRecords`, `ChildrenOf`, `Dirty`, `Pending`, `GetMeta`), as
+    /// `Versions`, `BySpace`, `ListRecords`, `ChildrenOf`, `Dirty`, `Pending`, `GetMeta`), as
     /// [`SqliteStore::answer`] would; a write is handed back, for the store's connection.
     ///
     /// # Errors
@@ -595,6 +610,9 @@ impl SqliteReader {
                 self.get_many(&ids).map(|records| Answer::Many { records })
             }
             StorageOp::All => records(self.all()),
+            StorageOp::Versions => self
+                .versions()
+                .map(|versions| Answer::Versions { versions }),
             StorageOp::ListRecords => records(self.list_records()),
             StorageOp::ChildrenOf { parents } => records(self.children_of(&parents)),
             StorageOp::Tagged { tag } => records(self.tagged(&tag)),
@@ -1086,6 +1104,7 @@ impl SqliteStore {
             StorageOp::BySpace { .. }
             | StorageOp::GetMany { .. }
             | StorageOp::All
+            | StorageOp::Versions
             | StorageOp::ListRecords
             | StorageOp::ChildrenOf { .. }
             | StorageOp::Tagged { .. }

@@ -371,21 +371,89 @@ fn a_failed_load_is_tried_again_without_a_sync() {
     }
 }
 
+/// A sync says what it brought in, not what it removed: every version is compared, and only what
+/// moved is read.
+#[test]
+fn a_sync_reads_again_only_what_moved() {
+    let mut core = loaded();
+    let versions = |v: &[(&str, u64, u64)]| Answer::Versions {
+        versions: v
+            .iter()
+            .map(|&(id, rev, seq)| (id.into(), rev, seq))
+            .collect(),
+    };
+    let (l, a) = (list(), task("a", "Call", 1));
+    let same = [("l1", l.rev, l.seq), ("a", a.rev, a.seq)];
+    let ask = |core: &mut Core| {
+        let out = sync(core);
+        let [(id, StorageOp::Versions)] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+        id
+    };
+    // Nothing moved: nothing is read or told.
+    let id = ask(&mut core);
+    let out = core.resolve(id, versions(&same)).unwrap();
+    assert!(out.is_empty(), "{out:?}");
+
+    // A server version merged into a clean record moves only `seq`.
+    let id = ask(&mut core);
+    let mut newer = task("a", "Call Bo", 1);
+    newer.seq += 1;
+    let moved = [same[0], ("a", newer.rev, newer.seq)];
+    let out = core.resolve(id, versions(&moved)).unwrap();
+    let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a"]);
+    let records = vec![Some(newer)];
+    core.resolve(id, Answer::Many { records }).unwrap();
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Bo"));
+
+    // Gone from the store without a word: the screens let it go.
+    let id = ask(&mut core);
+    let out = core.resolve(id, versions(&same[..1])).unwrap();
+    let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a"]);
+    core.resolve(
+        id,
+        Answer::Many {
+            records: vec![None],
+        },
+    )
+    .unwrap();
+    assert_eq!(core.screen(&task_key("a")), Some(&Screen::Missing));
+
+    // A failure says so, and the next sync compares again.
+    let id = ask(&mut core);
+    let message = "closed".into();
+    core.resolve(id, Answer::Failed { message }).unwrap();
+    assert!(core.view().error.is_some());
+    ask(&mut core);
+}
+
 /// A list left while the first read was on its way: the read may still have its tasks.
 #[test]
-fn a_sync_during_the_first_load_reads_everything_again_after_it() {
+fn a_sync_during_the_first_load_compares_everything_after_it() {
     let mut core = Core::new();
     let id = asked(&started(&mut core, start(NOON)))[0].0;
     core.update(ev(screens::Event::Show { key: task_key("a") }));
     assert!(asked(&sync(&mut core)).is_empty());
     let records = vec![list(), task("a", "Call", 1)];
     let out = core.resolve(id, Answer::Records { records }).unwrap();
-    let [(id, StorageOp::All)] = asked(&out)[..] else {
+    let [(id, StorageOp::Versions)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
-    let out = core
-        .resolve(id, Answer::Records { records: vec![] })
-        .unwrap();
+    let versions = vec![];
+    let out = core.resolve(id, Answer::Versions { versions }).unwrap();
+    let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(ids, &["a", "l1"]);
+    let records = vec![None, None];
+    let out = core.resolve(id, Answer::Many { records }).unwrap();
     assert_eq!(core.screen(&task_key("a")), Some(&Screen::Missing));
     assert!(asked(&out).is_empty());
 }
