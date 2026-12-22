@@ -327,6 +327,8 @@ fun BarLayer(
     onStrip: (BarChoice) -> Unit = {},
     /** The places can't be changed: holding one does nothing (the bar trial). */
     fixed: Boolean = false,
+    /** The + is there (not during a new device's first sync, which stands in for the page: the web's `adds`). */
+    plus: Boolean = true,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -458,7 +460,7 @@ fun BarLayer(
                 fixed = fixed,
             )
 
-            PlusButton(
+            if (plus) PlusButton(
                 ui = ui,
                 hidden = cardOpen,
                 modifier = Modifier

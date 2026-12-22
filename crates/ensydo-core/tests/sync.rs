@@ -1419,19 +1419,20 @@ fn first_sync(notes: &[SyncOp]) -> Vec<(bool, u64)> {
         .collect()
 }
 
-/// `sync.first-sync`: an engine opened with nothing pulled yet (a new device) says its first sync
-/// is on, counts what each page brings, and says once it's through; the next sync says nothing.
+/// `sync.first-sync`: an engine with nothing pulled yet (a new device) says at its first sync
+/// that it's on, counts what each page brings, and says once it's through; the next sync says
+/// nothing.
 #[test]
 fn a_new_devices_first_sync_is_told_with_what_it_pulled_until_it_is_through() {
     let mut w = World::new(SEED);
-    assert_eq!(first_sync(&w.notes_at_open), [(true, 0)]);
+    assert_eq!(first_sync(&w.notes_at_open), []);
     let stamp = stamp();
     w.incoming = vec![incoming("a", "A", &stamp, 1), incoming("b", "B", &stamp, 2)];
     w.seq = 2;
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
     assert_eq!(w.done(), [SYNC_OK]);
-    assert_eq!(first_sync(&w.notes), [(true, 2), (false, 2)]);
+    assert_eq!(first_sync(&w.notes), [(true, 0), (true, 2), (false, 2)]);
     // Through before the sync's end, so the shell shows the tasks as it hears the sync worked.
     let through = w
         .notes
@@ -1441,7 +1442,7 @@ fn a_new_devices_first_sync_is_told_with_what_it_pulled_until_it_is_through() {
         .notes
         .iter()
         .position(|n| matches!(n, SyncOp::Done { .. }));
-    assert!(through < done);
+    assert!(through.unwrap() < done.unwrap(), "{:?}", w.notes);
     w.notes.clear();
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
@@ -1456,16 +1457,30 @@ fn a_failed_first_sync_stays_on_and_a_device_that_synced_before_has_none() {
     w.refuse = Some((502, b"<html>Bad gateway</html>".to_vec()));
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
-    assert_eq!(first_sync(&w.notes), []);
+    assert_eq!(first_sync(&w.notes), [(true, 0)]);
     w.refuse = None;
     w.notes.clear();
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
+    // Its page (none) counted, then through.
     assert_eq!(first_sync(&w.notes), [(true, 0), (false, 0)]);
 
     let cursors = format!(r#"{{"{USER}":1}}"#);
-    let w = World::with_meta(SEED, false, [("keyedIds", "2"), ("cursors", &cursors)]);
+    let mut w = World::with_meta(SEED, false, [("keyedIds", "2"), ("cursors", &cursors)]);
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(first_sync(&w.notes), []);
+}
+
+/// A local profile (`onboarding.local-mode`) opens its engine and never syncs: nothing pulled,
+/// yet no first sync to show over its tasks (the web's `!local`).
+#[test]
+fn an_engine_that_never_syncs_has_no_first_sync() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
     assert_eq!(first_sync(&w.notes_at_open), []);
+    assert_eq!(first_sync(&w.notes), []);
 }
 
 /// What [`SyncOp::LeftOut`] said.
@@ -1507,7 +1522,7 @@ fn lists_left_out_at_the_storage_limit_name_whose_account_is_full() {
         .notes
         .iter()
         .position(|n| matches!(n, SyncOp::LeftOut { .. }));
-    assert!(idle < told);
+    assert!(idle.unwrap() < told.unwrap(), "{:?}", w.notes);
 
     w.full = vec!["shared1".into(), USER.into()];
     w.write("c", "C");

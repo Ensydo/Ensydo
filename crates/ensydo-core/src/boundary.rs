@@ -592,8 +592,8 @@ pub enum SyncOp {
     },
     /// This device's first sync (the web's `firstSync`): the engine opened with nothing pulled yet
     /// (a sign-in on a new device), so the screens stay empty until it brings the account in, and
-    /// the shell says so in their place (`sync.first-sync`). Told when the engine opens (`on`,
-    /// nothing pulled yet), after each page it pulls (`pulled`: the records so far, the web's
+    /// the shell says so in their place (`sync.first-sync`). Told at the engine's first sync
+    /// (`on`, nothing pulled yet; never at open: a local profile never syncs), after each page it pulls (`pulled`: the records so far, the web's
     /// `app.pulled`), and once it's through (`on: false`): a sync that worked, or one whose pull
     /// did and only its push failed (`pulledAll`). Never for a device that has synced before.
     FirstSync {
