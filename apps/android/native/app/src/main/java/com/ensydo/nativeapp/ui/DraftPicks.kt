@@ -32,6 +32,8 @@ class DraftPicks(
     private val from: JSONObject,
     scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
+    /** A new note's card: its title is read as a note's. */
+    private val note: Boolean = false,
 ) {
     /** The picks as the core keeps them (its JSON, not read here). */
     var picks: String by mutableStateOf("{}")
@@ -39,6 +41,11 @@ class DraftPicks(
 
     /** Their card: the chips' facts and the When picker's model; null until the core has answered. */
     var card: CardModel? by mutableStateOf(null)
+        private set
+
+    /** The list a `~list` in the title sends it to, where that isn't [list] (the core's `goes`); null: [list]. */
+    // @feature:tasks.quick-add-parsing
+    var goes: String? by mutableStateOf(null)
         private set
 
     private sealed interface Step {
@@ -108,7 +115,7 @@ class DraftPicks(
         val at = now()
         val input = JSONObject()
             .put("picks", JSONObject(given))
-            .put("title", JSONObject().put("input", JSONObject().put("text", title).put("ignored", JSONArray(ignored)).put("now", at).put("note", false)).put("from", from))
+            .put("title", JSONObject().put("input", JSONObject().put("text", title).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)).put("from", from))
             .put("list", list ?: JSONObject.NULL)
             .put("now", at)
             .apply { if (edit != null) put("edit", edit) }
@@ -116,10 +123,11 @@ class DraftPicks(
         val out = withContext(Dispatchers.Default) {
             screens.draftCard(input)?.let { json ->
                 val o = JSONObject(json)
-                o.getJSONObject("picks").toString() to CardModel.parse(o.getJSONObject("card"))
+                Triple(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() })
             }
         } ?: return
         picks = out.first
         card = out.second
+        goes = out.third
     }
 }
