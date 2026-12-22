@@ -2,7 +2,9 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
+use ensydo_core::features::batch::TodayDrop;
 use ensydo_core::screens::Cx;
+use ensydo_core::screens::arrange::{Dir, Grouping, OverduePlace, Sorting, ViewConfig};
 use ensydo_core::screens::browse::ListIcon;
 use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::row::TaskRow;
@@ -53,6 +55,10 @@ fn day(date: &str) -> Value {
 }
 
 fn today_of(records: Vec<Record>) -> Today {
+    today_looking(records, &ListLook::default())
+}
+
+fn today_looking(records: Vec<Record>, look: &ListLook) -> Today {
     let watched = IndexMap::new();
     let view = project(
         records,
@@ -73,7 +79,7 @@ fn today_of(records: Vec<Record>) -> Today {
         week_start: 1,
         email: None,
     };
-    build(&view, &cx, &|_| None, &ListLook::default())
+    build(&view, &cx, &|_| None, look)
 }
 
 fn titles(rows: &[TaskRow]) -> Vec<&str> {
@@ -309,4 +315,93 @@ fn a_lists_group_carries_its_icon_and_colour_for_its_heading() {
     );
     assert_eq!(inbox.color, None);
     assert!(inbox.inbox && !agents.inbox);
+}
+
+// @feature:tasks.drag-reorder
+#[test]
+fn a_drag_shows_the_lists_without_tasks_and_the_evening_where_they_go() {
+    let mut records = vec![
+        list("l1", "a", true, false),
+        list("l2", "b", false, false),
+        list("l3", "c", false, false),
+    ];
+    records.push(task(
+        "late",
+        "l1",
+        &json!({ "deadline": day("2026-12-10") }),
+    ));
+    records.push(task("b", "l2", &json!({ "start": day(TODAY) })));
+    let t = today_of(records);
+    // Parts: Overdue (0), l2 (1). l1 goes before l2's group, l3 and This Evening after it.
+    assert_eq!(t.groups.len(), 1);
+    assert_eq!(t.groups[0].drop, Some(TodayDrop::List("l2".into())));
+    let empty: Vec<(Option<&str>, &TodayDrop, u32)> = t
+        .empty
+        .iter()
+        .map(|e| {
+            (
+                e.list.as_ref().map(|l| l.list_id.as_str()),
+                &e.drop,
+                e.before,
+            )
+        })
+        .collect();
+    assert_eq!(
+        empty,
+        vec![
+            (Some("l1"), &TodayDrop::List("l1".into()), 1),
+            (Some("l3"), &TodayDrop::List("l3".into()), 2),
+            (None, &TodayDrop::Evening, 2),
+        ]
+    );
+    assert!(t.empty[0].list.as_ref().unwrap().inbox);
+    // With this evening's tasks, no empty Evening.
+    let mut records = vec![list("l1", "a", true, false)];
+    records.push(task(
+        "e",
+        "l1",
+        &json!({ "evening": true, "start": day(TODAY) }),
+    ));
+    let t = today_of(records);
+    assert_eq!(t.empty.len(), 1);
+    assert_eq!(t.empty[0].drop, TodayDrop::List("l1".into()));
+}
+
+// @feature:tasks.drag-reorder
+#[test]
+fn grouped_otherwise_a_drag_shows_only_the_evening_before_an_overdue_at_the_bottom() {
+    let mut records = vec![list("l1", "a", true, false), list("l2", "b", false, false)];
+    records.push(task(
+        "late",
+        "l1",
+        &json!({ "deadline": day("2026-12-10") }),
+    ));
+    records.push(task(
+        "b",
+        "l2",
+        &json!({ "start": day(TODAY), "priority": 2 }),
+    ));
+    let look = ListLook {
+        view: Some(ViewConfig {
+            group: Grouping::Priority,
+            sort: Sorting::Due,
+            dir: Dir::Asc,
+            done: None,
+            lines: None,
+            notes: None,
+            cards: None,
+            overdue: Some(OverduePlace::Bottom),
+        }),
+        ..ListLook::default()
+    };
+    let t = today_looking(records, &look);
+    // Parts: the priority's group (0), Overdue at the bottom (1). Its groups take no drop yet,
+    // and no list shows empty; This Evening goes before Overdue.
+    assert_eq!(t.groups.len(), 1);
+    assert_eq!(t.groups[0].drop, None);
+    assert_eq!(t.empty.len(), 1);
+    assert_eq!(
+        (&t.empty[0].drop, t.empty[0].before),
+        (&TodayDrop::Evening, 1)
+    );
 }

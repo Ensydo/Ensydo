@@ -43,7 +43,7 @@ use super::row::{Row, TaskRow};
 use super::today::Today;
 use super::upcoming::{GroupKind, Upcoming};
 use super::views::ViewScreen;
-use crate::features::batch::DropDay;
+use crate::features::batch::{DropDay, TodayDrop};
 
 /// The pinned group's key, for Upcoming's pinned tasks' heading.
 static PINNED: GroupKey = GroupKey::Pinned;
@@ -102,6 +102,8 @@ pub enum Item<'a> {
         color: Option<&'a str>,
         /// It's the Inbox.
         inbox: bool,
+        /// What a task let go on it gets (batch `dropToday`).
+        drop: Option<&'a TodayDrop>,
     },
     /// The Completed section's heading.
     Done {
@@ -312,6 +314,7 @@ fn today_segments<'a>(t: &'a Today) -> Vec<Seg<'a>> {
                 icon: &l.icon,
                 color: l.color.as_deref(),
                 inbox: l.inbox,
+                drop: g.drop.as_ref(),
             },
             None => Item::Group {
                 key: &g.key,
@@ -496,6 +499,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             done: Vec::new(),
             routines: t.routines.clone(),
             events: t.events.clone(),
+            empty: t.empty.clone(),
         })),
         Screen::Notes(n) => Screen::Notes(Box::new(NotesScreen {
             options: n.options.clone(),
