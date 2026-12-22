@@ -68,6 +68,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -558,6 +560,9 @@ private fun BarButtons(
         val buttons = places.size + 1
         val bw = (pillW - 18.dp + 8.dp * buttons) / buttons
         fun bx(i: Int): Dp = 5.dp + (bw - 8.dp) * i
+        val browseLabel = stringResource(R.string.nav_browse)
+        val names = places.map { placeLabel(it) } + browseLabel
+        val labelStyle = barLabelStyle(names, bw - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f)
         val capL = remember { Animatable(0f) }
         val capR = remember { Animatable(0f) }
         var placed by remember { mutableStateOf(false) }
@@ -613,7 +618,6 @@ private fun BarButtons(
         // Without the bar (the bulk bar replaces it) there's no Browse button to drop on.
         DisposableEffect(listDrop) { onDispose { listDrop.browseSlot = Rect.Zero } }
         // The places, then Browse.
-        val browseLabel = stringResource(R.string.nav_browse)
         for (i in 0..places.size) {
             val place = places.getOrNull(i)
             val search = place?.kind == ChoiceKind.Search
@@ -627,7 +631,7 @@ private fun BarButtons(
                 motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                 label = "dim",
             )
-            val label = if (place == null) browseLabel else placeLabel(place)
+            val label = names[i]
             val glyph = if (place == null) ListGlyph.Lucide(LucidePaths.Menu) else placeGlyph(place)
             BarButton(
                 // @feature:views.phone-bar
@@ -637,6 +641,7 @@ private fun BarButtons(
                     else -> "nav-slot-$i"
                 },
                 label = label,
+                labelStyle = labelStyle,
                 current = isCurrent,
                 glyph = glyph,
                 ink = if (isCurrent) c.foreground else c.idleInk,
@@ -708,6 +713,7 @@ private fun BarButtons(
                 val key = "$STRIP$k"
                 StripCell(
                     choice = choice,
+                    labelStyle = labelStyle,
                     lit = lit == key,
                     modifier = Modifier
                         .offset(x = bx(st.slots[k]), y = 5.dp)
@@ -751,7 +757,7 @@ private const val STRIP_REST_MS = 450L
 
 /** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. */
 @Composable
-private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
+private fun StripCell(choice: BarChoice, labelStyle: TextStyle, lit: Boolean, modifier: Modifier) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val shown = remember { Animatable(0f) }
@@ -773,7 +779,33 @@ private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
             GlyphMark(placeGlyph(choice), if (lit) c.foreground else c.idleInk, 26.dp)
         }
         Spacer(Modifier.height(1.dp))
-        Txt(label, Type.bar, if (lit) c.foreground else c.idleInk)
+        Txt(label, labelStyle, if (lit) c.foreground else c.idleInk, Modifier.padding(horizontal = LABEL_ROOM))
+    }
+}
+
+/** Beside a label: the buttons overlap 8 dp, so two long names next to each other keep 2 dp between them. */
+private val LABEL_ROOM = 5.dp
+
+/** How far the fixed places' names may shrink below their normal size to fit ("Demnächst" on a narrow phone). */
+private const val LEAST_LABEL = 0.85f
+
+/**
+ * The bar labels' style: as large as the phone's text size asks, or, where the widest of [labels]
+ * wouldn't fit in [room] then, as large as it fits, the same for all. A name too long at [least] of
+ * the normal size (a list's) doesn't count: it's cut either way.
+ */
+@Composable
+private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextStyle {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(labels, room, least, density) {
+        val scale = density.fontScale
+        val px = with(density) { room.toPx() }
+        val fit = if (scale <= 1f && least == 1f) 1f else labels.minOf { label ->
+            val wide = measurer.measure(label, Type.bar, softWrap = false, maxLines = 1).size.width
+            if (wide <= px || wide / scale * least > px) 1f else px / (wide + 1)
+        }
+        if (fit == 1f) Type.bar else Type.bar.copy(fontSize = Type.bar.fontSize * fit, lineHeight = Type.bar.lineHeight * fit)
     }
 }
 
@@ -787,6 +819,7 @@ private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
 private fun BarButton(
     tag: String,
     label: String,
+    labelStyle: TextStyle,
     /** The place shown now (TalkBack says so). */
     current: Boolean,
     glyph: ListGlyph,
@@ -927,7 +960,7 @@ private fun BarButton(
             GlyphMark(glyph, ink, 26.dp)
         }
         Spacer(Modifier.height(1.dp))
-        Txt(label, Type.bar, ink)
+        Txt(label, labelStyle, ink, Modifier.padding(horizontal = LABEL_ROOM))
     }
 }
 

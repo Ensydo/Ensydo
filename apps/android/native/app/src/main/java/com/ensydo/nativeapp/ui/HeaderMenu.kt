@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
+import com.ensydo.nativeapp.ui.lucide.Settings2
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,7 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
         // Filter tasks (the web's ⋯ `menu-filter`, F): first, as there.
         // @feature:views.page-filter
         PageFilterMenuRow(ui) { ui.headerMenu = null }
+        if (ui.viewInMore) MenuRow(LucidePaths.Settings2, stringResource(R.string.view_options), tag = "menu-view-options") { ui.headerMenu = HeaderMenu.View }
         ui.listDescribed?.let { described ->
             MenuRow(
                 LucidePaths.NotebookText,

@@ -7,14 +7,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The bar trial: three fixed places and Browse, the + beside them with its tap and hold. */
 class BarTrialComposeTest : NotesComposeTest() {
@@ -64,6 +71,23 @@ class BarTrialComposeTest : NotesComposeTest() {
         assertEquals(listOf("inbox", "today", "upcoming"), opened)
         rule.onNodeWithTag("nav-browse").performClick()
         assertEquals(BarCard.Browse, ui.barCard)
+    }
+
+    /** Large text: the names grow until the widest fits, all alike, and none is cut or meets the next. */
+    @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 2f)
+    fun largeTextKeepsTheNamesWholeAndApart() {
+        show()
+        val names = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2")), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(4, names.size)
+        val drawn = names.map { n ->
+            val out = mutableListOf<TextLayoutResult>()
+            n.config[SemanticsActions.GetTextLayoutResult].action!!(out)
+            out.single()
+        }
+        drawn.forEach { assertFalse("cut: ${it.layoutInput.text}", it.isLineEllipsized(0)) }
+        assertEquals("one size", 1, drawn.map { it.layoutInput.style.fontSize }.toSet().size)
+        names.map { it.boundsInRoot }.sortedBy { it.left }.zipWithNext { a, b -> assertTrue("apart", a.right < b.left) }
     }
 
     @Test
