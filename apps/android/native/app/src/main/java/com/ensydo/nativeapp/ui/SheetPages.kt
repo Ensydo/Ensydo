@@ -1,0 +1,128 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** How far a back gesture held at its end pulls the page aside: it peeks at the one under it, letting go finishes it. */
+private const val PEEK = 0.4f
+
+/**
+ * A sheet's pages, one at a time: [stack] is where it is, the sheet's first page to the one shown.
+ * A deeper page slides in over the one it came from, which moves a quarter aside; back ([onBack]:
+ * take the last one off the stack) slides it out again, and the back gesture pulls it along. The
+ * sheet's height goes with it, in the same time. On the first page back is the sheet's own. A page
+ * under another one keeps its scroll and its fields. Reduced motion: the pages change at once.
+ */
+@Composable
+fun <P : Enum<P>> SheetPages(
+    stack: List<P>,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    page: @Composable ColumnScope.(P) -> Unit,
+) {
+    val motion = LocalMotion.current
+    val fill = LocalColors.current.popover
+    val at = remember { SeekableTransitionState(stack) }
+    val kept = rememberSaveableStateHolder()
+    val scope = rememberCoroutineScope()
+    val now by rememberUpdatedState(stack)
+    val back by rememberUpdatedState(onBack)
+    val rides = LocalSheetRides.current
+    // The way back after a gesture that was let go of again.
+    val settling = remember { arrayOfNulls<Job>(1) }
+    // The stack the last back went from: a second one before it's drawn anew goes no further.
+    val done = remember { arrayOfNulls<Any>(1) }
+
+    LaunchedEffect(stack) {
+        settling[0]?.cancel()
+        val from = at.currentState
+        if (motion.reduced) at.snapTo(stack) else at.animateTo(stack, tween(EnsydoTokens.duration.open, easing = Ease.Sheet))
+        // A page that's gone starts anew the next time.
+        from.indices.filter { stack.getOrNull(it) != from[it] }.forEach { kept.removeState(key(from.take(it + 1))) }
+    }
+    PredictiveBackHandler(enabled = stack.size > 1) { progress ->
+        val top = now
+        val under = top.dropLast(1)
+        settling[0]?.cancel()
+        try {
+            var pulled = false
+            progress.collect {
+                if (motion.reduced || now != top) return@collect
+                // Still sliding in: it's there from here on, for the gesture to pull.
+                if (!pulled && at.currentState != top) at.snapTo(top)
+                pulled = true
+                at.seekTo(it.progress * PEEK, under)
+            }
+            // Another back may have come first (the arrow, in the same frame).
+            if (now == top && done[0] !== top) {
+                done[0] = top
+                back()
+            }
+        } catch (e: CancellationException) {
+            settling[0] = scope.launch {
+                if (now == top && at.targetState == under) {
+                    animate(at.fraction, 0f, animationSpec = tween(EnsydoTokens.duration.fade, easing = Ease.Out)) { v, _ ->
+                        launch { at.seekTo(v, under) }
+                    }
+                    at.snapTo(top)
+                }
+            }
+            throw e
+        }
+    }
+    rememberTransition(at, label = "sheet-pages").AnimatedContent(
+        modifier = modifier.fillMaxWidth(),
+        contentKey = { key(it) },
+        transitionSpec = {
+            // Linear here: the curve is the seek's own, so a gesture and its end run on one line.
+            val ms = EnsydoTokens.duration.open
+            val moves = if (targetState.size >= initialState.size) {
+                slideInHorizontally(tween(ms, easing = LinearEasing)) { it } togetherWith
+                    slideOutHorizontally(tween(ms, easing = LinearEasing)) { -it / 4 } + fadeOut(tween(ms, easing = LinearEasing))
+            } else {
+                slideInHorizontally(tween(ms, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(ms, easing = LinearEasing)) togetherWith
+                    slideOutHorizontally(tween(ms, easing = LinearEasing)) { it }
+            }
+            moves.targetContentZIndex = targetState.size.toFloat()
+            // While the sheet itself still rides up, the height changes at once and the ride takes it there
+            // (M3's sheet starts its ride anew with each new height, so it would wait for the last one).
+            val sized: FiniteAnimationSpec<IntSize> = if (rides()) snap() else tween(ms, easing = LinearEasing)
+            moves using SizeTransform(clip = false) { _, _ -> sized }
+        },
+    ) { s ->
+        kept.SaveableStateProvider(key(s)) {
+            Column(Modifier.fillMaxWidth().background(fill)) { page(s.last()) }
+        }
+    }
+}
+
+private fun key(stack: List<Enum<*>>) = stack.joinToString("/") { it.name }

@@ -30,8 +30,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-class CardMenuTest {
-    private val compose = createComposeRule()
+open class CardMenuTest {
+    /** The sheet's look (DevSwitches.Sheets); null: as it is. The looks' tests run all of these too. */
+    protected open val look: String? = null
+
+    protected val compose = createComposeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
@@ -46,11 +49,11 @@ class CardMenuTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private var task = TaskRow("t1", "Send the invoice", done = false, listId = "inbox")
-    private val calls = mutableListOf<String>()
+    protected val calls = mutableListOf<String>()
 
-    private fun show(startMore: Boolean = false, pinned: Boolean = false, priority: Int = 0, actions: Boolean = false) {
+    protected fun show(startMore: Boolean = false, pinned: Boolean = false, priority: Int = 0, actions: Boolean = false) {
         compose.setContent {
-            EnsydoTheme {
+            Looked(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     var open by remember { mutableStateOf(true) }
                     if (open) {
@@ -86,7 +89,7 @@ class CardMenuTest {
     }
 
     /** The sheet's heading and entries, top to bottom. */
-    private fun tags(): List<String> {
+    protected fun tags(): List<String> {
         val tag = androidx.compose.ui.semantics.SemanticsProperties.TestTag
         return compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("tagged") { tag in it.config }, useUnmergedTree = true)
             .fetchSemanticsNodes()
@@ -248,8 +251,93 @@ class CardMenuTest {
     }
 
     @Test
-    fun screenshot() {
+    open fun screenshot() {
         show(startMore = true)
         captureScreenRoboImage("screenshots/task-card-more-light.png")
     }
+}
+
+/** The theme, with [look] picked for the sheets (Settings › Developer). */
+@androidx.compose.runtime.Composable
+internal fun Looked(look: String?, content: @androidx.compose.runtime.Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.Sheets, look)) { EnsydoTheme(content = content) }
+
+/** The same in look A, and what the looks add: Priority is a page of the menu's own sheet. */
+open class CardMenuLookATest : CardMenuTest() {
+    override val look: String? = "A"
+
+    // @feature:tasks.priority
+    @Test
+    fun priorityIsAPageOfTheMenuAndItsArrowLeadsBack() {
+        show(startMore = true, actions = true)
+        compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue("menu-done" !in tags())
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        assertTrue("menu-done" in tags())
+        assertTrue("menu-priority-3" !in tags())
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    /** Picked: the sheet rides down with what it showed, and a tap on it meanwhile does nothing more. */
+    @Test
+    fun aPickRidesTheSheetDownAsItWas() {
+        show(startMore = true, actions = true)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("menu-pin", useUnmergedTree = true).performClick()
+        compose.mainClock.advanceTimeBy(48)
+        assertTrue("still there: ${tags()}", tags().containsAll(listOf("more-menu", "menu-pin", "menu-delete")))
+        compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("pin:t1:true"), calls)
+        assertEquals(emptyList<String>(), tags())
+    }
+
+    /** Priority picked right after the menu opened, while M3 still rides it up: the sheet's place keeps up with its height. */
+    @Test
+    fun aPageOpenedWhileTheSheetRidesUpEndsAtTheBottom() {
+        show(actions = true)
+        compose.mainClock.autoAdvance = false
+        // The sheet is a window of its own: the looper has to run for it too.
+        fun frames(n: Int) = repeat(n) {
+            compose.mainClock.advanceTimeBy(32)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        compose.onNodeWithTag("detail-more").performClick()
+        frames(12)
+        fun top(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().positionInWindow.y
+        val from = top("more-menu")
+        compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
+        frames(6)
+        val halfway = top("priority-menu")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val to = top("priority-menu")
+        assertTrue("moved with it: $from, $halfway, $to", kotlin.math.abs(halfway - to) < kotlin.math.abs(from - to) * 0.6f)
+    }
+
+    @Test
+    override fun screenshot() {
+        show(startMore = true, actions = true)
+        captureScreenRoboImage("screenshots/task-card-more-$look-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotDark() {
+        show(startMore = true, actions = true)
+        captureScreenRoboImage("screenshots/task-card-more-$look-dark.png")
+    }
+}
+
+/** The same in look B. */
+class CardMenuLookBTest : CardMenuLookATest() {
+    override val look = "B"
+}
+
+/** The same in look C. */
+class CardMenuLookCTest : CardMenuLookATest() {
+    override val look = "C"
 }
