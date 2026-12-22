@@ -690,3 +690,55 @@ fn the_shown_board_follows_its_lists_tasks() {
     assert!(told(&out).contains(&key));
     assert_eq!(ops(&core), ["-: cert:0 new:0"]);
 }
+
+// A column carries at most `COLUMN_CARDS` cards, the first in order (subtasks go with their
+// card), the cut part keeping its whole count and the parts after it left out; `more` says
+// how many cards stayed in the list. A column under the cap carries them all.
+// @feature:areas.board
+#[test]
+fn an_areas_board_column_carries_its_first_cards_and_counts_the_rest() {
+    let cap = area::COLUMN_CARDS;
+    let mut records = board_records();
+    // ops: cap + 5 cards in no section, the first with a subtask, then a section of 3.
+    records.push(section("next", "ops", "a"));
+    for i in 0..cap + 5 {
+        records.push(task(
+            &format!("o{i:03}"),
+            "ops",
+            &format!("c{i:03}"),
+            &json!({}),
+        ));
+    }
+    records.push(task("osub", "ops", "d", &json!({ "parent": "o000" })));
+    for i in 0..3 {
+        records.push(task(
+            &format!("n{i}"),
+            "ops",
+            &format!("e{i}"),
+            &json!({ "section": "next" }),
+        ));
+    }
+    let b = board(records, "work", &ListLook::default()).unwrap();
+    let ops = &b.columns[1];
+    assert_eq!(ops.columns.len(), 1, "the section past the cap is left out");
+    let part = &ops.columns[0];
+    let cards: Vec<&str> = part
+        .rows
+        .iter()
+        .filter(|r| r.depth == 0)
+        .map(|r| r.task.id.as_str())
+        .collect();
+    assert_eq!(cards.len(), cap);
+    assert_eq!(cards[0], "cert");
+    assert_eq!(part.rows[2].task.id, "osub", "a subtask goes with its card");
+    assert_eq!(
+        part.count,
+        u32::try_from(cap + 6).unwrap(),
+        "the whole count"
+    );
+    assert_eq!(ops.more, 6 + 3);
+    assert_eq!(ops.open, u32::try_from(cap + 6 + 3).unwrap());
+    // Under the cap: all of them, nothing more.
+    assert_eq!(b.columns[0].more, 0);
+    assert_eq!(b.columns[0].columns.len(), 4);
+}
