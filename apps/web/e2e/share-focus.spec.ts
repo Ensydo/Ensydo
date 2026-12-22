@@ -188,5 +188,11 @@ test('a share opens as its task without waiting for the server', async ({ page }
   await expect(tasks(page)).toHaveText(['Buy oat milk']);
   // Open, the caret in its title
   await expect(page.locator(`[data-detail-title]${NOT_WARM}`)).toBeFocused();
+  // Any page can open this link: it says what it did, and Undo takes the task out again (osTSPFyK).
+  const undo = page.getByTestId('undo-dock');
+  await expect(undo).toContainText('Shared text saved to the Inbox');
+  await undo.getByRole('button', { name: 'Undo' }).click();
+  await expect(tasks(page)).toHaveCount(0);
+  await expect(page.locator('[data-detail-title]')).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -2,6 +2,7 @@ import { untrack } from 'svelte';
 import { goto, onNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { navigating, page } from '$app/state';
+import { purgeItems } from '@ensydo/kernel';
 import { PersistedState } from 'runed';
 import { feedback, type Destination } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
@@ -699,10 +700,27 @@ export class Navigation {
             ws.sel.selectedId = focus.taskId;
             // (After selectedId: a new selection lets the title's focus go.)
             if (focus.title) ws.sel.titleFocus = focus.taskId;
+            if (focus.fromLink) this.#savedFromLink(focus.taskId);
           }
         }),
       );
     });
+  }
+
+  /**
+   * Any page can open the app's /share link, so what it saved is said, and one tap takes it out
+   * again (osTSPFyK).
+   */
+  #savedFromLink(id: string) {
+    const { data, sel } = this.#ws;
+    feedback.undoable(
+      m.share_saved(),
+      () => {
+        if (sel.selectedId === id) sel.selectedId = null;
+        return data.edit(() => purgeItems(data.engine(), [id]));
+      },
+      { short: m.undo_task_added() },
+    );
   }
 
   get #view() {
