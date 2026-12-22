@@ -12,29 +12,35 @@ import java.util.Locale
 /**
  * The files the app makes itself to attach (attachments.camera-scan): a photo the camera app
  * writes, a scanned document copied out of the scanner's own cache. Each is alone in a folder of
- * its own under [dir] (the transfers' `taken/`, which the FileProvider shares with the camera
+ * its own under [dir] (the app's `taken/`, which the FileProvider shares with the camera
  * app), so it keeps its name ("Scan 2026-10-29 14.05.pdf") even when two are taken in the same
- * minute. The core reads it like a picked file; once its attach has ended it's [discard]ed.
+ * minute. The core reads it like a picked file. It's the only copy: it's [discard]ed only once
+ * its upload has succeeded. Next to it, the task it's for ([ITEM]), so a file whose upload failed
+ * is offered again on that task's card, after a restart too ([leftovers]); and the one capture
+ * under way ([Pending]), so the camera's or the scanner's result reaches its task even when the
+ * activity or the process was made anew behind them.
  * Blocking file work: call it off the main thread.
  */
 class TakenFiles(dirOf: () -> File) {
-    /** Resolved on first use, off the main thread (the app's cache directory is a disk read). */
+    /** Resolved on first use, off the main thread (the app's files directory is a disk read). */
     private val dir by lazy(dirOf)
 
     constructor(dir: File) : this({ dir })
 
-    /** A new, empty file named [name] in a folder of its own; null when it can't be made. */
-    fun create(name: String): File? = if (!isBare(name)) null else try {
+    /** A new, empty file named [name] in a folder of its own, for [item] (a task or comment) when given; null when it can't be made. */
+    fun create(name: String, item: String? = null): File? = if (!isBare(name) || name == ITEM) null else try {
         dir.mkdirs()
         val folder = Files.createTempDirectory(dir.toPath(), "t").toFile()
+        // The task first: a folder never holds a photo without it.
+        item?.let { File(folder, ITEM).writeText(it) }
         File(folder, name).apply { createNewFile() }
     } catch (_: IOException) {
         null
     }
 
-    /** A new file named [name] holding [source]'s bytes (the scanner's document); null when it couldn't be copied. */
-    fun copy(name: String, source: () -> InputStream?): File? {
-        val file = create(name) ?: return null
+    /** A new file named [name] holding [source]'s bytes (the scanner's document), for [item]; null when it couldn't be copied. */
+    fun copy(name: String, item: String? = null, source: () -> InputStream?): File? {
+        val file = create(name, item) ?: return null
         val copied = try {
             source()?.use { input -> file.outputStream().use { input.copyTo(it) } } != null
         } catch (_: IOException) {
@@ -47,26 +53,96 @@ class TakenFiles(dirOf: () -> File) {
     fun own(path: String): File? {
         val file = File(path)
         val folder = file.parentFile ?: return null
-        return if (isBare(file.name) && folder.parentFile?.canonicalFile == dir.canonicalFile) file else null
+        return if (isBare(file.name) && file.name != ITEM && folder.parentFile?.canonicalFile == dir.canonicalFile) file else null
     }
 
-    /** Deletes a taken file and its folder (nothing when it's gone or isn't one). */
+    /** The task or comment [file] is for; null when it's not one of these or says none. */
+    fun itemOf(file: File): String? {
+        val own = own(file.path) ?: return null
+        return runCatching { File(own.parentFile, ITEM).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Deletes a taken file and its folder (nothing when it's gone or isn't one). Only once its
+     * upload has succeeded, or when it holds nothing (the camera left without a photo).
+     */
     fun discard(file: File) {
         val own = own(file.path) ?: return
         own.delete()
+        File(own.parentFile, ITEM).delete()
         own.parentFile?.delete()
     }
 
     /**
-     * Deletes what's left from before [olderThan] (a run that ended while one uploaded). A newer
-     * one may be a photo the camera app is writing while this process was restarted: it stays.
+     * The photos and scans left from an earlier run whose upload never succeeded (it failed, or
+     * the app ended first), with the task each is for; not [except] (the capture under way).
+     */
+    fun leftovers(except: String? = null): List<Pair<File, String>> =
+        folders().mapNotNull { folder ->
+            val file = takenIn(folder)?.takeIf { it.length() > 0 && it.path != except } ?: return@mapNotNull null
+            itemOf(file)?.let { file to it }
+        }
+
+    /**
+     * Deletes what's left from before [olderThan] that holds nothing to lose: a folder without a
+     * photo or scan in it, or with an empty one (the camera left without writing). A file with
+     * something in it is the only copy of a photo whose upload never succeeded: it stays, and
+     * [leftovers] offers it again. A newer folder may be a photo the camera app is writing while
+     * this process was restarted: it stays too.
      */
     fun sweep(olderThan: Long): Int =
-        dir.listFiles()?.filter { it.lastModified() < olderThan }?.count { it.deleteRecursively() } ?: 0
+        folders().filter { it.lastModified() < olderThan && (takenIn(it)?.length() ?: 0L) == 0L }.count { it.deleteRecursively() }
+
+    /** The taken files' folders (not [PENDING]). */
+    private fun folders(): List<File> = dir.listFiles()?.filter { it.isDirectory }.orEmpty()
+
+    /** The photo or scan in [folder]; null when there's none. */
+    private fun takenIn(folder: File): File? = folder.listFiles()?.firstOrNull { it.isFile && it.name != ITEM }
+
+    /**
+     * The capture under way: what the camera, the scanner or a picker was started for. Kept on
+     * disk, so its result reaches [Pending.item] when the activity or the process is made anew
+     * while the other app is in front.
+     */
+    fun expect(pending: Pending) {
+        dir.mkdirs()
+        val record = File(dir, PENDING)
+        val next = File(dir, "$PENDING.new")
+        next.writeText(listOf(pending.kind.name, pending.item, pending.path.orEmpty()).joinToString("\n"))
+        if (!next.renameTo(record)) next.delete()
+    }
+
+    /** The capture [expect]ed, when it's of [kind], taken off the record; null when there's none. */
+    fun taken(kind: Pending.Kind): Pending? {
+        val p = pending()?.takeIf { it.kind == kind } ?: return null
+        File(dir, PENDING).delete()
+        return p
+    }
+
+    /** The capture [expect]ed, still on the record; null when there's none. */
+    fun pending(): Pending? = runCatching {
+        val parts = File(dir, PENDING).readText().split('\n')
+        val item = parts.getOrNull(1).orEmpty()
+        Pending(Pending.Kind.valueOf(parts[0]), item, parts.getOrNull(2)?.ifEmpty { null }).takeIf { item.isNotEmpty() }
+    }.getOrNull()
+
+    /** A capture under way ([expect]): its [kind], the task or comment it's for, and the file the camera writes ([path]). */
+    data class Pending(val kind: Kind, val item: String, val path: String? = null) {
+        enum class Kind { Photo, Scan, Photos, Files }
+    }
 
     companion object {
-        /** The taken files' folder: `taken/` in the transfers' directory ([Transfers.dirOf]). */
-        fun dirOf(context: android.content.Context) = File(Transfers.dirOf(context), "taken")
+        /** Next to a taken file: the task or comment it's for. */
+        private const val ITEM = ".item"
+
+        /** In the folder: the capture under way. */
+        private const val PENDING = ".pending"
+
+        /**
+         * The taken files' folder: `taken/` in the app's files, not its cache, which the system may
+         * clear when space runs low (a photo there is the only copy until its upload succeeds).
+         */
+        fun dirOf(context: android.content.Context) = File(context.applicationContext.filesDir, "taken")
 
         private val minute = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT)
 

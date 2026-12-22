@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 
 /**
@@ -19,6 +20,14 @@ import kotlinx.coroutines.flow.update
  */
 @Immutable
 data class Upload(val transfer: String, val item: String, val name: String, val sent: Long = 0, val total: Long = 0)
+
+/**
+ * A photo or scan the app took whose upload didn't succeed (it failed, there's no server, or the
+ * app ended first): kept on this device at [path] for [item], whose card offers to try again or
+ * to save a copy to Downloads. [saved]: how its last save went (null: none yet).
+ */
+@Immutable
+data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null)
 
 /**
  * The attachments' transfers for the UI: the uploads under way by transfer name, and each flow's
@@ -38,11 +47,33 @@ class FilesHub {
 
     private val next = AtomicLong()
 
-    /** What runs once a transfer's attach has ended (a taken file's delete), by transfer name. */
-    private val afterEnd = ConcurrentHashMap<String, () -> Unit>()
+    private val keeping = MutableStateFlow<List<KeptFile>>(emptyList())
 
-    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it). */
-    fun whenEnded(transfer: String, then: () -> Unit) {
+    // @feature:attachments.camera-scan
+    /** The photos and scans kept because their upload didn't succeed, in the order kept. */
+    val kept: StateFlow<List<KeptFile>> = keeping.asStateFlow()
+
+    /** [file] is kept (in place of an earlier entry for its path). */
+    fun keep(file: KeptFile) = keeping.update { list -> list.filterNot { it.path == file.path } + file }
+
+    /** The file at [path] is no longer kept (its upload is under way again, or it's gone). */
+    fun unkeep(path: String) = keeping.update { list -> list.filterNot { it.path == path } }
+
+    /**
+     * Takes the kept file at [path] off the list, at once for every caller: its entry for the one
+     * that took it, null for any other (a second tap on Try again while the first upload runs).
+     */
+    fun claim(path: String): KeptFile? =
+        keeping.getAndUpdate { list -> list.filterNot { it.path == path } }.firstOrNull { it.path == path }
+
+    /** How saving the kept file at [path] to Downloads went. */
+    fun keptSaved(path: String, ok: Boolean) = keeping.update { list -> list.map { if (it.path == path) it.copy(saved = ok) else it } }
+
+    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given whether it was attached. */
+    private val afterEnd = ConcurrentHashMap<String, (attached: Boolean) -> Unit>()
+
+    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with whether the file was attached. */
+    fun whenEnded(transfer: String, then: (attached: Boolean) -> Unit) {
         afterEnd[transfer] = then
     }
 
@@ -71,7 +102,7 @@ class FilesHub {
     /** An upload no core took: its placeholder goes. */
     fun dropped(transfer: String) {
         running.update { list -> list.filterNot { it.transfer == transfer } }
-        afterEnd.remove(transfer)?.invoke()
+        afterEnd.remove(transfer)?.invoke(false)
     }
 
     fun note(note: FilesNote) {
@@ -83,7 +114,7 @@ class FilesHub {
             is FilesNote.Done -> {
                 if (note.call == "attach") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
-                    note.transfer?.let { afterEnd.remove(it)?.invoke() }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached") }
                 }
                 ends.tryEmit(note)
             }
@@ -100,5 +131,8 @@ class FilesHub {
 
         /** The uploads under way to [item], from [uploads]. */
         fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
+
+        /** The files kept for [item], from [kept]. */
+        fun keptOf(kept: List<KeptFile>, item: String): List<KeptFile> = kept.filter { it.item == item }
     }
 }
