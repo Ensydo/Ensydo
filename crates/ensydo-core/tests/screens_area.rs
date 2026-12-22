@@ -239,7 +239,8 @@ fn the_area_screens_key() {
 }
 
 // With the Completed chip on (the area's look), each open task's completed subtasks show under
-// it, and the area's own completed tasks in a Completed section; the chip counts both, on or off.
+// it, and the area's own completed tasks in a Completed section; the chip counts both, and the
+// completed subtasks of the area's own open tasks, on or off.
 // @feature:areas.page
 #[test]
 fn the_completed_chip_shows_completed_subtasks_under_their_tasks_and_the_areas_own() {
@@ -258,11 +259,19 @@ fn the_completed_chip_shows_completed_subtasks_under_their_tasks_and_the_areas_o
             ),
             task("done", "chores", "d", &at),
             task("own", "home", "a", &at),
+            // The area's own open task's completed subtask counts too (`doneSubtasks`).
+            task("o1", "home", "b", &json!({})),
+            task(
+                "o2",
+                "home",
+                "c",
+                &json!({ "parent": "o1", "completedAt": "2026-12-14T00:00:00.000Z" }),
+            ),
         ]
     };
     let off = page(records(), "home").unwrap();
     assert_eq!(off.done_mode, DoneMode::Off);
-    assert_eq!(off.done_total, 2);
+    assert_eq!(off.done_total, 3);
     assert!(off.done.is_empty());
     assert_eq!(
         parts(&off),
@@ -275,7 +284,7 @@ fn the_completed_chip_shows_completed_subtasks_under_their_tasks_and_the_areas_o
     };
     let on = page_look(records(), &[], "home", &look).unwrap();
     assert_eq!(on.done_mode, DoneMode::Section);
-    assert_eq!(on.done_total, 2);
+    assert_eq!(on.done_total, 3);
     assert_eq!(
         parts(&on),
         vec![(
