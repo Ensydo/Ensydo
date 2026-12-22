@@ -28,6 +28,34 @@ struct AccountTests {
     }
   }
 
+  /// A socket that takes connections and never answers.
+  private func silence() throws -> URL {
+    #if canImport(Glibc)
+      let s = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+    #else
+      let s = socket(AF_INET, SOCK_STREAM, 0)
+    #endif
+    var address = sockaddr_in()
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian
+    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let bound = withUnsafeMutablePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        bind(s, $0, size) == 0 && listen(s, 16) == 0 && getsockname(s, $0, &size) == 0
+      }
+    }
+    try #require(s >= 0 && bound)
+    return try #require(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))"))
+  }
+
+  /// The device's account, reached at another address from its next start on.
+  private func move(_ device: Device, to server: URL) throws {
+    let kept = try #require(device.keys.read("profile"))
+    var profile = try #require(JSONSerialization.jsonObject(with: kept) as? [String: Any])
+    profile["server"] = server.absoluteString
+    try device.keys.write("profile", JSONSerialization.data(withJSONObject: profile))
+  }
+
   let email = "\(UUID().uuidString.lowercased())@example.com"
   let password = "correct horse battery"
 
@@ -83,6 +111,161 @@ struct AccountTests {
     #expect(again.phase == .welcome)
     #expect(phone.files.isEmpty)
     #expect(try phone.keys.read("profile") == nil)
+  }
+
+  // @feature:sync.live
+  @Test func anotherDevicesChangeArrivesByItself() async throws {
+    let server = try #require(server)
+    let one = await Device().session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let two = await Device().session()
+    #expect(await two.signIn(server: server, email: email, password: password) == .signedIn)
+    // No window yet, no stream.
+    #expect(two.stream?.started == false)
+    two.visible(true)
+    try await wait("the stream") { two.listening }
+    let list = try #require(await one.createList("Home"))
+    #expect(await one.sync())
+    // Long before the next poll.
+    try await wait("the list on the second device") {
+      two.browse.shown.model?.areas.flatMap(\.lists).map(\.id) == [list]
+    }
+    two.visible(false)
+    #expect(two.stream?.started == false)
+    #expect(!two.listening)
+    // Shown again it catches up.
+    let other = try #require(await one.createList("Work"))
+    #expect(await one.sync())
+    two.visible(true)
+    try await wait("the other list") {
+      Set(two.browse.shown.model?.areas.flatMap(\.lists).map(\.id) ?? []) == [list, other]
+    }
+    one.close()
+    two.close()
+  }
+
+  // @feature:tasks.instant-edits
+  @Test func withoutItsServerItOpensAndKeepsWhatIsDone() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let one = await phone.session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    try await wait("the Inbox") { one.browse.shown.model?.inbox != nil }
+    let inbox = try #require(one.browse.shown.model?.inbox?.id)
+    #expect(await one.sync())
+    one.close()
+
+    // One that refuses, then one that takes the call and never answers.
+    var added: [String] = []
+    for gone in [try #require(URL(string: "http://127.0.0.1:9")), try silence()] {
+      try move(phone, to: gone)
+      let began = ContinuousClock.now
+      let away = await phone.session()
+      #expect(away.phase == .open)
+      away.visible(true)
+      try await wait("the Inbox") { away.browse.shown.model?.inbox?.id == inbox }
+      added.append(try #require(await away.add("Task \(added.count) today", from: .list(inbox))))
+      // Nothing here waited for the server.
+      #expect(ContinuousClock.now - began < .seconds(5))
+      away.close()
+    }
+
+    try move(phone, to: server)
+    let back = await phone.session()
+    #expect(await back.sync())
+    let other = await Device().session()
+    #expect(await other.signIn(server: server, email: email, password: password) == .signedIn)
+    let today = ScreenModel<Today>(.today, other.hub)
+    let showing = Task { await today.run() }
+    defer { showing.cancel() }
+    try await wait("both tasks on the other device") {
+      Set(today.shown.model?.groups.flatMap(\.rows).map(\.id) ?? []) == Set(added)
+    }
+    back.close()
+    other.close()
+  }
+
+  // @feature:sync.merge
+  @Test func editsOfOneTaskOnTwoDevicesBothStay() async throws {
+    let server = try #require(server)
+    let one = await Device().session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let list = try #require(await one.createList("Home"))
+    let id = try #require(await one.add("Water the plants", from: .list(list)))
+    #expect(await one.sync())
+    let two = await Device().session()
+    #expect(await two.signIn(server: server, email: email, password: password) == .signedIn)
+
+    let (a, b) = (ScreenModel<ListScreen>(.list(list), one.hub), ScreenModel<ListScreen>(.list(list), two.hub))
+    let showing = [Task { await a.run() }, Task { await b.run() }]
+    defer { for s in showing { s.cancel() } }
+    func row(_ m: ScreenModel<ListScreen>) -> TaskRow? { m.shown.model?.parts.flatMap(\.rows).first?.task }
+    try await wait("the task on both") { row(a)?.id == id && row(b)?.id == id }
+    one.retitle(try #require(row(a)), "Water the ferns")
+    two.prioritise([id], 3)
+    for _ in 0..<3 {
+      #expect(await one.sync())
+      #expect(await two.sync())
+    }
+    for m in [a, b] {
+      try await wait("both edits") { row(m)?.title == "Water the ferns" && row(m)?.priority == 3 }
+    }
+    one.close()
+    two.close()
+  }
+
+  /// On screen from the start, the stream's first event asks for a sync of its own.
+  @Test func aFirstSignInOnScreenMakesOneInbox() async throws {
+    let server = try #require(server)
+    for _ in 0..<5 {
+      let s = await Device().session()
+      s.visible(true)
+      let email = "\(UUID().uuidString.lowercased())@example.com"
+      async let up = s.signUp(server: server, email: email, password: password)
+      while s.phase == .welcome || s.phase == .opening {
+        s.online()
+        s.visible(true)
+        try await Task.sleep(for: .milliseconds(1))
+      }
+      #expect(await up == .signedIn)
+      try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
+      #expect(await s.sync())
+      #expect(s.browse.shown.model?.areas.flatMap(\.lists).isEmpty == true)
+      s.close()
+    }
+  }
+
+  /// Ended from another device: the data stays, and logging out still works.
+  @Test func anEndedSessionKeepsTheDataUntilLoggedOut() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let s = await phone.session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    s.visible(true)
+    try await wait("the stream") { s.listening }
+    let profile = try JSON(text: String(decoding: #require(phone.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: server.appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    let token = try #require(profile["token"]?.string)
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+
+    #expect(await !s.sync())
+    #expect(s.sessionEnded)
+    let list = try #require(await s.createList("Home"))
+    #expect(s.phase == .open)
+    try await wait("the list") {
+      s.browse.shown.model?.areas.flatMap(\.lists).map(\.id) == [list]
+    }
+    guard case .unsynced = await s.signOut() else {
+      Issue.record("changes were dropped without a word")
+      return
+    }
+    // It stays logged in, so it goes on trying.
+    #expect(s.stream?.started == true)
+    #expect(await s.signOut(force: true) == .signedOut)
+    #expect(s.stream == nil)
+    #expect(phone.files.isEmpty)
   }
 
   @Test func aWrongPasswordLeavesNothingBehind() async throws {

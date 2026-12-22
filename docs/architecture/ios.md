@@ -11,7 +11,7 @@ Part of [the architecture](../architecture.md).
   - `Driver.swift` is the driver loop ([the contract](../../crates/docs/core-pattern.md)): `update` gives requests, each is carried out and answered once with `resolve`. The core runs on one serial queue, the store's requests on another (`SqliteStore.carryOut`, sealed SQLite from `ensydo-store-sqlite`, whose rows go straight back to the core without passing through Swift), a server's through `Transport`. In local mode that's `NoServer`, which answers "offline".
   - `Screens.swift`: `ScreenModel` holds one screen as the core tells it (Today, Browse, a list), decoded off the main thread. A view shows it with `.task { await model.run() }`; the screen is open in the core for as long as the view is there, and is read again when the core says that it changed.
   - `Session.swift`: the app's state (opening, welcome, open, failed) and what a user can do. Every change is a core event ([DR-2](../decisions/2026-12-21-every-user-change-is-a-core-event.md)); Swift builds no records.
-- **`Ensydo`:** the app. System navigation, sheets and Dynamic Type; colours from Android's `Tokens.kt`, which come from the web's CSS (`scripts/tokens.ts`); Lucide icons from the shapes Android ships.
+- **`Ensydo`:** the app. System navigation, sheets and Dynamic Type; colours, type, corners, sizes and motion from Android's `Tokens.kt` and `Theme.kt`, which come from the web's CSS (`scripts/tokens.ts` writes `Look/Tokens.swift`; type grows with Dynamic Type, `Look/Type.swift`); Lucide icons from the shapes Android ships.
 
 ## Local mode
 
@@ -23,7 +23,7 @@ A profile that doesn't open (a wrong or missing key) is kept and shown as such, 
 
 The password goes to the core, which derives the login keys; the server never gets it. The store is made before the server answers, so a sign-in keeps its profile under `unfinished` in the Keychain until it went through: a start that finds one removes its store. The session's token is in the Keychain with the profile.
 
-Later starts unlock with what's on the device and open the app; the sync runs behind it (`SyncPoll`: at once, then with a growing pause while the app is on screen, 0.8 s after a change, and when the network is back). Signing out syncs first and asks before it drops changes the server doesn't have, then removes the store. Making an account is only on the web so far.
+Later starts unlock with what's on the device and open the app; the sync runs behind it (`SyncPoll`): at once, 0.8 s after a change, when the network is back, and when the server's event stream (`SyncStream`, open while the app is on screen) says that another device changed something. Without the stream it polls with a growing pause. A login the server ended (`Session.sessionEnded`) stops the sync and nothing else: the data stays until the user logs out. Signing out syncs first and asks before it drops changes the server doesn't have, then removes the store. Making an account is only on the web so far.
 
 `close()` lets a write that's under way finish (it's a read and then a write), and drops what the server still answers.
 

@@ -90,4 +90,83 @@ struct SyncPollTests {
     #expect(poll.pause == 15)
     poll.stop()
   }
+
+  @MainActor private final class Time {
+    var now = 1000.0
+    var reconnects = 0
+  }
+
+  private func live(_ server: Server, _ time: Time, random: Double = 0.5) -> SyncPoll {
+    SyncPoll(
+      sync: server.sync, reconnect: { time.reconnects += 1 }, random: { random }, now: { time.now })
+  }
+
+  @Test func whileTheStreamIsUpNothingIsPolled() async throws {
+    let (server, time) = (Server(), Time())
+    let poll = live(server, time)
+    poll.run()
+    try await until { poll.pause == 30 }
+    // Connected: one sync for what was pushed before, then only the watch for silence.
+    poll.heard("ready")
+    try await until { server.syncs == 2 && poll.pause == 60 }
+    time.now += 25
+    poll.heard("ping")
+    #expect(poll.pause == 60)
+    poll.heard("sync")
+    try await until { server.syncs == 3 && poll.pause == 60 }
+    poll.down()
+    #expect(!poll.live)
+    #expect(poll.pause == 30)
+    poll.stop()
+  }
+
+  @Test func anEventWhileASyncRunsGetsOneOfItsOwn() async throws {
+    let (server, time) = (Server(), Time())
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    server.gate = gate
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 }
+    poll.heard("sync")
+    open.finish()
+    try await until { server.syncs == 2 && poll.pause == 60 }
+    poll.stop()
+  }
+
+  @Test func afterAShortCutItCatchesUpAtARandomMoment() async throws {
+    let (server, time) = (Server(), Time())
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 60 }
+    poll.down()
+    time.now += 10
+    poll.heard("ready")
+    #expect(poll.pause == 15)
+    #expect(server.syncs == 1)
+    // Something new needn't wait for it, and is the catch-up too.
+    poll.heard("sync")
+    try await until { server.syncs == 2 && poll.pause == 60 }
+    // A long cut is caught up with at once.
+    poll.down()
+    time.now += 200
+    poll.heard("ready")
+    try await until { server.syncs == 3 }
+    poll.stop()
+  }
+
+  @Test func aStreamGoneQuietIsConnectedAnew() async throws {
+    let (server, time) = (Server(), Time())
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 60 }
+    poll.online()
+    try await until { server.syncs == 2 && poll.pause == 60 }
+    #expect(time.reconnects == 0)
+    time.now += 61
+    poll.online()
+    #expect(time.reconnects == 1)
+    #expect(!poll.live)
+    try await until { server.syncs == 3 && poll.pause == 30 }
+    poll.stop()
+  }
 }
