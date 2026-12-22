@@ -13,11 +13,15 @@ mod common;
 use std::sync::LazyLock;
 
 use common::{Clock, Phone, Server};
+use ensydo_core::Event;
 use ensydo_core::features::account::{
     EmailCodePurpose, Event as AccountEvent, Handover, Outcome, ResetStep, Sensitive, safety_code,
 };
+use ensydo_core::features::lists;
+use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_kernel::keys::unwrap_recovery_slot;
 use ensydo_kernel::sodium::Key;
+use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_server::auth::new_token;
 use ensydo_types::keys::KeyBlob;
 use serde_json::{Value, json};
@@ -370,6 +374,53 @@ fn sign_out_refuses_unsynced_changes() {
     let user_id = phone.user_id.clone();
     let out = phone.account(&server, AccountEvent::Unlock { now, user_id });
     assert_eq!(out, Outcome::Unlocked { unlocked: false });
+}
+
+/// A change in a list leaves activity history waiting on the device (`history_hold_ms`): signing
+/// out pushes it along and doesn't ask about it (K5EMCfye).
+#[test]
+fn sign_out_takes_the_waiting_history_along() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, _) = signed_up(&server, &clock, "one", true);
+    let now = phone.now();
+    phone.run(&server, Event::Lists(lists::Event::EnsureInbox { now }));
+    let inbox = phone
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+        .unwrap()
+        .space_id;
+    let now = phone.now();
+    let task = SyncEvent::Write {
+        now,
+        record: RecordRef {
+            space_id: inbox,
+            id: "00000000-0000-4000-8000-000000000002".into(),
+            // The list's current key.
+            key_id: String::new(),
+        },
+        fields: serde_json::Map::from_iter([
+            ("title".to_owned(), json!("y")),
+            ("order".to_owned(), json!("a")),
+        ]),
+    };
+    assert_eq!(phone.sync_call(&server, task), None);
+    assert_eq!(phone.sync(&server), None);
+    // The history of it is still here after a sync.
+    let waiting = phone.store.dirty().unwrap();
+    let kinds: Vec<_> = waiting
+        .iter()
+        .map(|r| r.payload.as_ref().unwrap()["type"].clone())
+        .collect();
+    assert_eq!(kinds, [json!("log")]);
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::SignOut { now, force: false });
+    assert_eq!(out, Outcome::SignedOut);
 }
 
 fn decode_base32(text: &str) -> Vec<u8> {
