@@ -17,6 +17,8 @@
     <string name="clear_named">Remove %1$s</string>
     <string name="action_back">Back</string>
     <string name="remove_dates">Clear dates</string>
+    <!-- Native only -->
+    <string name="make_routine">Make it a routine</string>
     <string name="repeat_never">Never</string>
     <string name="repeat_unit_day">Day</string>
     <string name="repeat_unit_week">Week</string>

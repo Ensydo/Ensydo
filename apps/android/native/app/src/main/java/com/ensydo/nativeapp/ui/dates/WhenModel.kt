@@ -49,6 +49,8 @@ data class WhenModel(
     /** The reminders before the start and the deadline, earliest first, and those to add. */
     val reminders: Reminders = Reminders(),
     val deadlineReminders: Reminders = Reminders(),
+    /** The task's title, for "Make it a routine"; null without one, for several tasks and for a note. */
+    val title: String? = null,
 ) {
     /** Anything set that Clear takes away. */
     val any: Boolean get() = start != null || deadline != null || someday || repeats
@@ -77,6 +79,7 @@ data class WhenModel(
                 next = card.optJSONArray("next")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
                 reminders = reminders(card.optJSONArray("reminders"), card.optJSONObject("reminderChoices")),
                 deadlineReminders = reminders(card.optJSONArray("deadlineReminders"), card.optJSONObject("deadlineReminderChoices")),
+                title = row.text("title")?.takeIf { it.isNotBlank() && row.text("kind") != "note" },
             )
         }
 
@@ -125,6 +128,7 @@ data class WhenModel(
             left = if (r.isNull("left")) null else r.optInt("left"),
             paused = r.optBoolean("paused"),
             nextLine = r.optString("nextLine", "dates"),
+            routine = r.optBoolean("routine"),
         )
 
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
@@ -270,6 +274,8 @@ data class RepeatFacts(
     val paused: Boolean,
     /** The summary's second line: `dates`, `none`, `workdayAfterDone`, `daysAfterDone` or `afterDone`. */
     val nextLine: String,
+    /** A routine can have this rhythm (the core says so): "Make it a routine" is offered. */
+    val routine: Boolean = false,
 )
 
 /**

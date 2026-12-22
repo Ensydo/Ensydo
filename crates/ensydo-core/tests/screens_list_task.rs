@@ -570,6 +570,36 @@ fn card_picker_says_how_a_repeat_runs() {
     assert_eq!((monthly.paused, monthly.next_line.as_str()), (true, "none"));
 }
 
+// @feature:tasks.repeat @feature:habits.create
+#[test]
+fn a_repeat_says_whether_a_routine_can_have_its_rhythm() {
+    let can = |repeat: Value| {
+        card(&card_view(
+            &json!({ "start": { "date": "2026-12-15", "time": null }, "repeat": repeat }),
+            vec![],
+        ))
+        .picker
+        .repeat
+        .unwrap()
+        .routine
+    };
+    assert!(can(json!({ "freq": "daily", "interval": 3 })));
+    assert!(can(
+        json!({ "freq": "weekly", "interval": 1, "days": [1, 3] })
+    ));
+    assert!(can(json!({ "freq": "weekly", "interval": 2 })));
+    assert!(can(json!({ "freq": "monthly", "interval": 1 })));
+    assert!(can(json!({ "freq": "yearly", "interval": 1 })));
+    // A routine has no weekdays in every second week, no last day of the month, and at most 999.
+    assert!(!can(
+        json!({ "freq": "weekly", "interval": 2, "days": [1, 3] })
+    ));
+    assert!(!can(
+        json!({ "freq": "monthly", "interval": 1, "day": 31, "last": true })
+    ));
+    assert!(!can(json!({ "freq": "yearly", "interval": 84 })));
+}
+
 #[test]
 fn card_reminders_sorted_with_when_they_fire() {
     // Berlin is UTC+1 in winter: 2026-12-20 10:00 is 09:00 UTC.
