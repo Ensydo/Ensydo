@@ -38,6 +38,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.load_failed = false;
             s.load_error = None;
             s.behind = false;
+            s.loads_open = 0;
             s.stale.clear();
             // The kept screens first, then every record.
             fx.ask(
@@ -214,6 +215,7 @@ pub fn resolve(
             if generation != s.generation {
                 return Ok(());
             }
+            s.loads_open = s.loads_open.saturating_sub(1);
             // Only what moved goes to the builder: a record at the `rev` and `seq` it has is as it
             // was, one it knows newer is kept (a write read again meanwhile: `take`), one the
             // read doesn't have went (a list left, a purge).
@@ -321,6 +323,7 @@ pub fn resolve(
             if !s.kept.is_empty() {
                 calendars::read_ahead(&mut s.calendars, fx);
             }
+            s.loads_open += 1;
             fx.ask(
                 Effect::Storage(StorageOp::All),
                 crate::Waiting::Screens(Waiting::Load { generation }),
@@ -349,6 +352,9 @@ pub fn resolve(
             Answer::Failed { message },
         ) => {
             if generation == s.generation {
+                if matches!(waiting, Waiting::Load { .. }) {
+                    s.loads_open = s.loads_open.saturating_sub(1);
+                }
                 s.load_failed = !s.loaded && matches!(waiting, Waiting::Load { .. });
                 let error = ViewError::Shell { message };
                 if s.load_failed {

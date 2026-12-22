@@ -739,6 +739,12 @@ pub struct Screens {
     /// A sync ended while the first read was on its way, which may have missed what it removed:
     /// every record is read again after it.
     behind: bool,
+    /// Reads of every record after a sync ([`Screens::reload`]) not answered yet: until they
+    /// are, the records are the ones from before the sync.
+    loads_open: u32,
+    /// A reminder upload asked while [`Screens::loads_open`]: sent once they're in, so the
+    /// server isn't told a schedule from before the sync (its time, ms).
+    upload_at: Option<i64>,
     /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.

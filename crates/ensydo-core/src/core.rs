@@ -225,9 +225,14 @@ impl Core {
                 );
             }
             #[cfg(feature = "screens")]
-            Event::Reminder(e) => {
-                reminder::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx);
-            }
+            Event::Reminder(e) => match e {
+                // After a sync the records are read again: the schedule waits for them, else it
+                // would still have what the sync changed (a task done elsewhere, a1jkqT0O).
+                reminder::Event::Upload { now } if self.screens.reloading() => {
+                    self.screens.upload_after_load(now);
+                }
+                e => reminder::update(&self.checkins, &self.screens, &mut self.sync, e, &mut fx),
+            },
             #[cfg(feature = "screens")]
             Event::Routine(e) => {
                 routine::update(
@@ -305,6 +310,16 @@ impl Core {
                     screens::follow(&mut self.screens, &mut fx, wrote);
                     follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
+                    if let Some(now) = self.screens.upload_due() {
+                        let upload = reminder::Event::Upload { now };
+                        reminder::update(
+                            &self.checkins,
+                            &self.screens,
+                            &mut self.sync,
+                            upload,
+                            &mut fx,
+                        );
+                    }
                 }
                 let out = fx.finish();
                 Ok(self.commit(out))
