@@ -657,6 +657,36 @@ pub(super) async fn decline(
     Ok(())
 }
 
+/// Someone out of a list takes along what still reaches it for them: their agents (which act for
+/// them, with a key of their own to it) and the invitations they sent by email. How many agents
+/// went.
+pub(super) async fn drop_agents(
+    tx: &impl GenericClient,
+    space: Uuid,
+    user: Uuid,
+) -> Result<u64, ApiError> {
+    let gone = tx
+        .execute(
+            "delete from space_members where space_id = $1 and role <> 'owner'
+               and user_id in (select id from users where owner_id = $2)",
+            &[&space, &user],
+        )
+        .await?;
+    tx.execute(
+        "delete from space_shares where space_id = $1
+           and (to_user in (select id from users where owner_id = $2)
+             or from_user in (select id from users where owner_id = $2))",
+        &[&space, &user],
+    )
+    .await?;
+    tx.execute(
+        "delete from pending_shares where space_id = $1 and from_user = $2",
+        &[&space, &user],
+    )
+    .await?;
+    Ok(gone)
+}
+
 /// `removeMember`: the owner removes someone else, or a member leaves; an invitation is withdrawn
 /// the same way, by the owner or whoever sent it; a person takes their own agent out of any list.
 /// The owner can't leave. Returns the users to notify.
@@ -722,6 +752,10 @@ pub(super) async fn remove_member(
         .iter()
         .any(|r| r.try_get::<_, String>("kind").is_ok_and(|k| k == "invite"));
     if gone > 0 || invite_gone {
+        mark_rekey(&*tx, space).await?;
+    }
+    let agents = drop_agents(&*tx, space, user).await?;
+    if agents > 0 && gone == 0 && !invite_gone {
         mark_rekey(&*tx, space).await?;
     }
     // Left (or taken out of) a list shared with their groups: not invited to it again.
@@ -826,6 +860,16 @@ pub(super) async fn set_role(
             &[&role, &space, &user],
         )
         .await?;
+    if role == "viewer" {
+        // Their agents act for them: no more than they may.
+        tx.execute(
+            "update space_members set role = 'viewer'
+             where space_id = $1 and role = 'editor'
+               and user_id in (select id from users where owner_id = $2)",
+            &[&space, &user],
+        )
+        .await?;
+    }
     let invited = if member > 0 {
         0
     } else {

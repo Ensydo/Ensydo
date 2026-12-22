@@ -123,11 +123,12 @@ pub fn client_otlp(signal: Signal, raw: &[u8], user_id: &str) -> Option<String> 
         else {
             return None;
         };
-        let service = attributes
+        // Exactly one: which of two a collector takes is its own choice.
+        let mut services = attributes
             .iter()
-            .find(|a| key_of(a) == Some("service.name"))
-            .and_then(string_value);
-        if service != Some(CLIENT_SERVICE) {
+            .filter(|a| key_of(a) == Some("service.name"))
+            .map(string_value);
+        if services.next() != Some(Some(CLIENT_SERVICE)) || services.next().is_some() {
             return None;
         }
         attributes.retain(kept);
@@ -355,5 +356,14 @@ mod tests {
                 "{{\"resourceMetrics\":[{{\"resource\":{{\"attributes\":[{{\"key\":\"service.name\",\"value\":{{\"stringValue\":\"ensydo-web\"}}}},{{\"key\":\"user.id\",\"value\":{{\"stringValue\":\"{USER}\"}}}}]}},\"n\":[1700000000000000000,100,1.5e-7,0,1e+21,0.1,\"\\u001f\u{2028}é\"]}}]}}"
             )
         );
+    }
+
+    #[test]
+    fn a_second_service_name_is_refused() {
+        let body = json!({ "resourceSpans": [resource(&json!([
+            { "key": "service.name", "value": { "stringValue": "ensydo-web" } },
+            { "key": "service.name", "value": { "stringValue": "ensydo" } },
+        ]))] });
+        assert_eq!(otlp(Signal::Traces, &body), None);
     }
 }
