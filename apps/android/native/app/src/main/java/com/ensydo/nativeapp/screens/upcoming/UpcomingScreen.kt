@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.screens.list.DROP_ANSWER_MS
 import com.ensydo.nativeapp.screens.list.DropGap
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.Shown
+import com.ensydo.nativeapp.screens.list.dropRest
 import com.ensydo.nativeapp.screens.list.dropShift
 import com.ensydo.nativeapp.screens.list.dropShifts
 import com.ensydo.nativeapp.screens.list.liftPlaces
@@ -97,6 +98,7 @@ import com.ensydo.nativeapp.ui.PagePin
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.rememberRowGlide
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -286,6 +288,16 @@ fun UpcomingContent(
                 }
             },
             settled = settled,
+            rest = derivedStateOf {
+                val s = slot
+                val l = lifted
+                if (landing == null || s == null || l == null || settled.value) {
+                    null
+                } else {
+                    val (from, top) = liftedPlace()
+                    l.first to dropRest(listState.layoutInfo.visibleItemsInfo.map { Shown(it.key, it.index, it.offset) }, from, top, l.second, s.y)
+                }
+            },
             landing = derivedStateOf { landing != null },
             places = derivedStateOf {
                 val s = slot
@@ -314,6 +326,7 @@ fun UpcomingContent(
     // Off the page: on the bar's Browse, or onto another list in Browse (tasks.move).
     val listDrop = LocalListDrop.current
     var away by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     fun aim() {
         val m = shown ?: return
@@ -329,6 +342,8 @@ fun UpcomingContent(
         slot = next
     }
     val drop by rememberUpdatedState(onDropDay)
+    // Let go, the row glides from the finger into the gap (on the page: the new order may make it another item).
+    val glide = rememberRowGlide()
     val rowDrag = remember(onDropDay != null) {
         if (onDropDay == null) {
             null
@@ -365,6 +380,7 @@ fun UpcomingContent(
                     dragging = null
                     away = false
                     val moved = listDrop?.end(dropped && d != null) == true
+                    gone = moved
                     val day = s?.let { shown?.drops?.get(it.part) }
                     if (!moved && dropped && d != null && day != null) {
                         landing = held
@@ -373,6 +389,8 @@ fun UpcomingContent(
                         clearLift()
                     }
                 },
+                glide = glide,
+                rest = { if (gone) null else gap.rest.value?.second?.toFloat() ?: 0f },
             )
         }
     }

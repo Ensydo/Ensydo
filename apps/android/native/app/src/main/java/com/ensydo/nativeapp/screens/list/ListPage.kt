@@ -105,6 +105,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SwipeRow
+import com.ensydo.nativeapp.ui.rememberRowGlide
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -372,6 +373,16 @@ fun ListContent(
                 }
             },
             settled = settled,
+            rest = derivedStateOf {
+                val s = slot
+                val l = lifted
+                if (landing == null || s == null || l == null || settled.value) {
+                    null
+                } else {
+                    val (from, top) = liftedPlace()
+                    l.first to dropRest(listState.layoutInfo.visibleItemsInfo.map { Shown(it.key, it.index, it.offset) }, from, top, l.second, s.y)
+                }
+            },
             landing = derivedStateOf { landing != null },
             places = derivedStateOf {
                 val s = slot
@@ -400,6 +411,7 @@ fun ListContent(
     // Off the list: on the bar's Browse, or onto another list in Browse (tasks.move).
     val listDrop = LocalListDrop.current
     var away by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     fun aim() {
         val m = shownModel ?: return
@@ -413,6 +425,8 @@ fun ListContent(
         slot = next
     }
     val drop by rememberUpdatedState(onDrop)
+    // Let go, the row glides from the finger into the gap (on the page: the new order may make it another item).
+    val glide = rememberRowGlide()
     val rowDrag = remember(onDrop != null) {
         if (onDrop == null) {
             null
@@ -450,6 +464,7 @@ fun ListContent(
                     dragging = null
                     away = false
                     val moved = listDrop?.end(dropped && d != null) == true
+                    gone = moved
                     if (!moved && dropped && d != null && s != null) {
                         landing = shownModel
                         drop?.invoke(d.first, s)
@@ -458,6 +473,8 @@ fun ListContent(
                     }
                 },
                 step = { id, up -> shownModel?.let { dropStep(it, id, up) }?.let { s -> { drop?.invoke(id, s) } } },
+                glide = glide,
+                rest = { if (gone) null else gap.rest.value?.second?.toFloat() ?: 0f },
             )
         }
     }
@@ -742,12 +759,14 @@ private val INDENT = 24.dp
 /**
  * Where a lifted row would drop (dZMelzwY): how far each item moves ([shifts]), whether the
  * dropped order has just arrived ([settled]: the shifts end at once) and whether a drop is waiting
- * for it ([landing]: the rows' placement doesn't animate, the shifts already showed the move).
+ * for it ([landing]: the rows' placement doesn't animate, the shifts already showed the move) with
+ * the let-go row in the gap ([rest]: its item and how far that is from its place).
  */
 class DropGap(
     val shifts: State<Map<Any, Int>> = mutableStateOf(emptyMap()),
     val settled: State<Boolean> = mutableStateOf(false),
     val landing: State<Boolean> = mutableStateOf(false),
+    val rest: State<Pair<Any, Int>?> = mutableStateOf(null),
     /** In groups: the rows and headings beside the lifted row and its gap, by item key, where they'd stand after the drop. */
     val places: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap()),
 )
@@ -800,8 +819,13 @@ internal fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
     val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
     // The new order arrived: the shift ends in the frame the rows take their new places.
     val snap = gap.settled.value
-    LaunchedEffect(target) { if (snap) y.snapTo(target) else y.animateTo(target, spec) }
-    return graphicsLayer { translationY = if (gap.settled.value) 0f else y.value }
+    // The let-go row stands in the gap at once: its way there from the finger is the row's own ([RowGlide]).
+    val rest by remember(key, gap) { derivedStateOf { gap.rest.value?.takeIf { it.first == key }?.second?.toFloat() } }
+    LaunchedEffect(target, rest) {
+        val at = rest
+        if (at != null) y.snapTo(at) else if (snap) y.snapTo(target) else y.animateTo(target, spec)
+    }
+    return graphicsLayer { translationY = if (gap.settled.value) 0f else rest ?: y.value }
 }
 
 /** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
