@@ -31,11 +31,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ensydo_kernel::account::{
-    LoginWrapKeys, bind_device, open_password_keys, unlock_from_session, unlock_on_device,
+    LoginWrapKeys, bind_device, bind_local, is_bound, open_password_keys, unlock_from_session,
+    unlock_on_device,
 };
 use ensydo_kernel::keys::{
-    KeyError, PARAMS_BEFORE, checked_login_params, unwrap_recovery_slot, uses_login_key,
-    wrap_with_login_key,
+    KeyError, PARAMS_BEFORE, checked_login_params, generate_key, unwrap_recovery_slot,
+    uses_login_key, wrap_with_login_key,
 };
 use ensydo_kernel::legacy_labels::AllLoginKeys;
 use ensydo_kernel::random::Random;
@@ -197,6 +198,15 @@ pub enum Event {
         /// The time.
         now: i64,
         /// The user.
+        user_id: String,
+    },
+    /// Local mode's Get started, without an account or a server (the web's local profile): makes
+    /// the profile's master key and keeps it on this device, then ends as an unlock does. A
+    /// store that already holds a master key keeps it: it's opened, never replaced.
+    StartLocal {
+        /// The time.
+        now: i64,
+        /// The profile's user id, a random UUID the shell made and keeps.
         user_id: String,
     },
     /// Signs out (`app.logout`): refuses while records wait to be pushed unless `force`, then
@@ -379,6 +389,7 @@ impl Event {
             | Self::SignIn { now, .. }
             | Self::TwoStep { now, .. }
             | Self::Unlock { now, .. }
+            | Self::StartLocal { now, .. }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
             | Self::Methods { now }
@@ -405,6 +416,7 @@ impl Event {
             Self::SignIn { .. } => Call::SignIn,
             Self::TwoStep { .. } => Call::TwoStep,
             Self::Unlock { .. } => Call::Unlock,
+            Self::StartLocal { .. } => Call::StartLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
             Self::Methods { .. } => Call::Methods,
@@ -452,6 +464,8 @@ pub enum Call {
     TwoStep,
     /// [`Event::Unlock`]
     Unlock,
+    /// [`Event::StartLocal`].
+    StartLocal,
     /// [`Event::SignOut`]
     SignOut,
     /// [`Event::ChangePassword`]
@@ -816,6 +830,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             challenge, code, ..
         } => two_step(ctx, &challenge, &code).await,
         Event::Unlock { user_id, .. } => unlock(ctx, &user_id).await,
+        Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::SignOut { force, .. } => sign_out(ctx, force).await,
         Event::ChangePassword {
             email,
@@ -1358,6 +1373,29 @@ async fn unlock(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
         }
         None => Ok(Outcome::Unlocked { unlocked: false }),
     }
+}
+
+/// [`Event::StartLocal`]: a new master key kept on this device, or the one it already holds. A
+/// sealed key that doesn't open is left as it is (`unlocked` false), never written over.
+async fn start_local(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
+    let failed = |e| Failure::from_engine(&e);
+    if is_bound(&ctx.meta).await.map_err(failed)? {
+        let key = unlock_on_device(&mut ctx.rng, &ctx.meta, user_id)
+            .await
+            .map_err(failed)?;
+        if let Some(key) = &key {
+            keep_master_key(ctx, key)?;
+        }
+        return Ok(Outcome::Unlocked {
+            unlocked: key.is_some(),
+        });
+    }
+    let master_key = generate_key(&mut ctx.rng);
+    bind_local(&mut ctx.rng, &ctx.meta, user_id, master_key.as_slice())
+        .await
+        .map_err(failed)?;
+    keep_master_key(ctx, master_key.as_slice())?;
+    Ok(Outcome::Unlocked { unlocked: true })
 }
 
 /// Forgets the account on this device: the store, the master key, a pending sign-in. The
