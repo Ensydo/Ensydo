@@ -76,13 +76,17 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
 
 public struct Today: Hashable, Sendable, Decodable {
   public struct Group: Hashable, Sendable, Decodable, Identifiable {
-    public let listId: String
-    public let name: String
-    public let icon: ListIcon
-    public let color: String?
-    public let inbox: Bool
+    public struct List: Hashable, Sendable, Decodable {
+      public let listId: String
+      public let name: String
+      public let icon: ListIcon
+      public let color: String?
+      public let inbox: Bool
+    }
+    /// Always there while this app has no View options: Today is grouped by list until chosen.
+    public let list: List?
     public let rows: [TaskRow]
-    public var id: String { listId }
+    public var id: String { list?.listId ?? "" }
   }
   public let today: String
   /// When the day turns (ms): the core wants a `tick` then.
