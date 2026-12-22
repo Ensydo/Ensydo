@@ -7,15 +7,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
+import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Merge
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Split
 import com.ensydo.nativeapp.ui.lucide.Users
-import com.ensydo.nativeapp.ui.switchColors
 import com.ensydo.nativeapp.ui.tap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -407,7 +406,6 @@ private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
                         checked = w.inTurns,
                         onCheckedChange = { change(EditorChanges.turn(w.person.id, it)) },
                         enabled = !w.fixed,
-                        colors = switchColors(),
                         modifier = Modifier.testTag("routine-editor-turn-${w.person.id}").semantics { contentDescription = label },
                     )
                 }
@@ -542,7 +540,7 @@ private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 text = { Txt(p.says?.let { oftenLabel(it) } ?: stringResource(R.string.repeat_custom), Type.row, c.foreground) },
                 onClick = { change(EditorChanges.preset(p.id)) },
                 modifier = Modifier.fillMaxWidth().testTag("routine-editor-preset-${p.id}").semantics { selected = p.on },
-                trailingIcon = { if (p.on) Ico(LucidePaths.Check, c.primary, 16.dp) },
+                trailingIcon = { if (p.on) Ico(LucidePaths.Check, c.primaryText, 16.dp) },
                 contentPadding = ROW_INSET,
             )
         }
@@ -720,7 +718,7 @@ private fun Select(label: String, options: List<String>, on: String, tag: String
                         if (o != on) onPick(o)
                     },
                     modifier = Modifier.testTag("$tag-$o"),
-                    trailingIcon = { if (o == on) Ico(LucidePaths.Check, c.primary, 16.dp) },
+                    trailingIcon = { if (o == on) Ico(LucidePaths.Check, c.primaryText, 16.dp) },
                 )
             }
         }

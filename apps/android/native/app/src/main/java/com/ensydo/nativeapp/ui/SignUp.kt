@@ -124,7 +124,7 @@ internal fun ColumnScope.RecoveryKeyBody(key: RecoveryKey, onDone: () -> Unit) {
     Txt(
         stringResource(if (copied) R.string.action_copied else R.string.action_copy),
         Type.row,
-        c.primary,
+        c.primaryText,
         Modifier
             .align(Alignment.CenterHorizontally)
             .padding(8.dp)

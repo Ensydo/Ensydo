@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
@@ -37,15 +38,22 @@ internal fun Choice(
                 icon = {
                     icon?.invoke(o)?.let { (paths, ink) -> Ico(paths, ink, 16.dp) }
                 },
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = c.segmentOn,
-                    activeContentColor = c.foreground,
-                    activeBorderColor = c.border,
-                    inactiveContainerColor = c.fillQuiet,
-                    inactiveContentColor = c.mutedForeground,
-                    inactiveBorderColor = c.border,
-                ),
+                colors = segmentColors(),
             ) { Txt(label(o), Type.row, if (o == on) c.foreground else c.mutedForeground) }
         }
     }
+}
+
+/** The segments' colours, for every segmented control: the chosen part on `segment-on`, the rest on the quiet track. */
+@Composable
+internal fun segmentColors(): SegmentedButtonColors {
+    val c = LocalColors.current
+    return SegmentedButtonDefaults.colors(
+        activeContainerColor = c.segmentOn,
+        activeContentColor = c.foreground,
+        activeBorderColor = c.border,
+        inactiveContainerColor = c.fillQuiet,
+        inactiveContentColor = c.mutedForeground,
+        inactiveBorderColor = c.border,
+    )
 }
