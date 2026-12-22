@@ -699,7 +699,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     // @feature:views.url-links
-                    moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty(),
+                    moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
+                        cardActionEntries(vm, req.task, card, shared = cardPeople?.takeIf { it.list == cardList }?.canAssign == true),
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,

@@ -77,6 +77,8 @@ data class CardModel(
     val comments: CardComments = CardComments(),
     /** Its section's name; null: in none, or pinned. */
     val section: String? = null,
+    /** The user follows it (its comments and completion are told). */
+    val following: Boolean = false,
 ) {
     companion object {
         /** The core's task card. */
@@ -98,6 +100,7 @@ data class CardModel(
             CardAttachment.parseAll(json),
             CardComments.parse(json),
             json.optJSONObject("section")?.optString("name"),
+            json.optBoolean("following"),
         )
     }
 }
