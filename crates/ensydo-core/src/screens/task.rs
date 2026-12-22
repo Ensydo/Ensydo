@@ -417,6 +417,9 @@ pub struct RepeatFacts {
     /// The summary's second line (`nextLine`): `dates` (the card's `next`), `none`,
     /// `workdayAfterDone`, `daysAfterDone` (`days`) or `afterDone` (`freq`, `interval`).
     pub next_line: String,
+    /// A routine can have this rhythm (`routine_editor::can_have`): the page offers to make it one.
+    #[serde(default)]
+    pub routine: bool,
 }
 
 /// The When chip's facts (`menu-model.ts` `day` and `tone`).
@@ -876,7 +879,7 @@ pub(crate) fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts
     } else {
         "dates"
     };
-    RepeatFacts {
+    let mut facts = RepeatFacts {
         unit,
         interval,
         workdays,
@@ -912,8 +915,11 @@ pub(crate) fn repeat_facts(rule: &Rule, start: &str, today: &str) -> RepeatFacts
         left: rule.get("left").and_then(Value::as_i64),
         paused,
         next_line: next_line.to_owned(),
+        routine: false,
         freq,
-    }
+    };
+    facts.routine = super::routine_editor::can_have(&facts);
+    facts
 }
 
 /// The When picker's facts (`DueEditor.svelte`'s `tiles`, `deadlineTiles`, `countdown`, and

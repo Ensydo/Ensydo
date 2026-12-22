@@ -17,6 +17,8 @@
     <string name="clear_named">%1$s entfernen</string>
     <string name="action_back">Zurück</string>
     <string name="remove_dates">Datum entfernen</string>
+    <!-- Native only -->
+    <string name="make_routine">Als Routine anlegen</string>
     <string name="repeat_never">Nie</string>
     <string name="repeat_unit_day">Tag</string>
     <string name="repeat_unit_week">Woche</string>

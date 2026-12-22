@@ -26,6 +26,7 @@ use super::routine_day::Person;
 use super::routine_taps::MAX_DAY_AMOUNT;
 use super::routines::list_people;
 use super::routines_page::OftenSays;
+use super::task::RepeatFacts;
 
 type Obj = Map<String, Value>;
 
@@ -600,7 +601,7 @@ pub struct Given {
 }
 
 /// A task's repeat as its repeat page has it (the facts of
-/// [`RepeatFacts`](super::task::RepeatFacts) a routine can say).
+/// [`RepeatFacts`] a routine can say).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GivenRepeat {
@@ -654,6 +655,21 @@ impl GivenRepeat {
             _ => DraftOften::times(Per::Day, 1),
         }
     }
+}
+
+/// Whether a routine can have a task's rhythm: not weekdays picked in every second (or later)
+/// week, not a month's last day, and nothing rarer than [`MAX_EVERY`]. When it ends and a pause
+/// aren't its rhythm. What it can is what [`GivenRepeat`] becomes.
+pub(crate) fn can_have(r: &RepeatFacts) -> bool {
+    let most = match r.freq.as_str() {
+        "daily" => MAX_EVERY,
+        "weekly" if r.own_days.is_empty() => MAX_EVERY,
+        "weekly" => 1,
+        "monthly" if !r.last => MAX_EVERY,
+        "yearly" if !r.last => MAX_EVERY / 12,
+        _ => return false,
+    };
+    (1..=most).contains(&r.interval)
 }
 
 /// What the user did in the editor.
