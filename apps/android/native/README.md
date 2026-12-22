@@ -109,6 +109,9 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and
   `RouteScope.below`, so what it tells the app waits until it's on top. The bar's open card starts to
   close (`BarCardState.back`); the bar itself never moves.
+- A long task in its card (`ui/CardScroll.kt`): the title sticks at the top cut to its first line (moved
+  and clipped in the draw phase, never laid out again), and what scrolls fades out under the bottom row.
+  What's written in or jumped to is brought between the two (`CardIntoView`).
 - The card's motion is tested at fixed clock times (`CardMotionTest`): cut short, it goes on from
   where it's drawn. Move a test's finger by fractions of a pixel: Compose leaves out a move that
   ends at the same place in a node that follows it.

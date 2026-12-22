@@ -1,0 +1,237 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.DateFact
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.WhenChip
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
+import com.ensydo.nativeapp.notes.sampleLinks
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A long task in its card: its title sticks at the top, what scrolls fades out under the bottom row. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CardScrollTest {
+    private val compose = createComposeRule()
+
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private val note = javaClass.getResource("/notes-sample.md")!!.readText()
+    private val core = object : NotesCore {
+        private val rows = javaClass.getResource("/notes-sample.json")!!.readText()
+        override fun open(markdown: String) = rows
+        override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
+    }
+    private val chips = CardFacts(whenChip = WhenChip(deadline = DateFact("2026-12-17", null, 2, "weekday"), left = 2), priority = 3)
+    private val long = "Write the report on the trip, with what each of the three days cost and who paid for which part of it"
+
+    private val ticked = mutableListOf<String>()
+
+    private fun show(title: String, facts: CardFacts = CardFacts(), full: Boolean = true, subtasks: List<TaskRow> = emptyList()) {
+        compose.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    TaskCardOverlay(
+                        req = CardRequest(TaskRow("t1", title, done = false, listId = "list"), CardOrigin.None),
+                        listName = "Inbox",
+                        inInbox = true,
+                        rowRect = { null },
+                        onSave = {},
+                        onRename = { _, _ -> },
+                        body = note,
+                        notesCore = core,
+                        links = sampleLinks,
+                        facts = facts,
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                        // As a card, a scroll grows it first.
+                        startFull = full,
+                        subtasks = subtasks,
+                        onSubtaskCheck = { t, _ -> ticked += t.id },
+                    )
+                }
+            }
+        }
+        compose.awaitNotes()
+    }
+
+    private val scroller = hasAnyDescendant(hasTestTag("card-title")) and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)
+
+    private fun scrollBy(dp: Float) {
+        compose.onNode(scroller).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, dp * compose.density.density) }
+        compose.waitForIdle()
+    }
+
+    private fun scrolled() = compose.onNode(scroller).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    private fun titleTop() = compose.onNodeWithTag("card-title").fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun whatScrollsCoversTheTitleDownToItsFirstLine() {
+        assertEquals(100f, titleShown(100f, 30f, 0f))
+        assertEquals(60f, titleShown(100f, 30f, 40f))
+        assertEquals(30f, titleShown(100f, 30f, 500f))
+        // One line: nothing of it goes.
+        assertEquals(30f, titleShown(30f, 30f, 500f))
+    }
+
+    @Test
+    fun whatsWrittenInComesBetweenTheTitleAndTheBottomRow() {
+        fun into(offset: Float, size: Float, back: Float = 500f, left: Float = 500f) = scrollInto(offset, size, 240f, 30f, 40f, back, left)
+        assertEquals(0f, into(40f, 20f))
+        assertEquals(-20f, into(10f, 20f))
+        assertEquals(15f, into(195f, 20f))
+        // Taller than the room: as it is.
+        assertEquals(0f, into(0f, 400f))
+        // In view with nothing left to scroll: the card isn't asked to move.
+        assertEquals(0f, into(195f, 20f, left = 0f))
+        assertEquals(0f, into(10f, 20f, back = 0f))
+        // Out of view: at least into it.
+        assertEquals(10f, into(230f, 20f, left = 0f))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun theTitleSticksAndATapWritesInItWhereItIs() {
+        show(long)
+        val top = titleTop()
+        scrollBy(110f)
+        assertTrue(scrolled() > 0f)
+        assertEquals(top, titleTop(), 1f)
+        val at = scrolled()
+        compose.onNodeWithTag("card-title").performTouchInput { click(Offset(40f, 20f)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("card-title").assertIsFocused()
+        assertEquals(at, scrolled(), 0f)
+        assertEquals(top, titleTop(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun aTapUnderTheStuckTitlesLineIsNotTheTitles() {
+        show(long)
+        scrollBy(110f)
+        // Where its second line was.
+        compose.onNodeWithTag("card-title").performTouchInput { click(Offset(40f, 35f * density)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("card-title").assertIsNotFocused()
+    }
+
+    private fun surface() = compose.onNodeWithTag("card-surface").fetchSemanticsNode().size.height
+
+    // The cursor brought clear of the fade, as TalkBack's scroll, isn't a finger on the card.
+    @Test
+    @Config(qualifiers = "w412dp-h700dp-xxhdpi")
+    fun onlyAFingerGrowsTheCard() {
+        show(long, full = false)
+        val rest = surface()
+        scrollBy(60f)
+        assertEquals(60f * compose.density.density, scrolled(), 2f)
+        assertEquals(rest, surface())
+        compose.onNode(scroller).performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f) }
+        compose.waitForIdle()
+        assertTrue(surface() > rest)
+    }
+
+    // A tap on a line that's in view near the bottom row writes there: the card stays, the focus too.
+    @Test
+    @Config(qualifiers = "w412dp-h700dp-xxhdpi")
+    fun aTapNearTheBottomRowLeavesTheCardAsItIs() {
+        show(long, full = false)
+        val rest = surface()
+        compose.onNode(scroller).performTouchInput { click(Offset(center.x, height - 20f * density)) }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(rest, surface())
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun aTitleTallerThanTheRoomScrollsToItsEnd() {
+        show(List(8) { long }.joinToString(" "))
+        val top = titleTop()
+        scrollBy(100f)
+        assertEquals(top - 100f * compose.density.density, titleTop(), 2f)
+    }
+
+    // Under the stuck title's checkbox, whole as it's written in: nothing behind it takes the tap.
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun aTapOnTheStuckTitlesEmptySpotWritesInIt() {
+        show(long, subtasks = List(20) { TaskRow("s$it", "Step $it", done = false, listId = "list") })
+        scrollBy(600f)
+        compose.onNodeWithTag("card-title").performTouchInput { click(Offset(40f, 20f)) }
+        compose.waitForIdle()
+        for (y in listOf(40f, 48f, 56f, 64f)) {
+            compose.onNodeWithTag("card-title").performTouchInput { click(Offset(-20f * density, y * density)) }
+            compose.waitForIdle()
+        }
+        assertEquals(emptyList<String>(), ticked)
+        compose.onNodeWithTag("card-title").assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun stuckLight() {
+        show(long, chips)
+        scrollBy(50f)
+        compose.onRoot().captureRoboImage("screenshots/task-card-scrolled-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-night-xxhdpi")
+    fun stuckDark() {
+        show(long)
+        scrollBy(50f)
+        compose.onRoot().captureRoboImage("screenshots/task-card-scrolled-dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun theEndIsClear() {
+        show(long, chips)
+        scrollBy(5000f)
+        compose.onRoot().captureRoboImage("screenshots/task-card-scrolled-end-light.png")
+    }
+}

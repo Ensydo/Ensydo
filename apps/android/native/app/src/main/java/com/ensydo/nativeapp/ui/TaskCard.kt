@@ -8,8 +8,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -43,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -73,6 +77,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -212,12 +218,15 @@ class CardGeo(private val scope: CoroutineScope) {
     var innerW = 0
     /** The middle of the card's box on the screen (0 to 1): what the back gesture shrinks it around. */
     var middle by mutableStateOf(TransformOrigin.Center)
+    /** A finger is down on the card. */
+    var finger = false
     var motion = Motion()
 
     private var job: Job? = null
     /** The opening's ride and veil: a finger's drag ([job]) may start while they still play. */
     private var opening: Job? = null
-    private var active = false
+    var active = false
+        private set
     private var startedFull = false
     private var wentUp = false
     private var landing = Landing.Card
@@ -767,11 +776,15 @@ fun TaskCardOverlay(
 
     val connection = remember(geo) {
         object : NestedScrollConnection {
+            // Only a finger moves the card: the cursor or a comment brought into view, and TalkBack,
+            // scroll as "user input" too, and would leave it half grown.
+            private fun moves(source: NestedScrollSource) = source == NestedScrollSource.UserInput && (geo.finger || geo.active)
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                if (source == NestedScrollSource.UserInput) Offset(0f, geo.preScroll(available.y)) else Offset.Zero
+                if (moves(source)) Offset(0f, geo.preScroll(available.y)) else Offset.Zero
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                if (source == NestedScrollSource.UserInput) Offset(0f, geo.postScroll(available.y)) else Offset.Zero
+                if (moves(source)) Offset(0f, geo.postScroll(available.y)) else Offset.Zero
 
             override suspend fun onPreFling(available: Velocity): Velocity =
                 if (geo.release(available.y / 1000f, { close() }, { flingOff(it) })) available else Velocity.Zero
@@ -1013,6 +1026,7 @@ fun TaskCardOverlay(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardContent(
     geo: CardGeo,
@@ -1075,10 +1089,21 @@ private fun CardContent(
     val saveLabel = stringResource(R.string.action_save)
     val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
     val jump = remember(scroll) { CommentsJump { scroll.value } }
+    val chips = !facts.isEmpty
+    val density = LocalDensity.current
+    val sticky = remember(scroll, density) { CardScroll(scroll, density) }
+    val intoView = remember(sticky, density, chips) { CardIntoView(sticky, density, chips) }
+    // Only the card's own scroller's: what scrolls inside it (a table in the notes) keeps the usual one.
+    val usual = LocalBringIntoViewSpec.current
     val full by remember(geo) { derivedStateOf { geo.m > 0f } }
     Column(
         Modifier
             .fillMaxWidth()
+            .pointerInput(geo) {
+                awaitPointerEventScope {
+                    while (true) geo.finger = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                }
+            }
             .nestedScroll(connection),
     ) {
         // The grip (and the top 60 dp generally) always moves the card.
@@ -1094,118 +1119,134 @@ private fun CardContent(
                 Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
         }
-        Column(
-            Modifier
-                // Full screen: the body takes what the band leaves. As a card: the card is as tall
-                // as its content, up to a cap, so a long note scrolls.
-                // The band is measured first, so a long note never squeezes it.
-                .weight(1f, fill = full)
-                .then(if (full) Modifier else Modifier.heightIn(max = 360.dp))
-                .verticalScroll(scroll)
-                .sides(geo)
-                .padding(start = 12.dp, end = 16.dp),
-        ) {
-            // FloatTaskCard at phone width: the box 12 in and 17.8 down, the title 10 after it.
-            Row(Modifier.padding(top = (TITLE_TOP - GRIP_H).dp), verticalAlignment = Alignment.Top) {
-                Box(
-                    Modifier
-                        .width((TITLE_X - BOX_X).dp)
-                        // The title line's height, so the note is 16 below a one-line title.
-                        .height(TITLE_LINE.dp)
-                        .tap(role = Role.Checkbox, onClick = onCheck)
-                        .testTag("card-check")
-                        .semantics {
-                            contentDescription = checkLabel
-                            toggleableState = ToggleableState(done)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
+            Column(
+                Modifier
+                    // Full screen: the body takes what the band leaves. As a card: the card is as tall
+                    // as its content, up to a cap, so a long note scrolls.
+                    // The band is measured first, so a long note never squeezes it.
+                    .weight(1f, fill = full)
+                    .then(if (full) Modifier else Modifier.heightIn(max = 360.dp))
+                    .reachUnder(chips)
+                    .footFade(sticky, chips)
+                    .verticalScroll(scroll)
+                    .sides(geo)
+                    .padding(start = 12.dp, end = 16.dp),
+            ) {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides usual) {
+                    // FloatTaskCard at phone width: the box 12 in and 17.8 down, the title 10 after it.
+                    Row(
+                        Modifier
+                            .stuckTitle(sticky, c.taskCard, start = 12.dp, end = 16.dp, ride = { geo.ride }, alpha = { geo.body * geo.alpha }, write = { focus.requestFocus() })
+                            .onFocusChanged { sticky.writing = it.hasFocus }
+                            .padding(top = (TITLE_TOP - GRIP_H).dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(
+                            Modifier
+                                .width((TITLE_X - BOX_X).dp)
+                                // The title line's height, so the note is 16 below a one-line title.
+                                .height(TITLE_LINE.dp)
+                                .tap(role = Role.Checkbox, onClick = onCheck)
+                                .testTag("card-check")
+                                .semantics {
+                                    contentDescription = checkLabel
+                                    toggleableState = ToggleableState(done)
+                                }
+                                .padding(top = (BOX_TOP - TITLE_TOP).dp),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            TaskBox(
+                                filled = done,
+                                priority = facts.priority,
+                                size = 20.dp,
+                                modifier = Modifier.graphicsLayer {
+                                    if (rowRide) {
+                                        val k = 1f - geo.ride
+                                        translationX = boxDx * k
+                                        val s = lerpF(19f / 20f, 1f, geo.ride)
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin = TransformOrigin(0f, 0f)
+                                    }
+                                },
+                            )
                         }
-                        .padding(top = (BOX_TOP - TITLE_TOP).dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    TaskBox(
-                        filled = done,
-                        priority = facts.priority,
-                        size = 20.dp,
-                        modifier = Modifier.graphicsLayer {
-                            if (rowRide) {
-                                val k = 1f - geo.ride
-                                translationX = boxDx * k
-                                val s = lerpF(19f / 20f, 1f, geo.ride)
-                                scaleX = s
-                                scaleY = s
-                                transformOrigin = TransformOrigin(0f, 0f)
+                        val titleMod = Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                if (rowRide) {
+                                    val k = 1f - geo.ride
+                                    translationX = titleDx * k
+                                    val s = lerpF(16f / 16.5f, 1f, geo.ride)
+                                    scaleX = s
+                                    scaleY = s
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                }
                             }
-                        },
-                    )
-                }
-                val titleMod = Modifier
-                    .weight(1f)
-                    .graphicsLayer {
-                        if (rowRide) {
-                            val k = 1f - geo.ride
-                            translationX = titleDx * k
-                            val s = lerpF(16f / 16.5f, 1f, geo.ride)
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(0f, 0f)
-                        }
+                        // A new task's title, or an existing one's to edit (kept when the card closes), its
+                        // links pieces in it (TitleField).
+                        TitleField(
+                            title = title,
+                            onTitle = onTitle,
+                            notesCore = notesCore,
+                            links = links,
+                            done = done,
+                            isNew = isNew,
+                            focus = focus,
+                            onSave = onSave,
+                            modifier = titleMod,
+                            keep = keep,
+                            geo = geo,
+                            row = row,
+                            rowMaxLines = rowLines,
+                            onLayout = {
+                                sticky.firstLine = if (it.lineCount > 1) with(density) { (TITLE_TOP - GRIP_H).dp.toPx() } + it.getLineBottom(0) else null
+                                sticky.rtl = it.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+                            },
+                        )
                     }
-                // A new task's title, or an existing one's to edit (kept when the card closes), its
-                // links pieces in it (TitleField).
-                TitleField(
-                    title = title,
-                    onTitle = onTitle,
-                    notesCore = notesCore,
-                    links = links,
-                    done = done,
-                    isNew = isNew,
-                    focus = focus,
-                    onSave = onSave,
-                    modifier = titleMod,
-                    keep = keep,
-                    geo = geo,
-                    row = row,
-                    rowMaxLines = rowLines,
-                )
+                    // The notes, under the title (a new task's too: added with it).
+                    if (body != null) {
+                        NotesEditor(
+                            markdown = body,
+                            onChange = onBody,
+                            onSettle = onNotesSettle,
+                            core = notesCore,
+                            links = links,
+                            // Notes write their own; a task's notes are its description (the web's words for each).
+                            placeholder = stringResource(
+                                when {
+                                    isNote -> R.string.note_placeholder
+                                    checklist.on -> R.string.checklist_note_placeholder
+                                    else -> R.string.description_placeholder
+                                },
+                            ),
+                            // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
+                            modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                        )
+                    }
+                    // Its checklist, 16 under the notes (the web's heading's mt-4).
+                    CardChecklistSection(
+                        checklist,
+                        onChecklist,
+                        bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                        focusAdd = focusChecklist,
+                        onFocused = { focusChecklist = false },
+                    )
+                    // Its subtasks, 16 under the notes (the web's mt-4).
+                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
+                    // Its files, 16 under the subtasks (the web's TaskAttachments after them).
+                    attachments?.invoke(bodyAlpha.padding(top = 16.dp))
+                    // Its comments, 24 under the rest (the web's mt-6).
+                    comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
+                    // (The web's chips sit 11.5 under the note.)
+                    Spacer(Modifier.height(if (!chips) 14.dp else 11.5.dp + CARD_REACH))
+                }
             }
-            // The notes, under the title (a new task's too: added with it).
-            if (body != null) {
-                NotesEditor(
-                    markdown = body,
-                    onChange = onBody,
-                    onSettle = onNotesSettle,
-                    core = notesCore,
-                    links = links,
-                    // Notes write their own; a task's notes are its description (the web's words for each).
-                    placeholder = stringResource(
-                        when {
-                            isNote -> R.string.note_placeholder
-                            checklist.on -> R.string.checklist_note_placeholder
-                            else -> R.string.description_placeholder
-                        },
-                    ),
-                    // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
-                    modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
-                )
-            }
-            // Its checklist, 16 under the notes (the web's heading's mt-4).
-            CardChecklistSection(
-                checklist,
-                onChecklist,
-                bodyAlpha.padding(start = 2.dp, top = 16.dp),
-                focusAdd = focusChecklist,
-                onFocused = { focusChecklist = false },
-            )
-            // Its subtasks, 16 under the notes (the web's mt-4).
-            CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
-            // Its files, 16 under the subtasks (the web's TaskAttachments after them).
-            attachments?.invoke(bodyAlpha.padding(top = 16.dp))
-            // Its comments, 24 under the rest (the web's mt-6).
-            comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
-            // (The web's chips sit 11.5 under the note.)
-            Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
         }
         // The chips: in the footer over the band, so they stay on it when the card grows.
-        if (!facts.isEmpty) {
+        if (chips) {
             // Its When chip opens the picker, as the band's date buttons do before a date is set.
             CardChips(
                 facts,
@@ -1364,6 +1405,8 @@ private fun TitleField(
     geo: CardGeo,
     row: Rect?,
     rowMaxLines: Int,
+    /** As it's laid out: its first line is where it's cut, stuck at the card's top. */
+    onLayout: (TextLayoutResult) -> Unit,
 ) {
     val c = LocalColors.current
     val scope = rememberCoroutineScope()
@@ -1449,7 +1492,10 @@ private fun TitleField(
                 marks.isNotEmpty() -> marked
                 else -> VisualTransformation.None
             },
-            onTextLayout = { layout = it },
+            onTextLayout = {
+                layout = it
+                onLayout(it)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { alpha = 1f - breaks() }
