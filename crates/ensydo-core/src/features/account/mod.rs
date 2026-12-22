@@ -32,6 +32,8 @@ pub mod instance;
 #[cfg(feature = "screens")]
 pub mod join_link;
 #[cfg(feature = "screens")]
+pub mod local_move;
+#[cfg(feature = "screens")]
 pub mod passkeys;
 #[cfg(feature = "screens")]
 mod recover;
@@ -237,12 +239,73 @@ pub enum Event {
         now: i64,
         /// The profile's user id, a random UUID the shell made and keeps.
         user_id: String,
+        /// Only the key the store holds: an unbound store is `not_bound`, never given a new key
+        /// (a profile opened as it is while its Start syncing's kept move can't be read).
+        #[cfg(feature = "screens")]
+        #[serde(default)]
+        kept: bool,
     },
     /// Local mode's Delete everything (the web's `deleteLocal`): no server to sync with or to
     /// tell, so the engine stops and the store is cleared at once; ends as a sign-out does.
     DeleteLocal {
         /// The time.
         now: i64,
+    },
+    /// Start syncing, first step (`sync.start`): the open local profile's data as a bundle for the
+    /// shell to keep ([`Outcome::LocalPacked`], [`local_move`]).
+    #[cfg(feature = "screens")]
+    PackLocal {
+        /// The time.
+        now: i64,
+    },
+    /// Start syncing, second step: clears the store for the account to come, once `bundle` (as
+    /// the shell kept it, read back) holds all of the local profile's data, every record as it
+    /// was packed; else it fails and nothing changes (`changed`: pack again; `busy`: a call was
+    /// running on the engine, try again). Ends with [`Outcome::SignedOut`].
+    #[cfg(feature = "screens")]
+    LeaveLocal {
+        /// The time.
+        now: i64,
+        /// The bundle.
+        bundle: Sensitive,
+    },
+    /// The local profile again from its bundle, in a store bound to nothing (Keep using this
+    /// device only, or a Start syncing given up): its key kept on this device
+    /// ([`Outcome::LocalRestored`]); then the engine opens, and [`Event::AddLocal`] brings its
+    /// records back.
+    #[cfg(feature = "screens")]
+    RestoreLocal {
+        /// The time.
+        now: i64,
+        /// The bundle.
+        bundle: Sensitive,
+    },
+    /// A bundle's records into the open engine ([`Outcome::LocalAdded`]): an account's (Add, or
+    /// Start syncing's new account), or the profile's own again.
+    #[cfg(feature = "screens")]
+    AddLocal {
+        /// The time.
+        now: i64,
+        /// The bundle.
+        bundle: Sensitive,
+        /// Into an account that has data of its own: its Inbox and Personal area take the
+        /// profile's, its settings stay (Add); else everything comes as it was (a new account).
+        #[serde(default)]
+        join: bool,
+        /// What an earlier Add into this account gave back ([`Outcome::LocalAdded`]'s `moved`),
+        /// as the shell kept it.
+        #[serde(default)]
+        moved: Option<String>,
+    },
+    /// After an Add that wrote everything it could but the server didn't have all of it yet:
+    /// whether it has now ([`Outcome::LocalAdded`]'s `synced`), without the bundle.
+    #[cfg(feature = "screens")]
+    CheckLocal {
+        /// The time.
+        now: i64,
+        /// The profile whose tasks were added: only a store that has its Add answers (else
+        /// `not_here`: cleared since, the shell adds the bundle again).
+        from: String,
     },
     /// Signs out (`app.logout`): refuses while records wait to be pushed unless `force`, then
     /// ends the session on the server (a failure doesn't stop it) and clears the store.
@@ -848,6 +911,12 @@ impl Event {
             | Self::WriteBackup { now, .. }
             | Self::OpenBackup { now, .. }
             | Self::RestoreBackup { now, .. } => *now,
+            #[cfg(feature = "screens")]
+            Self::PackLocal { now }
+            | Self::LeaveLocal { now, .. }
+            | Self::RestoreLocal { now, .. }
+            | Self::AddLocal { now, .. }
+            | Self::CheckLocal { now, .. } => *now,
         }
     }
 
@@ -861,6 +930,16 @@ impl Event {
             Self::Unlock { .. } => Call::Unlock,
             Self::StartLocal { .. } => Call::StartLocal,
             Self::DeleteLocal { .. } => Call::DeleteLocal,
+            #[cfg(feature = "screens")]
+            Self::PackLocal { .. } => Call::PackLocal,
+            #[cfg(feature = "screens")]
+            Self::LeaveLocal { .. } => Call::LeaveLocal,
+            #[cfg(feature = "screens")]
+            Self::RestoreLocal { .. } => Call::RestoreLocal,
+            #[cfg(feature = "screens")]
+            Self::AddLocal { .. } => Call::AddLocal,
+            #[cfg(feature = "screens")]
+            Self::CheckLocal { .. } => Call::CheckLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
             #[cfg(feature = "screens")]
@@ -988,6 +1067,21 @@ pub enum Call {
     StartLocal,
     /// [`Event::DeleteLocal`]
     DeleteLocal,
+    /// [`Event::PackLocal`]
+    #[cfg(feature = "screens")]
+    PackLocal,
+    /// [`Event::LeaveLocal`]
+    #[cfg(feature = "screens")]
+    LeaveLocal,
+    /// [`Event::RestoreLocal`]
+    #[cfg(feature = "screens")]
+    RestoreLocal,
+    /// [`Event::AddLocal`]
+    #[cfg(feature = "screens")]
+    AddLocal,
+    /// [`Event::CheckLocal`]
+    #[cfg(feature = "screens")]
+    CheckLocal,
     /// [`Event::SignOut`]
     SignOut,
     /// [`Event::ChangePassword`]
@@ -1303,6 +1397,36 @@ pub enum Outcome {
     },
     /// Signed out, the store cleared: drop this core.
     SignedOut,
+    /// [`Event::PackLocal`]: the bundle for the shell to keep (sealed: it holds the profile's
+    /// key), and what the profile holds, for the question after logging in.
+    #[cfg(feature = "screens")]
+    LocalPacked {
+        /// It.
+        bundle: Sensitive,
+        /// What's in it.
+        counts: local_move::LocalCounts,
+        /// The profile's user id (its personal space), as the bundle names it.
+        user_id: String,
+    },
+    /// [`Event::RestoreLocal`]: the profile's key is kept here again; the engine can open as it.
+    #[cfg(feature = "screens")]
+    LocalRestored {
+        /// The profile's user id.
+        user_id: String,
+    },
+    /// [`Event::AddLocal`]: the records are in. `synced`: the server has all of them (into an
+    /// account; for the profile's own, always) and none was left out: until then the shell keeps
+    /// the bundle.
+    #[cfg(feature = "screens")]
+    LocalAdded {
+        /// Whether it does.
+        synced: bool,
+        /// Records of the bundle left out (they don't open): the bundle stays.
+        skipped: u64,
+        /// Into an account: the ids the profile's lists got there, for the shell to keep with
+        /// the bundle and give the next Add ([`Event::AddLocal`]'s `moved`).
+        moved: Option<String>,
+    },
     /// The password changed.
     PasswordChanged,
     /// [`Event::TwoStepInfo`]: whether two-step sign-in is on.
@@ -1779,8 +1903,26 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         Event::StartHandoff { server, .. } => handoff::ask(ctx, &server),
         #[cfg(feature = "screens")]
         Event::FinishHandoff { url, .. } => handoff::finish(ctx, url.expose()).await,
+        #[cfg(feature = "screens")]
+        Event::StartLocal { user_id, kept, .. } => start_local(ctx, &user_id, kept).await,
+        #[cfg(not(feature = "screens"))]
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::DeleteLocal { .. } => delete_local(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::PackLocal { .. } => local_move::pack(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::LeaveLocal { bundle, .. } => local_move::leave(ctx, &bundle).await,
+        #[cfg(feature = "screens")]
+        Event::RestoreLocal { bundle, .. } => local_move::restore(ctx, &bundle).await,
+        #[cfg(feature = "screens")]
+        Event::AddLocal {
+            bundle,
+            join,
+            moved,
+            ..
+        } => local_move::add(ctx, &bundle, join, moved.as_deref()).await,
+        #[cfg(feature = "screens")]
+        Event::CheckLocal { from, .. } => local_move::check(ctx, &from).await,
         Event::SignOut { force, .. } => sign_out(ctx, force).await,
         Event::ChangePassword {
             email,
@@ -2544,8 +2686,13 @@ async fn unlock(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
 }
 
 /// [`Event::StartLocal`]: a new master key kept on this device, or the one it already holds. A
-/// sealed key that doesn't open is left as it is (`unlocked` false), never written over.
-async fn start_local(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
+/// sealed key that doesn't open is left as it is (`unlocked` false), never written over; with
+/// `kept`, an unbound store is `not_bound` (no new key).
+async fn start_local(
+    ctx: &mut Ctx,
+    user_id: &str,
+    #[cfg(feature = "screens")] kept: bool,
+) -> Result<Outcome, Failure> {
     let failed = |e| Failure::from_engine(&e);
     if is_bound(&ctx.meta).await.map_err(failed)? {
         let key = unlock_on_device(&mut ctx.rng, &ctx.meta, user_id)
@@ -2557,6 +2704,10 @@ async fn start_local(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
         return Ok(Outcome::Unlocked {
             unlocked: key.is_some(),
         });
+    }
+    #[cfg(feature = "screens")]
+    if kept {
+        return Err(Failure::code("not_bound"));
     }
     let master_key = generate_key(&mut ctx.rng);
     bind_local(&mut ctx.rng, &ctx.meta, user_id, master_key.as_slice())

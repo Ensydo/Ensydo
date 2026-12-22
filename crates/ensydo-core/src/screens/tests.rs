@@ -86,6 +86,50 @@ fn a_restored_backup_has_the_screens_compare_every_record() {
     assert!(!changed_ids(&[opened]).1);
 }
 
+/// A profile's tasks added (`addLocal`, written by the backup's restore, not through a call
+/// that names them): the screens compare every record again, so a profile that comes back shows
+/// its lists (review H1: its Inbox is no longer made right after).
+#[test]
+fn a_profiles_added_tasks_are_read_again() {
+    use crate::features::account::{AccountOp, Call as AccountCall, Outcome};
+    let added = Request {
+        id: None,
+        effect: Effect::Account(AccountOp::Done {
+            call: AccountCall::AddLocal,
+            result: Outcome::LocalAdded {
+                synced: false,
+                skipped: 1,
+                moved: None,
+            },
+        }),
+    };
+    assert!(changed_ids(&[added]).1);
+    let told = |call: AccountCall, result: Outcome| Request {
+        id: None,
+        effect: Effect::Account(AccountOp::Done { call, result }),
+    };
+    // One that stopped partway may have written some.
+    let failed = Outcome::Failed(crate::features::account::api::Failure::code("locked"));
+    assert!(changed_ids(&[told(AccountCall::AddLocal, failed)]).1);
+    // A check (the same outcome, nothing written) or any other account call reads nothing again.
+    let checked = told(
+        AccountCall::CheckLocal,
+        Outcome::LocalAdded {
+            synced: true,
+            skipped: 0,
+            moved: None,
+        },
+    );
+    assert!(!changed_ids(&[checked]).1);
+    let restored = told(
+        AccountCall::RestoreLocal,
+        Outcome::LocalRestored {
+            user_id: "p".into(),
+        },
+    );
+    assert!(!changed_ids(&[restored]).1);
+}
+
 /// The records with a part in reminders and the settings record are kept as sets as records
 /// come, change and go, so the Reminders tool and Settings don't walk every record.
 #[test]
