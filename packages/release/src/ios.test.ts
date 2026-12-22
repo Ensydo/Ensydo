@@ -31,6 +31,6 @@ test('Android takes every screen the two apps are compared on', () => {
   expect(screens.map((m) => m[1]).sort()).toEqual(shots.map((m) => m[1]).sort());
 });
 
-test("the iOS app's colours are the web's", () => {
+test("the iOS app's colours, type, corners and motion are the Android app's", () => {
   expect(run('tokens.ts', '--check')).toBe('');
 });

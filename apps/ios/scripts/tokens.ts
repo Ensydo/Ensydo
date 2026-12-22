@@ -1,6 +1,7 @@
 /**
- * The iOS app's colours, from the same source as the native Android app's: Tokens.kt, which
- * `pnpm tokens:android` makes from the web's CSS (apps/android/native/tokens/generate.ts).
+ * The iOS app's colours, type, corners, sizes and motion: the native Android app's. Tokens.kt is
+ * what `pnpm tokens:android` makes from the web's CSS (apps/android/native/tokens/generate.ts);
+ * the names its screens use and the few values the CSS has no token for are in ui/Theme.kt.
  *
  *   node apps/ios/scripts/tokens.ts            writes Ensydo/Look/Tokens.swift
  *   node apps/ios/scripts/tokens.ts --check    exits 1 when it's stale
@@ -12,15 +13,10 @@ const root = resolve(import.meta.dirname, '../../..');
 const KOTLIN = 'apps/android/native/app/src/main/java/com/ensydo/nativeapp/ui/tokens/Tokens.kt';
 const OUT = 'apps/ios/Ensydo/Look/Tokens.swift';
 
-/** What the app uses; a new one is a line here. */
-const COLORS = [
-  ...['brandFrom', 'brandTo', 'brandOn', 'primary', 'primaryForeground', 'primaryText'],
-  ...['background', 'foreground', 'mutedForeground', 'rowDetails', 'subtleForeground', 'card'],
-  ...['muted', 'secondary', 'state', 'stateForeground', 'destructive', 'success', 'warning'],
-  ...['info', 'today', 'inbox', 'neutralSolid', 'border'],
-];
+const THEME = 'apps/android/native/app/src/main/java/com/ensydo/nativeapp/ui/Theme.kt';
 
 const kotlin = readFileSync(join(root, KOTLIN), 'utf8');
+const theme = readFileSync(join(root, THEME), 'utf8');
 
 /** The text of the top-level declaration that starts with `head`. */
 function block(head: string): string {
@@ -48,6 +44,60 @@ function tints(theme: string, strength: string): Map<number, string> {
   );
 }
 
+/** The `val`s of `object name { … }`, comments dropped: name → what's right of the `=`. */
+function object(source: string, name: string): Map<string, string> {
+  const head = new RegExp(`^( *)object ${name} \\{\\n`, 'm').exec(source);
+  if (!head) throw new Error(`no object ${name}`);
+  const from = head.index + head[0].length;
+  const body = source.slice(from, source.indexOf(`\n${head[1]}}`, from));
+  return new Map(
+    [...body.matchAll(/^ *(?:const )?val (\w+)(?:: \w+)? = (.+)$/gm)].map((m) => [m[1]!, m[2]!]),
+  );
+}
+
+const tokens = new Map(
+  [
+    ...['TextSizes', 'LineHeights', 'FontWeights', 'Radii', 'Durations', 'Easings'],
+    ...['MotionDurations', 'MotionEasings'],
+  ].map((name) => [name, object(kotlin, name)]),
+);
+
+/** A value as written in Kotlin, a token's name followed to its literal. */
+function literal(value: string): string {
+  const ref = /^(\w+)\.(\w+)$/.exec(value);
+  const found = ref && tokens.get(ref[1]!)?.get(ref[2]!);
+  if (ref && tokens.has(ref[1]!) && !found) throw new Error(`no token ${value}`);
+  return found || value;
+}
+
+function number(value: string): string {
+  const n = /^(-?[\d.]+)(?:\.sp|\.dp|f)?$/.exec(literal(value))?.[1];
+  if (!n) throw new Error(`not a number: ${value}`);
+  return n;
+}
+
+function curve(value: string): string {
+  const points = /^CubicBezierEasing\((.+)\)$/.exec(literal(value))?.[1]!.split(', ').map(number);
+  if (points?.length !== 4) throw new Error(`not a curve: ${value}`);
+  return `UnitCurve.bezier(startControlPoint: UnitPoint(x: ${points[0]}, y: ${points[1]}), endControlPoint: UnitPoint(x: ${points[2]}, y: ${points[3]}))`;
+}
+
+/** SwiftUI has no weight between these; the title's 650 is semibold. */
+function weight(value: string): string {
+  const n = Number(/^FontWeight\((\d+)\)$/.exec(literal(value))?.[1]);
+  const name = { 300: 'light', 400: 'regular', 500: 'medium', 600: 'semibold', 650: 'semibold' }[n];
+  if (!name && n !== 700) throw new Error(`no weight for ${value}`);
+  return `.${name ?? 'bold'}`;
+}
+
+/** `s(size, line, weight, spacing)` of Theme.kt's Type, maybe with tabular figures. */
+function type(value: string): string {
+  const call = /^s\((.+?)\)(\.copy\(fontFeatureSettings = "tnum"\))?$/.exec(value);
+  if (!call) throw new Error(`not a type style: ${value}`);
+  const [size, line, heavy = 'FontWeights.fontNormal', spacing = '0f'] = call[1]!.split(', ');
+  return `TypeStyle(size: ${number(size!)}, line: ${number(line!)}, weight: ${weight(heavy)}, tracking: ${number(spacing)}, tabular: ${!!call[2]})`;
+}
+
 const light = block('val LightColors = EnsydoColors(');
 const dark = block('val DarkColors = EnsydoColors(');
 const lines = [
@@ -58,8 +108,8 @@ const lines = [
   '',
   '/// The colours by the web’s names, each following light and dark.',
   'enum Tone {',
-  ...COLORS.map(
-    (c) => `  static let ${c} = Color(light: ${color(light, c)}, dark: ${color(dark, c)})`,
+  ...[...light.matchAll(/^ {2}(\w+) = Color\(/gm)].map(
+    ([, c]) => `  static let ${c} = Color(light: ${color(light, c!)}, dark: ${color(dark, c!)})`,
   ),
   '}',
   '',
@@ -74,7 +124,52 @@ for (const strength of ['vivid', 'soft', 'gray']) {
   for (const [hue, fill] of l) lines.push(`    ${hue}: (${fill}, ${d.get(hue)}),`);
   lines.push('  ]');
 }
-lines.push('}', '');
+lines.push('}');
+
+function constants(doc: string, name: string, of: string, values: Iterable<[string, string]>) {
+  lines.push('', `/// ${doc}`, `enum ${name} {`);
+  for (const [key, value] of values) lines.push(`  static let ${key}${of} = ${value}`);
+  lines.push('}');
+}
+const each = (values: Map<string, string>, as: (value: string) => string) =>
+  [...values].map(([key, value]): [string, string] => [key, as(value)]);
+const seconds = (value: string) => String(Number(number(value)) / 1000);
+
+constants(
+  'Type by the Android app’s names (`.type(Typography.row)`, Look/Type.swift): points at the default text size.',
+  'Typography',
+  '',
+  each(object(theme, 'Type'), type),
+);
+constants('Corners.', 'Corner', ': CGFloat', each(object(theme, 'radius'), number));
+constants(
+  'Control heights for a finger.',
+  'ControlSize',
+  ': CGFloat',
+  each(object(kotlin, 'ControlsTouch'), number),
+);
+constants(
+  'A task row’s padding above and below, by density.',
+  'RowPadding',
+  ': CGFloat',
+  each(object(kotlin, 'RowDensity'), number),
+);
+constants(
+  'How long things move, in seconds.',
+  'Seconds',
+  ': Double',
+  each(object(theme, 'duration'), seconds),
+);
+constants(
+  'Motion’s curves.',
+  'Curve',
+  '',
+  each(object(theme, 'Ease'), curve).map(([name, value]) => {
+    const lower = name[0]!.toLowerCase() + name.slice(1);
+    return [lower === 'in' ? '`in`' : lower, value];
+  }),
+);
+lines.push('');
 
 const text = lines.join('\n');
 if (process.argv.includes('--check')) {
