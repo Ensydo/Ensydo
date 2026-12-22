@@ -26,6 +26,7 @@ pub mod instance;
 pub mod join_link;
 #[cfg(feature = "screens")]
 pub mod reset_link;
+pub mod two_step;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -231,6 +232,47 @@ pub enum Event {
         /// The new one.
         next: Password,
     },
+    /// Settings › Two-step sign-in: whether it's on (`GET /api/two-step`, the web's `getTwoStep`);
+    /// [`Outcome::TwoStepInfo`].
+    TwoStepInfo {
+        /// The time.
+        now: i64,
+    },
+    /// Starts setting two-step sign-in up (`startTwoStep`): [`Outcome::TwoStepSetup`], the secret
+    /// for the authenticator app. Needs a recent sign-in (`reauth_required`: [`Self::ReauthPassword`]
+    /// first, then again), as every change below.
+    StartTwoStep {
+        /// The time.
+        now: i64,
+    },
+    /// The authenticator's first code turns it on (`confirmTwoStep`): [`Outcome::BackupCodes`];
+    /// `wrong_code`, `too_many_attempts`.
+    ConfirmTwoStep {
+        /// The time.
+        now: i64,
+        /// The code.
+        code: Sensitive,
+    },
+    /// New backup codes in place of the old (`newBackupCodes`): [`Outcome::BackupCodes`].
+    NewBackupCodes {
+        /// The time.
+        now: i64,
+    },
+    /// Turns two-step sign-in off (`turnOffTwoStep`): [`Outcome::TwoStepOff`].
+    TurnOffTwoStep {
+        /// The time.
+        now: i64,
+    },
+    /// "Confirm it's you" with the password (`ReauthDialog`'s `verifyPassword`): the session counts
+    /// as freshly signed in for ten minutes; [`Outcome::Reauthed`], or `invalid_credentials`.
+    ReauthPassword {
+        /// The time.
+        now: i64,
+        /// The account's email.
+        email: String,
+        /// Its password.
+        password: Password,
+    },
     /// What the server offers (`GET /api/auth/methods`, the web's `getAuthMethods`): open sign-up,
     /// sign-up by invitation only, password reset by email.
     Methods {
@@ -393,6 +435,12 @@ impl Event {
             | Self::StartLocal { now, .. }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
+            | Self::TwoStepInfo { now }
+            | Self::StartTwoStep { now }
+            | Self::ConfirmTwoStep { now, .. }
+            | Self::NewBackupCodes { now }
+            | Self::TurnOffTwoStep { now }
+            | Self::ReauthPassword { now, .. }
             | Self::Methods { now }
             | Self::SignUpCode { now, .. }
             | Self::Invitation { now, .. }
@@ -420,6 +468,12 @@ impl Event {
             Self::StartLocal { .. } => Call::StartLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
+            Self::TwoStepInfo { .. } => Call::TwoStepInfo,
+            Self::StartTwoStep { .. } => Call::StartTwoStep,
+            Self::ConfirmTwoStep { .. } => Call::ConfirmTwoStep,
+            Self::NewBackupCodes { .. } => Call::NewBackupCodes,
+            Self::TurnOffTwoStep { .. } => Call::TurnOffTwoStep,
+            Self::ReauthPassword { .. } => Call::ReauthPassword,
             Self::Methods { .. } => Call::Methods,
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
@@ -471,6 +525,18 @@ pub enum Call {
     SignOut,
     /// [`Event::ChangePassword`]
     ChangePassword,
+    /// [`Event::TwoStepInfo`]
+    TwoStepInfo,
+    /// [`Event::StartTwoStep`]
+    StartTwoStep,
+    /// [`Event::ConfirmTwoStep`]
+    ConfirmTwoStep,
+    /// [`Event::NewBackupCodes`]
+    NewBackupCodes,
+    /// [`Event::TurnOffTwoStep`]
+    TurnOffTwoStep,
+    /// [`Event::ReauthPassword`]
+    ReauthPassword,
     /// [`Event::Methods`]
     Methods,
     /// [`Event::SignUpCode`]
@@ -640,6 +706,27 @@ pub enum Outcome {
     SignedOut,
     /// The password changed.
     PasswordChanged,
+    /// [`Event::TwoStepInfo`]: whether two-step sign-in is on.
+    TwoStepInfo {
+        /// It.
+        info: two_step::TwoStepInfo,
+    },
+    /// [`Event::StartTwoStep`]: the secret for the authenticator app.
+    TwoStepSetup {
+        /// It.
+        setup: two_step::TwoStepSetup,
+    },
+    /// [`Event::ConfirmTwoStep`] (it's on now) and [`Event::NewBackupCodes`]: the backup codes,
+    /// shown once.
+    BackupCodes {
+        /// Them.
+        codes: Vec<Sensitive>,
+    },
+    /// [`Event::TurnOffTwoStep`]: it's off.
+    TwoStepOff,
+    /// The user proved it's them ([`Event::ReauthPassword`], or a passkey's re-check): the
+    /// change that asked for it can go again.
+    Reauthed,
     /// [`Event::Methods`]: what the server offers.
     Methods {
         /// Anyone may sign up with a password.
@@ -839,6 +926,28 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             next,
             ..
         } => change_password(ctx, &email, &current, &next).await,
+        Event::TwoStepInfo { .. } => Ok(Outcome::TwoStepInfo {
+            info: two_step::info(&ctx.api).await?,
+        }),
+        Event::StartTwoStep { .. } => Ok(Outcome::TwoStepSetup {
+            setup: two_step::start(&ctx.api).await?,
+        }),
+        Event::ConfirmTwoStep { code, .. } => Ok(Outcome::BackupCodes {
+            codes: two_step::confirm(&ctx.api, &code).await?,
+        }),
+        Event::NewBackupCodes { .. } => Ok(Outcome::BackupCodes {
+            codes: two_step::renew(&ctx.api).await?,
+        }),
+        Event::TurnOffTwoStep { .. } => {
+            two_step::turn_off(&ctx.api).await?;
+            Ok(Outcome::TwoStepOff)
+        }
+        Event::ReauthPassword {
+            email, password, ..
+        } => {
+            two_step::reauth(&ctx.api, &email, &password).await?;
+            Ok(Outcome::Reauthed)
+        }
         Event::Methods { .. } => {
             let json = ctx.api.ok(Method::Get, "/auth/methods", None).await?;
             let flag = |k: &str| json.get(k).and_then(Value::as_bool).unwrap_or(false);
