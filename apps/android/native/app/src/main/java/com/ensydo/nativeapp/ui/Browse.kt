@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -88,6 +89,8 @@ fun BrowseCard(
     onOpenFilter: (String) -> Unit = {},
     /** How far each list is, for its pie; null: no pies (Settings › Sidebar). */
     progress: ListProgress? = null,
+    /** What the Routines and Calendar tiles say (the new navigation's; else they're rows). */
+    tiles: BrowseTiles? = null,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
     /** The search field: search lifts over the screen. */
@@ -135,8 +138,8 @@ fun BrowseCard(
             .testTag("browse"),
     ) {
         // Remembered, so the rows' lambdas stay the same until what they use changes.
-        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress) {
-            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress)
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles)
         }
         // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
         // sheet; a gap sets each part apart.
@@ -160,7 +163,7 @@ fun BrowseCard(
             )
             BrowseSearch(onOpenSearch)
             Spacer(Modifier.height(14.dp))
-            for (row in browseHeadRows) rows.row()
+            if (LocalBarShape.current == BarShape.Beside) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
         Column(
             Modifier
@@ -233,7 +236,7 @@ private fun BrowseSearch(onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().height(40.dp).testTag("browse-search"),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        fill = c.muted,
+        fill = if (LocalBarShape.current == BarShape.Beside) c.tileFill else c.muted,
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

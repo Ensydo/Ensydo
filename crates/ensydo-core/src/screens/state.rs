@@ -377,7 +377,7 @@ impl Screens {
         }
     }
 
-    /// Works out again only the events of shown Today and Upcoming (an event ended, nothing else
+    /// Works out again only the events of shown Today, Upcoming and Browse's tiles (an event ended, nothing else
     /// moved), telling those that changed; their tasks are kept as they are.
     pub(super) fn refresh_events(&mut self, fx: &mut Effects<'_>) {
         let Some(cx) = self.cx.as_ref() else {
@@ -402,6 +402,14 @@ impl Screens {
                         week.get_or_insert_with(|| calendars::upcoming(&self.calendars, view, cx));
                     if u.events != *events {
                         u.events = events.clone();
+                        changed.push(key.clone());
+                    }
+                }
+                Screen::Tiles(t) => {
+                    let next = calendars::next_today(&self.calendars, view, cx);
+                    if t.next != next {
+                        t.next_change_at = tiles::change_at(next.as_ref(), cx);
+                        t.next = next;
                         changed.push(key.clone());
                     }
                 }

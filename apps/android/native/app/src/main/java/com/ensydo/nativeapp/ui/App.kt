@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.FilesHub
+import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
@@ -52,6 +54,7 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.onboarding.StartActions
 import com.ensydo.nativeapp.screens.onboarding.StartScreen
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
@@ -407,6 +410,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The lists' pies in Browse, only while Settings › Sidebar shows them: they count every task.
         // @feature:settings.sidebar-counts
         val listProgress = rememberCoreScreen(vm.screens, if (LocalSynced.current.showProgress) ListProgress.KEY else null, "listProgress", ListProgress::parse)
+        // Browse's Routines and Calendar tiles; the next event's start moves on to the one after it.
+        val tiles = rememberCoreScreen(vm.screens, if (trial) BrowseTiles.KEY else null, "tiles", BrowseTiles::parse)
+        LaunchedEffect(tiles) { tickAtDayEnd(vm.screens, snapshotFlow { tiles.value?.nextChangeAt }) }
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         if (ready && !route.fullScreen && bulk != null) {
@@ -469,7 +475,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 BarCard.Search -> places.indexOfFirst { it.kind == ChoiceKind.Search }.takeIf { it >= 0 }
                 BarCard.Places -> ui.slotPicking
                 null -> {
-                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else shownPlace(stack.first(), state.inboxId)
+                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(stack.first()) else null) ?: shownPlace(stack.first(), state.inboxId)
                     // (Today's place, cycled, is drawn as Upcoming but still Today's.)
                     places.indexOfFirst { it.isPlace(shown) }.takeIf { it >= 0 }
                 }
@@ -538,6 +544,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             },
                             openFilter = (stack.first() as? Route.Filter)?.id,
                             progress = listProgress.value,
+                            tiles = tiles.value,
                             onOpenFilter = { id ->
                                 ui.barCard = null
                                 ui.headerMenu = null
