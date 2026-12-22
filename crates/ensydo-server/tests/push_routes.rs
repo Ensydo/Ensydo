@@ -23,8 +23,9 @@ use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::push::wake::{WakeSend, WakeTarget, Waker};
 use ensydo_server::push::{BoxFuture, PushError, Sent, Urgency};
+use ensydo_server::sync::limits::WRITES;
 use ensydo_server::{db, routes};
-use ensydo_types::protocol::{PushRecord, PushRequest, SYNC_PROTOCOL};
+use ensydo_types::protocol::{MAX_PUSH_RECORDS, Purge, PushRecord, PushRequest, SYNC_PROTOCOL};
 use ensydo_types::wire::{WIRE_TYPE, encode_wire};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -273,6 +274,11 @@ impl World {
             delete_spaces: vec![],
         })
         .unwrap();
+        self.push(token, body).await
+    }
+
+    /// POST /api/sync/push with this wire body.
+    async fn push(&self, token: &str, body: Vec<u8>) -> Answer {
         let req = Request::builder()
             .method("POST")
             .uri("/api/sync/push")
@@ -488,3 +494,130 @@ with_db!(
         assert_eq!(w.wakes(1).await, vec![(bob_phone, Urgency::High)]);
     }
 );
+
+with_db!(a_session_has_one_push_subscription, async |url: String| {
+    let w = world(&url);
+    let ann = w.person("ann@example.com").await;
+    for n in 1..=3 {
+        let a = w
+            .call(
+                "PUT",
+                "/api/push/subscription",
+                Some(json!({
+                    "endpoint": format!("https://push.example.com/{n}"),
+                    "keys": { "p256dh": format!("B{}", "A".repeat(86)), "auth": "A".repeat(22) },
+                })),
+                &ann.token,
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    }
+    let db = w.pool.get().await.unwrap();
+    let rows = db
+        .query(
+            "select endpoint from push_subscriptions where session_id = $1",
+            &[&ann.session],
+        )
+        .await
+        .unwrap();
+    let endpoints: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(endpoints, ["https://push.example.com/3"]);
+});
+
+with_db!(
+    a_push_that_waited_for_a_removal_is_refused,
+    async |url: String| {
+        let w = world(&url);
+        let ann = w.person("ann@example.com").await;
+        let bob = w.person("bob@example.com").await;
+        let space = Uuid::from_u128(0x5ace);
+        let mut db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into spaces (id, kind) values ($1, 'list')",
+            &[&space],
+        )
+        .await
+        .unwrap();
+        for (user, role) in [(ann.id, "owner"), (bob.id, "editor")] {
+            db.execute(
+                "insert into space_members (space_id, user_id, role) values ($1, $2, $3)",
+                &[&space, &user, &role],
+            )
+            .await
+            .unwrap();
+        }
+        // The removal, holding the list's lock while bob's push arrives.
+        let removal = async {
+            let tx = db.transaction().await.unwrap();
+            tx.execute("select 1 from spaces where id = $1 for update", &[&space])
+                .await
+                .unwrap();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            tx.execute(
+                "delete from space_members where space_id = $1 and user_id = $2",
+                &[&space, &bob.id],
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        };
+        let key = format!("{space}:1");
+        let pushed = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            w.push_record(&bob.token, space, &key).await
+        };
+        let ((), a) = tokio::join!(removal, pushed);
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        let n: i64 = w
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "select count(*) from records where space_id = $1",
+                &[&space],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(n, 0);
+    }
+);
+
+with_db!(deletions_have_a_limit_of_their_own, async |url: String| {
+    let w = world(&url);
+    let ann = w.person("ann@example.com").await;
+    let bob = w.person("bob@example.com").await;
+    let purge = async |token: &str, n: usize| {
+        let space = Uuid::from_u128(0x5ace).to_string();
+        let body = encode_wire(&PushRequest {
+            protocol: Some(SYNC_PROTOCOL),
+            records: vec![],
+            purges: (0..n)
+                .map(|i| Purge {
+                    space_id: space.clone(),
+                    id: Uuid::from_u128(i as u128 + 1).to_string(),
+                    base_seq: None,
+                })
+                .collect(),
+            delete_spaces: vec![],
+        })
+        .unwrap();
+        w.push(token, body).await
+    };
+    // Purges in a list the server never saw do nothing, but count.
+    for _ in 0..WRITES / MAX_PUSH_RECORDS as u64 {
+        let a = purge(&ann.token, MAX_PUSH_RECORDS).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    }
+    let a = purge(&ann.token, 1).await;
+    assert_eq!(
+        (a.status, a.body.as_str()),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            r#"{"error":"too_many_writes"}"#
+        )
+    );
+    // Everyone else has a count of their own.
+    assert_eq!(purge(&bob.token, 1).await.status, StatusCode::OK);
+});

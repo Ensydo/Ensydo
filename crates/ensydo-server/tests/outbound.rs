@@ -112,3 +112,18 @@ async fn a_streamed_body_goes_up_whole() {
     let body = read_body(res.into_body(), 100, soon(5)).await.unwrap();
     assert_eq!(&body[..], b"1048576");
 }
+
+#[test]
+fn blocks_the_rarer_ways_to_a_private_address() {
+    for ip in [
+        "64:ff9b:1::a00:1",
+        "2001:0:1::1",
+        "fec0::1",
+        "::ffff:0:10.0.0.1",
+    ] {
+        assert!(
+            ensydo_server::outbound::is_blocked_address(ip.parse().unwrap()),
+            "{ip}"
+        );
+    }
+}
