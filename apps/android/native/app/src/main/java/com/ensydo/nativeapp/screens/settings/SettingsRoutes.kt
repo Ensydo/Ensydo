@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.settings
 
 import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -12,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
+import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.LanguageStore
@@ -24,11 +27,12 @@ import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.TwoStepRow
 import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
+import org.json.JSONObject
 
 /** The settings routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.settingsRoutes() {
     // @feature:settings.sections-nav
-    on<Route.Settings> {
+    on<Route.Settings> { NoInvitations {
         val context = LocalContext.current
         val look by AppearanceStore.of(context).state.collectAsState()
         val settings by synced.state.collectAsState()
@@ -39,8 +43,8 @@ fun RouteScope.settingsRoutes() {
             // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
             vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
         }
-    }
-    on<Route.SettingsPage> { route ->
+    } }
+    on<Route.SettingsPage> { route -> NoInvitations {
         // One visit to a Settings page: the Account section (Privacy & security) asks the core
         // once (accountSettingsShown).
         // Two-step's sheet closes with it: its secret and backup codes don't outlive the page.
@@ -85,6 +89,16 @@ fun RouteScope.settingsRoutes() {
             access = state.session?.let { session ->
                 { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }
             },
+            // @feature:account.profile
+            onProfileName = state.session?.let {
+                { name ->
+                    val now = System.currentTimeMillis()
+                    vm.screens.send {
+                        JSONObject().put("feature", "sharing").put("event", "updateProfile").put("now", now)
+                            .put("changes", JSONObject().put("name", name))
+                    }
+                }
+            },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
@@ -119,7 +133,7 @@ fun RouteScope.settingsRoutes() {
                 }
             },
         )
-    }
+    } }
     // @feature:settings.licenses
     on<Route.Licenses> { LicensesScreen(ui, onBack = { vm.nav.back() }) }
     // @feature:calendars.manage
@@ -133,6 +147,10 @@ fun RouteScope.settingsRoutes() {
         )
     }
 }
+
+/** Settings' pages draw no invitations' banner: the web shows it over the lists, not in Settings. */
+@Composable
+private fun NoInvitations(content: @Composable () -> Unit) = CompositionLocalProvider(LocalInvitations provides null, content = content)
 
 /** The website's download page, and the code (the web's `site-links.ts`, `forge.ts` `REPO`). */
 private const val SITE_DOWNLOADS = "${SITE}download/"

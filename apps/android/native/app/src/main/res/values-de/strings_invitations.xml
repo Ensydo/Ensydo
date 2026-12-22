@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invitations to shared lists (the banner, Browse's rows) and the name asked before answering; the web's messages of the same name. -->
+<resources>
+    <string name="nav_invitations">Einladungen</string>
+    <string name="invite_from">%1$s hat „%2$s“ geteilt</string>
+    <string name="invite_from_watch">%1$s lädt dich ein, bei „%2$s“ zuzuschauen</string>
+    <string name="invite_from_routine">%1$s hat die Routine „%2$s“ geteilt</string>
+    <string name="invite_accept">Annehmen</string>
+    <string name="invite_decline">Ablehnen</string>
+    <string name="invite_key_changed">Ihr Schlüssel hat sich seit dem letzten Mal geändert: nimm nur an, wenn du sicher bist, dass sie es ist.</string>
+    <string name="invite_unreadable">Diese Einladung lässt sich nicht öffnen (mit einem anderen Schlüssel gesendet).</string>
+    <string name="invite_banner">%1$s hat „%2$s“ mit dir geteilt</string>
+    <string name="invite_banner_watch">%1$s lädt dich ein, bei „%2$s“ zuzuschauen</string>
+    <string name="invite_banner_routine">%1$s hat die Routine „%2$s“ mit dir geteilt</string>
+    <string name="invite_banner_many">%1$d Einladungen zu geteilten Listen</string>
+    <string name="invite_banner_show">Zeigen</string>
+    <string name="name_label">Dein Name</string>
+    <string name="name_prompt">Gib deinen Namen an, damit %1$s weiß, dass du es bist</string>
+    <string name="name_prompt_they">Gib deinen Namen an, damit sie wissen, dass du es bist</string>
+    <string name="name_encrypted">Ende-zu-Ende-verschlüsselt: Nur wer Listen mit dir teilt, sieht ihn.</string>
+    <string name="profile_name">Name</string>
+</resources>
