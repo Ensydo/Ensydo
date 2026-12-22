@@ -29,6 +29,9 @@ kotlin {
 
 dependencies {
     implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    // Passkeys (Passkeys.kt): Credential Manager. Each app adds the provider it ships
+    // (credentials-play-services-auth) itself.
+    implementation "androidx.credentials:credentials:$credentialsVersion"
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.robolectric:robolectric:$robolectricVersion"
     testImplementation "androidx.test:core:$androidxTestCoreVersion"

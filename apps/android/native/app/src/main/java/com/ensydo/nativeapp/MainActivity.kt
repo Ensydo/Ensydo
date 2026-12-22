@@ -21,6 +21,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.screens.ScreenState
@@ -184,11 +185,14 @@ class MainActivity : ComponentActivity() {
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).
     override fun onStart() {
         super.onStart()
+        // Passkeys' system sheet shows over this activity while it's started.
+        PasskeyHost.attach(this)
         ViewModelProvider(this)[AppViewModel::class.java].shown(true)
     }
 
     override fun onStop() {
         ViewModelProvider(this)[AppViewModel::class.java].shown(false)
+        PasskeyHost.detach(this)
         super.onStop()
     }
 

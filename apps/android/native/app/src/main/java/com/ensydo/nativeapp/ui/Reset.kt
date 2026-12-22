@@ -153,6 +153,8 @@ internal class ResetActions(
     val onSave: (password: String, code: String?) -> Unit = { _, _ -> },
     val onStep: (ResetStep) -> Unit = {},
     val onRetry: () -> Unit = {},
+    /** "Use a passkey instead": one of the account's passkeys opens the data. */
+    val onPasskey: () -> Unit = {},
 )
 
 /**
@@ -185,6 +187,7 @@ internal fun ColumnScope.ResetBody(state: UiState, actions: ResetActions) {
             SheetField(stringResource(R.string.recovery_key), key, { key = it }, "reset-key", keyboard = KeyboardType.Ascii, ime = ImeAction.Done)
             ResetError(state.signInError)
             PrimaryButton(stringResource(R.string.action_continue), "reset-key-submit", enabled = !busy && key.isNotBlank()) { actions.onKey(key) }
+            if (r.passkeys > 0) Quiet(stringResource(R.string.reset_use_passkey), "reset-use-passkey") { if (!busy) actions.onPasskey() }
             Quiet(stringResource(R.string.reset_no_key), "reset-no-key") { actions.onStep(ResetStep.StartOver) }
         }
         ResetStep.StartOver -> {

@@ -136,6 +136,13 @@ class TwoStepFlows(
         send(TwoStepAction.Reauth) { it.put("email", email).put("password", password) }
     }
 
+    /** Another way of proving it's the user (a passkey) is on the core: the sheet's buttons wait for it. */
+    // @feature:account.reauth
+    fun reauthStarted() = _state.update { it.copy(busy = true, error = null) }
+
+    /** That other way ended saying nothing (the passkey sheet was closed): the sheet's buttons work again. */
+    fun reauthStopped() = _state.update { it.copy(busy = false) }
+
     /**
      * Another way of proving it's the user ended well (a passkey's re-check, which ends as the
      * core's `reauthed` too): the change that asked goes again.

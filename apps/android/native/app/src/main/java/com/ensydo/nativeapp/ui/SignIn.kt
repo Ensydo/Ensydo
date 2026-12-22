@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.ui.account.EncryptedNote
+import com.ensydo.nativeapp.ui.account.PasskeySignInButton
+import com.ensydo.nativeapp.ui.account.passkeySignInMessage
 import com.ensydo.nativeapp.ui.account.PrivacySheet
 
 /** What a sign-in's failure code means, in words (the code stays for anything unexpected); [backup]: a backup code was typed. */
@@ -41,7 +43,7 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
 internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean = false) {
     code ?: return
     Txt(
-        signUpMessage(code, signUp) ?: signInMessage(code, backup),
+        passkeySignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup),
         Type.xs,
         LocalColors.current.destructive,
         Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"),
@@ -104,6 +106,8 @@ internal fun ColumnScope.SignInBody(
     onForgot: (String, String) -> Unit = { _, _ -> },
     /** The typed password, held by the sheet so the code step's Back finds it again (never saved state). */
     passwordState: MutableState<String> = remember { mutableStateOf("") },
+    /** "Log in with a passkey", with the server to sign in to; null: not offered. */
+    onPasskey: ((String) -> Unit)? = null,
     onSubmit: (String, String, String) -> Unit,
 ) {
     var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
@@ -174,6 +178,11 @@ internal fun ColumnScope.SignInBody(
     } else {
         PrimaryButton(stringResource(R.string.login_title), "signin-submit", enabled = ready) {
             onSubmit(server, email, password)
+        }
+        // @feature:account.login-passkey
+        // @feature:account.unlock-passkey
+        if (onPasskey != null) {
+            PasskeySignInButton(enabled = !state.signingIn && server.isNotBlank()) { onPasskey(server) }
         }
     }
     // @feature:account.sign-up
