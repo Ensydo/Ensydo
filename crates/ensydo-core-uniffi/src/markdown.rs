@@ -160,6 +160,26 @@ pub fn title_links(title: &str, server: &str) -> String {
     serde_json::Value::from(links).to_string()
 }
 
+/// The addresses in `text` (a new task's title and notes, or what was typed or pasted into the
+/// notes) still written as such, whose pages' titles the shell may read on the device
+/// (link-titles.ts `linksToTitle`, u16iJLeB); links to `server`'s tasks are left alone.
+#[uniffi::export]
+#[must_use]
+pub fn links_to_title(text: &str, server: &str) -> Vec<String> {
+    let origins = Origins::of(server);
+    ensydo_kernel::link_titles::links_to_title(text, |url| {
+        markdown::classify(url, url, &origins).1.is_some()
+    })
+}
+
+/// A web page's title from its HTML, as the device read it (`page-title.ts`); none without one.
+/// The shell passes at most the page's first megabyte.
+#[uniffi::export]
+#[must_use]
+pub fn page_title(html: &str) -> Option<String> {
+    ensydo_kernel::page_title::page_title(html)
+}
+
 /// The title with its link from `from` to `to` (UTF-16 units) changed to `text` linking to
 /// `href`, or to plain text without one (`links.ts` `replaceTitleLink`).
 #[uniffi::export]
