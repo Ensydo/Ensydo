@@ -1616,6 +1616,16 @@ test('phone: a new list is a sheet, name first; the icon and colour in a sheet o
     .getByRole('radiogroup', { name: 'Colour' })
     .getByRole('radio', { name: 'Green' })
     .click();
+  // Browsing shows the everyday groups only; search finds every icon, and one in no group is still
+  // there, picked, when the picker opens again
+  await picker.getByTestId('icon-search').fill('biohazard');
+  await picker.getByRole('radio', { name: 'biohazard' }).click();
+  await a.goBack();
+  await expect(picker).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Icon and colour' }).click();
+  await expect(picker.getByRole('radio', { name: 'biohazard' })).toBeChecked();
+  await picker.getByRole('button', { name: 'Travel' }).click();
+  await expect(picker.getByRole('radio', { name: 'biohazard' })).toHaveCount(0);
   await picker.getByRole('radio', { name: 'plane' }).click();
   await expect(sheet).toBeVisible();
   await a.goBack();

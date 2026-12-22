@@ -2,8 +2,7 @@
  * The native Android app's icon and emoji pickers' data, from the web app's (BFysQHqP): every
  * Lucide icon of the web's `lucide-static` as SVG path data (its circles, rects, lines and
  * polygons turned into paths, as `Ico` draws them), with its English tags, the German keywords,
- * old names and the groups shown while browsing (`icon-groups.json` here: the web still browses
- * Lucide's categories); and the emoji of the web's
+ * old names and the groups shown while browsing (the web's `icon-groups.json`); and the emoji of the web's
  * `@emoji-mart/data` set, by category, with their names and keywords.
  *
  *   pnpm icons:android          writes app/src/main/assets/lucide.json and emoji.json
@@ -76,7 +75,7 @@ export function lucide(): string {
   const nodes = json<Record<string, Node[]>>(require.resolve('lucide-static/icon-nodes.json'));
   const tags = json<Record<string, string[]>>(require.resolve('lucide-static/tags.json'));
   const names = Object.keys(nodes).sort();
-  const groups = json<Record<string, string[]>>(join(import.meta.dirname, 'icon-groups.json'));
+  const groups = json<Record<string, string[]>>(join(icons, 'icon-groups.json'));
   // Read once: per icon (~1,600 of them) its 116 KB parse took most of the 2 s this takes, and
   // the test's 5 s timeout under CI's coverage load (VZbYkqFI).
   const keywordsDe = json<Record<string, string>>(join(icons, 'lucide-keywords.de.json'));

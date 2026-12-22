@@ -30,7 +30,7 @@
   const tab = $derived(picked ?? (value?.startsWith('emoji:') ? 'emoji' : 'icons'));
   /** The emoji picker with its data (~420 KB): loaded once a chooser shows, not with the app */
   const emojiPicker = import('./EmojiPicker.svelte');
-  /** The icon picker with its categories and popular icons: not with the app either (BFysQHqP) */
+  /** The icon picker with its groups: not with the app either (BFysQHqP) */
   const iconPicker = import('./IconPicker.svelte');
 </script>
 
