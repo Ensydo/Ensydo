@@ -6,3 +6,5 @@ BaHoIE74. Any page, mail or app can open a link into the app. Two of them did so
   **Why:** the login screen after the switch takes a password, and a page can make the link. An invitation for the server the app uses anyway needs no question: that is every ordinary invitation to app.ensydo.com.
 - **Only https servers**, as before (plain http to this machine for development).
   **Why:** a password typed for a cleartext server can be read on the way.
+- **Shared text is saved at once, with a notice and Undo** (osTSPFyK; the owner's choice). The installed web app gets what's shared to it through a link, `/share`, which other pages can open too.
+  **Why:** asking first would cost every share one more tap. The notice says that something was saved, and Undo takes it out again.

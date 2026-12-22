@@ -27,7 +27,7 @@ import { forgetRecentErrors, reportError } from './report';
 import { sendFeedback } from './send-feedback.svelte';
 import * as api from './api';
 import { Account, type PendingKeys, type Screen } from './app/account.svelte';
-import { Launch } from './app/launch.svelte';
+import { Launch, type Focus } from './app/launch.svelte';
 import { Profiles } from './app/profiles.svelte';
 import { Sharing, type Member } from './app/sharing.svelte';
 import { SyncedSettings } from './app/synced-settings.svelte';
@@ -550,7 +550,7 @@ class App {
   get focus() {
     return this.launch.focus;
   }
-  set focus(value: { listId: string; taskId: string; title?: boolean } | null) {
+  set focus(value: Focus | null) {
     this.launch.focus = value;
   }
   focusTask = (id: string) => this.launch.focusTask(id);

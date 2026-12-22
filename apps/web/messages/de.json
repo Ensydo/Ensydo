@@ -1424,6 +1424,7 @@
   "toast_unnested": "Keine Unteraufgabe von „{parent}“ mehr",
   "subtasks_away_in": "in {section}",
   "subtasks_away_loose": "ohne Abschnitt",
+  "share_saved": "Geteiltes im Eingang gespeichert",
   "undo_make_task": "Zur Aufgabe machen",
   "comments": "Kommentare",
   "comments_show": "Kommentare anzeigen ({count})",
