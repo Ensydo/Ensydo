@@ -16,10 +16,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -133,6 +129,9 @@ class RowSelection(
 )
 
 val LocalRowSelection = compositionLocalOf { RowSelection() }
+
+/** The row's swipes, for the row itself to offer them to TalkBack: only what has the focus can. Null outside a [SwipeRow]. */
+internal val LocalRowActions = compositionLocalOf<SwipeActions?> { null }
 
 /**
  * A page whose rows can be dragged into place (the web's touch drag, `drag.svelte.ts`): a row held
@@ -286,10 +285,6 @@ fun SwipeRow(
             .fillMaxWidth()
             .then(if (item != null) Modifier.padding(bottom = item.look.gap) else Modifier)
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
-            .semantics {
-                this.selected = selected
-                customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
-            }
             .pointerInput(ui, inset, item != null) {
                 val maxTrigger = 110.dp.toPx()
                 val slop = 10.dp.toPx()
@@ -469,7 +464,12 @@ fun SwipeRow(
                         Modifier
                     },
                 ),
-        ) { CompositionLocalProvider(LocalRowShift provides offset, LocalRowGround provides ground) { content() } }
+        ) { CompositionLocalProvider(
+            LocalColors provides if (ground != null && (lifted || selected)) ground.tint.strongColors else c,
+            LocalRowShift provides offset,
+            LocalRowGround provides ground,
+            LocalRowActions provides actions,
+        ) { content() } }
     }
 }
 
