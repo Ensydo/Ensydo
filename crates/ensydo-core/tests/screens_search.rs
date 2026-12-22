@@ -49,6 +49,11 @@ fn base() -> Vec<Record> {
 }
 
 fn search(records: Vec<Record>, query: &str) -> SearchResults {
+    search_opened(records, query, &[])
+}
+
+fn search_opened(records: Vec<Record>, query: &str, opened: &[&str]) -> SearchResults {
+    let opened: Vec<String> = opened.iter().map(|&id| id.to_owned()).collect();
     let watched = IndexMap::new();
     let view = project(
         records,
@@ -68,7 +73,7 @@ fn search(records: Vec<Record>, query: &str) -> SearchResults {
         week_start: 1,
         email: None,
     };
-    build(&view, &cx, query)
+    build(&view, &cx, query, &opened)
 }
 
 fn titles(r: &SearchResults) -> Vec<&str> {
@@ -321,6 +326,41 @@ fn nothing_typed_shows_six_recent_tasks_and_the_tags() {
     // "work/meeting" right after its implied parent "work".
     assert_eq!(found.tags, ["alpha", "work", "work/meeting"]);
     assert_eq!(found.hidden_tags, 0);
+}
+
+#[test]
+fn the_tasks_opened_last_here_come_first_and_the_changed_ones_fill_up() {
+    let mut r = base();
+    for i in 0..9 {
+        r.push(task(
+            &format!("t{i}"),
+            "work",
+            &format!("task {i}"),
+            &json!({}),
+        ));
+    }
+    r.push(task(
+        "bin",
+        "work",
+        "deleted",
+        &json!({ "deletedAt": "2026-12-01T10:00:00.000Z" }),
+    ));
+    let plain = search(r.clone(), "");
+    // Gone ones (never there, deleted) are left out.
+    let found = search_opened(r.clone(), "", &["t7", "gone", "bin", "t3"]);
+    assert_eq!(titles(&found)[..2], ["task 7", "task 3"]);
+    assert_eq!(found.tasks.len(), 6);
+    assert_eq!(found.hidden_tasks, plain.hidden_tasks);
+    let rest: Vec<&str> = titles(&plain)
+        .into_iter()
+        .filter(|t| !["task 7", "task 3"].contains(t))
+        .collect();
+    assert_eq!(titles(&found)[2..], rest[..4]);
+    // Typed: what's found is the words' alone.
+    assert_eq!(
+        titles(&search_opened(r.clone(), "task 1", &["t7"])),
+        titles(&search(r, "task 1"))
+    );
 }
 
 #[test]

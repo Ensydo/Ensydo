@@ -285,6 +285,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val pageSearch = startSearch.takeIf { trial && ready && picked == null }
     // Signed out: what this account searched for goes with it.
     LaunchedEffect(state.phase) { if (state.phase == com.ensydo.nativeapp.Phase.SignedOut) search.forget() }
+    // (A lambda: a reference to the local function equals the first one, whatever it captured.)
+    val openRecent by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it) }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },
@@ -295,8 +297,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 ui.headerMenu = null
                 vm.nav.go(Route.Tag(tag))
             },
+            onOpenPlace = { place -> openRecent(place) },
         )
     }
+    // A task opened (or just added) goes first among the recent ones.
+    // @feature:views.jump-to-recent
+    LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
+    LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
@@ -547,6 +554,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         SearchCard(
                             search = search,
                             pick = searchPick,
+                            places = bar.recent,
                             onLift = {
                                 ui.barCard = null
                                 ui.searchLifted = true
@@ -565,7 +573,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         HeaderMenuLayer(ui, state, vm)
 
         if (ui.searchLifted) {
-            FloatSearch(search, searchPick, recents = trial, onClose = { ui.searchLifted = false })
+            FloatSearch(search, searchPick, recents = trial, places = bar.recent, onClose = { ui.searchLifted = false })
         }
 
         // The task the card shows: the core keeps it in the smart views until it closes (dZMelzwY).

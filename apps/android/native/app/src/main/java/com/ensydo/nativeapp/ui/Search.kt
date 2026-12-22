@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.screens.search.FilterKind
 import com.ensydo.nativeapp.screens.search.FilterOption
@@ -78,6 +80,7 @@ import com.ensydo.nativeapp.screens.search.Hit
 import com.ensydo.nativeapp.screens.search.ListHit
 import com.ensydo.nativeapp.screens.search.Mark
 import com.ensydo.nativeapp.screens.search.RecentSearch
+import com.ensydo.nativeapp.screens.search.RecentTasks
 import com.ensydo.nativeapp.screens.search.SearchModel
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.search.Source
@@ -94,18 +97,25 @@ import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 
-/** Where a picked result goes (the app's: a task's card, a list's page, a tag's view). */
-class SearchPick(val onOpenTask: (TaskRow) -> Unit, val onOpenList: (String) -> Unit, val onOpenTag: (String) -> Unit = {})
+/** Where a picked result goes (the app's: a task's card, a list's page, a tag's view, a recent place). */
+class SearchPick(
+    val onOpenTask: (TaskRow) -> Unit,
+    val onOpenList: (String) -> Unit,
+    val onOpenTag: (String) -> Unit = {},
+    val onOpenPlace: (BarChoice) -> Unit = {},
+)
 
 /**
  * The Search card the pill grows into: a field (tapping it lifts the real one with the keyboard),
- * and with nothing typed the recently changed tasks and the tags (the core's search for "").
+ * and with nothing typed the recent searches, tasks and lists ([places], the core's) and the tags
+ * (the web's `SearchRecents`).
  */
 // @feature:search.recent
 @Composable
 fun SearchCard(
     search: SearchViewModel,
     pick: SearchPick,
+    places: List<BarChoice> = emptyList(),
     onLift: () -> Unit,
 ) {
     DisposableEffect(search) {
@@ -115,7 +125,10 @@ fun SearchCard(
     }
     val state by search.state.collectAsState()
     val searches by search.recent.collectAsState()
+    val tasks by search.tasks.collectAsState()
     SearchCardContent(
+        places = places,
+        lastOpen = tasks.lastOpen,
         model = (state as? ScreenState.Ready)?.model?.takeIf { it.recent },
         searches = searches,
         pick = pick,
@@ -139,6 +152,8 @@ fun SearchCardContent(
     onLift: () -> Unit,
     onSearch: (RecentSearch) -> Unit,
     onTag: (String) -> Unit,
+    places: List<BarChoice> = emptyList(),
+    lastOpen: String? = null,
 ) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).testTag("search-card")) {
@@ -156,28 +171,96 @@ fun SearchCardContent(
             Spacer(Modifier.width(10.dp))
             Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
         }
-        RecentContent(model, searches, pick.onOpenTask, onSearch, onTag)
+        RecentContent(model, searches, places, lastOpen, pick.onOpenTask, pick.onOpenPlace, onSearch, onTag)
     }
 }
 
-/** With nothing typed: the searches run last, the recently changed tasks and the tags. */
+/**
+ * With nothing typed: the searches run last, the tasks opened or added last here (the recently
+ * changed ones fill up; [lastOpen] marked), the places opened last ([places]) and the tags.
+ */
+// @feature:views.jump-to-recent
 @Composable
 private fun RecentContent(
     model: SearchModel?,
     searches: List<RecentSearch>,
+    places: List<BarChoice>,
+    lastOpen: String?,
     onOpenTask: (TaskRow) -> Unit,
+    onOpenPlace: (BarChoice) -> Unit,
     onSearch: (RecentSearch) -> Unit,
     onTag: (String) -> Unit,
 ) {
     if (searches.isNotEmpty()) RecentSearches(searches, onSearch)
     if (model == null) return
     if (model.tasks.isNotEmpty()) {
-        GroupHeading(stringResource(R.string.search_recent))
-        for (hit in model.tasks) HitRow(hit, onOpen = { onOpenTask(hit.task) })
+        GroupHeading(stringResource(R.string.nav_recent_tasks))
+        for (hit in model.tasks.take(RecentTasks.SHOWN)) RecentTaskRow(hit.task, lastOpen == hit.task.id) { onOpenTask(hit.task) }
+    }
+    if (places.isNotEmpty()) {
+        GroupHeading(stringResource(R.string.nav_recent_lists))
+        for (place in places.take(RecentTasks.SHOWN)) RecentPlaceRow(place) { onOpenPlace(place) }
     }
     if (model.tags.isNotEmpty()) {
         GroupHeading(stringResource(R.string.tags))
         TagChips(model.tags, onTag)
+    }
+}
+
+/** A recent task: its title, and its list or that it was the one opened last. */
+@Composable
+private fun RecentTaskRow(task: TaskRow, last: Boolean, onOpen: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-task"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val note = stringResource(R.string.note)
+            val state = stringResource(if (task.done) R.string.search_done else R.string.search_status_open)
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                if (task.kind == "note") {
+                    Ico(LucidePaths.NotebookText, c.mutedForeground, 18.dp, modifier = Modifier.semantics { contentDescription = note })
+                } else {
+                    TaskBox(
+                        filled = task.done,
+                        priority = if (task.done) 0 else task.priority,
+                        tick = if (task.done) 1f else 0f,
+                        modifier = Modifier.semantics { stateDescription = state },
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Txt(
+                task.title.ifEmpty { stringResource(R.string.untitled) },
+                Type.row,
+                if (task.done) c.mutedForeground else c.foreground,
+                Modifier.weight(1f),
+            )
+            val side = if (last) stringResource(R.string.search_last_open) else task.listName.orEmpty()
+            if (side.isNotEmpty()) {
+                Txt(side, Type.xs, c.mutedForeground, Modifier.padding(start = 12.dp).widthIn(max = 130.dp))
+            }
+        }
+    }
+}
+
+/** A place opened last: its icon and name, as the bar's strip shows it. */
+@Composable
+private fun RecentPlaceRow(place: BarChoice, onOpen: () -> Unit) {
+    PressBox(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-place"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PlaceMark(place, null)
+            Spacer(Modifier.width(12.dp))
+            Txt(placeLabel(place), Type.row, LocalColors.current.foreground, Modifier.weight(1f))
+        }
     }
 }
 
@@ -193,6 +276,7 @@ fun FloatSearch(
     search: SearchViewModel,
     pick: SearchPick,
     recents: Boolean = false,
+    places: List<BarChoice> = emptyList(),
     onClose: () -> Unit,
 ) {
     DisposableEffect(search) {
@@ -202,6 +286,7 @@ fun FloatSearch(
     val state by search.state.collectAsState()
     val chips by search.filters.collectAsState()
     val searches by search.recent.collectAsState()
+    val tasks by search.tasks.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
     FloatSearchContent(
         initial = search.query,
@@ -215,6 +300,8 @@ fun FloatSearch(
         onClose = onClose,
         searches = searches.takeIf { recents },
         onSearch = search::restore,
+        places = places,
+        lastOpen = tasks.lastOpen,
     )
 }
 
@@ -238,6 +325,8 @@ fun FloatSearchContent(
     animate: Boolean = true,
     searches: List<RecentSearch>? = null,
     onSearch: (RecentSearch) -> Unit = {},
+    places: List<BarChoice> = emptyList(),
+    lastOpen: String? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -335,7 +424,7 @@ fun FloatSearchContent(
                 Spacer(Modifier.height(8.dp))
             }
             val recent = model?.takeIf { !typed && it.recent }
-            if (searches != null && recent != null && (searches.isNotEmpty() || recent.tasks.isNotEmpty() || recent.tags.isNotEmpty())) {
+            if (searches != null && recent != null && (searches.isNotEmpty() || recent.tasks.isNotEmpty() || places.isNotEmpty() || recent.tags.isNotEmpty())) {
                 Column(
                     Modifier
                         .weight(1f, fill = false)
@@ -349,7 +438,10 @@ fun FloatSearchContent(
                     RecentContent(
                         model = recent,
                         searches = searches,
+                        places = places,
+                        lastOpen = lastOpen,
                         onOpenTask = { t -> close { pick.onOpenTask(t) } },
+                        onOpenPlace = { p -> close { pick.onOpenPlace(p) } },
                         // A recent search runs again: its words back in the field.
                         onSearch = { s ->
                             field = TextFieldValue(s.words, TextRange(s.words.length))

@@ -2096,7 +2096,7 @@ fn search_finds_a_word_of_the_text_afterwards() {
             week_start: 1,
             email: None,
         };
-        build(&view, &cx, "quittung")
+        build(&view, &cx, "quittung", &[])
     };
     assert!(search(&w).tasks.is_empty());
     w.set_text(&id, "Die Quittung vom Mai");

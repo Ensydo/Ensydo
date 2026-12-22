@@ -11,13 +11,37 @@ import org.json.JSONObject
 data class RecentSearch(val chips: List<FilterOption>, val words: String)
 
 /**
- * Where the recent searches are kept (the web's `recent-searches.svelte.ts`: on this device, not
+ * The tasks opened or added last on this device, newest first ([ids]), and the one opened last
+ * ([lastOpen]; one added since comes before it): the web's `ensydo:recent-tasks` and
+ * `ensydo:last-open-task`.
+ */
+@Immutable
+data class RecentTasks(val ids: List<String> = emptyList(), val lastOpen: String? = null) {
+    /** The web's `rememberTask`: [id] opened (or [added]) now. */
+    fun with(id: String, added: Boolean = false) =
+        RecentTasks((listOf(id) + ids.filter { it != id }).take(KEPT), if (added) lastOpen else id)
+
+    companion object {
+        /** How many the recent ones show, of tasks and of lists (`RECENT_TASKS`, `RECENT_LISTS`). */
+        const val SHOWN = 3
+
+        /** A few more than shown: tasks gone since are left out. */
+        const val KEPT = SHOWN + 5
+    }
+}
+
+/**
+ * Where the recent searches and tasks are kept (the web's `recent-searches.svelte.ts`: on this device, not
  * synced). Read and written off the main thread.
  */
 interface SearchStore {
     fun load(): List<RecentSearch>
 
     fun save(searches: List<RecentSearch>)
+
+    fun loadTasks(): RecentTasks = RecentTasks()
+
+    fun saveTasks(tasks: RecentTasks) = Unit
 
     /** Keeps nothing (a test, a preview). */
     object None : SearchStore {
@@ -42,19 +66,40 @@ interface SearchStore {
             }
 
             override fun save(searches: List<RecentSearch>) {
-                if (searches.isEmpty()) return forget(context)
+                if (searches.isEmpty()) return prefs.edit().remove(KEY).remove(UNSEALED).apply()
                 val sealed = runCatching { Vault.seal(write(searches)) }.getOrNull() ?: return
                 prefs.edit().putString(KEY, sealed).apply()
+            }
+
+            override fun loadTasks() = readTasks(prefs.getString(TASKS_KEY, null))
+
+            override fun saveTasks(tasks: RecentTasks) {
+                if (tasks == RecentTasks()) return prefs.edit().remove(TASKS_KEY).apply()
+                prefs.edit().putString(TASKS_KEY, writeTasks(tasks)).apply()
             }
         }
 
         /** Drops what's kept (logging out). */
-        fun forget(context: Context) = file(context).edit().remove(KEY).remove(UNSEALED).apply()
+        fun forget(context: Context) = file(context).edit().remove(KEY).remove(UNSEALED).remove(TASKS_KEY).apply()
 
         private fun file(context: Context) = context.getSharedPreferences("search", Context.MODE_PRIVATE)
 
         private const val KEY = "sealed"
         private const val UNSEALED = "recent"
+        private const val TASKS_KEY = "recent-tasks"
+
+        /** [tasks] as JSON. */
+        fun writeTasks(tasks: RecentTasks): String =
+            JSONObject().put("ids", JSONArray(tasks.ids)).put("lastOpen", tasks.lastOpen ?: JSONObject.NULL).toString()
+
+        /** What [writeTasks] wrote; none for what doesn't read. */
+        fun readTasks(json: String?): RecentTasks = try {
+            val o = JSONObject(json ?: return RecentTasks())
+            val ids = o.getJSONArray("ids")
+            RecentTasks(List(ids.length()) { ids.getString(it) }, if (o.isNull("lastOpen")) null else o.getString("lastOpen"))
+        } catch (e: org.json.JSONException) {
+            RecentTasks()
+        }
 
         /** [searches] as JSON. */
         fun write(searches: List<RecentSearch>): String = JSONArray(

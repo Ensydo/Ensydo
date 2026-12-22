@@ -133,7 +133,8 @@ pub struct ListHit {
 pub struct SearchResults {
     /// The query, as given.
     pub query: String,
-    /// Found tasks (typed), or the recently changed ones (nothing typed).
+    /// Found tasks (typed), or the recent ones (nothing typed): those opened last on this device,
+    /// then the recently changed.
     pub tasks: Vec<TaskHit>,
     /// Recent tasks not shown (nothing typed).
     pub hidden_tasks: u32,
@@ -830,20 +831,43 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, query: &str, t: &Obj) -> bool {
     }
 }
 
-/// The search's model for `query`: [`SearchResults`].
+/// The search's model for `query`, with the tasks `opened` last on this device: [`SearchResults`].
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
+pub fn build(view: &ViewData, cx: &Cx, query: &str, opened: &[String]) -> SearchResults {
     build_from(
         &Rows::fresh(view, &cx.today, cx.me.as_deref()),
         view,
         cx,
         query,
+        opened,
     )
 }
 
+/// The tasks of `opened` (opened or added last on this device, newest first) that are still in a
+/// shown list, as `items.svelte.ts` `recentTaskItems` keeps them.
+fn still_there<'a>(view: &'a ViewData, opened: &[String]) -> Vec<&'a Obj> {
+    opened
+        .iter()
+        .filter_map(|id| {
+            let t = view.tasks.get(id)?;
+            let list = text(t, "listId")?;
+            let l = view.all_lists.get(list)?;
+            (view.lists.iter().any(|x| x == list) && (l.open.contains(id) || l.done.contains(id)))
+                .then_some(t)
+        })
+        .collect()
+}
+
 /// [`build`] with the tasks' texts kept in `rows`' cache between searches: typing a letter
-/// searches again without folding every task's text again.
-pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str) -> SearchResults {
+/// searches again without folding every task's text again. With nothing typed, the tasks of
+/// `opened` come first and the recently changed ones fill up.
+pub(super) fn build_from(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    cx: &Cx,
+    query: &str,
+    opened: &[String],
+) -> SearchResults {
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
     // Each shown list's open tasks, then its done ones (`allTags`'s and `recentTasks`' parts).
@@ -872,11 +896,19 @@ pub(super) fn build_from(rows: &Rows<'_>, view: &ViewData, cx: &Cx, query: &str)
     let has_text = !words.trim().is_empty();
     if !has_text && filters.is_empty() {
         // Nothing typed: the recent tasks (a few), the tags in reading order (a few).
-        let recent = recent_tasks(&slices, RECENT);
+        let mut recent = still_there(view, opened);
+        let changed = recent_tasks(&slices, RECENT);
+        for t in changed
+            .iter()
+            .filter_map(|&(p, i)| slices.get(p)?.get(i).copied())
+        {
+            if !recent.iter().any(|r| text(r, "id") == text(t, "id")) {
+                recent.push(t);
+            }
+        }
         let shown: Vec<TaskHit> = recent
             .iter()
             .take(FEW_TASKS)
-            .filter_map(|&(p, i)| slices.get(p)?.get(i).copied())
             .map(|t| task_hit(row(t), t, &[]))
             .collect();
         let tree = build_tag_tree(&counted, &collate);
