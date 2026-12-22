@@ -1300,7 +1300,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     // Records changed underneath: the core's screens follow them.
                     SyncNote.Received, SyncNote.WriteDone -> Unit
-                    is SyncNote.FirstSync -> state = state.copy(firstSyncPulled = note.pulled.takeIf { note.on })
+                    is SyncNote.FirstSync -> if (state.session?.local != true) state = state.copy(firstSyncPulled = note.pulled.takeIf { note.on })
                     // After the sync's `idle` (which cleared the last limit): lists it left out.
                     is SyncNote.LeftOut -> state = state.copy(syncLimit = syncLimit(note.code) ?: state.syncLimit, syncNoticeClosed = false)
                     is SyncNote.Added -> addEnds.ended(note.id)
