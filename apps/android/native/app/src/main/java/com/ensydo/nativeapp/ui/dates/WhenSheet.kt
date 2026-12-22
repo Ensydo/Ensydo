@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DatePickerState
 import androidx.compose.runtime.CompositionLocalProvider
-import com.ensydo.nativeapp.regionWeekStart
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.ui.LocalMotion
@@ -104,11 +103,13 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.segmentColors
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -716,7 +717,8 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
 
 /** [locale] with its weeks from [firstDay] (0 Sunday, 1 Monday): the language stays, the region gives way where its weeks differ. */
 internal fun weekLocale(locale: Locale, firstDay: Int): Locale {
-    if (regionWeekStart(locale) == firstDay) return locale
+    // (Not by regionWeekStart, which says Monday for a week from Saturday too.)
+    if (WeekFields.of(locale).firstDayOfWeek == (if (firstDay == 0) DayOfWeek.SUNDAY else DayOfWeek.MONDAY)) return locale
     // The device's own first day (`-u-fw-`, Android 14's regional preferences) would win over the region.
     val bare = Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("fw", null)
     return bare.setRegion(if (firstDay == 0) "US" else "GB").build()

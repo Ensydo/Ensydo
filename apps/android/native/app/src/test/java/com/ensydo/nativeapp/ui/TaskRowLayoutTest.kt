@@ -1,0 +1,75 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.DateFact
+import com.ensydo.nativeapp.RowWhen
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** Where a row's parts stand, whatever its text (gu2BJ9B8). */
+class TaskRowLayoutTest : NotesComposeTest() {
+    private val start = DateFact("2027-01-03", "09:00", 18, "dateWithYear")
+    private val full = TaskRow(
+        "t1", "Book the flights", false, "l1", listName = "Holidays with the whole family",
+        tags = listOf("a-very-long-tag-for-a-row", "two"), comments = 1, attachments = 1, hasNotes = true,
+        `when` = RowWhen(false, start, "date", "plain", repeat = true, calendar = false, bell = true, left = null),
+    )
+
+    private fun show(task: TaskRow, width: Int = 396) = rule.setContent {
+        EnsydoTheme {
+            Box(Modifier.width(width.dp)) {
+                TaskRow(task, remember { Chrome() }, onOpen = {}, onCheck = { _, _ -> }, showList = true)
+            }
+        }
+    }
+
+    private fun at(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun marksKeepTheirWidth() {
+        show(full)
+        val marks = at("row-marks")
+        val density = rule.density.density
+        // Three marks of 12 dp, 10 dp apart; the row's end padding is outside them.
+        assertEquals(56f, marks.width / density, 1f)
+        assertTrue("the marks end inside the row", marks.right <= at("task-t1").right)
+        assertTrue("list and tags still show", at("row-list").width > 0f && at("row-tags").width > 0f)
+        assertTrue("nothing overlaps", at("row-list").right <= at("row-tags").left && at("row-tags").right <= marks.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun aLongListNameAndTagGiveWayToTheMarks() = marksKeepTheirWidth()
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
+    fun atLargeTextToo() = marksKeepTheirWidth()
+
+    private fun checkboxIsLevel() {
+        show(TaskRow("t1", "Book the flights", false, "l1"))
+        val title = rule.onNodeWithText("Book the flights", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(title.center.y, at("check-t1").center.y, rule.density.density / 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theCheckboxStandsLevelWithTheTitle() = checkboxIsLevel()
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun theCheckboxStandsLevelWithALargeTitle() = checkboxIsLevel()
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 2f)
+    fun andWithTheLargest() = checkboxIsLevel()
+}

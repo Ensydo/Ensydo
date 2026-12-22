@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -86,6 +90,29 @@ class SwipeRowComposeTest : NotesComposeTest() {
         show(task = task.copy(done = true))
         val said = rule.onNodeWithTag("swipe").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Mark as not done"), said)
+    }
+
+    // @feature:tasks.swipe-actions
+    @Test
+    fun the_label_stays_what_was_done_while_the_row_slides_back() {
+        var shown by mutableStateOf(task.copy(done = true))
+        rule.setContent {
+            EnsydoTheme {
+                val ui = remember { Chrome() }
+                CompositionLocalProvider(LocalSynced provides published()) {
+                    SwipeRow(shown, ui, { t, d -> shown = t.copy(done = d) }) { TaskRow(shown, ui, onOpen = {}, onCheck = { _, _ -> }) }
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        swipe(600f)
+        rule.mainClock.advanceTimeBy(64)
+        assertEquals(false, shown.done)
+        rule.onAllNodesWithText("Mark as not done", useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithText("Mark as done", useUnmergedTree = true).assertCountEquals(0)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Mark as not done", useUnmergedTree = true).assertCountEquals(0)
     }
 
     // @feature:settings.swipe-actions
