@@ -223,4 +223,5 @@
     <string name="habit_category_menu">Category menu</string>
     <string name="habit_delete_category">Delete category</string>
     <string name="toast_habit_category_deleted">Category deleted; its routines stay</string>
+    <string name="crash_happened">Something went wrong.</string>
 </resources>

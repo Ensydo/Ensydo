@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -171,7 +172,7 @@ internal fun ColumnScope.DeleteAccountBody(
             "delete-account-word",
             ime = ImeAction.Done,
             keyboard = KeyboardType.Text,
-            capitals = true,
+            capitals = KeyboardCapitalization.Characters,
         )
         val error = when {
             typedWrong -> stringResource(R.string.delete_account_type_wrong, word)

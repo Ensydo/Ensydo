@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SelectableChipColors
@@ -27,10 +28,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.DarkColors
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -175,6 +179,27 @@ internal fun filterChipColors(): SelectableChipColors {
         selectedTrailingIconColor = c.foreground,
     )
 }
+
+/**
+ * A chip that's one of a few to pick (stock M3 `FilterChip`): a unit, a weekday, a category.
+ * Outlined until chosen, then filled with the state ink.
+ */
+@Composable
+internal fun ChoiceChip(label: String, on: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalColors.current
+    FilterChip(
+        selected = on,
+        onClick = onClick,
+        label = { Txt(label, Type.row, if (on) c.stateForeground else c.foreground) },
+        modifier = modifier.testTag(tag),
+        shape = RoundedCornerShape(Radii.radiusControl),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.state),
+    )
+}
+
+/** The check of a row that's picked: ink, as every state (docs/style.md), not the actions' blue. */
+@Composable
+internal fun PickedCheck() = Ico(LucidePaths.Check, LocalColors.current.foreground, 18.dp)
 
 /** No outline on a filter chip, chosen or not. */
 @Composable

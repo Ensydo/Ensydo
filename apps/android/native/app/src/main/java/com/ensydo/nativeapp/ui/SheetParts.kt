@@ -1,22 +1,28 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +34,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.lucide.X
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 @Composable
 internal fun SheetTitle(text: String) {
@@ -40,9 +50,10 @@ internal fun SheetTitle(text: String) {
     )
 }
 
+/** The app's field: its [label] above (null: none, its [placeholder] or the row says it), the quiet fill, no outline. */
 @Composable
 internal fun SheetField(
-    label: String,
+    label: String?,
     value: String,
     onChange: (String) -> Unit,
     tag: String,
@@ -51,8 +62,8 @@ internal fun SheetField(
     keyboard: KeyboardType = KeyboardType.Text,
     ime: ImeAction = ImeAction.Next,
     secret: Boolean = false,
-    /** Capital letters on the keyboard (a word typed to confirm). */
-    capitals: Boolean = false,
+    /** The keyboard's capitals: sentences for a name or a text, all of them for a word typed to confirm. */
+    capitals: KeyboardCapitalization = KeyboardCapitalization.None,
     modifier: Modifier = Modifier,
     /** The keyboard's Done; null: the default (the keyboard closes). */
     onDone: (() -> Unit)? = null,
@@ -60,6 +71,10 @@ internal fun SheetField(
     inset: Dp = 16.dp,
     /** Shown greyed while it's empty. */
     placeholder: String? = null,
+    /** An icon before what's typed (a search's). */
+    leading: List<String>? = null,
+    /** A button at its end (a search's clear). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalColors.current
     Box(modifier.padding(horizontal = inset, vertical = 5.dp)) {
@@ -72,7 +87,7 @@ internal fun SheetField(
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboard,
                 imeAction = ime,
-                capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+                capitalization = capitals,
             ),
             keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
@@ -83,15 +98,20 @@ internal fun SheetField(
             decorationBox = { field ->
                 // (The label is part of the field, so TalkBack says it with what's typed.)
                 Column {
-                    Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
-                    Box(
+                    if (label != null) Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+                    Row(
                         Modifier
                             .fillMaxWidth()
                             .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                            .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
-                        field()
+                        if (leading != null) Ico(leading, c.mutedForeground, 16.dp, modifier = Modifier.padding(end = 10.dp))
+                        Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
+                            if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
+                            field()
+                        }
+                        trailing?.invoke()
                     }
                 }
             },
@@ -99,23 +119,67 @@ internal fun SheetField(
     }
 }
 
+/** A search box: the app's field with the magnifier, and an X that clears it while it holds text (`tag-clear`). */
 @Composable
-internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
+internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: String, tag: String, modifier: Modifier = Modifier) {
+    val clear = stringResource(R.string.action_clear)
+    SheetField(
+        label = null,
+        value = query,
+        onChange = onQuery,
+        tag = tag,
+        ime = ImeAction.Search,
+        modifier = modifier,
+        inset = 0.dp,
+        placeholder = placeholder,
+        leading = LucidePaths.Search,
+        trailing = if (query.isEmpty()) null else ({
+            Box(
+                Modifier.size(ControlsTouch.control).tap { onQuery("") }.testTag("$tag-clear").semantics { contentDescription = clear },
+                contentAlignment = Alignment.Center,
+            ) { Ico(LucidePaths.X, LocalColors.current.mutedForeground, 16.dp) }
+        }),
+    )
+}
+
+/** A sheet's button, across the sheet with its margins. */
+private val SHEET_BUTTON = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+
+/** The main button. Across the sheet; [modifier] places it elsewhere (beside a field, in a page with its own margins). */
+@Composable
+internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, destructive: Boolean = false, modifier: Modifier = SHEET_BUTTON, onClick: () -> Unit) {
     val c = LocalColors.current
     val fill = if (destructive) c.destructive else c.primary
     PressBox(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .height(48.dp)
+        modifier = modifier
+            .heightIn(min = 48.dp)
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
     ) {
-        Txt(text, Type.rowSemibold, c.onPrimary)
+        Txt(text, Type.rowSemibold, c.onPrimary, Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+/** The button beside or under a [PrimaryButton] (Cancel, the other way): its size and corners, outlined, its words in the foreground. */
+@Composable
+internal fun SecondaryButton(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = SHEET_BUTTON, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val shape = RoundedCornerShape(EnsydoTokens.radius.item)
+    PressBox(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(tag)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .border(1.dp, c.outline, shape),
+        shape = shape,
+    ) {
+        Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp))
     }
 }

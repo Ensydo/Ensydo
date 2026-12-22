@@ -20,12 +20,12 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetAction
 import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Users
@@ -115,7 +115,7 @@ private fun Place(icon: List<String>, label: String, picked: Boolean, tag: Strin
         onClick = onClick,
         modifier = Modifier.testTag(tag),
         leadingIcon = { Ico(icon, c.foreground, 18.dp) },
-        trailingIcon = if (picked) ({ Ico(LucidePaths.Check, c.foreground, 18.dp) }) else null,
+        trailingIcon = if (picked) ({ PickedCheck() }) else null,
         contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
     )
 }

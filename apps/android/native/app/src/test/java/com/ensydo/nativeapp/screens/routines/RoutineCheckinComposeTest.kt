@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -183,5 +184,27 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         val host = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
         ShowRoutineToast(toast, host) {}
         Box { RoutineToastHost(host, 0.dp, onUndo) {} }
+    }
+
+    // @feature:habits.slips
+    @Test
+    fun a_slip_not_logged_after_all_closes_the_sheet() {
+        var closed = 0
+        rule.setContent {
+            EnsydoTheme { RoutineDaySheet(DaySheet.Slip, ScreenState.Ready(sampleDay.copy(kind = "avoid", slipEnds = 9.0)), { tapped("", it) }) { closed++ } }
+        }
+        rule.onNodeWithTag("routine-slip-cancel").performClick()
+        assertEquals(1, closed)
+        assertEquals(emptyList<Pair<String, String>>(), taps)
+    }
+
+    // @feature:habits.check-in
+    @Test
+    fun an_amount_too_long_for_the_ring_leaves_the_goal_to_the_screen_reader() {
+        var need by mutableStateOf(20.0)
+        rule.setContent { EnsydoTheme { RoutineDetails(ScreenState.Ready(sampleDetails.copy(todayAmount = if (need > 20) 1500.0 else 5.0, todayNeed = need)), ::tapped, onAdd = {}) } }
+        rule.onNodeWithTag("routine-today").assertTextEquals("5/20")
+        need = 2000.0
+        rule.onNodeWithTag("routine-today").assertTextEquals("1500").assertContentDescriptionEquals("1500/2000")
     }
 }

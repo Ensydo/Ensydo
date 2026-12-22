@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -113,7 +115,7 @@ internal fun RoutinesViewMenu(expanded: Boolean, shown: RoutinesView?, onDismiss
                 onClick = { onPick(v) },
                 modifier = Modifier.testTag("routines-view-" + v.core).semantics { selected = on },
                 leadingIcon = { Ico(viewIcon(v), c.mutedForeground, 18.dp) },
-                trailingIcon = if (on) ({ Ico(LucidePaths.Check, c.primaryText, 16.dp) }) else null,
+                trailingIcon = if (on) ({ PickedCheck() }) else null,
                 colors = menuItemColors(),
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
             )
@@ -129,7 +131,7 @@ internal fun RoutinesViewMenu(expanded: Boolean, shown: RoutinesView?, onDismiss
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp, onTap: () -> Unit, onHold: () -> Unit) {
+internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp, modifier: Modifier = Modifier, onTap: () -> Unit, onHold: () -> Unit) {
     val avoid = r.kind == "avoid"
     val done = !avoid && r.done
     val slipped = avoid && r.fraction > 0
@@ -147,7 +149,7 @@ internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp
         else -> stringResource(R.string.habit_check, name)
     }
     Box(
-        Modifier
+        modifier
             .size(size + 16.dp)
             .clip(CircleShape)
             .combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onTap)
@@ -227,7 +229,8 @@ internal fun RoutineCard(
                 Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.bodyMedium, c.foreground, Modifier.testTag("routine-card-name"))
                 if (dense) DenseLine(r, c) else CardLine(r, c)
             }
-            if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, onRing, onHold)
+            // The ring on the days' right edge (1 dp inside the card's padding): its touch room, 8 dp, reaches past it.
+            if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, Modifier.offset(x = 7.dp), onRing, onHold)
         }
         when {
             !r.takesPart && !r.watching -> Txt(stringResource(R.string.habit_not_joined), Type.xs, c.mutedForeground, maxLines = 3)
@@ -397,7 +400,7 @@ internal fun RoutineLine(r: Routine, c: EnsydoColors, modifier: Modifier = Modif
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (r.takesPart) {
-            RoutineCheck(r, ink, c, 21.dp, onRing, onHold)
+            RoutineCheck(r, ink, c, 21.dp, onTap = onRing, onHold = onHold)
         } else {
             Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) { RoutineIcon(r.icon, ink.icon, 16.dp) }
         }

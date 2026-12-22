@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,11 +50,11 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Mail
-import com.ensydo.nativeapp.ui.outlinedButtonColors
 import com.ensydo.nativeapp.ui.tap
 import org.json.JSONArray
 import org.json.JSONObject
@@ -194,7 +193,7 @@ fun RoutineShare(
     val untitled = stringResource(R.string.untitled)
     Column(modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("routine-share")) {
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.fillMaxWidth().testTag("routine-share-people")) {
@@ -219,12 +218,12 @@ fun RoutineShare(
             model.widen?.let { w ->
                 val names = w.names.joinToString(", ") { it.ifEmpty { untitled } }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(
-                        onClick = { onShare(true) },
+                    SecondaryButton(
+                        stringResource(R.string.routine_share_widen, names, w.listName.ifEmpty { untitled }),
+                        "routine-share-widen",
                         enabled = current,
-                        modifier = Modifier.fillMaxWidth().testTag("routine-share-widen"),
-                        colors = outlinedButtonColors(),
-                    ) { Text(stringResource(R.string.routine_share_widen, names, w.listName.ifEmpty { untitled }), maxLines = 1) }
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { onShare(true) }
                     Txt(stringResource(R.string.routine_share_widen_desc), Type.xs, c.mutedForeground)
                 }
             }
