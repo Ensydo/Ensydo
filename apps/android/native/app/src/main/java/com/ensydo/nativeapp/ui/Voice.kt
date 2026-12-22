@@ -88,6 +88,22 @@ fun voiceNote(end: VoiceEnd, title: String): Int? = when {
     else -> null
 }
 
+/**
+ * The pauses of a go: the recognizer stops at each, and listens again until [max] come in a row
+ * with nothing heard between them; words heard start the count again.
+ */
+class VoicePauses(private val max: Int) {
+    private var inARow = 0
+
+    /** Words were heard. */
+    fun heard() {
+        inARow = 0
+    }
+
+    /** A pause: whether to listen on (else the go ends). */
+    fun pause(): Boolean = ++inARow < max
+}
+
 /** The recognizer's error as a go's end. */
 internal fun voiceEnd(error: Int): VoiceEnd = when (error) {
     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> VoiceEnd.Denied
@@ -201,7 +217,7 @@ class VoiceInput(private val context: Context) {
         val start = before.trim()
         // The parts already finished in this go (the recognizer starts again after each pause).
         var heard = ""
-        var silences = 0
+        val pauses = VoicePauses(MAX_SILENCES)
         // Where it was explained: the on-device recognizer only when that's what was said.
         val device = info?.where == VoiceWhere.Device && onDevice(context)
         val r = if (device) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
@@ -234,20 +250,26 @@ class VoiceInput(private val context: Context) {
             override fun onError(error: Int) {
                 if (recognizer !== r) return
                 val end = voiceEnd(error)
-                if (end == VoiceEnd.Silence && ++silences < MAX_SILENCES) {
+                if (end == VoiceEnd.Silence && pauses.pause()) {
                     r.startListening(speech)
                     return
                 }
                 ended(end)
             }
             override fun onPartialResults(partialResults: Bundle?) {
-                if (recognizer === r) send(words(partialResults))
+                if (recognizer !== r) return
+                val part = words(partialResults)
+                if (part.isNotEmpty()) pauses.heard()
+                send(part)
             }
             override fun onResults(results: Bundle?) {
                 if (recognizer !== r) return
                 val part = words(results)
                 send(part)
-                if (part.isNotEmpty()) heard = listOf(heard, part).filter { it.isNotEmpty() }.joinToString(" ")
+                if (part.isNotEmpty()) {
+                    pauses.heard()
+                    heard = listOf(heard, part).filter { it.isNotEmpty() }.joinToString(" ")
+                }
                 r.startListening(speech)
             }
         })
