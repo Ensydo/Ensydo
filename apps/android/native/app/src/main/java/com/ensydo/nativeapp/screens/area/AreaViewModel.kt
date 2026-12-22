@@ -4,13 +4,22 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
-import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.list.ListStore
+import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.areaBoardKey
+import com.ensydo.nativeapp.screens.list.areaKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -23,33 +32,106 @@ import java.util.concurrent.atomic.AtomicReference
  * publishes each list's heading and the rows of the window asked for, so a change costs the same
  * however many tasks the area's lists hold. The window is asked for before the screen is shown;
  * [window] moves it as the page scrolls. Parsing runs off the main thread.
+ *
+ * How this device shows the area (View options: List or Board, sorting, column width) is its
+ * look, kept per area in [store] as a list's; a new look is a new key. While the core's model
+ * says it's a board, the core's area board screen is read into [board] too.
  */
-class AreaViewModel(private val screens: ScreenSource, id: String) : ViewModel() {
-    private val key = Route.Area(id).coreKey
-    private val changes = MutableStateFlow(0L)
+class AreaViewModel(private val screens: ScreenSource, private val id: String, private val store: ListStore? = null) : ViewModel() {
     private val _state = MutableStateFlow<ScreenState<AreaModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<AreaModel>> = _state.asStateFlow()
 
-    /** The window asked for (the core's items, from to before to); moved by [window] on the main thread. */
-    private val asked = AtomicReference(IntRange(0, FIRST - 1))
+    private val _board = MutableStateFlow<ScreenState<AreaBoardModel>>(ScreenState.Loading)
 
-    private val watch: AutoCloseable
+    /** The area's board (the core's area board screen), read only while it's laid out as one ([AreaModel.board]). */
+    val board: StateFlow<ScreenState<AreaBoardModel>> = _board.asStateFlow()
+
+    /** The look, null until read from the device. */
+    private val look = MutableStateFlow(if (store == null) ListLook() else null)
+
+    /** View options' Column width while its slider is dragged (dp), as a list's ([com.ensydo.nativeapp.screens.list.ListViewModel.columnWidth]). */
+    private val _columnWidth = MutableStateFlow<Int?>(null)
+    val columnWidth: StateFlow<Int?> = _columnWidth.asStateFlow()
+
+    /** The key shown now and the window asked of it (the core's items, first to last). */
+    private class Asked(val key: String, val range: IntRange)
+
+    private val asked = AtomicReference<Asked?>(null)
 
     init {
-        send(asked.get())
-        watch = screens.watch(key) { changes.update { it + 1 } }
-        viewModelScope.launch(Dispatchers.Default) { changes.collectLatest { read() } }
+        if (store != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                look.value = store.look(id).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
+            }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            look.filterNotNull().collectLatest { look ->
+                val key = areaKey(id, look)
+                // Asked before it's shown, so the core's first model is a window already (around the last look's rows).
+                val first = Asked(key, asked.get()?.range ?: IntRange(0, FIRST - 1))
+                asked.set(first)
+                send(first)
+                val changes = MutableStateFlow(0L)
+                val isBoard = MutableStateFlow<Boolean?>(null)
+                val watch = screens.watch(key) { changes.update { it + 1 } }
+                try {
+                    coroutineScope {
+                        launch { boardOf(look, isBoard) }
+                        changes.collectLatest { read(key, isBoard) }
+                    }
+                } finally {
+                    watch.close()
+                }
+            }
+        }
     }
 
-    private fun read() {
+    /** While the area's model says it's a board ([isBoard]), shows the core's area board for [look] and reads it into [board]. */
+    private suspend fun boardOf(look: ListLook, isBoard: StateFlow<Boolean?>) {
+        isBoard.filterNotNull().distinctUntilChanged().collectLatest { on ->
+            if (!on) {
+                _board.value = ScreenState.Loading
+                return@collectLatest
+            }
+            val key = areaBoardKey(id, look)
+            val changes = MutableStateFlow(0L)
+            val watch = screens.watch(key) { changes.update { it + 1 } }
+            try {
+                changes.collectLatest { readBoard(key) }
+            } finally {
+                watch.close()
+            }
+        }
+    }
+
+    private fun readBoard(key: String) {
+        val json = screens.read(key)?.let(::JSONObject)
+        _board.value = try {
+            when (json?.optString("screen")) {
+                null, "loading" -> _board.value
+                "missing" -> ScreenState.Missing
+                else -> ScreenState.Ready(AreaBoardModel.parse(json))
+            }
+        } catch (e: JSONException) {
+            Log.w("EnsydoScreen", "an area's board didn't parse: ${e::class.simpleName}")
+            ScreenState.Failed
+        }
+    }
+
+    private fun read(key: String, isBoard: MutableStateFlow<Boolean?>) {
         val json = screens.read(key)?.let(::JSONObject)
         _state.value = try {
             when (json?.optString("screen")) {
-                null, "loading" -> ScreenState.Loading
-                "missing" -> ScreenState.Missing
+                // A new look's key has no model yet: the last one stays until the core's arrives.
+                null, "loading" -> _state.value
+                "missing" -> ScreenState.Missing.also { isBoard.value = false }
                 else -> ScreenState.Ready(AreaModel.parse(json)).also {
+                    isBoard.value = it.model.board
+                    // The core applies the width the drag ended on: the columns follow its model again.
+                    _columnWidth.compareAndSet(it.model.options?.columnWidth, null)
                     // A whole model: the core opened anew (or the ask went before it was there): ask again.
-                    if (!it.model.windowed) send(asked.get())
+                    val a = asked.get()
+                    if (!it.model.windowed && a != null && a.key == key) send(a)
                 }
             }
         } catch (e: JSONException) {
@@ -63,22 +145,59 @@ class AreaViewModel(private val screens: ScreenSource, id: String) : ViewModel()
      * with [SLACK] to spare, asks for one [AROUND] them. On the main thread: it only sends.
      */
     fun window(lo: Int, hi: Int) {
-        val a = asked.get()
+        val a = asked.get() ?: return
         val count = ((_state.value as? ScreenState.Ready)?.model?.count ?: return).coerceAtLeast(0)
-        if (a.first <= maxOf(0, lo - SLACK) && a.last + 1 >= minOf(count, hi + SLACK)) return
-        val next = IntRange(maxOf(0, lo - AROUND), hi + AROUND - 1)
+        if (a.range.first <= maxOf(0, lo - SLACK) && a.range.last + 1 >= minOf(count, hi + SLACK)) return
+        val next = Asked(a.key, IntRange(maxOf(0, lo - AROUND), hi + AROUND - 1))
         if (asked.compareAndSet(a, next)) send(next)
     }
 
-    private fun send(range: IntRange) {
+    private fun send(a: Asked) {
         screens.send {
             JSONObject().put("feature", "screens").put("event", "window")
-                .put("key", JSONObject(key)).put("from", range.first).put("to", range.last + 1)
+                .put("key", JSONObject(a.key)).put("from", a.range.first).put("to", a.range.last + 1)
         }
     }
 
-    override fun onCleared() {
-        watch.close()
+    /** View options' List or Board, for this area on this device. */
+    // @feature:areas.board
+    fun setLayout(layout: String) = setLook { it.copy(layout = layout) }
+
+    /** A View options choice: the full config. */
+    fun setView(view: ViewConfig) = setLook { it.copy(view = view) }
+
+    /** View options' Reset: the view set to what the core said, or cleared, and the board's own column width cleared. */
+    fun resetView(reset: ViewConfig?) {
+        _columnWidth.value = null
+        setLook { it.copy(view = reset, columnWidth = null) }
+    }
+
+    /** Use for new lists: the options as they apply become this device's defaults for lists. */
+    fun useForNewLists(view: ViewConfig) {
+        look.update { it?.copy(defaultView = view) }
+        store?.let { s -> viewModelScope.launch(Dispatchers.IO) { s.saveDefaultView(view) } }
+    }
+
+    /** The column width slider as it's dragged: shown, not kept. */
+    fun dragColumnWidth(width: Int) {
+        _columnWidth.value = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+    }
+
+    /** The drag's end: [width] becomes this area's own on this device. */
+    fun setColumnWidth(width: Int) {
+        val w = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+        if (look.value?.columnWidth == w) {
+            _columnWidth.value = null
+            return
+        }
+        _columnWidth.value = w
+        setLook { it.copy(columnWidth = w) }
+    }
+
+    private fun setLook(change: (ListLook) -> ListLook) {
+        val next = change(look.value ?: return)
+        look.value = next
+        store?.let { s -> viewModelScope.launch(Dispatchers.IO) { s.saveLook(id, next.copy(filter = null, defaultView = null, defaultColumnWidth = null)) } }
     }
 
     private companion object {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
 import com.ensydo.nativeapp.ui.ListGlyph
@@ -25,6 +26,10 @@ data class AreaModel(
     val lists: List<AreaPart>,
     /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /** Laid out as a board on this device (the core's `layout`): its columns are the [AreaBoardModel]'s. */
+    val board: Boolean = false,
+    /** View options as they apply (the core's `options`): no grouping, no Completed column. */
+    val options: ListOptions? = null,
 ) {
     val windowed: Boolean get() = count >= 0
 
@@ -40,6 +45,8 @@ data class AreaModel(
                 color(json),
                 if (windowed) windowed(json, linked) else whole(json, linked),
                 if (windowed) json.getInt("count") else -1,
+                json.optString("layout") == "board",
+                json.optJSONObject("options")?.let(ListModel::optionsOf),
             )
         }
 

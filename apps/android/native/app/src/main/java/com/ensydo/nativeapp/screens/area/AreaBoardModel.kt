@@ -1,0 +1,66 @@
+package com.ensydo.nativeapp.screens.area
+
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.screens.board.BoardColumn
+import com.ensydo.nativeapp.screens.board.BoardModel
+import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
+import org.json.JSONObject
+
+/**
+ * An area as a board as the core publishes it (crates/ensydo-core/src/screens/area.rs
+ * `AreaBoardScreen`, the web's `AreaBoardView.svelte`): a column per list, in the sidebar's
+ * order, each with that list's sections inside as its own board's columns. Nothing is cut,
+ * sorted or grouped here.
+ */
+@Immutable
+data class AreaBoardModel(
+    val id: String,
+    val name: String,
+    val options: ListOptions,
+    val columns: List<AreaColumn>,
+) {
+    companion object {
+        fun parse(json: JSONObject): AreaBoardModel {
+            val linked = linkedTasks(json)
+            val cs = json.getJSONArray("columns")
+            return AreaBoardModel(
+                json.getString("id"),
+                json.getString("name"),
+                ListModel.optionsOf(json.getJSONObject("options")),
+                (0 until cs.length()).map { i ->
+                    val c = cs.getJSONObject(i)
+                    val (hasSections, parts) = BoardModel.columnsOf(c, linked)
+                    AreaColumn(
+                        c.getString("id"),
+                        c.getString("name"),
+                        c.optJSONObject("icon")?.let(::listGlyph),
+                        if (c.isNull("color")) null else c.optString("color").ifEmpty { null },
+                        c.getInt("open"),
+                        hasSections,
+                        parts,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/**
+ * A list's column on an area's board: its heading (which opens it, with its open count) over its
+ * [parts], the tasks without a section first while there are any, then its sections; a part's
+ * heading shows while the list [hasSections].
+ */
+@Immutable
+data class AreaColumn(
+    val id: String,
+    val name: String,
+    val icon: ListGlyph?,
+    val color: String?,
+    val open: Int,
+    val hasSections: Boolean,
+    val parts: List<BoardColumn>,
+)
