@@ -4500,3 +4500,46 @@ fn the_shell_sends_shown_file_and_leave_as_json() {
         serde_json::from_value(json!({ "event": "leave", "id": "h", "now": NOW })).unwrap();
     assert!(matches!(e, RoutineEvent::Leave { .. }));
 }
+
+/// The editor in a list whose people aren't known yet reads as not shared; once the shell shows
+/// the list's members (which asks for them), Show words the same draft with its mode and Who.
+// @feature:habits.in-list @feature:habits.chores
+#[test]
+fn the_editor_words_its_draft_again_once_its_lists_people_are_known() {
+    let mut w = World::over(vec![
+        stored(
+            "inbox",
+            ME,
+            "list",
+            &json!({ "name": "", "inbox": true, "order": "Zz" }),
+        ),
+        stored(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a1" }),
+        ),
+    ]);
+    w.members.insert(
+        "l1".into(),
+        json!({ "members": [
+            member(ME, "alice@example.com", "owner"),
+            member("u2", "bob@example.com", "editor"),
+        ], "invited": [] }),
+    );
+    let e = new_in(&w, Some("l1"), None);
+    assert!(e.in_list && !e.shared && !e.show_mode);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Members { list: "l1".into() },
+    }));
+    w.settle();
+    let shown = w
+        .editor(EditorInput::Show {
+            draft: Box::new(e.draft.clone()),
+        })
+        .unwrap();
+    assert!(shown.shared && shown.show_mode);
+    assert_eq!(shown.draft, e.draft);
+    let chore = w.change(e.draft, EditorChange::Kind { kind: Kind::Chore });
+    assert!(chore.show_who);
+}
