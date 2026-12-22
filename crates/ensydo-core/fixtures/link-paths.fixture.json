@@ -1,0 +1,363 @@
+{
+  "inbox": "00000000-0000-4000-8000-0000000000aa",
+  "lists": ["00000000-0000-4000-8000-0000000000aa", "6d025c95-96c4-4679-847a-13b7daf514cb"],
+  "tasks": [
+    {
+      "id": "948e89d0-aee6-49b8-81aa-401967918d78",
+      "listId": "6d025c95-96c4-4679-847a-13b7daf514cb",
+      "formerIds": ["2b3c4d5e-6f70-4182-93a4-b5c6d7e8f901"]
+    },
+    {
+      "id": "1f0c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+      "listId": "00000000-0000-4000-8000-0000000000aa",
+      "formerIds": []
+    }
+  ],
+  "filters": ["5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"],
+  "paths": [
+    {
+      "path": "/",
+      "place": {
+        "view": "",
+        "task": null
+      }
+    },
+    {
+      "path": "/today",
+      "place": {
+        "view": "today",
+        "task": null
+      }
+    },
+    {
+      "path": "/today/",
+      "place": {
+        "view": "today",
+        "task": null
+      }
+    },
+    {
+      "path": "/upcoming",
+      "place": {
+        "view": "upcoming",
+        "task": null
+      }
+    },
+    {
+      "path": "/anytime",
+      "place": {
+        "view": "anytime",
+        "task": null
+      }
+    },
+    {
+      "path": "/someday",
+      "place": {
+        "view": "someday",
+        "task": null
+      }
+    },
+    {
+      "path": "/routines",
+      "place": {
+        "view": "habits",
+        "task": null
+      }
+    },
+    {
+      "path": "/habits",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/calendar",
+      "place": {
+        "view": "calendar",
+        "task": null
+      }
+    },
+    {
+      "path": "/assigned",
+      "place": {
+        "view": "assigned",
+        "task": null
+      }
+    },
+    {
+      "path": "/notes",
+      "place": {
+        "view": "notes",
+        "task": null
+      }
+    },
+    {
+      "path": "/updates",
+      "place": {
+        "view": "updates",
+        "task": null
+      }
+    },
+    {
+      "path": "/reminders",
+      "place": {
+        "view": "reminders",
+        "task": null
+      }
+    },
+    {
+      "path": "/activity",
+      "place": {
+        "view": "activity",
+        "task": null
+      }
+    },
+    {
+      "path": "/drafts",
+      "place": {
+        "view": "drafts",
+        "task": null
+      }
+    },
+    {
+      "path": "/completed",
+      "place": {
+        "view": "completed",
+        "task": null
+      }
+    },
+    {
+      "path": "/wontdo",
+      "place": {
+        "view": "wontdo",
+        "task": null
+      }
+    },
+    {
+      "path": "/archive",
+      "place": {
+        "view": "archive",
+        "task": null
+      }
+    },
+    {
+      "path": "/trash",
+      "place": {
+        "view": "trash",
+        "task": null
+      }
+    },
+    {
+      "path": "/l/nc5HhW0p",
+      "place": {
+        "view": "6d025c95-96c4-4679-847a-13b7daf514cb",
+        "task": null
+      }
+    },
+    {
+      "path": "/l/2lXvTXn0",
+      "place": {
+        "view": "00000000-0000-4000-8000-0000000000aa",
+        "task": null
+      }
+    },
+    {
+      "path": "/l/3JhF3n80hRYkoZnc5HhW0p",
+      "place": {
+        "view": "6d025c95-96c4-4679-847a-13b7daf514cb",
+        "task": null
+      }
+    },
+    {
+      "path": "/l/6d025c95-96c4-4679-847a-13b7daf514cb",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/l/nc5HhW0p/b",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/f/qk8MNZO9",
+      "place": {
+        "view": "filter:5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+        "task": null
+      }
+    },
+    {
+      "path": "/tag/Work%20stuff",
+      "place": {
+        "view": "tag:Work stuff",
+        "task": null
+      }
+    },
+    {
+      "path": "/tag/a%2Fb",
+      "place": {
+        "view": "tag:a/b",
+        "task": null
+      }
+    },
+    {
+      "path": "/t/JCUco3r6",
+      "place": {
+        "view": "6d025c95-96c4-4679-847a-13b7daf514cb",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/t/KeivfQsN",
+      "place": {
+        "view": "00000000-0000-4000-8000-0000000000aa",
+        "task": "1f0c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b"
+      }
+    },
+    {
+      "path": "/t/zabBcYL3",
+      "place": {
+        "view": "6d025c95-96c4-4679-847a-13b7daf514cb",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/t/4WK0HflA07fGONJCUco3r6",
+      "place": {
+        "view": "6d025c95-96c4-4679-847a-13b7daf514cb",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/upcoming/t/JCUco3r6",
+      "place": {
+        "view": "upcoming",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/l/2lXvTXn0/t/JCUco3r6",
+      "place": {
+        "view": "00000000-0000-4000-8000-0000000000aa",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/f/qk8MNZO9/t/JCUco3r6",
+      "place": {
+        "view": "filter:5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/tag/a%2Fb/t/JCUco3r6",
+      "place": {
+        "view": "tag:a/b",
+        "task": "948e89d0-aee6-49b8-81aa-401967918d78"
+      }
+    },
+    {
+      "path": "/t/AAAAAAAA",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/today/t/AAAAAAAA",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/l/AAAAAAAA",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/f/AAAAAAAA",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/l/AAAAAAAA/t/JCUco3r6",
+      "place": {
+        "view": null,
+        "task": null,
+        "unknown": true
+      }
+    },
+    {
+      "path": "/settings",
+      "place": {
+        "view": null,
+        "task": null,
+        "settings": ""
+      }
+    },
+    {
+      "path": "/settings/appearance",
+      "place": {
+        "view": null,
+        "task": null,
+        "settings": "appearance"
+      }
+    },
+    {
+      "path": "/settings/a/b",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/settings/t/JCUco3r6",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/nope",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/search",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/join",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    },
+    {
+      "path": "/list/6d025c95-96c4-4679-847a-13b7daf514cb/task/948e89d0-aee6-49b8-81aa-401967918d78",
+      "place": {
+        "view": null,
+        "task": null
+      }
+    }
+  ]
+}

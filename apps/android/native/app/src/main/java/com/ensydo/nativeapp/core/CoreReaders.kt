@@ -36,6 +36,17 @@ interface CoreReaders {
     fun draftCard(input: String): String? = reading("core.draftCard", "the draft card couldn't be read") { it.draftCard(input) }
 
     /**
+     * Where a link the app was opened with leads (`{"url":…}`): a view, a task in
+     * it, Settings' section, or a task or list this device doesn't have.
+     */
+    fun link(input: String): String? = reading("core.link", "a link couldn't be read") { it.link(input) }
+
+    /**
+     * The link to share of a list or task (`{"list":…,"task":…,"server":…}`).
+     */
+    fun shareLink(input: String): String? = reading("core.shareLink", "a link to share couldn't be made") { it.shareLink(input) }
+
+    /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
      * "draft":…,"change":…}`); none for a routine that isn't there or that the user
      * only watches.
@@ -53,6 +64,17 @@ interface ScreenReaders {
      * its picks after a tap, and the card that shows them.
      */
     fun draftCard(input: String): String? = readers?.draftCard(input)
+
+    /**
+     * Where a link the app was opened with leads (`{"url":…}`): a view, a task in
+     * it, Settings' section, or a task or list this device doesn't have.
+     */
+    fun link(input: String): String? = readers?.link(input)
+
+    /**
+     * The link to share of a list or task (`{"list":…,"task":…,"server":…}`).
+     */
+    fun shareLink(input: String): String? = readers?.shareLink(input)
 
     /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
