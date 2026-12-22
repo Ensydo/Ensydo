@@ -41,7 +41,6 @@ import com.ensydo.nativeapp.ui.isUndoKey
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     // @feature:attachments.camera-scan
