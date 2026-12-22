@@ -1290,6 +1290,60 @@ with_db!(
     }
 );
 
+with_db!(
+    only_a_lists_owner_purges_its_own_record,
+    async |url: String| {
+        use ensydo_server::sync::push;
+        use ensydo_types::protocol::{Purge, PushRecord, PushRequest};
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        let mut db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+            &[&list, &bob.id],
+        )
+        .await
+        .unwrap();
+        let task = new_id();
+        let record = |id: Uuid| PushRecord {
+            space_id: list.to_string(),
+            id: id.to_string(),
+            key_id: format!("{list}:1"),
+            ciphertext: vec![3, 1, 2],
+            base_seq: 0,
+            create_only: None,
+            trashed: None,
+        };
+        let request = |records: Vec<PushRecord>, purges: &[Uuid]| PushRequest {
+            protocol: None,
+            records,
+            purges: purges
+                .iter()
+                .map(|id| Purge {
+                    space_id: list.to_string(),
+                    id: id.to_string(),
+                    base_seq: None,
+                })
+                .collect(),
+            delete_spaces: vec![],
+        };
+        let mut sent = async |user: Uuid, req: PushRequest| {
+            push(&mut db, user, &req, &Default::default(), 100)
+                .await
+                .unwrap_or_else(|_| panic!("push"))
+        };
+        sent(ann.id, request(vec![record(list), record(task)], &[])).await;
+        // The editor's purge takes the task; the list is refused, so their app fetches it again.
+        let res = sent(bob.id, request(vec![], &[list, task])).await;
+        let ids: Vec<_> = res.purged.iter().map(|p| p.id.clone()).collect();
+        assert_eq!(ids, [task.to_string()]);
+        assert_eq!(res.refused, Some(vec![list.to_string()]));
+        let res = sent(ann.id, request(vec![], &[list])).await;
+        assert_eq!(res.purged.len(), 1);
+    }
+);
+
 with_db!(removing_someone_removes_their_agent, async |url: String| {
     let w = world(&url);
     let (ann, bob) = (w.user("ann").await, w.user("bob").await);
