@@ -73,4 +73,50 @@ describe('style cost', () => {
     );
     expect(found).toEqual([]);
   });
+
+  // Chrome keeps one list of what any `:hover` (`:focus`, `[data-state]`…) may change below it, from
+  // every rule in the app: `[&:hover>span]:` in a menu put every span under whatever's hovered in
+  // its reach, and a card opening over the list (the pointer leaving the rows) restyled 731 elements
+  // instead of 179 (aKZOf0oA). Give the child a class and name that: `group-hover/x:` on the child.
+  it('uses no state rule ending in a tag', () => {
+    const src = join(import.meta.dirname, '..');
+    const TAG = '(?:span|svg|div|button|li|a)';
+    const STATE =
+      '(?:hover|focus[\\w-]*|active|data-(?:open|highlighted|\\[(?:state|highlighted)[^\\]]*\\]))';
+    const found = sources(src).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      const css = file.endsWith('.css')
+        ? [
+            ...text
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .matchAll(new RegExp(`:hover(?:\\s*>\\s*|\\s+)${TAG}(?=\\s*[,{])`, 'g')),
+          ]
+        : [];
+      const variants = text.matchAll(
+        new RegExp(`\\[&:(?:hover|focus)[>_]${TAG}\\]:\\S*|${STATE}:\\[&[>_]${TAG}\\]:\\S*`, 'g'),
+      );
+      return [...css, ...variants].map((m) => `${file.slice(src.length + 1)}: ${m[0]}`);
+    });
+    expect(found).toEqual([]);
+  });
+
+  // A `:has()` that looks through a whole list, scroller or the app is searched again on every
+  // restyle: three of them took a fifth of all selector matching while matching nothing (aKZOf0oA).
+  // Mark the element with an attribute from its own state instead.
+  it('uses no :has() over a list, a scroller or the app', () => {
+    const src = join(import.meta.dirname, '..');
+    const wide =
+      /\[(?:data-add-rows|data-fade|data-slot='sidebar-wrapper')\](?::not\()?:has\(\s*[^>\s+]/g;
+    const found = sources(src)
+      // (The labs' own styles aren't in the app.)
+      .filter((file) => file.endsWith('.css') && !file.includes('/components/dev/'))
+      .flatMap((file) =>
+        [
+          ...readFileSync(file, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .matchAll(wide),
+        ].map((m) => `${file.slice(src.length + 1)}: ${m[0]}`),
+      );
+    expect(found).toEqual([]);
+  });
 });

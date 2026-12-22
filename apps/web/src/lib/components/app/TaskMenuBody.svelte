@@ -195,7 +195,7 @@
   const round = $derived(
     cn(
       'relative min-h-0 w-auto min-w-0 flex-auto flex-col items-center justify-center gap-0.5 bg-transparent! px-0.5 py-1 text-center text-xs leading-tight whitespace-nowrap',
-      '[&:focus>span]:bg-accent [&:hover>span]:bg-accent data-[highlighted]:[&>span]:bg-accent data-[state=open]:[&>span]:bg-accent',
+      'menu-round',
       "[&_svg:not([class*='text-'])]:text-muted-foreground",
       sheet ? '[&_svg:not([class*=size-])]:size-6' : '[&_svg:not([class*=size-])]:size-5',
     ),
@@ -205,6 +205,9 @@
   const disc = $derived(
     cn(
       'bg-fill-quiet grid shrink-0 place-items-center rounded-full transition-colors',
+      // (Named here, not as the button's `>span`: a hover or state rule that ends in a tag puts
+      // every such tag under whatever's hovered in its reach, style-cost.test.ts.)
+      '[.menu-round:is(:hover,:focus,[data-highlighted],[data-state=open])>&]:bg-accent',
       sheet ? 'size-11' : 'size-9',
     ),
   );

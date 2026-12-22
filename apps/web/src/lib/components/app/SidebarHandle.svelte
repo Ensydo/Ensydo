@@ -170,6 +170,7 @@
   bind:this={el}
   data-sidebar-handle
   data-dragging={dragging || undefined}
+  data-folded={sidebar.isMobile || sidebar.state !== 'expanded' || undefined}
   data-testid="sidebar-resize"
   role="separator"
   aria-orientation="vertical"

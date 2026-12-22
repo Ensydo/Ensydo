@@ -79,7 +79,7 @@
       : size === 'md'
         ? 'size-7 border-2 after:absolute after:-inset-2'
         : 'size-14 border-[2.5px]',
-    done ? 'bg-current' : 'hover:bg-current/10 hover:[&>svg]:opacity-25',
+    done ? 'bg-current' : 'group/habit hover:bg-current/10',
     slipped && colorText('orange'),
   )}
   style={counting && !done && day.fraction > 0
@@ -147,7 +147,7 @@
     <!-- The ghost of the check it gets, on hover only (always shown, it read as half-checked). -->
     <Check
       class={cn(
-        'opacity-0 transition-opacity',
+        'opacity-0 transition-opacity group-hover/habit:opacity-25',
         size === 'sm' ? 'size-3 max-md:size-3.5' : size === 'md' ? 'size-4.5' : 'size-8',
       )}
       strokeWidth={3}
