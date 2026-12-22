@@ -19,9 +19,10 @@ import kotlinx.coroutines.launch
  * A look or feature in the making, off until it's decided or done (the web's `devFlag`,
  * dev-flags.svelte.ts): a switch in Settings › Developer, on this device only. [name] is what it's
  * stored under and its row's tag (`dev-<name>`), [task] the task it belongs to. English only.
+ * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
  */
 @Immutable
-data class DevSwitch(val name: String, val label: String, val desc: String, val task: String)
+data class DevSwitch(val name: String, val label: String, val desc: String, val task: String, val options: List<String> = emptyList())
 
 /**
  * Every switch, in the order Settings › Developer lists them. A new one is a `val` here and a line
@@ -32,10 +33,24 @@ object DevSwitches {
     val all: List<DevSwitch> = listOf()
 }
 
-/** This device's Developer: whether Settings lists it ([shown]), and the names of the switches that are on. */
+/**
+ * This device's Developer: whether Settings lists it ([shown]), and what is [on]: a switch's name,
+ * or `<name>=<option>` for one with options.
+ */
 @Immutable
 data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()) {
-    fun isOn(switch: DevSwitch) = switch.name in on
+    fun isOn(switch: DevSwitch) = if (switch.options.isEmpty()) switch.name in on else pick(switch) != null
+
+    /** The option picked for [switch], one it still has; null: off. */
+    fun pick(switch: DevSwitch): String? = switch.options.firstOrNull { "${switch.name}=$it" in on }
+
+    /** [switch] on or off; one with options: its first. */
+    fun with(switch: DevSwitch, isOn: Boolean) = copy(on = without(switch) + if (isOn) setOf(switch.options.firstOrNull()?.let { "${switch.name}=$it" } ?: switch.name) else emptySet())
+
+    /** [option] picked for [switch], null: off. */
+    fun with(switch: DevSwitch, option: String?) = copy(on = without(switch) + setOfNotNull(option?.let { "${switch.name}=$it" }))
+
+    private fun without(switch: DevSwitch) = on.filterNot { it == switch.name || it.startsWith("${switch.name}=") }.toSet()
 }
 
 /** The switches as the screens see them; all off in previews and tests that don't provide any. */
@@ -44,6 +59,10 @@ val LocalDev = compositionLocalOf { DevState() }
 /** Whether [switch] is on, on this device. */
 @Composable
 fun devOn(switch: DevSwitch): Boolean = LocalDev.current.isOn(switch)
+
+/** The option picked for [switch] on this device (one of its [DevSwitch.options]); null: off, today's look. */
+@Composable
+fun devPick(switch: DevSwitch): String? = LocalDev.current.pick(switch)
 
 /**
  * This device's [DevState], kept in the SharedPreferences "developer". Read and written off the
@@ -68,12 +87,10 @@ class DevStore(private val prefs: () -> SharedPreferences) {
         }
     }
 
-    fun set(switch: DevSwitch, on: Boolean) = change { it.copy(on = if (on) it.on + switch.name else it.on - switch.name) }
-
     /** Lists Developer in Settings, or hides it; hidden, the switches stay as they are (the web's five taps). */
-    fun toggleShown() = change { it.copy(shown = !it.shown) }
+    fun toggleShown() = update { it.copy(shown = !it.shown) }
 
-    private fun change(by: (DevState) -> DevState) {
+    fun update(by: (DevState) -> DevState) {
         val next = _state.updateAndGet { by(it ?: DevState()) } ?: return
         disk.launch { prefs().edit().putBoolean(SHOWN, next.shown).putStringSet(ON, next.on).commit() }
     }
