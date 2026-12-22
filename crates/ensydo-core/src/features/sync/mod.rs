@@ -24,6 +24,7 @@ use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::payload::{PAYLOAD_SCHEMA, parse_payload};
+use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -493,6 +494,14 @@ impl Host {
             let created = SyncEngine::create(storage, transport, shell, opts).await;
             let error = match created {
                 Ok(engine) => {
+                    // Nothing pulled yet: a new device's first sync (the web's `cursors()` check).
+                    if engine.cursors().await.is_ok_and(|c| c.is_empty()) {
+                        bridge.first_sync.set(Some(0));
+                        bridge.tell(Effect::Sync(SyncOp::FirstSync {
+                            on: true,
+                            pulled: 0,
+                        }));
+                    }
                     *slot.borrow_mut() = Some(Rc::new(engine));
                     None
                 }
@@ -605,7 +614,25 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
         }
         Event::Sync { now } => {
             host.set_now(now);
-            host.spawn(Call::Sync, |e| async move { e.sync().await });
+            let bridge = host.bridge();
+            host.spawn(Call::Sync, |e| async move {
+                let synced = e.sync().await;
+                // The first sync is through once one worked, or its pull did and only the push
+                // after it failed: all of the account is here (the web's `pulledAll`, fyo3RSDk).
+                if let Some(pulled) = bridge.first_sync.get()
+                    && (synced.is_ok() || e.pulled_all().await.unwrap_or(false))
+                {
+                    bridge.first_sync.set(None);
+                    bridge.tell(Effect::Sync(SyncOp::FirstSync { on: false, pulled }));
+                }
+                let full = std::mem::take(&mut *bridge.full.borrow_mut());
+                if synced.is_ok() && !full.is_empty() {
+                    bridge.tell(Effect::Sync(SyncOp::LeftOut {
+                        code: left_out(&e, &full).await.to_owned(),
+                    }));
+                }
+                synced
+            });
         }
         Event::Write {
             now,
@@ -635,6 +662,24 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
         }
     }
     host.run(fx);
+}
+
+/// Which limit left `full` out (the web's `storageFullNotice`): the user's own account when one
+/// of them is theirs (a list the server hasn't listed yet was made here: theirs), else a shared
+/// list's owner's.
+async fn left_out(e: &Engine, full: &[String]) -> &'static str {
+    let spaces = e.spaces().await.unwrap_or_default();
+    let own = full.iter().any(|id| {
+        spaces
+            .iter()
+            .find(|s| &s.id == id)
+            .is_none_or(|s| s.role == SpaceRole::Owner)
+    });
+    if own {
+        "storage_full"
+    } else {
+        "shared_storage_full"
+    }
 }
 
 /// The record with its key: the one given, else its list's current key (a rotated key takes over

@@ -590,6 +590,27 @@ pub enum SyncOp {
         /// The spaces.
         spaces: Vec<String>,
     },
+    /// This device's first sync (the web's `firstSync`): the engine opened with nothing pulled yet
+    /// (a sign-in on a new device), so the screens stay empty until it brings the account in, and
+    /// the shell says so in their place (`sync.first-sync`). Told when the engine opens (`on`,
+    /// nothing pulled yet), after each page it pulls (`pulled`: the records so far, the web's
+    /// `app.pulled`), and once it's through (`on: false`): a sync that worked, or one whose pull
+    /// did and only its push failed (`pulledAll`). Never for a device that has synced before.
+    FirstSync {
+        /// Still on its way.
+        on: bool,
+        /// Records pulled so far.
+        pulled: u64,
+    },
+    /// A sync that got through left lists out because their owner's account is at the server's
+    /// storage limit (the engine's `onFull`, the web's `storageFullNotice`): `storage_full` when
+    /// one of them is the user's own (or not listed by the server yet: made here), else
+    /// `shared_storage_full` (a shared list's owner). Told after its `idle` status, for the
+    /// shells' limit notice; nothing when nothing was left out.
+    LeftOut {
+        /// Which limit, as [`SyncOp::Status`]'s `code` names a refusal's.
+        code: String,
+    },
     /// The engine's `console.warn` (never content or keys).
     Warn {
         /// The message.
