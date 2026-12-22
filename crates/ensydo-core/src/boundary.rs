@@ -49,6 +49,10 @@ pub enum Effect {
     /// [`crate::screens::calendars`]).
     #[cfg(feature = "screens")]
     Calendar(crate::screens::calendars::CalendarOp),
+    /// A passkey ceremony ([`crate::features::account::passkeys`]): WebAuthn in a browser,
+    /// Credential Manager on Android; answered with [`Answer::Passkey`] or
+    /// [`Answer::PasskeyFailed`]. Its answer holds the PRF output: never logged.
+    Passkey(crate::features::account::passkeys::PasskeyOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`]).
@@ -719,6 +723,19 @@ pub enum Answer {
     FileFailed {
         /// What went wrong.
         message: String,
+    },
+    /// To [`Effect::Passkey`]: the authenticator's answer, WebAuthn's JSON
+    /// (`RegistrationResponseJSON`, `AuthenticationResponseJSON`) with its PRF results (base64url)
+    /// in `clientExtensionResults`. Never in `Debug`.
+    Passkey {
+        /// It.
+        response: Sensitive,
+    },
+    /// To [`Effect::Passkey`]: no answer: `cancelled` (the user closed the sheet), `none` (no
+    /// passkey or provider here), `exists` (this provider has one for the account), `failed`.
+    PasskeyFailed {
+        /// Why.
+        code: String,
     },
     /// The shell couldn't carry the effect out (quota, a closed database, offline…). The message
     /// is for developers; the view shows it as [`ViewError::Shell`].

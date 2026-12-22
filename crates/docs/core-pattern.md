@@ -1082,10 +1082,27 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   `reauth_required` comes back as the failure's code, the shell asks for the password
   (`reauthPassword`: the login keys derived by `compute` as a sign-in does, checked by
   `/auth/password/verify`; `invalid_credentials` when wrong) and, on `reauthed`, sends the change
-  again. A passkey's re-check is to end as `reauthed` too.
-- Not yet in the core: strengthening a weak
-  login, passkeys (and so deleting a passkey-only account, or opening the data with one in a
-  password reset), email changes (sharing and attachments are covered by their sections below).
+  again; a passkey's re-check (`reauthPasskey`) ends as `reauthed` too.
+- **Passkeys** (`account/passkeys.rs`): signing in with one (`passkeySignIn`, ending as `passkeySignedIn` with the account's
+  address; its PRF output opens the passkey's slot, else `passkey_cant_unlock` and the session is
+  ended), the list
+  (`passkeys`, with `rows` for Settings), `addPasskey`, `enablePasskeyUnlock`, `removePasskey`,
+  `reauthPasskey` (before a sign-in change) and `resetPasskey` (a reset's data opened with a
+  passkey; `resetPassword` with `passkey` then keeps it, `forgetResetPasskey` on a step back, a
+  check or a reset without it drops it). The ceremony is the shell's: the effect
+  `passkey` (`create` or `get`, WebAuthn's options as JSON with the PRF inputs added by the core;
+  without an `rpId` when the server named none: the shell's is the server's host, the web's
+  `passkeyHost()`), answered with `passkey` (WebAuthn's response JSON) or `passkeyFailed` (`cancelled`, `none`,
+  `exists`, `failed`). Every ceremony's event carries `serverHost`, the host of the server the shell
+  talks to (the core knows only paths): the RP ID a request names (`passkeyRpId`, the options'
+  `rpId` or `rp.id`) must be that host or a domain above it (`rp_id_allowed`, the web's
+  `isDomainOf`), else the core answers `failed` before asking the shell; a `get` without one is
+  asked for the host itself. The PRF output is taken out before anything goes to the server, and the
+  slots are sealed and opened with the kernel's `wrap_with_passkey` / `unwrap_with_passkey`, as the
+  web does. A slot opened at sign-in must derive the identity /me names (`publicKey`), else
+  `wrong_passkey` and the session is ended.
+- Not yet in the core: strengthening a weak login, deleting a passkey-only account, email changes
+  (sharing and attachments are covered by their sections below).
 
 ### Heavy work off the core's thread
 
