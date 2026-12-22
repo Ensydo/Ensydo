@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
+import com.ensydo.nativeapp.core.syncLimit
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.OtherReminder
@@ -41,6 +42,7 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
+import com.ensydo.nativeapp.core.SyncStream
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
@@ -103,6 +105,10 @@ data class UiState(
     val syncError: String? = null,
     /** The server's limit (or its refusal of this version) the last sync ran into, until a sync gets through. */
     val syncLimit: SyncLimit? = null,
+    /** The limit's banner was closed (its ×), until a sync runs into a limit again (the web's `feedback.clear`, then `warn`). */
+    val syncNoticeClosed: Boolean = false,
+    /** This device's first sync is on its way (the core's `firstSync`): the records it pulled so far; null once through, or none. */
+    val firstSyncPulled: Long? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
@@ -620,13 +626,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         poll().run()
     }
 
-    /** The sync poll of the core that's open, made with the first sync. */
-    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce).also {
-        syncPoll = it
-        if (!shown) it.visible(false)
+    /**
+     * The sync poll of the core that's open, made with the first sync, and the server's event
+     * stream it listens to (`sync.live`): open while the app is on screen.
+     */
+    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce, reconnect = { syncStream?.start() }).also { p ->
+        syncPoll = p
+        val h = http
+        syncStream = state.session?.let { s ->
+            // @feature:sync.live
+            SyncStream(viewModelScope, SyncStream.http(s.server) { h?.token }, p::heard, p::down)
+        }
+        if (!shown) p.visible(false) else syncStream?.start()
     }
 
     private var syncPoll: SyncPoll? = null
+    private var syncStream: SyncStream? = null
+
+    /** No sync starts from now on (a log-out, deleting the account, the core closing), nor does the stream stay open. */
+    private fun stopSync() {
+        syncPoll?.stop()
+        syncPoll = null
+        syncStream?.close()
+        syncStream = null
+    }
 
     /** The sync the poll waits for: its `done` (or the retried unlock's end) completes it. */
     private var syncWaiter: CompletableDeferred<Boolean>? = null
@@ -665,6 +688,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The app came on screen or went off it (the activity's start and stop). */
     fun shown(on: Boolean) {
         shown = on
+        // Off screen the stream closes (no radio kept awake for it); shown again it connects anew.
+        if (on) {
+            syncStream?.takeIf { !it.started }?.start()
+        } else {
+            syncStream?.close()
+            syncPoll?.down()
+        }
         syncPoll?.visible(on)
         calendarWake.shown(on)
         // The day may have changed while it was away: Today and the dates read the time again.
@@ -968,8 +998,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = driver ?: return forgetHere()
         state = state.copy(loggingOut = true, logoutUnsynced = null)
         // No sync starts while the core signs out (it syncs once itself first).
-        syncPoll?.stop()
-        syncPoll = null
+        stopSync()
         pushSoon?.cancel()
         flow = Flow.SignOut
         val at = now()
@@ -1042,8 +1071,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (state.accountSettings.deleteBusy || password.isEmpty() || driver == null || state.phase != Phase.Ready) return
         // No sync starts while the core deletes (it stops the engine itself once deleted); a
         // failure starts syncing again.
-        syncPoll?.stop()
-        syncPoll = null
+        stopSync()
         pushSoon?.cancel()
         accountFlow(Flow.DeleteAccount, { it.copy(deleteBusy = true, deleteError = null) }) { at ->
             event("account", "deleteAccount").put("now", at).put("email", email).put("password", password)
@@ -1212,9 +1240,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ReminderActions.live = null
         ReminderActions.liveClosed()
         waitingActions.clear()
-        syncPoll?.stop()
-        syncPoll = null
+        stopSync()
         syncDone(false)
+        if (state.firstSyncPulled != null) state = state.copy(firstSyncPulled = null)
         calendarWake.clear()
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
@@ -1235,9 +1263,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         syncStatus = note.status,
                         syncError = note.error,
                         syncLimit = nextSyncLimit(state.syncLimit, note.status, note.code),
+                        // Ran into a limit again: its banner comes back, as the web warns again.
+                        syncNoticeClosed = state.syncNoticeClosed && syncLimit(note.code) == null,
                     )
                     // Records changed underneath: the core's screens follow them.
                     SyncNote.Received, SyncNote.WriteDone -> Unit
+                    is SyncNote.FirstSync -> state = state.copy(firstSyncPulled = note.pulled.takeIf { note.on })
+                    // After the sync's `idle` (which cleared the last limit): lists it left out.
+                    is SyncNote.LeftOut -> state = state.copy(syncLimit = syncLimit(note.code) ?: state.syncLimit, syncNoticeClosed = false)
                     is SyncNote.Added -> addEnds.ended(note.id)
                     SyncNote.PushSoon -> {
                         pushSoon?.cancel()
@@ -2296,6 +2329,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("batch", "colorTag").put("now", at).put("tag", tag).put("color", color ?: JSONObject.NULL) }
+    }
+
+    /** The sync limit's banner closed (its ×): it comes back when a sync runs into a limit again. */
+    // @feature:sync.limits
+    fun closeSyncNotice() {
+        state = state.copy(syncNoticeClosed = true)
     }
 
     /** Syncs now ("Sync now", a push after an edit), through the poll, which retries it if it fails. */

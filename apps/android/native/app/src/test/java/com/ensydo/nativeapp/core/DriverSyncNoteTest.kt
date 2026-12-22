@@ -31,4 +31,20 @@ class DriverSyncNoteTest {
     fun anAddedSectionIsSaidToBeOne() {
         assertEquals(SyncNote.SectionAdded("s1"), note("""{"call":"lists","added":"s1","ids":["s1"]}"""))
     }
+
+    // The first sync's notes and a sync's lists left out at the storage limit, as the core tells them (crates/ensydo-core/tests/sync.rs).
+    // @feature:sync.first-sync
+    @Test
+    fun aFirstSyncIsSaidWithWhatItPulled() {
+        assertEquals(SyncNote.FirstSync(true, 12), Driver.syncNote(JSONObject("""{"op":"firstSync","on":true,"pulled":12}""")))
+        assertEquals(SyncNote.FirstSync(false, 12), Driver.syncNote(JSONObject("""{"op":"firstSync","on":false,"pulled":12}""")))
+    }
+
+    // @feature:sync.limits
+    @Test
+    fun listsLeftOutNameWhoseLimit() {
+        assertEquals(SyncNote.LeftOut("shared_storage_full"), Driver.syncNote(JSONObject("""{"op":"leftOut","code":"shared_storage_full"}""")))
+        assertEquals(SyncNote.LeftOut("storage_full"), syncNote(JSONObject("""{"op":"leftOut","code":"storage_full"}""")))
+        assertEquals(SyncNote.FirstSync(true, 0), syncNote(JSONObject("""{"op":"firstSync","on":true,"pulled":0}""")))
+    }
 }

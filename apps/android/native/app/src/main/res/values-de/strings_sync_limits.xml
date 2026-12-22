@@ -3,11 +3,14 @@
 <resources>
     <string name="sync_limit_storage">Deine Änderungen können nicht synchronisiert werden: Dein Konto hat das Speicherlimit dieses Servers erreicht.</string>
     <string name="sync_limit_storage_detail">Sie bleiben auf diesem Gerät. Lösch Aufgaben oder Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.</string>
+    <string name="sync_limit_shared_storage">Eine geteilte Liste wird nicht synchronisiert: Das Konto ihres Besitzers hat das Speicherlimit dieses Servers erreicht.</string>
+    <string name="sync_limit_shared_storage_detail">Deine Änderungen bleiben auf diesem Gerät, bis dort wieder Platz ist.</string>
     <string name="sync_limit_lists">Deine neue Liste kann nicht synchronisiert werden: Du hast das Listen-Limit dieses Servers erreicht.</string>
     <string name="sync_limit_lists_detail">Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.</string>
     <string name="sync_limit_writes">Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal.</string>
     <string name="sync_limit_writes_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert.</string>
     <string name="sync_update">Aktualisier die App, damit sie weiter synchronisiert.</string>
     <string name="sync_update_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert.</string>
+    <string name="notice_close">Schließen</string>
     <string name="update_app_short">Aktualisieren</string>
 </resources>

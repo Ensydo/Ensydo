@@ -239,6 +239,10 @@ fun Page(
     val said = remember { mutableStateOf(settled) }
     SideEffect { if (settled != null || !grown) said.value = settled }
 
+    // A new device's first sync, and a sync limit's banner (the app's state, provided per route).
+    val first = LocalFirstSync.current
+    val retry = LocalFirstSyncRetry.current
+    val notice = LocalSyncNotice.current
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         LazyColumn(
             state = listState,
@@ -289,7 +293,10 @@ fun Page(
                 }
             }
 
-            content()
+            // A sync a limit held back says so under the title, until it's closed or a sync gets through.
+            notice?.let { n -> item(key = "sync-notice") { SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) } }
+            // A new device's first sync stands in for the rows until it's through (sync.first-sync).
+            if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
 
         overlay()
