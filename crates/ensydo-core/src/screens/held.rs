@@ -3,7 +3,7 @@
 //! removed in Today, its tag in the tag's view) stays where it was, up to date, until the card
 //! closes ([`super::Event::CardTask`]). It doesn't vanish from under the editing, the rows around
 //! it don't jump, and the card closes back into its row. A completed or deleted task isn't
-//! held. Smart views only (Today, Upcoming, a tag's or a filter's view), as the web's.
+//! held. Smart views only (Today, Upcoming, Notes, a tag's or a filter's view), as the web's.
 
 /// Puts task `id`'s row now (`fresh`, from its row then) back into `now`'s groups where it was in `before`'s, when it
 /// was there and now isn't anywhere: after the row that was before it, if that's still there,
@@ -74,7 +74,7 @@ use super::{Screen, ScreenKey};
 pub(super) const fn holds(key: &ScreenKey) -> bool {
     matches!(
         key,
-        ScreenKey::Today | ScreenKey::Upcoming | ScreenKey::View { .. }
+        ScreenKey::Today | ScreenKey::Upcoming | ScreenKey::Notes { .. } | ScreenKey::View { .. }
     )
 }
 
@@ -102,6 +102,17 @@ pub(super) fn apply(
                 |g| &mut g.rows,
                 |a, b| a.key == b.key,
                 |r| &r.id,
+            );
+        }
+        (Some(Screen::Notes(b)), Screen::Notes(n)) => {
+            hold(
+                &b.groups,
+                &mut n.groups,
+                id,
+                |_| super::notes::note_row(view, t, today, me),
+                |g| &mut g.rows,
+                |a, b| a.key == b.key,
+                |r| &r.row.id,
             );
         }
         (Some(Screen::Upcoming(b)), Screen::Upcoming(n)) => {
