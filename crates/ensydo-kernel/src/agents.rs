@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use crate::api_keys::api_key_name;
+use crate::api_keys::{KeyRequest, api_key_name};
 use crate::encoding::{from_base64, to_base64};
 use crate::keys::{
     AgentOwner, AgentPairing, AgentPairingPayload, KeyError, NewAgentKey, SealedKey,
@@ -231,6 +231,47 @@ pub async fn new_key_for_agent<St: StorageAdapter, T: Transport, Sh: Shell>(
     let out = new_agent_key(rng, &payload, &api_key_name(name));
     drop(Zeroizing::new(payload.master_key));
     Ok(out?)
+}
+
+/// `AgentKeysApi`: the server call [`add_agent_key`] makes (packages/client implements it).
+#[expect(
+    async_fn_in_trait,
+    reason = "the kernel names no executor; the shell's futures stay local"
+)]
+pub trait AgentKeysApi {
+    /// `create(agentId, key)`: keeps a new key for the agent (`too_many_api_keys` past the
+    /// server's limit).
+    ///
+    /// # Errors
+    /// What the call threw.
+    async fn create(&self, agent_id: &str, key: KeyRequest<'_>) -> Result<()>;
+}
+
+/// `addAgentKey(engine, api, agentId, owner, name)`: makes a key for the agent
+/// ([`new_key_for_agent`]), gives the server what it keeps, and returns its ID and the key (show
+/// it once: it can't be had again).
+///
+/// # Errors
+/// The engine's; `Unknown agent …`; the API's.
+pub async fn add_agent_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    rng: &mut impl Random,
+    engine: &SyncEngine<St, T, Sh>,
+    api: &impl AgentKeysApi,
+    agent_id: &str,
+    owner_id: &str,
+    owner_email: Option<&str>,
+    name: &str,
+) -> Result<(String, Zeroizing<String>)> {
+    let mut key = new_key_for_agent(rng, engine, agent_id, owner_id, owner_email, name).await?;
+    let agent_key = Zeroizing::new(std::mem::take(&mut key.agent_key));
+    let sent = KeyRequest {
+        id: &key.id,
+        auth: &key.auth,
+        sealed: &key.sealed,
+        name: &key.name,
+    };
+    api.create(agent_id, sent).await?;
+    Ok((key.id, agent_key))
 }
 
 /// The names of the agent's keys (`agentKeys`), each opened with the agent's master key, or

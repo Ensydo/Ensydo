@@ -741,7 +741,7 @@ impl State {
 
 impl Flows {
     /// The sharer the flows work with, on `engine`.
-    fn sharer(&self, engine: Rc<Engine>, bridge: &Rc<Bridge>) -> CoreSharer {
+    pub(crate) fn sharer(&self, engine: Rc<Engine>, bridge: &Rc<Bridge>) -> CoreSharer {
         CoreSharer {
             me: engine.personal_space().to_owned(),
             engine,
@@ -990,7 +990,7 @@ async fn register(s: &CoreSharer) -> Result<(), Failure> {
 }
 
 /// A failure of a sharing flow.
-fn sharing_failure(err: &SharingError) -> Failure {
+pub(crate) fn sharing_failure(err: &SharingError) -> Failure {
     match err {
         SharingError::Engine(e) => Failure::from_engine(e),
         SharingError::NoKemKey => Failure::code("no_kem_key"),
@@ -1022,7 +1022,7 @@ impl Failure {
 
 /// Every list the store holds as the flows read them (`nested_lists_of` over `project`): the
 /// records are read here, the lists worked out from them.
-async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
+pub(crate) async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
     let records = ensydo_kernel::nesting::lists_view_records(&s.engine, false)
         .await
         .map_err(|e| Failure::from_engine(&e))?;

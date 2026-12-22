@@ -1,6 +1,8 @@
 //! The features, one module each: its `Event`, its `Waiting`, and `update` and `resolve`
 //! (`crates/docs/core-pattern.md`, "A feature").
 
+#[cfg(feature = "screens")]
+pub mod access;
 pub mod account;
 #[cfg(feature = "screens")]
 pub mod add;

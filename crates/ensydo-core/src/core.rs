@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 use crate::boundary::{Answer, CoreError, Request, RequestId, View, ViewError};
 use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
-use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
 use crate::features::{
-    add, batch, calendar, checklist, comments, lists, reminder, routine, settings, when,
+    access, add, batch, calendar, checklist, comments, lists, reminder, routine, settings, when,
 };
+use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -70,6 +70,9 @@ pub enum Event {
     Account(account::Event),
     /// [`sharing`]: inviting, members and roles, answering invitations.
     Sharing(sharing::Event),
+    /// [`access`]: API keys, agents and their keys (`screens` feature: only its shells do).
+    #[cfg(feature = "screens")]
+    Access(access::Event),
     /// [`files`]: attachments.
     Files(files::Event),
 }
@@ -250,6 +253,8 @@ impl Core {
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
             Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Access(e) => access::update(&self.sharing, &mut self.sync, e, &mut fx),
             Event::Files(e) => files::update(&mut self.sync, &self.files, e, &mut fx),
         }
         #[cfg(feature = "screens")]
