@@ -13,6 +13,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseSmart
+import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.ui.lucide.BookOpen
 import com.ensydo.nativeapp.ui.lucide.Sofa
@@ -29,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
-    private fun capture(name: String, state: UiState = SAMPLE) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
@@ -52,7 +53,7 @@ class BrowseSheetScreenshotTest {
                     onSearchAgain = {},
                     onNewTask = {},
                     onHoldPick = {},
-                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
+                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress) },
                     search = {},
                 )
             }
@@ -76,7 +77,20 @@ class BrowseSheetScreenshotTest {
         SAMPLE.copy(browse = SAMPLE.browse!!.copy(smart = SAMPLE.browse!!.smart + BrowseSmart("assigned", 2, 0))),
     )
 
+    /** With the lists' pies (Settings › Sidebar): none done, some, over half and all. */
+    // @feature:settings.sidebar-counts
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun progressLight() = capture("browse-progress-light", progress = PROGRESS)
+
+    // @feature:settings.sidebar-counts
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun progressDark() = capture("browse-progress-dark", progress = PROGRESS)
+
     companion object {
+        private val PROGRESS = ListProgress(mapOf("groceries" to 0, "home" to 30, "work" to 65, "reading" to 100, "garden" to 8))
+
         /** A signed-in account with the Inbox, Today's and Upcoming's numbers and a few lists. */
         val SAMPLE = UiState(
             session = Session("https://app.example.com", "kai@example.com", "u1", "t"),
