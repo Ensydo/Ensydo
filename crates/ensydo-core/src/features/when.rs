@@ -224,7 +224,7 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
         edit => Applied::Edit(edit),
     };
     drop(cx);
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => run(&engine, &id, &edit, &today).await,
             None => Err("the engine isn't open".to_owned()),
