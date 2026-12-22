@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.area
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartRow
@@ -30,33 +31,54 @@ data class AreaModel(
     val board: Boolean = false,
     /** View options as they apply (the core's `options`): no grouping, no Completed column. */
     val options: ListOptions? = null,
+    /** The Completed chip, as the area's look says. */
+    val doneMode: DoneMode = DoneMode.Off,
+    /** What the chip counts (completed subtasks of open tasks, the area's own completed tasks): it shows while on or not 0. */
+    val doneTotal: Int = 0,
+    /** The area's own completed tasks while the chip is on: the Completed section (id `done`), at the end. */
+    val done: AreaPart? = null,
 ) {
     val windowed: Boolean get() = count >= 0
+
+    /** The parts in the page's order: its lists, then the Completed section when there is one. */
+    val parts: List<AreaPart> get() = if (done == null) lists else lists + done
+
+    /** The Completed chip shows: on, or something to count. */
+    val chip: Boolean get() = doneMode != DoneMode.Off || doneTotal > 0
 
     companion object {
         fun parse(json: JSONObject): AreaModel {
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
             val windowed = json.has("items")
+            val parts = if (windowed) windowed(json, linked) else whole(json, linked)
             return AreaModel(
                 json.getString("id"),
                 json.getString("name"),
                 json.optJSONObject("icon")?.let(::listGlyph),
                 color(json),
-                if (windowed) windowed(json, linked) else whole(json, linked),
+                parts.filter { it.id != DONE },
                 if (windowed) json.getInt("count") else -1,
                 json.optString("layout") == "board",
                 json.optJSONObject("options")?.let(ListModel::optionsOf),
+                DoneMode.of(json.optString("doneMode")),
+                json.optInt("doneTotal"),
+                parts.firstOrNull { it.id == DONE },
             )
         }
+
+        /** The Completed section's id among the parts. */
+        const val DONE = "done"
 
         /** The whole screen (before the first window is asked for): every list with all its rows. */
         private fun whole(json: JSONObject, linked: Map<String, LinkedTask>): List<AreaPart> {
             val ls = json.optJSONArray("lists") ?: return emptyList()
-            return (0 until ls.length()).map { i ->
+            val parts = (0 until ls.length()).map { i ->
                 val p = ls.getJSONObject(i)
                 heading(p, ListModel.partRows(p.getJSONArray("rows"), linked), -1)
             }
+            val done = json.optJSONArray("done")?.takeIf { it.length() > 0 } ?: return parts
+            return parts + completed(ListModel.partRows(done, linked), -1)
         }
 
         /**
@@ -75,9 +97,14 @@ data class AreaModel(
                 val lo = maxOf(at, from)
                 val hi = minOf(at + size, from + items.length())
                 val read = (lo until hi).map { ListModel.partRow(items.getJSONObject(it - from).getJSONObject("row"), linked) }
-                heading(p.getJSONObject("head").getJSONObject("sublist"), WindowRows(size, (lo - at).coerceAtLeast(0), read), at)
+                val rows = WindowRows(size, (lo - at).coerceAtLeast(0), read)
+                val sublist = p.getJSONObject("head").optJSONObject("sublist")
+                if (sublist == null) completed(rows, at) else heading(sublist, rows, at)
             }
         }
+
+        /** The Completed section (its heading the core's `completed`) over [rows]. */
+        private fun completed(rows: List<PartRow>, at: Int) = AreaPart(DONE, "", null, null, 0, rows, at)
 
         /** A colour as stored; null for none (`null` in the JSON). */
         private fun color(o: JSONObject): String? = if (o.isNull("color")) null else o.optString("color").ifEmpty { null }

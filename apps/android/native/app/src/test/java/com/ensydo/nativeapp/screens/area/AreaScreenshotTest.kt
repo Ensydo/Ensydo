@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -25,10 +28,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AreaScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: AreaModel = sampleArea) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                AreaContent(ScreenState.Ready(sampleArea), remember { Chrome() }, rememberLazyListState(), {}, {}, { _, _ -> })
+                AreaContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, {}, { _, _ -> })
             }
         }
     }
@@ -40,4 +43,18 @@ class AreaScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("area-dark")
+
+    // The Completed chip on: a completed subtask under its task, the area's own in a Completed section.
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun completed() = capture("area-completed-light", sampleAreaDone)
 }
+
+private val sampleAreaDone = sampleArea.copy(
+    lists = sampleArea.lists.mapIndexed { i, p ->
+        if (i == 0) p.copy(rows = p.rows + PartRow(TaskRow("c4", "Buy bin bags", true, "chores"), 1)) else p
+    },
+    doneMode = DoneMode.Section,
+    doneTotal = 2,
+    done = AreaPart(AreaModel.DONE, "", null, null, 0, listOf(PartRow(TaskRow("d1", "Sort the shed", true, "home"), 0))),
+)

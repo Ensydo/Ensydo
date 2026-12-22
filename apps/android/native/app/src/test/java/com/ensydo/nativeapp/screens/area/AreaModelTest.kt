@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.area
 
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.list.DoneMode
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +46,34 @@ class AreaModelTest {
         assertEquals("Garden", garden.name)
         assertEquals(5, garden.at)
         assertEquals("g0", garden.rows[0].task.id)
+    }
+
+    // The Completed chip: its mode and count, and the area's own completed tasks as a Completed
+    // section at the end, read whole and by windows.
+    // @feature:areas.page
+    @Test
+    fun readsTheCompletedChipAndTheAreasOwnCompletedTasks() {
+        val whole = AreaModel.parse(
+            JSONObject(areaWhole.removeSuffix("}") + ""","doneMode":"section","doneTotal":3,"done":[${areaRow("d1", "home", "Home")}]}"""),
+        )
+        assertEquals(DoneMode.Section, whole.doneMode)
+        assertEquals(3, whole.doneTotal)
+        assertEquals(listOf("chores", "garden"), whole.lists.map { it.id })
+        assertEquals(listOf("d1"), whole.done?.rows?.map { it.task.id })
+        assertEquals(listOf("chores", "garden", AreaModel.DONE), whole.parts.map { it.id })
+        assertTrue(whole.chip)
+        val windowed = AreaModel.parse(
+            JSONObject(
+                areaWindow(from = 5, ids = listOf("g0")).replace(
+                    """],"items"""",
+                    """,{"key":"done","head":{"head":{"kind":"completed"}},"at":7,"rows":1,"open":0}],"doneMode":"inline","doneTotal":1,"items"""",
+                ),
+            ),
+        )
+        assertEquals(DoneMode.Inline, windowed.doneMode)
+        assertEquals(7, windowed.done?.at)
+        assertEquals(2, windowed.lists.size)
+        assertFalse(AreaModel.parse(JSONObject(areaWhole)).chip)
     }
 
     // @feature:areas.page
