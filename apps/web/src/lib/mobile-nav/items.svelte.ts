@@ -21,6 +21,7 @@ import ListFilter from '@lucide/svelte/icons/list-filter';
 import type { Tool } from '#lib/workspace/navigation.svelte.js';
 import { recentTasks, type Task, type View } from '#lib/tasks.js';
 import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
+import { resting } from '#lib/resting.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { VIEW_COLOURS } from '#lib/lists.js';
 import {
@@ -128,6 +129,8 @@ export function navItems(p: {
   readonly missed: number;
   /** The list shown, for its sections' heading */
   readonly listName: string;
+  /** Go to or the floating search shows (not given: always) */
+  readonly recentsShown?: boolean;
   ontasks: () => void;
   onselect: (view: string) => void;
   onsearch: () => void;
@@ -380,27 +383,31 @@ export function navItems(p: {
     )
       rememberList(p.current);
   });
+  // (Hidden, Go to stays built: its tasks follow when the app is idle, not in every tap.)
+  const recentFrom = resting(
+    () => ({ view: p.view, open: sel.selectedId, opened: recentTaskIds() }),
+    () => p.recentsShown ?? true,
+  );
   /**
    * The tasks opened or added last on this device, not the one open: on top of Go to, with their list. Too few yet (a new
    * device): the recently changed ones fill up, as Search shows them.
    */
   const recentTaskItems = $derived.by<Item[]>(() => {
+    const { view, open, opened } = recentFrom.current;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
-    const shown = new Set(p.view.lists.map((l) => l.id));
+    const shown = new Set(view.lists.map((l) => l.id));
     const ok = (t: Task | undefined): t is Task =>
-      !!t && !t.deletedAt && shown.has(t.listId) && t.id !== sel.selectedId;
-    const seen = recentTaskIds()
-      .map((id) => p.view.tasks.get(id))
-      .filter(ok);
+      !!t && !t.deletedAt && shown.has(t.listId) && t.id !== open;
+    const seen = opened.map((id) => view.tasks.get(id)).filter(ok);
     const tasks =
       seen.length >= RECENT_TASKS
         ? seen
         : [
             ...seen,
-            ...recentTasks(p.view, 2 * RECENT_TASKS).filter((t) => ok(t) && !seen.includes(t)),
+            ...recentTasks(view, 2 * RECENT_TASKS).filter((t) => ok(t) && !seen.includes(t)),
           ];
     return tasks.slice(0, RECENT_TASKS).map((t) => {
-      const list = p.view.lists.find((l) => l.id === t.listId);
+      const list = view.lists.find((l) => l.id === t.listId);
       return {
         id: `task:${t.id}`,
         label: t.title || m.untitled(),
