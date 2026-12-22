@@ -167,7 +167,7 @@ impl<'a> Layers<'a> {
         Self { hidden }
     }
 
-    fn shown(&self, key: &str) -> bool {
+    pub(super) fn shown(&self, key: &str) -> bool {
         !self.hidden.contains(&key)
     }
 }
