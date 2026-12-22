@@ -83,6 +83,49 @@ test('a tap that opens a bar card builds nothing', async ({ page }) => {
     }
 });
 
+// (Kept built, their recent tasks and lists were worked out from the whole account again in every
+// tap: zQK6zDIE.)
+test('adding a task leaves the hidden bar cards alone until the list’s change is drawn', async ({
+  page,
+}) => {
+  const stage = await openStage(page, 'phone-new');
+  await page.waitForFunction(() => document.querySelector('[data-nav-card=go]'));
+  await stage.act('new');
+  await stage.settled();
+  await page.evaluate(() => {
+    const w = window as { touched?: { before: number; after: number } };
+    const count = { before: 0, after: 0 };
+    const under = (r: MutationRecord, selector: string) =>
+      !!(r.target instanceof Element ? r.target : r.target.parentElement)?.closest(selector);
+    let state: 'waiting' | 'shown' | 'drawn' = 'waiting';
+    const read = (records: MutationRecord[]) => {
+      const hidden = records.filter((r) => under(r, '[data-nav-card]')).length;
+      count[state === 'drawn' ? 'after' : 'before'] += hidden;
+      if (state !== 'waiting' || !records.some((r) => under(r, 'main'))) return;
+      state = 'shown';
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          read(seen.takeRecords());
+          state = 'drawn';
+          w.touched = count;
+        }),
+      );
+    };
+    const seen = new MutationObserver(read);
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await stage.act('add-enter');
+  const touched = () => page.evaluate(() => (window as { touched?: { before: number } }).touched);
+  await expect.poll(touched).toBeTruthy();
+  const before = (await touched())?.before;
+  console.log(`${before} changes in the hidden cards until the list’s change was drawn`);
+  expect(before, 'changes in the hidden cards until the list’s change was drawn').toBe(0);
+  // (They do follow, once the app is idle: else there was nothing to leave alone.)
+  await expect
+    .poll(() => page.evaluate(() => (window as { touched?: { after: number } }).touched?.after))
+    .toBeGreaterThan(0);
+});
+
 type TraceEvent = {
   name: string;
   ph: string;

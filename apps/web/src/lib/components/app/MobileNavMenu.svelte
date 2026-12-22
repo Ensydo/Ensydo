@@ -40,6 +40,7 @@
   import BrowseRow from './BrowseRow.svelte';
   import SearchRecents from './SearchRecents.svelte';
   import Search from '@lucide/svelte/icons/search';
+  import { resting } from '#lib/resting.svelte.js';
   import { recentSearches } from '#lib/mobile-nav/recent-searches.svelte.js';
 
   /**
@@ -142,6 +143,11 @@
     next(['places', 'go']);
     return () => (gone = true);
   });
+  // (Browse's lists, kept built: hidden, they follow when the app is idle, not in every tap.)
+  const placesView = resting(
+    () => view,
+    () => menu.shown === 'places',
+  );
   /** The cards in the order they sit in the layer (each shows alone) */
   const CARDS: Menu[] = ['places', 'go', 'slot', 'cell'];
   /**
@@ -411,7 +417,7 @@
            the calendar's. -->
       <SidebarColumn
         variant="browse"
-        {view}
+        view={placesView.current}
         current={tool === 'tasks' ? current : ''}
         onselect={browsePick}
         onclose={() => menu.closeMenu()}

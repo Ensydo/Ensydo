@@ -212,6 +212,9 @@
     get listName() {
       return listName;
     },
+    get recentsShown() {
+      return menu.shown === 'go' || !!floatSearch?.isOpen();
+    },
     ontasks: () => ontasks(),
     onselect: (id) => onselect(id),
     onsearch: () => onsearch(),
