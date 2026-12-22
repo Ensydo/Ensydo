@@ -7,28 +7,74 @@ import SwiftUI
 enum Tone {
   static let brandFrom = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
   static let brandTo = Color(light: 0xFF14F5C6, dark: 0xFF00E3B7)
+  static let brandSolid = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
   static let brandOn = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
-  static let primary = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
-  static let primaryForeground = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
-  static let primaryText = Color(light: 0xFF0066C8, dark: 0xFF53A0FF)
-  static let background = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
-  static let foreground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
-  static let mutedForeground = Color(light: 0xFF737373, dark: 0xFF9E9EA5)
-  static let rowDetails = Color(light: 0xFF717176, dark: 0xFF9E9EA5)
-  static let subtleForeground = Color(light: 0xB3737373, dark: 0xB39E9EA5)
-  static let card = Color(light: 0xFFFFFFFF, dark: 0xFF2F2F32)
-  static let muted = Color(light: 0xFFF6F6F6, dark: 0xFF343437)
-  static let secondary = Color(light: 0xFFF6F6F6, dark: 0xFF36363A)
-  static let state = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
-  static let stateForeground = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
-  static let destructive = Color(light: 0xFFE7000B, dark: 0xFFFF6467)
+  static let brandLabelFrom = Color(light: 0xFF0064C3, dark: 0xFF6DADFF)
+  static let brandLabelTo = Color(light: 0xFF009D7E, dark: 0xFF00E5B8)
   static let success = Color(light: 0xFF007A55, dark: 0xFF00D492)
   static let warning = Color(light: 0xFFB24500, dark: 0xFFFFB900)
   static let info = Color(light: 0xFF165DFC, dark: 0xFF50A2FF)
   static let today = Color(light: 0xFF0066C8, dark: 0xFF53A0FF)
   static let inbox = Color(light: 0xFF165DFC, dark: 0xFF50A2FF)
-  static let neutralSolid = Color(light: 0xFF6F7275, dark: 0xFF616367)
+  static let subtleForeground = Color(light: 0xB3737373, dark: 0xB39E9EA5)
+  static let fillQuiet = Color(light: 0x0F0A0A0A, dark: 0x0FEBEBED)
+  static let outline = Color(light: 0x1A0A0A0A, dark: 0x1AEBEBED)
+  static let state = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
+  static let stateForeground = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static let selection = Color(light: 0x122B2E33, dark: 0x12DADEE5)
+  static let link = Color(light: 0xFF0A66D6, dark: 0xFF77B5FB)
+  static let highlight = Color(light: 0x47B24500, dark: 0x47FFB900)
+  static let destructiveSoft = Color(light: 0x1AE7000B, dark: 0x1AFF6467)
+  static let scrim = Color(light: 0x1F000000, dark: 0x80000000)
+  static let segmentOn = Color(light: 0xFFFFFFFF, dark: 0x1FEBEBED)
+  static let habitNeutral = Color(light: 0xFF9C9EA2, dark: 0xFFA8ABAF)
+  static let habitNeutralOn = Color(light: 0xFFFCFCFC, dark: 0xFF141619)
+  static let background = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static let foreground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
+  static let card = Color(light: 0xFFFFFFFF, dark: 0xFF2F2F32)
+  static let cardForeground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
+  static let popover = Color(light: 0xFFFFFFFF, dark: 0xFF2F2F32)
+  static let popoverForeground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
+  static let primary = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
+  static let primaryForeground = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
+  static let primaryHover = Color(light: 0xFF006ACE, dark: 0xFF005DB7)
+  static let primaryText = Color(light: 0xFF0066C8, dark: 0xFF53A0FF)
+  static let secondary = Color(light: 0xFFF6F6F6, dark: 0xFF36363A)
+  static let secondaryForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
+  static let muted = Color(light: 0xFFF6F6F6, dark: 0xFF343437)
+  static let mutedForeground = Color(light: 0xFF737373, dark: 0xFF9E9EA5)
+  static let accent = Color(light: 0xFFF6F6F6, dark: 0xFF36363A)
+  static let accentForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
+  static let destructive = Color(light: 0xFFE7000B, dark: 0xFFFF6467)
   static let border = Color(light: 0xFFE5E5E5, dark: 0x17FFFFFF)
+  static let input = Color(light: 0xFFE5E5E5, dark: 0x21FFFFFF)
+  static let ring = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
+  static let chart1 = Color(light: 0xFFD4D4D4, dark: 0xFFD4D4D4)
+  static let chart2 = Color(light: 0xFF737373, dark: 0xFF737373)
+  static let chart3 = Color(light: 0xFF525252, dark: 0xFF525252)
+  static let chart4 = Color(light: 0xFF404040, dark: 0xFF404040)
+  static let chart5 = Color(light: 0xFF262626, dark: 0xFF262626)
+  static let sidebar = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static let sidebarForeground = Color(light: 0xFF0A0A0A, dark: 0xFFE4E4E6)
+  static let sidebarPrimary = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
+  static let sidebarPrimaryForeground = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
+  static let sidebarAccent = Color(light: 0xFFE6E6E6, dark: 0xFF36363A)
+  static let sidebarHover = Color(light: 0xFFF7F7F7, dark: 0xFF2E2E31)
+  static let sidebarAccentForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
+  static let sidebarBorder = Color(light: 0xFFE5E5E5, dark: 0x14FFFFFF)
+  static let sidebarRing = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
+  static let openCard = Color(light: 0xFFFFFFFF, dark: 0xFF2E2E31)
+  static let recedeShade = Color(light: 0x26000000, dark: 0x26000000)
+  static let neutralSolid = Color(light: 0xFF6F7275, dark: 0xFF616367)
+  static let rowDetails = Color(light: 0xFF717176, dark: 0xFF9E9EA5)
+  static let scrollbarThumb = Color(light: 0x380A0A0A, dark: 0x38EBEBED)
+  static let scrollbarThumbHover = Color(light: 0x610A0A0A, dark: 0x61EBEBED)
+  static let page = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static let cardsCard = Color(light: 0xFFFFFFFF, dark: 0xFF343436)
+  static let cardsColumn = Color(light: 0xFFF4F4F4, dark: 0xFF2A2A2D)
+  static let glassPage = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static let rdDesk = Color(light: 0xFFF2F2F1, dark: 0xFF1B1B1E)
+  static let rdEvenText = Color(light: 0xFF5F5F5F, dark: 0xFF959598)
 }
 
 /// List colours by hue (0, 5 … 355): what `hue:<n>` and the palette’s names stand for.
@@ -255,4 +301,114 @@ enum Tints {
     350: (0xFF9D8D94, 0xFF9D8D94),
     355: (0xFF9A8A90, 0xFF9A8A90),
   ]
+}
+
+/// Type by the Android app’s names (`.type(Typography.row)`, Look/Type.swift): points at the default text size.
+enum Typography {
+  static let title = TypeStyle(size: 24, line: 32, weight: .semibold, tracking: -0.02, tabular: false)
+  static let section = TypeStyle(size: 17, line: 24, weight: .semibold, tracking: 0, tabular: false)
+  static let cardTitle = TypeStyle(size: 16.5, line: 22.7, weight: .regular, tracking: 0, tabular: false)
+  static let rowTitle = TypeStyle(size: 16, line: 22, weight: .regular, tracking: 0, tabular: false)
+  static let input = TypeStyle(size: 16, line: 22, weight: .regular, tracking: 0, tabular: false)
+  static let sheetTitle = TypeStyle(size: 16, line: 22, weight: .semibold, tracking: 0, tabular: false)
+  static let wheel = TypeStyle(size: 24, line: 32, weight: .regular, tracking: 0, tabular: false)
+  static let wheelPicked = TypeStyle(size: 24, line: 32, weight: .semibold, tracking: 0, tabular: false)
+  static let row = TypeStyle(size: 15, line: 20, weight: .regular, tracking: 0, tabular: false)
+  static let rowMedium = TypeStyle(size: 15, line: 20, weight: .medium, tracking: 0, tabular: false)
+  static let rowSemibold = TypeStyle(size: 15, line: 20, weight: .semibold, tracking: 0, tabular: false)
+  static let body = TypeStyle(size: 14, line: 20, weight: .regular, tracking: 0, tabular: false)
+  static let bodyMedium = TypeStyle(size: 14, line: 20, weight: .medium, tracking: 0, tabular: false)
+  static let count = TypeStyle(size: 14, line: 20, weight: .regular, tracking: 0, tabular: true)
+  static let countLate = TypeStyle(size: 14, line: 20, weight: .semibold, tracking: 0, tabular: true)
+  static let meta = TypeStyle(size: 13, line: 20, weight: .regular, tracking: 0, tabular: false)
+  static let rowMeta = TypeStyle(size: 12.5, line: 16, weight: .regular, tracking: 0, tabular: false)
+  static let xs = TypeStyle(size: 12, line: 16, weight: .regular, tracking: 0, tabular: false)
+  static let label = TypeStyle(size: 12, line: 16, weight: .semibold, tracking: 0, tabular: false)
+  static let bar = TypeStyle(size: 11, line: 12.1, weight: .medium, tracking: 0, tabular: false)
+  static let micro = TypeStyle(size: 11, line: 12.1, weight: .regular, tracking: 0, tabular: false)
+  static let microNumber = TypeStyle(size: 11, line: 12.1, weight: .medium, tracking: 0, tabular: true)
+  static let chip = TypeStyle(size: 10, line: 15, weight: .regular, tracking: 0, tabular: false)
+  static let chipMedium = TypeStyle(size: 10, line: 15, weight: .medium, tracking: 0, tabular: false)
+  static let todayIcon = TypeStyle(size: 9.5, line: 11, weight: .bold, tracking: -0.03, tabular: false)
+}
+
+/// Corners.
+enum Corner {
+  static let segment: CGFloat = 4
+  static let row: CGFloat = 8
+  static let tile: CGFloat = 10
+  static let control: CGFloat = 10
+  static let surface: CGFloat = 14
+  static let item: CGFloat = 14
+  static let card: CGFloat = 18
+  static let popover: CGFloat = 22
+  static let island: CGFloat = 26
+  static let sheet: CGFloat = 14
+  static let swatch: CGFloat = 2
+}
+
+/// Control heights for a finger.
+enum ControlSize {
+  static let controlXs: CGFloat = 36
+  static let controlSm: CGFloat = 36
+  static let control: CGFloat = 44
+  static let controlLg: CGFloat = 48
+  static let controlBar: CGFloat = 44
+  static let controlIcon: CGFloat = 18
+}
+
+/// A task row’s padding above and below, by density.
+enum RowPadding {
+  static let compactTop: CGFloat = 2
+  static let compactBottom: CGFloat = 2
+  static let normalTop: CGFloat = 7
+  static let normalBottom: CGFloat = 7
+  static let roomyTop: CGFloat = 10
+  static let roomyBottom: CGFloat = 10
+}
+
+/// How long things move, in seconds.
+enum Seconds {
+  static let quick: Double = 0.12
+  static let popUp: Double = 0.128
+  static let menuOut: Double = 0.14
+  static let fade: Double = 0.15
+  static let glideIn: Double = 0.158
+  static let sink: Double = 0.16
+  static let tick: Double = 0.17
+  static let settle: Double = 0.192
+  static let menuIn: Double = 0.2
+  static let cardFade: Double = 0.21
+  static let close: Double = 0.22
+  static let haptic: Double = 0.23
+  static let move: Double = 0.24
+  static let wash: Double = 0.25
+  static let open: Double = 0.26
+  static let enter: Double = 0.3
+  static let hold: Double = 0.32
+  static let cardExit: Double = 0.33
+  static let cardPlus: Double = 0.34
+  static let veilIn: Double = 0.38
+  static let ride: Double = 0.42
+  static let flash: Double = 1
+  static let tickDelay: Double = 0.06
+}
+
+/// Motion’s curves.
+enum Curve {
+  static let out = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.33, y: 1), endControlPoint: UnitPoint(x: 0.68, y: 1))
+  static let inOut = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.65, y: 0), endControlPoint: UnitPoint(x: 0.35, y: 1))
+  static let sheet = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
+  static let `in` = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.4, y: 0), endControlPoint: UnitPoint(x: 1, y: 1))
+  static let pop = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.34, y: 1.56), endControlPoint: UnitPoint(x: 0.64, y: 1))
+  static let menu = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.2, y: 0.8), endControlPoint: UnitPoint(x: 0.2, y: 1))
+  static let cssEaseOut = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0, y: 0), endControlPoint: UnitPoint(x: 0.58, y: 1))
+  static let cssEaseInOut = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.42, y: 0), endControlPoint: UnitPoint(x: 0.58, y: 1))
+  static let glideA = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.4, y: 0), endControlPoint: UnitPoint(x: 1, y: 1))
+  static let glideB = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0, y: 0), endControlPoint: UnitPoint(x: 0.2, y: 1))
+  static let lateFade = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.55, y: 0), endControlPoint: UnitPoint(x: 0.85, y: 0.35))
+  static let wash = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.3, y: 0), endControlPoint: UnitPoint(x: 0.2, y: 1))
+  static let rowFade = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.5, y: 0), endControlPoint: UnitPoint(x: 0.6, y: 1))
+  static let searchFade = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.42, y: 0), endControlPoint: UnitPoint(x: 1, y: 1))
+  static let springBack = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.2, y: 0), endControlPoint: UnitPoint(x: 0, y: 1))
 }
