@@ -64,7 +64,10 @@ class PlusDropTest {
         assertEquals(false, end.pinned)
         assertNull(end.section)
         assertNull(end.beside)
-        assertEquals(PlusSpot.Section("s"), plusSpotOf(PartHead.Section("s", "Doing")))
+        assertEquals(PlusSpot.Section("s"), plusSpotOf(PartHead.Section("s", "Doing", plus = true)))
+        // With rows shown, a section's heading takes no + (the core's), unless it's folded.
+        assertNull(plusSpotOf(PartHead.Section("s", "Doing")))
+        assertEquals(PlusSpot.Section("s"), plusSpotOf(PartHead.Section("s", "Doing"), folded = true))
         assertEquals(PlusSpot.Pinned, plusSpotOf(PartHead.Pinned))
         assertNull(plusSpotOf(PartHead.Completed))
         assertNull(plusSpotOf(null))
