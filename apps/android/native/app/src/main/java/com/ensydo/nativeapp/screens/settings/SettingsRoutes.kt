@@ -62,6 +62,10 @@ fun RouteScope.settingsRoutes() {
             // The bar's own (App.kt's, through RouteScope): a pick here moves the bar at once.
             bar = barPlaces.state.collectAsState().value,
             onBarPick = barPlaces::pick,
+            // @feature:settings.agents
+            access = state.session?.let { session ->
+                { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }
+            },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others

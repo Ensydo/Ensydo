@@ -147,7 +147,7 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
 
 /** The device's name in the web's words (`deviceLabel`), from the core's case. */
 @Composable
-private fun deviceLabel(name: DeviceName): String {
+internal fun deviceLabel(name: DeviceName): String {
     val generic = stringResource(R.string.device_browser)
     return when (name) {
         DeviceName.Unknown -> stringResource(R.string.device_unknown)
