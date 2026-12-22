@@ -14,6 +14,7 @@ use ensydo_kernel::sync::engine::EngineError;
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call};
+use crate::screens::settings::{prefs, toggle_detail_action};
 use crate::screens::start;
 
 /// What the shell asks of this feature.
@@ -50,13 +51,24 @@ pub enum Event {
         /// Hidden, or shown again.
         hidden: bool,
     },
+    /// Settings › Appearance's switch for one of a task's detail actions
+    /// (`AppearancePage.svelte`, `toggleDetailAction`): `id` shows as a button in the details'
+    /// bottom row (`on`) or only in ⋯, the others as the record has them.
+    DetailAction {
+        /// The time (ms).
+        now: i64,
+        /// The action (`screens::settings::DETAIL_ACTIONS`).
+        id: String,
+        /// Shown in the row.
+        on: bool,
+    },
 }
 
 /// What a Get started event changes in `started`, given the record's fields now (`None`:
 /// nothing to write).
 fn start_change(event: &Event, fields: Option<&Map<String, Value>>, at: &str) -> Option<Value> {
     match event {
-        Event::Update { .. } => None,
+        Event::Update { .. } | Event::DetailAction { .. } => None,
         Event::StartDone { ids, .. } => start::with_done(fields, ids, at),
         Event::StartSkip { id, .. } => Some(start::with_skipped(fields, id, at)),
         Event::StartHide { hidden, .. } => Some(start::with_hidden(fields, *hidden, at)),
@@ -70,7 +82,8 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         Event::Update { now, .. }
         | Event::StartDone { now, .. }
         | Event::StartSkip { now, .. }
-        | Event::StartHide { now, .. } => *now,
+        | Event::StartHide { now, .. }
+        | Event::DetailAction { now, .. } => *now,
     };
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
@@ -80,6 +93,17 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
                     let id = settings_record_id(engine).await?;
                     let changes = match event {
                         Event::Update { changes, .. } => Some(changes),
+                        // Read where it stands now, on the engine's turn, as the web's
+                        // toggleDetailAction does with the setting's current value.
+                        Event::DetailAction { id, on, .. } => {
+                            let fields = settings_fields(engine).await?;
+                            let chosen = prefs(fields.as_ref()).0.detail_actions;
+                            let next = toggle_detail_action(&chosen, &id, on);
+                            Some(Map::from_iter([(
+                                "detailActions".to_owned(),
+                                Value::from(next),
+                            )]))
+                        }
                         // Read where it stands now, on the engine's turn, so two taps don't
                         // drop each other's step.
                         e => {
