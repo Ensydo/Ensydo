@@ -5,4 +5,5 @@
         <item quantity="one">noch %d Tag</item>
         <item quantity="other">noch %d Tage</item>
     </plurals>
+    <string name="task_in_section">Im Abschnitt %1$s</string>
 </resources>
