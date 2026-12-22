@@ -49,6 +49,8 @@ import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.nativeapp.ui.account.DevicesError
 import com.ensydo.nativeapp.ui.account.Handover
+import com.ensydo.nativeapp.ui.account.TwoStepAction
+import com.ensydo.nativeapp.ui.account.TwoStepFlows
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -258,6 +260,10 @@ data class ExportAsk(val name: String, val kind: String, val asked: Boolean = fa
  * in the background (AGENTS.md, "The app always works offline").
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+    /** Settings › Account › Two-factor authentication: its flows run as the section's others ([accountFlow]). */
+    // @feature:account.two-step
+    val twoStepSettings = TwoStepFlows { action, started, event -> accountFlow(Flow.TwoStep(action), { started(); it }, event) }
+
     private val _states = MutableStateFlow(UiState())
 
     /** The screens' state: immutable snapshots, read by the UI as Compose state. */
@@ -761,6 +767,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Settings › Account: deleting the account (`deleteAccount`). */
         data object DeleteAccount : Flow
+
+        /** Settings › Account: two-step sign-in's flows ([twoStep]). */
+        data class TwoStep(val action: TwoStepAction) : Flow
     }
 
     private var flow: Flow? = null
@@ -788,6 +797,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.Instance -> instanceInfo(note)
             Flow.SafetyCode -> safetyCodeShown(note)
             Flow.DeleteAccount -> accountDeleted(note)
+            is Flow.TwoStep -> twoStepSettings.done(f.action, note)
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
@@ -927,6 +937,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun forgetHere() {
         queuedFlows.clear()
         accountSettingsAsked = false
+        twoStepSettings.reset()
         closeDriver()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {

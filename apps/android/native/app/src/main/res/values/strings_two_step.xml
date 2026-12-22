@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Account: two-step sign-in and "Confirm it's you" (m6z6i52m). The web's messages of the same name. -->
+<resources>
+    <string name="two_step">Two-factor authentication</string>
+    <string name="two_step_desc">After your password, also a 6-digit code from an authenticator app on your phone. Passkeys don\'t need it: they\'re two factors already.</string>
+    <string name="two_step_method">Authenticator app</string>
+    <string name="two_step_off">Off</string>
+    <string name="two_step_on_badge">On</string>
+    <string name="two_step_set_up">Set up</string>
+    <string name="two_step_manage">Manage</string>
+    <string name="two_step_open_app">Open in authenticator app</string>
+    <string name="two_step_or_type">Or type this key into it:</string>
+    <string name="two_step_copy">Copy</string>
+    <string name="two_step_copied">Copied</string>
+    <string name="two_step_first_code">The code it shows now</string>
+    <string name="two_step_turn_on">Turn on</string>
+    <string name="two_step_wrong_code">That code doesn\'t match. Check that your phone\'s time is right, then try the newest code.</string>
+    <string name="two_step_codes_title">Two-factor authentication is on</string>
+    <string name="two_step_codes_desc">Keep these backup codes somewhere safe, apart from your phone. Each works once, in place of a code, if you lose the phone. They\'re shown only now.</string>
+    <string name="two_step_copy_codes">Copy codes</string>
+    <string name="two_step_codes_kept">I\'ve kept them</string>
+    <plurals name="two_step_on_desc">
+        <item quantity="one">Since %1$s · %2$d backup code left</item>
+        <item quantity="other">Since %1$s · %2$d backup codes left</item>
+    </plurals>
+    <string name="two_step_new_codes">New backup codes</string>
+    <string name="two_step_turn_off">Turn off</string>
+    <string name="two_step_off_confirm">Turn two-factor authentication off? Your password alone signs in again.</string>
+</resources>
