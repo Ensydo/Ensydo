@@ -1637,6 +1637,7 @@
       }
     ],
     "owner": null,
+    "canLeave": false,
     "people": {
       "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
       "list": "Home",
@@ -3378,6 +3379,7 @@
       }
     ],
     "owner": null,
+    "canLeave": false,
     "people": {
       "listId": "c0313260-388a-4928-b303-b7e22c7f1065",
       "list": "Home",

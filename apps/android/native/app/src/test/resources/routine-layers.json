@@ -1,0 +1,264 @@
+{
+  "todayOnly": false,
+  "kinds": [
+    {
+      "key": "kind:build",
+      "name": null,
+      "mark": {
+        "mark": "kind",
+        "kind": "build"
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "kindsHidden": [
+          "avoid",
+          "build"
+        ]
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [],
+        "kindsHidden": [
+          "avoid",
+          "chore"
+        ]
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "kind:build"
+        ]
+      }
+    },
+    {
+      "key": "kind:avoid",
+      "name": null,
+      "mark": {
+        "mark": "kind",
+        "kind": "avoid"
+      },
+      "shown": false,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "kindsHidden": []
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [],
+        "kindsHidden": [
+          "build",
+          "chore"
+        ]
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "kind:avoid"
+        ]
+      }
+    }
+  ],
+  "categories": [
+    {
+      "key": "cat:health",
+      "name": "Health",
+      "mark": {
+        "mark": "category"
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "cat:health"
+          ]
+        }
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "cat:"
+          ]
+        },
+        "solo": []
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "cat:health"
+        ]
+      }
+    },
+    {
+      "key": "cat:",
+      "name": null,
+      "mark": {
+        "mark": "noCategory"
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "cat:"
+          ]
+        }
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "cat:health"
+          ]
+        },
+        "solo": []
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "cat:"
+        ]
+      }
+    }
+  ],
+  "lists": [
+    {
+      "key": "mine",
+      "name": null,
+      "mark": {
+        "mark": "mine"
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "mine"
+          ]
+        }
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": []
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "mine"
+        ]
+      }
+    },
+    {
+      "key": "list:home",
+      "name": "Home",
+      "mark": {
+        "mark": "list",
+        "icon": {
+          "kind": "lucide",
+          "name": "list"
+        },
+        "color": null
+      },
+      "shown": false,
+      "soloed": false,
+      "heading": false,
+      "nested": false,
+      "toggle": {
+        "hidden": {
+          "show": [
+            "list:home"
+          ],
+          "hide": []
+        }
+      },
+      "only": {
+        "hidden": {
+          "show": [
+            "list:home"
+          ],
+          "hide": [
+            "mine"
+          ]
+        },
+        "solo": []
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": [
+          "list:home"
+        ]
+      }
+    }
+  ],
+  "titled": true,
+  "hidden": 2,
+  "showAll": {
+    "hidden": {
+      "show": [
+        "list:home"
+      ],
+      "hide": []
+    },
+    "solo": [],
+    "kindsHidden": []
+  },
+  "hideAll": {
+    "hidden": {
+      "show": [],
+      "hide": [
+        "mine"
+      ]
+    },
+    "solo": []
+  }
+}
