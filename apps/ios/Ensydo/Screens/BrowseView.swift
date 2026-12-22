@@ -5,6 +5,7 @@ struct BrowseView: View {
   @Environment(Session.self) private var session
   @State private var naming = false
   @State private var name = ""
+  @State private var account = false
   @Binding var path: [Browse.Place]
 
   var body: some View {
@@ -24,11 +25,17 @@ struct BrowseView: View {
     .animation(.snappy, value: session.browse.shown.model)
     .navigationTitle("Lists")
     .toolbar {
-      Button("New list", systemImage: "plus") {
-        name = ""
-        naming = true
+      ToolbarItem(placement: .topBarLeading) {
+        Button("Account", systemImage: "person.crop.circle") { account = true }
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("New list", systemImage: "plus") {
+          name = ""
+          naming = true
+        }
       }
     }
+    .sheet(isPresented: $account) { AccountView() }
     .alert("New list", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}
@@ -51,9 +58,11 @@ struct BrowseView: View {
         Spacer()
         if place.count.late > 0 {
           Text("\(place.count.late)").foregroundStyle(Tone.destructive)
+            .accessibilityLabel("\(place.count.late) overdue")
         }
         if place.count.today > 0 {
           Text("\(place.count.today)").foregroundStyle(Tone.mutedForeground)
+            .accessibilityLabel("\(place.count.today) today")
         }
       }
       .font(.subheadline.monospacedDigit())

@@ -1,7 +1,7 @@
 import Foundation
 
 // The core's screens as Swift reads them: the fields the app draws, named as the core names them
-// (crates/ensydo-core/src/screens: row.rs, today.rs, list.rs, browse.rs). A field left out here is
+// (crates/ensydo-core/src/screens: row.rs, today.rs, list.rs, browse.rs, upcoming.rs, task.rs). A field left out here is
 // ignored; ModelTests reads each model from the real core.
 
 /// A list's icon: a Lucide icon's name or an emoji.
@@ -97,6 +97,85 @@ public struct Today: Hashable, Sendable, Decodable {
   public var open: Int {
     pinned.count + overdue.count + evening.count + groups.reduce(0) { $0 + $1.rows.count }
   }
+}
+
+public struct Upcoming: Hashable, Sendable, Decodable {
+  public struct Group: Hashable, Sendable, Decodable, Identifiable {
+    public enum Kind: String, Sendable, Decodable { case overdue, day, later, none }
+    public let kind: Kind
+    /// A day's date.
+    public let date: String?
+    /// Its distance from today.
+    public let days: Int?
+    public let rows: [TaskRow]
+    public var id: String { date ?? kind.rawValue }
+  }
+  public let today: String
+  public let pinned: [TaskRow]
+  public let groups: [Group]
+  public let done: [TaskRow]
+}
+
+/// A task's card.
+public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
+  public struct CheckItem: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let text: String
+    public let done: Bool
+  }
+  public struct Comment: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let body: String
+    /// Empty when the author shares no profile.
+    public let name: String
+    public let own: Bool
+    /// ISO time.
+    public let createdAt: String?
+  }
+  /// What the When chip says.
+  public struct WhenChip: Hashable, Sendable, Decodable {
+    public let start: DateFact?
+    public let ends: String?
+    public let lastDay: DateFact?
+    public let someday: Bool
+    public let deadline: DateFact?
+    /// The deadline's last week counts down.
+    public let left: Int?
+    public let dueBy: Bool
+    public let `repeat`: Bool
+    public let bell: Bool
+  }
+  public struct When: Hashable, Sendable, Decodable {
+    public enum Tone: String, Sendable, Decodable { case late, now }
+    public let tone: Tone?
+    public let chip: WhenChip?
+  }
+  /// A day the When menu offers.
+  public struct QuickDay: Hashable, Sendable, Decodable, Identifiable {
+    /// `today`, `evening`, `tomorrow`, `nextWeek`; for a deadline also `friday`.
+    public let kind: String
+    public let date: String
+    /// The task has it.
+    public let on: Bool
+    public var id: String { kind }
+  }
+  public struct Picker: Hashable, Sendable, Decodable {
+    public let quick: [QuickDay]
+    public let deadlineQuick: [QuickDay]
+  }
+  public let row: TaskRow
+  /// The notes, as Markdown.
+  public let body: String
+  public let checklist: [CheckItem]
+  public let checklistDone: [CheckItem]
+  /// The checklist is the task's body.
+  public let checklistMode: Bool
+  public let checklistAllowed: Bool
+  public let subtasks: [TaskRow]
+  public let comments: [Comment]
+  public let when: When
+  public let picker: Picker
+  public var id: String { row.id }
 }
 
 public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {

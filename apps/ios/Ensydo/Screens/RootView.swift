@@ -15,7 +15,15 @@ struct RootView: View {
         ContentUnavailableView {
           Label("Ensydo couldn’t open your tasks", systemImage: "lock.trianglebadge.exclamationmark")
         } description: {
-          Text("They’re still on this phone. (\(why))")
+          if why == Session.noKey {
+            Text(
+              "The key to them stayed on the phone they were made on. With an account you can sign in again and get them back."
+            )
+          } else {
+            Text("They’re still on this phone. (\(why))")
+          }
+        } actions: {
+          if why == Session.noKey { Button("Start anew") { session.startOver() } }
         }
       }
     }
@@ -24,17 +32,21 @@ struct RootView: View {
 }
 
 private struct Tabs: View {
-  enum Place: Hashable { case today, lists }
+  enum Place: Hashable { case today, upcoming, lists }
   @Environment(Session.self) private var session
-  @State private var tab: Place = Launch.tab == "lists" ? .lists : .today
+  @State private var tab: Place = Launch.tab == "lists" ? .lists : Launch.tab == "upcoming" ? .upcoming : .today
   @State private var path: [Browse.Place] = []
   /// `Launch.list` was opened.
   @State private var placed = false
+  @State private var card = OpenCard()
 
   var body: some View {
     TabView(selection: $tab) {
       Tab("Today", systemImage: "sun.max", value: Place.today) {
         NavigationStack { TodayView(hub: session.hub) }
+      }
+      Tab("Upcoming", systemImage: "calendar", value: Place.upcoming) {
+        NavigationStack { UpcomingView(hub: session.hub) }
       }
       Tab("Lists", systemImage: "square.stack", value: Place.lists) {
         NavigationStack(path: $path) {
@@ -43,14 +55,12 @@ private struct Tabs: View {
         }
       }
     }
-    .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 130) }
-    .alert(
-      "That didn’t work",
-      isPresented: .init(get: { session.problem != nil }, set: { if !$0 { session.problem = nil } })
-    ) {
-    } message: {
-      Text(session.problem ?? "")
+    .environment(card)
+    .sheet(item: $card.task) { 
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).problems(when: true)
     }
+    .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 130) }
+    .problems(when: card.task == nil)
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
       guard !placed, let name = Launch.list,
@@ -63,9 +73,31 @@ private struct Tabs: View {
   }
 }
 
+extension View {
+  /// Says a write that failed. On the page and on the card over it, one of them at a time.
+  fileprivate func problems(when here: Bool) -> some View { modifier(Problems(here: here)) }
+}
+
+private struct Problems: ViewModifier {
+  @Environment(Session.self) private var session
+  let here: Bool
+
+  func body(content: Content) -> some View {
+    content.alert(
+      "That didn’t work",
+      isPresented: .init(
+        get: { here && session.problem != nil }, set: { if !$0 { session.problem = nil } })
+    ) {
+    } message: {
+      Text(session.problem ?? "")
+    }
+  }
+}
+
 /// What was just done, with its Undo, for a few seconds.
 private struct UndoToast: View {
   @Environment(Session.self) private var session
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
   var body: some View {
     ZStack {
@@ -84,7 +116,8 @@ private struct UndoToast: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(done.undo)
         .task(id: done.undo) {
-          try? await Task.sleep(for: .seconds(5))
+          AccessibilityNotification.Announcement("\(words). Undo").post()
+          try? await Task.sleep(for: .seconds(voiceOver ? 20 : 5))
           if !Task.isCancelled { session.forget(done) }
         }
       }
@@ -95,6 +128,7 @@ private struct UndoToast: View {
 
 private struct Welcome: View {
   @Environment(Session.self) private var session
+  @State private var signingIn = false
 
   var body: some View {
     VStack(spacing: 14) {
@@ -115,11 +149,16 @@ private struct Welcome: View {
       .buttonBorderShape(.capsule)
       .tint(Tone.primary)
       .accessibilityIdentifier("get started")
+      Button("I have an account") { signingIn = true }
+        .font(.headline)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("sign in")
     }
     .padding(.horizontal, 28)
     .padding(.bottom, 20)
     .frame(maxWidth: 480)
     .frame(maxWidth: .infinity)
     .background(Tone.background.ignoresSafeArea())
+    .sheet(isPresented: $signingIn) { SignInView() }
   }
 }

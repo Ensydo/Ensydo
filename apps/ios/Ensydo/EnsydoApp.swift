@@ -1,4 +1,5 @@
 import EnsydoKit
+import Network
 import SwiftUI
 
 @main
@@ -17,7 +18,15 @@ struct EnsydoApp: App {
             await session.fillDemo()
           }
         }
-        .onChange(of: scene) { if scene == .active { session.tick() } }
+        .onChange(of: scene) { if scene != .inactive { session.visible(scene == .active) } }
+        // Midnight, a flight, the clock set: days are told anew.
+        .onReceive(
+          NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+        ) { _ in session.tick() }
+        .task {
+          // Back online: what waited goes out at once.
+          for await path in NWPathMonitor() where path.status == .satisfied { session.online() }
+        }
     }
   }
 }
@@ -29,9 +38,10 @@ enum Launch {
   static let demo = UserDefaults.standard.bool(forKey: "demo")
   /// `-fresh YES`: a throwaway profile, still to be started.
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
-  /// `-tab lists`, `-list Home`: where it opens.
+  /// `-tab lists`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")
+  static let card = UserDefaults.standard.string(forKey: "card")
 
   @MainActor static func session() -> Session {
     if demo || fresh {

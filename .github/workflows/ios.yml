@@ -1,7 +1,7 @@
 # The iOS app (apps/ios: SwiftUI over the Rust core, through crates/ensydo-core-uniffi; K5EMCfye),
-# built and run in the simulator on a Mac: there is no other Mac in the project, so this is the
-# loop it's developed with. Its artifact holds screenshots in light and dark, a video of the UI
-# test's tour and the logs. No signing, no Apple account, no secrets: nothing here reaches a phone.
+# built and run in the simulator on a Mac: the loop it's developed with. Its artifact holds
+# screenshots in light and dark, videos of the UI tests and the logs. No signing, no Apple account,
+# no secrets: nothing here reaches a phone.
 #
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
 # Not a gate: CI's `gate` doesn't wait for it. One job, since each macOS job costs a machine of the
@@ -32,14 +32,6 @@ jobs:
       - name: Checkout code
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Booting takes about a minute, beside the build.
-      - name: Boot the simulator
-        timeout-minutes: 5
-        run: |
-          xcodebuild -version
-          . apps/ios/scripts/sim.sh
-          echo "simulator $sim"
 
       # The core as Swift takes it. It changes seldom next to the app, and building it takes most of
       # a run. Saved on main only (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md).
@@ -84,6 +76,15 @@ jobs:
             apps/ios/EnsydoKit/Frameworks
             apps/ios/EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift
           key: ${{ steps.core.outputs.cache-primary-key }}
+
+      # Beside the app's build. Not earlier: for its first minutes the simulator takes the whole
+      # machine, and each step before took a minute more.
+      - name: Boot the simulator
+        timeout-minutes: 5
+        run: |
+          xcodebuild -version
+          . apps/ios/scripts/sim.sh
+          echo "simulator $sim"
 
       - name: Build the app
         timeout-minutes: 15

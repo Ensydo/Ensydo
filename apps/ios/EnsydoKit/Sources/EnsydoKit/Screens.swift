@@ -4,13 +4,17 @@ import Observation
 /// Which screen of the core's a view shows (`ScreenKey` in crates/ensydo-core/src/screens).
 public enum ScreenKey: Hashable, Sendable {
   case today
+  case upcoming
   case browse
+  case task(String)
   case list(String)
 
   public var json: JSON {
     switch self {
     case .today: ["screen": "today"]
+    case .upcoming: ["screen": "upcoming"]
     case .browse: ["screen": "browse"]
+    case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id): ["screen": "list", "id": .string(id)]
     }
   }
@@ -33,6 +37,8 @@ public enum Shown<Model: Sendable>: Sendable {
 public final class ScreenHub {
   private var driver: Driver?
   private var watchers: [String: [UUID: () -> Void]] = [:]
+  /// Changes aren't shown before then (`hold`).
+  private var held = ContinuousClock.now
 
   public init() {}
 
@@ -43,6 +49,14 @@ public final class ScreenHub {
       send("show", key)
       for read in readers.values { read() }
     }
+  }
+
+  /// Keeps the screens as they are for a moment, so a tick is seen before its row leaves. The
+  /// change itself is with the core already.
+  public func hold(for time: Duration) { held = max(held, .now + time) }
+
+  func settled() async {
+    while held > .now, !Task.isCancelled { try? await Task.sleep(until: held, clock: .continuous) }
   }
 
   func changed(_ keys: [JSON]) {
@@ -97,6 +111,7 @@ public final class ScreenModel<Model: Decodable & Sendable> {
     let id = hub.watch(key) { signal.yield() }
     defer { hub.unwatch(key, id) }
     for await _ in signals {
+      if shown.model != nil { await hub.settled() }
       guard let read = hub.reader(key) else { continue }
       let next = await Self.decode(read)
       if let next { shown = next }

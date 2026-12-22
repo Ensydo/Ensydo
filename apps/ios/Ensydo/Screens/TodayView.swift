@@ -4,6 +4,7 @@ import SwiftUI
 struct TodayView: View {
   @State private var model: ScreenModel<Today>
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var card
 
   init(hub: ScreenHub) { _model = State(initialValue: ScreenModel(.today, hub)) }
 
@@ -22,6 +23,14 @@ struct TodayView: View {
     .overlay { if model.shown.model?.open == 0 { AllDone(any: model.shown.model?.done.isEmpty == false) } }
     .navigationTitle("Today")
     .addButton(from: .today)
+    .onChange(of: model.shown.model) { was, today in
+      // `Launch.card`, once its task is there.
+      guard let title = Launch.card, card.task == nil,
+        let task = today?.groups.flatMap(\.rows).first(where: { $0.title == title }),
+        was?.groups.flatMap(\.rows).contains(where: { $0.id == task.id }) != true
+      else { return }
+      card.open(task)
+    }
     .task { await model.run() }
     .task(id: model.shown.model?.nextDayAt) {
       // The day turns while the app is open.
