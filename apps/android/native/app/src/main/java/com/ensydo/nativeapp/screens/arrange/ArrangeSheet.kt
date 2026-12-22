@@ -36,7 +36,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -161,6 +163,8 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                                     onEnd = { drag.end(groups)?.let(onMove) },
                                     onCancel = drag::cancel,
                                     top = { spans["h:${g.key}"]?.top ?: 0f },
+                                    step = { up -> arrangeStep("h:${g.key}", up, groups) },
+                                    onStep = onMove,
                                 )
                             }
                         }
@@ -189,6 +193,8 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                             onEnd = { drag.end(groups)?.let(onMove) },
                             onCancel = drag::cancel,
                             top = { spans["l:${list.id}"]?.top ?: 0f },
+                            step = { up -> arrangeStep("l:${list.id}", up, groups) },
+                            onStep = onMove,
                         )
                     }
                 }
@@ -207,6 +213,8 @@ private fun ListRow(
     onEnd: () -> Unit,
     onCancel: () -> Unit,
     top: () -> Float,
+    step: (up: Boolean) -> ArrangeMove?,
+    onStep: (ArrangeMove) -> Unit,
 ) {
     val c = LocalColors.current
     val name = list.name.ifEmpty { stringResource(R.string.untitled) }
@@ -218,7 +226,7 @@ private fun ListRow(
         ListMark(false, list.color, list.icon)
         Spacer(Modifier.width(10.dp))
         Txt(name, Type.row, c.foreground, Modifier.weight(1f))
-        Grip(name, "arrange-grip-${list.id}", onStart, onMove, onEnd, onCancel, top)
+        Grip(name, "arrange-grip-${list.id}", onStart, onMove, onEnd, onCancel, top, step, onStep)
     }
 }
 
@@ -235,9 +243,13 @@ private fun Grip(
     onEnd: () -> Unit,
     onCancel: () -> Unit,
     top: () -> Float,
+    step: (up: Boolean) -> ArrangeMove?,
+    onStep: (ArrangeMove) -> Unit,
 ) {
     val c = LocalColors.current
     val label = stringResource(R.string.arrange_move, name)
+    val upLabel = stringResource(R.string.section_move_up)
+    val downLabel = stringResource(R.string.section_move_down)
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // The gesture outlives recompositions: it calls the latest callbacks.
     val start by rememberUpdatedState(onStart)
@@ -260,7 +272,18 @@ private fun Grip(
                     onDragCancel = { cancel() },
                 )
             }
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                // TalkBack can't drag: a step each way from its actions menu.
+                customActions = listOf(true to upLabel, false to downLabel).mapNotNull { (up, words) ->
+                    step(up)?.let { move ->
+                        CustomAccessibilityAction(words) {
+                            onStep(move)
+                            true
+                        }
+                    }
+                }
+            }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {

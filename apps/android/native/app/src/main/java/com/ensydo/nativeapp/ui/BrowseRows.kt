@@ -208,7 +208,8 @@ private val areaRows: BrowseRows = {
         if (area.lists.isEmpty() && (area.id == null || browse?.headings != true)) continue
         AreaGroup(if (browse?.headings == true) look else TreeLook.Flush) {
             if (browse?.headings == true) {
-                val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
+                val heading = area.name?.ifEmpty { stringResource(R.string.untitled) }
+                    ?: stringResource(if (area.shared) R.string.area_shared_with_you else R.string.area_default)
                 val id = area.id
                 if (id != null) {
                     // An area's heading opens its page (its lists' tasks), its ⋯ its menu;

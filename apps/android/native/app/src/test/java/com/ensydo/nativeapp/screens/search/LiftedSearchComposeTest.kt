@@ -1,9 +1,16 @@
 package com.ensydo.nativeapp.screens.search
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -27,6 +34,8 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         recent = true,
     )
     private val ran = mutableListOf<RecentSearch>()
+    private val typed = mutableListOf<String>()
+    private var closed = 0
     private val opened = mutableListOf<String>()
 
     private val places = mutableListOf<String>()
@@ -38,11 +47,11 @@ class LiftedSearchComposeTest : NotesComposeTest() {
                 recent,
                 emptyList(),
                 SearchPick({ opened += it.id }, {}, onOpenPlace = { places += it.value }),
-                onType = {},
+                onType = { typed += it },
                 onPick = { "" },
                 onUnpick = {},
                 onRemember = {},
-                onClose = {},
+                onClose = { closed++ },
                 animate = false,
                 searches = searches,
                 onSearch = { ran += it },
@@ -84,5 +93,21 @@ class LiftedSearchComposeTest : NotesComposeTest() {
     fun withoutRecentsOnlyTheField() {
         show(null)
         rule.onNodeWithTag("search-recents").assertDoesNotExist()
+    }
+
+    // The X empties the field and keeps the search open; with nothing typed it closes it.
+    // @feature:search.search
+    @Test
+    fun theXClearsWhatsTypedThenCloses() {
+        show(emptyList())
+        rule.onNodeWithTag("search-input").performTextInput("milk")
+        rule.onNodeWithContentDescription("Clear").performClick()
+        // The field's own text: the placeholder it shows now is a text of its node too.
+        rule.onNodeWithTag("search-input").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))).assertIsFocused()
+        assertEquals(listOf("milk", ""), typed)
+        assertEquals(0, closed)
+        rule.onNodeWithContentDescription("Close search").performClick()
+        rule.waitForIdle()
+        assertEquals(1, closed)
     }
 }
