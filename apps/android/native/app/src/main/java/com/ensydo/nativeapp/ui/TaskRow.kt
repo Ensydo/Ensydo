@@ -152,13 +152,16 @@ fun TaskRow(
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id) } }
+    DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id) } }
     val shift = LocalRowShift.current
     Box(
         modifier
             .fillMaxWidth()
             .padding(start = 8.dp + 24.dp * depth, end = 8.dp)
-            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
+            .onGloballyPositioned {
+                ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f)
+                ui.rowLines[task.id] = lines
+            }
             .graphicsLayer { alpha = if (hidden) 0f else 1f }
             .clip(RoundedCornerShape(EnsydoTokens.radius.row))
             .drawBehind {
