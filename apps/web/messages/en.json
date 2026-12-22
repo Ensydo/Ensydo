@@ -4108,7 +4108,6 @@
   "signup_code_sub": "We sent a 6-digit code to {email}. Type it here to go on.",
   "signup_code_none": "No email?",
   "signup_other_email": "Another address",
-  "sign_in_title": "Sign-in",
   "email_confirmed": "Confirmed",
   "email_not_confirmed": "Not confirmed yet: people can share lists with you once it is.",
   "action_change": "Change",
