@@ -292,6 +292,9 @@ pub(crate) struct State {
     /// pushes until they're edited, for an hour at most (`REFUSED_MS`), so they don't hold up
     /// the rest. Still dirty.
     pub refused: BTreeMap<String, (u64, i64)>,
+    /// Purges the server refused by themselves, by ID: when (ms). They stay queued, and are sent
+    /// again after `REFUSED_MS`.
+    pub refused_purges: BTreeMap<String, i64>,
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
