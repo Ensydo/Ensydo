@@ -34,17 +34,24 @@ const inputWaiting = () =>
  * every task folded already, and the warm-up two seconds after adding a task ran in the next
  * one's Enter (rule 2, docs/development.md#a-tap-does-only-its-first-frame; the nightly's
  * first-frame scale check: 0 → 6–14 ms at 20 000 tasks).
+ *
+ * `quiet`: work nothing waits for goes on only once there was no input for so long (ms). One frame
+ * isn't what a tap shows: a task checked off on a phone keeps its tick for some 35 frames before
+ * its row goes, and the pieces ran between them (33–47 ms of that second at 20 000 tasks on a busy
+ * runner, the nightly's scale check of phone-check).
  */
 export function inIdlePieces<T>(
   items: readonly T[] | (() => readonly T[]),
   each: (item: T) => void,
   want: () => boolean = () => true,
+  quiet = 0,
 ): () => void {
   let at = 0;
   let list: readonly T[] | null = typeof items === 'function' ? null : items;
   let input = false;
   let cancelled = false;
   let frame = 0;
+  let rest: ReturnType<typeof setTimeout> | undefined;
   const opts = { capture: true, passive: true };
   // (Not in a page: no inputs to wait for.)
   const page = typeof addEventListener === 'function';
@@ -52,14 +59,20 @@ export function inIdlePieces<T>(
   const stop = () => {
     cancelled = true;
     if (frame) cancelAnimationFrame(frame);
+    clearTimeout(rest);
     if (page) for (const t of INPUT_EVENTS) removeEventListener(t, onInput, opts);
   };
   const piece = (deadline?: Deadline) => {
     if (cancelled) return;
     if (!want()) return stop();
-    // An input since the last piece: its frame first.
+    // An input since the last piece: its frame first, or all it shows (`quiet`, counted again from
+    // each input meanwhile).
     if (input) {
       input = false;
+      if (quiet) {
+        rest = setTimeout(() => idle(piece), quiet);
+        return;
+      }
       frame = requestAnimationFrame(() => idle(piece));
       return;
     }
@@ -79,12 +92,16 @@ export function inIdlePieces<T>(
 
 let cancelLast = () => {};
 
-/** Folds the tasks' text for search in idle moments (already done ones cost nothing) */
+/**
+ * Folds the tasks' text for search in idle moments (already done ones cost nothing). `quiet`: only
+ * while the user does nothing (`inIdlePieces`), before search is open
+ */
 export function prepareSearchIdle(
   tasks: readonly Searchable[] | (() => readonly Searchable[]),
+  quiet = 0,
 ): void {
   cancelLast();
-  cancelLast = inIdlePieces(tasks, prepareSearch);
+  cancelLast = inIdlePieces(tasks, prepareSearch, undefined, quiet);
 }
 
 /**
