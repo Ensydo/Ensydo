@@ -617,7 +617,7 @@ pub async fn delete_server_copy(
         if let Some(files) = files
             && !gone.is_empty()
         {
-            crate::files::delete_stored_files(files, id, &gone).await?;
+            crate::files::delete_stored_files(files, id, &gone).await;
         }
         emptied += 1;
     }
