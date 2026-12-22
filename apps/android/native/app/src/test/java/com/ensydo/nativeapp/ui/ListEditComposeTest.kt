@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.core.BrowseTemplate
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,14 +15,16 @@ class ListEditComposeTest : NotesComposeTest() {
     private val saved = mutableListOf<Pair<String, Boolean>>()
     private val looks = mutableListOf<Pair<String?, String?>>()
     private val changed = mutableListOf<Pair<Boolean, Boolean>>()
+    private val templated = mutableListOf<String?>()
 
-    private fun show(name: String?, color: String? = null, icon: String? = null) {
+    private fun show(name: String?, color: String? = null, icon: String? = null, templates: List<BrowseTemplate> = emptyList()) {
         rule.setContent {
             EnsydoTheme {
-                ListEditBody(name, color, icon, FakeColorPicker) { n, board, c, i ->
+                ListEditBody(name, color, icon, FakeColorPicker, templates = templates) { n, board, c, i, t ->
                     saved += n to board
                     looks += c?.value to i?.value
                     changed += (c != null) to (i != null)
+                    templated += t
                 }
             }
         }
@@ -35,6 +38,35 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-kind-board").performClick()
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf("Groceries" to true), saved)
+    }
+
+    /** New list's Template: picking one takes its icon and colour (none chosen yet), Create hands it on. */
+    // @feature:tasks.templates
+    @Test
+    fun aNewListFromATemplateTakesItsLooks() {
+        val packing = BrowseTemplate("tp", "Packing", "emoji:🧳", "teal")
+        show(null, color = "red", icon = null, templates = listOf(packing))
+        rule.onNodeWithTag("list-template").performClick()
+        rule.onNodeWithTag("list-template-tp").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("tp"), templated)
+        assertEquals(listOf<Pair<String?, String?>>("teal" to "emoji:🧳"), looks)
+    }
+
+    // @feature:tasks.templates
+    @Test
+    fun noTemplatesNoPickAndEditHasNone() {
+        show(null)
+        assertEquals(0, count("list-template"))
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>(null), templated)
+    }
+
+    // @feature:tasks.templates
+    @Test
+    fun editingAListOffersNoTemplate() {
+        show("Work", templates = listOf(BrowseTemplate("tp", "Packing", null, null)))
+        assertEquals(0, count("list-template"))
     }
 
     // @feature:lists.edit

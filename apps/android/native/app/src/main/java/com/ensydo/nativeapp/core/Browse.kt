@@ -106,6 +106,10 @@ data class BrowseSmart(val view: String, val late: Int, val today: Int)
 @Immutable
 data class BrowseFilter(val id: String, val name: String)
 
+/** A template New list offers (the core's `TemplateEntry`): its icon as stored and its list's colour. */
+@Immutable
+data class BrowseTemplate(val id: String, val name: String, val icon: String?, val color: String?)
+
 /** The core's Browse model, as the app draws it: the Inbox, the smart views and the areas' lists. */
 @Immutable
 data class BrowseModel(
@@ -118,6 +122,8 @@ data class BrowseModel(
     val smart: List<BrowseSmart> = emptyList(),
     /** The saved filters, in order. */
     val filters: List<BrowseFilter> = emptyList(),
+    /** The templates a new list can be made from, in order. */
+    val templates: List<BrowseTemplate> = emptyList(),
 ) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
@@ -153,7 +159,10 @@ data class BrowseModel(
                 BrowseSmart(v.getString("view"), count?.optInt("late") ?: 0, count?.optInt("today") ?: 0)
             }.orEmpty()
             val filters = json.optJSONArray("filters")?.objects()?.map { BrowseFilter(it.getString("id"), it.optString("name")) }.orEmpty()
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters)
+            val templates = json.optJSONArray("templates")?.objects()?.map {
+                BrowseTemplate(it.getString("id"), it.optString("name"), it.text("icon"), it.text("color"))
+            }.orEmpty()
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters, templates)
         }
 
         private fun place(p: JSONObject): BrowsePlace {

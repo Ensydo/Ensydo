@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.BrowseTemplate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,13 +57,17 @@ fun ListEditBody(
     colors: ColorPicker = CoreColorPicker,
     /** New area and Edit area (the web's ListEditor for an area): its words, no list-or-board. */
     area: Boolean = false,
-    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?) -> Unit,
+    /** The templates a new list can be made from (the core's Browse `templates`). */
+    templates: List<BrowseTemplate> = emptyList(),
+    /** [template]: the template a new list is made from, null for an empty one. */
+    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?) -> Unit,
 ) {
     val creating = name == null
     var text by rememberSaveable { mutableStateOf(name.orEmpty()) }
     var board by rememberSaveable { mutableStateOf(false) }
     var colour by rememberSaveable { mutableStateOf(color) }
     var glyph by rememberSaveable { mutableStateOf(icon) }
+    var template by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
     // The core's swatches for the colour held, asked for when the sheet opens (off the main thread,
     // as the picker does), so the second page has them; a pick's answer brings the next colour's.
@@ -128,6 +133,17 @@ fun ListEditBody(
                 }
             }
         }
+        // @feature:tasks.templates
+        if (creating && !area && templates.isNotEmpty()) {
+            TemplatePick(templates, template, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { id ->
+                // Picking one takes its icon and colour, unless others were chosen already (the web's `pickTemplate`).
+                val before = templates.firstOrNull { it.id == template }
+                val next = templates.firstOrNull { it.id == id }
+                if (glyph == (before?.icon ?: icon)) glyph = next?.icon ?: icon
+                if (colour == (before?.color ?: color)) colour = next?.color ?: color
+                template = id
+            }
+        }
         val save = when {
             !creating -> R.string.action_save
             area -> R.string.area_create
@@ -135,7 +151,7 @@ fun ListEditBody(
         }
         PrimaryButton(stringResource(save), "list-save") {
             // Only what was changed: a list the sheet couldn't read the looks of keeps them.
-            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon })
+            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template)
         }
     }
 }
@@ -169,7 +185,7 @@ private fun ListLookPage(
 value class Picked(val value: String?)
 
 /** A stored icon (`lucide:house`, `emoji:🏡`) as the tile draws it; none: the list's. */
-private fun storedGlyph(stored: String?): ListGlyph? = when {
+internal fun storedGlyph(stored: String?): ListGlyph? = when {
     stored == null -> null
     stored.startsWith("emoji:") -> ListGlyph.Emoji(stored.removePrefix("emoji:"))
     else -> lucideGlyph(stored.removePrefix("lucide:"))
@@ -185,5 +201,5 @@ private fun ListEditBodyPreview() {
     val colors = object : ColorPicker {
         override suspend fun pick(color: String?, change: ColorPick?) = ColorChoice(color, ColorPanel(color == null, emptyList(), null))
     }
-    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _ -> } }
+    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _, _ -> } }
 }

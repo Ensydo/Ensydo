@@ -356,7 +356,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.swipe-actions', title: 'Swipe a task row on touch to complete, select, delete, set dates, or open its menu', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.task-links', title: 'Links to other tasks show as chips and open the task', web: 'done', android: 'done' },
   { id: 'tasks.task-peek', title: 'The mouse resting on a link to a task shows that task beside it', web: 'done', android: 'n/a:a peek is for a mouse resting on a link (TaskLinkPeek); a touch screen has no resting pointer' },
-  { id: 'tasks.templates', title: 'Create a new list from a template; dates shift to the day used', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.templates', title: 'Create a new list from a template; dates shift to the day used', web: 'done', android: 'done' },
   { id: 'tasks.this-evening', title: 'Put a task in This Evening in Today', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.title', title: 'Edit a task title, including links in the title', web: 'done', android: 'partial:hkuvXXNi', ios: 'partial:K5EMCfye' },
   { id: 'tasks.undo', title: 'Undo the last change from the Undo card, toast or Ctrl+Z', web: 'done', android: 'partial:hkuvXXNi', ios: 'partial:K5EMCfye' },
