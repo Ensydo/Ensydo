@@ -79,6 +79,24 @@ class TwoStepFlowsTest {
         assertNull(flows.state.value.error)
     }
 
+    // A passkey's re-check on the core: the sheet's password waits, and the passkey sheet closed frees it.
+    // @feature:account.reauth
+    @Test
+    fun aPasskeysRecheckHoldsThePasswordBack() {
+        flows.setUp()
+        flows.done(TwoStepAction.Start, AccountNote.Failed("reauth_required"))
+        flows.reauthStarted()
+        assertTrue(flows.state.value.busy)
+        val before = sent.size
+        flows.reauth("a@example.com", "pw")
+        assertEquals(before, sent.size)
+        flows.reauthStopped()
+        assertFalse(flows.state.value.busy)
+        assertEquals(TwoStepSheet.Reauth, flows.state.value.sheet)
+        flows.reauth("a@example.com", "pw")
+        assertEquals("reauthPassword", lastEvent())
+    }
+
     // @feature:account.two-step
     @Test
     fun theFirstCodeTurnsItOnAndShowsTheCodesOnce() {

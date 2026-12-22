@@ -118,6 +118,8 @@ fun AccountSettingsSection(
     deleteSheet: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     /** Two-step sign-in's row of the Sign-in group ([TwoStepRow]); null: none. */
     twoStep: (@Composable () -> Unit)? = null,
+    /** The Passkeys group ([PasskeysGroup]), under Sign-in; null: none. */
+    passkeys: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val shown by rememberUpdatedState(onShown)
@@ -182,6 +184,8 @@ fun AccountSettingsSection(
                 twoStep()
             }
         }
+        // @feature:account.passkeys
+        passkeys?.invoke(Modifier.padding(top = 24.dp))
         // @feature:account.logout-others
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
         // @feature:account.privacy-note

@@ -1066,7 +1066,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // @feature:account.forgot-password
                     state.reset != null -> ResetBody(
                         state,
-                        remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain) },
+                        remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain, onPasskey = vm::resetWithPasskey) },
                     )
                     state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
                     state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
@@ -1081,6 +1081,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
                         onForgot = vm::forgot,
                         passwordState = password,
+                        onPasskey = vm::signInWithPasskey,
                     )
                 }
             }

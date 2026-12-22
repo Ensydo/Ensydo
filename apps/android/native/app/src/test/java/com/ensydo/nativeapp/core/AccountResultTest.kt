@@ -22,8 +22,8 @@ class AccountResultTest {
     // @feature:account.forgot-password
     @Test
     fun whatTheResetLinkNeeds() {
-        assertEquals(AccountNote.ResetCheck("key", twoStep = false), read("""{"outcome":"resetCheck","hasData":true,"passkeys":2,"twoStep":false,"step":"key"}"""))
-        assertEquals(AccountNote.ResetCheck("code", twoStep = true), read("""{"outcome":"resetCheck","hasData":false,"passkeys":0,"twoStep":true,"step":"code"}"""))
+        assertEquals(AccountNote.ResetCheck("key", twoStep = false, passkeys = 2), read("""{"outcome":"resetCheck","hasData":true,"passkeys":2,"twoStep":false,"step":"key"}"""))
+        assertEquals(AccountNote.ResetCheck("code", twoStep = true, passkeys = 0), read("""{"outcome":"resetCheck","hasData":false,"passkeys":0,"twoStep":true,"step":"code"}"""))
     }
 
     // @feature:account.forgot-password

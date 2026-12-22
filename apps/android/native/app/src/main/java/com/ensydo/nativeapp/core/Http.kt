@@ -18,6 +18,9 @@ class HttpResponse(val status: Int, val body: ByteArray) {
 class Http(server: String, @Volatile var token: String? = null) : TransferNet {
     private val base = server.trimEnd('/') + "/api"
 
+    /** The server's host: its passkeys' RP ID when it names none (the web's `passkeyHost()`). */
+    val host: String = runCatching { URL(server).host }.getOrDefault("")
+
     override fun upload(method: String, path: String, headers: List<Pair<String, String>>, file: File, sent: (Long, Long) -> Unit): HttpResponse {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {

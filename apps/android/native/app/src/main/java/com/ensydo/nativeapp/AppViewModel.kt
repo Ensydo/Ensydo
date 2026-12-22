@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.core.Revoked
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.ScreenHub
@@ -62,6 +63,9 @@ import com.ensydo.nativeapp.ui.account.DevicesError
 import com.ensydo.nativeapp.ui.account.Handover
 import com.ensydo.nativeapp.ui.account.TwoStepAction
 import com.ensydo.nativeapp.ui.account.TwoStepFlows
+import com.ensydo.nativeapp.ui.account.PasskeyAction
+import com.ensydo.nativeapp.ui.account.PasskeyEnd
+import com.ensydo.nativeapp.ui.account.PasskeyFlows
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -255,13 +259,17 @@ data class Reset(
     val step: ResetStep = ResetStep.Checking,
     val twoStep: Boolean = false,
     val keyKept: Boolean = false,
+    /** How many of the account's passkeys can unlock: the key step offers "Use a passkey instead". */
+    val passkeys: Int = 0,
+    /** A passkey opened the data ([keyKept] too): the new password keeps it (`resetPassword`'s `passkey`). */
+    val viaPasskey: Boolean = false,
 ) {
     /**
      * At the core's [step] (`key`, `password`, or `code`: the password with the authenticator's
      * code); another name keeps the step.
      */
     fun at(step: String, twoStep: Boolean = this.twoStep): Reset = when (step) {
-        "key" -> copy(step = ResetStep.Key, keyKept = false, twoStep = twoStep)
+        "key" -> copy(step = ResetStep.Key, keyKept = false, viaPasskey = false, twoStep = twoStep)
         "password" -> copy(step = ResetStep.Password, twoStep = twoStep)
         "code" -> copy(step = if (this.step == ResetStep.StartOver) ResetStep.StartOver else ResetStep.Password, twoStep = true)
         else -> copy(twoStep = twoStep)
@@ -297,6 +305,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings › Account › Two-factor authentication: its flows run as the section's others ([accountFlow]). */
     // @feature:account.two-step
     val twoStepSettings = TwoStepFlows { action, started, event -> accountFlow(Flow.TwoStep(action), { started(); it }, event) }
+
+    /** Settings › Account › Passkeys: its flows run as the section's others ([accountFlow]). */
+    // @feature:account.passkeys
+    val passkeySettings = PasskeyFlows { action, started, event ->
+        val host = serverHost()
+        accountFlow(Flow.Passkey(action), { started(); it }) { at -> event(at).apply { if (action.ceremony) put("serverHost", host) } }
+    }
+
+    /**
+     * The host of the server this core talks to (`serverHost` of every passkey ceremony), lower-cased
+     * as a browser's: the core asks only for an RP ID that is it or a domain above it.
+     */
+    private fun serverHost(): String = http?.host.orEmpty().lowercase()
 
     private val _states = MutableStateFlow(UiState())
 
@@ -653,7 +674,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
             StartMarks.mark("store")
             val h = Http(server, token)
-            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { (d, _) ->
+            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline, PasskeyHost) to h).also { (d, _) ->
                 ReminderActions.live = reminderActions
                 unclaimed.set(d)
                 if (cleared) closeUnclaimed()
@@ -979,6 +1000,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Settings › Account: two-step sign-in's flows ([twoStep]). */
         data class TwoStep(val action: TwoStepAction) : Flow
+
+        /** Settings › Account › Passkeys' flows ([passkeySettings]). */
+        data class Passkey(val action: PasskeyAction) : Flow
+
+        /** Signing in with a passkey on [server] (the sign-in sheet's). */
+        data class PasskeySignIn(val server: String) : Flow
+
+        /** A reset link's data opened with a passkey (`resetPasskey`). */
+        data object ResetPasskey : Flow
+
+        /** Back from it: the core drops the master key it held (`forgetResetPasskey`). */
+        data object ForgetResetPasskey : Flow
+
+        /** Two-step's "Confirm it's you" with a passkey (`reauthPasskey`). */
+        data object TwoStepPasskey : Flow
     }
 
     private var flow: Flow? = null
@@ -1009,6 +1045,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.SafetyCode -> safetyCodeShown(note)
             Flow.DeleteAccount -> accountDeleted(note)
             is Flow.TwoStep -> twoStepSettings.done(f.action, note)
+            is Flow.Passkey -> passkeySettings.done(f.action, note)
+            is Flow.PasskeySignIn -> passkeySignedIn(f, note)
+            Flow.ResetPasskey -> resetPasskeyOpened(note)
+            Flow.ForgetResetPasskey -> Unit
+            // Ends as its password's would: `reauthed` runs the waiting change again; the user closing the passkey sheet says nothing.
+            Flow.TwoStepPasskey -> PasskeyFlows.reauthFailure(PasskeyAction.ReauthPasskey, note).let { code ->
+                if (note is AccountNote.Failed && code == null) twoStepSettings.reauthStopped()
+                else twoStepSettings.done(TwoStepAction.Reauth, if (note is AccountNote.Failed) AccountNote.Failed(code ?: "failed") else note)
+            }
             null -> Log.w(TAG, "account: an end with no flow ($note)")
         }
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
@@ -1149,6 +1194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         queuedFlows.clear()
         accountSettingsAsked = false
         twoStepSettings.reset()
+        passkeySettings.reset()
         closeDriver()
         // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
         attachments.forget()
@@ -1651,6 +1697,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(twoStep = false, signingIn = false, signInError = null)
     }
 
+    /**
+     * "Log in with a passkey" on [server] (`passkeySignIn`): the core asks for the system's passkey
+     * sheet, signs in, and unlocks with the passkey's PRF output. This phone has no lock screen (a
+     * locked device is signed out), so this is its "Unlock with a passkey" too.
+     */
+    // @feature:account.login-passkey
+    // @feature:account.unlock-passkey
+    fun signInWithPasskey(server: String) {
+        if (state.signingIn || server.isBlank()) return
+        twoStep = null
+        state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
+        val at = now()
+        viewModelScope.launch {
+            closeDriver()
+            val s = server.trim().trimEnd('/')
+            val d = openCore(s, null) ?: return@launch
+            flow = Flow.PasskeySignIn(s)
+            val host = serverHost()
+            d.send { event("account", "passkeySignIn").put("now", at).put("serverHost", host) }
+        }
+    }
+
+    /** A passkey's sign-in ended: kept as a password's is; closing the passkey sheet says nothing. */
+    private fun passkeySignedIn(f: Flow.PasskeySignIn, note: AccountNote) {
+        if (note is AccountNote.Failed && note.code == "cancelled") {
+            closeDriver()
+            state = state.copy(signingIn = false, signInError = null)
+            return
+        }
+        signedIn(Flow.SignIn(f.server, (note as? AccountNote.SignedIn)?.email.orEmpty()), note)
+    }
+
+    /** Two-step's "Confirm it's you" with a passkey: it ends as the password's ([TwoStepFlows.done]). */
+    // @feature:account.reauth
+    fun twoStepReauthPasskey() {
+        // One ceremony at a time: the sheet's buttons wait while it's on the core.
+        if (twoStepSettings.state.value.busy) return
+        val host = serverHost()
+        accountFlow(Flow.TwoStepPasskey, { twoStepSettings.reauthStarted(); it }) { at -> event("account", "reauthPasskey").put("now", at).put("serverHost", host) }
+    }
+
     /** A sign-up's address and password, between asking for the code and signing up with it. */
     private class PendingSignUp(val server: String, val email: String, val password: String, val invite: String?) {
         override fun toString() = "PendingSignUp"
@@ -2063,7 +2150,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = when (note) {
             is AccountNote.ResetCheck -> {
                 if (f.withKey) resetKey = asked
-                state.copy(signingIn = false, reset = r.at(note.step, twoStep = note.twoStep).copy(keyKept = f.withKey))
+                state.copy(signingIn = false, reset = r.at(note.step, twoStep = note.twoStep).copy(keyKept = f.withKey, passkeys = note.passkeys))
             }
             is AccountNote.Failed -> {
                 if (note.step == "forgot") return resetGone(note.code)
@@ -2080,7 +2167,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = state.reset ?: return
         if (state.signingIn) return
         resetKey = null
-        state = state.copy(signInError = null, reset = r.copy(step = step, keyKept = false))
+        state = state.copy(signInError = null, reset = r.copy(step = step, keyKept = false, viaPasskey = false))
+        // Back from a passkey's opened data: the master key the core holds for it goes.
+        if (r.viaPasskey) driver?.let(::forgetResetPasskey)
+    }
+
+    /**
+     * `forgetResetPasskey` on [d]: now, or behind the flow that runs (never skipped, so the master
+     * key a passkey opened doesn't stay on the core). Nothing once [d] is no longer the core.
+     */
+    private fun forgetResetPasskey(d: Driver) {
+        if (driver !== d) return
+        if (flow != null) {
+            queuedFlows.remove(Flow.ForgetResetPasskey)
+            queuedFlows[Flow.ForgetResetPasskey] = { forgetResetPasskey(d) }
+            return
+        }
+        flow = Flow.ForgetResetPasskey
+        val at = now()
+        d.send { event("account", "forgetResetPasskey").put("now", at) }
+    }
+
+    /**
+     * The key step's "Use a passkey instead" (`resetPasskey`): one of the account's passkeys opens
+     * the data, which the core holds for this link until the new password is set.
+     */
+    // @feature:account.reset-recovery-key
+    fun resetWithPasskey() {
+        val r = state.reset ?: return
+        val d = driver
+        if (state.signingIn || d == null || flow != null) return
+        state = state.copy(signingIn = true, signInError = null)
+        flow = Flow.ResetPasskey
+        val at = now()
+        val host = serverHost()
+        d.send { event("account", "resetPasskey").put("now", at).put("token", r.token).put("email", r.email).put("serverHost", host) }
+    }
+
+    private fun resetPasskeyOpened(note: AccountNote) {
+        val r = state.reset ?: return run { state = state.copy(signingIn = false) }
+        resetKey = null
+        state = when {
+            (note as? AccountNote.Passkeys)?.end == PasskeyEnd.ResetOpened ->
+                state.copy(signingIn = false, reset = r.at("password").copy(keyKept = true, viaPasskey = true))
+            // Closing the passkey sheet says nothing; a passkey that can't unlock says to use the key.
+            note is AccountNote.Failed && note.code == "cancelled" -> state.copy(signingIn = false)
+            note is AccountNote.Failed && note.step == "forgot" -> return resetGone(note.code)
+            else -> state.copy(signingIn = false, signInError = (note as? AccountNote.Failed)?.code?.let { if (it == "passkey_cant_unlock") "reset_passkey_cant" else it } ?: "failed")
+        }
     }
 
     /**
@@ -2101,7 +2235,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             d.send {
                 event("account", "resetPassword").put("now", at).put("token", r.token).put("email", r.email)
                     .put("password", password).put("recoveryKey", key ?: JSONObject.NULL).put("startOver", startOver)
-                    .put("code", c ?: JSONObject.NULL)
+                    .put("code", c ?: JSONObject.NULL).put("passkey", r.viaPasskey && !startOver)
             }
         }
     }
