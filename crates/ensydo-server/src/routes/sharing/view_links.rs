@@ -522,8 +522,7 @@ async fn open_file(
     let Some(files) = &state.files else {
         return Err(not_found());
     };
-    let db = state.pool.get().await?;
-    let file = crate::files::get_list_file(&**db, files, link.space, id).await?;
+    let file = crate::files::get_list_file(&state.pool, files, link.space, id).await?;
     let mut res = (StatusCode::OK, file.stream).into_response();
     let headers = res.headers_mut();
     headers.insert(
