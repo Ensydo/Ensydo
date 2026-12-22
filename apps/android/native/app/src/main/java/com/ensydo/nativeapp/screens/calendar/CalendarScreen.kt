@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -472,18 +473,24 @@ private fun ViewMenu(
 ) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
-    // Show completed or declined tapped before the layers were read: sent once they are.
-    var pending by remember { mutableStateOf<String?>(null) }
+    // Show completed or declined tapped before the layers were read: sent once they are, each
+    // turned from what the layers then say (the menu drew them loading, not on or off); dropped
+    // when the layers can't be read.
+    var pending by remember { mutableStateOf(emptySet<String>()) }
     // The layers are read while the menu is open (or a tap waits for them).
-    val shows = if (open || pending != null) (layersOf() as? ScreenState.Ready)?.model else null
+    val layers = if (open || pending.isNotEmpty()) layersOf() else null
+    val shows = (layers as? ScreenState.Ready)?.model
     val toggle = { key: String, on: Boolean ->
         onShow(if (on) LayerChanges(emptyList(), listOf(key)) else LayerChanges(listOf(key), emptyList()))
     }
-    LaunchedEffect(shows, pending) {
-        val key = pending ?: return@LaunchedEffect
-        val now = shows ?: return@LaunchedEffect
-        pending = null
-        toggle(key, if (key == "completed") now.completed else now.declined)
+    LaunchedEffect(layers, pending) {
+        if (pending.isEmpty()) return@LaunchedEffect
+        when (layers) {
+            is ScreenState.Ready -> for (key in pending) toggle(key, if (key == "completed") layers.model.completed else layers.model.declined)
+            ScreenState.Missing, ScreenState.Failed -> Unit
+            else -> return@LaunchedEffect
+        }
+        pending = emptySet()
     }
     val label = stringResource(R.string.calendar_view_menu)
     Box {
@@ -520,12 +527,23 @@ private fun ViewMenu(
                         text = { Txt(stringResource(label), Type.row, c.foreground) },
                         onClick = {
                             open = false
-                            if (on == null) pending = key else toggle(key, on)
+                            if (on == null) pending = pending + key else toggle(key, on)
                         },
-                        trailingIcon = if (on == true) {
-                            { Ico(LucidePaths.Check, c.foreground, 16.dp) }
-                        } else {
-                            null
+                        // Not read yet: loading, neither on nor off.
+                        trailingIcon = when (on) {
+                            true -> {
+                                { Ico(LucidePaths.Check, c.foreground, 16.dp) }
+                            }
+                            null -> {
+                                {
+                                    CircularProgressIndicator(
+                                        Modifier.size(16.dp).testTag("calendar-show-$key-loading"),
+                                        color = c.mutedForeground,
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            }
+                            false -> null
                         },
                         modifier = Modifier.testTag("calendar-show-$key"),
                     )
