@@ -1,12 +1,13 @@
 //! Web Push's payload encryption: RFC 8291 (Message Encryption for Web Push) on RFC 8188's
 //! `aes128gcm` content coding, as web-push's `encryptionHelper.encrypt` does it through `http_ece`
-//! (one record of `rs` 4096, the sender's public key as the key id, no padding).
+//! (one record of `rs` 4096, the sender's public key as the key id, no padding). The content
+//! coding (content key, nonce, record, header) is `ece-native`'s; RFC 8291's part, the input key
+//! from the ECDH and the auth secret, is here: `web-push-native` has it, but with no way to pass
+//! the salt and the sender's key, and with an `rs` its section 4 forbids.
 //!
 //! Fixtures: RFC 8291 section 5's example, which `http_ece` 1.2.1 (web-push 4.0.0's) reproduces
 //! byte for byte.
 
-use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::{Aes128Gcm, Nonce};
 use hkdf::Hkdf;
 use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
@@ -17,8 +18,6 @@ use zeroize::Zeroizing;
 const RECORD_SIZE: u32 = 4096;
 /// An uncompressed P-256 point.
 const POINT_LEN: usize = 65;
-/// The key id's length byte in the header: the point's length.
-const KEY_ID_LEN: u8 = 65;
 /// The AES-GCM tag.
 const TAG_LEN: usize = 16;
 
@@ -65,11 +64,6 @@ pub fn encrypt(
     if auth.len() < 16 {
         return Err(EceError::BadAuth);
     }
-    // One record: the payload, the last record's delimiter (2) and the tag.
-    let record_len = payload.len() + 1 + TAG_LEN;
-    if record_len > RECORD_SIZE as usize {
-        return Err(EceError::TooLarge);
-    }
     let as_point = sender.public_key().to_sec1_point(false);
     let as_public = as_point.as_bytes();
     let shared = p256::ecdh::diffie_hellman(sender.to_nonzero_scalar(), ua.as_affine());
@@ -87,38 +81,27 @@ pub fn encrypt(
         ikm.as_mut(),
     )?;
 
-    // RFC 8188 section 2.2 and 2.3: the content key and the nonce from the salt.
-    let mut cek = Zeroizing::new([0_u8; 16]);
-    hkdf(
-        salt,
-        ikm.as_ref(),
-        b"Content-Encoding: aes128gcm\0",
-        cek.as_mut(),
-    )?;
-    let mut nonce = [0_u8; 12];
-    // The first (and only) record: sequence number 0, so the nonce is used as derived.
-    hkdf(salt, ikm.as_ref(), b"Content-Encoding: nonce\0", &mut nonce)?;
-
-    let mut record = Zeroizing::new(Vec::with_capacity(payload.len() + 1));
+    // RFC 8188, one record. The buffer has room for the delimiter and the tag, so it's encrypted
+    // in place and no copy of the payload stays behind.
+    let mut record = Vec::with_capacity(payload.len() + 1 + TAG_LEN);
     record.extend_from_slice(payload);
-    record.push(2);
-    let cipher = Aes128Gcm::new_from_slice(cek.as_ref()).map_err(|_| EceError::Crypto)?;
-    let sealed = cipher
-        .encrypt(&Nonce::from(nonce), record.as_slice())
-        .map_err(|_| EceError::Crypto)?;
-
-    // RFC 8188 section 2.1: salt, record size, key id length, key id (the sender's key).
-    let mut out = Vec::with_capacity(16 + 4 + 1 + POINT_LEN + sealed.len());
-    out.extend_from_slice(salt);
-    out.extend_from_slice(&RECORD_SIZE.to_be_bytes());
-    out.push(KEY_ID_LEN);
-    out.extend_from_slice(as_public);
-    out.extend_from_slice(&sealed);
-    Ok(out)
+    ece_native::encrypt(
+        ikm.as_ref(),
+        *salt,
+        as_public,
+        std::iter::once(record),
+        RECORD_SIZE,
+    )
+    .map_err(|err| match err {
+        ece_native::Error::RecordLengthInvalid => EceError::TooLarge,
+        _ => EceError::Crypto,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use aes_gcm::aead::{Aead, KeyInit};
+    use aes_gcm::{Aes128Gcm, Nonce};
     use base64ct::{Base64UrlUnpadded, Encoding};
 
     use super::*;

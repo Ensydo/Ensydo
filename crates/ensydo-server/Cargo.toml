@@ -48,6 +48,7 @@ thiserror.workspace = true
 lettre.workspace = true
 ciborium.workspace = true
 p256.workspace = true
+ece-native.workspace = true
 ed25519-dalek.workspace = true
 rsa.workspace = true
 rusty-s3.workspace = true

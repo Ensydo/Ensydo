@@ -624,6 +624,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ece-native"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7240b2239b94d41a3364cc048b741b48518c45f2ba5373821da4a12e6c90a91e"
+dependencies = [
+ "aes-gcm",
+ "hkdf",
+ "sha2",
+]
+
+[[package]]
 name = "ed25519"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -791,6 +802,7 @@ dependencies = [
  "brotli-decompressor",
  "ciborium",
  "deadpool-postgres",
+ "ece-native",
  "ed25519-dalek",
  "encoding_rs",
  "ensydo-kernel",

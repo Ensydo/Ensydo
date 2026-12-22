@@ -170,9 +170,12 @@ futures-util = { version = "0.3.34", default-features = false }
 # COSE keys, and the signatures of the three algorithms the server asks for (EdDSA, ES256, RS256).
 # webauthn-rs needs OpenSSL (crates/docs/adr-002-server-crates.md).
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
-# Also Web Push (push.ts's web-push): the server's VAPID key pair, its ES256 JWT and RFC 8291's
-# payload encryption (`ecdh`, with `arithmetic` for the keys).
+# Also Web Push (push.ts's web-push): the server's VAPID key pair, its ES256 JWT and the ECDH of
+# RFC 8291's payload encryption (`ecdh`, with `arithmetic` for the keys).
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "ecdh", "ecdsa"] }
+# Web Push's `aes128gcm` content coding (RFC 8188: push/ece.rs), on the aes-gcm, hkdf and sha2 above;
+# nothing else comes with it. `ece` and `web-push` need OpenSSL (crates/docs/adr-002-server-crates.md).
+ece-native = "0.6.0"
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"] }
 # Also the service account's OAuth for FCM wakes (google_auth.rs, google-auth-library's RS256 JWT,
 # later Play billing): `encoding` reads its PEM key, `getrandom` blinds the signature. 0.10 has the
