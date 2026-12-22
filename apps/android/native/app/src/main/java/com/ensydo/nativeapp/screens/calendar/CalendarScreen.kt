@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -107,7 +108,15 @@ enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
 /** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
 @Composable
-fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}, onOpen: (TaskRow) -> Unit = {}) {
+fun CalendarScreen(
+    vm: CalendarViewModel,
+    onAdd: (CalendarSpot) -> Unit = {},
+    onOpen: (TaskRow) -> Unit = {},
+    /** Drawn in the header row before the view menu (a host's own controls). */
+    headerStart: @Composable RowScope.() -> Unit = {},
+    /** False: the host keeps the status bar's room, so the header doesn't add it. */
+    statusInset: Boolean = true,
+) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); nothing is drawn until it's read.
     val chosen = vm.range.collectAsState().value ?: return
@@ -144,6 +153,8 @@ fun CalendarScreen(vm: CalendarViewModel, onAdd: (CalendarSpot) -> Unit = {}, on
         onMakeTask = vm::makeTask,
         layersOf = { heldLayers(vm) },
         onLayers = vm::layers,
+        headerStart = headerStart,
+        statusInset = statusInset,
     )
 }
 
@@ -232,12 +243,16 @@ fun CalendarContent(
     onLayers: (LayerChanges) -> Unit = {},
     /** A day tapped in the month: that day, in Day. */
     onDay: (String) -> Unit = {},
+    /** Drawn in the header row before the view menu (a host's own controls). */
+    headerStart: @Composable RowScope.() -> Unit = {},
+    /** False: the host keeps the status bar's room, so the header doesn't add it. */
+    statusInset: Boolean = true,
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }) {
-        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers) { layers = true }
+        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, headerStart, statusInset) { layers = true }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }
     LayersSheet(layers, layersOf, onLayers) { layers = false }
@@ -313,10 +328,12 @@ private fun CalendarPages(
     onDay: (String) -> Unit,
     layersOf: @Composable () -> ScreenState<CalendarLayersModel>,
     onShow: (LayerChanges) -> Unit,
+    headerStart: @Composable RowScope.() -> Unit,
+    statusInset: Boolean,
     onLayers: () -> Unit,
 ) {
     val c = LocalColors.current
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val status = if (statusInset) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val scope = rememberCoroutineScope()
     val month = range == CalendarRange.Month
@@ -357,6 +374,7 @@ private fun CalendarPages(
                     Ico(LucidePaths.Search, c.foreground, 20.dp)
                 }
             }
+            headerStart()
             ViewMenu(range, layersOf, onShow, onLayers) { r ->
                 onRange(r)
                 scope.launch { pager.scrollToPage(CENTRE) }
