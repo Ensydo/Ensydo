@@ -30,6 +30,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import com.ensydo.nativeapp.ui.EnsydoSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -89,8 +95,11 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             ui.openRoutine = null
         }
     }
-    val view by vm.view.collectAsState()
+    val look by vm.look.collectAsState()
     var viewMenu by remember { mutableStateOf(false) }
+    // @feature:habits.sidebar
+    // Which routines the page shows, in a sheet (the web's phone Layers; kept across a rotation).
+    var layers by rememberSaveable { mutableStateOf(false) }
     // Today as the page last said it, read at the tap (the lambdas stay the same between models).
     val today by rememberUpdatedState((state as? ScreenState.Ready)?.model?.today)
     // @feature:habits.categories
@@ -110,14 +119,35 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             onHold = remember(layer) { { id: String -> today?.let { layer.add(id, it) } } },
             onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
             onView = remember { { viewMenu = true } },
+            onLayers = remember { { layers = true } },
             viewMenu = {
-                RoutinesViewMenu(viewMenu, view, onDismiss = { viewMenu = false }) { v ->
+                RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }) { v ->
                     viewMenu = false
                     vm.setView(v)
                 }
             },
         )
         RoutineLayer(layer, ui, open, { open = it }, local)
+    }
+    RoutineLayersSheet(layers, (state as? ScreenState.Ready)?.model?.layers, vm::act, vm::setTodayOnly) { layers = false }
+}
+
+/** Which routines the page shows, in a sheet (the web's phone `HabitsLayers`). */
+// @feature:habits.sidebar
+@Composable
+private fun RoutineLayersSheet(
+    visible: Boolean,
+    model: RoutineLayersModel?,
+    onAct: (LayerAct) -> Unit,
+    onTodayOnly: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).testTag("habits-layers-sheet")) {
+            if (model != null) RoutineLayers(model, onAct, onTodayOnly)
+            Spacer(Modifier.height(nav + 12.dp))
+        }
     }
 }
 
@@ -151,6 +181,8 @@ fun RoutinesContent(
     onView: (() -> Unit)? = null,
     /** The view switch's menu, anchored to the View button ([RoutinesViewMenu]). */
     viewMenu: (@Composable () -> Unit)? = null,
+    /** The header's Layers button: which routines the page shows. */
+    onLayers: (() -> Unit)? = null,
     /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
     categories: CategoryMenus? = null,
     onOpen: (String) -> Unit,
@@ -161,7 +193,7 @@ fun RoutinesContent(
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val grid = cardGrid((state as? ScreenState.Ready)?.model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
-        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu) {
+        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
             item(key = "subtitle", contentType = "subtitle") {
                 Txt(
                     stringResource(R.string.habits_subtitle),

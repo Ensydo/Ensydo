@@ -108,7 +108,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
 
     // @feature:habits.archive-delete
     @Test
-    fun the_menu_archives_restores_and_deletes_and_a_watched_routine_has_none() {
+    fun the_menu_archives_restores_and_deletes_and_a_watched_routine_still_has_one() {
         val picked = mutableListOf<RoutineSet>()
         var opened = 0
         var archived by mutableStateOf(false)
@@ -130,8 +130,9 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-menu-archive").performClick()
         assertEquals(1, opened)
         assertEquals(listOf(RoutineSet.Archived(true), RoutineSet.Deleted(true), RoutineSet.Archived(false)), picked)
+        // One only watched keeps its ⋯ (Category and Stop watching: `HabitDetail.svelte`), not Share.
         watching = true
-        rule.onNodeWithTag("routine-menu-open").assertDoesNotExist()
+        rule.onNodeWithTag("routine-menu-open").assertExists()
     }
 
     // @feature:habits.archive-delete

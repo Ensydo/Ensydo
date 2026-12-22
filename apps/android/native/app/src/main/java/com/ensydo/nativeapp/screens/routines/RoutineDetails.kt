@@ -94,7 +94,8 @@ fun RoutineDetails(
         val ink = c.routineInk(r.color)
         // Today: the last of the card's days, the core's.
         val today = r.recent.lastOrNull()?.date
-        Head(model, ink, c, onMenu.takeUnless { r.watching }, onShare.takeUnless { r.watching })
+        // One only watched has its ⋯ too: Category and Stop watching (`HabitDetail.svelte`).
+        Head(model, ink, c, onMenu, onShare.takeUnless { r.watching })
         // @feature:habits.details
         when {
             r.watching -> WatchNote(model.owner, c)
