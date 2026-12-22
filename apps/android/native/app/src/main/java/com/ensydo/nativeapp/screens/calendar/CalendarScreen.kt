@@ -42,6 +42,8 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.Hourglass
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -668,8 +670,18 @@ private fun DayNumber(day: MonthDay, modifier: Modifier) {
     }
 }
 
-/** How a chip or bar is drawn: the web's `eventTint`, `taskTint`, a deadline's and a repeat's. */
-internal data class Look(val fill: Color, val ink: Color, val style: TextStyle, val ring: Color? = null, val dashed: Color? = null)
+/**
+ * How a chip or bar is drawn: the web's `eventTint`, `taskTint`, a deadline's and a repeat's;
+ * [icon] before the title (a deadline's hourglass, a repeat's arrows, as the web's untimed chips).
+ */
+internal data class Look(
+    val fill: Color,
+    val ink: Color,
+    val style: TextStyle,
+    val ring: Color? = null,
+    val dashed: Color? = null,
+    val icon: List<String>? = null,
+)
 
 internal fun eventLook(c: EnsydoColors, color: String?, free: Boolean): Look {
     // A calendar's colour this app doesn't know is blue, as on the web.
@@ -687,8 +699,8 @@ internal fun taskLook(c: EnsydoColors, color: String?): Look =
 internal fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
     ItemKind.Event -> eventLook(c, item.color, item.free)
     ItemKind.Task -> taskLook(c, item.color)
-    ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium)
-    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border)
+    ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium, icon = LucidePaths.Hourglass)
+    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border, icon = LucidePaths.Repeat)
 }
 
 @Composable
@@ -755,7 +767,17 @@ internal fun Pill(
             .padding(inner),
         contentAlignment = align,
     ) {
-        Txt(title, if (struck) look.style.copy(textDecoration = TextDecoration.LineThrough) else look.style, look.ink)
+        val style = if (struck) look.style.copy(textDecoration = TextDecoration.LineThrough) else look.style
+        val icon = look.icon
+        if (icon == null) {
+            Txt(title, style, look.ink)
+        } else {
+            // The icon as tall as the text's letters: it follows the font scale, as the chip does.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Ico(icon, look.ink, with(LocalDensity.current) { look.style.fontSize.toDp() }, modifier = Modifier.testTag("calendar-item-icon"))
+                Txt(title, style, look.ink)
+            }
+        }
     }
 }
 

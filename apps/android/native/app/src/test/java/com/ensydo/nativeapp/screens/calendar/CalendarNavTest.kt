@@ -147,6 +147,25 @@ class CalendarNavTest {
         }
     }
 
+    // @feature:calendar.repeats
+    @Test
+    fun repeatsAndDeadlinesSayWhatTheyAreWithTheirIcon() {
+        show()
+        // The month's chips on screen (the pager's pages beside it are composed, not placed): each
+        // repeat and deadline has its icon, a task or event none.
+        val placed = { tag: String ->
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }
+        }
+        val kinds = month.weeks.flatMap { it.days }.flatMap { it.items }.map { it.kind }
+        val want = kinds.count { it == ItemKind.Ghost || it == ItemKind.Deadline }
+        assertTrue("the sample month has repeats and deadlines", want > 0)
+        assertEquals(want, placed("calendar-item-icon").size)
+        // In the all-day row of a day too.
+        range = CalendarRange.Day
+        compose.waitForIdle()
+        assertTrue(placed("calendar-item-icon").isNotEmpty())
+    }
+
     // @feature:calendar.views
     @Test
     fun aHostsControlsSitInTheHeaderBeforeTheViewMenu() {
