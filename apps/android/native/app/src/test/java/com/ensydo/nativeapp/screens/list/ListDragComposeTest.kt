@@ -30,6 +30,11 @@ import com.ensydo.nativeapp.ui.lucide.List
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.ui.UndoHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +43,9 @@ import org.junit.Test
 class ListDragComposeTest : NotesComposeTest() {
     private val drops = mutableListOf<Pair<String, DropSlot>>()
     private var shown by mutableStateOf(sampleList)
+    // The core's answer to a drop, as the app shows it: its toast, and an Undo pressed.
+    private var toast by mutableStateOf<UndoToast?>(null)
+    private val undone = mutableListOf<UndoToast>()
 
     private fun show(ui: Chrome = Chrome(), height: Dp = Dp.Unspecified, selection: RowSelection = RowSelection()) = rule.setContent {
         PhoneTouch { EnsydoTheme {
@@ -53,6 +61,7 @@ class ListDragComposeTest : NotesComposeTest() {
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         onDrop = { id, slot -> drops += id to slot },
                     )
+                    UndoHost(toast, 0.dp, { undone += it }, {})
                 }
             }
         } }
@@ -278,5 +287,62 @@ class ListDragComposeTest : NotesComposeTest() {
         assertEquals(listOf("n1" to "other"), moves)
         assertTrue(drops.isEmpty())
         assertEquals(null, ui.picks.lit)
+    }
+
+    /**
+     * [sampleList]'s sections, This week with a fourth task after a3: a2 (under a1) can go between
+     * a3 and it (high enough on the screen that the list doesn't scroll under the finger).
+     */
+    private fun withA4() {
+        shown = sampleList.copy(
+            parts = sampleList.parts.filter { it.key.startsWith("sec:") }.map { p ->
+                if (p.key == "sec:s1") p.copy(rows = p.rows + PartRow(TaskRow("a4", "Print the badges", false, "work"), 0), open = 3) else p
+            },
+        )
+    }
+
+    /** A subtask held and dragged down between two tasks goes out of its parent there, with the toast and its Undo. */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskDraggedBetweenTwoTasksGoesOutOfItsParent() {
+        withA4()
+        show()
+        rule.waitForIdle()
+        val h = with(rule.density) { rule.onNodeWithTag("task-a2").getUnclippedBoundsInRoot().let { it.bottom - it.top }.toPx() }
+        rule.onNodeWithTag("task-a2").performTouchInput {
+            down(Offset(centerX, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            // Down past a3, a row and a half.
+            repeat(6) { moveBy(Offset(0f, h / 4)) }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-a2").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("a2" to DropSlot("sec:s1", "a4", drops.single().second.y)), drops)
+        // The core answers with its toast; Undo puts it back.
+        rule.runOnIdle { toast = UndoToast(7, "unnested", 1, under = "Book the venue") }
+        rule.onNodeWithText("No longer a subtask of \"Book the venue\"").assertExists()
+        rule.onNodeWithTag("undo-toast-undo").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(7L), undone.map { it.undo })
+    }
+
+    /** Held and let go where it was, or moved only a little, a subtask stays one: nothing drops (the web's `staysNested`). */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskHeldAndLetGoInPlaceStaysASubtask() {
+        withA4()
+        show()
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-a2").performTouchInput {
+            down(Offset(centerX, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            // Past the touch slop: a drag, not a hold that selects.
+            moveBy(Offset(0f, 16f))
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-a2").performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue("nothing dropped: $drops", drops.isEmpty())
     }
 }

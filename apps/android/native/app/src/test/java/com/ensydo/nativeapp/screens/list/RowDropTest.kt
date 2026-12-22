@@ -32,7 +32,7 @@ class RowDropTest {
     fun aTopLevelTaskOfASectionOrNoneLifts() {
         val m = model()
         assertTrue(canDrag(m, "none", "a"))
-        assertFalse(canDrag(m, "none", "a1"))
+        assertTrue(canDrag(m, "none", "a1"))
         assertFalse(canDrag(m, "pinned", "p"))
         assertFalse(canDrag(model(group = "priority"), "none", "a"))
     }
@@ -124,5 +124,51 @@ class RowDropTest {
         assertEquals(DropSlot("none", "g", 0), dropStep(m, "e", up = false))
         assertEquals(null, dropStep(m, "f", up = false))
         assertEquals(DropSlot("none", "f", 0), dropStep(m, "g", up = true))
+    }
+
+    /** A subtask dragged out of its parent becomes a task of the part it shows in: every place there; sorted, its top. */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskDraggedOutIsOfferedThePlacesOfItsOwnPartOnly() {
+        val stays = DropSlot("none", null, 30, stays = true)
+        assertTrue(draggedOut(model(), "none", "a1"))
+        assertFalse(draggedOut(model(), "none", "a"))
+        assertEquals(
+            // Right below it (before b) is where it is: it stays there.
+            listOf(stays, DropSlot("none", "a", 20), DropSlot("none", null, 50, end = true)),
+            dropSlots(model(), emptySet(), "none", items, "a1"),
+        )
+        assertEquals(listOf(stays, DropSlot("none", null, 20)), dropSlots(model(sort = "title"), emptySet(), "none", items, "a1"))
+        // A done subtask stays where it is.
+        val done = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(row("a"), PartRow(TaskRow("d", "d", true, "l"), 1))) else p }) }
+        assertFalse(canDrag(done, "none", "d"))
+        // Nor one under a completed task (the web's `canDragOut`).
+        val under = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(PartRow(TaskRow("a", "a", true, "l"), 0), row("a1", 1))) else p }) }
+        assertFalse(canDrag(under, "none", "a1"))
+    }
+
+    /** With a sibling below it, right above the next task is still under its parent: it stays there. */
+    // @feature:tasks.unnest
+    @Test
+    fun aboveTheNextTaskASubtaskWithASiblingBelowStays() {
+        val m = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(row("a"), row("a1", 1), row("a2", 1), row("b"))) else p }) }
+        val shown = listOf("none/a", "none/a1", "none/a2", "none/b").mapIndexed { i, k -> LaidOut(k, i * 10, i * 10 + 10) }
+        assertEquals(
+            listOf(DropSlot("none", null, 10, stays = true), DropSlot("none", "a", 0), DropSlot("none", null, 40, end = true)),
+            dropSlots(m, emptySet(), "none", shown, "a1"),
+        )
+    }
+
+    /** Held and let go where it started, a subtask stays one: its own place is the nearest (the web's `staysNested`). */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskNotMovedStaysNested() {
+        val slots = dropSlots(model(), emptySet(), "none", items, "a1")
+        // The finger on the lifted row (top 30, height 10), not moved, or only a little.
+        for (y in listOf(30, 35, 39)) assertEquals(true, nearestGap(slots, y, 30, 10)?.stays)
+        // Dragged down past the next task's middle, it goes out there.
+        assertEquals(DropSlot("none", null, 50, end = true), nearestGap(slots, 41, 30, 10))
+        // Up past its parent's middle, it goes out before it.
+        assertEquals(DropSlot("none", "a", 20), nearestGap(slots, 28, 30, 10))
     }
 }

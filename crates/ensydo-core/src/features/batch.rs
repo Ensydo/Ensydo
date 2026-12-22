@@ -159,7 +159,8 @@ pub enum Event {
     /// `adoptChanges`), with a toast saying so and its Undo. Into another section only the
     /// section changes, and it goes with its subtasks; out of Pinned it's unpinned; a completed
     /// one opens again. Pinned, Completed and the parts of other groupings take no drop. No
-    /// other toast, as on the web.
+    /// other toast, as on the web. A subtask shown under its parent, let go among the tasks of
+    /// the part it shows in, becomes a task of its own there (toast `toast_unnested`, Undo).
     Drop {
         /// The time (ms).
         now: i64,
@@ -1000,6 +1001,94 @@ fn unnest_plan(view: &ViewData, ids: &[String]) -> Unnest {
     out
 }
 
+/// [`Event::Drop`] of subtask `id` (`task`, shown under its parent) at index `to` among the
+/// top-level tasks of part `part` of list `list_id` (`shown`): in the part its top ancestor shows in, a task of its
+/// own there (`parent`, `pinnedAt` cleared, in manual order between its new neighbours; sorted,
+/// the sorting places it), toast `toast_unnested` with its Undo. Another part, or a completed
+/// one, or one under a completed task or a task of another list (the web's `canDragOut`):
+/// nothing (the web keeps it a subtask shown apart there; not offered yet).
+async fn dropped_out(
+    engine: &Engine,
+    id: &str,
+    task: &Obj,
+    (list_id, part): (&str, &str),
+    shown: &Shown,
+    to: u32,
+    wrote: &mut Vec<String>,
+) -> Result<Option<(Back, Toast)>, String> {
+    if truthy(task.get("completedAt")) {
+        return Ok(None);
+    }
+    let Some(parent) = text(task, "parent").map(str::to_owned) else {
+        return Ok(None);
+    };
+    let Some((mut top_list, direct)) = stored(engine, &parent).await? else {
+        return Ok(None);
+    };
+    // The part it shows in: its top ancestor's (one shown apart is a top of its own).
+    let (mut top, mut at) = (direct.clone(), parent.clone());
+    for _ in 0..64 {
+        if shown.apart.contains(&at) {
+            break;
+        }
+        let Some(up) = text(&top, "parent").map(str::to_owned) else {
+            break;
+        };
+        let Some((l, f)) = stored(engine, &up).await? else {
+            break;
+        };
+        (top_list, top, at) = (l, f, up);
+    }
+    // Only out of an open task of this list (the web's `canDragOut`).
+    if top_list != list_id || truthy(top.get("completedAt")) {
+        return Ok(None);
+    }
+    // Its top shown in this part (a pinned one shows under Pinned).
+    let section = part.strip_prefix("sec:");
+    if text(&top, "section") != section || !shown.tops.contains(&at) {
+        return Ok(None);
+    }
+    let mut updates: Vec<(String, Obj)> = Vec::new();
+    let mut changes = Obj::new();
+    changes.insert("parent".into(), Value::Null);
+    if text(task, "section") != section {
+        changes.insert("section".into(), section.map_or(Value::Null, Value::from));
+    }
+    if truthy(task.get("pinnedAt")) {
+        changes.insert("pinnedAt".into(), Value::Null);
+    }
+    if shown.sort == Sorting::Manual {
+        let mut orders = Vec::new();
+        for t in &shown.tops {
+            if let Some(f) = fields(engine, t).await? {
+                orders.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
+            }
+        }
+        let pairs: Vec<(&str, &str)> = orders
+            .iter()
+            .map(|(t, o)| (t.as_str(), o.as_str()))
+            .collect();
+        for (t, order) in reorder(&pairs, id, f64::from(to)).map_err(|e| e.to_string())? {
+            if t == id {
+                changes.insert("order".into(), Value::String(order));
+            } else {
+                updates.push((t, one("order", Value::String(order))));
+            }
+        }
+    }
+    let back = Back::Fields(vec![(id.to_owned(), as_was(task, changes.keys()))]);
+    updates.push((id.to_owned(), changes));
+    write(engine, updates, wrote).await?;
+    let title = direct.get("title").and_then(Value::as_str).unwrap_or("");
+    Ok(Some((
+        back,
+        Toast::Unnested {
+            count: 1,
+            under: Some(plain_title(title)),
+        },
+    )))
+}
+
 /// A part of a list's page a task can be dropped in: its top-level tasks in the order shown,
 /// and how the list is sorted.
 struct Shown {
@@ -1538,9 +1627,13 @@ async fn run(
             let Some(to) = place_index(&shown.tops, &id, &place) else {
                 return Ok(None);
             };
-            // Only a task of this list, and no subtask under its parent.
-            if list != list_id || (text(&task, "parent").is_some() && !shown.apart.contains(&id)) {
+            if list != list_id {
                 return Ok(None);
+            }
+            // A subtask under its parent, let go among the tasks of the part it shows in: a task
+            // of its own there (the web's `#droppedOut`).
+            if text(&task, "parent").is_some() && !shown.apart.contains(&id) {
+                return dropped_out(engine, &id, &task, (&list_id, &part), shown, to, wrote).await;
             }
             let mut updates: Vec<(String, Obj)> = Vec::new();
             // A completed one takes its place even sorted, as the web's: it has it in manual order.
