@@ -651,7 +651,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         if (picks == null) {
                             vm.addTask(title, req.section, req.at, kept, draft)
                         } else {
-                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled())) }
+                            // (In the app's scope: the task is added even if the card goes first.)
+                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled())) }.join()
                         }
                     },
                     awaitAdded = { vm.addEnds.next() },
