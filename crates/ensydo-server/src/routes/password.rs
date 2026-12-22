@@ -366,6 +366,8 @@ pub(super) async fn reset(
         return Err(refused(StatusCode::BAD_REQUEST, "invalid_token"));
     };
     let stored = reset_check(&**db, peeked).await?;
+    // No connection is held while a limit is counted (the counter takes its own) or argon2 runs.
+    drop(db);
     // Refused before the token is used up, so the page can still ask.
     match (&stored.keys, &keys) {
         (Some(_), None) if !start_over => {
@@ -389,15 +391,15 @@ pub(super) async fn reset(
             return Err(too_many());
         }
         let now = crate::two_step::now_ms();
-        if crate::two_step::check_code(&**db, &state.data_key, peeked, code, now)
-            .await?
-            .is_none()
-        {
+        let used = {
+            let db = state.pool.get().await?;
+            crate::two_step::check_code(&**db, &state.data_key, peeked, code, now).await?
+        };
+        if used.is_none() {
             return Err(refused(StatusCode::BAD_REQUEST, "wrong_code"));
         }
         failures.succeed(&key).await?;
     }
-    drop(db);
     // The token is used up only once there's a slot to hash the new password in.
     let hash = hash_new(&body.password).await?;
     let mut db = state.pool.get().await?;

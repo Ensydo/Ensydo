@@ -69,6 +69,11 @@ async fn fresh_db(admin: &str) -> (String, String) {
     (url, name)
 }
 
+/// The app's own pool, as small as it goes.
+fn one_connection(url: &str) -> Pool {
+    db::connect(&format!("{url}?max=1")).unwrap()
+}
+
 struct World {
     app: Router,
     pool: Pool,
@@ -100,7 +105,7 @@ fn world_with(url: &str, extra: &[(&str, &str)], mail: bool) -> World {
     }
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    let mut state = AppState::new(config, one_connection(url), "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = mail.then_some(sender);
     let state = Arc::new(state);
@@ -1371,6 +1376,70 @@ with_db!(
         assert_eq!(a.body, r#"{"error":"expired"}"#);
     }
 );
+
+with_db!(refused_sign_ins_say_why, async |url: String| {
+    let w = world(&url, &[]);
+    let (user, session) = {
+        let db = w.pool.get().await.unwrap();
+        let user = ensydo_server::auth::create_password_user(
+            &**db,
+            &w.state.data_key,
+            "one@example.com",
+            "hash",
+            None,
+            true,
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        db.execute(
+            "insert into passkeys (id, user_id, public_key) values ('AAAA', $1, '\\x01')",
+            &[&user],
+        )
+        .await
+        .unwrap();
+        let token = ensydo_server::auth::create_session(&**db, user, None, false, None, true)
+            .await
+            .unwrap();
+        (user, [("authorization", format!("Bearer {token}"))])
+    };
+    let post = async |path: &str, body: Value| {
+        let call = w.call("POST", path, Some(body), &session);
+        tokio::time::timeout(Duration::from_secs(5), call)
+            .await
+            .unwrap_or_else(|_| panic!("{path} gave no answer"))
+    };
+    for (base, id, error) in [
+        ("/api/auth/passkey", "BBBB", "unknown_passkey"),
+        ("/api/auth/passkey", "AAAA", "invalid"),
+        ("/api/session/reauth/passkey", "BBBB", "invalid"),
+        ("/api/session/reauth/passkey", "AAAA", "invalid"),
+    ] {
+        let a = post(&format!("{base}/options"), json!({})).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let credential = json!({
+            "id": id, "rawId": id, "type": "public-key",
+            "response": { "clientDataJSON": "AA" }, "clientExtensionResults": {},
+        });
+        let a = post(
+            base,
+            json!({ "flow": a.json()["flow"], "credential": credential }),
+        )
+        .await;
+        assert_eq!(a.status, StatusCode::UNAUTHORIZED, "{}", a.body);
+        assert_eq!(a.json()["error"], error, "{base} {id}");
+    }
+    let challenge = {
+        let db = w.pool.get().await.unwrap();
+        ensydo_server::two_step::create_challenge(&**db, user)
+            .await
+            .unwrap()
+    };
+    let body = json!({ "challenge": challenge, "code": "123456" });
+    let a = post("/api/auth/two-step", body).await;
+    assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
+});
 
 with_db!(the_proxys_own_forwarded_line_counts, async |url: String| {
     let w = world(&url, &[]);
