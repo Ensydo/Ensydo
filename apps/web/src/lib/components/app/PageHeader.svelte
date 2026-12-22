@@ -30,6 +30,7 @@
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { tips } from '#lib/tips.svelte.js';
+  import { remPx } from '#lib/root-style.js';
   import { colorBg, colorHeading, colorText, VIEW_COLOURS } from '#lib/lists.js';
   import { listChrome } from '#lib/list-chrome.svelte.js';
   import { play, settle } from '#lib/motion/runtime/play.js';
@@ -262,6 +263,13 @@
         'archive',
         'trash',
       ].includes(current ?? ''),
+  );
+
+  /** The Routines page beside its details panel: too narrow for its title and a view switch with
+   * icons (the window's width alone doesn't tell) */
+  const SWITCH_ICONS_REM = 42;
+  const switchTight = $derived(
+    shell.cardShown && shell.paneWidth - shell.detailWidth < SWITCH_ICONS_REM * remPx(),
   );
 
   /** New habit, set to go into the list shown (if it can have habits) */
@@ -924,8 +932,8 @@
     <!-- The history's view in sight, then as a list's: + (a habit
          here) and View options. Phones: the bar's + and View. -->
     <!-- The page's views (ViewSwitch), icons beside the labels as the tool switcher has them;
-         `HABITS_SWITCH_ICONS` off: the labels alone. Narrower windows: the labels alone, the
-         title keeping its room. -->
+         `HABITS_SWITCH_ICONS` off: the labels alone. Narrower windows, and a list the details
+         panel leaves too little room: the labels alone, the title keeping its room. -->
     {#if habits.keys.length}<ViewSwitch
         class="mr-1"
         value={shell.habitsMode}
@@ -933,7 +941,7 @@
           value: v,
           label: habitsViewLabel(v),
           icon: HABITS_SWITCH_ICONS ? HABITS_VIEW_ICONS[v] : undefined,
-          iconClass: 'max-xl:hidden',
+          iconClass: switchTight ? 'hidden' : 'max-xl:hidden',
         }))}
         label={m.habits_view()}
         testid="habits-view-switch"
