@@ -1,5 +1,7 @@
 # How the iOS app looks
 
+> **Draft.** To be redone from the Android app's final screenshots; don't build from it yet.
+
 The iOS app looks like the native Android app, with as little difference as possible, except where the platform differs: the system's glass bars, sheets, menus, swipes and Dynamic Type stay. This page says what to match, part by part. Sizes are points, the same number as Android's dp and sp, at the default text size and Normal density.
 
 **Never copy a number that has a name.** Colours, type, corners, row padding and motion come from `Look/Tokens.swift` (`scripts/tokens.ts`, from Android's `Tokens.kt` and `Theme.kt`). The names below are those. What stands here as a number has no token.
