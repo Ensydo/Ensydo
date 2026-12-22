@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/en.json (same names). -->
+<resources>
+    <string name="settings_telemetry">Send diagnostics</string>
+    <string name="settings_telemetry_desc">Load times, errors and which screens open, so problems on this server get fixed. Never your tasks: the server can\'t read them.</string>
+    <string name="report_ask_setting">Ask to send a report</string>
+    <string name="report_ask_setting_desc">When something goes wrong, ask whether to send a report of that one error. Never with task details.</string>
+    <string name="report_always_setting">Always send crash reports</string>
+    <string name="report_always_setting_desc">When something goes wrong, send the report of that one error without asking. Never with task details, not tied to you.</string>
+</resources>

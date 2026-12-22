@@ -40,6 +40,10 @@ data class SettingsModel(
     val notifyAll: Boolean = false,
     /** A card when the user changed a task on another device. */
     val notifyOwnDevices: Boolean = true,
+    /** Ask for a report when something goes wrong with diagnostics off (Settings › Privacy). */
+    val askReports: Boolean = true,
+    /** Send crash reports without asking. */
+    val alwaysReports: Boolean = false,
     /** One-time tips show (Settings › Help). */
     val tips: Boolean = true,
     /** + was dragged into a list on one of the user's devices (the web's tip `add-drag`, seen). */
@@ -86,6 +90,8 @@ data class SettingsModel(
                 notifyOwnDevices = p.getBoolean("notifyOwnDevices"),
                 tips = p.getBoolean("tips"),
                 plusDragKnown = p.optJSONObject("tipsSeen")?.optString("add-drag").orEmpty().isNotEmpty(),
+                askReports = p.getBoolean("askReports"),
+                alwaysReports = p.getBoolean("alwaysReports"),
                 timeFormat = json.optString("timeFormat", "auto"),
                 dateFormat = json.optString("dateFormat", "auto"),
                 weekStart = json.optString("weekStart", "auto"),

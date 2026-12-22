@@ -224,6 +224,10 @@ sealed interface AccountNote {
     /** `confirmEmail`: the address is confirmed. */
     data object EmailConfirmed : AccountNote
 
+    /** `telemetry`, `setTelemetry`: whether the server collects diagnostics, and about this user. */
+    @Immutable
+    data class Telemetry(val available: Boolean, val on: Boolean) : AccountNote
+
     /** `sessions`: the signed-in devices, as Settings › Account lists them (the core's `devices`). */
     @Immutable
     data class Sessions(val devices: Devices) : AccountNote
@@ -905,6 +909,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "emailConfirmed" -> AccountNote.EmailConfirmed
     "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))
     "reminderEmailsSet" -> AccountNote.ReminderEmailsSet(result.getBoolean("on"))
+    "telemetry" -> AccountNote.Telemetry(result.getBoolean("available"), result.getBoolean("on"))
     "sessions" -> AccountNote.Sessions(Devices.parse(result.getJSONObject("devices")))
     "revoked" -> AccountNote.SessionsEnded(result.optLong("ended"))
     "instance" -> AccountNote.Instance(InstanceInfo.parse(result.getJSONObject("info")))
