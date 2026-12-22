@@ -114,6 +114,15 @@ fun undoText(t: UndoToast): String? {
         "droppedPriority" -> stringResource(R.string.drop_priority, priorityName(t.level))
         // @feature:attachments.remove
         "attachmentRemoved" -> stringResource(R.string.attachment_removed)
+        // A drop on Today: into or out of This Evening, and on today (the web's labels, joined).
+        "droppedToday" -> listOfNotNull(
+            when (t.evening) {
+                true -> stringResource(R.string.drop_evening)
+                false -> stringResource(R.string.drop_not_evening)
+                null -> null
+            },
+            t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) },
+        ).joinToString(" · ")
         // A toast this version doesn't know (a newer core's): none, rather than wrong words.
         else -> null
     }
