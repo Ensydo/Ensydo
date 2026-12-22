@@ -747,3 +747,114 @@ fn a_task_beside_another_goes_right_next_to_it() {
     let end = add(&mut w, "Water the plants", beside("gone", false));
     assert!(order(&w, &end) > last);
 }
+
+/// `Place.beside` in the fixture's lists (Work: Doing a1 a5, Later Zz, and a task of a section
+/// that's gone; Inbox: a0 with a subtask at a9, then a3), with a pinned task in Doing at a3:
+/// the new task's order and section, the screens started (the view's list) or not (the list
+/// read from storage).
+fn beside_in(start: bool, beside: &str, before: bool) -> (Option<String>, String) {
+    let f = fixture();
+    let me = f["me"].as_str().unwrap();
+    let c = f["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "list-section")
+        .unwrap();
+    let now = c["now"].as_i64().unwrap();
+    let mut records: Vec<LocalRecord> =
+        serde_json::from_value(f["records"][now.to_string()].clone()).unwrap();
+    let work = "00000000-0000-4000-8000-00000000000b";
+    records.push(
+        serde_json::from_value(json!({
+            "id": "00000000-0000-4000-8000-0000000000f0", "spaceId": work, "keyId": format!("{work}:1"),
+            "payload": { "schema": 4, "t": "00000000100aadev1", "type": "item", "fields": {
+                "title": "Pinned", "order": "a3", "section": "00000000-0000-4000-8000-000000000014",
+                "pinnedAt": "2026-10-01T08:00:00.000Z",
+            } },
+            "seq": 1, "dirty": false, "rev": 1, "synced": null, "pending": null,
+        }))
+        .unwrap(),
+    );
+    let mut w = World::new(me, now, &records, &c["defaultReminder"], start.then_some(c));
+    let list = w.records[beside].space_id.clone();
+    let from = AddedFrom::List {
+        id: list,
+        place: Some(Place {
+            section: None,
+            beside: Some(Box::new(Beside {
+                id: beside.into(),
+                before,
+            })),
+        }),
+    };
+    let notes = w.add(
+        QuickAddInput {
+            text: "New one".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        from,
+        vec![],
+        None,
+    );
+    let id = added(&notes).unwrap();
+    let fields = &w.records[&id].payload.as_ref().unwrap()["fields"];
+    assert!(fields.get("parent").is_none(), "not a subtask");
+    assert!(fields.get("pinnedAt").is_none(), "not pinned");
+    (
+        fields["section"].as_str().map(str::to_owned),
+        fields["order"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// Beside a task of a section: in that section, between it and its neighbour there (a pinned
+/// task among them counts as one, so the new one still shows right by the task: hkuvXXNi).
+#[test]
+fn a_task_beside_another_goes_into_its_section() {
+    let doing = Some("00000000-0000-4000-8000-000000000014".to_owned());
+    let later = Some("00000000-0000-4000-8000-000000000015".to_owned());
+    for start in [true, false] {
+        // Below t111 (a1): before the pinned one (a3), so above t112 (a5) among the unpinned.
+        let (s, o) = beside_in(start, "00000000-0000-4000-8000-00000000006f", false);
+        assert_eq!(s, doing, "start {start}");
+        assert!(
+            "a1" < o.as_str() && o.as_str() < "a3",
+            "{o} (start {start})"
+        );
+        // Above t112 (a5): after the pinned one.
+        let (s, o) = beside_in(start, "00000000-0000-4000-8000-000000000070", true);
+        assert_eq!(s, doing);
+        assert!("a3" < o.as_str() && o.as_str() < "a5", "{o}");
+        // Below t112, the section's last: after it, still in Doing.
+        let (s, o) = beside_in(start, "00000000-0000-4000-8000-000000000070", false);
+        assert_eq!(s, doing);
+        assert!("a5" < o.as_str(), "{o}");
+        // Above Later's only task (Zz).
+        let (s, o) = beside_in(start, "00000000-0000-4000-8000-000000000071", true);
+        assert_eq!(s, later);
+        assert!(o.as_str() < "Zz", "{o}");
+        // Beside a task whose section is gone: with those without one.
+        let (s, _) = beside_in(start, "00000000-0000-4000-8000-000000000072", false);
+        assert_eq!(s, None);
+    }
+}
+
+/// Beside a task with subtasks: among the top-level tasks, its subtasks not in between, and not
+/// a subtask itself. Beside a subtask (not a place + offers): with the other top-level tasks, at
+/// the end.
+#[test]
+fn a_task_beside_one_with_subtasks_skips_them() {
+    for start in [true, false] {
+        // Below t100 (a0, its subtask at a9): before t101 (a3).
+        let (s, o) = beside_in(start, "00000000-0000-4000-8000-000000000064", false);
+        assert_eq!(s, None);
+        assert!(
+            "a0" < o.as_str() && o.as_str() < "a3",
+            "{o} (start {start})"
+        );
+        let (_, o) = beside_in(start, "00000000-0000-4000-8000-000000000068", false);
+        assert!(o.as_str() > "a3", "{o}");
+    }
+}

@@ -42,6 +42,12 @@ pub struct ListRow {
     pub apart: Option<String>,
     /// The task.
     pub task: Row,
+    /// The + dragged into the list can add a task right above or below it (the add's
+    /// [`crate::features::add::Place::beside`], which goes among a section's open top-level
+    /// tasks): an open task of a list by section in its dragged order, top-level or shown apart,
+    /// not pinned. Not on any other row: a task added there wouldn't show where it was dropped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plus: bool,
     /// Its description in one line ([`description_line`]), while View options show
     /// descriptions ([`ListOptions::notes`]) and it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -686,13 +692,17 @@ pub(super) fn build_with(
             rows.row(t)
         }
     };
+    // + dropped beside a row shows the task there only by section in the dragged order.
+    let plus_order = by_section && config.sort == Sorting::Manual;
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
+        let task = placed(laid.get(r.task)?, r.pinned);
         Some(ListRow {
-            task: placed(laid.get(r.task)?, r.pinned),
+            plus: plus_order && !r.pinned && (r.depth == 0 || r.apart.is_some()) && !task.done,
             section: r.section,
             pinned: r.pinned,
             depth: r.depth,
             apart: r.apart,
+            task,
             description: None,
         })
     };
@@ -702,6 +712,7 @@ pub(super) fn build_with(
         depth: 0,
         apart: None,
         task: placed(t, pinned),
+        plus: false,
         description: None,
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
@@ -948,6 +959,7 @@ fn parts_of(
                 depth: 0,
                 apart: None,
                 task: t.clone(),
+                plus: false,
                 description: None,
             })
             .collect::<Vec<_>>();
