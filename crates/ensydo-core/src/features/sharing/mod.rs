@@ -859,6 +859,49 @@ impl Flows {
         done
     }
 
+    /// Stops sharing list `id` (the answer "Stop sharing" to a move out of the shared area that
+    /// shared it, the web's `confirmAreaMove('stop')`): everyone in it or invited to it but this
+    /// user is removed (`removeFromList`, so it gets a new key). Its warnings are told, its kept
+    /// members dropped.
+    ///
+    /// # Errors
+    /// When its members can't be fetched or someone can't be removed, as a message.
+    #[cfg(feature = "screens")]
+    pub(crate) async fn stop_sharing(
+        &self,
+        engine: Rc<Engine>,
+        bridge: &Rc<Bridge>,
+        id: &str,
+    ) -> Result<(), String> {
+        let s = self.sharer(engine, bridge);
+        let done = async {
+            let people = match members(&s.api, id).await.map_err(|f| f.code)? {
+                Outcome::Members {
+                    members, invited, ..
+                } => members.into_iter().chain(invited).map(|m| m.id),
+                _ => return Ok(()),
+            };
+            for person in people.filter(|p| *p != s.me).collect::<Vec<_>>() {
+                let lists = lists_of(&s).await.map_err(|f| f.code)?;
+                remove_from_list(&s, &lists, id, &person)
+                    .await
+                    .map_err(|e| match e {
+                        RemoveError::StillInLists { lists, .. } => {
+                            format!("still in {}", lists.join(","))
+                        }
+                        RemoveError::Sharing(e) => sharing_failure(&e).code,
+                    })?;
+            }
+            Ok(())
+        }
+        .await;
+        for message in s.api.warnings.take() {
+            bridge.tell(Effect::Sharing(SharingOp::Warn { message }));
+        }
+        self.kept.borrow_mut().remove(id);
+        done
+    }
+
     /// After a flow: its warnings told, the members it brought kept, those it changed dropped.
     fn after(&self, s: &CoreSharer, bridge: &Rc<Bridge>, call: &Call, result: &Outcome) {
         for message in s.api.warnings.take() {

@@ -4711,6 +4711,7 @@ fn inviting_someone_to_an_area_seals_each_list_inside_it_for_them() {
             id: id.clone(),
             area: Some(area.clone()),
             to: None,
+            stop: false,
         }));
         w.settle();
     }

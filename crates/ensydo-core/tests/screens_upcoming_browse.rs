@@ -587,12 +587,14 @@ fn only_the_users_own_areas_move_and_loose_lists_go_to_the_first_unshared_one() 
     );
 }
 
-// Move to area offers every area but those the web would ask about first: into an area shared
-// with others, or, for a list shared by its area, out of it. A list the user doesn't own isn't
-// asked about. The one it shows in is marked.
+// Move to area offers every live area, the one it shows in marked; a move that changes who sees
+// a list the user owns asks first (AreaMoveDialog): into an area shared with others "Share",
+// out of the shared area that shares it "Stop sharing" (naming that area). A list the user
+// doesn't own isn't asked about.
 // @feature:areas.move-list
+// @feature:areas.share-confirm
 #[test]
-fn move_to_area_leaves_out_the_moves_that_would_change_who_sees_the_list() {
+fn move_to_area_asks_about_the_moves_that_change_who_sees_the_list() {
     let mut r = base();
     r.push(area("home", "b1"));
     r.push(area("club", "b2"));
@@ -606,17 +608,36 @@ fn move_to_area_leaves_out_the_moves_that_would_change_who_sees_the_list() {
         { "id": "lent", "kind": "list", "role": "editor", "members": 2 }
     ]));
     let v = view_of(r);
-    let targets = |id: &str| -> Vec<(String, bool)> {
+    let targets = |id: &str| -> Vec<(String, bool, Option<browse::AreaAsk>)> {
         browse::move_targets(&v, &spaces, id)
             .into_iter()
-            .map(|t| (t.id, t.here))
+            .map(|t| (t.id, t.here, t.ask))
             .collect()
     };
-    assert_eq!(targets("garden"), [("home".to_owned(), true)]);
-    assert_eq!(targets("chess"), [("club".to_owned(), true)]);
+    let share = Some(browse::AreaAsk::Share);
+    let unshare = Some(browse::AreaAsk::Unshare {
+        area: "club".to_owned(),
+    });
+    assert_eq!(
+        targets("garden"),
+        [
+            ("home".to_owned(), true, None),
+            ("club".to_owned(), false, share)
+        ]
+    );
+    assert_eq!(
+        targets("chess"),
+        [
+            ("home".to_owned(), false, unshare),
+            ("club".to_owned(), true, None)
+        ]
+    );
     assert_eq!(
         targets("lent"),
-        [("home".to_owned(), false), ("club".to_owned(), false)]
+        [
+            ("home".to_owned(), false, None),
+            ("club".to_owned(), false, None)
+        ]
     );
     assert!(targets("home").is_empty());
     assert!(targets("inbox").is_empty());
@@ -754,9 +775,9 @@ fn places_carry_their_sections_in_order_for_move_to() {
 }
 
 // Where Arrange may drag each list (area-drag's `mayGo`): the user's own anywhere but "Shared
-// with you" and the shared areas a drop into would ask about first (`asks`); their own in a shared
-// area that shares it, and someone else's shared through its area, stay; someone else's loose one
-// goes anywhere.
+// with you", the shared areas a drop into asking first (`asks`), and their own in a shared area
+// that shares it asking first when it leaves it (`leaves`); someone else's shared through its area
+// stays; someone else's loose one goes anywhere.
 // @feature:views.phone-arrange
 #[test]
 fn each_list_says_where_arrange_may_drag_it() {
@@ -782,17 +803,20 @@ fn each_list_says_where_arrange_may_drag_it() {
             .iter()
             .flat_map(|a| &a.lists)
             .find(|l| l.id == id)
-            .map(|l| (l.reach, l.asks.clone()))
+            .map(|l| (l.reach, l.asks.clone(), l.leaves.clone()))
             .unwrap()
     };
     let (own, none) = (browse::Reach::Own, Vec::<String>::new());
     assert_eq!(
         reach("work"),
-        (own, vec!["theirs".to_owned(), "club".to_owned()])
+        (own, vec!["theirs".to_owned(), "club".to_owned()], None)
     );
-    assert_eq!(reach("books"), (browse::Reach::Stays, none.clone()));
-    assert_eq!(reach("beds"), (browse::Reach::Stays, none.clone()));
-    assert_eq!(reach("loose"), (browse::Reach::Others, none));
+    assert_eq!(
+        reach("books"),
+        (own, vec!["theirs".to_owned()], Some("club".to_owned()))
+    );
+    assert_eq!(reach("beds"), (browse::Reach::Stays, none.clone(), None));
+    assert_eq!(reach("loose"), (browse::Reach::Others, none, None));
 }
 
 /// The pies beside Browse's lists: the share of a list's own tasks that are done, without notes
