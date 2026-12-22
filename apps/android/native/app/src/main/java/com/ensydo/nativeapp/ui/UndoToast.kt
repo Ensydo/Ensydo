@@ -80,6 +80,8 @@ fun undoText(t: UndoToast): String? {
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)
         // A list's Export that failed (the core's or the file's), the web's warning.
         "exportFailed" -> stringResource(R.string.export_failed)
+        "startHidden" -> stringResource(R.string.start_hidden)
+        "startDone" -> stringResource(R.string.start_all_done)
         "calendarRemoved" -> stringResource(R.string.calendars_removed)
         // @feature:views.url-links
         "linkCopied" -> stringResource(R.string.link_copied)

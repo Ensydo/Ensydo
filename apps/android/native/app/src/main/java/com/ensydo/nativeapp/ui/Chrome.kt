@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -56,6 +57,9 @@ class Chrome {
     /** Opens a new task's card, as the + does (an empty Today's New task). */
     var newTask: () -> Unit = {}
     var listDragging by mutableStateOf(false)
+
+    /** Get started atop the Inbox and Today (one for the app); null in previews. */
+    var start: GetStartedViewModel? = null
 
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
     var listDescribed by mutableStateOf<Boolean?>(null)

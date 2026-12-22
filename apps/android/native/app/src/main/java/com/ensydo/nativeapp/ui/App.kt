@@ -53,6 +53,9 @@ import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.onboarding.StartActions
+import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
+import com.ensydo.nativeapp.screens.onboarding.StartHost
+import com.ensydo.nativeapp.screens.onboarding.StartMenuRow
 import com.ensydo.nativeapp.screens.onboarding.StartScreen
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -240,6 +243,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // The bar's four places, as this device stores them, and the core's model of them.
     // @feature:views.phone-bar
     val barPlaces: BarViewModel = viewModel { BarViewModel(vm.screens, BarSlotsStore.prefs(appContext)) }
+    // @feature:onboarding.get-started
+    ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast) { vm.nav.go(Route.Card(it)) }) }
     val bar = barPlaces.state.collectAsState().value ?: BarModel.START
     val places = if (trial) BarTrial.PLACES else bar.places
     // The place shown goes first among the recent ones (Search slid left offers them).
@@ -948,7 +953,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         },
                     )
                 }
-                AccountSheetBody(view, actions)
+                AccountSheetBody(view, actions) { StartMenuRow(ui.start) { ui.sheet = null; openPlace(Place.Inbox) } }
             }
         }
         // @feature:account.sign-up-invite-only
