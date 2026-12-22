@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,7 +90,10 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PageLoading
+import com.ensydo.nativeapp.ui.PagePin
 import com.ensydo.nativeapp.ui.SwipeRow
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -116,14 +122,19 @@ fun UpcomingScreen(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onDropDay: ((id: String, day: Any) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    headerStart: (@Composable () -> Unit)? = null,
+    strip: StripSource? = null,
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
         UpcomingContent(
-            state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
+            state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
             onView = { ui.headerMenu = HeaderMenu.View },
             onCycleDone = vm::cycleDone,
+            headerStart = headerStart,
+            strip = strip,
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
@@ -155,6 +166,10 @@ fun UpcomingContent(
     onView: (() -> Unit)? = null,
     /** The Completed chip's tap. */
     onCycleDone: () -> Unit = {},
+    /** In the header left of search ([UpcomingPlace]'s switch): the header stays put then ([PagePin]). */
+    headerStart: (@Composable () -> Unit)? = null,
+    /** With [headerStart]: the week under the header ([WeekStrip]), from these days. */
+    strip: StripSource? = null,
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
@@ -165,10 +180,20 @@ fun UpcomingContent(
     // After a drop they stay until the new order arrives, so nothing moves twice ([landing], as a list's).
     var landing by remember { mutableStateOf<UpcomingModel?>(null) }
     val slots = dragging != null || (landing != null && landing === ready)
-    val model = remember(ready, slots) { if (slots) ready?.dragging() else ready }
+    // The day tapped in the week strip (until the list is dragged), and one with nothing on it, whose heading shows while it's selected.
+    var picked by remember { mutableStateOf<String?>(null) }
+    var emptyDay by remember { mutableStateOf<String?>(null) }
+    val model = remember(ready, slots, emptyDay) {
+        when {
+            slots -> ready?.dragging()
+            else -> emptyDay?.let { day -> ready?.takeIf { it.options.group == "due" }?.withDay(day) } ?: ready
+        }
+    }
     val density = LocalDensity.current
-    val inset = pageInset()
-    val line = pageLine()
+    // Under a header that stays put, the rows' own top; else what the pill leaves free.
+    val pinned = headerStart != null
+    val inset = if (pinned) 0.dp else pageInset()
+    val line = if (pinned) PINNED_LINE else pageLine()
     val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
     val linePx = with(density) { line.roundToPx() }
@@ -190,6 +215,42 @@ fun UpcomingContent(
             val visible = listState.layoutInfo.visibleItemsInfo
             if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
+    }
+
+    // The week strip's day: the one tapped, else the one the list is at.
+    val followed by remember(listState, linePx) {
+        derivedStateOf { shown?.let { dayAt(listState.layoutInfo.visibleItemsInfo, linePx, it.today) } }
+    }
+    val selected = if (strip == null) null else picked ?: followed
+    if (strip != null) {
+        LaunchedEffect(listState) {
+            listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) picked = null }
+        }
+        LaunchedEffect(selected) { if (selected != emptyDay) emptyDay = null }
+    }
+    var goal by remember { mutableStateOf<StripGoal?>(null) }
+    val reduced = LocalMotion.current.reduced
+    LaunchedEffect(goal) {
+        val date = goal?.date ?: return@LaunchedEffect
+        // A heading that comes with the tap is laid out first.
+        withFrameNanos {}
+        val index = shown?.let { placeOf(it, date) } ?: return@LaunchedEffect
+        val offset = if (index == 0) 0 else -linePx
+        if (reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset)
+    }
+    fun pick(day: StripDay) {
+        val m = ready ?: return
+        val listed = hasPlace(m, day.date)
+        // Beyond the week ahead, its tasks are under Later.
+        val later = day.tasks && UpcomingModel.dayKey(day.date) !in m.drops && m.parts.any { it.key == UpcomingModel.LATER }
+        // Grouped by something else (View options), the list has no days to go to.
+        if (day.date < m.today || m.options.group != "due" || !listed && !later && day.count > 0) {
+            strip?.onCalendar?.invoke(day.date)
+            return
+        }
+        picked = day.date
+        emptyDay = if (!listed && day.count == 0) day.date else null
+        goal = StripGoal(day.date)
     }
 
     var slot by remember { mutableStateOf<DropSlot?>(null) }
@@ -336,10 +397,18 @@ fun UpcomingContent(
             head,
             ui,
             listState,
-            Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { listTop = it.positionInRoot().y },
+            Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { if (!pinned) listTop = it.positionInRoot().y },
             flat = headerLook(),
             onView = onView,
-            section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
+            pin = headerStart?.let { start ->
+                PagePin(start) {
+                    // Its bottom is the rows' top, where a dragged one's finger is measured from.
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { listTop = it.positionInRoot().y + it.size.height }) {
+                        if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick)
+                    }
+                }
+            },
+            section = currentPart?.takeIf { !pinned }?.let { p -> p.head?.let { headIsland(p.key, it) } },
             onSection = { sectionsOpen = true },
             sectionMenu = {
                 model?.let { m ->
@@ -353,7 +422,7 @@ fun UpcomingContent(
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
                 }
                 schedule(model.events, now, onOpenEvent, groups)
-                upcoming(model, ui, onOpenTask, onCheck, groups, gap)
+                upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -422,6 +491,8 @@ private fun LazyListScope.upcoming(
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
     gap: DropGap,
+    /** The part that says nothing is planned: a day without tasks picked in the week strip. */
+    nothing: String?,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
@@ -431,7 +502,20 @@ private fun LazyListScope.upcoming(
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
-                    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
+                    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
+                        // (In the heading's item, so the rows' indices stay as the core's.)
+                        Column {
+                            PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                            if (part.key == nothing && part.rows.isEmpty()) {
+                                Txt(
+                                    stringResource(R.string.upcoming_nothing),
+                                    Type.body,
+                                    LocalColors.current.mutedForeground,
+                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("upcoming-nothing"),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -470,6 +554,9 @@ private fun LazyListScope.upcoming(
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
+
+/** Where a group starts under a header that stays put: a heading scrolled to is this far below it. */
+private val PINNED_LINE = 8.dp
 
 /** The room above a heading (the web's mt-5). */
 private val SECTION_GAP = 20.dp
@@ -512,6 +599,49 @@ internal fun coreRange(model: UpcomingModel, first: Int, last: Int): IntRange? {
         }
     }
     return if (hi < 0) null else lo..hi
+}
+
+/** A day tapped in the week strip: the list goes there, again for a second tap on the same day. */
+private class StripGoal(val date: String)
+
+/** Whether the list has a place of its own for [date]: its group, its day in the Schedule, or the top for today. */
+private fun hasPlace(model: UpcomingModel, date: String): Boolean =
+    date == model.today || model.parts.any { it.key == UpcomingModel.dayKey(date) } || model.events.days.any { it.date == date }
+
+/**
+ * The list item [date] is at, as [schedule] and [upcoming] lay them out: its group's heading, else
+ * its day in the Schedule, else the top for today and Later for a day beyond the week.
+ */
+internal fun placeOf(model: UpcomingModel, date: String): Int? {
+    val starts = headStarts(model)
+    starts.firstOrNull { it.second == UpcomingModel.dayKey(date) }?.let { return it.first }
+    val event = model.events.days.indexOfFirst { it.date == date }
+    return when {
+        event >= 0 -> itemsAbove(model) - (if (model.empty) 1 else 0) - model.events.days.size + event
+        date == model.today -> 0
+        else -> starts.firstOrNull { it.second == UpcomingModel.LATER }?.first
+    }
+}
+
+/**
+ * The day the list is at: the one whose items are at [line]; [today] at the top and among what has
+ * no day of its own there (pinned, overdue); null in Later, No date and Completed.
+ */
+internal fun dayAt(items: List<LazyListItemInfo>, line: Int, today: String): String? {
+    val first = items.firstOrNull() ?: return today
+    if (first.index == 0) return today
+    return dayOf((items.lastOrNull { it.offset <= line } ?: first).key as? String ?: return today, today)
+}
+
+/** The day of the list item with [key] ([schedule]'s and [upcoming]'s keys), as [dayAt]. */
+internal fun dayOf(key: String, today: String): String? {
+    val part = key.removePrefix("gap:").removePrefix("head:")
+    return when {
+        part.startsWith("schedule:") -> part.removePrefix("schedule:")
+        part.startsWith("day:") -> part.removePrefix("day:").substringBefore('/')
+        part.startsWith(UpcomingModel.LATER) || part.startsWith(UpcomingModel.NO_DATE) || part.startsWith(UpcomingModel.DONE) -> null
+        else -> today
+    }
 }
 
 private fun day(date: String, days: Long) = PartHead.Group("day", date, days, 0, null, null)
