@@ -160,7 +160,7 @@ describe('centredLayout: the list centred or at the left', () => {
 });
 
 describe('placeLayout: the island at the left, the task panel (gjwzs0xU)', () => {
-  // The /dev/layout lab's numbers: a 268 px island, Normal = 808 px
+  // The numbers picked for the list width: a 268 px island, Normal = 808 px
   const base = {
     list: 808,
     island: 268,

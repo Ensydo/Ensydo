@@ -12,11 +12,6 @@ export const devLabs = [
     desc: 'The on-device embedding model: where it downloads from, the download, and how fast it runs here.',
   },
   {
-    href: resolve('/dev/area-board'),
-    name: 'Area board',
-    desc: 'An area as a board: a column per list with its sections; the column width slider.',
-  },
-  {
     href: resolve('/dev/report-prompt'),
     name: 'Report prompt',
     desc: 'With diagnostics off, something going wrong asks once to send a report of that one error.',
@@ -52,11 +47,6 @@ export const devLabs = [
     desc: 'How a task opens: the floating card and its swipes, tuned live, or a sheet.',
   },
   {
-    href: resolve('/dev/image-edit'),
-    name: 'Image editor lab',
-    desc: 'Crop and draw on an attached picture: two ways to lay out the tools.',
-  },
-  {
     href: resolve('/dev/onboarding'),
     name: 'New user guide',
     desc: 'The whole first-run experience as a graph: minute 1, Get started, the Tour, week-1 offers, tips.',
@@ -82,16 +72,6 @@ export const devLabs = [
     desc: 'Animations for checking off a task and lighting up a row',
   },
   {
-    href: resolve('/dev/places'),
-    name: 'Where things live',
-    desc: 'Reminders, activity, completed, archive and trash: options',
-  },
-  {
-    href: resolve('/dev/habits'),
-    name: 'Habit views on phones',
-    desc: 'More views for the Habits page on phones: options',
-  },
-  {
     href: resolve('/dev/habit-plan'),
     name: 'Habit features plan',
     desc: 'Notes, amounts, limits, pause, monthly goals and strength: where each would live.',
@@ -100,11 +80,6 @@ export const devLabs = [
     href: resolve('/dev/calm'),
     name: 'Calm lab',
     desc: 'Animations while other work runs: a sync landing, the editor loading. With and without waiting for the motion.',
-  },
-  {
-    href: resolve('/dev/attachments'),
-    name: 'Attachment previews',
-    desc: 'A preview for each kind of file (photo, video, PDF, audio, documents): options',
   },
   {
     href: resolve('/dev/viewer-look'),
@@ -120,11 +95,6 @@ export const devLabs = [
     href: resolve('/dev/float-search'),
     name: 'Floating search lab',
     desc: "Go to's search on phones, its recents joined to the bar, then riding the keyboard; spacing tuned live.",
-  },
-  {
-    href: resolve('/dev/slot-bar'),
-    name: 'Slot bar lab',
-    desc: 'The phone bar as Inbox · Today · + · Go to · Browse, on demo data.',
   },
   {
     href: resolve('/dev/pill-plus'),
@@ -148,19 +118,9 @@ export const devLabs = [
     desc: 'The real app with the Assistant on: the bot in the search field opens it in the task panel’s place (a demo conversation).',
   },
   {
-    href: resolve('/dev/hold-plus'),
-    name: 'Hold +',
-    desc: 'The real app on a demo list with Hold + for Task, Note, Routine, Ask on: slide to one and let go.',
-  },
-  {
     href: resolve('/dev/list-look'),
     name: 'List look',
     desc: 'A busy list with a panel to change how rows look: checkbox, text, details, icons, tags, colours. Presets and your own saved looks.',
-  },
-  {
-    href: resolve('/dev/layout'),
-    name: 'List width and view options',
-    desc: 'List width per list, centred or left, the task panel’s edge; a calmer View options menu: options',
   },
   {
     href: resolve('/dev/boot-shell'),
