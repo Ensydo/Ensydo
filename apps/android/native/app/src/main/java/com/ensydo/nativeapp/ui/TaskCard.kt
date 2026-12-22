@@ -546,7 +546,7 @@ fun TaskCardOverlay(
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
         val adding = if (task == null && awaitAdded != null && !leaving && title.isNotBlank() && geo.m < 0.5f && geo.ty < 1f) {
-            scope.async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(ADDED_WAIT_MS) { awaitAdded() } }
+            scope.async(start = CoroutineStart.UNDISPATCHED) { awaitAdded() }
         } else {
             null
         }
@@ -562,7 +562,9 @@ fun TaskCardOverlay(
             // the app bar and the + (not under a bar), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
             val bottom = geo.screenH - (barBottom.value + 66f + 13f) * px
-            val added = adding?.await()
+            // (Its time runs from the add, not from the tap: the notes may take a moment before it.)
+            val added = adding?.let { withTimeoutOrNull(ADDED_WAIT_MS) { it.await() } }
+            adding?.cancel()
             val addedRow = added?.let { id ->
                 withTimeoutOrNull(ADDED_WAIT_MS) {
                     var r = rowRect(id)
