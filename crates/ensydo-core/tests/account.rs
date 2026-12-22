@@ -1,11 +1,20 @@
 //! The account feature without a server: its JSON shapes and the flows that end before any
 //! answer matters.
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::{
     AccountOp, Call, Event as AccountEvent, Outcome, safety_code,
 };
-use ensydo_core::{Answer, ComputeOp, Computed, Core, Effect, Event, Request, Secrets, ServerOp};
+use ensydo_core::{
+    Answer, ComputeOp, Computed, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp,
+};
 use ensydo_kernel::keys::PARAMS_BEFORE;
 use serde_json::json;
 use zeroize::Zeroizing;
@@ -309,6 +318,81 @@ fn instance_asks_the_server_about_itself() {
         json!({"outcome":"instance","info":{"operatorName":"Ada","operatorEmail":"ada@example.org",
                "telemetry":"on","usageStats":true,"email":true,"fcm":false}})
     );
+}
+
+/// Runs `event` against a device's stored `meta` until nothing is open; its one Done. Local mode
+/// has no server, so any other request fails the test.
+fn on_device(meta: &mut BTreeMap<String, String>, seed: u8, event: serde_json::Value) -> Outcome {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([seed; 32]),
+        master_key: None,
+    });
+    let mut open = core.update(serde_json::from_value(event).unwrap());
+    let mut results = Vec::new();
+    while !open.is_empty() {
+        results.extend(done(&open));
+        let mut next = Vec::new();
+        for request in open {
+            let Some(id) = request.id else { continue };
+            let Effect::Storage(op) = &request.effect else {
+                panic!("only storage is asked: {request:?}")
+            };
+            let answer = match op {
+                StorageOp::GetMeta { key } => Answer::Meta {
+                    value: meta.get(key).cloned(),
+                },
+                StorageOp::SetMeta { key, value } => {
+                    meta.insert(key.clone(), value.clone());
+                    Answer::Done
+                }
+                other => panic!("not asked here: {other:?}"),
+            };
+            next.extend(core.resolve(id, answer).unwrap());
+        }
+        open = next;
+    }
+    assert_eq!(results.len(), 1, "{results:?}");
+    results.remove(0).1
+}
+
+fn start_local(user: &str) -> serde_json::Value {
+    json!({"feature":"account","event":"startLocal","now":1,"userId":user})
+}
+
+fn unlock(user: &str) -> serde_json::Value {
+    json!({"feature":"account","event":"unlock","now":1,"userId":user})
+}
+
+#[test]
+fn local_mode_starts_without_a_server_and_opens_again() {
+    let mut meta = BTreeMap::new();
+    let opened = Outcome::Unlocked { unlocked: true };
+    // Nothing to unlock before Get started.
+    assert_eq!(
+        on_device(&mut meta, 1, unlock("u1")),
+        Outcome::Unlocked { unlocked: false }
+    );
+    assert_eq!(on_device(&mut meta, 2, start_local("u1")), opened);
+    assert!(!meta.is_empty());
+    // The next cold start.
+    let kept = meta.clone();
+    assert_eq!(on_device(&mut meta, 3, unlock("u1")), opened);
+    // A second Get started opens the same key and writes no other.
+    assert_eq!(on_device(&mut meta, 4, start_local("u1")), opened);
+    assert_eq!(meta, kept);
+}
+
+#[test]
+fn local_mode_never_writes_over_a_key_it_cannot_open() {
+    let mut meta = BTreeMap::new();
+    on_device(&mut meta, 1, start_local("u1"));
+    let kept = meta.clone();
+    // Sealed for u1: another user id doesn't open it.
+    assert_eq!(
+        on_device(&mut meta, 2, start_local("u2")),
+        Outcome::Unlocked { unlocked: false }
+    );
+    assert_eq!(meta, kept);
 }
 
 /// The user's own safety code: the web's `fingerprint(await engine.shareIdentity())` for the

@@ -28,10 +28,10 @@ uniffi::setup_scaffolding!();
 // A panic must unwind across the boundary to Kotlin, where it becomes an exception
 // (panic_boundary.rs); with `panic = "abort"`, the workspace's release profile (for the WASM's
 // size), it would end the app. crates/dev/core-android.sh builds with the release profile
-// unwinding; any other Android build of this crate must too.
-#[cfg(all(target_os = "android", panic = "abort"))]
+// unwinding, apps/ios/scripts/core.sh the iOS one; any other build for a phone must too.
+#[cfg(all(any(target_os = "android", target_os = "ios"), panic = "abort"))]
 compile_error!(
-    "the Android core must unwind on a panic (CARGO_PROFILE_RELEASE_PANIC=unwind, as crates/dev/core-android.sh sets): with panic = \"abort\" a bug in the core ends the app instead of throwing a Kotlin exception"
+    "a phone's core must unwind on a panic (CARGO_PROFILE_RELEASE_PANIC=unwind, as crates/dev/core-android.sh and apps/ios/scripts/core.sh set): with panic = \"abort\" a bug in the core ends the app instead of throwing"
 );
 
 /// A refused call, as a Kotlin exception with a subclass per case, so a shell can follow the

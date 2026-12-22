@@ -1976,3 +1976,29 @@ fn an_undo_that_fails_partway_stays_to_try_again() {
     assert!(ids.contains(&"l1".to_owned()), "{ids:?}");
     assert!(w.fields("l1")["deletedAt"].is_null());
 }
+
+#[test]
+fn a_device_without_an_inbox_gets_one() {
+    let mut w = world(&[]);
+    let (made, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    assert_eq!(ids, std::slice::from_ref(&id));
+    assert_eq!(w.fields(&id)["name"], "Inbox");
+    assert_eq!(w.fields(&id)["inbox"], true);
+    // Asked again (every start does): the same one, nothing written.
+    let before = w.records.clone();
+    let (again, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    assert_eq!((again, ids, error), (Some(id), vec![], None));
+    assert_eq!(w.records, before);
+}
+
+#[test]
+fn an_inbox_from_another_device_stays_the_inbox() {
+    let mut w = world(&[
+        list("a1", &json!({})),
+        list("in", &json!({ "inbox": true })),
+    ]);
+    let (made, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    assert_eq!((made.as_deref(), ids, error), (Some("in"), vec![], None));
+}

@@ -37,6 +37,7 @@ use ensydo_kernel::repo::lists::{
 };
 use ensydo_kernel::repo::templates::duplicate_list;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
+use ensydo_kernel::view::{Record, inbox_id_of};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,6 +77,13 @@ pub enum Event {
         /// never shown as a list (`createList(…, { forRoutine: true })`); no looks are written.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         for_routine: bool,
+    },
+    /// Makes the Inbox when this device has none (`launch.svelte.ts` `inboxId`); one it has
+    /// already writes nothing. Its id comes back as `made`. With an account, send it after a
+    /// sync, so a new device doesn't make a second one.
+    EnsureInbox {
+        /// The time (ms).
+        now: i64,
     },
     /// Edit list's Save (`saveList` for a list that exists): what's given of its name, icon and
     /// colour (the web's dialog saves all three); and the description field under the list's
@@ -386,6 +394,7 @@ impl Event {
     fn now(&self) -> i64 {
         match self {
             Self::Create { now, .. }
+            | Self::EnsureInbox { now }
             | Self::Edit { now, .. }
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
@@ -698,6 +707,33 @@ async fn run(
                 looks.insert("layout".into(), Value::String("board".into()));
             }
             update_list(engine, &id, looks).await.map_err(err)?;
+        }
+        Event::EnsureInbox { .. } => {
+            let records = engine
+                .storage
+                .list_records()
+                .await
+                .map_err(|e| e.to_string())?;
+            let lists: Vec<Record> = records
+                .into_iter()
+                .map(|r| Record {
+                    id: r.id,
+                    space_id: r.space_id,
+                    payload: r.payload,
+                })
+                .collect();
+            if let Some(id) = inbox_id_of(&lists) {
+                *made.list = Some(id);
+                return Ok(None);
+            }
+            let order = order_between(None, None).map_err(|e| e.to_string())?;
+            let mut values = Obj::new();
+            values.insert("name".into(), Value::String("Inbox".into()));
+            values.insert("order".into(), Value::String(order));
+            values.insert("inbox".into(), Value::Bool(true));
+            let id = create_list(engine, &values, None).await.map_err(err)?;
+            *made.list = Some(id.clone());
+            wrote.push(id);
         }
         Event::Edit {
             id,
