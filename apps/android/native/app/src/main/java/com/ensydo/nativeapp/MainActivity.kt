@@ -6,9 +6,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.os.Bundle
-import android.os.Process
 import android.os.StrictMode
-import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -41,11 +39,13 @@ import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
+import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartMarks.mark("activity")
         // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
         // app's theme; it goes as the first frame draws (holdFirstFrame).
         installSplashScreen()
@@ -105,7 +105,8 @@ class MainActivity : ComponentActivity() {
                         if (!reported) {
                             reported = true
                             reportFullyDrawn()
-                            Log.i("EnsydoStart", "listPainted ${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()} ms")
+                            Log.i("EnsydoStart", "listPainted ${StartMarks.now()} ms")
+                            Log.i("EnsydoStart", "steps ${StartMarks.report()}")
                         }
                     }
                     // Reminders need the permission to show (Android 13 on): asked once, with why first,
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
             override fun onPreDraw(): Boolean {
                 if (!lookApplied) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
+                StartMarks.mark("frame")
                 return true
             }
         })

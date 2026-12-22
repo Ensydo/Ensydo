@@ -138,6 +138,7 @@ import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.core.StartMarks
 
 /** A section heading's height; the sticky heading is placed by it. */
 internal val HEAD_HEIGHT = 40.dp
@@ -184,7 +185,10 @@ fun ListPageScreen(
     LaunchedEffect(ui, described) { ui.listDescribed = described }
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // The first content is on its way to the screen: the cold-start report waits for it.
-    if (state is ScreenState.Ready) LaunchedEffect(Unit) { onPainted() }
+    if (state is ScreenState.Ready) LaunchedEffect(Unit) {
+        StartMarks.mark("composed")
+        onPainted()
+    }
     val folded by vm.folded.collectAsState()
     val sections = remember(vm) { SectionActions(vm::renameSection, vm::moveSection, vm::deleteSection, vm::addSection, vm.added) }
     val look by vm.look.collectAsState()

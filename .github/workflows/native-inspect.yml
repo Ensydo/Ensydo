@@ -37,6 +37,14 @@ on:
       run:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
         default: ''
+      what:
+        description: Run the steps, time cold starts (inspect/start.sh), or record the baseline profile
+        type: choice
+        options: [steps, start, record]
+        default: steps
+      compare:
+        description: With start, the ID of an earlier run whose APK is timed beside this one's, as "before"
+        default: ''
       label:
         description: What this run is for, shown in its name
         default: ''
@@ -47,6 +55,7 @@ jobs:
     uses: ./.github/workflows/native-app.yml
     with:
       parts: true
+      readable: ${{ inputs.what == 'record' }}
 
   inspect:
     needs: build
@@ -72,6 +81,15 @@ jobs:
           path: ${{ runner.temp }}
           run-id: ${{ inputs.run || github.run_id }}
           github-token: ${{ github.token }}
+      - name: Download the APK to compare with
+        if: ${{ inputs.what == 'start' && inputs.compare != '' }}
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}/before
+          run-id: ${{ inputs.compare }}
+          github-token: ${{ github.token }}
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
@@ -85,6 +103,7 @@ jobs:
             echo "::warning::No ffmpeg: the recordings come as MP4 only, without their frames as pictures."
 
       - name: Inspect
+        if: ${{ inputs.what == 'steps' }}
         timeout-minutes: 30
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
@@ -97,6 +116,20 @@ jobs:
           INSPECT_LANGUAGE: ${{ inputs.language }}
         run: apps/android/native/inspect/inspect.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect"
 
+      - name: Cold starts
+        if: ${{ inputs.what != 'steps' }}
+        timeout-minutes: 35
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+          START_TRACE: '1'
+          START_RECORD: ${{ inputs.what == 'record' && '1' || '' }}
+        run: |
+          apks=(after="$RUNNER_TEMP/ensydo-native.apk")
+          if [ -f "$RUNNER_TEMP/before/ensydo-native.apk" ]; then apks=(before="$RUNNER_TEMP/before/ensydo-native.apk" "${apks[@]}"); fi
+          apps/android/native/inspect/start.sh "$RUNNER_TEMP/inspect" "${apks[@]}"
+
       - name: Upload what it saw
         timeout-minutes: 5
         if: ${{ always() }}
@@ -106,5 +139,6 @@ jobs:
           path: |
             ${{ runner.temp }}/inspect
             !${{ runner.temp }}/inspect/cli-home
+            !${{ runner.temp }}/inspect/*.apk
           if-no-files-found: ignore
           retention-days: 14

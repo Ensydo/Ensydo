@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
+import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -196,6 +197,7 @@ class ListViewModel(
                 "loading" -> _state.value
                 "missing" -> ScreenState.Missing.also { isBoard?.value = false }
                 else -> ScreenState.Ready(ListModel.parse(requireNotNull(json))).also {
+                    StartMarks.mark("model")
                     isBoard?.value = it.model.board
                     // The core applies the width the drag ended on: the columns follow its model again.
                     _columnWidth.compareAndSet(it.model.options.columnWidth, null)
