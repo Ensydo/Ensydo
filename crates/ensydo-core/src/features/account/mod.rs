@@ -32,6 +32,10 @@ pub mod passkeys;
 #[cfg(feature = "screens")]
 mod recover;
 #[cfg(feature = "screens")]
+mod recovery;
+#[cfg(feature = "screens")]
+pub mod recovery_check;
+#[cfg(feature = "screens")]
 pub mod reset_link;
 #[cfg(feature = "screens")]
 pub mod two_step;
@@ -303,6 +307,57 @@ pub enum Event {
         email: String,
         /// Its password.
         password: Password,
+    },
+    /// Makes a new recovery key (`account.newRecoveryKey`, KeySettings.svelte): the current
+    /// password proves who it is (`POST /auth/password/verify`, the web's "Confirm it's you",
+    /// which replacing the key blob needs) and must open the account's key blob to the master key
+    /// in memory (`confirmSecret`: else `wrong_password`). The key is wrapped around the master
+    /// key and kept, with the blob as it was checked, until [`Event::SaveRecoveryKey`]; the
+    /// outcome holds it, to show (`locked` while locked).
+    #[cfg(feature = "screens")]
+    NewRecoveryKey {
+        /// The time.
+        now: i64,
+        /// The account's email.
+        email: String,
+        /// The current password.
+        current: Password,
+    },
+    /// Saves the key [`Event::NewRecoveryKey`] made, typed in again (`typed`: it must open the
+    /// new slot, else `not_same`): its slot replaces the blob's (`replaceRecoverySlot`) unless
+    /// another device changed the blob since it was checked (`keys_changed`; the old key still
+    /// works). The recovery key checks start over ([`recovery_check::made_new`]).
+    #[cfg(feature = "screens")]
+    SaveRecoveryKey {
+        /// The time.
+        now: i64,
+        /// The key typed in again.
+        typed: Password,
+    },
+    /// The recovery key check (`account.checkRecoveryKey`, RecoveryCheckDialog.svelte): whether
+    /// `typed` opens the account's recovery slot to the master key in memory. Changes nothing
+    /// and sends nothing, except the check's schedule on a right answer
+    /// ([`recovery_check::checked`]).
+    #[cfg(feature = "screens")]
+    CheckRecoveryKey {
+        /// The time.
+        now: i64,
+        /// The key typed.
+        typed: Password,
+    },
+    /// Whether the recovery key check is due now (`showRecoveryCheck`); the first time the
+    /// account is seen, its schedule starts instead ([`recovery_check::start_from`]).
+    #[cfg(feature = "screens")]
+    RecoveryCheckDue {
+        /// The time.
+        now: i64,
+    },
+    /// The check's Not now, ✕ or I can't find it: it asks again in a week
+    /// ([`recovery_check::later`]).
+    #[cfg(feature = "screens")]
+    RecoveryCheckLater {
+        /// The time.
+        now: i64,
     },
     /// What the server offers (`GET /api/auth/methods`, the web's `getAuthMethods`): open sign-up,
     /// sign-up by invitation only, password reset by email.
@@ -674,6 +729,12 @@ impl Event {
             | Self::AskLink { now, .. }
             | Self::CheckLink { now }
             | Self::DropLink { now } => *now,
+            #[cfg(feature = "screens")]
+            Self::NewRecoveryKey { now, .. }
+            | Self::SaveRecoveryKey { now, .. }
+            | Self::CheckRecoveryKey { now, .. }
+            | Self::RecoveryCheckDue { now }
+            | Self::RecoveryCheckLater { now } => *now,
         }
     }
 
@@ -701,6 +762,16 @@ impl Event {
             Self::TurnOffTwoStep { .. } => Call::TurnOffTwoStep,
             #[cfg(feature = "screens")]
             Self::ReauthPassword { .. } => Call::ReauthPassword,
+            #[cfg(feature = "screens")]
+            Self::NewRecoveryKey { .. } => Call::NewRecoveryKey,
+            #[cfg(feature = "screens")]
+            Self::SaveRecoveryKey { .. } => Call::SaveRecoveryKey,
+            #[cfg(feature = "screens")]
+            Self::CheckRecoveryKey { .. } => Call::CheckRecoveryKey,
+            #[cfg(feature = "screens")]
+            Self::RecoveryCheckDue { .. } => Call::RecoveryCheckDue,
+            #[cfg(feature = "screens")]
+            Self::RecoveryCheckLater { .. } => Call::RecoveryCheckLater,
             Self::Methods { .. } => Call::Methods,
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
@@ -808,6 +879,21 @@ pub enum Call {
     /// [`Event::ReauthPassword`]
     #[cfg(feature = "screens")]
     ReauthPassword,
+    /// [`Event::NewRecoveryKey`]
+    #[cfg(feature = "screens")]
+    NewRecoveryKey,
+    /// [`Event::SaveRecoveryKey`]
+    #[cfg(feature = "screens")]
+    SaveRecoveryKey,
+    /// [`Event::CheckRecoveryKey`]
+    #[cfg(feature = "screens")]
+    CheckRecoveryKey,
+    /// [`Event::RecoveryCheckDue`]
+    #[cfg(feature = "screens")]
+    RecoveryCheckDue,
+    /// [`Event::RecoveryCheckLater`]
+    #[cfg(feature = "screens")]
+    RecoveryCheckLater,
     /// [`Event::Methods`]
     Methods,
     /// [`Event::SignUpCode`]
@@ -1087,6 +1173,27 @@ pub enum Outcome {
     /// change that asked for it can go again.
     #[cfg(feature = "screens")]
     Reauthed,
+    /// [`Event::NewRecoveryKey`]: the new key, to show until it's typed in again (never stored).
+    #[cfg(feature = "screens")]
+    RecoveryKey {
+        /// It.
+        recovery_key: Sensitive,
+    },
+    /// [`Event::SaveRecoveryKey`]: the new key replaced the old one.
+    #[cfg(feature = "screens")]
+    RecoveryKeySaved,
+    /// [`Event::CheckRecoveryKey`]: whether the key typed is the account's.
+    #[cfg(feature = "screens")]
+    RecoveryKeyChecked {
+        /// Whether it is.
+        right: bool,
+    },
+    /// [`Event::RecoveryCheckDue`], [`Event::RecoveryCheckLater`]: whether to ask now.
+    #[cfg(feature = "screens")]
+    RecoveryCheck {
+        /// Whether to.
+        due: bool,
+    },
     /// [`Event::Methods`]: what the server offers.
     Methods {
         /// Anyone may sign up with a password.
@@ -1291,6 +1398,9 @@ pub struct State {
     reset_key: Rc<RefCell<Option<ResetKey>>>,
     #[cfg(feature = "screens")]
     recover: Rc<RefCell<Option<recover::Waiting>>>,
+    /// A new recovery key's slot until it's saved ([`Event::NewRecoveryKey`]).
+    #[cfg(feature = "screens")]
+    recovery: Rc<RefCell<Option<recovery::NewRecovery>>>,
 }
 
 impl std::fmt::Debug for State {
@@ -1300,6 +1410,8 @@ impl std::fmt::Debug for State {
             .field("reset_key", &self.reset_key.borrow().is_some());
         #[cfg(feature = "screens")]
         d.field("recover", &self.recover.borrow().is_some());
+        #[cfg(feature = "screens")]
+        d.field("recovery", &self.recovery.borrow().is_some());
         d.finish()
     }
 }
@@ -1313,6 +1425,13 @@ impl Random for Rng {
     }
 }
 
+/// A time in ms as JS keeps it.
+#[cfg(feature = "screens")]
+#[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+fn ms(now: i64) -> f64 {
+    now as f64
+}
+
 /// What a flow works with.
 struct Ctx {
     api: Api,
@@ -1324,6 +1443,11 @@ struct Ctx {
     /// A sign-in waiting for its recovery key.
     #[cfg(feature = "screens")]
     recover: Rc<RefCell<Option<recover::Waiting>>>,
+    #[cfg(feature = "screens")]
+    recovery: Rc<RefCell<Option<recovery::NewRecovery>>>,
+    /// The event's time (ms).
+    #[cfg(feature = "screens")]
+    now: f64,
     /// The engine's gate and slot ([`Host::engine_handle`]): signing out stops it.
     engine: (Gate, Rc<RefCell<Option<Rc<Engine>>>>),
 }
@@ -1347,6 +1471,10 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
         reset_key: Rc::clone(&state.reset_key),
         #[cfg(feature = "screens")]
         recover: Rc::clone(&state.recover),
+        #[cfg(feature = "screens")]
+        recovery: Rc::clone(&state.recovery),
+        #[cfg(feature = "screens")]
+        now: ms(event.now()),
         engine: host.engine_handle(),
     };
     host.spawn_task(async move {
@@ -1443,6 +1571,18 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             two_step::reauth(&ctx.api, &email, &password).await?;
             Ok(Outcome::Reauthed)
         }
+        #[cfg(feature = "screens")]
+        Event::NewRecoveryKey { email, current, .. } => {
+            recovery::new_recovery_key(ctx, &email, &current).await
+        }
+        #[cfg(feature = "screens")]
+        Event::SaveRecoveryKey { typed, .. } => recovery::save_recovery_key(ctx, &typed).await,
+        #[cfg(feature = "screens")]
+        Event::CheckRecoveryKey { typed, .. } => recovery::check_recovery_key(ctx, &typed).await,
+        #[cfg(feature = "screens")]
+        Event::RecoveryCheckDue { .. } => recovery::recovery_check_due(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::RecoveryCheckLater { .. } => recovery::recovery_check_later(ctx).await,
         Event::Methods { .. } => {
             let json = ctx.api.ok(Method::Get, "/auth/methods", None).await?;
             let flag = |k: &str| json.get(k).and_then(Value::as_bool).unwrap_or(false);
