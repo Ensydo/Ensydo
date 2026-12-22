@@ -40,8 +40,11 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
-    /// The server paths asked.
+    /// The server requests asked, as `METHOD path`.
     asked: Vec<String>,
+    /// The spaces the server answers for, with their people (`GET …/members`); every other
+    /// request about them is answered 200. The rest is offline.
+    online: BTreeMap<String, Value>,
 }
 
 impl World {
@@ -103,6 +106,7 @@ impl World {
             notes: Vec::new(),
             now,
             asked: Vec::new(),
+            online: BTreeMap::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -156,11 +160,32 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
-                // Offline: the server isn't reached (a list into an area asks for its people).
-                Effect::Server(ServerOp::Fetch { path, .. }) => {
-                    self.asked.push(path.clone());
-                    Answer::Failed {
-                        message: "offline".into(),
+                // Offline but for the spaces `online` names (a list into an area asks for its
+                // people).
+                Effect::Server(ServerOp::Fetch {
+                    method, path, body, ..
+                }) => {
+                    let method = format!("{method:?}").to_uppercase();
+                    self.asked.push(format!("{method} {path}"));
+                    let space = path
+                        .strip_prefix("/spaces/")
+                        .and_then(|p| p.split('/').next());
+                    match space.and_then(|id| self.online.get(id)) {
+                        // A key's rotation syncs before and after.
+                        None if !self.online.is_empty() && path.starts_with("/sync/") => {
+                            self.sync(path, body)
+                        }
+                        Some(people) => Answer::Response {
+                            status: 200,
+                            body: if path.ends_with("/members") {
+                                serde_json::to_vec(people).unwrap()
+                            } else {
+                                b"{}".to_vec()
+                            },
+                        },
+                        None => Answer::Failed {
+                            message: "offline".into(),
+                        },
                     }
                 }
                 other => panic!("not a storage request: {other:?}"),
@@ -170,6 +195,56 @@ impl World {
                 .resolve_at(r.id.unwrap(), self.now, answer)
                 .unwrap();
             self.take(requests);
+        }
+    }
+
+    /// The sync endpoints, online: every push accepted, a pull brings the spaces the last one saw.
+    fn sync(&mut self, path: &str, body: &[u8]) -> Answer {
+        use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse};
+        use ensydo_types::wire::{decode_wire, encode_wire};
+        let body = if path == "/sync/push" {
+            let request: PushRequest = decode_wire(body).unwrap();
+            let accepted = request
+                .records
+                .iter()
+                .map(|r| Accepted {
+                    space_id: r.space_id.clone(),
+                    id: r.id.clone(),
+                    seq: 2,
+                })
+                .collect();
+            encode_wire(&PushResponse {
+                accepted,
+                conflicts: vec![],
+                purged: vec![],
+                deleted_spaces: vec![],
+                refused: None,
+                full: None,
+                paused: None,
+            })
+        } else {
+            let mut spaces: Vec<Value> = self
+                .meta
+                .get("spaces")
+                .map(|s| serde_json::from_str(s).unwrap())
+                .unwrap_or_default();
+            spaces.push(json!({ "id": "u1", "kind": "personal", "role": "owner", "members": 1 }));
+            encode_wire(&PullResponse {
+                spaces: serde_json::from_value(json!(spaces)).unwrap(),
+                records: vec![],
+                purged: vec![],
+                cursors: ensydo_types::js::Record(vec![]),
+                more: false,
+                epoch: Some("e1".into()),
+                restart: None,
+                shares: None,
+                identity: None,
+                trash: None,
+            })
+        };
+        Answer::Response {
+            status: 200,
+            body: body.unwrap(),
         }
     }
 
@@ -326,13 +401,17 @@ fn world(records: &[LocalRecord]) -> World {
 
 /// The Done of a lists call: what it made and wrote, and its error.
 fn done(notes: &[SyncOp]) -> (Option<String>, Vec<String>, Option<String>) {
-    match notes.first() {
-        Some(SyncOp::Done {
-            call: Call::Lists { made, ids, .. },
-            error,
-        }) => (made.clone(), ids.clone(), error.clone()),
-        other => panic!("no lists Done first: {other:?}"),
-    }
+    // (Online, a sync's status may come first.)
+    notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Lists { made, ids, .. },
+                error,
+            } => Some((made.clone(), ids.clone(), error.clone())),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no lists Done: {notes:?}"))
 }
 
 // @feature:lists.create
@@ -1754,7 +1833,8 @@ fn a_list_into_a_shared_area_gets_its_parent_for_everyone_and_out_of_it_loses_it
 }
 
 // "Stop sharing" to a move out of the shared area that shares it: the list leaves the area,
-// then its people are asked for to remove them (offline here: the move stays, the error says why).
+// then its people are asked for to remove them (offline here: the move stays, the error says why
+// and the Done names the list, so the shell can point to its Share sheet).
 // @feature:areas.share-confirm
 #[test]
 fn a_list_moved_out_of_its_shared_area_with_stop_asks_for_its_people_to_remove_them() {
@@ -1763,6 +1843,53 @@ fn a_list_moved_out_of_its_shared_area_with_stop_asks_for_its_people_to_remove_t
         list("l1", &json!({ "parent": "s1", "sharedParent": "s1" })),
     ]);
     spaces(&mut w, &[("s1", "owner", 2), ("l1", "owner", 2)]);
+    let notes = w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+        stop: true,
+    });
+    let (_, ids, error) = done(&notes);
+    assert!(w.fields("l1")["parent"].is_null());
+    assert!(ids.contains(&"l1".to_owned()), "{ids:?}");
+    assert_eq!(w.asked, ["GET /spaces/l1/members"]);
+    assert_eq!(error.as_deref(), Some("unreachable"));
+    assert!(notes.iter().any(|n| matches!(
+        n,
+        SyncOp::Done { call: Call::Lists { unshare: Some(l), .. }, .. } if l == "l1"
+    )));
+}
+
+/// `l1`, the user's, shared through area `s1` with Bob (`u2`) and Carol invited (`u3`); the
+/// server answers for `l1`.
+fn shared_through_its_area(more: &[LocalRecord]) -> World {
+    let mut records = vec![
+        area("s1"),
+        list("l1", &json!({ "parent": "s1", "sharedParent": "s1" })),
+    ];
+    records.extend_from_slice(more);
+    let mut w = world(&records);
+    spaces(&mut w, &[("s1", "owner", 2), ("l1", "owner", 2)]);
+    let person =
+        |id: &str, role: &str| json!({ "id": id, "email": null, "publicKey": "", "role": role });
+    w.online.insert(
+        "l1".into(),
+        json!({
+            "members": [person("u1", "owner"), person("u2", "editor")],
+            "invited": [{ "id": "u3", "email": "carol@example.com", "publicKey": "",
+                          "role": "viewer", "invitedBy": "u1" }],
+        }),
+    );
+    w
+}
+
+// Online, Stop sharing removes everyone in the list and withdraws the invitations, the user
+// aside (`confirmAreaMove('stop')`).
+// @feature:areas.share-confirm
+#[test]
+fn stop_sharing_removes_its_members_and_invited_but_not_the_user() {
+    let mut w = shared_through_its_area(&[]);
     let (_, ids, error) = done(&w.lists(ListsEvent::MoveToArea {
         now: NOON,
         id: "l1".into(),
@@ -1770,14 +1897,74 @@ fn a_list_moved_out_of_its_shared_area_with_stop_asks_for_its_people_to_remove_t
         to: None,
         stop: true,
     }));
+    assert_eq!(error, None, "{:?}", w.asked);
     assert!(w.fields("l1")["parent"].is_null());
     assert!(ids.contains(&"l1".to_owned()), "{ids:?}");
-    assert!(
-        w.asked.iter().any(|p| p.ends_with("/spaces/l1/members")),
-        "{:?}",
-        w.asked
-    );
-    assert_eq!(error.as_deref(), Some("unreachable"));
+    let removed: Vec<&str> = w
+        .asked
+        .iter()
+        .filter_map(|a| a.strip_prefix("DELETE /spaces/l1/members/"))
+        .collect();
+    assert_eq!(removed, ["u2", "u3"], "{:?}", w.asked);
+}
+
+// A list shared inside it whose people can't be removed (offline for it): the Remove flow's
+// code, for the shell to word.
+// @feature:areas.share-confirm
+#[test]
+fn stop_sharing_that_leaves_them_in_a_list_inside_says_still_in_lists() {
+    let mut w =
+        shared_through_its_area(&[list("l2", &json!({ "parent": "l1", "sharedParent": "l1" }))]);
+    let (_, _, error) = done(&w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: None,
+        to: None,
+        stop: true,
+    }));
+    assert_eq!(error.as_deref(), Some("still_in_lists"), "{:?}", w.asked);
+}
+
+// Stop sharing only answers the question a move asks: the user's own list out of the shared area
+// that shares it. Any other `stop` fails before anything moves or anyone is asked for.
+// @feature:areas.share-confirm
+#[test]
+fn stop_is_refused_for_a_move_that_doesnt_leave_a_shared_area_of_the_users() {
+    // Not shared through an area; someone else's; into the area that shares it.
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str, u32)], Option<&'a str>);
+    let cases: [Case<'_>; 4] = [
+        ("l3", &[("s1", "owner", 2)], None),
+        ("l4", &[("a1", "owner", 1), ("l4", "owner", 1)], Some("s1")),
+        ("l1", &[("s1", "owner", 2), ("l1", "editor", 2)], None),
+        ("l1", &[("s1", "owner", 2), ("l1", "owner", 2)], Some("s1")),
+    ];
+    for (id, roles, to) in cases {
+        let mut w = world(&[
+            area("s1"),
+            area("a1"),
+            list("l1", &json!({ "parent": "s1", "sharedParent": "s1" })),
+            list("l3", &json!({})),
+            list("l4", &json!({ "parent": "a1", "sharedParent": "a1" })),
+        ]);
+        spaces(&mut w, roles);
+        let parent = w.fields(id)["parent"].clone();
+        let (_, ids, error) = done(&w.lists(ListsEvent::MoveToArea {
+            now: NOON,
+            id: id.into(),
+            area: to.map(Into::into),
+            to: None,
+            stop: true,
+        }));
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("Can't stop sharing")),
+            "{id} {to:?}: {error:?}"
+        );
+        assert_eq!(w.fields(id)["parent"], parent, "{id} {to:?}");
+        assert!(ids.is_empty(), "{id} {to:?}: {ids:?}");
+        assert!(w.asked.is_empty(), "{id} {to:?}: {:?}", w.asked);
+    }
 }
 
 // @feature:areas.move-list

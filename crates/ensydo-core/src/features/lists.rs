@@ -482,6 +482,11 @@ pub fn update(
         Event::Export { kind, .. } => Some(*kind),
         _ => None,
     };
+    // A Stop sharing's every end names its list, so the shell knows a failure as its own.
+    let unshare = match &event {
+        Event::MoveToArea { id, stop: true, .. } => Some(id.clone()),
+        _ => None,
+    };
     let undid = match &event {
         Event::Undo { undo, .. } => Some(*undo),
         _ => None,
@@ -592,6 +597,7 @@ pub fn update(
                 added,
                 exported,
                 export: export_kind,
+                unshare,
                 ids: wrote,
                 undo,
                 undid,
@@ -970,11 +976,13 @@ async fn run(
                 Rc::clone(on.engine),
                 on.flows,
                 on.bridge,
-                (&id, area.as_deref(), to),
+                (&id, area.as_deref(), to, stop),
                 wrote,
             )
             .await?;
             if stop {
+                // On a failure (offline) it has moved but stays shared: the Done's `unshare`
+                // tells the shell, which points to its Share sheet to remove them there.
                 on.flows
                     .stop_sharing(Rc::clone(on.engine), on.bridge, &id)
                     .await?;
