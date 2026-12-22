@@ -67,9 +67,13 @@ fun cardActionEntries(
         if (card.dates?.start != null) {
             add(
                 CardMenuEntry("add-to-calendar", addToCalendar, LucidePaths.CalendarPlus) {
-                    val input = TaskCalendarModel.input(task.id, System.currentTimeMillis())
+                    // The tap only takes the time: the reader's input is built off the main thread.
+                    val now = System.currentTimeMillis()
+                    val id = task.id
                     scope.launch {
-                        val event = withContext(Dispatchers.Default) { calls.calendar(input)?.let(TaskCalendarModel::parse) }
+                        val event = withContext(Dispatchers.Default) {
+                            calls.calendar(TaskCalendarModel.input(id, now))?.let(TaskCalendarModel::parse)
+                        }
                         if (event != null) calls.addToCalendar(context, event)
                     }
                 },
