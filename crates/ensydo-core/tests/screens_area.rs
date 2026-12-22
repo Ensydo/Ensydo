@@ -10,7 +10,7 @@
 
 use ensydo_core::screens::area::{self, AreaBoardScreen, AreaScreen};
 use ensydo_core::screens::board::ColumnKey;
-use ensydo_core::screens::list::{Layout, ListLook};
+use ensydo_core::screens::list::{DoneMode, Layout, ListLook};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{self, Cx, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
@@ -72,6 +72,15 @@ fn page(records: Vec<Record>, id: &str) -> Option<AreaScreen> {
 }
 
 fn page_with(records: Vec<Record>, spaces: &[SpaceInfo], id: &str) -> Option<AreaScreen> {
+    page_look(records, spaces, id, &ListLook::default())
+}
+
+fn page_look(
+    records: Vec<Record>,
+    spaces: &[SpaceInfo],
+    id: &str,
+    look: &ListLook,
+) -> Option<AreaScreen> {
     let watched = IndexMap::new();
     let view = project(
         records,
@@ -81,7 +90,7 @@ fn page_with(records: Vec<Record>, spaces: &[SpaceInfo], id: &str) -> Option<Are
             watched: &watched,
         },
     );
-    area::build(&view, &cx(), spaces, id, &ListLook::default())
+    area::build(&view, &cx(), spaces, id, look)
 }
 
 fn board(records: Vec<Record>, id: &str, look: &ListLook) -> Option<AreaBoardScreen> {
@@ -224,9 +233,60 @@ fn the_area_screens_key() {
         key,
         ScreenKey::Area {
             id: "home".into(),
-            look: Default::default()
+            look: ListLook::default(),
         }
     );
+}
+
+// With the Completed chip on (the area's look), each open task's completed subtasks show under
+// it, and the area's own completed tasks in a Completed section; the chip counts both, on or off.
+// @feature:areas.page
+#[test]
+fn the_completed_chip_shows_completed_subtasks_under_their_tasks_and_the_areas_own() {
+    let at = json!({ "completedAt": "2026-12-14T00:00:00.000Z" });
+    let records = || {
+        vec![
+            area_rec("home", "a"),
+            in_area("chores", "a", "home", &json!({})),
+            task("t1", "chores", "a", &json!({})),
+            task("s1", "chores", "b", &json!({ "parent": "t1" })),
+            task(
+                "s2",
+                "chores",
+                "c",
+                &json!({ "parent": "t1", "completedAt": "2026-12-14T00:00:00.000Z" }),
+            ),
+            task("done", "chores", "d", &at),
+            task("own", "home", "a", &at),
+        ]
+    };
+    let off = page(records(), "home").unwrap();
+    assert_eq!(off.done_mode, DoneMode::Off);
+    assert_eq!(off.done_total, 2);
+    assert!(off.done.is_empty());
+    assert_eq!(
+        parts(&off),
+        vec![("chores".into(), vec!["t1:0".into(), "s1:1".into()])]
+    );
+    let look = ListLook {
+        show_done: Some(true),
+        done_section: Some(true),
+        ..ListLook::default()
+    };
+    let on = page_look(records(), &[], "home", &look).unwrap();
+    assert_eq!(on.done_mode, DoneMode::Section);
+    assert_eq!(on.done_total, 2);
+    assert_eq!(
+        parts(&on),
+        vec![(
+            "chores".into(),
+            vec!["t1:0".into(), "s1:1".into(), "s2:1".into()]
+        )]
+    );
+    // Its open count stays the open tasks'.
+    assert_eq!(on.lists[0].open, 1);
+    let own: Vec<&str> = on.done.iter().map(|r| r.task.id.as_str()).collect();
+    assert_eq!(own, ["own"]);
 }
 
 fn space(id: &str, role: SpaceRole, members: u32) -> SpaceInfo {
@@ -481,7 +541,7 @@ fn shown_parts(core: &Core, key: &ScreenKey) -> Vec<(String, Vec<String>)> {
 fn the_shown_page_follows_its_lists_tasks_alone() {
     let key = ScreenKey::Area {
         id: "home".into(),
-        look: Default::default(),
+        look: ListLook::default(),
     };
     let records = vec![
         area_rec("home", "a"),

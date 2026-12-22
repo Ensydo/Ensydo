@@ -1,9 +1,10 @@
 //! An area's page (`apps/web` `MainPane.svelte` with an area shown, `SublistSections.svelte`;
 //! `model.svelte.ts` `sublists`, from `areas.svelte.ts` `sidebarAreas`): a part per list of the
 //! area, in the sidebar's order, each with its open top-level tasks in their order and their open
-//! subtasks under them. No view options apply, nothing is pinned apart, nothing completed shows;
-//! a part's heading opens its list. Not yet ported: completed subtasks under their tasks and
-//! the page's Done section (the web's `SublistSections` with completed tasks shown).
+//! subtasks under them. No view options apply, nothing is pinned apart; a part's heading opens its
+//! list. With the Completed chip on (the area's look, `model.doneSubtasksShown`), each open task's
+//! completed subtasks show under it, and the area's own completed tasks (`listDone`) in a
+//! Completed section at the end.
 //!
 //! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], a column per list
 //! with that list's sections inside.
@@ -44,6 +45,15 @@ pub struct AreaScreen {
     /// View options as they apply to its board: no grouping (the columns are the lists) and no
     /// Completed column; its sorting sorts each column's sections.
     pub options: ListOptions,
+    /// The Completed chip, as the area's look says (off, inline or section).
+    pub done_mode: DoneMode,
+    /// What the chip counts: the completed subtasks of open tasks in its lists, and the area's
+    /// own completed tasks (`listDone`, `doneSubtasks`); the chip shows while it's on or this isn't 0.
+    pub done_total: u32,
+    /// The area's own completed tasks (in the list's order of completed ones) while the chip is
+    /// on: the Completed section.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<ListRow>,
 }
 
 /// An area as a board (`AreaBoardView.svelte`): a column per list.
@@ -107,7 +117,8 @@ pub struct AreaPart {
     pub color: Option<String>,
     /// Its open top-level tasks.
     pub open: u32,
-    /// Those tasks in the list's order, each followed by its open subtasks (`depth` > 0).
+    /// Those tasks in the list's order, each followed by its open subtasks (`depth` > 0), and
+    /// its completed ones while the Completed chip is on.
     pub rows: Vec<ListRow>,
 }
 
@@ -174,8 +185,8 @@ pub(super) fn lists_of(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Optio
     )
 }
 
-/// Area `id`'s page; `None` when it isn't an area (or is gone). `spaces`: the stored roles;
-/// `look`: how this device shows it.
+/// Area `id`'s page, as `look` shows it; `None` when it isn't an area (or is gone). `spaces`: the
+/// stored roles.
 #[must_use]
 pub fn build(
     view: &ViewData,
@@ -225,16 +236,46 @@ pub(super) fn build_with(
     id: &str,
     look: &ListLook,
 ) -> Option<AreaScreen> {
+    let done_mode = match (
+        look.show_done.unwrap_or(false),
+        look.done_section
+            .or(look.default_done_section)
+            .unwrap_or(false),
+    ) {
+        (false, _) => DoneMode::Off,
+        (true, true) => DoneMode::Section,
+        (true, false) => DoneMode::Inline,
+    };
+    let shown = done_mode != DoneMode::Off;
+    // A completed task whose parent is open (`doneSubtasks`).
+    let under_open = |t: &Obj| {
+        text(t, "parent")
+            .filter(|p| !p.is_empty())
+            .and_then(|p| view.tasks.get(p.as_str()))
+            .is_some_and(|p| !truthy(p.get("completedAt")))
+    };
+    let mut done_total = 0usize;
     let all = listed(view, spaces);
     let lists = members(view, &all, spaces, id)?
         .into_iter()
         .filter_map(|l| view.all_lists.get(&l.id).map(|list| (l, list)))
         .map(|(l, list)| {
-            let open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
+            let mut open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
+            let done_sub: Vec<&Obj> = list
+                .done
+                .iter()
+                .filter_map(|t| view.tasks.get(t))
+                .filter(|t| under_open(t))
+                .collect();
+            done_total += done_sub.len();
+            if shown {
+                open.extend(done_sub);
+            }
             // `!t.parent`: an empty parent is none.
             let top_level = |t: &Obj| text(t, "parent").is_none_or(|p| p.is_empty());
             // Each top-level task with its subtasks under it (`list_rows` with no sections), in
-            // the list's order: pinned ones keep their place (the page doesn't pin apart).
+            // the list's order: pinned ones keep their place (the page doesn't pin apart). Completed
+            // subtasks (while shown) go under their open parents.
             let mut tops: Vec<(usize, Vec<tasks::ListRow>)> = Vec::new();
             for r in list_rows(&[], &open) {
                 if r.depth == 0 {
@@ -246,7 +287,10 @@ pub(super) fn build_with(
             }
             tops.retain(|(i, _)| open.get(*i).is_some_and(|t| top_level(t)));
             tops.sort_by_key(|(i, _)| *i);
-            let count = tops.len();
+            let count = tops
+                .iter()
+                .filter(|(i, _)| open.get(*i).is_some_and(|t| !truthy(t.get("completedAt"))))
+                .count();
             let laid = tops
                 .into_iter()
                 .flat_map(|(_, block)| block)
@@ -273,6 +317,33 @@ pub(super) fn build_with(
         .collect();
     let area = view.all_lists.get(id)?;
     let (_, layout, options) = arranged(&area.fields, look);
+    // The area's own completed tasks (`listDone`), in the order the list keeps them.
+    let own: Vec<&Obj> = area
+        .done
+        .iter()
+        .filter_map(|t| view.tasks.get(t))
+        .filter(|t| {
+            text(t, "parent").is_none_or(|p| p.is_empty())
+                || text(t, "parent")
+                    .and_then(|p| view.tasks.get(p.as_str()))
+                    .is_some_and(|p| truthy(p.get("completedAt")))
+        })
+        .collect();
+    done_total += own.len();
+    let done = if shown {
+        own.into_iter()
+            .map(|t| ListRow {
+                section: None,
+                pinned: false,
+                depth: 0,
+                apart: None,
+                task: rows.row(t),
+                description: None,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Some(AreaScreen {
         id: id.to_owned(),
         name: text(&area.fields, "name").unwrap_or_default(),
@@ -281,6 +352,9 @@ pub(super) fn build_with(
         lists,
         layout,
         options,
+        done_mode,
+        done_total: u32::try_from(done_total).unwrap_or(u32::MAX),
+        done,
     })
 }
 
