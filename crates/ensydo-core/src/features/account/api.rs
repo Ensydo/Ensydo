@@ -172,6 +172,12 @@ impl Api {
         }
     }
 
+    /// A notification besides the flow's end (a settings write's, for the screens and the sync).
+    #[cfg(feature = "screens")]
+    pub fn tell(&self, effect: Effect) {
+        self.bridge.tell(effect);
+    }
+
     /// The session to send from now on (a login's token).
     pub fn sign_in(&self, token: &str) {
         *self.token.borrow_mut() = Some(Zeroizing::new(token.to_owned()));
