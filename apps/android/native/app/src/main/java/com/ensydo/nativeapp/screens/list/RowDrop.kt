@@ -104,6 +104,17 @@ fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
     return DropSlot(beside.key, null, 0, end = up && manual)
 }
 
+/** Whether [slot] is where the row of [id] already is: right before it, or after it and its subtasks. */
+fun keepsPlace(model: ListModel, id: String, slot: DropSlot): Boolean {
+    val rows = model.parts.firstOrNull { it.key == slot.part }?.rows ?: return false
+    val at = rows.indexOfTask(id)
+    if (at < 0) return false
+    if (slot.before == id) return true
+    var next = at + 1
+    while (next in rows.indices && rows[next].depth > 0) next++
+    return if (next in rows.indices) slot.before == rows[next].task.id else slot.end
+}
+
 /** The slot nearest to [y] (the finger, in the list's offset space). */
 fun nearestSlot(slots: List<DropSlot>, y: Int): DropSlot? = slots.minByOrNull { kotlin.math.abs(it.y - y) }
 

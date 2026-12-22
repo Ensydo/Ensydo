@@ -323,7 +323,7 @@ class SwipeRowComposeTest : NotesComposeTest() {
     private val lifts = mutableListOf<String>()
 
     private fun showDraggable() {
-        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { lifts += "end:$it" })
+        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { drops, _ -> lifts += "end:$drops" })
         rule.setContent {
             EnsydoTheme {
                 val ui = remember { Chrome() }
@@ -368,7 +368,7 @@ class SwipeRowComposeTest : NotesComposeTest() {
     /** Rows in a list that scrolls, as every page has them; [steps] is one finger's steps from the third row on. */
     private fun onAScrollingList(steps: androidx.compose.ui.test.TouchInjectionScope.() -> Unit): LazyListState {
         val list = LazyListState()
-        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { lifts += "end:$it" })
+        val drag = RowDrag(can = { true }, start = { lifts += "start:$it" }, move = {}, end = { drops, _ -> lifts += "end:$drops" })
         rule.setContent {
             PhoneTouch { EnsydoTheme {
                 val ui = remember { Chrome() }
