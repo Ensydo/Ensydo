@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import com.ensydo.nativeapp.core.rust
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.markdownCopy
@@ -36,13 +37,13 @@ interface NotesCore {
 
 /** The real core (equal for one server, so a state made for it is kept); [server] is the address of the server the user is signed in to (the core finds the links to its tasks). */
 data class UniffiNotesCore(private val server: String) : NotesCore {
-    override fun open(markdown: String): String = markdownOpen(markdown, server)
-    override fun edit(doc: String, caret: String, edit: String): String = markdownEdit(doc, caret, edit, server)
-    override fun titleLinks(title: String): String = titleLinks(title, server)
+    override fun open(markdown: String): String = rust { markdownOpen(markdown, server) }
+    override fun edit(doc: String, caret: String, edit: String): String = rust { markdownEdit(doc, caret, edit, server) }
+    override fun titleLinks(title: String): String = rust { titleLinks(title, server) }
     override fun replaceTitleLink(title: String, from: Int, to: Int, text: String, href: String?): String =
-        titleReplaceLink(title, from.toUInt(), to.toUInt(), text, href)
-    override fun copy(doc: String, caret: String): String? = markdownCopy(doc, caret)
-    override fun copyHtml(doc: String, caret: String): String? = markdownCopyHtml(doc, caret)
+        rust { titleReplaceLink(title, from.toUInt(), to.toUInt(), text, href) }
+    override fun copy(doc: String, caret: String): String? = rust { markdownCopy(doc, caret) }
+    override fun copyHtml(doc: String, caret: String): String? = rust { markdownCopyHtml(doc, caret) }
 }
 
 /**

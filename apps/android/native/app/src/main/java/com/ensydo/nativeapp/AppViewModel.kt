@@ -89,6 +89,8 @@ import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.core.ColdStart
+import com.ensydo.nativeapp.core.CoreLibrary
+import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.core.Kept
 import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.core.StartMarks
@@ -589,8 +591,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         OffMain.check("core start")
         // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
         ReminderActions.gate.withLock {
+            // Read while the library is still loading.
             val key = keys.storageKey(File(dbPath()))
             StartMarks.mark("key")
+            CoreLibrary.load()
             val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
             StartMarks.mark("store")
             val h = Http(server, token)
@@ -1597,7 +1601,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openLink(url: String, fresh: Boolean = false) {
         viewModelScope.launch {
             val (link, reset) = withContext(Dispatchers.Default) {
-                joinLink(url)?.let { it to null } ?: (null to resetLink(url))
+                rust { joinLink(url)?.let { it to null } ?: (null to resetLink(url)) }
             }
             if (reset != null) return@launch openReset(reset.server, reset.token, reset.email)
             // @feature:views.url-links
