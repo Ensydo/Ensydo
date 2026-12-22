@@ -1,0 +1,506 @@
+{
+  "screen": "smartBoard",
+  "of": {
+    "kind": "today"
+  },
+  "today": "2026-12-15",
+  "nextDayAt": 1781042400000,
+  "options": {
+    "group": "list",
+    "sort": "due",
+    "dir": "asc",
+    "dirApplies": true,
+    "doneMode": "off",
+    "groupings": [
+      "list",
+      "due",
+      "priority",
+      "tag"
+    ],
+    "sortings": [
+      "manual",
+      "due",
+      "priority",
+      "title",
+      "changed"
+    ],
+    "lines": 2,
+    "lineChoices": [
+      1,
+      2,
+      3,
+      4,
+      0
+    ],
+    "notes": false,
+    "view": {
+      "group": "list",
+      "sort": "due",
+      "dir": "asc"
+    },
+    "changed": [],
+    "columnWidth": 320
+  },
+  "columns": [
+    {
+      "key": {
+        "kind": "group",
+        "group": {
+          "kind": "pinned"
+        }
+      },
+      "rows": [
+        {
+          "section": null,
+          "pinned": true,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "flights",
+            "listId": "work",
+            "listName": "Work",
+            "kind": "task",
+            "title": "Book flights for the offsite",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": true,
+            "start": {
+              "date": "2026-12-15",
+              "time": null,
+              "days": 0,
+              "word": "today"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        }
+      ],
+      "count": 1
+    },
+    {
+      "key": {
+        "kind": "group",
+        "group": {
+          "kind": "overdue"
+        }
+      },
+      "rows": [
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "passport",
+            "listId": "home",
+            "listName": "Home",
+            "kind": "task",
+            "title": "Renew passport",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 3,
+            "pinned": false,
+            "start": {
+              "date": "2026-12-12",
+              "time": null,
+              "days": -3,
+              "word": "date"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": true,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": {
+              "deadline": false,
+              "date": {
+                "date": "2026-12-12",
+                "time": null,
+                "days": -3,
+                "word": "date"
+              },
+              "said": "date",
+              "tone": "late",
+              "repeat": false,
+              "calendar": true,
+              "bell": false,
+              "left": null
+            },
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        }
+      ],
+      "count": 1
+    },
+    {
+      "key": {
+        "kind": "group",
+        "group": {
+          "kind": "list",
+          "id": "work"
+        }
+      },
+      "rows": [
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "plan",
+            "listId": "work",
+            "listName": "Work",
+            "kind": "task",
+            "title": "Draft the Q1 plan",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 2,
+            "pinned": false,
+            "start": {
+              "date": "2026-12-15",
+              "time": null,
+              "days": 0,
+              "word": "today"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": {
+              "done": 0,
+              "total": 2
+            },
+            "tags": [
+              "planning"
+            ],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": "teal",
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        },
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 1,
+          "apart": null,
+          "task": {
+            "id": "goals",
+            "listId": "work",
+            "listName": "Work",
+            "kind": "task",
+            "title": "Outline the goals",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": false,
+            "start": null,
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": "plan",
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        },
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 1,
+          "apart": null,
+          "task": {
+            "id": "numbers",
+            "listId": "work",
+            "listName": "Work",
+            "kind": "task",
+            "title": "Gather last quarter's numbers",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": false,
+            "start": null,
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": "plan",
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        },
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "reviews",
+            "listId": "work",
+            "listName": "Work",
+            "kind": "task",
+            "title": "Review open pull requests",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": false,
+            "start": {
+              "date": "2026-12-15",
+              "time": null,
+              "days": 0,
+              "word": "today"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        }
+      ],
+      "count": 2,
+      "listName": "Work"
+    },
+    {
+      "key": {
+        "kind": "group",
+        "group": {
+          "kind": "list",
+          "id": "home"
+        }
+      },
+      "rows": [
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "plumber",
+            "listId": "home",
+            "listName": "Home",
+            "kind": "task",
+            "title": "Call the plumber",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": false,
+            "start": {
+              "date": "2026-12-15",
+              "time": null,
+              "days": 0,
+              "word": "today"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": false,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        }
+      ],
+      "count": 1,
+      "listName": "Home"
+    },
+    {
+      "key": {
+        "kind": "evening"
+      },
+      "rows": [
+        {
+          "section": null,
+          "pinned": false,
+          "depth": 0,
+          "apart": null,
+          "task": {
+            "id": "chapter",
+            "listId": "home",
+            "listName": "Home",
+            "kind": "task",
+            "title": "Read a chapter",
+            "done": false,
+            "cancelled": false,
+            "hasNotes": false,
+            "priority": 0,
+            "pinned": false,
+            "start": {
+              "date": "2026-12-15",
+              "time": null,
+              "days": 0,
+              "word": "today"
+            },
+            "deadline": null,
+            "missed": false,
+            "overdue": false,
+            "evening": true,
+            "someday": false,
+            "repeats": false,
+            "reminds": false,
+            "progress": null,
+            "tags": [],
+            "assignee": null,
+            "section": null,
+            "parent": null,
+            "comments": 0,
+            "unread": 0,
+            "attachments": 0,
+            "when": null,
+            "tagColor": null,
+            "listMark": {
+              "icon": {
+                "kind": "lucide",
+                "name": "list"
+              },
+              "color": null,
+              "inbox": false
+            }
+          }
+        }
+      ],
+      "count": 1
+    }
+  ],
+  "doneCount": 0,
+  "offersDone": true,
+  "routines": []
+}

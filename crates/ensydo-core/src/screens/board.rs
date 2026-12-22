@@ -38,11 +38,14 @@ pub enum ColumnKey {
         /// The section's id.
         id: String,
     },
-    /// A group of a date, priority or tag (the shell words it as a list's group heading).
+    /// A group of a date, priority or tag (the shell words it as a list's group heading); on a
+    /// smart view's board also Pinned, Overdue and a list's ([`super::smart_board`]).
     Group {
         /// Which.
         group: GroupKey,
     },
+    /// Today's This Evening, on its board ([`super::smart_board`]).
+    Evening,
 }
 
 /// A board's column.
@@ -55,6 +58,9 @@ pub struct BoardColumn {
     pub rows: Vec<ListRow>,
     /// How many cards (the column's count).
     pub count: u32,
+    /// A list's group's name, on a smart view's board ([`super::smart_board`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_name: Option<String>,
 }
 
 /// A list's board.
@@ -166,6 +172,7 @@ pub(super) fn build_with(
         key,
         count: u32::try_from(cards.len()).unwrap_or(u32::MAX),
         rows: cards.into_iter().flatten().collect(),
+        list_name: None,
     };
 
     let columns = if group == Grouping::Section {
