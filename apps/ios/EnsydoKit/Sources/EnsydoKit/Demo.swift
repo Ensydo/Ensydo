@@ -8,7 +8,7 @@ extension Session {
     // Two finished ones, for the page's end.
     var done: [String] = []
     for text in [
-      "Book a table for four today 12:30", "Return the library books deadline in 2 days",
+      "Book a table for four today 12:30", "Return the library books {in 2 days}",
       "Look into a standing desk", "Dentist tomorrow 08:30 #health",
     ] { await add(text, from: .other) }
     let lists: [(String, String, String, [String])] = [
@@ -23,7 +23,7 @@ extension Session {
       (
         "Moving to the new flat", "truck", "amber",
         [
-          "Order internet for the new flat today 10:00 !high", "Forward the mail in 2 days #paperwork",
+          "Order internet for the new flat today 17:30 !high", "Forward the mail in 2 days #paperwork",
           "Ask Tom to help carry tomorrow #family", "Label the boxes by room",
           "Change my address at the bank #paperwork", "Put up the shelves", "Plan a housewarming",
         ]
@@ -32,7 +32,7 @@ extension Session {
         "Work", "briefcase", "indigo",
         [
           "Update the client on the timeline today 14:00 #client",
-          "Slides for Thursday’s presentation deadline in 2 days #client",
+          "Slides for Thursday’s presentation {in 2 days} #client",
           "Onboarding plan for Jonas #team", "Expense report for October #admin",
           "Send the meeting notes today",
         ]

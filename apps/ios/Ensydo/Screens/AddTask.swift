@@ -105,7 +105,7 @@ struct AddSheet: View {
   @ViewBuilder private var chips: some View {
     if let read {
       if let start = read.start {
-        Chip(icon: read.evening ? "moon" : "calendar", text: Words.due(start), color: Tone.info)
+        Chip(icon: read.evening ? "moon" : "calendar", text: Words.due(start, evening: read.evening), color: Tone.info)
       }
       if let deadline = read.deadline {
         Chip(icon: "hourglass", text: Words.due(deadline), color: Tone.foreground)

@@ -57,7 +57,7 @@ record() {
   xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$1.mp4" 2>/dev/null &
   local recorder=$!
   if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
-    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     -only-testing:"EnsydoUITests/TourTests/$2" -resultBundlePath "$out/$1.xcresult" \
     >"$out/$1.log" 2>&1; then
     status=1
