@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// One of the Android app's text styles (`Typography`, Tokens.swift), in points at the default text size.
+struct TypeStyle {
+  let size: CGFloat
+  let line: CGFloat
+  let weight: Font.Weight
+  /// In ems, as in the CSS.
+  let tracking: CGFloat
+  let tabular: Bool
+
+  /// The system's text style it grows with: small text has to grow more than a title does.
+  var relative: Font.TextStyle {
+    switch size {
+    case 24...: .title2
+    case 16...: .body
+    case 14...: .subheadline
+    case 12...: .footnote
+    default: .caption2
+    }
+  }
+}
+
+extension View {
+  /// Text in one of `Typography`'s styles, following Dynamic Type.
+  func type(_ style: TypeStyle) -> some View {
+    modifier(TypeModifier(style: style))
+  }
+}
+
+private struct TypeModifier: ViewModifier {
+  let style: TypeStyle
+  @ScaledMetric private var scale: CGFloat
+
+  init(style: TypeStyle) {
+    self.style = style
+    _scale = ScaledMetric(wrappedValue: 1, relativeTo: style.relative)
+  }
+
+  func body(content: Content) -> some View {
+    let font = Font.system(size: style.size * scale, weight: style.weight)
+    // What the style's line has over the font's own: between the lines, and half of it at each end.
+    let own = UIFont.systemFont(ofSize: style.size * scale).lineHeight
+    let extra = max(0, style.line * scale - own)
+    content
+      .font(style.tabular ? font.monospacedDigit() : font)
+      .tracking(style.tracking * style.size * scale)
+      .lineSpacing(extra)
+      .padding(.vertical, extra / 2)
+  }
+}
