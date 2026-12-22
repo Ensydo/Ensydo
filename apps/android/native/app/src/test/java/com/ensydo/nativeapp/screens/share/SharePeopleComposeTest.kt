@@ -1,0 +1,176 @@
+package com.ensydo.nativeapp.screens.share
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The Share sheet's people part: it draws the core's members screen and sends the sharing flows the web's ShareDialog does. */
+class SharePeopleComposeTest : NotesComposeTest() {
+    /** The core: the members screen [members]; records the events and answers each with [answer] (a sharing `done`'s `result`). */
+    private class Fake(val members: JSONObject, val answer: (JSONObject) -> JSONObject? = { null }) : ScreenSource {
+        val events = CopyOnWriteArrayList<JSONObject>()
+        val ends = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+        override val checkins: Flow<String> = ends
+
+        override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            onChange()
+            return AutoCloseable { }
+        }
+
+        override fun read(key: String): String? = if (JSONObject(key).optString("screen") == "members") members.toString() else null
+
+        override fun send(event: () -> JSONObject) {
+            val e = event()
+            events += e
+            if (e.optString("feature") != "sharing") return
+            val result = answer(e) ?: return
+            val call = JSONObject().put("call", e.getString("event")).put("list", e.optString("list"))
+            ends.tryEmit(JSONObject().put("effect", "sharing").put("op", "done").put("call", call).put("result", result).toString())
+        }
+    }
+
+    private val told = CopyOnWriteArrayList<PeopleDone>()
+    private var dismissed = false
+
+    private fun open(screens: Fake) {
+        rule.setContent {
+            EnsydoTheme {
+                var shown by remember { mutableStateOf<String?>("l1") }
+                ListShareHost(shown, "Groceries", screens, null, onPeople = { told += it }) {
+                    shown = null
+                    dismissed = true
+                }
+            }
+        }
+    }
+
+    private fun inside(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    private fun events(screens: Fake, name: String) = screens.events.filter { it.optString("event") == name }
+
+    // @feature:share.members @feature:share.security-code
+    @Test
+    fun the_members_invitations_and_a_changed_key_show() {
+        open(Fake(SharePeopleFixtures.owner()))
+        await { count("share-member") == 3 }
+        assertEquals(1, count("share-invited"))
+        assertEquals(1, count("share-pending"))
+        // Inside the rows, which merge what they hold.
+        assertEquals(1, inside("share-agent-badge"))
+        assertEquals(1, inside("share-key-changed"))
+        // The user's own row has no menu, nor do they leave the list they own.
+        assertEquals(2, count("share-member-role"))
+        assertEquals(0, count("share-leave"))
+        rule.onNodeWithText("(you)", useUnmergedTree = true).assertExists()
+    }
+
+    // @feature:share.members
+    @Test
+    fun the_owner_removes_a_member_after_saying_so() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "removed").put("wasMember", true) }
+        open(screens)
+        await { count("share-member-role") == 2 }
+        rule.onAllNodesWithTag("share-member-role")[0].performClick()
+        rule.onNodeWithTag("share-remove").performClick()
+        await { count("share-people-ask") == 1 }
+        assertEquals(0, events(screens, "remove").size)
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { events(screens, "remove").isNotEmpty() }
+        val e = events(screens, "remove").single()
+        assertEquals("l1", e.getString("list"))
+        assertEquals("u2", e.getString("user"))
+    }
+
+    // @feature:share.members
+    @Test
+    fun a_long_press_opens_the_menu_and_hands_the_list_over() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "ownerMade").put("along", 0) }
+        open(screens)
+        await { count("share-member") == 3 }
+        rule.onAllNodesWithTag("share-member")[1].performTouchInput { longClick() }
+        rule.onNodeWithTag("share-make-owner").performClick()
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { told.isNotEmpty() }
+        assertEquals("u2", events(screens, "makeOwner").single().getString("user"))
+        assertEquals(listOf(PeopleDone.OwnerMade), told.toList())
+        assertEquals(false, dismissed)
+    }
+
+    // @feature:share.withdraw
+    @Test
+    fun invitations_are_withdrawn() {
+        val screens = Fake(SharePeopleFixtures.owner()) { e ->
+            if (e.getString("event") == "withdrawInvite") JSONObject().put("outcome", "withdrawn") else JSONObject().put("outcome", "removed").put("wasMember", false)
+        }
+        open(screens)
+        await { count("share-withdraw") == 1 }
+        rule.onNodeWithTag("share-withdraw").performClick()
+        await { events(screens, "remove").isNotEmpty() }
+        assertEquals("u4", events(screens, "remove").single().getString("user"))
+        rule.onNodeWithTag("share-pending-withdraw").performClick()
+        await { events(screens, "withdrawInvite").isNotEmpty() }
+        assertEquals("p1", events(screens, "withdrawInvite").single().getString("pending"))
+    }
+
+    // @feature:share.leave
+    @Test
+    fun a_member_leaves_and_the_sheet_closes() {
+        val screens = Fake(SharePeopleFixtures.member()) { JSONObject().put("outcome", "left") }
+        open(screens)
+        await { count("share-leave") == 1 }
+        assertEquals(0, count("share-member-role"))
+        rule.onNodeWithTag("share-leave").performClick()
+        await { count("share-people-ask") == 1 }
+        rule.onNodeWithText("Its tasks disappear from your devices. Bob Builder can invite you again.").assertExists()
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { told.isNotEmpty() }
+        assertEquals("l1", events(screens, "leave").single().getString("list"))
+        assertEquals(listOf(PeopleDone.Left), told.toList())
+        await { dismissed }
+    }
+
+    // @feature:share.leave
+    @Test
+    fun a_failed_leave_says_so_and_keeps_the_sheet() {
+        val screens = Fake(SharePeopleFixtures.member()) { JSONObject().put("outcome", "failed").put("code", "offline") }
+        open(screens)
+        await { count("share-leave") == 1 }
+        rule.onNodeWithTag("share-leave").performClick()
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { count("share-people-error") == 1 }
+        assertEquals(0, told.size)
+        assertEquals(false, dismissed)
+    }
+
+    // @feature:share.security-code
+    @Test
+    fun a_tap_shows_the_persons_security_code_and_back_returns() {
+        open(Fake(SharePeopleFixtures.owner()))
+        await { count("share-member") == 3 }
+        rule.onAllNodesWithTag("share-member")[1].performClick()
+        await { count("share-person-details") == 1 }
+        rule.onNodeWithTag("share-security-code").assertExists()
+        rule.onNodeWithTag("share-details-key-changed").assertExists()
+        assertEquals(0, count("list-invite"))
+        rule.onNodeWithTag("share-details-back").performClick()
+        await { count("list-invite") == 1 && count("share-person-details") == 0 }
+    }
+}

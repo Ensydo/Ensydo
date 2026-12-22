@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's (or an area's) Share sheet, its people (ShareDialog.svelte, share/PendingInvites.svelte, LeaveListDialog.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="share_you">you</string>
+    <string name="share_owner">Owner</string>
+    <string name="share_member">Can edit</string>
+    <string name="share_pending_watch">Invited to watch</string>
+    <string name="share_remove">Remove %1$s</string>
+    <string name="share_remove_title">Remove %1$s from “%2$s”?</string>
+    <string name="share_remove_desc">They lose its tasks. You can invite them again.</string>
+    <string name="share_area_remove_desc">They lose its lists and their tasks. You can invite them again.</string>
+    <string name="share_remove_confirm">Remove</string>
+    <string name="share_only_you">Only you so far.</string>
+    <string name="share_leave">Leave list</string>
+    <string name="share_make_owner">Make owner</string>
+    <string name="share_make_owner_title">Make %1$s the owner?</string>
+    <string name="share_make_owner_desc">They can remove people and delete “%1$s”. You stay in it and can still edit, but you can no longer remove anyone or delete the list.</string>
+    <string name="share_area_make_owner_desc">They can remove people and delete “%1$s”. You stay in it and can still edit, but you can no longer remove anyone or delete the area. Its lists you own go along.</string>
+    <string name="share_make_owner_confirm">Make owner</string>
+    <string name="share_withdraw">Withdraw</string>
+    <string name="share_details_label">Details of %1$s</string>
+    <string name="share_key_changed_short">Their key changed since you last shared with them.</string>
+    <string name="share_leave_more">Leave list…</string>
+    <string name="leave_desc">Its tasks disappear from your devices. %1$s can invite you again.</string>
+    <string name="leave_desc_owner">Its tasks disappear from your devices. Its owner can invite you again.</string>
+    <string name="agent_badge">Agent</string>
+    <string name="share_area_desc">People you add can see and edit its lists and their tasks.</string>
+    <string name="share_area_already_member">They\'re already in this area.</string>
+    <string name="share_role_label">%1$s: %2$s</string>
+</resources>

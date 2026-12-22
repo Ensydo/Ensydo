@@ -2266,6 +2266,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nav.go(Route.Inbox)
     }
 
+    /** The user left a shared list or area (its Share sheet's Leave): a sync takes it away, the Inbox shows, as on the web. */
+    fun leftList() {
+        sync()
+        state.inboxId?.let { open(it) }
+        nav.go(Route.Inbox)
+    }
+
     /** A bin's restore button: out of the Archive, or back from the Trash with its tasks. */
     fun restoreList(from: Route.Bin, id: String) {
         if (unlockedAs == null) return
