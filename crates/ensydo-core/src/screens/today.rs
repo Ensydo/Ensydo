@@ -348,6 +348,7 @@ pub(super) fn build_from(
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
     let mut shown = tasks_of(&picks.open);
     let mut finished = tasks_of(&picks.done);
+    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut finished);
     // `todayDone`: newest first.
     finished.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or(TODAY_CONFIG);
