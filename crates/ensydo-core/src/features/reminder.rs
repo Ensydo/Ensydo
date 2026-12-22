@@ -22,21 +22,28 @@ use ensydo_kernel::habits::shift_date;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
+use ensydo_kernel::reminders::coming_events;
 use ensydo_kernel::repo::complete::complete_item;
 use ensydo_kernel::repo::habits::{check_in_once, checkin_log_id};
-use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::update_item;
 use ensydo_kernel::repo::marks::mark_reminder_seen;
+use ensydo_kernel::repo::{iso_string, parse_date};
+use ensydo_kernel::sync::engine::meta;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
+use ensydo_kernel::sync::transport::Method;
 use ensydo_kernel::zone::Zone as _;
+use ensydo_types::protocol::SYNC_PROTOCOL;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::account::api::Api;
 use crate::features::routine::Checkins;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
+use crate::screens::alarms::{MAX_SCHEDULED, Schedule};
+use crate::screens::calendars::collate;
 use crate::screens::zone::Tz;
 
 /// A short snooze, in ms (`Reminders.SNOOZE_MINUTES`).
@@ -94,6 +101,15 @@ pub enum Event {
         /// When they were due (ms).
         at: i64,
     },
+    /// Tells the server when this user's reminders fire (a1jkqT0O, `reminders.ts`
+    /// `uploadReminders`), for its pushes and reminder emails: after a sync, as the web's sync
+    /// loop does, so a schedule from stale data doesn't replace a newer one. Only times and
+    /// tokens made with the reminder key go, never which task; sent only when it changed since
+    /// the last one sent (`META_REMINDERS_UPLOADED`). Ends in [`Call::RemindersUploaded`].
+    Upload {
+        /// The time (ms).
+        now: i64,
+    },
 }
 
 /// When a snooze taken at `now` (ms) ends, in `tz`.
@@ -128,6 +144,7 @@ pub fn update(
 ) {
     let now = match &event {
         Event::Done { now, .. } | Event::Snooze { now, .. } | Event::Seen { now, .. } => *now,
+        Event::Upload { now } => return upload(screens, host, *now, fx),
     };
     let tz = screens.cx_at(now).tz.clone();
     // A Done may check a routine in: in line with the routine's taps, so neither misses the other.
@@ -151,6 +168,104 @@ pub fn update(
         }
         out
     });
+}
+
+/// [`Event::Upload`]: the schedule from the screens' records now, then the upload on the engine
+/// (the reminder key, the last fingerprint).
+fn upload(screens: &Screens, host: &mut sync::Host, now: i64, fx: &mut Effects<'_>) {
+    let Some(schedule) = screens.reminder_schedule(now) else {
+        // Not every record read yet: the next sync's upload has them.
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: Call::RemindersUploaded { sent: false },
+            error: Some("the records aren't read yet".to_owned()),
+        }));
+        return;
+    };
+    let api = Api::new(host.bridge());
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => send_schedule(&engine, &api, &schedule, now).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (sent, error) = match done {
+            Ok(sent) => (sent, None),
+            Err(e) => (false, Some(e)),
+        };
+        vec![Effect::Sync(SyncOp::Done {
+            call: Call::RemindersUploaded { sent },
+            error,
+        })]
+    });
+}
+
+/// The body of `PUT /api/reminders` (`putReminders`): each reminder's token and time, and the
+/// event reminders' when this device works them out (`events`; left out, the server keeps its).
+///
+/// # Errors
+/// When locked (no reminder key) or a time isn't one.
+pub fn schedule_body(key: &[u8], s: &Schedule, now: i64) -> Result<Value, String> {
+    let token = |id: &str, at: f64| -> Result<Value, String> {
+        #[expect(clippy::cast_possible_truncation, reason = "ms of a date, whole")]
+        let ms = at as i64;
+        let token = ensydo_kernel::keys::reminder_token(key, id, ms).map_err(|e| e.to_string())?;
+        let fire_at = iso_string(at).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({ "token": token, "fire_at": fire_at }))
+    };
+    let reminders = s
+        .reminders
+        .iter()
+        .map(|r| token(&r.item_id, parse_date(&r.fire_at)))
+        .collect::<Result<Vec<Value>, String>>()?;
+    let mut body = serde_json::Map::new();
+    body.insert("reminders".to_owned(), Value::Array(reminders));
+    body.insert("protocol".to_owned(), serde_json::json!(SYNC_PROTOCOL));
+    if let Some(events) = &s.events {
+        // `eventSchedule`: the coming ones, nearest first, ties by id, at most as many as the
+        // server takes.
+        #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+        let at = now as f64;
+        let coming = coming_events(events, at, MAX_SCHEDULED, &collate);
+        let events = coming
+            .iter()
+            .map(|(id, at)| token(id, *at))
+            .collect::<Result<Vec<Value>, String>>()?;
+        body.insert("events".to_owned(), Value::Array(events));
+    }
+    Ok(Value::Object(body))
+}
+
+/// `reminders.ts` `fingerprint`: FNV-1a over the body, to send it only when it changed.
+#[must_use]
+pub fn fingerprint(text: &str) -> String {
+    let mut h: u32 = 0x811c_9dc5;
+    for unit in text.encode_utf16() {
+        h = (h ^ u32::from(unit)).wrapping_mul(0x0100_0193);
+    }
+    format!("{}:{h:x}", text.encode_utf16().count())
+}
+
+/// Sends `s` unless it's what was sent last; whether it was sent.
+async fn send_schedule(engine: &Engine, api: &Api, s: &Schedule, now: i64) -> Result<bool, String> {
+    let key = engine.reminder_key().map_err(|e| e.to_string())?;
+    let body = schedule_body(key.as_slice(), s, now)?;
+    let fp = fingerprint(&body.to_string());
+    let last = engine
+        .storage
+        .get_meta(meta::REMINDERS_UPLOADED)
+        .await
+        .map_err(|e| e.to_string())?;
+    if last.as_deref() == Some(fp.as_str()) {
+        return Ok(false);
+    }
+    api.ok(Method::Put, "/reminders", Some(&body))
+        .await
+        .map_err(|f| f.code)?;
+    engine
+        .storage
+        .set_meta(meta::REMINDERS_UPLOADED, &fp)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 /// A record's payload type and fields, when it's there.
@@ -259,6 +374,8 @@ async fn run(
                 seen(engine, &id, now as f64, wrote).await?;
             }
         }
+        // (Not a write: [`upload`].)
+        Event::Upload { .. } => {}
         Event::Seen { ids, at, .. } => {
             for id in ids {
                 #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]

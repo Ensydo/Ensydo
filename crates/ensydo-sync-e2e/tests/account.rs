@@ -289,6 +289,61 @@ fn sign_up_asks_the_server_first() {
     assert_eq!(out, Outcome::Invitation { invitation: None });
 }
 
+/// a1jkqT0O: reminder emails through the core, against the server's rules (only to a confirmed
+/// address), and `/me` says what's set.
+#[test]
+fn reminder_emails_on_and_off() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let email = email("reminder-emails");
+    let mut phone = Phone::new(&clock, "reminder-emails");
+    let _ = signed_in(&phone.sign_up(&server, &email, &PW));
+    assert_eq!(phone.open(&server), None);
+    let status = |phone: &mut Phone| {
+        let now = phone.now();
+        phone.account(&server, AccountEvent::ReminderEmails { now })
+    };
+    assert_eq!(
+        status(&mut phone),
+        Outcome::ReminderEmails {
+            available: true,
+            on: false,
+            verified: true,
+            email: Some(email.clone()),
+        }
+    );
+    let set = |phone: &mut Phone, on: bool| {
+        let now = phone.now();
+        let locale = "de".to_owned();
+        phone.account(&server, AccountEvent::SetReminderEmails { now, on, locale })
+    };
+    assert_eq!(
+        set(&mut phone, true),
+        Outcome::ReminderEmailsSet { on: true }
+    );
+    assert!(matches!(
+        status(&mut phone),
+        Outcome::ReminderEmails { on: true, .. }
+    ));
+    assert_eq!(
+        set(&mut phone, false),
+        Outcome::ReminderEmailsSet { on: false }
+    );
+    // Not to an address that isn't confirmed.
+    server.exec("update users set email_verified = false");
+    assert_eq!(failed(&set(&mut phone, true)), "unverified");
+    assert!(matches!(
+        status(&mut phone),
+        Outcome::ReminderEmails {
+            on: false,
+            verified: false,
+            ..
+        }
+    ));
+}
+
 #[test]
 fn confirm_the_email_address() {
     let Some(server) = Server::start() else {

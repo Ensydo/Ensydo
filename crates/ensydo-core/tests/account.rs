@@ -320,6 +320,110 @@ fn instance_asks_the_server_about_itself() {
     );
 }
 
+/// A fetch: method, path and JSON body.
+type Fetched = (String, String, Option<serde_json::Value>);
+
+/// Sends `event` with no secrets; the one fetch it makes (method, path, JSON body) and the Done
+/// after the server answers `status` with `answer`.
+fn one_fetch(
+    event: serde_json::Value,
+    status: u16,
+    answer: &serde_json::Value,
+) -> (Fetched, Vec<(Call, Outcome)>) {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([7; 32]),
+        master_key: None,
+    });
+    let requests = core.update(serde_json::from_value(event).unwrap());
+    let [request] = requests.as_slice() else {
+        panic!("one request: {requests:?}")
+    };
+    let fetch = match &request.effect {
+        Effect::Server(ServerOp::Fetch {
+            method, path, body, ..
+        }) => (
+            serde_json::to_value(method)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            path.clone(),
+            serde_json::from_slice(body).ok(),
+        ),
+        other => panic!("{other:?}"),
+    };
+    let body = if answer.is_null() {
+        Vec::new()
+    } else {
+        serde_json::to_vec(answer).unwrap()
+    };
+    let next = core
+        .resolve(request.id.unwrap(), Answer::Response { status, body })
+        .unwrap();
+    (fetch, done(&next))
+}
+
+#[test]
+fn reminder_emails_read_what_me_says() {
+    let me = json!({"id":"u","email":"a@b.c","emailVerified":false,
+                    "reminderEmails":{"available":true,"on":true}});
+    let (fetch, results) = one_fetch(
+        json!({"feature":"account","event":"reminderEmails","now":1}),
+        200,
+        &me,
+    );
+    assert_eq!(fetch, ("GET".to_owned(), "/me".to_owned(), None));
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].0, Call::ReminderEmails);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"reminderEmails","available":true,"on":true,"verified":false,
+               "email":"a@b.c"})
+    );
+    // An older server without them: not available.
+    let (_, results) = one_fetch(
+        json!({"feature":"account","event":"reminderEmails","now":1}),
+        200,
+        &json!({"id":"u","emailVerified":true}),
+    );
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"reminderEmails","available":false,"on":false,"verified":true})
+    );
+}
+
+#[test]
+fn setting_reminder_emails_sends_what_the_web_sends() {
+    let (fetch, results) = one_fetch(
+        json!({"feature":"account","event":"setReminderEmails","now":1,"on":true,"locale":"de"}),
+        204,
+        &serde_json::Value::Null,
+    );
+    assert_eq!(
+        fetch,
+        (
+            "PUT".to_owned(),
+            "/me/reminder-emails".to_owned(),
+            Some(json!({"on":true,"locale":"de"}))
+        )
+    );
+    assert_eq!(results[0].0, Call::SetReminderEmails);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"reminderEmailsSet","on":true})
+    );
+    // Any other language is English, as on the web; a refusal ends with its code.
+    let (fetch, results) = one_fetch(
+        json!({"feature":"account","event":"setReminderEmails","now":1,"on":false,"locale":"fr"}),
+        400,
+        &json!({"error":"unverified"}),
+    );
+    assert_eq!(fetch.2, Some(json!({"on":false,"locale":"en"})));
+    assert_eq!(results.len(), 1);
+    let failed = serde_json::to_value(&results[0].1).unwrap();
+    assert_eq!(failed["code"], "unverified", "{failed}");
+}
+
 /// Runs `event` against a device's stored `meta` until nothing is open; its one Done. Local mode
 /// has no server, so any other request fails the test.
 fn on_device(meta: &mut BTreeMap<String, String>, seed: u8, event: serde_json::Value) -> Outcome {

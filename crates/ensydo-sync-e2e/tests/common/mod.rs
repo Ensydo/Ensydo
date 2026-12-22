@@ -1270,6 +1270,8 @@ impl Phone {
             AccountEvent::SignUpCode { .. } => AccountCall::SignUpCode,
             AccountEvent::Invitation { .. } => AccountCall::Invitation,
             AccountEvent::EmailStatus { .. } => AccountCall::EmailStatus,
+            AccountEvent::ReminderEmails { .. } => AccountCall::ReminderEmails,
+            AccountEvent::SetReminderEmails { .. } => AccountCall::SetReminderEmails,
             AccountEvent::EmailCode { .. } => AccountCall::EmailCode,
             AccountEvent::ConfirmEmail { .. } => AccountCall::ConfirmEmail,
             AccountEvent::Sessions { .. } => AccountCall::Sessions,
