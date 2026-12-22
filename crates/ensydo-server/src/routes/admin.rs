@@ -377,6 +377,7 @@ async fn update(
         }
         Some(FreePlan::Give(_)) | None => {}
     }
+    drop(db);
     if plan.is_some() {
         // Their devices hear that sync may have started or stopped.
         changes::notify(&state, &[id], Some(caller.session.id)).await;

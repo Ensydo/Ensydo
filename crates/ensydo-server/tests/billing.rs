@@ -75,6 +75,11 @@ async fn fresh_db(admin: &str) -> (String, String) {
     (url, name)
 }
 
+/// The app's own pool, as small as it goes.
+fn one_connection(url: &str) -> Pool {
+    db::connect(&format!("{url}?max=1")).unwrap()
+}
+
 struct World {
     app: Router,
     pool: Pool,
@@ -118,7 +123,7 @@ fn world_on(
     let mut config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     tweak(&mut config);
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    let mut state = AppState::new(config, one_connection(url), "test".into(), 7).unwrap();
     if play.is_some() {
         state.providers =
             Providers::with_play_endpoints(state.config.billing.as_ref(), play).unwrap();
