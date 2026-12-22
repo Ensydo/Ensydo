@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
 import com.ensydo.nativeapp.screens.list.HeadingRow
+import com.ensydo.nativeapp.screens.list.headingIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import com.ensydo.nativeapp.ui.IslandSection
@@ -352,7 +353,7 @@ private fun SectionHead(group: TodayGroup, groups: PageGroups?) {
             TodaySection.List -> HeadingRow(
                 group.name.orEmpty(), folded = false, onTap = null, modifier = tag,
                 tone = sectionTone(group.color, group.inbox),
-                lead = { ListMark(group.inbox, group.color, group.icon, size = 16.dp) },
+                lead = { ListMark(group.inbox, group.color, group.icon, size = headingIcon()) },
             )
         } }
     }

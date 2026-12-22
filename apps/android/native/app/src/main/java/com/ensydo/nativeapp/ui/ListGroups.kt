@@ -101,6 +101,8 @@ class GroupLook(
     val gap: Dp,
     /** The room above a group's heading. */
     val between: Dp,
+    /** The same after a section that is its heading alone (folded or empty): such headings stand closer. */
+    val afterBare: Dp,
     val headed: Boolean,
     val line: Boolean,
     private val fill: Pair<Float, Float>,
@@ -113,13 +115,13 @@ class GroupLook(
 
     companion object {
         /** Segments: soft tints, the heading above in its colour. */
-        private val A = GroupLook(EnsydoTokens.radius.card, EnsydoTokens.radius.segment, 2.dp, 12.dp, headed = false, line = false, fill = 0.11f to 0.16f, cap = 0f to 0f)
+        private val A = GroupLook(EnsydoTokens.radius.card, EnsydoTokens.radius.segment, 2.dp, 32.dp, 20.dp, headed = false, line = false, fill = 0.11f to 0.16f, cap = 0f to 0f)
 
         /** Capped: the heading is the group's first segment, in a deeper tint. */
-        private val B = GroupLook(EnsydoTokens.radius.popover, EnsydoTokens.radius.segment, 2.dp, 16.dp, headed = true, line = false, fill = 0.08f to 0.12f, cap = 0.24f to 0.32f)
+        private val B = GroupLook(EnsydoTokens.radius.popover, EnsydoTokens.radius.segment, 2.dp, 16.dp, 16.dp, headed = true, line = false, fill = 0.08f to 0.12f, cap = 0.24f to 0.32f)
 
         /** Sheets: one unbroken surface, its heading in it, hairlines between the rows. */
-        private val C = GroupLook(EnsydoTokens.radius.island, 0.dp, 0.dp, 16.dp, headed = true, line = true, fill = 0.11f to 0.16f, cap = 0.11f to 0.16f)
+        private val C = GroupLook(EnsydoTokens.radius.island, 0.dp, 0.dp, 16.dp, 16.dp, headed = true, line = true, fill = 0.11f to 0.16f, cap = 0.11f to 0.16f)
 
         private val STRONG = 0.24f to 0.33f
         private val LINE = 0.20f to 0.27f

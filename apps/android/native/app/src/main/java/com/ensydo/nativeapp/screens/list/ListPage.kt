@@ -64,6 +64,7 @@ import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.isPhone
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
@@ -140,6 +141,22 @@ import com.ensydo.nativeapp.ui.rowLeaves
 
 /** A section heading's height; the sticky heading is placed by it. */
 internal val HEAD_HEIGHT = 40.dp
+
+/** A heading's name: larger in lists as groups (P8CiNqqg), where no line follows it. */
+@Composable
+internal fun headingType() = if (LocalGroupLook.current != null) Type.groupSection else Type.section
+
+/** Its icon, or a list's mark in its place. */
+@Composable
+internal fun headingIcon() = if (LocalGroupLook.current != null) 18.dp else 16.dp
+
+/** The height of its row; in groups it grows with a phone's large text. */
+@Composable
+private fun headingHeight(onGroup: Boolean): Dp {
+    if (LocalGroupLook.current == null) return HEAD_HEIGHT
+    val line = with(LocalDensity.current) { Type.groupSection.lineHeight.toDp() }
+    return maxOf(if (onGroup) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT + 2.dp, line + 8.dp)
+}
 
 /** The items above a list's first heading: the page's header and the filter bar. */
 private const val ITEMS_ABOVE = 3
@@ -678,9 +695,12 @@ private fun LazyListScope.list(
     if (isEmpty(model)) {
         item(key = "empty") { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) }
     }
+    var bare = false
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
-        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
+        val above = groups?.look?.let { if (bare) it.afterBare else it.between } ?: SECTION_GAP
+        bare = part.head != null && (isFolded || part.rows.isEmpty())
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
@@ -1023,7 +1043,7 @@ internal fun HeadingRow(
         modifier
             .then(if (ground != null) Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap).padding(horizontal = GROUP_MARGIN) else Modifier)
             .fillMaxWidth()
-            .height(if (ground != null) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT)
+            .height(headingHeight(ground != null))
             .then(if (ground == null) Modifier.background(background) else Modifier)
             .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
             // TalkBack: a heading to jump by, that says whether its rows are folded away.
@@ -1045,7 +1065,7 @@ internal fun HeadingRow(
             lead()
             Spacer(Modifier.width(6.dp))
         } else if (icon != null) {
-            Ico(icon, (iconColor ?: c.foreground).let { ground?.tint?.icon(it) ?: it }, 16.dp, fillAlpha = iconFill)
+            Ico(icon, (iconColor ?: c.foreground).let { ground?.tint?.icon(it) ?: it }, headingIcon(), fillAlpha = iconFill)
             Spacer(Modifier.width(6.dp))
         }
         if (title != null) {
@@ -1054,7 +1074,7 @@ internal fun HeadingRow(
         }
         // The name, its hint and the hairline on one baseline: the line's bottom on the name's.
         Row(Modifier.weight(1f)) {
-            Txt(name, Type.section, nameInk, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
+            Txt(name, headingType(), nameInk, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
                 // Its own width (short: a date and a distance), so the line takes all the rest.

@@ -458,6 +458,8 @@ object Type {
     // the 17 / 16.5 sizes (the phone's section and card titles) are native-only.
     val title = s(TextSizes.text2xl, LineHeights.text2xl, FontWeight(650), -0.02f)
     val section = s(17.sp, LineHeights.textBase, FontWeights.fontSemibold)
+    /** A section's name in lists as groups (ui/ListGroups.kt), at the web's size (docs/decisions/section-headings-without-a-line.md). */
+    val groupSection = s(19.sp, 26.sp, FontWeight(650))
     val cardTitle = s(16.5.sp, 22.7.sp)
     val rowTitle = s(TextSizes.textBody, 22.sp)
     val input = s(TextSizes.textBody, 22.sp)
