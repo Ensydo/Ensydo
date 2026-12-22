@@ -47,10 +47,13 @@ class StartActions(
  * started sets the app up on this device only, a line under it says it's free, with every feature,
  * private here; the ways with an account are a row of quiet links, Sync my devices · Log in.
  * [busy]: Get started was tapped (a moment). [error]: why the last start didn't open.
+ * [local]: Get started is offered (the developer switch, or a local profile kept here to open
+ * again); [accounts]: the ways with an account are (not over a kept local profile: a log-in would
+ * replace its key).
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true) {
     val c = LocalColors.current
     Box(
         Modifier.fillMaxSize().background(c.background).safeDrawingPadding().testTag("start-screen"),
@@ -74,27 +77,36 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions) {
                 )
             }
             // @feature:onboarding.local-mode
-            PrimaryButton(stringResource(R.string.start_get_started), "start-go", enabled = !busy, onClick = actions.onStart)
-            // What Get started gives, in one line with a shield: free, all features, private here.
-            Row(
-                Modifier.padding(horizontal = 16.dp).testTag("start-fine"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
-                Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
+            if (local) {
+                PrimaryButton(stringResource(R.string.start_get_started), "start-go", enabled = !busy, onClick = actions.onStart)
+                // What Get started gives, in one line with a shield: free, all features, private here.
+                Row(
+                    Modifier.padding(horizontal = 16.dp).testTag("start-fine"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
+                    Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
+                }
+                Spacer(Modifier.height(20.dp))
             }
-            Spacer(Modifier.height(20.dp))
+            // Without Get started, Sync my devices is the one big button.
+            if (accounts && !local) {
+                PrimaryButton(stringResource(R.string.start_sync_link), "start-create", enabled = !busy, onClick = actions.onSync)
+                Spacer(Modifier.height(12.dp))
+            }
             // The ways with an account as one row of quiet links.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (accounts) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val link = Type.bodyMedium.copy(fontWeight = FontWeights.fontMedium, textAlign = TextAlign.Center)
-                Txt(
-                    stringResource(R.string.start_sync_link),
-                    link,
-                    c.foreground,
-                    Modifier.tap(enabled = !busy, onClick = actions.onSync).padding(8.dp).testTag("start-create"),
-                )
-                Txt("·", Type.body, c.mutedForeground)
+                if (local) {
+                    Txt(
+                        stringResource(R.string.start_sync_link),
+                        link,
+                        c.foreground,
+                        Modifier.tap(enabled = !busy, onClick = actions.onSync).padding(8.dp).testTag("start-create"),
+                    )
+                    Txt("·", Type.body, c.mutedForeground)
+                }
                 Txt(
                     stringResource(R.string.action_login),
                     link,

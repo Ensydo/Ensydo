@@ -105,6 +105,12 @@ data class UiState(
     val syncLimit: SyncLimit? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
+    /**
+     * Signed out although this device keeps a local profile (its start failed: the core or the
+     * keystore). The start screen then only offers to open it again: a log-in would bind the store
+     * to an account's key over the profile's, and its tasks would be lost (VGdZPQAR's review).
+     */
+    val keptLocal: Boolean = false,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
     /** The sign-in asks for its second step's code. */
@@ -560,7 +566,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val space = last ?: inbox ?: session.userId
         // The Inbox as the last Browse named it, so a cold start's header says Inbox before Browse comes.
         state = state.copy(inboxId = inbox)
-        val d = openCore(session.server, session.token) ?: return
+        val d = openCore(session.server, session.token) ?: run {
+            if (session.local) state = state.copy(keptLocal = true)
+            return
+        }
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, spaceId = space)
         // The screens first: their kept models are read before every record.
@@ -892,7 +901,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             session.local -> {
                 Log.w(TAG, "the local profile didn't open: $note")
                 closeDriver()
-                state = UiState(phase = Phase.SignedOut, signInError = "local_keys")
+                state = UiState(phase = Phase.SignedOut, signInError = "local_keys", keptLocal = true)
             }
             // The master key can't be opened here (no device copy, the session refused): the
             // session goes and the password is asked for again.
