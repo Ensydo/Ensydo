@@ -584,7 +584,7 @@ class App {
   /** A notification, the widget or quick add asked to show something (native/index.ts). */
   openNative = (req: OpenRequest) => this.launch.openNative(req);
   inboxId = () => this.launch.inboxId();
-  /** Saves content shared to the app (Android share sheet); a link's (Web Share Target) opens to be added. */
+  /** Saves content shared to the app (Android share sheet), like the Web Share Target. */
   async shared() {
     if (this.engine) await this.launch.saveShared();
   }

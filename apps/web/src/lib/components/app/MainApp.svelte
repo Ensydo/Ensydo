@@ -394,22 +394,15 @@
     };
   });
 
-  // The Android app's quick add, "Open in the app", and what a link to /share brought: its draft
-  // in the quick-add sheet, or on a wide screen a card in the middle, once the lists are there (on
-  // a cold start it comes before them).
+  // The Android app's quick add, "Open in the app": its draft in the quick-add sheet, once the
+  // lists are there (on a cold start it comes before them).
   $effect(() => {
     const draft = app.nativeDraft;
-    const inbox = data.view.inbox?.id;
-    if (!draft || !inbox) return;
+    if (!draft || !data.view.inbox) return;
     app.nativeDraft = null;
     // Menus, sheets and dialogs open from before close first.
     untrack(() =>
       nav.fromOutside(() => {
-        if (!shell.phone) {
-          const how = { floating: true, centered: true, listId: draft.listId ?? inbox };
-          addBar.openNewCard({ section: null, draft }, how);
-          return;
-        }
         shell.quickPlace = null;
         shell.quickList = draft.listId ?? null;
         shell.quickDue = undefined;

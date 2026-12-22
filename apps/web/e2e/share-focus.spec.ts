@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { setUp, saved, test, tasks } from './helpers';
+import { NOT_WARM, setUp, syncStatus, test, tasks } from './helpers';
 
 // Something shared into the Android app while it runs opens as a new Inbox task with the caret at
 // the end of its title, ready to be put in other words (lNcSbQRd: the keyboard came up, but no
@@ -175,67 +175,18 @@ test('android: a picture shared into the running app opens with it, without wait
   await ctx.close();
 });
 
-// A share fills in a new task at once, from this device's data, without the server's answer
+// A share opens the app as its task at once, from this device's data, without the server's answer
 // (WDYeGRm7: it waited for the first sync, a second or more on a phone's network after the app
-// had shown). /share opens from any site's link, so the task is only there once it's added, and
-// leaving the sheet leaves nothing behind (osTSPFyK).
+// had shown).
 // @feature:capture.share-target
-test('a share fills in a new task without waiting for the server, saved only by Add', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('a share opens as its task without waiting for the server', async ({ page }) => {
   await setUp(page, `e2e-share-slow-${Date.now()}`);
-  await saved(page);
+  await expect(syncStatus(page)).toHaveAttribute('data-state', 'synced');
   // The server too slow to answer while the shared page opens.
   await page.route('**/api/**', () => {});
   await page.goto('/share?text=Buy%20oat%20milk');
-  const title = page
-    .getByTestId('new-task-sheet')
-    .getByRole('textbox', { name: 'Title', exact: true });
-  await expect(title).toHaveValue('Buy oat milk');
-  await expect(tasks(page)).toHaveCount(0);
-  await page.keyboard.press('Enter');
   await expect(tasks(page)).toHaveText(['Buy oat milk']);
+  // Open, the caret in its title
+  await expect(page.locator(`[data-detail-title]${NOT_WARM}`)).toBeFocused();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-});
-
-// Any page can open /share, so what it wrote and nobody changed isn't saved by a click beside its
-// card, nor kept over a new task written before; its link isn't read for dates; and what the user
-// changed stays as the card is enlarged (osTSPFyK).
-// @feature:capture.share-target
-test("a share's card left as it came leaves nothing behind", async ({ page }) => {
-  await setUp(page, `e2e-share-card-${Date.now()}`);
-  await saved(page);
-  const card = page.getByTestId('new-task-card');
-  const title = page.getByRole('textbox', { name: 'Title', exact: true });
-  // One's kept from before.
-  await page.keyboard.press('t');
-  await title.fill('Half written');
-  await page.keyboard.press('Escape');
-  await expect(card).toHaveCount(0);
-
-  const share =
-    '/share?title=Release%20%23big&text=https%3A%2F%2Fexample.com%2F2030%2F12%2F24%2Fpost';
-  const linked = '[Release #big](https://example.com/2030/12/24/post)';
-  await page.goto(share);
-  await expect(title).toHaveValue(linked);
-  await expect(card).not.toContainText(/24|big/);
-  await page.mouse.click(5, 5);
-  await expect(card).toHaveCount(0);
-  await expect(tasks(page)).toHaveCount(0);
-  await page.keyboard.press('t');
-  await expect(title).toHaveValue('Half written');
-  await page.keyboard.press('Escape');
-  await expect(card).toHaveCount(0);
-
-  await page.goto(share);
-  await expect(title).toHaveValue(linked);
-  await title.fill('Read the release');
-  await card.getByRole('button', { name: 'Open in side panel' }).click();
-  const inPanel = page
-    .getByTestId('new-task-panel')
-    .getByRole('textbox', { name: 'Title', exact: true });
-  await expect(inPanel).toHaveValue('Read the release');
-  await inPanel.press('Enter');
-  await expect(tasks(page)).toHaveText(['Read the release']);
 });

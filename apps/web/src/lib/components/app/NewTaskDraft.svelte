@@ -2,7 +2,7 @@
   import type { QuickDraft } from '#lib/new-task.js';
   import { actionLabel } from '#lib/telemetry-span.js';
   import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
-  import { dateSpans, parseMarks, parseQuickAdd, wordsToKeep } from '#lib/quickadd.js';
+  import { dateSpans, parseMarks, parseQuickAdd } from '#lib/quickadd.js';
   import { parseNoteMarks } from '@ensydo/kernel';
   import { NOTE_PREFIX } from '#lib/workspace/views.js';
   import { getWorkspace, type Workspace } from '#lib/workspace/workspace.svelte.js';
@@ -136,8 +136,6 @@
   let picked = $state(false);
   /** Words of the title clicked to stay text (nothing is read from them) */
   let ignored = $state<string[]>([]);
-  /** The title a link wrote: text as it is, tags too, until it's changed */
-  let literal = $state<string | null>(null);
   /** Picked with the flag; else from "!high" in the title */
   let pickedPriority = $state<number | null>(null);
   /** The checklist's lines, deleted ones included (as the checklist editor changes them) */
@@ -155,12 +153,6 @@
   let restoredAs = $state<string | null>(null);
   /** Doesn't take the kept one: it started from something else, or started empty on purpose */
   let ownStart = false;
-  /**
-   * What a link to the app wrote here (`QuickDraft.fromLink`), while the user hasn't changed it:
-   * only Add saves that, and leaving it leaves nothing behind.
-   */
-  let linkAs: string | null = null;
-  const fromLinkOnly = () => linkAs !== null && written() === linkAs;
   /** Its date, priority, tags or list were set by hand, not with marks in the title (tips.svelte.ts) */
   let byHand = false;
   // Moved here from another card (the side panel and back): it carries on as it was.
@@ -216,7 +208,6 @@
     files = [];
     picked = false;
     ignored = [];
-    literal = null;
     pickedPriority = null;
     lines = {};
     added = false;
@@ -224,7 +215,6 @@
     restored = false;
     restoredAs = null;
     ownStart = !restore;
-    linkAs = null;
     byHand = false;
     clearTimeout(saveTimer);
     saved = false;
@@ -251,7 +241,6 @@
       completedAt: draft.completedAt,
       picked,
       ignored,
-      literal,
       pickedPriority,
       lines,
     });
@@ -262,7 +251,6 @@
    * is kept or added when it goes.
    */
   export function handOff(): DraftHandoff {
-    const fromLink = fromLinkOnly();
     // The database has all of it for the one taking over (which saves from then on).
     void save();
     ended = true;
@@ -273,7 +261,6 @@
       section: draft.section,
       restored,
       untouched: restoredAs !== null,
-      fromLink,
     };
   }
 
@@ -289,7 +276,6 @@
     draft.assignee = h.contents.assignee;
     files = [...h.files];
     if (h.restored && h.untouched) restoredAs = written();
-    if (h.fromLink) linkAs = written();
   }
 
   /** What was written, back into this one (a kept draft's, or one handed over) */
@@ -317,7 +303,6 @@
     picked = c.picked;
     // Kept before words could stay text: none.
     ignored = c.ignored ?? [];
-    literal = c.literal ?? null;
     pickedPriority = c.pickedPriority;
     lines = c.lines;
   }
@@ -349,10 +334,6 @@
     if (ended || added) return;
     ended = true;
     clearTimeout(saveTimer);
-    if (fromLinkOnly()) {
-      if (saved) void keptDrafts.release();
-      return;
-    }
     const c = contents();
     if (hasContent(c, files)) reportAddLoss(`kept, not added (${why})`, addState());
     if (hasContent(c, files) || restored) keptDrafts.keep(c, [...files]);
@@ -381,7 +362,7 @@
    */
   function save() {
     clearTimeout(saveTimer);
-    if (ended || added || (!saved && fromLinkOnly())) return;
+    if (ended || added) return;
     const c = contents();
     if (!saved && !hasContent(c, files)) return;
     saved = true;
@@ -429,10 +410,7 @@
   }
 
   onMount(() => {
-    if (unseen) return;
-    // (Moved here from another card: it has it already, as it was changed since.)
-    if (place?.draft && !from) fill(place.draft);
-    void keptDrafts.load();
+    if (!unseen) void keptDrafts.load();
   });
   // Read (or kept by another one) after this one opened.
   $effect(() => {
@@ -460,15 +438,11 @@
     });
   });
 
-  /** Starts from what was written elsewhere (the Android app's quick add, "Open in the app"; a share). */
+  /** Starts from what was written elsewhere (the Android app's quick add, "Open in the app"). */
   export function fill(d: QuickDraft) {
     ownStart = true;
-    // Another one to the details, which then show its title even while the field has focus.
-    draft.id = `draft-${++count}`;
     draft.title = d.title;
-    if (d.body) draft.body = d.body;
     ignored = [];
-    literal = null;
     if (d.start) {
       draft.start = d.start;
       picked = true;
@@ -478,12 +452,6 @@
       draft.section = firstSection(d.listId);
     }
     if (d.priority) pickedPriority = d.priority;
-    if (d.fromLink) {
-      // A page's title and link are no quick add.
-      literal = d.title;
-      ignored = wordsToKeep(d.title, targets);
-      linkAs = written();
-    }
   }
 
   /**
@@ -491,24 +459,19 @@
    * read from it ("note: …" too), only #tags and ~list
    */
   const noteTitle = $derived(kind === 'note' || NOTE_PREFIX.test(draft.title));
-  const asText = $derived(literal !== null && draft.title === literal);
   const parsed = $derived(
-    picked || noteTitle || asText
-      ? null
-      : parseQuickAdd(draft.title, undefined, undefined, targets, ignored),
+    picked || noteTitle ? null : parseQuickAdd(draft.title, undefined, undefined, targets, ignored),
   );
   /** Tags, the priority, "~list" and a "{fri}" deadline are read from the title even with a picked date. */
   const marks = $derived(
-    asText
-      ? { ...parseMarks(''), rest: draft.title }
-      : noteTitle
-        ? {
-            ...parseNoteMarks(draft.title, targets, ignored),
-            priority: 0,
-            deadline: null,
-            deadlineSpan: null,
-          }
-        : parseMarks(draft.title, targets, ignored),
+    noteTitle
+      ? {
+          ...parseNoteMarks(draft.title, targets, ignored),
+          priority: 0,
+          deadline: null,
+          deadlineSpan: null,
+        }
+      : parseMarks(draft.title, targets, ignored),
   );
   /** The list it goes to: "~name" in the title, else the one picked */
   const goesTo = $derived(marks.rest.trim() && marks.listId ? marks.listId : draft.listId);
@@ -620,12 +583,10 @@
   /**
    * Adds what's written, once; without a title, as "Unnamed task" (in the user's language, a title
    * like any other) if anything else is written, else nothing. Then `onadded`. Whether it was added.
-   * `leaving`: its card is only closing (a click beside it, another card), which doesn't add what
-   * a link wrote.
    */
-  export function submit(leaving = false): boolean {
+  export function submit(): boolean {
     if (added) return true;
-    if (ended || (leaving && fromLinkOnly())) return false;
+    if (ended) return false;
     // #tags, !priority, ~list, {deadline} and the date words come out (QuickAdd.text).
     const title =
       (parsed?.text || marks.rest.trim() || draft.title).replace(/\s+/g, ' ').trim() ||
@@ -737,7 +698,7 @@
   {rowTitle}
   {touch}
   marks={(title) =>
-    noteTitle || title === literal
+    noteTitle
       ? []
       : picked
         ? [parseMarks(title, targets, ignored).deadlineSpan].filter((s) => !!s)
