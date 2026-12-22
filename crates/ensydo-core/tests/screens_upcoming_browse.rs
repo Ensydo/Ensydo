@@ -775,10 +775,12 @@ fn places_carry_their_sections_in_order_for_move_to() {
 }
 
 // Where Arrange may drag each list (area-drag's `mayGo`): the user's own anywhere but "Shared
-// with you", the shared areas a drop into asking first (`asks`), and their own in a shared area
-// that shares it asking first when it leaves it (`leaves`); someone else's shared through its area
-// stays; someone else's loose one goes anywhere.
+// with you", each drop that changes who sees it with its question (`asks`, as Move to area's):
+// into a shared area "Share", their own out of the shared area that shares it "Stop sharing"
+// (naming that area), "Personal" too; someone else's shared through its area stays; someone
+// else's loose one goes anywhere.
 // @feature:views.phone-arrange
+// @feature:areas.share-confirm
 #[test]
 fn each_list_says_where_arrange_may_drag_it() {
     let mut r = base();
@@ -803,20 +805,30 @@ fn each_list_says_where_arrange_may_drag_it() {
             .iter()
             .flat_map(|a| &a.lists)
             .find(|l| l.id == id)
-            .map(|l| (l.reach, l.asks.clone(), l.leaves.clone()))
+            .map(|l| {
+                let asks = l.asks.iter().map(|d| (d.area.clone(), d.ask.clone()));
+                (l.reach, asks.collect::<Vec<_>>())
+            })
             .unwrap()
     };
-    let (own, none) = (browse::Reach::Own, Vec::<String>::new());
+    let (own, share) = (browse::Reach::Own, browse::AreaAsk::Share);
+    let unshare = browse::AreaAsk::Unshare {
+        area: "club".to_owned(),
+    };
+    let at = |id: &str| Some(id.to_owned());
     assert_eq!(
         reach("work"),
-        (own, vec!["theirs".to_owned(), "club".to_owned()], None)
+        (
+            own,
+            vec![(at("theirs"), share.clone()), (at("club"), share.clone())]
+        )
     );
     assert_eq!(
         reach("books"),
-        (own, vec!["theirs".to_owned()], Some("club".to_owned()))
+        (own, vec![(None, unshare), (at("theirs"), share)])
     );
-    assert_eq!(reach("beds"), (browse::Reach::Stays, none.clone(), None));
-    assert_eq!(reach("loose"), (browse::Reach::Others, none, None));
+    assert_eq!(reach("beds"), (browse::Reach::Stays, Vec::new()));
+    assert_eq!(reach("loose"), (browse::Reach::Others, Vec::new()));
 }
 
 /// The pies beside Browse's lists: the share of a list's own tasks that are done, without notes

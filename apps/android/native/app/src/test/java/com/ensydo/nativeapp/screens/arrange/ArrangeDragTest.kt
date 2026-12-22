@@ -72,7 +72,7 @@ class ArrangeDragTest {
     // @feature:areas.share-confirm
     @Test
     fun aDropIntoASharedAreaIsTakenAndAsksFirst() {
-        val asking = listOf(home.copy(lists = listOf(BrowsePlace("garden", "garden", 0, 0, asks = listOf("work")), place("chores"))), work, shared)
+        val asking = listOf(home.copy(lists = listOf(BrowsePlace("garden", "garden", 0, 0, asks = mapOf("work" to ShareAsk.Share)), place("chores"))), work, shared)
         val d = ArrangeDrag()
         d.startList("garden", asking)
         d.move(170f, asking, spans(d))
@@ -84,11 +84,11 @@ class ArrangeDragTest {
         assertNull(arrangeMove(browse, "garden", "home", 1)?.ask)
     }
 
-    // The user's own list shared through its shared area: a drop elsewhere asks whether it stays shared.
+    // The user's own list shared through its shared area: a drop elsewhere asks what the core says, whether it stays shared.
     // @feature:areas.share-confirm
     @Test
     fun aListLeavingTheSharedAreaThatSharesItAsksFirst() {
-        val club = BrowseArea("club", "Club", false, listOf(BrowsePlace("chess", "Chess", 0, 0, leaves = "club")), mine = true)
+        val club = BrowseArea("club", "Club", false, listOf(BrowsePlace("chess", "Chess", 0, 0, asks = mapOf("home" to ShareAsk.Unshare("Club")))), mine = true)
         val browse = BrowseModel(null, listOf(home, club), true)
         assertEquals(ShareAsk.Unshare("Club"), arrangeMove(browse, "chess", "home", 0)?.ask)
         assertNull(arrangeMove(browse, "chess", "club", 0)?.ask)
