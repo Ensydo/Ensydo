@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,7 +60,7 @@ import kotlinx.coroutines.withContext
 
 /*
  * Pick an icon: a Lucide icon or an emoji (`IconChooser.svelte`, `IconPicker.svelte`,
- * `EmojiPicker.svelte`), searched, recent, popular or by category. The catalogues are the app's
+ * `EmojiPicker.svelte`), searched, recent or by group. The catalogues are the app's
  * assets (`Icons`, written by `pnpm icons:android`); what's picked is `lucide:<name>` or
  * `emoji:<emoji>`, null for the default.
  */
@@ -118,9 +117,11 @@ internal fun IconChooser(value: String?, ink: Color, onPick: (String?) -> Unit) 
 private val PICKER = 320.dp
 
 private const val RECENT = "recent"
-private const val POPULAR = "popular"
 
-/** Any Lucide icon: search, or the recent, popular or a category's, on chips under the search. */
+/**
+ * Any Lucide icon: search finds all of them; the recent ones and the everyday groups are on chips
+ * under it. It opens on the group of the icon it has; one in no group is among the recent ones.
+ */
 // @feature:tasks.emoji-icons
 @Composable
 private fun IconPicker(value: String?, ink: Color, onPick: (String) -> Unit) {
@@ -128,10 +129,11 @@ private fun IconPicker(value: String?, ink: Color, onPick: (String) -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val set = lucideSet()
-    val lang = LocalConfiguration.current.locales[0].language
     val recentNames by Icons.recentIcons.picked.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf(POPULAR) }
+    // The chip tapped; until then, the one with the icon the picker opened with.
+    var tapped by rememberSaveable { mutableStateOf<String?>(null) }
+    val opened = rememberSaveable { value.orEmpty() }.ifEmpty { null }
     Search(
         query,
         { query = it },
@@ -142,19 +144,22 @@ private fun IconPicker(value: String?, ink: Color, onPick: (String) -> Unit) {
         Txt(stringResource(R.string.icons_loading), Type.row, c.mutedForeground, Modifier.padding(vertical = 32.dp).fillMaxWidth())
         return
     }
-    val recent = remember(set, recentNames) { recentNames.map(set::current).distinct().filter { set.paths(it) != null } }
-    val chips = remember(set, lang, recent.isEmpty()) { (if (recent.isEmpty()) emptyList() else listOf(RECENT)) + POPULAR + set.categories(lang) }
-    Chips(chips, if (query.isBlank()) category else null, "icon-categories", { iconCategoryLabel(it) }) {
-        category = it
+    val recent = remember(set, recentNames, opened, value) { set.recent(recentNames, opened, value) }
+    val chip = tapped ?: remember(set, opened) {
+        val had = opened?.let(set::current)?.takeIf { set.paths(it) != null }
+        if (had == null) set.groups.first().id else set.groupOf(had)?.id ?: RECENT
+    }
+    val chips = remember(set, recent.isEmpty()) { (if (recent.isEmpty()) emptyList() else listOf(RECENT)) + set.groups.map { it.id } }
+    Chips(chips, if (query.isBlank()) chip else null, "icon-categories", { iconGroupLabel(it) }) {
+        tapped = it
         query = ""
     }
     // A search walks every icon: off the main thread, the last results shown until it's done.
     val found by produceState(Found<String>(), set, query) { this.value = Found(query, withContext(Dispatchers.Default) { set.search(query) }) }
     val shown = when {
         query.isNotBlank() -> found.list
-        category == RECENT -> recent
-        category == POPULAR -> set.popular
-        else -> set.category(category)
+        chip == RECENT -> recent
+        else -> set.groups.first { it.id == chip }.icons
     }
     val selected = value?.let(set::current)
     if (shown.isEmpty() && (query.isBlank() || found.query == query)) {
@@ -353,63 +358,20 @@ private fun emojiCategoryLabel(id: String): String = stringResource(
     },
 )
 
-/** A chip's name: Recent, Popular or a Lucide category (`categoryLabel`). */
+/** A chip's name: Recent or a group of `tokens/icon-groups.json`. */
 @Composable
-private fun iconCategoryLabel(id: String): String {
-    val res = when (id) {
-        RECENT -> R.string.icons_recent
-        POPULAR -> R.string.icons_popular
-        else -> ICON_CATEGORIES[id]
-    }
-    // A category a newer Lucide added: from its ID ("food-beverage" → "Food & beverage").
-    return res?.let { stringResource(it) } ?: id.replaceFirst("-", " & ").replace('-', ' ').replaceFirstChar { it.uppercase() }
-}
+private fun iconGroupLabel(id: String): String = stringResource(if (id == RECENT) R.string.icons_recent else ICON_GROUPS.getValue(id))
 
-private val ICON_CATEGORIES = mapOf(
-    "accessibility" to R.string.icons_cat_accessibility,
-    "account" to R.string.icons_cat_account,
-    "ai" to R.string.icons_cat_ai,
-    "animals" to R.string.icons_cat_animals,
-    "arrows" to R.string.icons_cat_arrows,
-    "buildings" to R.string.icons_cat_buildings,
-    "charts" to R.string.icons_cat_charts,
-    "communication" to R.string.icons_cat_communication,
-    "connectivity" to R.string.icons_cat_connectivity,
-    "cursors" to R.string.icons_cat_cursors,
-    "design" to R.string.icons_cat_design,
-    "development" to R.string.icons_cat_development,
-    "devices" to R.string.icons_cat_devices,
-    "education" to R.string.icons_cat_education,
-    "emoji" to R.string.icons_cat_emoji,
-    "files" to R.string.icons_cat_files,
-    "finance" to R.string.icons_cat_finance,
-    "food-beverage" to R.string.icons_cat_food_beverage,
-    "gaming" to R.string.icons_cat_gaming,
+/** Each group's name (IconsModelTest checks every group has one). */
+internal val ICON_GROUPS = mapOf(
+    "general" to R.string.icons_cat_general,
     "home" to R.string.icons_cat_home,
-    "layout" to R.string.icons_cat_layout,
-    "letters-digits" to R.string.icons_cat_letters_digits,
-    "logistics" to R.string.icons_cat_logistics,
-    "mail" to R.string.icons_cat_mail,
-    "math" to R.string.icons_cat_math,
-    "medical" to R.string.icons_cat_medical,
-    "multimedia" to R.string.icons_cat_multimedia,
-    "nature" to R.string.icons_cat_nature,
-    "navigation" to R.string.icons_cat_navigation,
-    "notifications" to R.string.icons_cat_notifications,
-    "people" to R.string.icons_cat_people,
-    "photography" to R.string.icons_cat_photography,
-    "science" to R.string.icons_cat_science,
-    "security" to R.string.icons_cat_security,
-    "shapes" to R.string.icons_cat_shapes,
+    "food" to R.string.icons_cat_food,
     "shopping" to R.string.icons_cat_shopping,
-    "social" to R.string.icons_cat_social,
-    "sports" to R.string.icons_cat_sports,
-    "sustainability" to R.string.icons_cat_sustainability,
-    "text" to R.string.icons_cat_text,
-    "time" to R.string.icons_cat_time,
-    "tools" to R.string.icons_cat_tools,
-    "transportation" to R.string.icons_cat_transportation,
+    "work" to R.string.icons_cat_work,
+    "health" to R.string.icons_cat_health,
     "travel" to R.string.icons_cat_travel,
-    "weather" to R.string.icons_cat_weather,
+    "nature" to R.string.icons_cat_nature,
+    "leisure" to R.string.icons_cat_leisure,
+    "people" to R.string.icons_cat_people,
 )
-
