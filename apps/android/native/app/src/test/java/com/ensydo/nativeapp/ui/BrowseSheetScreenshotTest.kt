@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, state: UiState = SAMPLE) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
@@ -52,7 +52,7 @@ class BrowseSheetScreenshotTest {
                     onSearchAgain = {},
                     onNewTask = {},
                     onHoldPick = {},
-                    browse = { BrowseCard(SAMPLE, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
+                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}) },
                     search = {},
                 )
             }
@@ -66,6 +66,15 @@ class BrowseSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("browse-sheet-dark")
+
+    // With something assigned to me, Assigned to me is a place under the smart views, with its late count.
+    // @feature:views.assigned-to-me
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun assigned() = capture(
+        "browse-sheet-assigned-light",
+        SAMPLE.copy(browse = SAMPLE.browse!!.copy(smart = SAMPLE.browse!!.smart + BrowseSmart("assigned", 2, 0))),
+    )
 
     companion object {
         /** A signed-in account with the Inbox, Today's and Upcoming's numbers and a few lists. */

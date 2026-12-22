@@ -176,7 +176,7 @@ sealed interface Route {
     }
 
     /** The views [View] opens, by the core's `kind`. */
-    enum class ViewKind(val key: String) { Anytime("anytime"), Someday("someday") }
+    enum class ViewKind(val key: String) { Anytime("anytime"), Someday("someday"), Assigned("assigned") }
 
     /** A task's card, full screen (the notes editor's home). */
     data class Card(val taskId: String) : Route {
