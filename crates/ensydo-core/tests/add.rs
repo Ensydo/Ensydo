@@ -434,6 +434,7 @@ fn the_event_as_json() {
                 place: Some(Place {
                     section: None,
                     beside: None,
+                    pinned: false,
                 }),
             },
             notebooks: vec![],
@@ -727,6 +728,7 @@ fn a_task_beside_another_goes_right_next_to_it() {
                 id: id.into(),
                 before,
             })),
+            pinned: false,
         }),
     };
     let order = |w: &World, id: &str| {
@@ -786,6 +788,7 @@ fn beside_in(start: bool, beside: &str, before: bool) -> (Option<String>, String
                 id: beside.into(),
                 before,
             })),
+            pinned: false,
         }),
     };
     let notes = w.add(
@@ -857,4 +860,37 @@ fn a_task_beside_one_with_subtasks_skips_them() {
         let (_, o) = beside_in(start, "00000000-0000-4000-8000-000000000068", false);
         assert!(o.as_str() > "a3", "{o}");
     }
+}
+
+/// Written in a list's Pinned (+ dragged into it): added pinned; sent to another list by a
+/// `~list`, not (`place.pinned` is the list's own).
+#[test]
+fn a_task_written_in_pinned_is_pinned() {
+    let (mut w, c) = world_of("list-section");
+    let now = c["now"].as_i64().unwrap();
+    let work = "00000000-0000-4000-8000-00000000000b";
+    let mut add = |text: &str| {
+        let notes = w.add(
+            QuickAddInput {
+                text: text.into(),
+                ignored: vec![],
+                now,
+                note: false,
+            },
+            AddedFrom::List {
+                id: work.into(),
+                place: Some(Place {
+                    section: None,
+                    beside: None,
+                    pinned: true,
+                }),
+            },
+            vec![],
+            None,
+        );
+        let id = added(&notes).unwrap();
+        w.records[&id].payload.as_ref().unwrap()["fields"].clone()
+    };
+    assert!(add("Pin me")["pinnedAt"].is_string());
+    assert!(add("Elsewhere ~shopping").get("pinnedAt").is_none());
 }

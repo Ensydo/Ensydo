@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.ListModel
@@ -42,7 +43,9 @@ class Chrome {
 
     /** + can be dragged into the rows on screen (a list's): [onPlusDrop] opens a new task's card there. */
     var plusDrops = false
-    var onPlusDrop: (Beside) -> Unit = {}
+    var onPlusDrop: (PlusSpot) -> Unit = {}
+    /** + dragged: how far it has followed the finger from its place (px). */
+    var plusFollow by mutableStateOf(Offset.Zero)
 
     /** + held's Ask: what it will be, until Settings › Assist. */
     var askSoon by mutableStateOf(false)
@@ -91,6 +94,8 @@ class Chrome {
     val rowBounds = HashMap<String, Rect>()
     /** The bounds of the rows on screen + dragged in can add beside (the core's `plus`: where the task really lands). */
     val plusBounds = HashMap<String, Rect>()
+    /** The headings and empty lists on screen + dragged onto adds a task in (a section's end, Pinned, the list's end). */
+    val plusHeads = HashMap<PlusSpot, Rect>()
     /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */
     val rowLines = HashMap<String, Int>()
 
