@@ -5,4 +5,5 @@
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>
     </plurals>
+    <string name="task_in_section">In section %1$s</string>
 </resources>

@@ -75,6 +75,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
+import com.ensydo.nativeapp.RowArea
+import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
@@ -608,6 +610,9 @@ internal val sampleToday = TodayModel(
     doneCount = 1,
 )
 
+private val inboxMark = RowMark(ListGlyph.Lucide(LucidePaths.Inbox), null, true)
+private val workMark = RowMark(ListGlyph.Lucide(LucidePaths.Star), "violet", false)
+
 /**
  * Today grouped by priority with Overdue at the bottom (View options, 4jaNp1Lu): the groups headed
  * as a view's, overdue after this evening, as the core orders them.
@@ -615,10 +620,10 @@ internal val sampleToday = TodayModel(
 internal val sampleTodayByPriority = TodayModel(
     date = "2026-12-16",
     groups = listOf(
-        TodayGroup("priority:3", TodaySection.Group, null, listOf(TaskRow("t3", "Review the release notes", false, "work")), head = PartHead.Group("priority", null, 0, 3, null, null)),
-        TodayGroup("priority:0", TodaySection.Group, null, listOf(TaskRow("t1", "Call the dentist", false, "inbox"), TaskRow("t2", "Water the plants", false, "inbox")), head = PartHead.Group("priority", null, 0, 0, null, null)),
-        TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox"))),
-        TodayGroup("overdue", TodaySection.Overdue, null, listOf(TaskRow("o1", "Send the invoice", false, "work"))),
+        TodayGroup("priority:3", TodaySection.Group, null, listOf(TaskRow("t3", "Review the release notes", false, "work", "Work", workMark, RowArea("Office"), "This week")), head = PartHead.Group("priority", null, 0, 3, null, null)),
+        TodayGroup("priority:0", TodaySection.Group, null, listOf(TaskRow("t1", "Call the dentist", false, "inbox", "Inbox", inboxMark), TaskRow("t2", "Water the plants", false, "home", "Home", RowMark(ListGlyph.Emoji("🏡"), null, false), RowArea(null))), head = PartHead.Group("priority", null, 0, 0, null, null)),
+        TodayGroup("evening", TodaySection.Evening, null, listOf(TaskRow("e1", "Read a chapter", false, "inbox", "Inbox", inboxMark))),
+        TodayGroup("overdue", TodaySection.Overdue, null, listOf(TaskRow("o1", "Send the invoice", false, "work", "Work", workMark, RowArea("Office")))),
     ),
     options = ListOptions(
         "priority", "due", "asc", DoneMode.Off, listOf("none", "list", "due", "priority", "tag"), listOf("manual", "due", "priority", "title", "changed"),
