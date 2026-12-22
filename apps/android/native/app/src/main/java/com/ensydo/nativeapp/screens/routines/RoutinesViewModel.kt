@@ -22,36 +22,54 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * The Routines page: the core's `{"screen":"routines"}` with this device's view in its look
- * (`{"look":{"view":"week"}}`; the web's `prefs.habitsViewPhone`), kept in [views]. A new view is
- * a new key, watched instead of the last; the last model stays until the new one's arrives (its
- * own [RoutinesModel.view] says what it was filled for). Its taps go through a [RoutineLayerViewModel].
+ * How this device shows the Routines page (the core's `RoutinesLook`, the web's `prefs`): the
+ * [view] (`habitsViewPhone`), the soloed switches (`habitsSolo`), the kinds switched off
+ * (`habitKindsHidden`) and Relevant today (`habitsTodayOnly`). Which rows are hidden is synced
+ * (the settings record's `habitsHidden`): the core reads it, and [RoutinesViewModel.act] writes it.
+ */
+@androidx.compose.runtime.Immutable
+data class PageLook(
+    val view: RoutinesView = RoutinesView.Table,
+    val solo: List<String> = emptyList(),
+    val kindsHidden: List<String> = emptyList(),
+    val todayOnly: Boolean = false,
+) {
+    /** The look after a switch's [act]: its device part. */
+    fun after(act: LayerAct) = copy(solo = act.solo ?: solo, kindsHidden = act.kindsHidden ?: kindsHidden)
+}
+
+/**
+ * The Routines page: the core's `{"screen":"routines"}` with this device's look in its key
+ * (`{"look":{"view":"week","solo":["mine"]}}`), kept in [looks]. A new look is a new key, watched
+ * instead of the last; the last model stays until the new one's arrives (its own
+ * [RoutinesModel.view] says what it was filled for). Its taps go through a [RoutineLayerViewModel].
  */
 class RoutinesViewModel(
     private val screens: ScreenSource,
-    private val views: RoutinesViewStore = RoutinesViewStore.None,
+    private val looks: RoutinesViewStore = RoutinesViewStore.None,
 ) : ViewModel() {
-    private val _view = MutableStateFlow<RoutinesView?>(null)
+    private val _look = MutableStateFlow<PageLook?>(null)
 
-    /** The view picked on this device; null until it's read. */
-    val view: StateFlow<RoutinesView?> = _view.asStateFlow()
+    /** The look on this device; null until it's read. */
+    val look: StateFlow<PageLook?> = _look.asStateFlow()
 
     private val _state = MutableStateFlow<ScreenState<RoutinesModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<RoutinesModel>> = _state.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.Default) {
-            // Read off the main thread; a view picked meanwhile wins.
-            _view.compareAndSet(null, runCatching { views.load() }.getOrDefault(RoutinesView.Table))
-            _view.filterNotNull().distinctUntilChanged().collectLatest { show(key(it)) }
+            // Read off the main thread; a look picked meanwhile wins.
+            _look.compareAndSet(null, runCatching { looks.load() }.getOrDefault(PageLook()))
+            _look.filterNotNull().distinctUntilChanged().collectLatest { show(key(it)) }
         }
     }
 
-    /** Watches [key] while it's the view's, reading its model at each change. */
+    /** Watches [key] while it's the look's, reading its model at each change. */
     private suspend fun show(key: String) {
         val changes = MutableStateFlow(0L)
         val watch = screens.watch(key) { changes.update { it + 1 } }
@@ -76,34 +94,64 @@ class RoutinesViewModel(
         }
     }
 
+    private fun change(f: (PageLook) -> PageLook) {
+        val now = _look.value ?: PageLook()
+        val next = f(now)
+        if (next == now) return
+        _look.value = next
+        viewModelScope.launch(Dispatchers.IO) { runCatching { looks.save(next) } }
+    }
+
     /** The view switch: shows [view] and keeps it on this device. */
-    fun setView(view: RoutinesView) {
-        if (_view.value == view) return
-        _view.value = view
-        viewModelScope.launch(Dispatchers.IO) { runCatching { views.save(view) } }
+    fun setView(view: RoutinesView) = change { it.copy(view = view) }
+
+    /** Relevant today, on this device. */
+    fun setTodayOnly(on: Boolean) = change { it.copy(todayOnly = on) }
+
+    /**
+     * A switch's tap, Show only this, solo, Show all or Hide all, as the core worked it out: the
+     * synced rows to the core (`habitsHidden`), the solos and kinds into this device's look.
+     */
+    fun act(act: LayerAct) {
+        if (act.writes) {
+            val now = System.currentTimeMillis()
+            screens.send {
+                JSONObject().put("feature", "routine").put("event", "shown").put("now", now)
+                    .put("changes", JSONObject().put("show", JSONArray(act.show)).put("hide", JSONArray(act.hide)))
+            }
+        }
+        change { it.after(act) }
     }
 
     companion object {
         private const val TAG = "EnsydoRoutines"
 
-        /** The page's key for [view] (the table's is the route's own). */
-        fun key(view: RoutinesView): String = JSONObject().put("screen", "routines")
-            .apply { if (view != RoutinesView.Table) put("look", JSONObject().put("view", view.core)) }
-            .toString()
+        /** The page's key for [view] alone (the table's is the route's own). */
+        fun key(view: RoutinesView): String = key(PageLook(view))
+
+        /** The page's key for [look]: only what isn't the default. */
+        fun key(look: PageLook): String {
+            val l = JSONObject()
+            if (look.view != RoutinesView.Table) l.put("view", look.view.core)
+            if (look.solo.isNotEmpty()) l.put("solo", JSONArray(look.solo))
+            if (look.kindsHidden.isNotEmpty()) l.put("kindsHidden", JSONArray(look.kindsHidden))
+            if (look.todayOnly) l.put("todayOnly", true)
+            return JSONObject().put("screen", "routines").apply { if (l.length() > 0) put("look", l) }.toString()
+        }
     }
 }
 
-/** Where this device keeps the Routines page's view (the web's `ensydo:habits-view-phone`, not synced). Read and written off the main thread. */
+/** Where this device keeps the Routines page's look (the web's `prefs`, not synced). Read and written off the main thread. */
 interface RoutinesViewStore {
-    fun load(): RoutinesView
+    fun load(): PageLook
 
-    fun save(view: RoutinesView)
+    fun save(look: PageLook)
 
-    /** Keeps nothing: the table (a test, a preview). */
+    /** Keeps nothing: the defaults (a test, a preview). */
     object None : RoutinesViewStore {
-        override fun load() = RoutinesView.Table
+        override fun load() = PageLook()
 
-        override fun save(view: RoutinesView) = Unit
+        override fun save(look: PageLook) = Unit
     }
 
     companion object {
@@ -111,10 +159,23 @@ interface RoutinesViewStore {
         fun prefs(context: Context): RoutinesViewStore = object : RoutinesViewStore {
             private val prefs by lazy { context.getSharedPreferences("routines", Context.MODE_PRIVATE) }
 
-            override fun load() = RoutinesView.of(prefs.getString("view", null))
+            private fun list(key: String): List<String> =
+                prefs.getString(key, null)?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()
 
-            override fun save(view: RoutinesView) {
-                prefs.edit().putString("view", view.core).apply()
+            override fun load() = PageLook(
+                view = RoutinesView.of(prefs.getString("view", null)),
+                solo = list("solo"),
+                kindsHidden = list("kindsHidden"),
+                todayOnly = prefs.getBoolean("todayOnly", false),
+            )
+
+            override fun save(look: PageLook) {
+                prefs.edit()
+                    .putString("view", look.view.core)
+                    .putString("solo", look.solo.joinToString(","))
+                    .putString("kindsHidden", look.kindsHidden.joinToString(","))
+                    .putBoolean("todayOnly", look.todayOnly)
+                    .apply()
             }
         }
     }
@@ -137,6 +198,12 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
 
     /** The ⋯ menu's Archive, Restore and Delete, and their toasts' Undo. */
     fun set(id: String, set: RoutineSet) = screens.setRoutine(id, set)
+
+    /** Files a routine the user only watches in a category (null: Shared with me). */
+    fun file(id: String, category: String?) = screens.fileRoutine(id, category)
+
+    /** Stop watching or Leave routine. */
+    fun leave(id: String) = screens.leaveRoutine(id)
 
     /** A category heading's write (Add category, its ⋯ menu, its name field) and a delete's Undo: the core works out the order. */
     // @feature:habits.categories

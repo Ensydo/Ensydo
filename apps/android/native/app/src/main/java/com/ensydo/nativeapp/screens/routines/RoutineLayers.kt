@@ -1,0 +1,239 @@
+package com.ensydo.nativeapp.screens.routines
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.ListMark
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.CalendarCheck
+import com.ensydo.nativeapp.ui.lucide.EyeOff
+import com.ensydo.nativeapp.ui.lucide.Focus
+import com.ensydo.nativeapp.ui.lucide.Lock
+import com.ensydo.nativeapp.ui.lucide.Rows3
+import com.ensydo.nativeapp.ui.lucide.UserRoundGroup
+import com.ensydo.nativeapp.ui.lucide.UsersRound
+
+/** A row's name: the core's, else the shell's words for its mark. */
+@Composable
+private fun rowName(r: RoutineLayerRow): String {
+    val name = r.name
+    return when {
+        name == null -> when (val m = r.mark) {
+            is RoutineLayerMark.Kind -> kindLabel(m.kind)
+            RoutineLayerMark.NoCategory -> stringResource(R.string.routines_no_category)
+            RoutineLayerMark.SharedWithMe -> stringResource(R.string.routines_shared_with_me)
+            RoutineLayerMark.Mine -> stringResource(R.string.habit_only_me)
+            RoutineLayerMark.People -> stringResource(R.string.routines_shared_with_people)
+            is RoutineLayerMark.Area -> stringResource(if (m.shared) R.string.area_shared_with_you else R.string.area_default)
+            else -> stringResource(R.string.untitled)
+        }
+        name.isEmpty() -> stringResource(R.string.untitled)
+        else -> name
+    }
+}
+
+/**
+ * Which routines the Routines page shows (the web's `HabitShowTree` in its phone Layers sheet,
+ * `HabitsLayers.svelte`): Relevant today and a switch per kind, then the user's categories, then
+ * the places (Only me, the areas' lists, Shared with people), each row a switch with its solo at
+ * its end; a long press has Hide or Show, Show only this and Show all. At the foot how many are
+ * hidden with Show all, and Hide all. What a tap changes is the core's: [onAct] hands it on.
+ */
+// @feature:habits.sidebar
+@Composable
+internal fun RoutineLayers(model: RoutineLayersModel, onAct: (LayerAct) -> Unit, onTodayOnly: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    val showAll = model.showAll.takeIf { model.hidden > 0 }
+    Column(modifier.fillMaxWidth().testTag("habits-layers-content")) {
+        Txt(stringResource(R.string.habits_shown_title), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        // Quick filters: only what matters today, and each kind.
+        val today = stringResource(R.string.routines_today_only)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 16.dp).testTag("routine-layers-today"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Ico(LucidePaths.CalendarCheck, c.mutedForeground, 20.dp)
+            Txt(today, Type.row, c.foreground, Modifier.weight(1f))
+            Switch(
+                checked = model.todayOnly,
+                onCheckedChange = onTodayOnly,
+                modifier = Modifier.semantics { contentDescription = today }.testTag("routine-layers-today-switch"),
+            )
+        }
+        for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, onAct) }
+        if (model.categories.isNotEmpty()) {
+            if (model.titled) Title(stringResource(R.string.routines_group_categories))
+            for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, onAct) }
+        }
+        if (model.titled) Title(stringResource(R.string.routines_group_lists))
+        for (r in model.lists) key(r.key) { LayerRowItem(r, showAll, onAct) }
+        // How many are hidden with Show all, and Hide all (the web's ShowStatus).
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp).testTag("routine-layers-status"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val count = if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else ""
+            Txt(count, Type.body, c.mutedForeground, Modifier.weight(1f))
+            // Stock Material 3 text buttons (ui/Material.kt styles them from the web's tokens).
+            if (showAll != null) {
+                TextButton({ onAct(showAll) }, Modifier.testTag("routine-layers-show-all")) {
+                    Text(stringResource(R.string.show_status_show_all))
+                }
+            }
+            TextButton({ onAct(model.hideAll) }, Modifier.testTag("routine-layers-hide-all")) {
+                Text(stringResource(R.string.show_status_hide_all), color = c.mutedForeground)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String) {
+    val c = LocalColors.current
+    Txt(text, Type.label, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp))
+}
+
+/**
+ * A switch: its mark, its name and, while hidden, a crossed-out eye (the mark grey, the name
+ * quiet), then its solo (on: tinted). A tap shows or hides it (an area's heading: all its lists);
+ * a long press offers Hide or Show, Show only this and Show all.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, onAct: (LayerAct) -> Unit) {
+    val c = LocalColors.current
+    var menu by remember { mutableStateOf(false) }
+    val name = rowName(r)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(start = if (r.nested) 32.dp else 20.dp, end = 8.dp)
+                .testTag("routine-layer-${r.key}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .combinedClickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Switch,
+                        onLongClickLabel = stringResource(R.string.show_row_only),
+                        onLongClick = { menu = true },
+                        onClick = { onAct(r.toggle) },
+                    )
+                    .semantics { toggleableState = ToggleableState(r.shown) }
+                    .testTag("routine-layer-switch"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (r.mark !is RoutineLayerMark.Area) {
+                    Box(Modifier.size(20.dp).alpha(if (r.shown) 1f else 0.4f), contentAlignment = Alignment.Center) {
+                        Mark(r.mark, if (r.shown) null else c.mutedForeground)
+                    }
+                }
+                val ink = if (r.shown) c.foreground else c.mutedForeground.copy(alpha = 0.7f)
+                Txt(name, if (r.heading) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
+                if (!r.shown) Ico(LucidePaths.EyeOff, c.mutedForeground.copy(alpha = 0.7f), 18.dp)
+            }
+            // Solo, as a mixer's: faint until on (the web's touch look). A stock icon button.
+            val solo = stringResource(R.string.show_row_solo, name)
+            IconButton(
+                onClick = { onAct(r.solo) },
+                modifier = Modifier
+                    .size(40.dp)
+                    .semantics {
+                        contentDescription = solo
+                        selected = r.soloed
+                    }
+                    .testTag("routine-layer-solo"),
+            ) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .then(if (r.soloed) Modifier.background(c.primary.copy(alpha = 0.12f), RoundedCornerShape(EnsydoTokens.radius.control)) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Ico(LucidePaths.Focus, if (r.soloed) c.primaryText else c.mutedForeground.copy(alpha = 0.5f), 18.dp, stroke = if (r.soloed) 2.6f else 2f)
+                }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {
+            val items = buildList {
+                add(Triple(stringResource(if (r.shown) R.string.show_row_hide else R.string.show_row_show), r.toggle, "routine-layer-toggle"))
+                r.only?.let { add(Triple(stringResource(R.string.show_row_only), it, "routine-layer-only")) }
+                showAll?.let { add(Triple(stringResource(R.string.calendar_show_all), it, "routine-layer-show-all")) }
+            }
+            for ((label, act, tag) in items) {
+                DropdownMenuItem(
+                    text = { Txt(label, Type.row, c.foreground) },
+                    onClick = {
+                        menu = false
+                        onAct(act)
+                    },
+                    modifier = Modifier.testTag(tag),
+                )
+            }
+        }
+    }
+}
+
+/** A row's mark: a kind's icon in its colour, a category's or a place's icon, a list's as Browse draws it; [grey] while hidden. */
+@Composable
+private fun Mark(mark: RoutineLayerMark, grey: Color?) {
+    val c = LocalColors.current
+    val quiet = grey ?: c.mutedForeground
+    when (mark) {
+        is RoutineLayerMark.Kind -> Ico(kindIcon(mark.kind), grey ?: c.kindColor(mark.kind), 20.dp)
+        RoutineLayerMark.Category, RoutineLayerMark.NoCategory -> Ico(LucidePaths.Rows3, quiet, 20.dp)
+        RoutineLayerMark.SharedWithMe -> Ico(LucidePaths.UserRoundGroup, quiet, 20.dp)
+        RoutineLayerMark.Mine -> Ico(LucidePaths.Lock, quiet, 20.dp)
+        RoutineLayerMark.People -> Ico(LucidePaths.UsersRound, quiet, 20.dp)
+        is RoutineLayerMark.List -> ListMark(false, mark.color, mark.glyph, 20.dp, mono = grey)
+        is RoutineLayerMark.Area -> Unit
+    }
+}

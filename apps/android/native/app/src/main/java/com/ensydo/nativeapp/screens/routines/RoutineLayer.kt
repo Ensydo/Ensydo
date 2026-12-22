@@ -70,11 +70,20 @@ fun BoxScope.RoutineLayer(
     ShowRoutineToast(toast, toasts) { toast = null }
     var menu by remember(open) { mutableStateOf(false) }
     var moving by remember(open) { mutableStateOf(false) }
+    // @feature:habits.watch
+    // Its Category picker (one only watched) and Stop watching's or Leave's question.
+    var filing by remember(open) { mutableStateOf(false) }
+    var leaving by remember(open) { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
                 is CheckinEnd.Toast, is CheckinEnd.Set, is CheckinEnd.CategoryDeleted, CheckinEnd.Failed -> toast = RoutineToast.Checkin(end)
+                // Left: its details close (`list-actions.svelte.ts` `confirmLeave`).
+                is CheckinEnd.Left -> {
+                    if (openNow == end.id) onOpen(null)
+                    toast = RoutineToast.Checkin(end)
+                }
                 // (the page opens its name: [RoutinesScreen])
                 is CheckinEnd.CategoryAdded -> {}
                 // A move makes a new routine: its details open that one (`habits.svelte.ts` `moveTo`).
@@ -108,7 +117,7 @@ fun BoxScope.RoutineLayer(
                     is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
                     is CheckinEnd.Set -> vm.set(t.id, t.undo)
                     is CheckinEnd.CategoryDeleted -> vm.category(t.undo)
-                    is CheckinEnd.Ask, is CheckinEnd.Moved, is CheckinEnd.CategoryAdded, CheckinEnd.Failed -> {}
+                    is CheckinEnd.Ask, is CheckinEnd.Moved, is CheckinEnd.CategoryAdded, is CheckinEnd.Left, CheckinEnd.Failed -> {}
                 }
                 toast = null
             },
@@ -171,12 +180,35 @@ fun BoxScope.RoutineLayer(
                     if (look == null) menu = false
                     moving = true
                 },
+                canLeave = m.canLeave,
+                onLeave = {
+                    menu = false
+                    leaving = true
+                },
+                onFile = {
+                    menu = false
+                    filing = true
+                },
             ) { set ->
                 // Archiving and deleting take the sheet away as it is; it opens on the details again.
                 if (look == null || set == RoutineSet.Archived(false)) menu = false
                 // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
                 if (set != RoutineSet.Archived(false)) onOpen(null)
                 vm.set(id, set)
+            }
+        }
+        // @feature:habits.watch
+        EnsydoSheet(visible = filing && m != null, onDismiss = { filing = false }) {
+            if (m == null) return@EnsydoSheet
+            RoutineFile(m.fileIn, m.category) { cat ->
+                filing = false
+                vm.file(id, cat)
+            }
+        }
+        if (leaving && m != null) {
+            RoutineLeaveDialog(m.routine.name, m.routine.watching, m.owner, onDismiss = { leaving = false }) {
+                leaving = false
+                vm.leave(id)
             }
         }
         // @feature:habits.move
@@ -353,7 +385,7 @@ internal fun BoxScope.RoutineToastHost(
                     action = {
                         Row {
                             if (end is CheckinEnd.Toast && !end.slip) ToastButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
-                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded) {
+                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded && end !is CheckinEnd.Left) {
                                 ToastButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
                             }
                         }
@@ -382,6 +414,10 @@ private fun toastText(t: CheckinEnd): String = when (t) {
         else stringResource(R.string.toast_habit_moved, name, list.ifEmpty { stringResource(R.string.untitled) })
     }
     is CheckinEnd.CategoryDeleted -> stringResource(R.string.toast_habit_category_deleted)
+    is CheckinEnd.Left -> {
+        val name = t.name.ifEmpty { stringResource(R.string.untitled) }
+        stringResource(if (t.watched) R.string.routine_unwatched else R.string.share_left_name, name)
+    }
     CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
     is CheckinEnd.Ask, is CheckinEnd.CategoryAdded -> ""
 }

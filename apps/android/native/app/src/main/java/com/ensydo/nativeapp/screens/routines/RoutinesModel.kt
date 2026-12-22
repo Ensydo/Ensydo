@@ -172,6 +172,8 @@ data class RoutinesModel(
     val today: String = "",
     /** Month: the calendars' head. */
     val month: MonthHead? = null,
+    /** Which routines show: the switches of the Layers sheet. */
+    val layers: RoutineLayersModel = RoutineLayersModel.EMPTY,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutinesModel {
@@ -195,6 +197,7 @@ data class RoutinesModel(
                 month = json.optJSONObject("month")?.let { m ->
                     MonthHead(m.getJSONArray("weekdays").let { a -> List(a.length()) { a.getInt(it) } }, m.getInt("pad"))
                 },
+                layers = json.optJSONObject("layers")?.let(RoutineLayersModel::parse) ?: RoutineLayersModel.EMPTY,
             )
         }
 
@@ -244,6 +247,12 @@ data class RoutineDetailsModel(
     val owner: String? = null,
     /** Its people (`HabitPeople.svelte`); null outside a list. */
     val people: RoutinePeople? = null,
+    /** Someone else's routine in a list made for it, which the user does too: Leave routine. */
+    val canLeave: Boolean = false,
+    /** Only watched: the user's categories to file it in (its ⋯'s Category), its own [CategoryChoice.on]. */
+    val fileIn: List<CategoryChoice> = emptyList(),
+    /** Its category's id, if any. */
+    val category: String? = null,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutineDetailsModel {
@@ -269,6 +278,9 @@ data class RoutineDetailsModel(
                 sharedWith = people(json.optJSONArray("sharedWith")),
                 owner = json.str("owner"),
                 people = json.optJSONObject("people")?.let(RoutinePeople::parse),
+                canLeave = json.optBoolean("canLeave"),
+                category = json.str("category"),
+                fileIn = (json.optJSONArray("fileIn") ?: JSONArray()).objects().map { CategoryChoice(it.getString("id"), it.getString("name"), it.getString("id") == json.str("category")) },
             )
         }
     }
