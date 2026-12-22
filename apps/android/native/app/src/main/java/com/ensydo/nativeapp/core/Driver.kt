@@ -178,6 +178,11 @@ sealed interface AccountNote {
     @Immutable
     data class Failed(val code: String, val count: Int? = null, val step: String? = null) : AccountNote
 
+    /** Settings › Two-step sign-in's ends (`twoStepInfo`, `twoStepSetup`, `backupCodes`, `twoStepOff`, `reauthed`). */
+    class TwoStepSettings(val end: com.ensydo.nativeapp.ui.account.TwoStepEnd) : AccountNote {
+        override fun toString() = "TwoStepSettings($end)"
+    }
+
     data object Other : AccountNote
 }
 
@@ -800,5 +805,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         if (result.has("count")) result.optInt("count") else null,
         result.optString("step").ifEmpty { null },
     )
+    in com.ensydo.nativeapp.ui.account.TwoStepEnd.OUTCOMES ->
+        AccountNote.TwoStepSettings(com.ensydo.nativeapp.ui.account.TwoStepEnd.parse(result))
     else -> AccountNote.Other
 }

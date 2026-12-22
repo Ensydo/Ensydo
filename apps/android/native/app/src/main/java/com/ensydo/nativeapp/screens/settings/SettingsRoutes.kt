@@ -20,6 +20,8 @@ import com.ensydo.nativeapp.ui.SITE_GUIDE
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
+import com.ensydo.nativeapp.ui.account.TwoStepRow
+import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
 
 /** The settings routes, registered with App.kt's Destination ([RouteScope]). */
@@ -40,7 +42,13 @@ fun RouteScope.settingsRoutes() {
     on<Route.SettingsPage> { route ->
         // One visit to a Settings page: the Account section (Privacy & security) asks the core
         // once (accountSettingsShown).
-        DisposableEffect(Unit) { onDispose { vm.accountSettingsLeft() } }
+        // Two-step's sheet closes with it: its secret and backup codes don't outlive the page.
+        DisposableEffect(Unit) {
+            onDispose {
+                vm.accountSettingsLeft()
+                vm.twoStepSettings.leave()
+            }
+        }
         val context = LocalContext.current
         val app = context.applicationContext as Application
         SettingsScreen(
@@ -89,6 +97,12 @@ fun RouteScope.settingsRoutes() {
                         // @feature:account.delete
                         deleteSheet = { close ->
                             DeleteAccountSheet(vm.screens, state.accountSettings, vm::deleteAccount, onCancel = close)
+                        },
+                        // @feature:account.two-step
+                        // @feature:account.reauth
+                        twoStep = {
+                            val twoStep by vm.twoStepSettings.state.collectAsState()
+                            TwoStepRow(twoStep, remember(vm, session.email) { vm.twoStepSettings.actions(session.email) })
                         },
                     )
                 }
