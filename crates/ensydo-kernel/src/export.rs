@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::js::{cmp_text, number_to_string, stringify_indented, to_number, truthy};
 use crate::repo::{Result, iso_string};
-use crate::view::{ListOut, ViewData};
+use crate::view::{ListOut, ViewData, whole_task};
 
 type Obj = Map<String, Value>;
 
@@ -118,9 +118,10 @@ fn by_order(a: &Obj, b: &Obj) -> Ordering {
         .then_with(|| cmp_text(s(a, "id").as_deref(), s(b, "id").as_deref()))
 }
 
-/// `export.ts` `listTasks`: a list's tasks, all states, in its order.
+/// `export.ts` `listTasks`: a list's tasks, all states, in its order, each whole (an export has
+/// every field, the view only those that aren't their defaults).
 #[must_use]
-pub fn list_tasks<'a>(view: &'a ViewData, list: &ListOut) -> Vec<&'a Obj> {
+pub fn list_tasks(view: &ViewData, list: &ListOut) -> Vec<Obj> {
     let mut tasks: Vec<&Obj> = list
         .open
         .iter()
@@ -129,7 +130,7 @@ pub fn list_tasks<'a>(view: &'a ViewData, list: &ListOut) -> Vec<&'a Obj> {
         .filter_map(|id| view.tasks.get(id))
         .collect();
     tasks.sort_by(|a, b| by_order(a, b));
-    tasks
+    tasks.into_iter().map(whole_task).collect()
 }
 
 /// `attachment`: what an export says of a file (no key).

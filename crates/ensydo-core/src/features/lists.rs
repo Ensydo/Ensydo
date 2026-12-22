@@ -643,6 +643,7 @@ async fn export(
     let mut fields = list.fields.clone();
     fields.insert("parent".into(), whole.parent);
     let tasks = list_tasks(&view, list);
+    let tasks: Vec<_> = tasks.iter().collect();
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     let now = now as f64;
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
