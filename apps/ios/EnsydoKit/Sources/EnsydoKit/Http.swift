@@ -40,6 +40,9 @@ public final class Http: Transport {
     set { lock.withLock { held = newValue } }
   }
 
+  /// The server pings its event stream every 25 s: silence for this long means it's dead.
+  private static let quiet = 60.0
+
   public init(server: URL, token: String?) {
     base = server.absoluteString.trimmingCharacters(in: ["/"]) + "/api"
     held = token
@@ -61,6 +64,31 @@ public final class Http: Transport {
     let (data, response) = try await session.data(for: r)
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return (http.statusCode, data)
+  }
+
+  /// Opens the server's event stream; it closes when nobody reads it any more.
+  func events() -> SyncStream.Connection {
+    let url = URL(string: base + "/sync/events")
+    let token = token
+    return AsyncThrowingStream { out in
+      guard let url else { return out.finish(throwing: URLError(.badURL)) }
+      var r = URLRequest(url: url)
+      r.timeoutInterval = Self.quiet
+      r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+      if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+      let config = URLSessionConfiguration.ephemeral
+      config.timeoutIntervalForRequest = Self.quiet
+      config.urlCache = nil
+      config.httpShouldSetCookies = false
+      // Its own session: the delegate is one connection's.
+      let session = URLSession(configuration: config, delegate: LineReader(out), delegateQueue: nil)
+      let task = session.dataTask(with: r)
+      out.onTermination = { _ in
+        task.cancel()
+        session.finishTasksAndInvalidate()
+      }
+      task.resume()
+    }
   }
 }
 

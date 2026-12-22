@@ -1,18 +1,35 @@
 import Foundation
 
 /// When the app syncs on its own, besides its own edits: the web's `SyncPoll`
-/// (apps/web/src/lib/app/sync-poll.ts) with its timing, as Android's core/SyncPoll.kt. On screen
-/// it polls with a growing pause; a sync that failed is tried again with the same pauses, off
-/// screen too, for as long as iOS lets the app run. Every pause is spread by ±50 %, so apps cut off
-/// by a server's restart don't all come back in the same second.
+/// (apps/web/src/lib/app/sync-poll.ts) with its timing, as Android's core/SyncPoll.kt. The server's
+/// event stream (`SyncStream`) says `sync` when another device pushed, so while it's up nothing is
+/// polled. Polling, with a growing pause, is the fallback: while the stream is down, and after a
+/// sync that failed, off screen too, for as long as iOS lets the app run. Nothing may be missed
+/// across a dropped stream, so every (re)connect syncs once, and so does coming back on screen or
+/// online. After a short cut (a server's restart) that waits a random 0–30 s, and every pause is
+/// spread by ±50 %, so apps cut off together don't all come back in the same second.
 @MainActor
 final class SyncPoll {
   /// Pauses between polls, and between tries after a failed sync.
   static let usual = [30.0, 60, 120]
+  /// The server pings every 25 s: nothing heard for this long means the stream died silently.
+  static let stale = 60.0
+  /// Heard from up to this long before a reconnect: a short cut, whose catch-up is spread out.
+  static let shortCut = 120.0
+  static let catchUpSpread = 30.0
 
   private let sync: () async -> Bool
+  /// The stream went quiet: drop it and connect anew.
+  private let reconnect: () -> Void
   private let random: () -> Double
+  /// Seconds, from any start.
+  private let now: () -> Double
   private let pauses: [Double]
+  /// The stream is connected and has been heard from lately.
+  private(set) var live = false
+  private var lastHeard: Double?
+  /// When the catch-up after a short cut runs.
+  private var catchUpAt: Double?
   private var visible = true
   private var failures = 0
   private var polls = 0
@@ -26,17 +43,58 @@ final class SyncPoll {
   /// `sync` is false when it failed; `random` is in 0..<1.
   init(
     pauses: [Double] = SyncPoll.usual, sync: @escaping () async -> Bool,
-    random: @escaping () -> Double = { .random(in: 0..<1) }
+    reconnect: @escaping () -> Void = {}, random: @escaping () -> Double = { .random(in: 0..<1) },
+    now: @escaping () -> Double = { Date().timeIntervalSince1970 }
   ) {
     self.pauses = pauses
     self.sync = sync
+    self.reconnect = reconnect
     self.random = random
+    self.now = now
   }
 
   /// The app came on screen, which syncs at once, or left it.
   func show(_ shown: Bool) {
     visible = shown
-    if shown { polls = 0; run() } else { schedule() }
+    if shown { polls = 0; online() } else { schedule() }
+  }
+
+  /// Back online: the stream may have died with the old network.
+  func online() {
+    if live, silence >= Self.stale { drop() }
+    run()
+  }
+
+  /// Something the stream sent: `ready` (it connected), `sync` (another device pushed) or `ping`.
+  func heard(_ event: String) {
+    let last = lastHeard
+    lastHeard = now()
+    if !live {
+      live = true
+      polls = 0
+    }
+    if event == "ready", let last, now() - last < Self.shortCut {
+      if catchUpAt == nil { catchUpAt = now() + random() * Self.catchUpSpread }
+      schedule()
+    } else if event == "ready" || event == "sync" {
+      run()
+    } else {
+      schedule()
+    }
+  }
+
+  /// The stream dropped (it reconnects by itself), or the app closed it.
+  func down() {
+    guard live else { return }
+    live = false
+    schedule()
+  }
+
+  private var silence: Double { lastHeard.map { now() - $0 } ?? 0 }
+
+  private func drop() {
+    live = false
+    reconnect()
   }
 
   /// Syncs now; asked for while one runs, another follows it, once.
@@ -48,11 +106,16 @@ final class SyncPoll {
     }
     timer?.cancel()
     pause = nil
+    // Cleared here, not in the task: what asks before it starts still gets a sync of its own.
+    again = false
+    catchUpAt = nil
     running = Task { [weak self] in
       while let self, !self.stopped {
-        self.again = false
+        // This sync catches up too.
+        self.catchUpAt = nil
         self.failures = await self.sync() ? 0 : self.failures + 1
         if !self.again || self.failures > 0 { break }
+        self.again = false
       }
       self?.running = nil
       self?.schedule()
@@ -65,19 +128,35 @@ final class SyncPoll {
     pause = nil
   }
 
+  /// The one timer: the catch-up after a short cut, a retry, a poll while the stream is down, or
+  /// the watch on a live one. Off screen only the first two.
   private func schedule() {
     timer?.cancel()
     pause = nil
     if stopped || running != nil { return }
-    guard failures > 0 || visible else { return }
-    let n = failures > 0 ? failures - 1 : polls
-    let wait = pauses[min(n, pauses.count - 1)] * (0.5 + random())
+    let wait: Double
+    var watch = false
+    if let catchUpAt { wait = max(0, catchUpAt - now()) }
+    else if failures > 0 { wait = step(failures - 1) }
+    else if !visible { return }
+    else if !live { wait = step(polls) }
+    else {
+      wait = max(0, Self.stale - silence)
+      watch = true
+    }
     pause = wait
-    timer = Task { [weak self] in
+    timer = Task { [weak self, watch] in
       try? await Task.sleep(for: .seconds(wait))
       guard let self, !Task.isCancelled else { return }
-      if self.visible { self.polls += 1 }
+      if watch {
+        // Silence: polls from now on until the stream is heard from again.
+        if self.silence >= Self.stale { self.drop() } else { return self.schedule() }
+      } else if !self.live, self.visible {
+        self.polls += 1
+      }
       self.run()
     }
   }
+
+  private func step(_ n: Int) -> Double { pauses[min(n, pauses.count - 1)] * (0.5 + random()) }
 }

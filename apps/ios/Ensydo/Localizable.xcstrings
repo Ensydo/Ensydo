@@ -1511,6 +1511,16 @@
         }
       }
     },
+    "Your login ended. Log out and in again to sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Anmeldung ist abgelaufen. Melde dich ab und wieder an, um zu synchronisieren."
+          }
+        }
+      }
+    },
     "Your password also decrypts your tasks. It never leaves this phone.": {
       "localizations": {
         "de": {
