@@ -30,6 +30,8 @@ data class DaysDay(
     val untimed: List<MonthItem>,
     /** Timed items by start, placed. */
     val blocks: List<DayBlock>,
+    /** Its routines' ring (today and before, while a routine shows), over [CalendarDaysModel.routines]. */
+    val ring: DayRing? = null,
 )
 
 /**
@@ -45,6 +47,8 @@ data class CalendarDaysModel(
     /** The bars over the run's days, as the month's per week. */
     val bars: List<MonthBar>,
     val days: List<DaysDay>,
+    /** The routines the days' rings count, in their order. */
+    val routines: List<RingRoutine> = emptyList(),
 ) {
     companion object {
         fun parse(json: JSONObject): CalendarDaysModel = CalendarDaysModel(
@@ -72,8 +76,10 @@ data class CalendarDaysModel(
                             columns = b.getInt("columns"),
                         )
                     },
+                    ring = DayRing.of(d),
                 )
             },
+            routines = RingRoutine.listOf(json),
         )
     }
 }

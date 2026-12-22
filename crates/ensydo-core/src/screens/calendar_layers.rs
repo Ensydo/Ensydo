@@ -224,7 +224,7 @@ fn group(id: &str, heading: bool, drafts: &[Draft], keys: &[String], hidden: usi
 
 /// A routine's icon as the Routines screen draws it: `lucide:<name>` or `emoji:<emoji>`
 /// (`habitIcon`: `lucide:target` for none, then read as a list's icon).
-fn habit_icon(stored: Option<&str>) -> String {
+pub(super) fn habit_icon(stored: Option<&str>) -> String {
     match ListIcon::of(Some(stored.unwrap_or("lucide:target")), false) {
         ListIcon::Lucide { name } => format!("lucide:{name}"),
         ListIcon::Emoji { emoji } => format!("emoji:{emoji}"),
