@@ -1,0 +1,194 @@
+{
+  "about": "Add to calendar: a dated task as the event a calendar app takes (taskEvent / task_event) and its file's name (icsName / ics_name). Written by hand; checked by crates/ensydo-kernel/tests/add_to_calendar.rs and apps/web/src/lib/add-to-calendar.test.ts, so the web's TS (the reference until the web moves to the kernel) and the kernel can't drift. A timed event's start is local wall-clock time in the zone the test runs in, minutes its length.",
+  "events": [
+    {
+      "why": "no date: no event",
+      "task": {
+        "id": "t1",
+        "title": "Pay rent"
+      },
+      "event": null
+    },
+    {
+      "why": "no time: all day, one day; title and notes trimmed, blank notes none",
+      "task": {
+        "id": "t1",
+        "title": "  Pay rent ",
+        "body": " \n",
+        "start": {
+          "date": "2026-12-31"
+        }
+      },
+      "event": {
+        "uid": "t1@ensydo",
+        "title": "Pay rent",
+        "allDay": true,
+        "start": "2026-12-31",
+        "end": "2027-01-01",
+        "description": null
+      }
+    },
+    {
+      "why": "no time, a day long: still one day",
+      "task": {
+        "id": "t2",
+        "title": "Trip",
+        "start": {
+          "date": "2026-12-31"
+        },
+        "duration": 1440
+      },
+      "event": {
+        "uid": "t2@ensydo",
+        "title": "Trip",
+        "allDay": true,
+        "start": "2026-12-31",
+        "end": "2027-01-01",
+        "description": null
+      }
+    },
+    {
+      "why": "no time, two days and a minute: three days",
+      "task": {
+        "id": "t3",
+        "title": "Trip",
+        "body": "Pack first\n",
+        "start": {
+          "date": "2026-12-31"
+        },
+        "duration": 2881
+      },
+      "event": {
+        "uid": "t3@ensydo",
+        "title": "Trip",
+        "allDay": true,
+        "start": "2026-12-31",
+        "end": "2027-01-03",
+        "description": "Pack first"
+      }
+    },
+    {
+      "why": "no time, across a leap day",
+      "task": {
+        "id": "t4",
+        "title": "Fair",
+        "start": {
+          "date": "2028-02-28"
+        },
+        "duration": 2880
+      },
+      "event": {
+        "uid": "t4@ensydo",
+        "title": "Fair",
+        "allDay": true,
+        "start": "2028-02-28",
+        "end": "2028-03-01",
+        "description": null
+      }
+    },
+    {
+      "why": "a time without a length: half an hour",
+      "task": {
+        "id": "t5",
+        "title": "Call",
+        "start": {
+          "date": "2026-12-22",
+          "time": "09:30"
+        }
+      },
+      "event": {
+        "uid": "t5@ensydo",
+        "title": "Call",
+        "allDay": false,
+        "start": "2026-12-22T09:30",
+        "minutes": 30,
+        "description": null
+      }
+    },
+    {
+      "why": "a time and a length",
+      "task": {
+        "id": "t6",
+        "title": "Call",
+        "body": "Agenda",
+        "start": {
+          "date": "2026-12-22",
+          "time": "09:30"
+        },
+        "duration": 90
+      },
+      "event": {
+        "uid": "t6@ensydo",
+        "title": "Call",
+        "allDay": false,
+        "start": "2026-12-22T09:30",
+        "minutes": 90,
+        "description": "Agenda"
+      }
+    },
+    {
+      "why": "a time and a zero length: half an hour",
+      "task": {
+        "id": "t7",
+        "title": "Call",
+        "start": {
+          "date": "2026-12-22",
+          "time": "23:45"
+        },
+        "duration": 0
+      },
+      "event": {
+        "uid": "t7@ensydo",
+        "title": "Call",
+        "allDay": false,
+        "start": "2026-12-22T23:45",
+        "minutes": 30,
+        "description": null
+      }
+    }
+  ],
+  "names": [
+    {
+      "title": "Pay rent",
+      "name": "Pay rent.ics"
+    },
+    {
+      "title": "",
+      "name": "event.ics"
+    },
+    {
+      "title": " \t ",
+      "name": "event.ics"
+    },
+    {
+      "title": "a/b:c*?\"<>|d\\e",
+      "name": "a b c d e.ics"
+    },
+    {
+      "title": "Line\nbreak\ttab end",
+      "name": "Line break tab end.ics"
+    },
+    {
+      "title": "ﬁle Ｒｅｎｔ",
+      "name": "file Rent.ics"
+    },
+    {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.ics"
+    },
+    {
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and more",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ics"
+    },
+    {
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀.ics"
+    },
+    {
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ics",
+      "jsName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\ud83d.ics",
+      "note": "The emoji's two UTF-16 units straddle the 60th: JS's slice(0, 60) keeps its high surrogate alone, a Rust String can't hold one and stops before the emoji. jsName is what the web's TS gives, its lone surrogate escaped twice (a JSON reader refuses it raw); the vitest unescapes it."
+    }
+  ]
+}
