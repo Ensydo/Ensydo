@@ -65,7 +65,7 @@ use ensydo_kernel::sync::transport::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::boundary::{Answer, Bytes, Effect, TransferOp};
+use crate::boundary::{Answer, Bytes, Effect, SyncOp, TransferOp};
 use crate::feature::Effects;
 use crate::features::account::api::Failure;
 use crate::features::sync::host::{Bridge, Expects};
@@ -477,6 +477,38 @@ pub enum FilesOp {
     },
 }
 
+impl FilesOp {
+    /// The records the flow that ended here wrote: the screens read them again, and they're
+    /// pushed soon. Empty when it wrote none.
+    #[must_use]
+    pub fn wrote(&self) -> Vec<String> {
+        let Self::Done { call, result } = self else {
+            return Vec::new();
+        };
+        match (call, result) {
+            (Call::Attach { item, .. }, Outcome::Attached { .. })
+            | (Call::Remove { item, .. }, Outcome::Removed)
+            | (Call::Restore { item, .. }, Outcome::Restored)
+            | (Call::SetText { item, .. }, Outcome::TextSet { .. }) => vec![item.clone()],
+            // Each task is gone under its old id and there under its new one.
+            (Call::MoveItem { .. }, Outcome::Moved { moved, .. }) => moved
+                .iter()
+                .flat_map(|m| [m.from.clone(), m.to.clone()])
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Tells the shell a flow ended, and first that a push is due when it wrote something.
+fn ended(call: Call, result: Outcome, tell: impl Fn(Effect)) {
+    let done = FilesOp::Done { call, result };
+    if !done.wrote().is_empty() {
+        tell(Effect::Sync(SyncOp::PushSoon));
+    }
+    tell(Effect::Files(done));
+}
+
 /// The running transfers and whether each was cancelled: what [`Event::Cancel`] reaches the
 /// flow through. An entry lives while its flow does.
 #[derive(Debug, Default)]
@@ -687,7 +719,7 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                     Some(engine) => run(&engine, event).await.unwrap_or_else(Outcome::Failed),
                     None => Outcome::Failed(Failure::code("not_open")),
                 };
-                bridge.tell(Effect::Files(FilesOp::Done { call, result }));
+                ended(call, result, |e| bridge.tell(e));
             });
             host.run_tasks(fx);
         }
@@ -727,7 +759,7 @@ fn spawn_transfer<F, Fut>(
             Some(engine) => flow(engine, io).await.unwrap_or_else(Outcome::Failed),
             None => Outcome::Failed(Failure::code("not_open")),
         };
-        bridge.tell(Effect::Files(FilesOp::Done { call, result }));
+        ended(call, result, |e| bridge.tell(e));
     });
     host.run_tasks(fx);
 }

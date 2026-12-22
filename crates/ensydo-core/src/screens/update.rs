@@ -383,6 +383,7 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                     | Call::RoutineSaved { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),
+            Effect::Files(op) => ids.extend(op.wrote()),
             _ => {}
         }
     }
