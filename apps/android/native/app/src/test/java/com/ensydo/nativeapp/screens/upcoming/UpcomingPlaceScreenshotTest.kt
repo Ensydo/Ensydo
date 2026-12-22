@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
@@ -14,6 +15,7 @@ import com.ensydo.nativeapp.screens.calendar.CalendarModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
@@ -41,7 +43,7 @@ class UpcomingPlaceScreenshotTest {
     }
 
     private fun list(name: String) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
+        EnsydoTheme { CompositionLocalProvider(LocalPageSearch provides {}) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 UpcomingContent(
                     ScreenState.Ready(StripFixture.upcoming),
@@ -49,11 +51,12 @@ class UpcomingPlaceScreenshotTest {
                     rememberLazyListState(),
                     {},
                     { _, _ -> },
+                    onView = {},
                     headerStart = { PartSwitch(UpcomingPart.Tasks) {} },
                     strip = remember { StripFixture.source() },
                 )
             }
-        }
+        } }
     }
 
     // @feature:views.upcoming
@@ -90,6 +93,12 @@ class UpcomingPlaceScreenshotTest {
     @Test
     @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.5f)
     fun weekLargeText() = list("upcoming-week-large-text")
+
+    // The tightest header: the switch, search, View options and more beside the German title.
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xxhdpi")
+    fun weekNarrowGerman() = list("upcoming-week-narrow-german")
 
     // @feature:calendar.views
     @Test

@@ -40,6 +40,9 @@ class Chrome {
     var cardTaskId by mutableStateOf<String?>(null)
     var headerMenu by mutableStateOf<HeaderMenu?>(null)
 
+    /** The header has no room for its View button: ⋮ has View options then. */
+    var viewInMore by mutableStateOf(false)
+
     /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
     var listShown by mutableStateOf<ListModel?>(null)
 

@@ -80,6 +80,9 @@ import com.ensydo.nativeapp.ui.tap
 /** A circle, the least room one takes in the row with the gap after it, the row's inset, and the ring's line. */
 private val CIRCLE = 58.dp
 private val PITCH = 78.dp
+
+/** The most room a circle gets when they all fit: long names show more. */
+private val WIDE_PITCH = 100.dp
 private val GAP = 6.dp
 private val INSET = 8.dp
 private val RING = 4.dp
@@ -134,7 +137,8 @@ internal fun RoutineCircles(
         }
         val order = steadyOrder(routines)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val pitch = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, if (large) PITCH * 1.2f else PITCH)
+            val grow = if (large) 1.2f else 1f
+            val pitch = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, PITCH * grow, WIDE_PITCH * grow)
             LazyRow(contentPadding = PaddingValues(horizontal = INSET), horizontalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.testTag("routine-row")) {
                 items(order, key = { it.id }, contentType = { "routine" }) { r ->
                     RoutineCircle(r, taps, faces[r.listId].orEmpty(), Modifier.width(pitch - GAP), large)
@@ -146,12 +150,13 @@ internal fun RoutineCircles(
 }
 
 /**
- * How far apart the circles stand: [least], or, when [count] of them don't fit in [width], wide
- * enough that the last one on screen is cut in half, which says that there are more.
+ * How far apart the circles stand: [count] that fit in [width] share it, from [least] up to [most];
+ * more than fit stand wide enough that the last one on screen is cut in half, which says that there
+ * are more.
  */
-internal fun circlePitch(width: Dp, count: Int, least: Dp): Dp {
+internal fun circlePitch(width: Dp, count: Int, least: Dp, most: Dp): Dp {
     val room = width - INSET
-    if (least * count - GAP + INSET <= room) return least
+    if (least * count - GAP + INSET <= room) return ((room - INSET + GAP) / count.coerceAtLeast(1)).coerceIn(least, most)
     val whole = (room / least - 0.5f).toInt().coerceAtLeast(1)
     return room / (whole + 0.5f)
 }

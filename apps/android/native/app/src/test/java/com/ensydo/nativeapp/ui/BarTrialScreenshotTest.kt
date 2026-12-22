@@ -62,6 +62,10 @@ class BarTrialScreenshotTest {
     fun narrow() = capture("bar-trial-narrow")
 
     @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 2f)
+    fun largeText() = capture("bar-trial-large-text")
+
+    @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun hold() = capture("bar-trial-hold", hold = true)
 }

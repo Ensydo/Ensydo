@@ -107,10 +107,17 @@ class RoutineCirclesTest : NotesComposeTest() {
 
     @Test
     fun circlesThatDontFitShowTheLastOneCutInHalf() {
-        assertEquals(78.dp, circlePitch(412.dp, 4, 78.dp))
-        val pitch = circlePitch(412.dp, 9, 78.dp)
+        val pitch = circlePitch(412.dp, 9, 78.dp, 90.dp)
         assertTrue(pitch > 78.dp)
         assertEquals(4.5f, (412.dp - 8.dp) / pitch, 0.01f)
+    }
+
+    @Test
+    fun circlesThatFitShareTheWidthUpToTheWidest() {
+        assertEquals(90.dp, circlePitch(412.dp, 2, 78.dp, 90.dp))
+        val five = circlePitch(412.dp, 5, 78.dp, 90.dp)
+        assertTrue("$five", five > 78.dp && five < 90.dp)
+        assertEquals("up to the row's inset", (412 - 8).toFloat(), 8 + five.value * 5 - 6, 0.01f)
     }
 
     /** The circles are one item: the headings after them are found where they are. */
