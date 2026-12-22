@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the app shares with other apps (FileProvider, `${applicationId}.files`): only the cache's
-     transfers/: the opened attachments, handed on with ACTION_VIEW for one read, and taken/, where
-     the camera app writes a photo to attach (TakePicture, a one-off write grant). -->
+     transfers/: the opened attachments, handed on with ACTION_VIEW for one read; taken/, where
+     the camera app writes a photo to attach (TakePicture, a one-off write grant); and calendar/,
+     Add to calendar's .ics (a task's title and notes, in plain text) sent with ACTION_SEND, kept
+     until the next one replaces it or the app's next start sweeps it (CardCalendar). -->
 <paths>
     <cache-path name="opened" path="transfers/" />
 </paths>

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import com.ensydo.nativeapp.ui.CalendarSpot
+import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
 import androidx.core.content.FileProvider
@@ -549,7 +550,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         // Opened files left from before (handed to other apps, or shown when the app went): gone.
-        viewModelScope.launch(Dispatchers.IO) { openedFiles.sweep() }
+        viewModelScope.launch(Dispatchers.IO) {
+            openedFiles.sweep()
+            // And Add to calendar's .ics files, a task's title and notes in plain text.
+            CardCalendar.sweep(CardCalendar.dirOf(getApplication()))
+        }
         // Photos and scans left from a run that ended while they uploaded: gone.
         attachments.sweep(System.currentTimeMillis())
         // What the attach button offers on this phone, once (package manager and Play services calls).
