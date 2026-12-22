@@ -398,6 +398,54 @@ describe('SyncEngine', () => {
     await Promise.all([expect(first).rejects.toBe(offline), expect(joined).rejects.toBe(offline)]);
   });
 
+  it('what two devices hide in the calendar at once stays hidden on both (kSGRERfk)', async () => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const device = () =>
+      SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey,
+      });
+    const [phone, web] = [await device(), await device()];
+    const hidden = async (e: SyncEngine) => (await settingsFields(e))?.calendarHidden;
+    await updateSettings(phone, { calendarHidden: ['list:a', 'list:b'] });
+    await phone.sync();
+    await web.sync();
+    // The phone hides a routine; the web, which hasn't heard of it, shows a list again.
+    await updateSettings(phone, { calendarHidden: ['list:a', 'list:b', 'habit:x'] });
+    await updateSettings(web, { calendarHidden: ['list:b'] });
+    for (const e of [phone, web, phone, web]) await e.sync();
+    expect(await hidden(phone)).toEqual(['list:b', 'habit:x']);
+    expect(await hidden(web)).toEqual(['list:b', 'habit:x']);
+  });
+
+  it('a hide made before another device updated stays, though that device has no base for it', async () => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const storage = new MemoryStorage();
+    const device = (storage: MemoryStorage) =>
+      SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+    const [phone, web] = [await device(storage), await device(new MemoryStorage())];
+    const hidden = async (e: SyncEngine) => (await settingsFields(e))?.calendarHidden;
+    await updateSettings(phone, { calendarHidden: [] });
+    for (const e of [phone, web]) await e.sync();
+    await updateSettings(web, { calendarHidden: ['list:y'] });
+    await updateSettings(phone, { calendarHidden: ['list:x'] });
+    await phone.sync();
+    // The phone's version from before sets kept no base for them.
+    await storage.modify([await settingsRecordId(phone)], (r) => {
+      const synced = r!.synced as { fields: Record<string, unknown> };
+      expect(r!.dirty).toBe(false);
+      delete synced.fields.calendarHidden;
+      return r;
+    });
+    for (const e of [web, phone, web]) await e.sync();
+    expect((await hidden(phone))?.toSorted()).toEqual(['list:x', 'list:y']);
+    expect((await hidden(web))?.toSorted()).toEqual(['list:x', 'list:y']);
+  });
+
   describe('records the server refuses', () => {
     /** A device whose server answers 400 to every push with one of `bad` in it */
     async function refusing(bad: Set<string>) {
