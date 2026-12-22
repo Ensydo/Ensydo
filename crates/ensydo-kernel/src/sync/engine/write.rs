@@ -431,18 +431,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let Some(synced) = synced else {
             return Ok(());
         };
+        self.start_all_from(&IndexMap::from([(id.to_owned(), synced.clone())]))
+            .await
+    }
+
+    /// [`SyncEngine::start_from`] for several records, by ID, in one storage transaction.
+    pub(crate) async fn start_all_from(&self, synced: &IndexMap<String, Obj>) -> Result<()> {
+        if synced.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<String> = synced.keys().cloned().collect();
         self.storage
-            .modify(&[id.to_owned()], &mut |cur, _| {
+            .modify(&ids, &mut |cur, id| {
+                let Some(from) = synced.get(id) else {
+                    return Ok(None);
+                };
                 Ok(cur
                     .filter(|c| {
                         c.seq == 0
                             && c.synced.is_none()
                             && c.payload
                                 .as_ref()
-                                .is_some_and(|p| kind_of(p) == kind_of(synced))
+                                .is_some_and(|p| kind_of(p) == kind_of(from))
                     })
                     .map(|c| LocalRecord {
-                        synced: Some(synced.clone()),
+                        synced: Some(from.clone()),
                         ..c
                     }))
             })
