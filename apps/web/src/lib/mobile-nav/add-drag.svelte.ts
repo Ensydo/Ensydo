@@ -95,7 +95,9 @@ export function addDrag(p: {
   }
   /**
    * The click that comes as the finger lifts after a hold: a touch's click goes to what's under
-   * the finger then, the sheet that came up over + (it tapped its Habit), not to +.
+   * the finger then, the sheet that came up over + (it tapped its Habit), not to +. A browser may
+   * send none; then the next press ends the wait, as its click is its own (it was lost, and the
+   * menu stayed open: 12z7u6T7).
    */
   function swallowClick() {
     const swallow = (e: Event) => {
@@ -107,9 +109,11 @@ export function addDrag(p: {
     const lifted = () => {
       // None came soon after the finger lifted (a pointer that went away): later taps are taps.
       timer = setTimeout(stop, 500);
+      addEventListener('pointerdown', stop, true);
     };
     const stop = () => {
       removeEventListener('click', swallow, true);
+      removeEventListener('pointerdown', stop, true);
       removeEventListener('pointerup', lifted, true);
       removeEventListener('pointercancel', lifted, true);
       clearTimeout(timer);
