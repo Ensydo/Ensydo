@@ -736,14 +736,16 @@ class DropGap(
 )
 
 /** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
-internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> {
+internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> =
+    liftPlaces(model.parts, key, slot, headed) { isFolded(model, it, folded) }
+
+internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, headed: Boolean, shut: (ListPart) -> Boolean = { false }): Map<Any, GroupPlace> {
     val from = key.substringBefore('/')
     val id = key.substringAfter('/')
     val out = HashMap<Any, GroupPlace>()
-    for (part in model.parts) {
+    for (part in parts) {
         if (part.key != from && part.key != slot.part) continue
-        val shut = isFolded(model, part, folded)
-        val size = if (shut) 0 else part.rows.size
+        val size = if (shut(part)) 0 else part.rows.size
         val removed = if (part.key == from) part.rows.indexOfTask(id).takeIf { it in 0 until size } else null
         val at = when {
             part.key != slot.part -> null
@@ -770,11 +772,11 @@ internal fun EnsydoColors.partTone(head: PartHead?, color: String?): Color? = wh
 }
 
 /** How long a drop waits for its new order before the rows glide back. */
-private const val DROP_ANSWER_MS = 1000L
+internal const val DROP_ANSWER_MS = 1000L
 
 /** Moves an item by its shift while a row is lifted, gliding (the rows making room, dZMelzwY). */
 @Composable
-private fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
+internal fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
     // Only this item's own shift is read, so a change elsewhere doesn't recompose it.
     val target by remember(key, gap) { derivedStateOf { (gap.shifts.value[key] ?: 0).toFloat() } }
     val y = remember { Animatable(0f) }
@@ -788,21 +790,6 @@ private fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
 /** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
 internal val DRAG_EDGE = 72.dp
 internal val DRAG_SPEED = 16.dp
-
-/** The line where a lifted row would drop, centred on [y] (the list's offset space, read when drawn). */
-@Composable
-internal fun DropLine(y: () -> Float) {
-    val c = LocalColors.current
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationY = y() - 1.dp.toPx() }
-            .padding(horizontal = 16.dp)
-            .height(2.dp)
-            .background(c.primary, RoundedCornerShape(1.dp))
-            .testTag("drop-line"),
-    )
-}
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp

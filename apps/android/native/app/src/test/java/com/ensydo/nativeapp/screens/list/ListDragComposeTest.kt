@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,13 +37,14 @@ import org.junit.Test
 /** A row dragged on a list's page (the web's drag): held, it lifts; moved and let go, it drops. */
 class ListDragComposeTest : NotesComposeTest() {
     private val drops = mutableListOf<Pair<String, DropSlot>>()
+    private var shown by mutableStateOf(sampleList)
 
     private fun show(ui: Chrome = Chrome(), height: Dp = Dp.Unspecified, selection: RowSelection = RowSelection()) = rule.setContent {
         PhoneTouch { EnsydoTheme {
             CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides selection) {
                 Box(Modifier.fillMaxSize().testTag("screen").heightIn(max = height).background(LocalColors.current.background)) {
                     ListContent(
-                        ScreenState.Ready(sampleList),
+                        ScreenState.Ready(shown),
                         emptySet(),
                         ui,
                         PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
@@ -76,6 +80,42 @@ class ListDragComposeTest : NotesComposeTest() {
         assertEquals(1, drops.size)
         assertEquals("n1", drops[0].first)
         assertTrue(drops[0].second.part, drops[0].second.part.startsWith("sec:"))
+    }
+
+    /** The rows keep the room they made until the new order comes, then stand still: no glide back and forth (dZMelzwY). */
+    // @feature:tasks.move
+    @Test
+    fun aDropLandsWithoutABounce() {
+        show()
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-n1").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 60f))
+        }
+        rule.waitForIdle()
+        fun top(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("task-n1").performTouchInput { up() }
+        val (id, slot) = drops.single()
+        val was = listOf("section-sec:s1", "task-a1", "task-a2").associateWith { top(it) }
+        repeat(40) { frame ->
+            // The core answers a few frames later.
+            if (frame == 4) {
+                val row = sampleList.parts.first { it.key == "none" }.rows.single { it.task.id == id }
+                shown = sampleList.copy(
+                    parts = sampleList.parts.map { p ->
+                        val rows = p.rows.filter { it.task.id != id }
+                        if (p.key != slot.part) return@map p.copy(rows = rows)
+                        val at = if (slot.end) rows.size else rows.indexOfFirst { it.task.id == slot.before }.coerceAtLeast(0)
+                        p.copy(rows = rows.take(at) + row + rows.drop(at))
+                    },
+                )
+            }
+            rule.mainClock.advanceTimeByFrame()
+            for ((tag, y) in was) assertEquals("$tag in frame $frame", y, top(tag), 1f)
+        }
     }
 
     /**
