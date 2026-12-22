@@ -14,7 +14,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import type { List, Section } from '#lib/tasks.js';
-  import { untrack, type Component, type Snippet } from 'svelte';
+  import { tick, untrack, type Component, type Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import ListIcon from './ListIcon.svelte';
   import { MenuSheet, menuParts, type MenuKind } from './menu-sheet/index.js';
@@ -192,6 +192,13 @@
   const ws = getWorkspace() as Workspace | undefined;
   const phone = $derived(ws?.shell.phone ?? false);
   let menuOpen = $state(false);
+  /** The sheet is built the first time it's opened, not with every heading of a list (U8iSXCDI) */
+  let sheetBuilt = $state(false);
+  async function openSheet() {
+    sheetBuilt = true;
+    await tick();
+    menuOpen = true;
+  }
 </script>
 
 {#snippet menuItems(kind: MenuKind)}
@@ -386,36 +393,36 @@
         aria-label={labels?.menu ?? m.section_menu()}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        onclick={() => (menuOpen = true)}
+        onclick={openSheet}
       >
         <Ellipsis />
       </Button>
-      <MenuSheet
-        bind:open={menuOpen}
-        title={section.name || m.untitled()}
-        testid="section-menu-sheet"
-      >
-        {@render menuItems('sheet')}
-      </MenuSheet>
+      {#if sheetBuilt}
+        <MenuSheet
+          bind:open={menuOpen}
+          title={section.name || m.untitled()}
+          testid="section-menu-sheet"
+        >
+          {@render menuItems('sheet')}
+        </MenuSheet>
+      {/if}
     {:else}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="ghost"
-              size="icon-xs"
-              class="data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100"
-              aria-label={labels?.menu ?? m.section_menu()}
-            >
-              <Ellipsis />
-            </Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end">
-          {@render menuItems('dropdown')}
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+      <!-- (Built as the pointer or focus comes to it: one per section was in the tap that opened a
+           list, U8iSXCDI.) -->
+      <DropdownMenu.Late align="end">
+        {#snippet button({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            size="icon-xs"
+            class="data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100"
+            aria-label={labels?.menu ?? m.section_menu()}
+          >
+            <Ellipsis />
+          </Button>
+        {/snippet}
+        {@render menuItems('dropdown')}
+      </DropdownMenu.Late>
     {/if}
   {/if}
   {#if ontoggle}{@render addButton()}{/if}

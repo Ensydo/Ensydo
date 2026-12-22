@@ -194,6 +194,12 @@
           <DropdownMenu.Item variant="destructive"><Trash2 />Delete</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
+      <DropdownMenu.Late>
+        {#snippet button({ props })}<Button variant="outline" {...props}>DropdownMenu.Late</Button
+          >{/snippet}
+        <DropdownMenu.Item><Inbox />Move to Inbox</DropdownMenu.Item>
+        <DropdownMenu.Item><Settings />Settings</DropdownMenu.Item>
+      </DropdownMenu.Late>
       <Popover.Root>
         <Popover.Trigger>
           {#snippet child({ props })}<Button variant="outline" {...props}>Popover</Button>{/snippet}
