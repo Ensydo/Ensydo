@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::{
-    DropDay, Event as BatchEvent, ItemKind, Place, Toast, Undoable,
+    DropDay, Event as BatchEvent, ItemKind, Place, Toast, TodayDrop, Undoable,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -2437,6 +2437,134 @@ fn drop_on_an_upcoming_group_puts_it_on_that_day_later_or_no_date() {
         field(&w, "n", "start"),
         json!({ "date": "2026-12-16", "time": null })
     );
+}
+
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_on_today_evening_or_a_list_sets_the_evening_today_or_moves_it() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-18", "time": "09:30" } }),
+            ),
+            item(
+                "e",
+                "l1",
+                &json!({ "evening": true, "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item(
+                "late",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-10", "time": null } }),
+            ),
+            item(
+                "e2",
+                "l1",
+                &json!({ "evening": true, "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item(
+                "n",
+                "l1",
+                &json!({ "kind": "note", "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item(
+                "m",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let on = |id: &str, to: TodayDrop| BatchEvent::DropToday {
+        now: NOON,
+        id: id.into(),
+        to,
+    };
+    // The shell sends This Evening as "evening": a goes to this evening, on today (the 16th),
+    // at its own time; Undo puts it back.
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "dropToday", "now": NOON, "id": "a", "to": "evening"
+    }))
+    .expect("dropToday on the evening");
+    let u = undoable(&w.batch(sent));
+    assert_eq!(field(&w, "a", "evening"), json!(true));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-16", "time": "09:30" })
+    );
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedToday {
+            evening: Some(true),
+            day: Some(_)
+        }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "evening"), json!(null));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-18", "time": "09:30" })
+    );
+    // Already this evening's, or a note: nothing.
+    assert!(undoable_none(&w.batch(on("e", TodayDrop::Evening))));
+    assert!(undoable_none(&w.batch(on("n", TodayDrop::Evening))));
+    // Out of This Evening onto its list: no longer the evening's.
+    let u = undoable(&w.batch(on("e", TodayDrop::List("l1".into()))));
+    assert_eq!(field(&w, "e", "evening"), json!(false));
+    assert_eq!(
+        u.toast,
+        Toast::DroppedToday {
+            evening: Some(false),
+            day: None
+        }
+    );
+    // Out of Overdue onto its list: today's; Undo puts its deadline back.
+    let u = undoable(&w.batch(on("late", TodayDrop::List("l1".into()))));
+    assert_eq!(
+        field(&w, "late", "deadline"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedToday {
+            evening: None,
+            day: Some(_)
+        }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "late", "deadline"),
+        json!({ "date": "2026-12-10", "time": null })
+    );
+    // Onto another list's group it's only moved there, as the web's `toList`: an overdue one
+    // stays overdue, an evening one stays this evening's.
+    let late = undoable(&w.batch(on("late", TodayDrop::List("l2".into()))));
+    assert!(matches!(late.toast, Toast::Moved { count: 1, .. }));
+    let eve = undoable(&w.batch(on("e2", TodayDrop::List("l2".into()))));
+    let moved = in_list(&w, "l2");
+    let of = |title: &str| moved.iter().find(|f| f["title"] == json!(title)).unwrap();
+    assert_eq!(
+        of("late")["deadline"],
+        json!({ "date": "2026-12-10", "time": null })
+    );
+    assert_eq!(of("e2")["evening"], json!(true));
+    done_well(&undo(&mut w, &eve));
+    done_well(&undo(&mut w, &late));
+    assert!(in_list(&w, "l2").is_empty());
+    // Its own list's group from its own: nothing.
+    assert!(undoable_none(
+        &w.batch(on("m", TodayDrop::List("l1".into())))
+    ));
+    // Another list's group: moved there, as a Move.
+    let u = undoable(&w.batch(on("m", TodayDrop::List("l2".into()))));
+    assert!(matches!(u.toast, Toast::Moved { count: 1, .. }));
+    assert_eq!(in_list(&w, "l2").len(), 1);
+    done_well(&undo(&mut w, &u));
+    assert!(in_list(&w, "l2").is_empty());
 }
 
 #[test]
