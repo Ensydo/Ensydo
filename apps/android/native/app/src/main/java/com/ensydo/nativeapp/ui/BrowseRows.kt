@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
@@ -64,6 +65,8 @@ class BrowseRowsScope(
     /** The saved filter whose page shows (none of the lists is current then). */
     val openFilter: String? = null,
     val onOpenFilter: (String) -> Unit = {},
+    /** How far each list is, for its pie; null: no pies. */
+    val progress: ListProgress? = null,
 ) {
     val browse = state.browse
     val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
@@ -239,7 +242,20 @@ private val areaRows: BrowseRows = {
                 Spacer(Modifier.height(8.dp))
             }
             for (list in area.lists) {
-                BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today, tag = "list:${list.id}", indent = if (browse?.headings == true) look.indent else 0.dp) {
+                // @feature:settings.sidebar-counts
+                val percent = progress?.lists?.get(list.id)
+                BrowseRow(
+                    ui,
+                    "list:${list.id}",
+                    list.name,
+                    { mono -> ListMark(false, list.color, list.icon, mono = mono) },
+                    list.late,
+                    open == list.id,
+                    today = list.today,
+                    tag = "list:${list.id}",
+                    indent = if (browse?.headings == true) look.indent else 0.dp,
+                    end = percent?.let { p -> { mono -> ListPie(p, mono ?: list.color?.let(c::tint) ?: c.mutedForeground) } },
+                ) {
                     onOpenList(list.id)
                 }
             }

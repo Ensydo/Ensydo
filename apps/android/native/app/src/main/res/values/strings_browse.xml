@@ -3,4 +3,5 @@
 <resources>
     <string name="tool_calendar">Calendar</string>
     <string name="browse_signed_out">Not signed in</string>
+    <string name="list_progress">%1$d%% done</string>
 </resources>

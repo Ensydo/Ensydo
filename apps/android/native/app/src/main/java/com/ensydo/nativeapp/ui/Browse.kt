@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.lucide.Bell
@@ -85,6 +86,8 @@ fun BrowseCard(
     /** The saved filter whose page shows (none of the lists is current then). */
     openFilter: String? = null,
     onOpenFilter: (String) -> Unit = {},
+    /** How far each list is, for its pie; null: no pies (Settings › Sidebar). */
+    progress: ListProgress? = null,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
     /** The search field: search lifts over the screen. */
@@ -132,8 +135,8 @@ fun BrowseCard(
             .testTag("browse"),
     ) {
         // Remembered, so the rows' lambdas stay the same until what they use changes.
-        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter) {
-            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter)
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress)
         }
         // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
         // sheet; a gap sets each part apart.
@@ -259,6 +262,8 @@ internal fun BrowseRow(
     /** A step in (a list under its area, in the place picker). */
     indent: Dp = 0.dp,
     tag: String? = null,
+    /** At the row's end, after its numbers (a list's pie), in the lit row's ink ([mono]). */
+    end: (@Composable (mono: Color?) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -288,6 +293,10 @@ internal fun BrowseRow(
             if (counts && count > 0) Txt(count.toString(), Type.countLate, if (lit) ink else c.destructive, Modifier.testTag("browse-count"))
             if (counts && count > 0 && today > 0) Spacer(Modifier.width(6.dp))
             if (counts && today > 0) Txt(today.toString(), Type.count, ink.copy(alpha = 0.6f), Modifier.testTag("browse-count-today"))
+            if (end != null) {
+                Spacer(Modifier.width(10.dp))
+                end(if (lit) c.background else null)
+            }
         }
     }
 }

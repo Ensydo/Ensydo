@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.FilesHub
+import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
@@ -59,6 +60,7 @@ import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -393,6 +395,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 bulkAssign = false
             }
         }
+        // The lists' pies in Browse, only while Settings › Sidebar shows them: they count every task.
+        // @feature:settings.sidebar-counts
+        val listProgress = rememberCoreScreen(vm.screens, if (LocalSynced.current.showProgress) ListProgress.KEY else null, "listProgress", ListProgress::parse)
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         if (ready && !route.fullScreen && bulk != null) {
@@ -523,6 +528,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 vm.nav.go(v)
                             },
                             openFilter = (stack.first() as? Route.Filter)?.id,
+                            progress = listProgress.value,
                             onOpenFilter = { id ->
                                 ui.barCard = null
                                 ui.headerMenu = null
