@@ -27,6 +27,8 @@ pub struct ListOwner {
     pub next: Option<String>,
     /// The owner the user's devices knew before (unset: none).
     pub prior: Option<String>,
+    /// The newest version of the list's key that came from its owner (0: none noted).
+    pub seen: u64,
 }
 
 /// `listOwner`: whom the user takes for a list's owner, or `None` if their devices never noted it.
@@ -50,6 +52,7 @@ pub async fn list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
         user: text("user").unwrap_or_default(),
         next: text("next"),
         prior: text("prior").filter(|p| !p.is_empty()),
+        seen: f.get("seen").and_then(Value::as_u64).unwrap_or(0),
     }))
 }
 
@@ -65,11 +68,45 @@ pub async fn set_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     next: Option<&str>,
     prior: Option<Option<&str>>,
 ) -> Result<()> {
+    note_list_owner(engine, list_id, user, next, prior, 0).await
+}
+
+/// The newest version of a list's key this device holds (0: none).
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn held_key_version<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<u64> {
+    Ok(engine
+        .current_key_id(list_id)
+        .await?
+        .and_then(|k| parse_key_id(&k))
+        .map_or(0, |(_, v)| v))
+}
+
+/// [`set_list_owner`], also noting `seen`: a version of the list's key that came from its owner
+/// (`ListOwner::seen` never goes down). What an owner said with an older one no longer counts
+/// (`takeOwner`), on every device of the user, also one that misses a key in between.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn note_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user: &str,
+    next: Option<&str>,
+    prior: Option<Option<&str>>,
+    seen: u64,
+) -> Result<()> {
     let cur = list_owner(engine, list_id).await?;
+    let newer = seen > cur.as_ref().map_or(0, |c| c.seen);
     if let Some(cur) = &cur
         && cur.user == user
         && cur.next.as_deref() == next
         && prior.is_none_or(|p| cur.prior.as_deref() == p)
+        && !newer
     {
         return Ok(());
     }
@@ -83,6 +120,9 @@ pub async fn set_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     ];
     if let Some(p) = prior {
         values.push(("prior".into(), Some(opt(p))));
+    }
+    if newer {
+        values.push(("seen".into(), Some(json!(seen))));
     }
     let r = RecordRef {
         space_id: engine.personal_space().to_owned(),
@@ -103,6 +143,9 @@ pub async fn set_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
             }
             if let Some(Some(p)) = prior.filter(|p| p.is_some_and(|p| !p.is_empty())) {
                 fields.insert("prior".into(), json!(p));
+            }
+            if newer {
+                fields.insert("seen".into(), json!(seen));
             }
             let mut out = Obj::new();
             out.insert("type".into(), json!("owner"));
@@ -178,12 +221,39 @@ pub async fn vouch<St: StorageAdapter, T: Transport, Sh: Shell>(
         None if removed => return Ok(false),
         _ => {}
     }
-    write_member(engine, list_id, user_id, public_key, Some(removed), None).await
+    // (Not said of someone the list doesn't name here: a record this device can't read yet may say
+    // that they were taken out, and that stays.)
+    let removed = cur.is_some().then_some(removed);
+    write_member(engine, list_id, user_id, public_key, removed, None, false).await
+}
+
+/// [`vouch`] for someone who was just invited: written whatever the list says here. It may say
+/// that they're in it only because this device hasn't read yet that they were taken out, and this
+/// invitation is the later word (9RlP1tPL).
+///
+/// # Errors
+/// The engine's.
+pub async fn vouch_invited<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user: &UserInfo,
+) -> Result<bool> {
+    write_member(
+        engine,
+        list_id,
+        &user.id,
+        &user.public_key,
+        Some(false),
+        None,
+        true,
+    )
+    .await
 }
 
 /// `writeMember`: writes values of someone's member record in a list (a new one if there's none
-/// under its ID), with the generation of identity keys its key is of. Whether it wrote: not
-/// without this list's key.
+/// under its ID), with the generation of identity keys its key is of. `anew`: `removed` is said
+/// again, as of now, also where the record says the same (an unchanged field keeps its old time).
+/// Whether it wrote: not without this list's key.
 async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     list_id: &str,
@@ -191,6 +261,7 @@ async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     public_key: &str,
     removed: Option<bool>,
     key_version: Option<u64>,
+    anew: bool,
 ) -> Result<bool> {
     // `keyId && …`: an empty one is none.
     let Some(key_id) = engine
@@ -226,17 +297,21 @@ async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
         .write(&r, |c| {
             let mut clock = |p: &str| clock(p);
             if let Some(c) = c.filter(|c| type_of(c) == "member") {
-                return Ok(set_fields(c, &values, &mut clock)?);
+                let mut c = c.clone();
+                if anew && let Some(Value::Object(fields)) = c.get_mut("fields") {
+                    fields.shift_remove("removed");
+                }
+                return Ok(set_fields(&c, &values, &mut clock)?);
             }
-            // `{ ...rest, ...(removed ? { removed } : {}) }`: `removed` last, and only when set.
+            // `{ ...rest, ...(removed ? { removed } : {}) }`: `removed` last.
             let mut fields = Obj::new();
             for (k, v) in &values {
                 if let (false, Some(v)) = (k == "removed", v) {
                     fields.insert(k.clone(), v.clone());
                 }
             }
-            if removed == Some(true) {
-                fields.insert("removed".into(), json!(true));
+            if let Some(removed) = removed {
+                fields.insert("removed".into(), json!(removed));
             }
             let mut out = Obj::new();
             out.insert("type".into(), json!("member"));
@@ -279,7 +354,16 @@ pub async fn confirm_keys<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(false);
     }
     let key_version = version.max(held);
-    write_member(engine, list_id, &me, &public_key, None, Some(key_version)).await
+    write_member(
+        engine,
+        list_id,
+        &me,
+        &public_key,
+        None,
+        Some(key_version),
+        false,
+    )
+    .await
 }
 
 /// `heldVersion(engine, listId, userId)`: the newest version of a list's key someone holds, as

@@ -185,6 +185,9 @@ pub struct OwnerFields {
         with = "crate::js::nullable"
     )]
     pub prior: Option<Option<String>>,
+    /// The newest version of the list's key that came from its owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<u64>,
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,

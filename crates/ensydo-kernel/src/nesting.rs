@@ -24,8 +24,8 @@ use crate::js::{cmp_utf16, stringify};
 use crate::keys::{moved_record_id, record_ids};
 use crate::legacy_labels::{old_keyed_record_ids, old_moved_id, old_personal_area_ids};
 use crate::members::{
-    confirm_keys, ever_shared, held_version, list_owner, named_with_key, noted_in, set_list_owner,
-    vouch, vouch_for_self, vouched,
+    confirm_keys, ever_shared, held_key_version, held_version, list_owner, named_with_key,
+    note_list_owner, noted_in, set_list_owner, vouch, vouch_for_self, vouch_invited, vouched,
 };
 use crate::merge::{Obj, set_fields};
 use crate::order::order_between;
@@ -381,7 +381,7 @@ async fn invite<S: Sharer>(
     };
     s.share_key(&list.id, &req).await?;
     vouch_for_self(engine, &list.id).await?;
-    vouch(engine, &list.id, &user.id, &user.public_key, false).await?;
+    vouch_invited(engine, &list.id, user).await?;
     Ok(())
 }
 
@@ -603,13 +603,30 @@ fn truthy(f: &Obj, name: &str) -> bool {
     })
 }
 
-/// `markGone`: notes in a list that the people it names but the server no longer lists are gone.
-/// Not for a record from before the identity reset.
-async fn mark_gone<S: Sharer>(s: &S, space_id: &str, listed: &[UserInfo]) -> Result<()> {
+/// The people a list's member records name. Read before the server is asked who is in the list
+/// ([`rotate_for`]): an invitation is noted here once the server has it, so whoever is named by
+/// then and not listed is gone, and someone invited a moment later isn't taken for gone.
+async fn people_named<S: Sharer>(s: &S, space_id: &str) -> Result<BTreeSet<String>> {
+    Ok(s.engine()
+        .storage
+        .by_space(space_id)
+        .await
+        .map_err(EngineError::from)?
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .filter(|p| type_of(p) == "member")
+        .map(|p| {
+            str_field(fields_of(p), "user")
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect())
+}
+
+/// `markGone`: notes in a list that these people it names are gone. Not for a record from before
+/// the identity reset.
+async fn mark_gone<S: Sharer>(s: &S, space_id: &str, gone: &BTreeSet<String>) -> Result<()> {
     let engine = s.engine();
-    let here: BTreeSet<&str> = std::iter::once(s.me())
-        .chain(listed.iter().map(|p| p.id.as_str()))
-        .collect();
     let epoch = f64::from(engine.identity_epoch().await?);
     let mut seen = BTreeSet::new();
     for r in engine
@@ -624,7 +641,7 @@ async fn mark_gone<S: Sharer>(s: &S, space_id: &str, listed: &[UserInfo]) -> Res
         }
         let f = fields_of(p);
         let user = str_field(f, "user").unwrap_or_default();
-        if truthy(f, "removed") || here.contains(user) || seen.contains(user) {
+        if truthy(f, "removed") || !gone.contains(user) || seen.contains(user) {
             continue;
         }
         seen.insert(user.to_owned());
@@ -637,29 +654,72 @@ async fn mark_gone<S: Sharer>(s: &S, space_id: &str, listed: &[UserInfo]) -> Res
     Ok(())
 }
 
-/// `rotateFor`: a new key for a list, sent to the members who stay if the list says they're in
-/// it with that key; returns the others. `listed`: everyone the server lists who stays.
+/// `rotateFor`: a new key for a list, sent to its members if the list says they're in it with
+/// that key; returns the others. `named`: [`people_named`] from before `listed`, everyone the
+/// server lists who stays.
 async fn rotate_for<S: Sharer>(
     s: &S,
     space_id: &str,
-    stay: &[UserInfo],
+    named: BTreeSet<String>,
     listed: &[UserInfo],
 ) -> Result<Vec<UserInfo>> {
     let engine = s.engine();
-    mark_gone(s, space_id, listed).await?;
+    let mut gone = named;
+    gone.remove(s.me());
+    for p in listed {
+        gone.remove(&p.id);
+    }
+    mark_gone(s, space_id, &gone).await?;
     // Syncs before and after, and returns once the server has the new key.
     rotate_space_key(engine, space_id).await?;
+    // Again: those syncs may have brought other copies of these records. Only the same people:
+    // someone invited meanwhile, by an editor or on another device, isn't in `listed` but is in
+    // the list. (Whoever was gone stays gone, whatever the server lists by now.)
+    mark_gone(s, space_id, &gone).await?;
+    // Asked again: who joined meanwhile holds only the key before.
+    let people = s.members(space_id).await?;
     let mut skipped = Vec::new();
-    for other in stay {
-        if !sealable(other) || !vouched(engine, space_id, other).await? {
-            skipped.push(other.clone());
+    for other in users(people.members.iter()) {
+        if other.id == s.me() || gone.contains(&other.id) {
             continue;
         }
-        let sealed = seal_space_key(engine, space_id, other, &Obj::new()).await?;
-        let req = key_request(other, sealed);
-        s.share_key(space_id, &req).await?;
+        if !sealable(&other) || !vouched(engine, space_id, &other).await? {
+            skipped.push(other);
+            continue;
+        }
+        let sealed = seal_space_key(engine, space_id, &other, &Obj::new()).await?;
+        s.share_key(space_id, &key_request(&other, sealed)).await?;
     }
+    gone_under_newest_key(s, space_id, &gone).await?;
     Ok(skipped)
+}
+
+/// After a rotation, writes the member records of the people who are gone again under the new key
+/// ([`rotate_for`]; 9RlP1tPL). Not the others' yet: a device that has only the key before looks
+/// there whether the new one comes from someone in the list (its owner may have changed). They
+/// follow with the rest, once everyone holds the key ([`reencrypt_lists`]).
+async fn gone_under_newest_key<S: Sharer>(
+    s: &S,
+    space_id: &str,
+    gone: &BTreeSet<String>,
+) -> Result<()> {
+    let engine = s.engine();
+    let ids: Vec<String> = engine
+        .storage
+        .by_space(space_id)
+        .await
+        .map_err(EngineError::from)?
+        .into_iter()
+        .filter(|r| {
+            r.payload.as_ref().is_some_and(|p| {
+                type_of(p) == "member"
+                    && gone.contains(str_field(fields_of(p), "user").unwrap_or_default())
+            })
+        })
+        .map(|r| r.id)
+        .collect();
+    engine.reencrypt_records(space_id, &ids).await?;
+    Ok(())
 }
 
 /// A `kind: 'key'` request.
@@ -699,6 +759,7 @@ async fn remove_from<S: Sharer>(
     removed: &mut BTreeSet<String>,
 ) -> Result<bool> {
     let engine = s.engine();
+    let mut named = people_named(s, id).await?;
     let people = s.members(id).await?;
     let Some(them) = people.everyone().find(|p| p.user.id == user_id).cloned() else {
         return Ok(false);
@@ -711,14 +772,9 @@ async fn remove_from<S: Sharer>(
     vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
     if owns(engine, id).await? {
         let _held = s.state().rotations.lock().await;
-        let stay = users(
-            people
-                .members
-                .iter()
-                .filter(|p| p.user.id != s.me() && p.user.id != user_id),
-        );
         let listed = users(people.everyone().filter(|p| p.user.id != user_id));
-        rotate_for(s, id, &stay, &listed).await?;
+        named.insert(user_id.to_owned());
+        rotate_for(s, id, named, &listed).await?;
         clear_rekey(s, id).await?;
     }
     Ok(was_member)
@@ -771,9 +827,9 @@ pub async fn remove_from_list<S: Sharer>(
 /// The engine's, the server's.
 pub async fn rotate_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
     let _held = s.state().rotations.lock().await;
+    let named = people_named(s, list_id).await?;
     let people = s.members(list_id).await?;
-    let stay = users(people.members.iter().filter(|p| p.user.id != s.me()));
-    rotate_for(s, list_id, &stay, &users(people.everyone())).await?;
+    rotate_for(s, list_id, named, &users(people.everyone())).await?;
     Ok(())
 }
 
@@ -829,7 +885,8 @@ async fn hand_over<S: Sharer>(s: &S, id: &str, user_id: &str) -> Result<()> {
     ensure_owner(s, id, None).await?;
     announce_owner(s, id, user_id).await?;
     s.make_owner(id, user_id).await?;
-    set_list_owner(s.engine(), id, user_id, None, None).await?;
+    let version = held_key_version(s.engine(), id).await?;
+    note_list_owner(s.engine(), id, user_id, None, None, version).await?;
     view_link_handed_over(s.engine(), id).await?;
     Ok(())
 }
@@ -890,9 +947,9 @@ pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
             continue;
         }
         let step = async {
+            let named = people_named(s, &space.id).await?;
             let people = s.members(&space.id).await?;
-            let stay = users(people.members.iter().filter(|p| p.user.id != s.me()));
-            rotate_for(s, &space.id, &stay, &users(people.everyone())).await?;
+            rotate_for(s, &space.id, named, &users(people.everyone())).await?;
             s.rekeyed(&space.id, rekey).await?;
             Ok::<_, SharingError>(())
         };
@@ -984,15 +1041,13 @@ pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
 }
 
 /// `everyoneHolds`: whether everyone in a list holds its newest key version, as the list says.
-/// Those whose record says an older version get the newest key again; a viewer counts once it
-/// was sent to them.
+/// Those whose record says an older version, or none, get the newest key again (once per
+/// version: their invitation may have come from someone without it yet); a viewer counts once it
+/// was sent to them. Nobody does while someone invited hasn't answered.
 async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> {
     let engine = s.engine();
     let res = s.members(id).await?;
-    if !res.invited.is_empty() {
-        return Ok(false);
-    }
-    let mut all = true;
+    let mut all = res.invited.is_empty();
     for p in &res.members {
         if p.user.id == s.me() {
             continue;
@@ -1011,9 +1066,7 @@ async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool
             continue;
         }
         all = false;
-        if held > 0 {
-            send_again(s, id, &p.user, version).await?;
-        }
+        send_again(s, id, &p.user, version).await?;
     }
     Ok(all)
 }

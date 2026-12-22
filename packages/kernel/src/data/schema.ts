@@ -602,6 +602,10 @@ export const OwnerFieldsSchema = v.object({
    * The owner known before the user's devices took the server's word that they left: their new key versions still count while the list names them
    */
   prior: v.optional(v.nullable(v.string())),
+  /**
+   * The newest key version the owner themselves sent or named: an older handover doesn't count (9RlP1tPL)
+   */
+  seen: v.optional(v.number()),
 });
 
 export const OwnerPayloadSchema = v.object({

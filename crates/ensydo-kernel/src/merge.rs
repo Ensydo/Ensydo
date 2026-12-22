@@ -175,7 +175,13 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
     ("placement", &[("list", L), ("parent", L)]),
     (
         "owner",
-        &[("list", L), ("user", L), ("next", L), ("prior", L)],
+        &[
+            ("list", L),
+            ("user", L),
+            ("next", L),
+            ("prior", L),
+            ("seen", M),
+        ],
     ),
     (
         "invited",
