@@ -321,7 +321,7 @@ function runBackgroundJob(): boolean {
 function periodicDelay(): number | null {
   const dump = sh('dumpsys jobscheduler');
   const jobs = new RegExp(
-    `JobStatus\\{[^}]*${PKG.replace(/\./g, '\\.')}/androidx\\.work[^}]*\\}`,
+    `JobStatus\\{[^}]*${PKG.replace(/[.\\]/g, '\\$&')}/androidx\\.work[^}]*\\}`,
     'g',
   );
   let latest: number | null = null;
