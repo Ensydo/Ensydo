@@ -667,6 +667,9 @@ pub const APP_LINK_CALLBACK: &str = "/api/auth/app-callback";
 pub const APP_DONE: &str = "/api/auth/app-done";
 /// The Android app's package: config.ts `ANDROID_PACKAGE`.
 pub const ANDROID_PACKAGE: &str = "com.ensydo.app";
+/// The native Android app's package (`apps/android/native`), which installs beside the
+/// Capacitor app: assetlinks.json lets it use this domain's passkeys, not open its links.
+pub const NATIVE_ANDROID_PACKAGE: &str = "com.ensydo.nativeapp";
 /// How long an app's one-time code lives: `APP_CODE_TTL_MS`.
 const APP_CODE_TTL_MS: i64 = 2 * MINUTE_MS;
 /// How long a device link lives (links.ts `LINK_TTL_MS`).
