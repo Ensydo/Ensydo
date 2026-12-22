@@ -96,7 +96,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * ([AppearanceStore]) and applied at once by the theme; the synced ones, the core's Settings
  * screen ([SettingsViewModel]): the page colours, the sidebar's counts and the swipes; its
  * Notifications (NotificationsPage.svelte): this device's ([NotifyDevice]) and the synced
- * preferences; its Language ([LanguageStore], Android 13 on) and the synced formats; Your data's
+ * preferences; its Language ([LanguageStore]) and the synced formats; Your data's
  * Delete everything ([onDeleteLocal]); Help and About. [onBack] goes back to the list, [onLink]
  * follows About's links.
  */
@@ -191,8 +191,8 @@ fun SettingsScreen(
  * The page: [look] is this device's, [synced] the core's synced settings (null until it has
  * published them: their groups wait for it, showing nothing the core hasn't). A synced change goes
  * to the core ([onSync], a field and its value; [onSyncAll], several in one change) and shows once
- * the core publishes it. [language] is this device's language (`null`: no choice, before Android
- * 13), [device] its notifications:
+ * the core publishes it. [language] is this device's language (`null`: not read yet),
+ * [device] its notifications:
  * [onDevice] turns them on or off (Android's prompt or settings), [onTest] sends the test one,
  * [onFix] opens the system's page for a check of On this phone, [onTestLater] sends a test reminder in a minute.
  * [page] is the section shown (its id, sections.ts), [onBack] goes back to the list, [version] is
