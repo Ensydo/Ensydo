@@ -89,9 +89,12 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.core.ColdStart
+import com.ensydo.nativeapp.core.Kept
 import com.ensydo.nativeapp.core.StartMarks
+import com.ensydo.nativeapp.screens.list.deviceLook
+import com.ensydo.nativeapp.screens.list.listKey
 import uniffi.ensydo_core_uniffi.joinLink
-import uniffi.ensydo_core_uniffi.uniffiEnsureInitialized
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
 
@@ -560,58 +563,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
-        // Opened files left from before (handed to other apps, or shown when the app went): gone.
-        viewModelScope.launch(Dispatchers.IO) {
-            openedFiles.sweep()
-            // And Add to calendar's .ics files, a task's title and notes in plain text.
-            CardCalendar.sweep(CardCalendar.dirOf(getApplication()))
+        // What the first screen doesn't need waits for it: these take the processor from it on a slow phone.
+        val began = System.currentTimeMillis()
+        viewModelScope.launch {
+            withTimeoutOrNull(FIRST_SCREEN_MS) { states.first { it.listPainted || it.phase == Phase.SignedOut } }
+            // Opened files left from before (handed to other apps, or shown when the app went): gone.
+            launch(Dispatchers.IO) {
+                openedFiles.sweep(began)
+                // And Add to calendar's .ics files, a task's title and notes in plain text.
+                CardCalendar.sweep(CardCalendar.dirOf(getApplication()), began)
+            }
+            // Photos and scans left from an earlier run: empty ones go, ones whose upload never succeeded are offered again.
+            attachments.sweep(began)
+            // What the attach button offers on this phone, once (package manager and Play services calls).
+            launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
         }
-        // Photos and scans left from an earlier run: empty ones go, ones whose upload never succeeded are offered again.
-        attachments.sweep(System.currentTimeMillis())
-        // What the attach button offers on this phone, once (package manager and Play services calls).
-        viewModelScope.launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
         viewModelScope.launch { files.ended.collect(viewer::ended) }
         // @feature:attachments.remove
         // A removal the core did: its toast with the Undo (a failed one says nothing here).
         viewModelScope.launch { files.ended.collect { e -> attachments.removed(e)?.let { _undo.value = it } } }
-        viewModelScope.launch {
-            val read = withContext(Dispatchers.IO) { runCatching { keys.session() }.also { StartMarks.mark("session") } }
-            val session = read.getOrNull()
-            when {
-                session != null -> start(session)
-                // Kept but not readable for now (the Keystore failed): it may be a local profile,
-                // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
-                // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
-                read.isFailure -> {
-                    Log.w(TAG, "the session couldn't be read for now: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
-                    state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
-                }
-                else -> state = state.copy(phase = Phase.SignedOut)
-            }
-        }
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
-    private suspend fun openCore(server: String, token: String?): Driver? {
+    private suspend fun openCore(server: String, token: String?): Driver? =
         // NonCancellable: a core opened while the view model is cleared comes back here to be closed.
-        val opened = withContext(Dispatchers.IO + NonCancellable) {
-            runCatching {
-                OffMain.check("core start")
-                // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
-                ReminderActions.gate.withLock {
-                    val key = keys.storageKey(File(dbPath()))
-                    StartMarks.mark("key")
-                    // The bindings' first use: JNA and the Rust library load here.
-                    uniffiEnsureInitialized()
-                    StartMarks.mark("library")
-                    val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
-                    StartMarks.mark("store")
-                    val h = Http(server, token)
-                    (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { ReminderActions.live = reminderActions }
-                }
-            }
+        opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token) })
+
+    /** The store and a core over it; not the app's yet ([opened]). */
+    private fun openOffMain(server: String, token: String?): Result<Pair<Driver, Http>> = runCatching {
+        OffMain.check("core start")
+        // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
+        ReminderActions.gate.withLock {
+            val key = keys.storageKey(File(dbPath()))
+            StartMarks.mark("key")
+            val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
+            StartMarks.mark("store")
+            val h = Http(server, token)
+            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { ReminderActions.live = reminderActions }
         }
-        return opened.fold({ (d, h) ->
+    }
+
+    /** What [openOffMain] opened is the app's from now on (main thread); null, and signed out, when it failed. */
+    private fun opened(result: Result<Pair<Driver, Http>>): Driver? =
+        result.fold({ (d, h) ->
             if (cleared) {
                 d.close()
                 return null
@@ -624,25 +618,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             state = state.copy(phase = Phase.SignedOut, signingIn = false, signInError = "start")
             null
         })
-    }
 
     /**
-     * A cold start: the last list from the store at once, and the core's `unlock` (the master
-     * key's device copy, else the session); the sync engine opens once that's done.
+     * A cold start's first half, off the main thread: the store opens and the core gets its first
+     * screens to work out (their kept models are read before every record), the Inbox the app
+     * starts on among them, so its rows are there when the page is composed.
      */
-    private suspend fun start(session: Session) {
-        val (last, inbox) = withContext(Dispatchers.IO) { prefs.getString(LAST_SPACE, null) to prefs.getString(INBOX, null) }
-        val space = last ?: inbox ?: session.userId
-        // The Inbox as the last Browse named it, so a cold start's header says Inbox before Browse comes.
-        state = state.copy(inboxId = inbox)
-        val d = openCore(session.server, session.token) ?: run {
+    private fun openEarly(session: Session, inbox: String?): Result<Pair<Driver, Http>> =
+        openOffMain(session.server, session.token).onSuccess { (d, _) ->
+            startScreens(session, d)
+            if (inbox != null) firstList = screens.watch(listKey(inbox, listStore.deviceLook(inbox))) {}
+        }
+
+    /** The first page's list, shown before the page is there to ask for it; closed once it's painted ([pagePainted]). */
+    @Volatile
+    private var firstList: AutoCloseable? = null
+
+    /**
+     * Its second half, on the main thread: the app is ready, and the core's `unlock` (the master
+     * key's device copy, else the session) runs; the sync engine opens once that's done.
+     */
+    private fun started(kept: Kept, result: Result<Pair<Driver, Http>>) {
+        val session = kept.session ?: return
+        val d = opened(result) ?: run {
             if (session.local) state = state.copy(keptLocal = true)
             return
         }
+        // Browse may have come first, and named the Inbox: else as the last one named it, so the
+        // header says Inbox before it comes.
+        val named = state.browse?.inbox?.id
+        val inbox = named ?: kept.inbox
         flow = Flow.Unlock(session)
-        state = state.copy(phase = Phase.Ready, session = session, spaceId = space, keptLocal = false)
-        // The screens first: their kept models are read before every record.
-        startScreens(session)
+        state = state.copy(phase = Phase.Ready, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
+        StartMarks.mark("ready")
+        // Nothing picked yet: the Inbox is the open list from now on (as [DriverListener.onBrowse] does it).
+        if (named != null && kept.lastSpace == null) open(named)
+        // Closed meanwhile (a link that signs in): the screens go to this core again.
+        if (!screens.on(d)) startScreens(session, d)
         val at = now()
         // Just this device: the core opens the profile's key kept here (or makes it), never a server.
         d.send { event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
@@ -664,7 +676,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             state = state.copy(signingIn = false)
-            start(session)
+            val kept = withContext(Dispatchers.IO) { Kept(session, prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null)) }
+            started(kept, withContext(Dispatchers.IO + NonCancellable) { openEarly(session, kept.inbox) })
         }
     }
 
@@ -814,13 +827,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * The core's screens, from the store: for now only Browse, for the Inbox's id (the Inbox is a
      * list of its own, not the account's personal space).
      */
-    private fun startScreens(session: Session) {
+    private fun startScreens(session: Session, d: Driver) {
         val at = now()
         screensLanguage.started(Locale.getDefault().language)
-        driver?.send { screensStart(session, at, getApplication<Application>().getString(R.string.list_inbox)) }
-        driver?.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
+        d.send { screensStart(session, at, getApplication<Application>().getString(R.string.list_inbox)) }
+        d.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
-        screens.attach(driver)
+        screens.attach(d)
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -998,7 +1011,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             unlockedAs = session
             state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
-            startScreens(session)
+            driver?.let { startScreens(session, it) }
             startSync(session.userId)
         }
     }
@@ -1377,6 +1390,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
+        firstList?.close()
+        firstList = null
         driver?.close()
         driver = null
         http = null
@@ -2055,7 +2070,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The shown list page has its first content: what the cold-start metric waits for. */
     fun pagePainted() {
-        if (!state.pagePainted) state = state.copy(pagePainted = true)
+        if (state.pagePainted) return
+        state = state.copy(pagePainted = true)
+        // The page watches its list itself by now.
+        firstList?.close()
+        firstList = null
     }
 
     /** Opens a list (a space) and remembers it for the next cold start. */
@@ -2545,6 +2564,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun dbPath() = getApplication<Application>().noBackupFilesDir.resolve(DB).absolutePath
 
+    // Last in the class: it runs beside the constructor on other threads, which use what's declared above.
+    init {
+        viewModelScope.launch {
+            // One stretch off the main thread, which is busy with the first screen: the session, the
+            // store and the first screens' events never wait for it.
+            val (kept, opened) = withContext(Dispatchers.IO + NonCancellable) {
+                val kept = ColdStart.kept(app)
+                kept to kept.session?.let { openEarly(it, kept.inbox) }
+            }
+            if (opened == null) state = state.copy(phase = Phase.SignedOut) else started(kept, opened)
+        }
+    }
+
     companion object {
         private const val TAG = "Ensydo"
 
@@ -2567,11 +2599,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
-        private const val LAST_SPACE = "lastSpace"
+        private const val LAST_SPACE = ColdStart.LAST_SPACE
 
         /** Seconds before a reset link may be sent again (the web's LoginScreen). */
         private const val RESEND_S = 60
-        private const val INBOX = "inboxId"
+        private const val INBOX = ColdStart.INBOX
 
         /** Failures of the second step after which the code may be typed again. */
         private val CODE_AGAIN = setOf("wrong_code", "unreachable")
@@ -2589,6 +2621,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")
 
         private const val PUSH_DELAY_MS = 800L
+
+        /** The longest the start's housekeeping waits for the first screen (another page than a list may be open). */
+        private const val FIRST_SCREEN_MS = 4_000L
 
         /** The longest a sync may take before the poll counts it as failed. */
         private const val SYNC_TIMEOUT_MS = 5 * 60_000L

@@ -33,11 +33,12 @@ class CardCalendarFilesTest {
         CardCalendar.write(dir, event("Pay rent"))
         File(dir, "Older.ics").writeText("x")
         val opened = File(root, "t1.plain").apply { writeText("y") }
-        assertEquals(2, CardCalendar.sweep(dir))
+        assertEquals("one shared since stays", 0, CardCalendar.sweep(dir, 0))
+        assertEquals(2, CardCalendar.sweep(dir, Long.MAX_VALUE))
         assertEquals(0, dir.list()!!.size)
         // Only the calendar's: the opened files are OpenedFiles'.
         assertTrue(opened.exists())
         // Nothing shared yet: nothing to do.
-        assertEquals(0, CardCalendar.sweep(File(root, "none")))
+        assertEquals(0, CardCalendar.sweep(File(root, "none"), Long.MAX_VALUE))
     }
 }
