@@ -69,6 +69,8 @@ pub struct Files {
     pub store: Store,
     /// The uploads running now, per account.
     uploads: Turns,
+    /// Wakes the cleanup: a list was deleted, and its files count for nobody.
+    pub list_deleted: tokio::sync::Notify,
 }
 
 /// Whose turn it is to upload: [`MAX_UPLOADS`] at once per account, the others in order. An
@@ -106,6 +108,7 @@ impl Files {
             store: Store::of(&cfg)?,
             cfg,
             uploads: Turns::default(),
+            list_deleted: tokio::sync::Notify::new(),
         })
     }
 }
@@ -691,8 +694,8 @@ async fn take_row(
 }
 
 /// `cleanUpFiles`: deletes files whose item is gone (purged, its list deleted, or never pushed
-/// within `grace_hours`). How many. One the store fails to delete keeps its row, so the next
-/// run tries it again; the others go meanwhile.
+/// within `grace_hours`; those of a deleted list don't wait). How many. One the store fails to
+/// delete keeps its row, so the next run tries it again; the others go meanwhile.
 ///
 /// # Errors
 /// The database fails.
@@ -709,7 +712,9 @@ pub async fn clean_up_files(
             .query(
                 "select f.space_id, f.id from files f
                  where (f.space_id, f.id) > ($2, $3)
-                   and f.created_at < now() - make_interval(hours => $1)
+                   and (f.created_at < now() - make_interval(hours => $1)
+                     or exists (select 1 from spaces s
+                                where s.id = f.space_id and s.deleted_at is not null))
                    and not exists (
                      select 1 from records r
                      where r.space_id = f.space_id and r.id = f.item_id
@@ -727,7 +732,9 @@ pub async fn clean_up_files(
                 .execute(
                     "delete from files f
                      where f.space_id = $2 and f.id = $3
-                       and f.created_at < now() - make_interval(hours => $1)
+                       and (f.created_at < now() - make_interval(hours => $1)
+                         or exists (select 1 from spaces s
+                                    where s.id = f.space_id and s.deleted_at is not null))
                        and not exists (
                          select 1 from records r
                          where r.space_id = f.space_id and r.id = f.item_id
@@ -770,12 +777,19 @@ pub async fn delete_stored_files(files: &Files, space: Uuid, ids: &[Uuid]) {
     }
 }
 
-/// `startFileCleanup`: runs the cleanup every hour, one process at a time.
+/// `startFileCleanup`: runs the cleanup every hour and after a list was deleted, one process at
+/// a time.
 pub fn start_file_cleanup(pool: Pool, files: Arc<Files>) {
     tokio::spawn(async move {
         let mut every = tokio::time::interval(Duration::from_secs(60 * 60));
         loop {
-            every.tick().await;
+            tokio::select! {
+                _ = every.tick() => {}
+                // Those deleted within a minute go in one run.
+                () = files.list_deleted.notified() => {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                }
+            }
             let run = crate::db::exclusive(&pool, crate::db::locks::FILE_CLEANUP, || async {
                 let mut db = pool.get().await.map_err(|e| e.to_string())?;
                 clean_up_files(&mut db, &files, 24)

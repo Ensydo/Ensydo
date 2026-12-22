@@ -425,6 +425,11 @@ async fn push(
         Err(SyncError::Rejected { status, message }) => return Ok(json_error(status, &message)),
         Err(SyncError::Api(err)) => return Err(err),
     };
+    if !res.deleted_spaces.is_empty()
+        && let Some(files) = &state.files
+    {
+        files.list_deleted.notify_one();
+    }
     if !res.accepted.is_empty() || !res.purged.is_empty() || !res.deleted_spaces.is_empty() {
         // Everyone in the spaces this push changed (deleted spaces have no members left): what
         // push wrote, never what it skipped or refused.
