@@ -63,7 +63,7 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
   passes a fake `ScreenSource`.
 - `nav/`: `Route` is every screen (its `coreKey` is the core's screen key), `Nav` the back stack
   (in `AppViewModel`, so a rotation keeps it). A top-level route starts a new stack; others go on
-  top; back pops. `WithRouteOwner` scopes `viewModel { … }` to the route's place on the stack:
+  top; back pops. `WithRouteOwners` scopes `viewModel { … }` to the route's place on the stack:
   leaving it clears the view model, and with it the screen's watch.
 - `screens/`: one package per screen: its model, view model, composable. `ScreenViewModel` is
   the base; `today/` is the reference; `Stubs.kt` holds the stubs (a top-level screen not built

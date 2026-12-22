@@ -29,6 +29,8 @@ class RouteScope(
     val listState: LazyListState,
     val onOpenTask: (TaskRow) -> Unit,
     val onSignIn: () -> Unit,
+    /** Drawn below the page the back gesture is taking away: it shows, and changes nothing (its [ui] is its own). */
+    val below: Boolean = false,
 ) {
     /** The app's state, read where it's drawn (so a change redraws only what reads it). */
     val state: UiState get() = current.value

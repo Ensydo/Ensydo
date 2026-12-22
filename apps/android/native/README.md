@@ -97,12 +97,15 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   a theme kept by the sheet before (prefs `ensydo`, `theme`) is taken over. `EnsydoTheme(appearance)` applies them at once:
   the text size scales every sp (the web's root font size; `TextScale`), the density sets the task
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
-  animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the bottom
-  pill's own animator (`BarCardState.run`) and the stock M3
-  components' own motion (sheets, dialogs, segmented buttons).
+  animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the stock
+  M3 components' own motion (sheets, dialogs, segmented buttons).
 - Predictive back (`ui/BackPeek.kt`, 8Etc6fBo): under the back gesture the open card, the search and
   a header card shrink to 90 % and move away from the edge swiped (`PeekBack`, `Modifier.peekBack`);
   let go they close from there, taken back they return. With reduced motion they only close.
+  A page does the same over the page below it (`ui/PageStack.kt`), which is really drawn there and
+  stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and
+  `RouteScope.below`, so what it tells the app waits until it's on top. The bar's open card starts to
+  close (`BarCardState.back`); the bar itself never moves.
 - The card's motion is tested at fixed clock times (`CardMotionTest`): cut short, it goes on from
   where it's drawn. Move a test's finger by fractions of a pixel: Compose leaves out a move that
   ends at the same place in a node that follows it.

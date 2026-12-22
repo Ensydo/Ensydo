@@ -200,7 +200,7 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
     val said = { key: String -> if (key == "complete" && task.done) R.string.mark_not_done else swipeLabel(key) }
     val rightLabel = stringResource(said(right))
     val leftLabel = stringResource(said(left))
-    return remember(task, right, left, rightLabel, leftLabel, c, toggle, writes) {
+    return remember(ui, task, right, left, rightLabel, leftLabel, c, toggle, writes) {
         fun action(key: String, label: String): SwipeAction? = when (key) {
             "complete" -> SwipeAction(label, c.success) {
                 // Done again: unticks, as the web's `ontoggle(!completedAt)`; else the row's own check-off.
@@ -288,7 +288,7 @@ fun SwipeRow(
                 this.selected = selected
                 customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
             }
-            .pointerInput(inset, item != null) {
+            .pointerInput(ui, inset, item != null) {
                 val maxTrigger = 110.dp.toPx()
                 val slop = 10.dp.toPx()
                 val checkZone = (inset + CHECK_ZONE + if (item != null) GROUP_MARGIN + GROUP_PAD - 8.dp else 0.dp).toPx()

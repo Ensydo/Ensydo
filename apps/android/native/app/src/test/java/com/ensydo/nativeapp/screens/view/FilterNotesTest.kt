@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.view
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -129,6 +132,25 @@ class FilterNotesTest : NotesComposeTest() {
                 ViewPageScreen(vm, filterHead(null), filterEmpty(null), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true })
             }
         }
+        await { left }
+    }
+
+    /** Under the page the back gesture takes away it stays until it's on top (the finger may go back). */
+    // @feature:notes.list-description
+    @Test
+    fun aMissingFilterBelowAnotherPageLeavesOnlyOnceItIsOnTop() {
+        var left = false
+        var below by mutableStateOf(true)
+        val vm = ViewPageViewModel(Source("""{"screen":"missing"}"""), key)
+        rule.setContent {
+            EnsydoTheme {
+                ViewPageScreen(vm, filterHead(null), filterEmpty(null), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true }, below = below)
+            }
+        }
+        await { vm.state.value is ScreenState.Missing }
+        rule.waitForIdle()
+        assertEquals(false, left)
+        rule.runOnIdle { below = false }
         await { left }
     }
 }

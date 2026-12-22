@@ -68,9 +68,11 @@ fun AreaScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     /** The area is gone (deleted, or no longer shared while open): the page leaves, as a trashed list's does. */
     onMissing: () -> Unit,
+    /** Under the page the back gesture takes away: it leaves only once it's on top. */
+    below: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
-    LaunchedEffect(state) { if (state is ScreenState.Missing) onMissing() }
+    LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
     AreaContent(state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window)
 }
 
