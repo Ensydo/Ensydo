@@ -251,8 +251,8 @@ pub enum ScreenKey {
     Area {
         /// The area's id.
         id: String,
-        /// How this device shows it (View options' layout, sorting, column width): kept per
-        /// area as a list's look. Changing it is a new key.
+        /// How this device shows it (View options' layout, sorting, column width, the Completed
+        /// chip): kept per area as a list's look. Changing it is a new key: hide the old one.
         #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
         look: list::ListLook,
     },
@@ -1169,13 +1169,13 @@ impl Screens {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
             }
             ScreenKey::Area { id, .. } | ScreenKey::AreaBoard { id, .. } => {
-                // Its lists (a list moved into or out of it is a list change: every screen is
+                // Its lists and its own completed tasks (a list moved into or out of it is a list change: every screen is
                 // worked out again; a task moved out is touched as it was too).
                 let lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();
                 any(&|t| {
                     t.get("listId")
                         .and_then(serde_json::Value::as_str)
-                        .is_some_and(|l| lists.iter().any(|x| x == l))
+                        .is_some_and(|l| l == id || lists.iter().any(|x| x == l))
                 })
             }
             ScreenKey::Upcoming { .. } => any(&|t| upcoming::concerns(cx, t)),
