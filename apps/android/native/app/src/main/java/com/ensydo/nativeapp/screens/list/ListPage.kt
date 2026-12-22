@@ -483,8 +483,7 @@ fun ListContent(
                 sectionMenu = model?.takeIf { !it.board }?.let { m ->
                     {
                         // Every heading the pill can name (Pinned, a grouped list's groups, sections, Completed).
-                        val sections = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
-                        SectionJumpMenu(sections, { k -> headingIndex(m, folded, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
+                        SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> headingIndex(m, folded, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                     }
                 },
             ) {
@@ -745,12 +744,12 @@ internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot
         if (part.key != from && part.key != slot.part) continue
         val shut = isFolded(model, part, folded)
         val size = if (shut) 0 else part.rows.size
-        val removed = if (part.key == from) part.rows.indexOfFirst { it.task.id == id }.takeIf { it in 0 until size } else null
+        val removed = if (part.key == from) part.rows.indexOfTask(id).takeIf { it in 0 until size } else null
         val at = when {
             part.key != slot.part -> null
             slot.end -> size
             slot.before == null -> 0
-            else -> part.rows.indexOfFirst { it.task.id == slot.before }.coerceIn(0, size)
+            else -> part.rows.indexOfTask(slot.before).coerceIn(0, size)
         }
         for ((i, place) in dragPlaces(size, removed, at, headed && part.head != null)) out[if (i < 0) "head:" + part.key else part.key + "/" + part.rows[i].task.id] = place
     }
