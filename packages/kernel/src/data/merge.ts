@@ -1,11 +1,12 @@
 import type { FieldPayload } from '../types/schema';
 
-type Strategy = 'lww' | 'entries' | 'text' | 'max';
+type Strategy = 'lww' | 'entries' | 'text' | 'max' | 'set';
 
 /**
  * Merge strategy per field. Mostly last-write-wins; `entries` merges entry by entry (checklist
  * lines, attachments, check-ins), `text` line by line (an item's body), `max` keeps the larger
- * number (a mark that only moves forward, whichever device wrote last).
+ * number (a mark that only moves forward, whichever device wrote last), `set` brings together what
+ * each side added to a list of values and took out of it.
  */
 export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strategy>> = {
   list: {
@@ -80,9 +81,9 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     tipsSeen: 'lww',
     showcases: 'lww',
     started: 'lww',
-    calendarHidden: 'lww',
+    calendarHidden: 'set',
     planHours: 'lww',
-    habitsHidden: 'lww',
+    habitsHidden: 'set',
     lightBackground: 'lww',
     darkBackground: 'lww',
   },
