@@ -77,6 +77,31 @@ class BrowseSheetScreenshotTest {
         SAMPLE.copy(browse = SAMPLE.browse!!.copy(smart = SAMPLE.browse!!.smart + BrowseSmart("assigned", 2, 0))),
     )
 
+    // A list someone shared with me alone: under "Shared with you", after my areas (the core's `shared` group).
+    // @feature:views.shared-with-you
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun sharedWithYou() = capture(
+        "browse-shared-with-you-light",
+        SAMPLE.copy(
+            browse = SAMPLE.browse!!.copy(
+                areas = listOf(
+                    BrowseArea(
+                        "home",
+                        "Home",
+                        false,
+                        SAMPLE.browse!!.areas[0].lists.take(1),
+                        mine = true,
+                        icon = ListGlyph.Lucide(LucidePaths.Sofa),
+                        color = "blue",
+                    ),
+                    BrowseArea(null, null, true, listOf(BrowsePlace("club", "Book club", 0, 1, icon = ListGlyph.Lucide(LucidePaths.BookOpen), color = "pink"))),
+                ),
+                headings = true,
+            ),
+        ),
+    )
+
     /** With the lists' pies (Settings › Sidebar): none done, some, over half and all. */
     // @feature:settings.sidebar-counts
     @Test
