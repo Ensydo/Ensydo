@@ -76,6 +76,12 @@ data class AccountSettingsState(
     val instance: InstanceInfo? = null,
     /** This account's safety code as the core grouped it (`safetyCode`); null until it said. */
     val safetyCode: String? = null,
+    /** Diagnostics about this user (`telemetry`); null until the core said. */
+    val telemetry: Telemetry? = null,
+    /** Turning them on or off. */
+    val telemetryBusy: Boolean = false,
+    /** The last change didn't reach the server. */
+    val telemetryError: Boolean = false,
     /** Deleting the account. */
     val deleteBusy: Boolean = false,
     /** Why the last delete failed (the core's code). */
@@ -85,6 +91,10 @@ data class AccountSettingsState(
     /** Settings' new recovery key. */
     val recovery: NewRecoveryKeyState = NewRecoveryKeyState(),
 )
+
+/** Diagnostics (the server's `telemetry`): whether the server collects them, and about this user. */
+@Immutable
+data class Telemetry(val available: Boolean, val on: Boolean)
 
 /**
  * The Account section of Settings, one item of its list: a heading and the Sign-in group, with a
@@ -118,6 +128,8 @@ fun AccountSettingsSection(
     onPrivacyOpened: () -> Unit = {},
     /** The recovery key's New key (null: no recovery key group). */
     recovery: RecoveryKeyActionsVm? = null,
+    /** Settings › Privacy's switches (diagnostics, reports), above its links. */
+    privacy: (@Composable () -> Unit)? = null,
     /** Delete account's form, in its sheet (null: no Delete account); `close` closes the sheet. */
     deleteSheet: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     /** Two-step sign-in's row of the Sign-in group ([TwoStepRow]); null: none. */
@@ -195,6 +207,7 @@ fun AccountSettingsSection(
         if (recovery != null) RecoveryKeyGroup(state.recovery, email, recovery, Modifier.padding(top = 24.dp))
         // @feature:account.logout-others
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
+        privacy?.invoke()
         // @feature:account.privacy-note
         PrivacyGroup(state.instance, onPrivacyOpened, Modifier.padding(top = 24.dp))
         // @feature:account.delete

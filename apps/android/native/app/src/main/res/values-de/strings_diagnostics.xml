@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/de.json (same names). -->
+<resources>
+    <string name="settings_telemetry">Diagnosedaten senden</string>
+    <string name="settings_telemetry_desc">Ladezeiten, Fehler und welche Ansichten sich öffnen, damit Probleme auf diesem Server behoben werden. Nie deine Aufgaben: Der Server kann sie nicht lesen.</string>
+    <string name="report_ask_setting">Fragen, ob ein Bericht gesendet wird</string>
+    <string name="report_ask_setting_desc">Wenn etwas schiefgeht, fragen, ob ein Bericht über genau diesen Fehler gesendet werden soll. Nie mit Inhalten deiner Aufgaben.</string>
+    <string name="report_always_setting">Absturzberichte immer senden</string>
+    <string name="report_always_setting_desc">Geht etwas schief, den Bericht über diesen einen Fehler ohne Nachfrage senden. Nie mit Aufgabeninhalten, nicht mit dir verbunden.</string>
+</resources>

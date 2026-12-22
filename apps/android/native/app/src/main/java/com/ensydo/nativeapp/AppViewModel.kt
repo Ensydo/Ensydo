@@ -77,6 +77,7 @@ import com.ensydo.nativeapp.ui.account.Qr
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.nativeapp.ui.account.DevicesError
 import com.ensydo.nativeapp.ui.account.Handover
+import com.ensydo.nativeapp.ui.account.Telemetry
 import com.ensydo.nativeapp.ui.account.TwoStepAction
 import com.ensydo.nativeapp.ui.account.TwoStepFlows
 import com.ensydo.nativeapp.ui.account.PasskeyAction
@@ -1233,6 +1234,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Settings › Account: whether the address is confirmed. */
         data object EmailStatus : Flow
 
+        /** Settings › Privacy: whether diagnostics are collected, and about this user. */
+        data object Telemetry : Flow
+
+        /** Settings › Privacy: turning diagnostics about this user on or off. */
+        data object SetTelemetry : Flow
+
         /** Settings › Account: mailing the code that confirms the address. */
         data object EmailCode : Flow
 
@@ -1327,6 +1334,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.EmailStatus -> emailStatus(note)
             Flow.ReminderEmails -> reminderEmailsRead(note)
             Flow.SetReminderEmails -> reminderEmailsSet(note)
+            Flow.Telemetry, Flow.SetTelemetry -> telemetryRead(note)
             Flow.EmailCode -> emailCodeSent(note)
             Flow.ConfirmEmail -> emailConfirmed(note)
             Flow.ChangePassword -> passwordChanged(note)
@@ -1655,6 +1663,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
         }
         loadDevices()
+        // @feature:settings.diagnostics
+        if (state.accountSettings.telemetry == null) {
+            accountFlow(Flow.Telemetry, { it }) { at -> event("account", "telemetry").put("now", at) }
+        }
     }
 
     /** Settings › Profile shows the safety code: asks the core for it, once. */
@@ -1714,6 +1726,27 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun privacyOpened() {
         if (state.accountSettings.instance != null) return
         accountFlow(Flow.Instance, { it }) { at -> event("account", "instance").put("now", at) }
+    }
+
+    /**
+     * Settings › Privacy's Send diagnostics (the web's `toggleTelemetry`): saved on the server
+     * (`setTelemetry`); offline, it stays as it was and says so.
+     */
+    // @feature:settings.diagnostics
+    fun setTelemetry(on: Boolean) {
+        if (state.accountSettings.telemetryBusy) return
+        accountFlow(Flow.SetTelemetry, { it.copy(telemetryBusy = true, telemetryError = false) }) { at ->
+            event("account", "setTelemetry").put("now", at).put("on", on)
+        }
+    }
+
+    private fun telemetryRead(note: AccountNote) {
+        if (note is AccountNote.Telemetry) {
+            account { it.copy(telemetry = Telemetry(note.available, note.on), telemetryBusy = false, telemetryError = false) }
+        } else {
+            Log.w(TAG, "telemetry: ${failure(note)}")
+            account { it.copy(telemetryBusy = false, telemetryError = it.telemetryBusy) }
+        }
     }
 
     private fun instanceInfo(note: AccountNote) {

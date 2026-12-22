@@ -138,6 +138,17 @@ fun RouteScope.settingsRoutes() {
                         onPrivacyOpened = vm::privacyOpened,
                         // @feature:backup.recovery-key-new
                         recovery = remember(vm) { RecoveryKeyActionsVm(vm::newRecoveryKey, vm::saveRecoveryKey, vm::recoveryKeyClosed) },
+                        // @feature:settings.diagnostics
+                        privacy = {
+                            val model = (synced.state.collectAsState().value as? ScreenState.Ready)?.model
+                            PrivacySwitches(
+                                state.accountSettings.telemetry,
+                                state.accountSettings.telemetryError,
+                                vm::setTelemetry,
+                                model,
+                                synced::set,
+                            )
+                        },
                         // @feature:account.delete
                         deleteSheet = { close ->
                             DeleteAccountSheet(vm.screens, state.accountSettings, vm::deleteAccount, onCancel = close)
