@@ -30,6 +30,9 @@ sealed interface CheckinEnd {
     /** A routine's write failed: "Your last change wasn't saved." */
     data object Failed : CheckinEnd
 
+    /** Leave or Stop watching failed (offline, or the server refused): "That didn't work. Check your connection and try again." (`confirmLeave`). */
+    data object LeaveFailed : CheckinEnd
+
     /** ""Read" archived" or ""Read" deleted" ([set]), its Undo sending [undo]. */
     data class Set(val id: String, val name: String, val set: RoutineSet, val undo: RoutineSet) : CheckinEnd
 
@@ -58,7 +61,7 @@ sealed interface CheckinEnd {
          */
         fun parse(call: String): CheckinEnd? = try {
             val c = JSONObject(call)
-            if (c.has("error")) return Failed
+            if (c.has("error")) return if (c.optString("call") == "routineLeft") LeaveFailed else Failed
             if (c.optString("call") == "routineSet") return set(c)
             if (c.optString("call") == "routineCategory") return category(c)
             // Leave's or Stop watching's end (one that wasn't left: nothing to say).
