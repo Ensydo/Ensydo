@@ -27,6 +27,22 @@ class VoiceTest : NotesComposeTest() {
         assertEquals("Call", voiceTitle("Call", "", Locale.ENGLISH))
     }
 
+    // A go ends after 3 pauses in a row with nothing heard, not after 3 in all.
+    // @feature:tasks.voice-add
+    @Test
+    fun threePausesInARowEndIt() {
+        val p = VoicePauses(3)
+        assertTrue(p.pause())
+        assertTrue(p.pause())
+        p.heard()
+        assertTrue(p.pause())
+        assertTrue(p.pause())
+        p.heard()
+        assertTrue(p.pause())
+        assertTrue(p.pause())
+        assertFalse(p.pause())
+    }
+
     // @feature:tasks.voice-add
     @Test
     fun howItEndedSaysWhatsWrong() {
