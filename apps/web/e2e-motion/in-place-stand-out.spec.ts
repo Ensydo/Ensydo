@@ -60,26 +60,6 @@ async function toEnd(page: Page) {
     .toBe(true);
 }
 
-/** Until nothing moves (finite animations and transitions alike), then two frames more */
-async function settled(page: Page) {
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document
-            .getAnimations()
-            .filter(
-              (a) =>
-                a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity,
-            ).length,
-      ),
-    )
-    .toBe(0);
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
-}
-
 /** Luminance 0–255 of each pixel of a screenshot of `box` (CSS px, one pixel each) */
 async function luma(page: Page, box: { x: number; y: number; width: number; height: number }) {
   const png = await page.screenshot({ clip: box, scale: 'css' });
@@ -165,7 +145,7 @@ for (const theme of ['light', 'dark'] as const) {
     const stage = await openStage(page, 'phone-new', { theme, init: recordAnimations });
     const other = row(page, 'Bananas');
     const own = row(page, 'Oat milk');
-    await settled(page);
+    await stage.settled();
     const base = await titleInk(other);
     const ownBase = await titleInk(own);
 
@@ -179,7 +159,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(s.ratio, `opening, ${f}: left ${s.left} right ${s.right}`).toBeGreaterThan(0.6);
     }
     await release(page);
-    await settled(page);
+    await stage.settled();
     // The rows around it stepped back.
     const opened = await titleInk(other);
 
@@ -194,7 +174,10 @@ for (const theme of ['light', 'dark'] as const) {
       expect(s.ratio, `closing, ${f}: left ${s.left} right ${s.right}`).toBeGreaterThan(0.6);
     }
     await release(page);
-    await settled(page);
+    // Back closes it a few frames later (popstate): "no animation running" alone can be before
+    // the close began, or between two parts of it, the rows still stepped back (tCFS6eCx).
+    await expect(page.locator('[data-float-card]')).toHaveCount(0);
+    await stage.settled();
     // Its row and the others whole again.
     expect(await titleInk(own)).toBeGreaterThan(ownBase * 0.9);
     expect(await titleInk(other)).toBeGreaterThan(base * 0.9);
@@ -205,7 +188,8 @@ for (const theme of ['light', 'dark'] as const) {
     // page instead, the list still (HsQVRTru).
     await toEnd(page);
     await stage.act('new');
-    await settled(page);
+    await expect(page.locator('[data-float-card]')).toHaveCount(1);
+    await stage.settled();
     const near = await page
       .locator('main [data-testid=task]:not([data-float-card] *)')
       .evaluateAll(
@@ -224,7 +208,8 @@ for (const theme of ['light', 'dark'] as const) {
     const nearRow = row(page, near!);
     const added = await titleInk(nearRow);
     await stage.act('close-back');
-    await settled(page);
+    await expect(page.locator('[data-float-card]')).toHaveCount(0);
+    await stage.settled();
     const addedBase = await titleInk(nearRow);
     const dimOpen = opened / base;
     const dimNew = added / addedBase;
