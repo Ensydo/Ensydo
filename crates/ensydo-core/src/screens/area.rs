@@ -78,9 +78,20 @@ pub struct AreaColumn {
     pub sections: Vec<Section>,
     /// Its parts, as its own board's columns by section (`sectionGroups`): the tasks without a
     /// section while there are any, then every section, empty ones too; each card with its open
-    /// subtasks under it, sorted by the area's sorting.
+    /// subtasks under it, sorted by the area's sorting. At most [`COLUMN_CARDS`] cards in all:
+    /// the first in order, the part that reaches it cut there and the parts after it left out
+    /// (each part's `count` stays its whole number).
     pub columns: Vec<BoardColumn>,
+    /// The cards left out past [`COLUMN_CARDS`] (the shell's "more", which opens the list); 0
+    /// when the column holds them all.
+    #[serde(default)]
+    pub more: u32,
 }
+
+/// The most cards an area board's column carries (the rest open with its list): about the
+/// shell's first window of a long screen (a phone's screens of rows, and some), so a board of
+/// big lists costs per change what its columns show, not every task of the area.
+pub const COLUMN_CARDS: usize = 60;
 
 /// A list of an area, on its page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -317,11 +328,12 @@ pub(super) fn build_board_with(
             let list = view.all_lists.get(&l.id)?;
             let b = board::build_with(rows, view, cx, &l.id, &each)?;
             // `sectionGroups(sub).filter((g) => g.section || g.tasks.length)`.
-            let columns: Vec<BoardColumn> = b
-                .columns
-                .into_iter()
-                .filter(|c| c.key != ColumnKey::NoSection || !c.rows.is_empty())
-                .collect();
+            let (columns, more) = capped(
+                b.columns
+                    .into_iter()
+                    .filter(|c| c.key != ColumnKey::NoSection || !c.rows.is_empty())
+                    .collect(),
+            );
             Some(AreaColumn {
                 id: l.id.clone(),
                 name: l.name.clone(),
@@ -338,6 +350,7 @@ pub(super) fn build_board_with(
                 .unwrap_or(u32::MAX),
                 sections: b.sections,
                 columns,
+                more,
             })
         })
         .collect();
@@ -347,6 +360,39 @@ pub(super) fn build_board_with(
         options,
         columns,
     })
+}
+
+/// `parts` cut to their first [`COLUMN_CARDS`] cards (a card is a top-level row, its subtasks'
+/// rows go with it), and how many cards were left out.
+fn capped(parts: Vec<BoardColumn>) -> (Vec<BoardColumn>, u32) {
+    let mut left = COLUMN_CARDS;
+    let mut more = 0usize;
+    let mut kept = Vec::with_capacity(parts.len());
+    for mut p in parts {
+        let cards = p.rows.iter().filter(|r| r.depth == 0).count();
+        // Past the cap: left out (an empty section too, once cards were).
+        if left == 0 && (cards > 0 || more > 0) {
+            more += cards;
+            continue;
+        }
+        if cards > left {
+            // Cut at the first card past the cap, with its subtasks.
+            let cut = p
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.depth == 0)
+                .nth(left)
+                .map_or(p.rows.len(), |(i, _)| i);
+            p.rows.truncate(cut);
+            more += cards - left;
+            left = 0;
+        } else {
+            left -= cards;
+        }
+        kept.push(p);
+    }
+    (kept, u32::try_from(more).unwrap_or(u32::MAX))
 }
 
 /// A field as stored, `None` when unset or empty.
