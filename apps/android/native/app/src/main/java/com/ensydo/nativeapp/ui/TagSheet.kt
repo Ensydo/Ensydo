@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -100,6 +104,8 @@ private fun TagRow(row: TagPick, onPick: (Boolean) -> Unit) {
         "tag-option",
         trail = row.trail,
         checked = row.on,
+        // (On some of the selected tasks: neither on nor off.)
+        state = if (row.on) ToggleableState.On else if (row.trail != null) ToggleableState.Indeterminate else ToggleableState.Off,
         enabled = add != null,
         onClick = { if (add != null) onPick(add) },
     ) { Ico(LucidePaths.Tag, c.tint(row.color), 18.dp) }
@@ -120,7 +126,6 @@ private fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> Un
     ) {
         Ico(LucidePaths.Tag, c.mutedForeground, 18.dp)
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Txt(stringResource(R.string.add_tag), Type.input, c.mutedForeground)
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
@@ -130,6 +135,12 @@ private fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> Un
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onDone() }),
                 modifier = Modifier.fillMaxWidth().testTag("tag-field"),
+                decorationBox = { field ->
+                    Box {
+                        if (value.isEmpty()) Txt(stringResource(R.string.add_tag), Type.input, c.mutedForeground)
+                        field()
+                    }
+                },
             )
         }
     }
@@ -143,6 +154,8 @@ internal fun SheetRow(
     trail: String? = null,
     checked: Boolean = false,
     enabled: Boolean = true,
+    /** For a row that switches something on and off, what TalkBack says it is; null: a row to pick, said as selected when [checked]. */
+    state: ToggleableState? = null,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
 ) {
@@ -152,6 +165,7 @@ internal fun SheetRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .tap(enabled = enabled, onClick = onClick)
+            .semantics { if (state != null) toggleableState = state else if (checked) selected = true }
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .padding(horizontal = 20.dp)
             .testTag(tag),

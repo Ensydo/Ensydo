@@ -72,8 +72,11 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.ensydo.nativeapp.R
 
 /** A rounded rect at a given place inside the shaped element (for clips that move every frame). */
 class RectShape(private val rect: Rect, private val radius: Float) : Shape {
@@ -188,6 +191,10 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
 private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalColors.current
     val r = sheetRadius(look)
+    val close = stringResource(R.string.settings_close)
+    val handle: @Composable (Modifier) -> Unit = { m ->
+        Box(m.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
@@ -201,13 +208,15 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: Sheet
         contentColor = c.foreground,
         tonalElevation = 0.dp,
         scrimColor = c.sheetScrim,
-        dragHandle = {
-            Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
-        },
+        // The platform's handle is a button that closes the sheet: named, and only where it does.
+        dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = close }) }) else null,
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
-        Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }, content = content)
+        Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }) {
+            if (!dismissible) handle(Modifier)
+            content()
+        }
     }
 }
 
