@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +29,7 @@ import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Flame
@@ -113,7 +113,7 @@ private fun Together(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors) {
                     Txt(dayName(d), Type.xs, c.mutedForeground, Modifier.width(64.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for (i in 0 until d.marks) {
-                            Box(Modifier.size(12.dp).background(if (i < d.count) ink.mark else c.muted, RoundedCornerShape(2.dp)))
+                            Box(Modifier.size(12.dp).background(if (i < d.count) ink.mark else c.dayFill("missed", ink, small = true), RoundedCornerShape(2.dp)))
                         }
                     }
                     Spacer(Modifier.weight(1f))

@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import com.ensydo.nativeapp.DateFact
@@ -55,6 +54,7 @@ import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.is24Hour
 
 /**
  * The When picker's Reminders page (`ReminderPanel.svelte`, the phone's `large`), for the start's
@@ -197,8 +197,7 @@ private fun OtherPart(due: DateFact, r: Reminders, deadline: Boolean, other: Oth
     var moving by remember { mutableStateOf(setOf<String>()) }
     fun turning(tag: String): (Boolean) -> Unit = { on -> moving = if (on) moving + tag else moving - tag }
     val pending = answeredFor != wheel
-    val context = LocalContext.current
-    val hours24 = remember(context) { android.text.format.DateFormat.is24HourFormat(context) }
+    val hours24 = is24Hour()
     Column(Modifier.testTag("reminder-other"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)), contentAlignment = Alignment.Center) {
             WheelBand()

@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +58,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.TaskBox
 import com.ensydo.nativeapp.ui.Txt
@@ -347,7 +347,7 @@ private fun SubjectMark(r: ReminderRow) {
 private fun ComingRow(r: ReminderRow, actions: ReminderActions) {
     val c = LocalColors.current
     val words = currentRowWords()
-    val hours24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val hours24 = is24Hour()
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reminder-coming"), verticalAlignment = Alignment.CenterVertically) {
         Txt(words.time(r.time), Type.body, c.mutedForeground, Modifier.width(if (hours24) 44.dp else 64.dp))
         DoneBox(r, fresh = false, actions)

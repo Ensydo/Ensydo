@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -209,7 +210,7 @@ private fun DayHead(day: DaysDay, modifier: Modifier) {
             Modifier.size(26.dp).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            Txt(day.day.toString(), Type.rowMedium, if (day.today) Color.White else c.foreground)
+            Txt(day.day.toString(), Type.rowMedium, if (day.today) c.background else c.foreground)
         }
     }
 }
@@ -411,7 +412,7 @@ private fun Item(item: MonthItem, modifier: Modifier) {
 internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     val locale = locale()
-    val heading = remember(locale) { DateTimeFormatter.ofPattern("EEEE, d MMMM", locale) }
+    val heading = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale) }
     LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(bottom = bottom)) {
         for (day in model.days) {
             item(key = day.date) {
