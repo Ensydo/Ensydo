@@ -56,6 +56,11 @@ class TaskRowScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("rows-dark")
 
+    /** At font size 1.5 the checkbox stays level with the title's first line, a subtask's too (gu2BJ9B8). */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeText() = capture("rows-large-text-light")
+
     /** While selecting: each row's pick box at its end, the picked ones filled (and their rows on the highlight). */
     private val selecting = RowSelection(setOf("t1", "t3"), toggle = {})
 

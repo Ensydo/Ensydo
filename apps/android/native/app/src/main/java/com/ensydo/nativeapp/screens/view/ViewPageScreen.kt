@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
@@ -50,6 +49,7 @@ import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
@@ -256,9 +256,17 @@ private fun LazyListScope.view(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
             ) {
-                TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck)
+                TaskRowView(
+                    task = row.task,
+                    ui = ui,
+                    onOpen = { onOpenTask(row.task) },
+                    onCheck = onCheck,
+                    // Each row says its list, unless the group's heading names it (SmartView.svelte).
+                    showList = model.options.group != "list" || h == PartHead.Completed,
+                    lines = model.options.lines,
+                )
             } }
         }
     }
