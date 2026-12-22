@@ -70,14 +70,16 @@ class TaskCardScreenshotTest {
         assignee = com.ensydo.nativeapp.CardAssignee("u2", "Sam Lee", you = false, color = "teal", letters = "SL"),
     )
 
-    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts()) {
+    private fun capture(name: String, task: TaskRow = this.task, body: String? = note, full: Boolean = false, facts: CardFacts = CardFacts(), section: String? = null) {
         compose.setContent {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
                         req = CardRequest(task, CardOrigin.None),
-                        listName = "Inbox",
-                        inInbox = true,
+                        listName = if (section == null) "Inbox" else "Household",
+                        inInbox = section == null,
+                        sectionName = section,
+                        placeMenu = if (section == null) null else { _, _, _ -> },
                         rowRect = { null },
                         onSave = {},
                         onRename = { _, _ -> },
@@ -122,4 +124,10 @@ class TaskCardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun chipsLight() = capture("task-card-chips-light", trip, body = null, facts = tripFacts)
+
+    /** Where it is: its list with a calm ⌄, its section small under it (docs/design.md, "An open task's place and band"). */
+    // @feature:tasks.move
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun placeLight() = capture("task-card-place-light", trip, body = null, facts = tripFacts, section = "Weekend")
 }

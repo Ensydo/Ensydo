@@ -75,6 +75,8 @@ data class CardModel(
     val attachments: List<CardAttachment> = emptyList(),
     /** Its comments, and up to when they're read once shown. */
     val comments: CardComments = CardComments(),
+    /** Its section's name; null: in none, or pinned. */
+    val section: String? = null,
 ) {
     companion object {
         /** The core's task card. */
@@ -95,6 +97,7 @@ data class CardModel(
             CardChecklist.parse(json),
             CardAttachment.parseAll(json),
             CardComments.parse(json),
+            json.optJSONObject("section")?.optString("name"),
         )
     }
 }

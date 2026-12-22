@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -57,6 +65,43 @@ class CardChipTapsTest {
         compose.setContent { EnsydoTheme { CardChips(facts, onTags = {}) } }
         compose.onNodeWithTag("detail-assignee").assertHasNoClickAction()
         compose.onNodeWithTag("detail-tags").assertHasClickAction()
+    }
+
+    @Test
+    fun aDeadlinesHourglassStaysWithItsWords() {
+        val facts = CardFacts(
+            whenChip = com.ensydo.nativeapp.WhenChip(
+                start = com.ensydo.nativeapp.DateFact("2026-12-12", "09:00", -3, "date"),
+                deadline = com.ensydo.nativeapp.DateFact("2027-02-01", null, 48, "dateWithYear"),
+            ),
+        )
+        // At every width the words are on the hourglass's line, beside it.
+        var width by androidx.compose.runtime.mutableStateOf(150)
+        compose.setContent { EnsydoTheme { CardChips(facts, androidx.compose.ui.Modifier.width(width.dp)) } }
+        for (w in 150..330 step 6) {
+            compose.runOnIdle { width = w }
+            val glyph = compose.onNodeWithTag("when-glyph-deadline", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val words = compose.onNodeWithTag("when-words-deadline", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals("at $w", (glyph.right + 6.dp).value, words.left.value, 1f)
+        }
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun theBandSaysTheListAndItsSection() {
+        compose.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(TaskRow("t1", "Send the invoice", done = false, listId = "l1"), CardOrigin.None),
+                    listName = "Home", inInbox = false, sectionName = "Garden", rowRect = { null }, onSave = {}, onRename = { _, _ -> },
+                    onDone = {}, onCheckOff = { calls += "check" }, onUncheck = {}, placeMenu = { _, _, _ -> },
+                )
+            }
+        }
+        compose.onNodeWithTag("card-section", useUnmergedTree = true).assertTextEquals("Garden")
+        compose.onNodeWithTag("card-place-more", useUnmergedTree = true).assertExists()
+        // TalkBack: the title's box is a checkbox with a name and a state.
+        compose.onNodeWithTag("card-check").assertIsOff().assertContentDescriptionEquals("Mark as done")
     }
 
     private fun card(facts: CardFacts, assign: Boolean) {

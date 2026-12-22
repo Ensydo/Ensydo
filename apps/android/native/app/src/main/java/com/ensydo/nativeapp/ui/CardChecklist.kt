@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -104,14 +103,14 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
     PressBox(
         onClick = { onToggle(!on) },
         modifier = modifier
-            .size(40.dp)
+            .size(width = 40.dp, height = 44.dp)
             .testTag("checklist-toggle")
             .semantics {
                 contentDescription = label
                 stateDescription = hint
             },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-    ) { Ico(LucidePaths.ListChecks, if (on) c.foreground else c.mutedForeground, 20.dp) }
+    ) { Ico(LucidePaths.ListChecks, if (on) c.foreground else c.mutedForeground, 22.dp) }
 }
 
 /**
@@ -394,10 +393,8 @@ private fun Line(
             BasicTextField(
                 value = typed,
                 onValueChange = { typed = it.replace("\n", " ") },
-                textStyle = Type.row.copy(
-                    color = if (line.done) c.mutedForeground else c.foreground,
-                    textDecoration = if (line.done) TextDecoration.LineThrough else null,
-                ),
+                // Done reads muted, as a finished task or subtask does (the web's one convention, D3Z5jj6w).
+                textStyle = Type.row.copy(color = if (line.done) c.mutedForeground else c.foreground),
                 cursorBrush = SolidColor(c.primary),
                 maxLines = 12,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
