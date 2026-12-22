@@ -5,10 +5,14 @@ import {
   type AnyExtension,
   type Attributes,
   type JSONContent,
+  type MarkdownParseHelpers,
+  type MarkdownParseResult,
+  type MarkdownToken,
 } from '@tiptap/core';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import StarterKit from '@tiptap/starter-kit';
-import { ListItem, TaskItem, TaskList } from '@tiptap/extension-list';
+import { Heading } from '@tiptap/extension-heading';
+import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
@@ -145,38 +149,134 @@ const PictureParagraph = Paragraph.extend({
 });
 
 /**
- * A list item's paragraphs without the line break the Markdown parser leaves at the end of an
- * item's text that reads like a list of its own ("- 1. milk" before an empty line came in as
- * "1. milk\n": one more empty line every time the description was written back, found by
- * markdown-schema.property.test.ts, u6vvre0Z).
+ * A list item's paragraphs as Markdown means them, without
+ * - the line break the parser leaves at the end of an item's text that reads like a list of its
+ *   own ("- 1. milk" before an empty line came in as "1. milk\n": one more empty line every time
+ *   the description was written back, found by markdown-schema.property.test.ts, u6vvre0Z);
+ * - the spaces a line in them starts with: they only place it in the item, and kept as text they
+ *   moved with every write (EAlziNGt).
  */
-function withoutTrailingBreak(item: JSONContent): JSONContent {
+function tidyItem(item: JSONContent): JSONContent {
   if (!item.content) return item;
   const content = item.content.map((child) => {
-    const last = child.content?.at(-1);
-    if (child.type !== 'paragraph' || last?.type !== 'text' || !last.text?.endsWith('\n'))
-      return child;
+    if (child.type !== 'paragraph' || !child.content) return child;
+    const inline = child.content.map((node) =>
+      node.type === 'text' &&
+      node.text?.includes('\n') &&
+      !node.marks?.some((m) => m.type === 'code')
+        ? { ...node, text: node.text.replace(/\n[ \t]+/g, '\n') }
+        : node,
+    );
+    // (An empty checkbox's text can start on the line below it.)
+    if (inline[0]?.type === 'text' && inline[0].text?.startsWith('\n')) {
+      const text = inline[0].text.trimStart();
+      inline.splice(0, 1, ...(text ? [{ ...inline[0], text }] : []));
+    }
+    const last = inline.at(-1);
+    if (last?.type !== 'text' || !last.text?.endsWith('\n')) return { ...child, content: inline };
     const text = last.text.replace(/\n+$/, '');
-    const rest = child.content!.slice(0, -1);
+    const rest = inline.slice(0, -1);
     return { ...child, content: text ? [...rest, { ...last, text }] : rest };
   });
   return { ...item, content };
 }
-/** What a list item's parseMarkdown made, its paragraphs without trailing breaks */
-const trimmed = <T>(out: T): T =>
+/** What a list item's parseMarkdown made, its paragraphs tidied */
+const tidied = <T>(out: T): T =>
   (Array.isArray(out)
-    ? out.map(withoutTrailingBreak)
+    ? out.map(tidyItem)
     : out && typeof out === 'object'
-      ? withoutTrailingBreak(out as JSONContent)
+      ? tidyItem(out as JSONContent)
       : out) as T;
+/** Such a line, without the spaces before it, starts a block, it doesn't go on with the text above */
+const BLOCK_START = /^(?:$|[-+*](?:\s|$)|\w+[.)](?:\s|$)|#{1,6}(?:\s|$)|>|`{3}|~{3}|\||[-=_*\s]+$)/;
+/** Tiptap's own reading of a list item (it uses no `this`) */
+const readListItem = ListItem.config.parseMarkdown as (
+  token: MarkdownToken,
+  helpers: MarkdownParseHelpers,
+) => MarkdownParseResult;
+/** A list item as the editor holds it */
+function readItem(token: MarkdownToken, helpers: MarkdownParseHelpers) {
+  // Text after another block in the item is a paragraph as well: as it came, it was put into the
+  // item bare, which the editor can't hold, and its marks were plain text (EAlziNGt).
+  const tokens = token.tokens?.map((t, i) => {
+    // An empty item in a list is written as "&nbsp;", which some came back with as their text.
+    if (!i && t.raw?.trim() === '&nbsp;') return { ...t, type: 'paragraph', tokens: [] };
+    return i && t.type === 'text' ? { ...t, type: 'paragraph' } : t;
+  });
+  // (With a paragraph among them, Tiptap reads all of them as blocks, the first one too.)
+  if (tokens?.some((t) => t.type === 'paragraph') && tokens[0]?.type === 'text')
+    tokens[0] = { ...tokens[0], type: 'paragraph' };
+  return tidied(readListItem(tokens ? { ...token, tokens } : token, helpers));
+}
 const MarkdownListItem = ListItem.extend({
+  parseMarkdown: readItem,
+  renderMarkdown(node, helpers, context) {
+    const out = this.parent!(node, helpers, context);
+    const [first = '', ...rest] = out.split('\n');
+    // An empty item's "- " with nothing after the space isn't one to the parser, "-" is; nor does
+    // a numbered list start with "1. " there: it went on with the list above.
+    if (first === '- ' || (context.index === 0 && /^\S+ $/.test(first)))
+      return [first.trimEnd(), ...rest].join('\n');
+    // A line of the item's own text that would start a list or a heading stays the item's only
+    // when it's under its text ("- 1. a\n  2. b").
+    const text = node.content?.[0];
+    if (!rest.length || !text) return out;
+    const more = helpers.renderChildren([text]).split('\n').length - 1;
+    const indent = ' '.repeat(/^\S+ /.exec(first)?.[0].length ?? 2);
+    return [
+      first,
+      ...rest.map((line, i) =>
+        i < more && line.trim() && BLOCK_START.test(line.trimStart()) ? indent + line : line,
+      ),
+    ].join('\n');
+  },
+});
+/**
+ * A numbered list whose items are read as a bulleted list's are: Tiptap's own reading of them
+ * left an empty one without its paragraph (a document the editor can't hold) and took the marks
+ * and links of some for plain text (EAlziNGt).
+ */
+const MarkdownOrderedList = OrderedList.extend({
   parseMarkdown(token, helpers) {
-    return trimmed(this.parent!(token, helpers));
+    const list = this.parent!({ ...token, items: [] }, helpers);
+    if (Array.isArray(list) || !('type' in list)) return list;
+    // (Without the empty lines after an item as paragraphs: they're the list's, not the item's.)
+    const plain = { ...helpers, parseBlockChildren: undefined };
+    const content = (token.items ?? []).flatMap((item) =>
+      item.type === 'list_item'
+        ? (readItem(item, plain) as JSONContent)
+        : helpers.parseChildren([item]),
+    );
+    return { ...list, content };
   },
 });
 const MarkdownTaskItem = TaskItem.extend({
   parseMarkdown(token, helpers) {
-    return trimmed(this.parent!(token, helpers));
+    // (Text after another block under it: a paragraph, as in `readItem`.)
+    const nestedTokens = (token.nestedTokens as MarkdownToken[] | undefined)?.map((t) =>
+      t.type === 'text' ? { ...t, type: 'paragraph' } : t,
+    );
+    return tidied(this.parent!({ ...token, nestedTokens }, helpers));
+  },
+});
+
+/**
+ * A heading with a line break in it (only `Title\n---` can hold one), written that way again: as
+ * `## Title` its second line came back as a paragraph (EAlziNGt). A level or text that can't be
+ * written so goes on one line.
+ */
+const MarkdownHeading = Heading.extend({
+  renderMarkdown(node, helpers, context) {
+    const out = this.parent!(node, helpers, context);
+    if (!out.includes('\n')) return out;
+    const level = (node.attrs?.level as number | undefined) ?? 1;
+    const lines = out
+      .replace(/^#+ /, '')
+      .split('\n')
+      .map((line) => line.trim());
+    return level <= 2 && !lines.some((line) => BLOCK_START.test(line))
+      ? [...lines, level === 1 ? '===' : '---'].join('\n')
+      : `${'#'.repeat(level)} ${lines.filter(Boolean).join(' ')}`;
   },
 });
 
@@ -382,18 +482,21 @@ export function markdownSchema({ readonly }: { readonly: boolean }): AnyExtensio
       // Below, without the attributes a member's raw HTML could set (safe-markdown.ts).
       link: false,
       codeBlock: false,
-      // All of Markdown's: a level left out is drawn as the first one.
-      heading: { levels: [1, 2, 3, 4, 5, 6] },
+      heading: false,
       paragraph: false,
       listItem: false,
+      orderedList: false,
       // Only to type below a list or a quote; read only, it's an empty line at the end.
       ...(readonly ? { trailingNode: false as const } : {}),
     }),
     PictureParagraph,
+    // All of Markdown's: a level left out is drawn as the first one.
+    MarkdownHeading.configure({ levels: [1, 2, 3, 4, 5, 6] }),
     // Opened by the editor, so the app can use the system's browser.
     MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
     PictureLink,
     MarkdownListItem,
+    MarkdownOrderedList,
     TaskList,
     MarkdownTaskItem.configure({ nested: true }),
     MarkdownTable.configure({ resizable: false, renderWrapper: true }),

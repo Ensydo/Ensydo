@@ -107,6 +107,90 @@ describe('a description read and written back', () => {
   });
 });
 
+// Each of these lost or changed text nobody had touched, at the first edit or the second.
+describe('a description whose edit changed more than was typed (EAlziNGt)', () => {
+  /** Settled by one write, the marks and links still in it */
+  const settled = (md: string) => {
+    const once = kept(md);
+    expect(kept(once)).toBe(once);
+    return once;
+  };
+
+  it('keeps the items after a first number that is further in', () => {
+    expect(settled(' 1. a\n2. b\n3. c')).toBe('1. a\n2. b\n3. c');
+    expect(settled('  1. first\n 2. second\n3. third\n\nafter')).toBe(
+      '1. first\n2. second\n3. third\n\nafter',
+    );
+  });
+
+  it('keeps code in a numbered item where it is, under a list too', () => {
+    const code = '1. a\n\n   ```\n   x\n     y\n   ```';
+    expect(settled(code)).toContain('x\n     y');
+    const below = settled('1. a\n   - b\n\n   ```\n   code\n   ```');
+    expect(below).toContain('code');
+    expect(below).toContain('- b');
+  });
+
+  it('keeps the spaces in code that is less far in than the text of its item', () => {
+    const fence = '```';
+    expect(settled(`1. a\n  ${fence}\n  x\n    y\n  ${fence}\n2. b`)).toContain('   x\n     y\n');
+    expect(settled(`10. a\n   ${fence}yaml\n   k:\n     v: 1\n   ${fence}\n11. b`)).toContain(
+      '    k:\n      v: 1\n',
+    );
+    // A numbered line in it is code, not the next item.
+    const numbered = `1. a\n   ${fence}\n   1. x\n   ${fence}\n2. b`;
+    expect(settled(numbered)).toBe(numbered);
+  });
+
+  it('keeps the steps after a quote right under a step', () => {
+    expect(settled('1. Open it\n> note\n2. Close it\n3. Done')).toBe(
+      '1. Open it\n   > note\n2. Close it\n3. Done',
+    );
+  });
+
+  it('keeps a table right under a numbered item', () => {
+    const out = settled('1. a\n   | A | B |\n   | --- | --- |\n   | 1 | 2 |');
+    expect(JSON.stringify(manager.parse(out))).toContain('"type":"table"');
+  });
+
+  it('keeps a numbered line further in than the ones after it', () => {
+    expect(settled('1. c\n   - d\n     1. e\n   2. h')).toContain('1. e');
+  });
+
+  it('reads more text under a checkbox in a list', () => {
+    expect(settled('- p\n  - [ ] milk\n\n    2 **litres**')).toContain('2 **litres**');
+  });
+
+  it('keeps code whose fence is up to three spaces in, or that has a fence in it', () => {
+    expect(settled(' ```\n code\n ```')).toBe('```\ncode\n```');
+    const nested = '````\n```\ncode\n```\n````';
+    expect(settled(nested)).toBe(nested);
+  });
+
+  it('reads an empty numbered item in a bullet, with a line under it', () => {
+    expect(settled('- 1.\nx')).toContain('x');
+    expect(settled('-\n- b')).toBe('-\n- b');
+  });
+
+  it('keeps a line under a nested list as it was written', () => {
+    const link = '[milk](https://example.com/milk)';
+    expect(settled(`1. ${link}\n  - \`milk\`\n**milk**\n- [ ] ~~milk~~`)).toBe(
+      `1. ${link}\n   - \`milk\`\n   **milk**\n\n- [ ] ~~milk~~`,
+    );
+  });
+
+  it('keeps a link in the line under a quoted list', () => {
+    const out = settled('> 1. milk\n[milk](https://example.com/milk)');
+    expect(out).toContain('[milk](https://example.com/milk)');
+    expect(out).not.toContain('\\[');
+  });
+
+  it('keeps a heading of two lines one heading', () => {
+    expect(settled('**milk**\n`milk`\n---')).toBe('**milk**\n`milk`\n---');
+    expect(settled('a\nb\n===')).toBe('a\nb\n===');
+  });
+});
+
 describe("an editor's Markdown parser", () => {
   // Tiptap's own way adds them to the one parser every editor shares, for good (tPOajhXZ).
   it('has its own rules only, however many editors were opened before', () => {
