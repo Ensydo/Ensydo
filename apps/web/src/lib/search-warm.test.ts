@@ -94,6 +94,45 @@ describe('inIdlePieces (xFxHrKkQ)', () => {
     expect(prepared.length).toBeGreaterThan(first);
   });
 
+  // (The nightly's scale check of a check-off: pieces ran while its tick showed, zQK6zDIE.)
+  it('with `quiet`, goes on only once there was no input for that long', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      inIdlePieces(items(10), each, undefined, 1500);
+      idleMoment(1000);
+      expect(each).toHaveBeenCalledTimes(4);
+      input('pointerdown');
+      idleMoment(1000);
+      // The frames the tap shows, idle between them.
+      for (let i = 0; i < 40; i++) {
+        draw();
+        idleMoment(10);
+        vi.advanceTimersByTime(16);
+      }
+      expect(each, 'nothing while the tap plays').toHaveBeenCalledTimes(4);
+      // Another tap meanwhile: from that one.
+      input('pointerdown');
+      vi.advanceTimersByTime(1000);
+      idleMoment(1000);
+      expect(each, 'nothing after the second tap').toHaveBeenCalledTimes(4);
+      vi.advanceTimersByTime(1500);
+      idleMoment(1000);
+      expect(each).toHaveBeenCalledTimes(8);
+      idleMoment(1000);
+      expect(each).toHaveBeenCalledTimes(10);
+      // Cancelled while it waits: never again.
+      const cancel = inIdlePieces(items(10), each, undefined, 1500);
+      input('keydown');
+      idleMoment(1000);
+      cancel();
+      vi.advanceTimersByTime(5000);
+      idleMoment(1000);
+      expect(each).toHaveBeenCalledTimes(10);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops a piece as soon as an input waits', () => {
     each.mockImplementation(() => {
       now += 1;

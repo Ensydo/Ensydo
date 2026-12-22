@@ -56,6 +56,8 @@
 
   /** How long after the tasks change search's warm-up waits (X5I8Y5Dw) */
   const SEARCH_WARM_AFTER_MS = 2000;
+  /** And after each tap or key while it runs: what that shows is over by then */
+  const SEARCH_WARM_QUIET_MS = 1500;
   import type { Place } from '#lib/new-task.js';
   import type { NewCard } from '#lib/workspace/add-bar.svelte.js';
   import { ui } from '#lib/ui.svelte.js';
@@ -364,7 +366,8 @@
     const lists = data.view.lists;
     const later = setTimeout(
       // (The list built in its first piece too: 20 000 tasks are a few ms, xFxHrKkQ.)
-      () => prepareSearchIdle(() => lists.flatMap((l) => [...l.open, ...l.done])),
+      () =>
+        prepareSearchIdle(() => lists.flatMap((l) => [...l.open, ...l.done]), SEARCH_WARM_QUIET_MS),
       SEARCH_WARM_AFTER_MS,
     );
     return () => clearTimeout(later);
