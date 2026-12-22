@@ -2,7 +2,7 @@ import { CapacitorHttp } from '@capacitor/core';
 import { feedback } from '../feedback.svelte';
 import { m } from '../i18n';
 import { reportError } from '../report';
-import { reloadPage, serverUrl } from './platform';
+import { DEFAULT_SERVER, reloadPage, serverUrl } from './platform';
 
 /**
  * A newer APK for an Android app Google Play didn't install (play-update.ts covers the rest). The
@@ -13,10 +13,15 @@ import { reloadPage, serverUrl } from './platform';
  * (`/api/app/releases`, crates/ensydo-server/src/releases.rs: the repo needn't be reachable from
  * the phone). A newer one is offered in the account menu, which opens its release page. Asked at
  * start and when the app comes back, through native HTTP (an old VITE_RELEASES_URL, a forge's own
- * API, may send no CORS headers).
+ * API, may send no CORS headers). In local mode no server was chosen: the APK's own server
+ * (DEFAULT_SERVER) answers, so those users get new versions too (0nT4NuT4). It learns no more than
+ * any download would: the phone's address and the installed build, no account.
  */
-const releasesUrl = (): string =>
-  import.meta.env.VITE_RELEASES_URL ?? `${serverUrl()}/api/app/releases`;
+const releasesUrl = (): string | null => {
+  if (import.meta.env.VITE_RELEASES_URL) return import.meta.env.VITE_RELEASES_URL;
+  const server = serverUrl() || DEFAULT_SERVER;
+  return server ? `${server}/api/app/releases` : null;
+};
 
 const CHECK_EVERY_MS = 10 * 60_000;
 
@@ -58,11 +63,14 @@ export async function checkAppUpdate(build: string, force = false): Promise<'apk
   const installed = Number(build);
   // Debug builds have versionCode 1.
   if (!Number.isFinite(installed) || installed <= 1) return 'none';
+  // No server chosen and none built in: nowhere to ask (a relative URL fails in native HTTP).
+  const url = releasesUrl();
+  if (!url) return 'none';
   if (!force && Date.now() - lastCheck < CHECK_EVERY_MS) return 'none';
   lastCheck = Date.now();
 
   const res = await CapacitorHttp.get({
-    url: releasesUrl(),
+    url,
     headers: { accept: 'application/json' },
   });
   if (res.status !== 200 || !Array.isArray(res.data)) return 'none';
