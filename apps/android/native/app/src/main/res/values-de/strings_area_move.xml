@@ -7,4 +7,9 @@
     <string name="area_unshare_body">Sie ist geteilt, weil sie in %1$s liegt. Wenn du sie verschiebst, kannst du sie weiter mit denselben Leuten teilen oder nur für dich behalten.</string>
     <string name="area_unshare_confirm">Nicht mehr teilen</string>
     <string name="area_unshare_keep">Geteilt lassen</string>
+    <!-- %1$s the list -->
+    <string name="area_unshare_failed_title">Teilen von „%1$s“ ließ sich nicht beenden</string>
+    <string name="area_unshare_failed_body">Sie ist verschoben, aber ihre Leute haben sie noch: Der Server war nicht erreichbar. Tippe auf „Teilen“, um sie dort zu entfernen.</string>
+    <string name="area_unshare_failed_still_in">Sie ist verschoben, aber einige ihrer Leute sind noch in einer Liste darin. Tippe auf „Teilen“, um sie dort zu entfernen.</string>
+    <string name="area_unshare_failed_close">Schließen</string>
 </resources>

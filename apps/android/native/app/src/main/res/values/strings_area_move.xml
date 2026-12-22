@@ -11,4 +11,9 @@
     <string name="area_unshare_body">It’s shared because it’s in %1$s. If you move it out, you can keep sharing it with the same people or keep it just for you.</string>
     <string name="area_unshare_confirm">Stop sharing</string>
     <string name="area_unshare_keep">Keep sharing</string>
+    <!-- %1$s the list -->
+    <string name="area_unshare_failed_title">Couldn’t stop sharing “%1$s”</string>
+    <string name="area_unshare_failed_body">It moved, but its people still have it: the server couldn’t be reached. Tap Share to remove them there.</string>
+    <string name="area_unshare_failed_still_in">It moved, but some of its people are still in a list inside it. Tap Share to remove them there.</string>
+    <string name="area_unshare_failed_close">Close</string>
 </resources>

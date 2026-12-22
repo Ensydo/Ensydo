@@ -23,6 +23,14 @@ class AreaMoveDialogScreenshotTest {
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
     fun unshareGermanDark() = capture("area-move-unshare-de-dark", ThemeChoice.DARK, AreaMove("c", null, ask = ShareAsk.Unshare("Club"), listName = "Chess"))
 
+    // A Stop sharing that failed: what happened and the way to Share.
+    // @feature:areas.share-confirm
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun unshareFailed() = captureRoboImage("screenshots/area-unshare-failed-light.png") {
+        EnsydoTheme(Appearance(ThemeChoice.LIGHT)) { UnshareFailedDialog(UnshareFailed("c", "Chess"), {}, {}) }
+    }
+
     private fun capture(name: String, theme: String, move: AreaMove) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme(Appearance(theme)) { AreaMoveDialog(move) { _, _ -> } }
     }
