@@ -8,10 +8,12 @@ import { icsName, taskEvent } from './add-to-calendar';
  * Android's Add to calendar) are checked against too (`tests/add_to_calendar.rs`): this TS is the
  * reference until the web moves to the kernel, and the two can't drift.
  */
+type Task = Parameters<typeof taskEvent>[0];
 interface Fixture {
   events: {
     why: string;
-    task: Parameters<typeof taskEvent>[0];
+    /** (A task without a start or a duration leaves them out.) */
+    task: Omit<Task, 'start' | 'duration'> & Partial<Pick<Task, 'start' | 'duration'>>;
     event: {
       uid: string;
       title: string;
