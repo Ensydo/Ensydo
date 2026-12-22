@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.share
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,7 +168,7 @@ class ListInviteViewModel(private val screens: ScreenSource, private val listId:
 
 /** The invite part's view model for [listId] while it shows, cleared with it. */
 @Composable
-private fun rememberListInvite(screens: ScreenSource, listId: String): ListInviteViewModel {
+internal fun rememberListInvite(screens: ScreenSource, listId: String): ListInviteViewModel {
     val store = remember(screens, listId) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
@@ -184,11 +186,16 @@ private fun rememberListInvite(screens: ScreenSource, listId: String): ListInvit
 // @feature:share.invite @feature:share.invite-by-email @feature:share.trust-new-key
 @Composable
 fun ListInvite(screens: ScreenSource, listId: String, server: String?, onDone: (Sent) -> Unit, modifier: Modifier = Modifier) {
-    val vm = rememberListInvite(screens, listId)
+    ListInvite(rememberListInvite(screens, listId), server, onDone, modifier)
+}
+
+/** [ListInvite] over its view model [vm] (kept by the sheet while a person's details show). [area]: an area's words; [showSent]: what went out from here, for a sheet that doesn't show the list's people. */
+@Composable
+fun ListInvite(vm: ListInviteViewModel, server: String?, onDone: (Sent) -> Unit, modifier: Modifier = Modifier, area: Boolean = false, showSent: Boolean = true) {
     val state by vm.state.collectAsState()
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(vm) { vm.sent.collect { done(it) } }
-    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier)
+    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier, area = area, showSent = showSent)
 }
 
 /** [ListInvite] drawn from its [state]: the field, the error, the suggestions, a server without mail, what went out, and the ask. */
@@ -200,6 +207,8 @@ fun ListInviteContent(
     onType: (String) -> Unit,
     onAnswer: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    area: Boolean = false,
+    showSent: Boolean = true,
 ) {
     val c = LocalColors.current
     Column(modifier.fillMaxWidth().testTag("list-invite"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -207,7 +216,7 @@ fun ListInviteContent(
         if (state.people.canInvite) SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
         state.error?.let { e ->
             val words = when (e) {
-                InviteError.AlreadyMember -> R.string.share_already_member
+                InviteError.AlreadyMember -> if (area) R.string.share_area_already_member else R.string.share_already_member
                 InviteError.TooMany -> R.string.share_too_many
                 InviteError.Unconfirmed -> R.string.share_confirm_email_first
                 InviteError.Offline -> R.string.settings_offline
@@ -223,7 +232,7 @@ fun ListInviteContent(
             }
         }
         state.noMail?.let { NoMail(server) }
-        if (state.sent.isNotEmpty()) {
+        if (showSent && state.sent.isNotEmpty()) {
             // Where the list's people will be: for now, who was invited from here.
             Column(Modifier.fillMaxWidth().testTag("list-invite-sent")) {
                 for (s in state.sent) {
@@ -297,32 +306,63 @@ private fun NoMail(server: String?) {
     }
 }
 
-/** The top of a list's Share sheet: "Share “{name}”" and what sharing does (the web's dialog title and description). */
+/** The top of a list's (or an [area]'s) Share sheet: "Share “{name}”" and what sharing does (the web's dialog title and description). */
 @Composable
-fun ListShareHead(name: String) {
+fun ListShareHead(name: String, area: Boolean = false) {
     val c = LocalColors.current
     SheetTitle(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }))
-    Txt(stringResource(R.string.share_desc), Type.body, c.mutedForeground, Modifier.fillMaxWidth().padding(horizontal = 20.dp), maxLines = 3, align = TextAlign.Center)
+    Txt(stringResource(if (area) R.string.share_area_desc else R.string.share_desc), Type.body, c.mutedForeground, Modifier.fillMaxWidth().padding(horizontal = 20.dp), maxLines = 3, align = TextAlign.Center)
 }
 
 /** The padding of the invite part under [ListShareHead], in a sheet. */
 internal val ListInvitePadding = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
 
 /**
- * A list's Share sheet ([ListInvite] under [ListShareHead]): what a list's ⋮ Share… opens. The
- * list's people (members, invitations, roles) come later, under the invite part.
+ * A list's (or an [area]'s: sharing it shares its lists) Share sheet: [ListInvite] under
+ * [ListShareHead], then its people ([SharePeopleContent]); a person's details
+ * ([PersonDetails]) in its place while they show, Back returning to it. [onPeople] hears a
+ * leave or a hand-over that went through.
  */
-// @feature:share.invite
+// @feature:share.invite @feature:share.members @feature:share.area
 @Composable
-fun ColumnScope.ListShareSheet(name: String, screens: ScreenSource, listId: String, server: String?, onDone: (Sent) -> Unit) {
-    ListShareHead(name)
-    ListInvite(
-        screens,
-        listId,
-        server,
-        onDone,
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().then(ListInvitePadding),
-    )
+fun ColumnScope.ListShareSheet(
+    name: String,
+    screens: ScreenSource,
+    listId: String,
+    server: String?,
+    area: Boolean = false,
+    onPeople: (PeopleDone) -> Unit = {},
+    onDone: (Sent) -> Unit,
+) {
+    val invite = rememberListInvite(screens, listId)
+    val people = rememberSharePeople(screens, listId)
+    val state by people.state.collectAsState()
+    val told by rememberUpdatedState(onPeople)
+    LaunchedEffect(people) { people.done.collect { told(it) } }
+    val scroll = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().then(ListInvitePadding)
+    val saved = rememberSaveableStateHolder()
+    val shown = state.shown
+    if (shown != null) {
+        BackHandler { people.details(null) }
+        PersonDetails(shown, onBack = { people.details(null) }, modifier = scroll)
+    } else {
+        ListShareHead(name, area)
+        Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // What's typed stays while a person's details show.
+            saved.SaveableStateProvider("invite") { ListInvite(invite, server, onDone, area = area, showSent = false) }
+            SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw)
+        }
+    }
+    state.ask?.let { a -> PeopleAskDialog(a, state.people, name, area, onYes = people::confirm, onNo = { people.ask(null) }) }
+}
+
+/** The people part's view model for [listId] while the sheet shows, cleared with it. */
+@Composable
+private fun rememberSharePeople(screens: ScreenSource, listId: String): SharePeopleViewModel {
+    val store = remember(screens, listId) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+    return viewModel(owner) { SharePeopleViewModel(screens, listId) }
 }
 
 /** The list ⋮ menu's Share… (the web's list menu: its UserPlus and words). [onOpen] opens [ListShareHost]. */
@@ -332,10 +372,26 @@ fun ShareListRow(onOpen: () -> Unit) {
     MenuRow(LucidePaths.UserPlus, stringResource(R.string.share_list), tag = "list-menu-share", onClick = onOpen)
 }
 
-/** The Share sheet of list [listId] (named [name]) while it's set; [onDismiss] closes it. */
+/**
+ * The Share sheet of list [listId] (named [name]; an [area]'s) while it's set; [onDismiss] closes
+ * it. A leave closes it too and tells [onPeople], as a hand-over does (the host syncs).
+ */
 @Composable
-fun ListShareHost(listId: String?, name: String, screens: ScreenSource, server: String?, onDismiss: () -> Unit) {
+fun ListShareHost(
+    listId: String?,
+    name: String,
+    screens: ScreenSource,
+    server: String?,
+    area: Boolean = false,
+    onPeople: (PeopleDone) -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     EnsydoSheet(visible = listId != null, onDismiss = onDismiss) {
-        if (listId != null) ListShareSheet(name, screens, listId, server) {}
+        if (listId != null) {
+            ListShareSheet(name, screens, listId, server, area, onPeople = {
+                if (it == PeopleDone.Left) onDismiss()
+                onPeople(it)
+            }) {}
+        }
     }
 }
