@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.LookedScreen
+import com.ensydo.nativeapp.screens.smart.SmartBoardModel
 import com.ensydo.nativeapp.screens.smart.lookKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ class ViewPageViewModel(
     io: CoroutineDispatcher = Dispatchers.IO,
     /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering. */
     tasksAdded: Flow<String> = emptyFlow(),
+    /** The core's key for the view as a board ([com.ensydo.nativeapp.screens.smart.SmartView.boardKey]); null: never one. */
+    boardOf: ((ListLook) -> String)? = null,
 ) : ViewModel() {
     /**
      * A view with a key of its own and no look kept (a tag's, a saved filter's): [key] carries
@@ -42,12 +45,31 @@ class ViewPageViewModel(
     constructor(screens: ScreenSource, key: String, tasksAdded: Flow<String> = emptyFlow()) :
         this(screens, { look -> lookKey(JSONObject(key), look) }, tasksAdded = tasksAdded)
 
-    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, { ViewPageModel.parse(it) }, { it.count }, tasksAdded)
+    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, { ViewPageModel.parse(it) }, { it.count }, tasksAdded, boardOf)
 
     val state: StateFlow<ScreenState<ViewPageModel>> = screen.state
 
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look
+
+    /** The view as a board, while View options' Layout says so (Sk7dTdLv): the core's columns. */
+    // @feature:views.smart-board
+    val board: StateFlow<ScreenState<SmartBoardModel>> = screen.board
+
+    /** The board's shown, not the list (a look kept as one, while boards are offered). */
+    // @feature:views.smart-board
+    val showsBoard: StateFlow<Boolean> = screen.showsBoard
+
+    /** Whether boards are offered (DevSwitches.SmartBoard), from the screen. */
+    fun allowBoard(on: Boolean) = screen.allowBoard(on)
+
+    /** View options' Layout: `list` or `board`, kept on this device. */
+    // @feature:views.smart-board
+    fun setLayout(layout: String) = screen.setLayout(layout)
+
+    /** The board's Completed chip: its completed tasks in its columns or not. */
+    // @feature:views.smart-board
+    fun showDone(show: Boolean) = screen.showDone(show)
 
     /** What's typed in the page filter: in the key's look, never kept on the device. */
     // @feature:views.page-filter

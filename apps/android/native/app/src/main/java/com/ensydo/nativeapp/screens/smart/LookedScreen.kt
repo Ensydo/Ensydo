@@ -13,11 +13,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -38,6 +38,12 @@ class KeptLook(val store: SmartLookStore, val view: SmartView)
  * [count] is a model's item count, -1 when the core sent it whole. What's typed in the page filter
  * ([setQuery]) and the tasks added while it's on ([tasksAdded]) ride in the look's filter for the
  * session, never kept.
+ *
+ * With [boardOf], the view can be a board (View options' Layout, Sk7dTdLv): while the look says
+ * `board`, the board's key ([boardOf]) is watched in place of the view's and its model is
+ * [board]'s; [state] keeps the view's last model meanwhile. A board is read whole (no window).
+ * Only while [allowBoard] says so (the developer switch, DevSwitches.SmartBoard): else a look
+ * kept as a board is the list's. [showsBoard] says which is shown.
  */
 class LookedScreen<T : Any>(
     private val scope: CoroutineScope,
@@ -48,6 +54,8 @@ class LookedScreen<T : Any>(
     private val parse: (JSONObject) -> T,
     private val count: (T) -> Int,
     tasksAdded: Flow<String> = emptyFlow(),
+    /** The core's key for the view as a board ([SmartView.boardKey]); null: it's never one. */
+    private val boardOf: ((ListLook) -> String)? = null,
 ) {
     /** One at a time, so the last write is the one that stays. */
     private val io = io.limitedParallelism(1)
@@ -58,6 +66,24 @@ class LookedScreen<T : Any>(
 
     private val _state = MutableStateFlow<ScreenState<T>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<T>> = _state.asStateFlow()
+
+    private val _board = MutableStateFlow<ScreenState<SmartBoardModel>>(ScreenState.Loading)
+
+    /** The view as a board, while the look shows it as one ([boardOf]). */
+    val board: StateFlow<ScreenState<SmartBoardModel>> = _board.asStateFlow()
+
+    /** Boards are offered (the developer switch); off: a look kept as a board shows the list. */
+    private val boardOn = MutableStateFlow(false)
+
+    private val _showsBoard = MutableStateFlow(false)
+
+    /** The board's shown, not the list ([board], not [state]). */
+    val showsBoard: StateFlow<Boolean> = _showsBoard.asStateFlow()
+
+    /** Whether boards are offered (DevSwitches.SmartBoard); from the screen, as the switch is. */
+    fun allowBoard(on: Boolean) {
+        boardOn.value = on
+    }
 
     /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
     @Volatile private var typed = ""
@@ -74,7 +100,12 @@ class LookedScreen<T : Any>(
         // @feature:views.page-filter
         scope.launch(this.io) { tasksAdded.collect(::keepAdded) }
         scope.launch(Dispatchers.Default) {
-            _look.filterNotNull().map(keyOf).distinctUntilChanged().collectLatest { key ->
+            combine(_look.filterNotNull(), boardOn, ::keyFor).distinctUntilChanged().collectLatest { (key, isBoard) ->
+                _showsBoard.value = isBoard
+                if (isBoard) {
+                    watchBoard(key)
+                    return@collectLatest
+                }
                 val last = asked.get()
                 val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST)
                 asked.set(first)
@@ -90,6 +121,42 @@ class LookedScreen<T : Any>(
                 }
             }
         }
+    }
+
+    /** The key [look] shows: the board's while it's a board and boards are [on] (true), else the view's. */
+    private fun keyFor(look: ListLook, on: Boolean): Pair<String, Boolean> {
+        val board = boardOf
+        return if (board != null && on && look.layout == "board") board(look) to true else keyOf(look) to false
+    }
+
+    /** Watches the board's [key] until another key comes, its models into [board]. */
+    private suspend fun watchBoard(key: String) {
+        val changes = MutableStateFlow(0L)
+        var published = false
+        val watch = screens.watch(key) { changes.update { it + 1 } }
+        try {
+            changes.collectLatest { published = readBoard(key, published) || published }
+        } finally {
+            watch.close()
+        }
+    }
+
+    /** Reads the board's [key] into [board]; true when it had one. */
+    private fun readBoard(key: String, published: Boolean): Boolean {
+        val json = screens.read(key)?.let(::JSONObject)
+        val kind = json?.optString("screen")
+        _board.value = try {
+            when (kind) {
+                null -> if (published) ScreenState.Loading else _board.value
+                "loading" -> _board.value
+                "missing" -> ScreenState.Missing
+                else -> ScreenState.Ready(SmartBoardModel.parse(requireNotNull(json)))
+            }
+        } catch (e: JSONException) {
+            Log.w("EnsydoScreen", "a smart view's board didn't parse: ${e::class.simpleName}")
+            ScreenState.Failed
+        }
+        return kind != null && kind != "loading"
     }
 
     /** Reads [key]'s model into [state]; true when it had one. */
@@ -144,6 +211,20 @@ class LookedScreen<T : Any>(
     fun setView(view: ViewConfig?) {
         val look = _look.value ?: return
         setLook(look.copy(view = view))
+    }
+
+    /** View options' Layout: `list` or `board` (Sk7dTdLv), kept with the rest of the look. */
+    // @feature:views.smart-board
+    fun setLayout(layout: String) {
+        val look = _look.value ?: return
+        setLook(look.copy(layout = layout.takeIf { it == "board" }))
+    }
+
+    /** A board's Completed chip: its completed tasks in its columns or not (the list layout's place for them kept). */
+    // @feature:views.smart-board
+    fun showDone(show: Boolean) {
+        val look = _look.value ?: return
+        setLook(look.copy(showDone = show))
     }
 
     /** The Completed chip's next stop, from the stored look (so quick taps still go round). */

@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.screens.list.ListStore
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.LookedScreen
+import com.ensydo.nativeapp.screens.smart.SmartBoardModel
 import com.ensydo.nativeapp.screens.smart.SmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -49,12 +50,32 @@ class TodayViewModel(
 
     private val screen = LookedScreen(
         viewModelScope, screens, Route.Today::keyOf, looks?.let { KeptLook(it, SmartView.Today) }, io, { TodayModel.parse(it) }, { it.count }, tasksAdded,
+        boardOf = { SmartView.Today.boardKey(it) },
     )
 
     val state: StateFlow<ScreenState<TodayModel>> = screen.state
 
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look
+
+    /** The view as a board, while View options' Layout says so (Sk7dTdLv): the core's columns. */
+    // @feature:views.smart-board
+    val board: StateFlow<ScreenState<SmartBoardModel>> = screen.board
+
+    /** The board's shown, not the list (a look kept as one, while boards are offered). */
+    // @feature:views.smart-board
+    val showsBoard: StateFlow<Boolean> = screen.showsBoard
+
+    /** Whether boards are offered (DevSwitches.SmartBoard), from the screen. */
+    fun allowBoard(on: Boolean) = screen.allowBoard(on)
+
+    /** View options' Layout: `list` or `board`, kept on this device. */
+    // @feature:views.smart-board
+    fun setLayout(layout: String) = screen.setLayout(layout)
+
+    /** The board's Completed chip: its completed tasks in its columns or not. */
+    // @feature:views.smart-board
+    fun showDone(show: Boolean) = screen.showDone(show)
 
     /** What's typed in the page filter: in the key's look, never kept on the device. */
     // @feature:views.page-filter
@@ -66,7 +87,10 @@ class TodayViewModel(
     val routinesFolded: StateFlow<Boolean> = _routinesFolded.asStateFlow()
 
     init {
-        viewModelScope.tickAtDayEnd(screens, state.map { (it as? ScreenState.Ready)?.model?.nextTickAt })
+        viewModelScope.tickAtDayEnd(screens, combine(state, board, showsBoard) { s, b, asBoard ->
+            // As a board, the board's day (Sk7dTdLv); else the list's.
+            if (asBoard) (b as? ScreenState.Ready)?.model?.nextDayAt else (s as? ScreenState.Ready)?.model?.nextTickAt
+        })
         if (store != null) viewModelScope.launch(this.io) { _routinesFolded.value = ROUTINES_FOLD in store.folded() }
     }
 

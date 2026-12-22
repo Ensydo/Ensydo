@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.ui.devOn
+import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,7 +144,14 @@ fun TodayScreen(
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val folded by vm.routinesFolded.collectAsState()
-    val today = (state as? ScreenState.Ready)?.model?.date.orEmpty()
+    // Today as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the day's list.
+    // @feature:views.smart-board
+    val boardState by vm.board.collectAsState()
+    // (Behind the developer switch while it's made: off, a look kept as a board is the list.)
+    val boardOn = devOn(DevSwitches.SmartBoard)
+    LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
+    val asBoard = vm.showsBoard.collectAsState().value
+    val today = (if (asBoard) (boardState as? ScreenState.Ready)?.model?.today else (state as? ScreenState.Ready)?.model?.date).orEmpty()
     val taps = remember(routines, today, ui) {
         if (routines == null) {
             RoutineTaps()
@@ -169,7 +178,7 @@ fun TodayScreen(
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
-        TodayContent(
+        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter) else TodayContent(
             state,
             ui,
             rememberLazyListState(),
@@ -189,7 +198,8 @@ fun TodayScreen(
             pageFilter = pageFilter,
         )
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
-        SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView, overdue = true)
+        val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
+        SmartViewCard(ui, options, vm::setView, overdue = true, board = asBoard, onLayout = if (boardOn) vm::setLayout else null)
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })

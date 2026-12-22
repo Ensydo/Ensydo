@@ -3,6 +3,8 @@ package com.ensydo.nativeapp.screens.upcoming
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.DisposableEffect
+import com.ensydo.nativeapp.ui.devOn
+import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,6 +98,7 @@ import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.screens.smart.SmartBoardPage
 import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.PagePin
 import com.ensydo.nativeapp.ui.SwipeRow
@@ -121,6 +124,11 @@ import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowLeaves
 
+/** Upcoming's page header: its name, icon and colour, and what it holds. */
+@Composable
+private fun upcomingHead(): PageHead =
+    PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, LocalColors.current.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
+
 /** Upcoming from its view model: the screen's state in, taps out. */
 // @feature:views.upcoming
 @Composable
@@ -136,10 +144,24 @@ fun UpcomingScreen(
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    // Upcoming as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
+    // @feature:views.smart-board
+    val boardState by vm.board.collectAsState()
+    // (Behind the developer switch while it's made: off, a look kept as a board is the list.)
+    val boardOn = devOn(DevSwitches.SmartBoard)
+    LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
+    val asBoard = vm.showsBoard.collectAsState().value
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
-        UpcomingContent(
+        if (asBoard) {
+            SmartBoardPage(
+                boardState, upcomingHead(), Route.Upcoming.tag, ui, listState, onOpenTask, onCheck, vm::showDone,
+                empty = { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) },
+                onView = { ui.headerMenu = HeaderMenu.View },
+                pageFilter = pageFilter,
+            )
+        } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
             onView = { ui.headerMenu = HeaderMenu.View },
             onCycleDone = vm::cycleDone,
@@ -148,7 +170,8 @@ fun UpcomingScreen(
             pageFilter = pageFilter,
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
-        SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
+        val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
+        SmartViewCard(ui, options, vm::setView, board = asBoard, onLayout = if (boardOn) vm::setLayout else null)
     }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }

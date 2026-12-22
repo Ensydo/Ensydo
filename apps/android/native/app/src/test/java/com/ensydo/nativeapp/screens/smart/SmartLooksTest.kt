@@ -120,9 +120,12 @@ class SmartLooksTest {
         assertEquals(today, PrefsSmartLookStore(context).look(SmartView.Today))
         assertEquals(ListLook(ViewConfig("tag", "title", "asc")), PrefsSmartLookStore(context).look(SmartView.Someday))
         assertEquals(ListLook(), PrefsSmartLookStore(context).look(SmartView.Upcoming))
-        // Only what a smart view's look holds is kept (a list's filter, layout or defaults aren't its).
+        // Only what a smart view's look holds is kept: its layout too (Sk7dTdLv), not a list's filter or defaults.
         store.saveLook(SmartView.Anytime, ListLook(showDone = true, layout = "board", filter = ListFilter(), defaultView = ViewConfig("none", "manual", "asc")))
-        assertEquals(ListLook(showDone = true), store.look(SmartView.Anytime))
+        assertEquals(ListLook(showDone = true, layout = "board"), store.look(SmartView.Anytime))
+        // Every tag's view shares one look (the web's by kind).
+        store.saveLook(SmartView.Tag, ListLook(layout = "board"))
+        assertEquals(ListLook(layout = "board"), PrefsSmartLookStore(context).look(SmartView.Tag))
         // Reset to nothing: gone from the device.
         store.saveLook(SmartView.Today, ListLook())
         assertEquals(ListLook(), store.look(SmartView.Today))
@@ -188,5 +191,51 @@ class SmartLooksTest {
         val vm = ViewPageViewModel(screens, key)
         runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
         assertEquals(listOf(key), screens.watched.toList())
+    }
+
+    // @feature:views.smart-board
+    @Test
+    fun aBoardsKeyNamesTheViewAndCarriesTheLookWithoutItsLayout() {
+        assertEquals("""{"screen":"smartBoard","of":{"kind":"today"}}""", SmartView.Today.boardKey(ListLook(layout = "board")))
+        assertEquals("""{"screen":"smartBoard","of":{"kind":"upcoming"}}""", SmartView.Upcoming.boardKey(ListLook()))
+        assertEquals(
+            """{"screen":"smartBoard","of":{"kind":"view","view":{"kind":"someday"}}}""",
+            SmartView.Someday.boardKey(ListLook(layout = "board")),
+        )
+        val tag = JSONObject(SmartView.Tag.boardKey(ListLook(ViewConfig("priority", "due", "asc"), showDone = true, layout = "board"), "work"))
+        assertEquals("""{"kind":"view","view":{"kind":"tag","tag":"work"}}""", tag.getJSONObject("of").toString())
+        assertEquals("priority", tag.getJSONObject("look").getJSONObject("view").getString("group"))
+        assertFalse(tag.getJSONObject("look").has("layout"))
+        assertEquals(Route.Tag("work").coreKey, SmartView.Tag.key(ListLook(), "work"))
+    }
+
+    // @feature:views.smart-board
+    @Test
+    fun todayAsABoardWatchesTheBoardsKeyAndBackToTheList() {
+        val board = """{"screen":"smartBoard","of":{"kind":"today"},"today":"2026-12-16","options":${options(JSONObject(), "list", "due")},"columns":[],"doneCount":3,"offersDone":true,"routines":[]}"""
+        val screens = Fake { key -> if (key.getString("screen") == "smartBoard") board else today(key) }
+        val store = Mem(mutableMapOf(SmartView.Today to ListLook(layout = "board")))
+        val vm = TodayViewModel(screens, looks = store, io = Dispatchers.Default)
+        // Boards not offered (the developer switch off): the list's key, though the look says board.
+        wait { if (screens.watched.contains(SmartView.Today.key(ListLook(layout = "board")))) true else null }
+        assertFalse(vm.showsBoard.value)
+        screens.watched.clear()
+        vm.allowBoard(true)
+        // Kept as a board: the board's key is watched, not the list's.
+        val first = runBlocking { withTimeout(5_000) { vm.board.first { it is ScreenState.Ready } } } as ScreenState.Ready
+        assertEquals(3, first.model.doneCount)
+        assertEquals("2026-12-16", first.model.today)
+        assertEquals(listOf(SmartView.Today.boardKey(ListLook())), screens.watched.toList())
+        assertTrue(vm.showsBoard.value)
+        // The Completed chip: in the columns, kept with the layout.
+        vm.showDone(true)
+        wait { if (store.looks[SmartView.Today] == ListLook(showDone = true, layout = "board")) true else null }
+        wait { if (screens.watched.contains(SmartView.Today.boardKey(ListLook(showDone = true)))) true else null }
+        // Back to the list: the board let go, the list's key watched, the layout forgotten.
+        vm.setLayout("list")
+        wait { if (screens.watched.contains(SmartView.Today.key(ListLook(showDone = true)))) true else null }
+        wait { if (screens.closed.contains(SmartView.Today.boardKey(ListLook(showDone = true)))) true else null }
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        wait { if (store.looks[SmartView.Today] == ListLook(showDone = true)) true else null }
     }
 }
