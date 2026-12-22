@@ -303,7 +303,7 @@ fn members(server: &Server, phone: &mut Phone, list: &str) -> (Vec<Member>, Vec<
 /// Bob's invitation, received.
 fn invitation(server: &Server, bob: &mut Phone) -> ensydo_core::features::sharing::Invitation {
     let now = bob.now();
-    match bob.sharing(server, &SharingEvent::ReceiveShares { now }) {
+    match bob.sharing(server, &SharingEvent::ReceiveShares { now, ask: None }) {
         Outcome::Received {
             mut invitations, ..
         } => {
@@ -323,6 +323,7 @@ fn accept(server: &Server, bob: &mut Phone, share_id: &str) -> Outcome {
             share_id: share_id.to_owned(),
             verified: false,
             expected_fingerprint: None,
+            space_id: None,
         },
     )
 }
@@ -381,7 +382,7 @@ fn invite_receive_accept_roles_and_remove() {
     assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
     // Nothing is left to answer.
     let now = bob.now();
-    match bob.sharing(&server, &SharingEvent::ReceiveShares { now }) {
+    match bob.sharing(&server, &SharingEvent::ReceiveShares { now, ask: None }) {
         Outcome::Received { invitations, .. } => assert!(invitations.is_empty()),
         other => panic!("{other:?}"),
     }
@@ -551,7 +552,7 @@ fn declining_an_invitation() {
     );
     assert_eq!(out, Outcome::Declined);
     let now = bob.now();
-    match bob.sharing(&server, &SharingEvent::ReceiveShares { now }) {
+    match bob.sharing(&server, &SharingEvent::ReceiveShares { now, ask: None }) {
         Outcome::Received { invitations, .. } => assert!(invitations.is_empty()),
         other => panic!("{other:?}"),
     }
@@ -883,6 +884,7 @@ fn accepting_as_verified_needs_the_key_that_was_compared() {
                 share_id: inv.share_id.clone(),
                 verified: true,
                 expected_fingerprint,
+                space_id: None,
             },
         );
         match out {
@@ -898,6 +900,7 @@ fn accepting_as_verified_needs_the_key_that_was_compared() {
             share_id: inv.share_id.clone(),
             verified: true,
             expected_fingerprint: Some(inv.from.fingerprint.clone()),
+            space_id: None,
         },
     );
     assert_eq!(

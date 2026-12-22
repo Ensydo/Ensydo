@@ -16,6 +16,15 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             server,
         } => {
             let tz = Tz::named(&zone);
+            // Another account: none of the last one's invitations (asked again once shown), and
+            // none of the answers still on their way for it.
+            if s.cx.as_ref().map(|c| (&c.me, &c.email)) != Some((&me, &email)) {
+                s.invites = invitations::InvitesSlot {
+                    stale: true,
+                    generation: s.invites.generation.wrapping_add(1),
+                    ..Default::default()
+                };
+            }
             s.server = server;
             s.zone = zone;
             s.shell_week_start = i64::from(week_starts_on.unwrap_or(1).min(1));
@@ -118,6 +127,11 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
             if let ScreenKey::Today { look } = &key {
                 s.today_look.clone_from(look);
+            }
+            // The invitations are asked the first time they're shown (and after each sync while
+            // they are, [`invitations`]).
+            if key == ScreenKey::Invitations && s.invites.data.is_none() && !s.invites.asking {
+                s.invites.stale = true;
             }
             let screen = s.compute(&key);
             let spaces = needs_spaces(&key);
@@ -416,6 +430,13 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 error: None,
             }) => ids.extend(written.iter().cloned()),
             Effect::Files(op) => ids.extend(op.wrote()),
+            // The user's profile: its record is its space's id.
+            Effect::Sharing(sharing::SharingOp::Done {
+                result: sharing::Outcome::ProfileUpdated { space_id },
+                ..
+            }) => {
+                ids.insert(space_id.clone());
+            }
             _ => {}
         }
     }

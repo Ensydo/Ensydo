@@ -57,6 +57,8 @@ fn the_settings_screen_is_the_webs() {
         // The native apps' sections and search: checked below.
         got.as_object_mut().unwrap().remove("sections");
         got.as_object_mut().unwrap().remove("search");
+        // The user's own profile is the screens' (from their profile space): screens_invitations.rs.
+        got.as_object_mut().unwrap().remove("profile");
         let want = case.as_object().unwrap();
         got.as_object_mut()
             .unwrap()
