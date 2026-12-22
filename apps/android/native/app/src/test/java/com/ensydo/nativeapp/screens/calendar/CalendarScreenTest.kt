@@ -129,15 +129,23 @@ class CalendarScreenTest : NotesComposeTest() {
         show(Store(CalendarRange.Month))
         await { shown("calendar-month-day") }
         rule.onNodeWithTag("calendar-view").performClick()
+        // Not read yet: drawn loading, neither on nor off.
+        assertTrue(shown("calendar-show-completed-loading"))
         rule.onNodeWithTag("calendar-show-completed").performClick()
+        // Show declined tapped too before they're read: both go out.
+        rule.onNodeWithTag("calendar-view").performClick()
+        rule.onNodeWithTag("calendar-show-declined").performClick()
         rule.waitForIdle()
         assertTrue(core.sent.none { it.optString("event") == "layers" })
-        // Read now: the tap goes out as the layers say (the sample shows done tasks: hide them).
+        // Read now: each tap goes out as the layers say (the sample shows done tasks: hide them;
+        // it hides declined events: show them).
         core.layersRead = true
         core.changed()
-        await { core.sent.any { it.optString("event") == "layers" } }
-        val changes = core.sent.single { it.optString("event") == "layers" }.getJSONObject("changes")
-        assertEquals("completed", changes.getJSONArray("hide").getString(0))
-        assertEquals(0, changes.getJSONArray("show").length())
+        await { core.sent.count { it.optString("event") == "layers" } == 2 }
+        val changes = core.sent.filter { it.optString("event") == "layers" }.map { it.getJSONObject("changes") }
+        val hidden = changes.flatMap { c -> (0 until c.getJSONArray("hide").length()).map { c.getJSONArray("hide").getString(it) } }
+        val showing = changes.flatMap { c -> (0 until c.getJSONArray("show").length()).map { c.getJSONArray("show").getString(it) } }
+        assertEquals(listOf("completed"), hidden)
+        assertEquals(listOf("declined"), showing)
     }
 }
