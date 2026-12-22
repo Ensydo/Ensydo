@@ -8,10 +8,11 @@ import Foundation
 @MainActor
 final class SyncPoll {
   /// Pauses between polls, and between tries after a failed sync.
-  static let pauses = [30.0, 60, 120]
+  static let usual = [30.0, 60, 120]
 
   private let sync: () async -> Bool
   private let random: () -> Double
+  private let pauses: [Double]
   private var visible = true
   private var failures = 0
   private var polls = 0
@@ -23,7 +24,11 @@ final class SyncPoll {
   private(set) var pause: Double?
 
   /// `sync` is false when it failed; `random` is in 0..<1.
-  init(sync: @escaping () async -> Bool, random: @escaping () -> Double = { .random(in: 0..<1) }) {
+  init(
+    pauses: [Double] = SyncPoll.usual, sync: @escaping () async -> Bool,
+    random: @escaping () -> Double = { .random(in: 0..<1) }
+  ) {
+    self.pauses = pauses
     self.sync = sync
     self.random = random
   }
@@ -66,7 +71,7 @@ final class SyncPoll {
     if stopped || running != nil { return }
     guard failures > 0 || visible else { return }
     let n = failures > 0 ? failures - 1 : polls
-    let wait = Self.pauses[min(n, Self.pauses.count - 1)] * (0.5 + random())
+    let wait = pauses[min(n, pauses.count - 1)] * (0.5 + random())
     pause = wait
     timer = Task { [weak self] in
       try? await Task.sleep(for: .seconds(wait))

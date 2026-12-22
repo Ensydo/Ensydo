@@ -128,7 +128,7 @@ private struct UndoToast: View {
 
 private struct Welcome: View {
   @Environment(Session.self) private var session
-  @State private var signingIn = false
+  @State private var signingIn = Launch.signIn
 
   var body: some View {
     VStack(spacing: 14) {
