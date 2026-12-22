@@ -235,7 +235,7 @@ internal fun MenuItemRow(icon: List<String>, label: String, ink: Color, tag: Str
 // @feature:sections.manage
 @Composable
 fun RowScope.SectionNameField(menus: SectionMenus, onDone: (String?) -> Unit) =
-    HeadingNameField(menus.draft, { menus.draft = it }, stringResource(R.string.section_name), "section-name-field", Type.section, onDone)
+    HeadingNameField(menus.draft, { menus.draft = it }, stringResource(R.string.section_name), "section-name-field", headingType(), onDone)
 
 /**
  * A heading's name while it's typed (`SectionHeader.svelte`'s field: a list's section, a routine
