@@ -307,6 +307,8 @@ val LocalColors = staticCompositionLocalOf { EnsydoColors(false) }
  */
 object EnsydoTokens {
     object radius {
+        /** Where two rows of a group meet (ui/ListGroups.kt). */
+        val segment = Radii.radiusItem
         val row = Radii.radiusMd
         val tile = Radii.radiusLg
         val control = Radii.radiusControl

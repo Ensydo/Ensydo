@@ -1,5 +1,22 @@
 package com.ensydo.nativeapp.screens.view
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ensydo.nativeapp.screens.list.partTone
+import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.pageTone
+import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.RowRoom
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.Grounded
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.GroupHead
 import android.content.res.Configuration
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
@@ -123,15 +140,19 @@ fun ViewPageContent(
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val density = LocalDensity.current
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val line = pageLine()
     // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
-    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val linePx = with(density) { line.roundToPx() }
     val starts = remember(model) { model?.let(::partStarts).orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
     val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
     var sectionsOpen by remember { mutableStateOf(false) }
+    // The view as groups (P8CiNqqg): each one's colour, from the model once.
+    val c = LocalColors.current
+    val tones = remember(model, c) { model?.parts?.associate { it.key to c.partTone(it.head, null) }.orEmpty() }
+    val groups = rememberPageGroups(tones, c.pageTone(head))
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -143,11 +164,12 @@ fun ViewPageContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
-    Page(
+    CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
         head,
         ui,
         listState,
         Modifier.testTag(tag),
+        flat = headerLook(),
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
@@ -158,13 +180,13 @@ fun ViewPageContent(
         },
     ) {
         if (model != null) {
-            view(model, empty, ui, onOpenTask, onCheck)
+            view(model, empty, ui, onOpenTask, onCheck, groups)
         } else if (state is ScreenState.Loading) {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
             // @feature:lists.loading
             item(key = "loading", contentType = "loading") { PageLoading() }
         }
-    }
+    } }
 }
 
 private fun LazyListScope.view(
@@ -173,29 +195,34 @@ private fun LazyListScope.view(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    groups: PageGroups?,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(empty.heading, empty.text) }
+    val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                Box(groupGlide(groups)) {
+                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
+                }
             }
         }
-        items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
+        itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
+            val place = groupPlace(i, part.rows.size, headed)
             if (row.placeholder) {
-                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
-                return@items
+                Grounded(groups, part.key, place) { RowRoom(ROW_HEIGHT) }
+                return@itemsIndexed
             }
-            SwipeRow(
+            Grounded(groups, part.key, place) { SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
             ) {
                 TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck)
-            }
+            } }
         }
     }
 }

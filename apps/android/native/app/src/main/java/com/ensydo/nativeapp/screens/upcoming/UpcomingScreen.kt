@@ -1,5 +1,22 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ensydo.nativeapp.screens.calendar.SCHEDULE_GROUP
+import com.ensydo.nativeapp.screens.list.partTone
+import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.pageTone
+import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.RowRoom
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.Grounded
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.GroupHead
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,16 +146,20 @@ fun UpcomingContent(
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
     val model = remember(ready, dragging != null) { if (dragging != null) ready?.dragging() else ready }
     val density = LocalDensity.current
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val insetPx = with(density) { (status + 58.dp).roundToPx() }
+    val inset = pageInset()
+    val line = pageLine()
+    val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
-    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val linePx = with(density) { line.roundToPx() }
     val starts = remember(model) { model?.let(::headStarts).orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
     val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
     var sectionsOpen by remember { mutableStateOf(false) }
+    // The days as groups (P8CiNqqg): each one's colour, from the model once. (Not the page's red: that's Overdue's.)
+    val tones = remember(model, c) { model?.let { m -> m.parts.associate { it.key to c.partTone(it.head, null) } + (SCHEDULE_GROUP to null) }.orEmpty() }
+    val groups = rememberPageGroups(tones)
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
@@ -230,12 +251,13 @@ fun UpcomingContent(
         }
     }
 
-    CompositionLocalProvider(LocalRowDrag provides rowDrag) {
+    CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
         Page(
             head,
             ui,
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { listTop = it.positionInRoot().y },
+            flat = headerLook(),
             section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
             onSection = { sectionsOpen = true },
             sectionMenu = {
@@ -250,8 +272,8 @@ fun UpcomingContent(
             },
         ) {
             if (model != null) {
-                schedule(model.events, now, onOpenEvent)
-                upcoming(model, ui, onOpenTask, onCheck)
+                schedule(model.events, now, onOpenEvent, groups)
+                upcoming(model, ui, onOpenTask, onCheck, groups)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -280,19 +302,19 @@ internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>):
  * then each day with events under its own heading, as one item each.
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit) {
+private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
         Column {
-            Spacer(Modifier.height(SECTION_GAP))
-            HeadingRow(
+            Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
+            GroupHead(groups, SCHEDULE_GROUP, alone = true) { HeadingRow(
                 stringResource(R.string.schedule),
                 folded = false,
                 onTap = null,
                 modifier = Modifier.testTag("section-schedule"),
                 icon = LucidePaths.CalendarDays,
                 iconColor = LocalColors.current.mutedForeground,
-            )
+            ) }
         }
     }
     events.days.forEachIndexed { i, d ->
@@ -300,7 +322,7 @@ private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (
             Box(Modifier.padding(top = if (i > 0) DAY_GAP else 0.dp)) {
                 // Only today's day reads the clock: a minute's tick redraws it alone.
                 val clock = if (d.days == 0L) now ?: minuteClock() else null
-                ScheduleDayView(d.date, d.days, d.events.chips, d.events.rows, clock, onOpen)
+                ScheduleDayView(d.date, d.days, d.events.chips, d.events.rows, clock, onOpen, groups)
             }
         }
     }
@@ -317,29 +339,34 @@ private fun LazyListScope.upcoming(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    groups: PageGroups?,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) }
+    val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                Box(groupGlide(groups)) {
+                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
+                }
             }
         }
-        items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
+        itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
+            val place = groupPlace(i, part.rows.size, headed)
             if (row.placeholder) {
-                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
-                return@items
+                Grounded(groups, part.key, place) { RowRoom(ROW_HEIGHT) }
+                return@itemsIndexed
             }
-            SwipeRow(
+            Grounded(groups, part.key, place) { SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
             ) {
                 TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck)
-            }
+            } }
         }
     }
 }

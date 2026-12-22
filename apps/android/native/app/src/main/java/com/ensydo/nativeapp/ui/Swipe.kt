@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -262,20 +263,32 @@ fun SwipeRow(
     val toRight by remember { derivedStateOf { offset() > 0f } }
     // Selected for a bulk action: the row stands on the highlight's colour.
     val selected = task.id in LocalRowSelection.current.picked
+    // In a group (P8CiNqqg): the item it stands on, all its corners rounder while it's swiped,
+    // selected or lifted; the layer under it keeps the item's own.
+    val item = LocalRowGround.current
+    val ground = item?.let {
+        val round = animateFloatAsState(
+            if (lifted || selected) 1f else if (moved) Edge.Open.outer else 0f,
+            motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
+            label = "groundRound",
+        )
+        remember(it, round) { it.rounded(round) }
+    }
 
     Box(
         modifier
             .zIndex(if (lifted) 1f else 0f)
             .fillMaxWidth()
+            .then(if (item != null) Modifier.padding(bottom = item.look.gap) else Modifier)
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
             .semantics {
                 this.selected = selected
                 customActions = listOfNotNull(actions.right, actions.left).map { a -> CustomAccessibilityAction(a.label) { a.run(); true } }
             }
-            .pointerInput(inset) {
+            .pointerInput(inset, item != null) {
                 val maxTrigger = 110.dp.toPx()
                 val slop = 10.dp.toPx()
-                val checkZone = (inset + CHECK_ZONE).toPx()
+                val checkZone = (inset + CHECK_ZONE + if (item != null) GROUP_MARGIN + GROUP_PAD - 8.dp else 0.dp).toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     // Touch only; not on the checkbox; not while a card is open (the finger is for the card).
@@ -403,9 +416,8 @@ fun SwipeRow(
                 Box(
                     Modifier
                         .matchParentSize()
-                        .padding(horizontal = 8.dp)
                         .graphicsLayer { alpha = if (armed) 1f else 0.6f }
-                        .background(action.color, RoundedCornerShape(EnsydoTokens.radius.row))
+                        .then(if (item != null) Modifier.groundFill(item, action.color).padding(horizontal = GROUP_MARGIN) else Modifier.padding(horizontal = 8.dp).background(action.color, RoundedCornerShape(EnsydoTokens.radius.row)))
                         .padding(horizontal = 16.dp),
                     contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
@@ -424,7 +436,12 @@ fun SwipeRow(
                     scaleY = lift
                 }
                 .then(
-                    if (moved || selected || lifted) {
+                    if (ground != null) {
+                        // Always on its ground: the group's colour, stronger when selected or lifted.
+                        Modifier
+                            .groundFill(ground, if (lifted || selected) ground.tint.strong else ground.tint.fill, shadow = if (lifted) c.shadowFloat else null)
+                            .groundLine(ground, inset) { lifted || selected || moved }
+                    } else if (moved || selected || lifted) {
                         // The page's colour under the moved row (the highlight's when selected), rounded like its highlight.
                         Modifier.drawBehind {
                             val side = 8.dp.toPx()
@@ -439,7 +456,7 @@ fun SwipeRow(
                         Modifier
                     },
                 ),
-        ) { CompositionLocalProvider(LocalRowShift provides offset) { content() } }
+        ) { CompositionLocalProvider(LocalRowShift provides offset, LocalRowGround provides ground) { content() } }
     }
 }
 

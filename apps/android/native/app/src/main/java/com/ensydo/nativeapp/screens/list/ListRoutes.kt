@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.headerLook
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +48,7 @@ private fun RouteScope.ListRoute(route: Route) {
         )
     } else if (listId == null) {
         // The Inbox isn't named yet: the page's frame until it is.
-        Page(head, ui, listState, Modifier.testTag(route.tag)) {}
+        Page(head, ui, listState, Modifier.testTag(route.tag), flat = headerLook()) {}
     } else {
         // The page's list is the open one, so adding, the card and ticking follow it.
         LaunchedEffect(listId, state.spaceId) { if (state.spaceId != listId) vm.open(listId) }

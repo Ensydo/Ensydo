@@ -1,5 +1,22 @@
 package com.ensydo.nativeapp.screens.today
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.pageTone
+import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.RowRoom
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.Grounded
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.GroupHead
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -183,10 +200,13 @@ fun TodayContent(
     // screen is in from its key; only the section's key is read here, not every frame.
     val model = (state as? ScreenState.Ready)?.model
     val density = LocalDensity.current
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val line = pageLine()
+    val linePx = with(density) { line.roundToPx() }
+    // The day as groups (P8CiNqqg): each one's colour, from the model once.
+    val tones = remember(model, c) { model?.let { m -> m.groups.associate { it.key to c.groupTone(it) } + (SCHEDULE to null) + (ROUTINES to null) }.orEmpty() }
+    val groups = rememberPageGroups(tones, c.pageTone(head))
     // (Today's heading item holds the gap above it: its section starts a gap further down.)
-    val gapPx = with(density) { SECTION_GAP.roundToPx() }
+    val gapPx = with(density) { (groups?.look?.between ?: SECTION_GAP).roundToPx() }
     val heads = remember(model, routinesFolded, now) { model?.let { todayHeadings(it, routinesFolded, now) }.orEmpty() }
     val currentKey by remember(model, linePx, gapPx) {
         derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
@@ -201,11 +221,12 @@ fun TodayContent(
             if (visible.isEmpty()) null else coreRange(m, h, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
-    Page(
+    CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
         head,
         ui,
         listState,
         Modifier.testTag(Route.Today.tag),
+        flat = headerLook(),
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
@@ -220,11 +241,11 @@ fun TodayContent(
             ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
             ScreenState.Missing, ScreenState.Failed -> Unit
             is ScreenState.Ready -> {
-                schedule(state.model.events, now, onOpenEvent)
-                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines)
+                schedule(state.model.events, now, onOpenEvent, groups)
+                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups)
             }
         }
-    }
+    } }
 }
 
 private fun LazyListScope.today(
@@ -236,28 +257,30 @@ private fun LazyListScope.today(
     faces: RoutineFaces,
     routinesFolded: Boolean,
     onFoldRoutines: () -> Unit,
+    groups: PageGroups?,
 ) {
     // @feature:habits.today-strip
-    routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces) {
+    routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups) {
         RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
     }
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_today), stringResource(R.string.empty_today)) }
     for (group in model.groups) {
-        item(key = "head:" + group.key, contentType = "head") { SectionHead(group) }
-        items(group.rows, key = { group.key + "/" + it.id }, contentType = { if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { t ->
+        item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups) } }
+        itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
+            val place = groupPlace(i, group.rows.size, groups?.look?.headed == true)
             // A row outside the window read so far: its room, until its window comes.
             if (TodayRows.isPlaceholder(t)) {
-                Spacer(Modifier.fillMaxWidth().height(ROW_HEIGHT))
-                return@items
+                Grounded(groups, group.key, place) { RowRoom(ROW_HEIGHT) }
+                return@itemsIndexed
             }
-            SwipeRow(
+            Grounded(groups, group.key, place) { SwipeRow(
                 task = t,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
             ) {
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
-            }
+            } }
         }
     }
 }
@@ -268,12 +291,12 @@ private fun LazyListScope.today(
  * This evening with its moon. A gap above it, as above a list's sections.
  */
 @Composable
-private fun SectionHead(group: TodayGroup) {
+private fun SectionHead(group: TodayGroup, groups: PageGroups?) {
     val c = LocalColors.current
     val tag = Modifier.testTag("section-" + group.key)
     Column {
-        Spacer(Modifier.height(SECTION_GAP))
-        when (group.section) {
+        Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
+        GroupHead(groups, group.key, alone = group.rows.isEmpty()) { when (group.section) {
             TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
             TodaySection.Overdue -> PartHeadingRow(PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag)
             TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = null, modifier = tag)
@@ -286,8 +309,17 @@ private fun SectionHead(group: TodayGroup) {
                 tone = sectionTone(group.color, group.inbox),
                 lead = { ListMark(group.inbox, group.color, group.icon, size = 16.dp) },
             )
-        }
+        } }
     }
+}
+
+/** The colour of a group of Today: its heading's own, or its list's; null: the page's. Completed is quiet. */
+private fun EnsydoColors.groupTone(g: TodayGroup): Color? = when (g.section) {
+    TodaySection.Pinned -> violet500
+    TodaySection.Overdue -> destructive
+    TodaySection.Done -> mutedForeground
+    TodaySection.Evening -> null
+    TodaySection.List -> tone(g.color)?.fill ?: if (g.inbox) info else primary
 }
 
 /** The section a list item of Today is in, from its [key]: Schedule, the routines, a group; null for the page's header. */
@@ -407,20 +439,26 @@ private fun RoutinesHead(folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?
  * whole day, then the day's rows with the "now" line before the first that starts after [now].
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit) {
+private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, groups: PageGroups?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
-        HeadingRow(
-            stringResource(R.string.schedule), folded = false, onTap = null, modifier = Modifier.testTag("section-schedule"),
-            icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
-        )
+        GroupHead(groups, SCHEDULE, alone = false) {
+            HeadingRow(
+                stringResource(R.string.schedule), folded = false, onTap = null, modifier = Modifier.testTag("section-schedule"),
+                icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
+            )
+        }
     }
-    items(events.chips, key = { "event:" + it.key }, contentType = { "event" }) { EventRowView(it, onOpen) }
+    val size = events.chips.size + events.rows.size
+    val headed = groups?.look?.headed == true
+    itemsIndexed(events.chips, key = { _, it -> "event:" + it.key }, contentType = { _, _ -> "event" }) { i, e ->
+        Grounded(groups, SCHEDULE, groupPlace(i, size, headed)) { EventRowView(e, onOpen) }
+    }
     events.rows.forEachIndexed { i, e ->
         if (nowBefore(events.rows, i, now)) {
             item(key = "now", contentType = "now") { NowLine() }
         }
-        item(key = "event:" + e.key, contentType = "event") { EventRowView(e, onOpen) }
+        item(key = "event:" + e.key, contentType = "event") { Grounded(groups, SCHEDULE, groupPlace(events.chips.size + i, size, headed)) { EventRowView(e, onOpen) } }
     }
 }
 

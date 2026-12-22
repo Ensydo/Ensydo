@@ -1,5 +1,26 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.groundFill
+import com.ensydo.nativeapp.ui.LocalRowGround
+import com.ensydo.nativeapp.ui.GROUP_PAD
+import com.ensydo.nativeapp.ui.GROUP_MARGIN
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.pageTone
+import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.dragPlaces
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.RowRoom
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.Grounded
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.GroupHead
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -262,20 +283,28 @@ fun ListContent(
     // A section added from a column's ⋯ opens for renaming once the core has made it.
     LaunchedEffect(menus) { menus?.let { m -> m.actions.added.collect { m.added(it) } } }
     val density = LocalDensity.current
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val inset = status + 58.dp
+    val inset = pageInset()
+    val line = pageLine()
     val shown = if (model != null) head.copy(title = model.name) else head
 
     val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's
     // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
-    val linePx = with(density) { (status + 6.dp + PILL_GROWN).roundToPx() }
+    val linePx = with(density) { line.roundToPx() }
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
     val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
     var sectionsOpen by remember { mutableStateOf(false) }
+
+    // The list as groups (P8CiNqqg): each part's colour, from the model once. A board has its own look.
+    val c = LocalColors.current
+    val tones = remember(model, c) {
+        model?.takeIf { !it.board }?.let { m -> m.parts.associate { it.key to c.partTone(it.head, m.color) } + (ROUTINES_GROUP to null) }.orEmpty()
+    }
+    val groups = rememberPageGroups(tones, c.tone(model?.color)?.fill ?: c.pageTone(head))?.takeIf { model?.board != true }
+    val headed by rememberUpdatedState(groups?.look?.headed)
 
     // A long list is read by windows: which of the core's items the rows on screen are, for the
     // view model to read around them (a walk over the parts, not the rows; on a scroll's frame).
@@ -320,6 +349,13 @@ fun ListContent(
             },
             settled = settled,
             landing = derivedStateOf { landing != null },
+            places = derivedStateOf {
+                val s = slot
+                val key = lifted?.first as? String
+                val m = shownModel
+                val h = headed
+                if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m, shownFolded, key, s, h)
+            },
         )
     }
     fun clearLift() {
@@ -437,13 +473,14 @@ fun ListContent(
     }
 
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalRowDrag provides rowDrag) {
+        CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
             Page(
                 shown,
                 ui,
                 listState,
                 Modifier.testTag(tag).onGloballyPositioned { listTop = it.positionInRoot().y },
                 onView = if (model != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
+                flat = headerLook(),
                 section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
                 onSection = { sectionsOpen = true },
                 sectionMenu = model?.takeIf { !it.board }?.let { m ->
@@ -488,7 +525,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap)
+                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -611,10 +648,11 @@ private fun LazyListScope.list(
     routineTaps: RoutineTaps,
     faces: RoutineFaces,
     gap: DropGap = DropGap(),
+    groups: PageGroups? = null,
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP) {
         val add = routineTaps.add
         HeadingRow(
             stringResource(R.string.list_habits),
@@ -633,22 +671,25 @@ private fun LazyListScope.list(
     }
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
-        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("gap:" + part.key, gap).height(SECTION_GAP)) }
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(Modifier.dropShift("head:" + part.key, gap)) {
-                    PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
+                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
+                    GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
+                        PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
+                    }
                 }
             }
         }
-        if (!isFolded) items(part.rows, key = { part.key + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
+        if (!isFolded) itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
             // A row of a long list not read yet: its room, until its window comes.
             val key = part.key + "/" + row.task.id
+            val place = groupPlace(i, part.rows.size, groups?.look?.headed == true)
             if (row.placeholder) {
-                Spacer(Modifier.dropShift(key, gap).fillMaxWidth().height(ROW_HEIGHT))
-                return@items
+                Grounded(groups, part.key, place, key, gap.places) { RowRoom(ROW_HEIGHT, Modifier.dropShift(key, gap)) }
+                return@itemsIndexed
             }
-            SwipeRow(
+            Grounded(groups, part.key, place, key, gap.places) { SwipeRow(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
@@ -657,7 +698,7 @@ private fun LazyListScope.list(
                     .animateItem(
                         fadeInSpec = null,
                         placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
-                        fadeOutSpec = null,
+                        fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
                     .dropShift(key, gap),
             ) {
@@ -669,10 +710,11 @@ private fun LazyListScope.list(
                     // View options: the title's lines and the description's start, as the core says.
                     lines = model.options.lines,
                     description = row.description,
-                    // Subtasks sit under their parent, indented.
-                    modifier = Modifier.padding(start = INDENT * row.depth),
+                    // Subtasks sit under their parent, indented (in a group: the row's content only).
+                    modifier = if (groups == null) Modifier.padding(start = INDENT * row.depth) else Modifier,
+                    depth = if (groups == null) 0 else row.depth,
                 )
-            }
+            } }
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).height(PINNED_GAP)) }
     }
@@ -689,7 +731,43 @@ class DropGap(
     val shifts: State<Map<Any, Int>> = mutableStateOf(emptyMap()),
     val settled: State<Boolean> = mutableStateOf(false),
     val landing: State<Boolean> = mutableStateOf(false),
+    /** In groups: the rows and headings beside the lifted row and its gap, by item key, where they'd stand after the drop. */
+    val places: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap()),
 )
+
+/** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
+internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> {
+    val from = key.substringBefore('/')
+    val id = key.substringAfter('/')
+    val out = HashMap<Any, GroupPlace>()
+    for (part in model.parts) {
+        if (part.key != from && part.key != slot.part) continue
+        val shut = isFolded(model, part, folded)
+        val size = if (shut) 0 else part.rows.size
+        val removed = if (part.key == from) part.rows.indexOfFirst { it.task.id == id }.takeIf { it in 0 until size } else null
+        val at = when {
+            part.key != slot.part -> null
+            slot.end -> size
+            slot.before == null -> 0
+            else -> part.rows.indexOfFirst { it.task.id == slot.before }.coerceIn(0, size)
+        }
+        for ((i, place) in dragPlaces(size, removed, at, headed)) out[if (i < 0) "head:" + part.key else part.key + "/" + part.rows[i].task.id] = place
+    }
+    return out
+}
+
+/** The routines' block's group. */
+private const val ROUTINES_GROUP = "routines"
+
+/** The colour of a part's group: its heading's own (pinned, overdue, a priority), else the list's ([color]); null: the page's. Completed and what has none are quiet. */
+internal fun EnsydoColors.partTone(head: PartHead?, color: String?): Color? = when {
+    head is PartHead.Pinned -> violet500
+    head is PartHead.Completed -> mutedForeground
+    head is PartHead.Group && head.kind == "overdue" -> destructive
+    head is PartHead.Group && head.kind == "priority" -> priority(head.priority) ?: mutedForeground
+    head is PartHead.Group && (head.kind == "noTag" || head.kind == "noDate") -> mutedForeground
+    else -> tone(color)?.fill
+}
 
 /** How long a drop waits for its new order before the rows glide back. */
 private const val DROP_ANSWER_MS = 1000L
@@ -932,13 +1010,23 @@ internal fun HeadingRow(
     lead: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalColors.current
+    // In groups (P8CiNqqg): no hairline, over its group in line with the rows, or on it as its top.
+    val look = LocalGroupLook.current
+    val ground = LocalRowGround.current
+    val nameInk = if (ground != null && tone != null) ground.tint.ink ?: tone else tone ?: c.foreground
+    val sides = when {
+        look == null -> Modifier.padding(horizontal = 16.dp)
+        ground != null -> Modifier.padding(start = GROUP_PAD + 8.dp, end = if (end != null) 4.dp else GROUP_PAD + 8.dp)
+        else -> Modifier.padding(start = GROUP_MARGIN + GROUP_PAD + 8.dp, end = if (end != null) GROUP_MARGIN + 4.dp else GROUP_MARGIN + GROUP_PAD + 8.dp)
+    }
     Row(
         modifier
+            .then(if (ground != null) Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap).padding(horizontal = GROUP_MARGIN) else Modifier)
             .fillMaxWidth()
-            .height(HEAD_HEIGHT)
-            .background(background)
+            .height(if (ground != null) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT)
+            .then(if (ground == null) Modifier.background(background) else Modifier)
             .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
-            .padding(horizontal = 16.dp),
+            .then(sides),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) {
@@ -954,7 +1042,7 @@ internal fun HeadingRow(
         }
         // The name, its hint and the hairline on one baseline: the line's bottom on the name's.
         Row(Modifier.weight(1f)) {
-            Txt(name, Type.section, tone ?: c.foreground, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
+            Txt(name, Type.section, nameInk, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
                 // Its own width (short: a date and a distance), so the line takes all the rest.
@@ -965,7 +1053,11 @@ internal fun HeadingRow(
                 Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp, modifier = Modifier.align(Alignment.CenterVertically))
             }
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f).height(1.dp).alignBy { it.measuredHeight }.background(c.border).testTag("heading-line"))
+            if (look != null) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                Box(Modifier.weight(1f).height(1.dp).alignBy { it.measuredHeight }.background(c.border).testTag("heading-line"))
+            }
         }
         if (end != null) {
             // (the web's me-1 and gap-1; its 36 px box ends at the row's edge)

@@ -1,5 +1,12 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.foundation.layout.Spacer
+import com.ensydo.nativeapp.ui.rowFrame
+import com.ensydo.nativeapp.ui.groupPlace
+import com.ensydo.nativeapp.ui.GROUP_MARGIN
+import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.Grounded
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -84,8 +91,7 @@ internal fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit, tag: String =
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .rowFrame()
             .tap { onOpen(e.key) }
             .testTag("event-$tag")
             .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom)
@@ -124,8 +130,11 @@ internal fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit, tag: String =
 /** The "now" line under the titles, in Today's colour. */
 @Composable
 internal fun NowLine() {
+    // Between two of a group's rows: the same room under it as over it, across the group.
+    val look = LocalGroupLook.current
     Box(
         Modifier
+            .then(if (look != null) Modifier.padding(start = GROUP_MARGIN, end = GROUP_MARGIN, bottom = look.gap) else Modifier)
             .fillMaxWidth()
             .padding(start = 8.dp + 8.dp + 30.dp, end = 16.dp)
             .height(2.dp)
@@ -148,6 +157,7 @@ internal fun ScheduleDayView(
     rows: List<TodayEvent>,
     now: Long?,
     onOpen: (String) -> Unit,
+    groups: PageGroups? = null,
 ) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("schedule-day-$date")) {
@@ -156,12 +166,15 @@ internal fun ScheduleDayView(
             dayLabel(date, days, thisYear = true),
             DAY_HEADING,
             c.mutedForeground,
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp),
         )
-        chips.forEach { EventRowView(it, onOpen, "$date/${it.key}") }
+        // In groups each day is one, under its name.
+        val size = chips.size + rows.size
+        if (groups != null) Spacer(Modifier.height(6.dp))
+        chips.forEachIndexed { i, e -> Grounded(groups, SCHEDULE_GROUP, groupPlace(i, size)) { EventRowView(e, onOpen, "$date/${e.key}") } }
         rows.forEachIndexed { i, e ->
             if (now != null && nowBefore(rows, i, now)) NowLine()
-            EventRowView(e, onOpen, "$date/${e.key}")
+            Grounded(groups, SCHEDULE_GROUP, groupPlace(chips.size + i, size)) { EventRowView(e, onOpen, "$date/${e.key}") }
         }
     }
 }
@@ -177,6 +190,9 @@ internal fun minuteClock(): Long {
     }
     return now
 }
+
+/** The events' group among a page's (P8CiNqqg). */
+internal const val SCHEDULE_GROUP = "schedule"
 
 private const val MINUTE_MS = 60_000L
 

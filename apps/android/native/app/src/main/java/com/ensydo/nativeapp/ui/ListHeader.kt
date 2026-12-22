@@ -1,0 +1,201 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
+import com.ensydo.nativeapp.ui.lucide.Settings2
+import com.ensydo.nativeapp.ui.tokens.LineHeights
+import com.ensydo.nativeapp.ui.tokens.TextSizes
+
+/*
+ * The header that scrolls away (P8CiNqqg, DevSwitches.ListHeader): large, rounded and flat, in the
+ * page's colour, with Material's own tonal buttons; no pill takes its place. Its looks are the
+ * switch's options.
+ */
+
+/** The page's header look on this device: an option of the switch, null: the title that moves into the pill. */
+@Composable
+fun headerLook(): String? = devPick(DevSwitches.ListHeader)
+
+/** From the screen's top to where a page's content is clear of what floats over it: the grown pill, or only the status bar. */
+@Composable
+fun pageLine(): Dp {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return if (headerLook() != null) status + 8.dp else status + 6.dp + PILL_GROWN
+}
+
+/** As [pageLine], with the pill's title row only. */
+@Composable
+fun pageInset(): Dp {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return if (headerLook() != null) status else status + 58.dp
+}
+
+/** A header's colours: its surface, its text, its icon's tile ([mark] on it) and its buttons. */
+@Immutable
+private class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val tile: Color, val mark: Color, val button: Color)
+
+/** The readable one of the theme's two inks on [tone]: the light one while it holds against a bright colour, else the dark. */
+private fun inkOn(tone: Color, c: EnsydoColors): Color {
+    val light = if (c.dark) c.foreground else c.background
+    val dark = if (c.dark) c.background else c.foreground
+    val ratio = (light.luminance() + 0.05f) / (tone.luminance() + 0.05f)
+    return if (ratio >= MIN_LIGHT_INK) light else dark
+}
+
+private const val MIN_LIGHT_INK = 2.6f
+
+/** A page's own colour: its icon's, or the app's accent when that is only the text's. */
+fun EnsydoColors.pageTone(head: PageHead): Color = if (head.color == foreground || head.color == mutedForeground) primary else head.color
+
+private fun tones(look: String, head: PageHead, c: EnsydoColors): HeaderTones {
+    val tone = c.pageTone(head)
+    val on = inkOn(tone, c)
+    fun tint(light: Float, dark: Float) = Ok.mix(tone, c.background, if (c.dark) dark else light)
+    return if (look == "B") {
+        HeaderTones(tone, on, Ok.mix(on, tone, 0.85f), Ok.mix(on, tone, 0.18f), on, Ok.mix(on, tone, 0.18f))
+    } else {
+        HeaderTones(tint(0.14f, 0.20f), c.foreground, Ok.mix(c.foreground, tone, 0.7f), tone, on, tint(0.28f, 0.36f))
+    }
+}
+
+/** The page's header in [look], the list's first item: [head]'s icon, title and line, the View button when there's one, and ⋮. */
+@Composable
+internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit) {
+    val c = LocalColors.current
+    val t = remember(look, head.color, c) { tones(look, head, c) }
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val island = EnsydoTokens.radius.island
+    when (look) {
+        // To the screen's edges and up behind the status bar, the title on a line of its own.
+        "A" -> Column(
+            Modifier
+                .padding(bottom = 12.dp)
+                .fillMaxWidth()
+                .background(t.surface, RoundedCornerShape(bottomStart = island, bottomEnd = island))
+                .padding(start = 20.dp, end = 12.dp, top = status + 8.dp, bottom = 18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mark(head, t, 40.dp, EnsydoTokens.radius.item)
+                Spacer(Modifier.weight(1f))
+                Buttons(t, onView, viewMenu, onMore)
+            }
+            Title(head, t, Modifier.padding(top = 10.dp, end = 8.dp))
+        }
+        // One solid card in the page's colour.
+        "B" -> Row(
+            Modifier
+                .padding(start = 12.dp, end = 12.dp, top = status + 6.dp, bottom = 12.dp)
+                .fillMaxWidth()
+                .background(t.surface, RoundedCornerShape(island))
+                .heightIn(min = 76.dp)
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // (The card's corner less the padding round the tile.)
+            Mark(head, t, 44.dp, EnsydoTokens.radius.item)
+            Spacer(Modifier.width(12.dp))
+            Title(head, t, Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Buttons(t, onView, viewMenu, onMore)
+        }
+        // A centred card: the icon large over the title, the buttons in its corner.
+        else -> Box(
+            Modifier
+                .padding(start = 12.dp, end = 12.dp, top = status + 6.dp, bottom = 12.dp)
+                .fillMaxWidth()
+                .background(t.surface, RoundedCornerShape(island)),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Mark(head, t, 56.dp, EnsydoTokens.radius.card)
+                Title(head, t, Modifier.padding(top = 10.dp), TextAlign.Center)
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Buttons(t, onView, viewMenu, onMore, joined = true) }
+        }
+    }
+}
+
+@Composable
+private fun Mark(head: PageHead, t: HeaderTones, size: Dp, corner: Dp) {
+    Box(Modifier.size(size).background(t.tile, RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
+        GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), t.mark, size / 2)
+    }
+}
+
+/** The title, two lines at most, and what the page is under it. */
+@Composable
+private fun Title(head: PageHead, t: HeaderTones, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
+    Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
+        Txt(head.title, TITLE, t.ink, Modifier.testTag("list-title"), maxLines = 2, align = align)
+        if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, Modifier.padding(top = 2.dp).testTag("view-subtitle"), maxLines = 2, align = align)
+    }
+}
+
+private val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
+
+/** View (when the page has it) and ⋮, as Material's tonal buttons: two circles, or [joined] into one group. */
+@Composable
+private fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false) {
+    val inner = CornerSize(EnsydoTokens.radius.segment)
+    val group = joined && onView != null
+    Row(horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
+        if (onView != null) {
+            Box {
+                HeaderAction(LucidePaths.Settings2, "View", "view-options", t, if (group) CircleShape.copy(topEnd = inner, bottomEnd = inner) else CircleShape, onView)
+                viewMenu?.invoke()
+            }
+        }
+        HeaderAction(LucidePaths.EllipsisVertical, "More", "more", t, if (group) CircleShape.copy(topStart = inner, bottomStart = inner) else CircleShape, onMore)
+    }
+}
+
+@Composable
+private fun HeaderAction(icon: List<String>, label: String, tag: String, t: HeaderTones, shape: Shape, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        shape = shape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = t.button, contentColor = t.ink),
+        modifier = Modifier.size(44.dp).testTag(tag).semantics { contentDescription = label },
+    ) {
+        Ico(icon, t.ink, 20.dp)
+    }
+}
+
+/** The page's colour behind the status bar once the header has gone, so rows never run under the clock. */
+@Composable
+internal fun StatusGround(gone: () -> Boolean) {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    if (gone()) Spacer(Modifier.fillMaxWidth().height(status).background(LocalColors.current.background).testTag("status-ground"))
+}

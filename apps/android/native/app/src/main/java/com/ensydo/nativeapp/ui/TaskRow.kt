@@ -154,17 +154,21 @@ fun TaskRow(
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
     DisposableEffect(task.id) { onDispose { ui.rowBounds.remove(task.id) } }
     val shift = LocalRowShift.current
+    // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
+    // over itself takes the item's corners, and only its content is indented.
+    val ground = LocalRowGround.current
+    val under = ground?.tint?.fill ?: c.background
+    val bounds = Modifier.onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
     Box(
         modifier
             .fillMaxWidth()
-            .padding(start = 8.dp + 24.dp * depth, end = 8.dp)
-            .onGloballyPositioned { ui.rowBounds[task.id] = it.boundsInRoot().translate(-shift(), 0f) }
+            .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
             .graphicsLayer { alpha = if (hidden) 0f else 1f }
-            .clip(RoundedCornerShape(EnsydoTokens.radius.row))
+            .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
             .drawBehind {
                 if (wash.value > 0f) {
                     drawCircle(
-                        color = Ok.mix(c.state, c.background, 0.16f),
+                        color = Ok.mix(c.state, under, 0.16f),
                         radius = wash.value * 1.5f * hypot(size.width, size.height) / 1.4142f,
                         center = Offset(16.dp.toPx(), size.height / 2f),
                     )
@@ -173,6 +177,8 @@ fun TaskRow(
             }
             .tap(onClick = onOpen)
             .testTag("task-${task.id}")
+            // (The card rides from the row's own box, which is inside its item.)
+            .then(if (ground != null) Modifier.padding(start = GROUP_PAD + 24.dp * depth, end = GROUP_PAD, top = GROUP_AIR, bottom = GROUP_AIR).then(bounds) else Modifier)
             .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
         Row(verticalAlignment = Alignment.Top) {
