@@ -69,7 +69,7 @@ import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Flame
-import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
@@ -192,7 +192,7 @@ fun RoutinesContent(
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
+    val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.mutedForeground)
     val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
     val fontScale = LocalDensity.current.fontScale
     // The ideas a page without routines offers.
@@ -399,7 +399,7 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
 private fun AddCategory(c: EnsydoColors, categories: CategoryMenus) {
     val name = stringResource(R.string.habit_category)
     TextButton({ categories.add(name) }, Modifier.padding(horizontal = 8.dp, vertical = 8.dp).testTag("add-habit-category")) {
-        Ico(LucidePaths.Plus, c.mutedForeground, 16.dp)
+        Ico(LucidePaths.Rows3, c.mutedForeground, 16.dp)
         Spacer(Modifier.width(6.dp))
         Txt(stringResource(R.string.habit_add_category), Type.row, c.mutedForeground)
     }
