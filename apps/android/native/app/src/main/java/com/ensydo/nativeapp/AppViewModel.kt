@@ -64,6 +64,11 @@ import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
+import com.ensydo.nativeapp.ui.account.DeviceLinkAsk
+import com.ensydo.nativeapp.ui.account.LinkPhase
+import com.ensydo.nativeapp.ui.account.LinkResult
+import com.ensydo.nativeapp.ui.account.LinkShown
+import com.ensydo.nativeapp.ui.account.Qr
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.nativeapp.ui.account.DevicesError
 import com.ensydo.nativeapp.ui.account.Handover
@@ -121,6 +126,8 @@ import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
 import com.ensydo.nativeapp.screens.list.listWindow
 import uniffi.ensydo_core_uniffi.joinLink
+import uniffi.ensydo_core_uniffi.deviceLink
+import uniffi.ensydo_core_uniffi.qrCode
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
 
@@ -157,6 +164,12 @@ data class UiState(
     val inboxId: String? = null,
     /** The sign-in asks for its second step's code. */
     val twoStep: Boolean = false,
+    /** The password signed in but doesn't open the data: the recovery key's step, and why. */
+    val recoverKey: RecoverAsk? = null,
+    /** This phone asks an unlocked device to unlock it instead: its link and QR code. */
+    val linkShown: LinkShown? = null,
+    /** A device link this phone was opened with: asking before it unlocks that device. */
+    val deviceLinkAsk: DeviceLinkAsk? = null,
     /** The core's Browse: the Inbox and the lists, with their names. */
     val browse: BrowseModel? = null,
     /** A list page has its first content (the core's list screen is Ready). */
@@ -293,6 +306,13 @@ data class Reset(
 
     override fun toString() = "Reset($server, $step)"
 }
+
+/**
+ * The recovery key's step of a sign-in whose password doesn't open the data: [passphrase], a
+ * passphrase from before wraps it; else the server's admin set the password anew.
+ */
+@Immutable
+data class RecoverAsk(val passphrase: Boolean)
 
 /** A recovery key to show once; never logged (its `toString` leaves it out) nor kept. */
 @Immutable
@@ -653,6 +673,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** [unlockedAs] as a flow, for a write that waits for the unlock (a capture's result after a new start). Before `init`, which may read it. */
     private val unlockedNow = MutableStateFlow<Session?>(null)
+
+    /** The waiting sign-in's drops asked while another of its flows ran. */
+    private val drops = WaitingDrops()
     private var http: Http? = null
     private var pushSoon: Job? = null
 
@@ -1087,6 +1110,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Local mode's Delete everything (`deleteLocal`). */
         data object DeleteLocal : Flow
 
+        /** A sign-in waiting for its recovery key, put aside: its session ends. */
+        data object DropSignIn : Flow
+
+        /** Handing the master key to the device whose link this phone was opened with. */
+        data object ApproveLink : Flow
+
+        /** This phone's own link for an unlocked device (`askLink`), and asking whether it answered (`checkLink`). */
+        data class AskLink(val signIn: SignIn) : Flow
+
+        data class CheckLink(val signIn: SignIn) : Flow
+
+        /** This phone's link put aside (`dropLink`); the sign-in keeps waiting. */
+        data object DropLink : Flow
+
         /** "Forgot password?": asking the server whether it mails reset links. */
         data class ForgotMethods(val server: String, val email: String) : Flow
 
@@ -1158,6 +1195,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun accountDone(note: AccountNote) {
         val f = flow
         flow = null
+        // @feature:account.unlock-recovery-key
+        // The sheet was closed while this flow ran: unless it ended the sign-in after all (the
+        // recovery key or the other device was quicker), the waiting sign-in goes now.
+        val ended = note is AccountNote.SignedIn && (f is Flow.SignIn || f is Flow.CheckLink)
+        if (drops.ended(signedIn = ended) == WaitingDrops.Next.DropSignIn) return sendDropSignIn()
         when (f) {
             is Flow.SignIn -> signedIn(f, note)
             Flow.Methods -> methods(note)
@@ -1166,6 +1208,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
             Flow.DeleteLocal -> localDeleted(note)
+            Flow.DropSignIn -> signInDropped()
+            Flow.DropLink -> if (note is AccountNote.Failed) Log.w(TAG, "device link: drop ${note.code}")
+            Flow.ApproveLink -> linkApproved(note)
+            is Flow.AskLink -> if (note is AccountNote.SignedIn) signedIn(f.signIn, note) else linkAsked(note)
+            is Flow.CheckLink -> if (note is AccountNote.SignedIn) signedIn(f.signIn, note) else linkChecked(note)
             is Flow.ForgotMethods -> forgotMethods(f, note)
             is Flow.Forgot -> forgotSent(f, note)
             is Flow.CheckReset -> resetChecked(f, note)
@@ -1198,10 +1245,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             logoutWaiting = false
             deleteEverything()
         }
+        // A link put aside while that flow ran goes now.
+        if (flow == null && drops.linkNow(waits = recovering != null)) sendDropLink()
         if (flow == null) queuedFlows.keys.firstOrNull()?.let { queuedFlows.remove(it)?.invoke() }
     }
 
     private fun signedIn(f: Flow.SignIn, note: AccountNote) {
+        // @feature:account.unlock-recovery-key
+        if (note is AccountNote.NeedsRecoveryKey) {
+            // Signed in on the core, which keeps the session until the recovery key opens the data.
+            recovering = f
+            twoStep = null
+            state = state.copy(signingIn = false, signInError = null, twoStep = false, recoverKey = RecoverAsk(note.passphrase))
+            return
+        }
+        if (recovering != null && note is AccountNote.Failed && note.code in KEY_AGAIN) {
+            state = state.copy(signingIn = false, signInError = note.code)
+            return
+        }
+        // Any other failure of the recovery step ends the sign-in, its session on the server too.
+        if (recovering != null && note !is AccountNote.SignedIn) {
+            recovering = null
+            stopLinkPoll()
+            Log.w(TAG, "recovery failed: ${failure(note)}")
+            dropError = failure(note)
+            state = state.copy(recoverKey = null, linkShown = null)
+            return sendDropSignIn()
+        }
+        recovering = null
+        stopLinkPoll()
+        if (state.recoverKey != null || state.linkShown != null) state = state.copy(recoverKey = null, linkShown = null)
         if (note is AccountNote.TwoStep) {
             // The password was right; the code from the authenticator app (or a backup code)
             // comes next, on the same core, which keeps the sign-in it started.
@@ -1706,6 +1779,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         lockedSession = null
         unlockedAs = null
         logoutWaiting = false
+        // A sign-in waiting for its recovery key lived in that core: it's gone with it.
+        recovering = null
+        drops.clear()
+        stopLinkPoll()
+        if (state.recoverKey != null || state.linkShown != null) state = state.copy(recoverKey = null, linkShown = null)
     }
 
     private val listener = object : DriverListener {
@@ -1876,6 +1954,220 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("account", "twoStep").put("now", at).put("challenge", challenge).put("code", c) }
     }
 
+    /** The sign-in waiting for its recovery key ([UiState.recoverKey]). */
+    private var recovering: Flow.SignIn? = null
+
+    /**
+     * The recovery key opens the data, and the password unlocks from then on
+     * (`{"feature":"account","event":"unlockWithRecoveryKey"}`); ends as the sign-in does.
+     */
+    // @feature:account.unlock-recovery-key
+    fun unlockWithRecoveryKey(key: String) {
+        val f = recovering ?: return
+        if (state.signingIn || key.isBlank()) return
+        // Busy at once; while another of the sign-in's flows runs (a link's check), it goes after.
+        state = state.copy(signingIn = true, signInError = null)
+        if (flow != null) {
+            queuedFlows.remove(f)
+            queuedFlows[f] = { sendRecoveryKey(f, key) }
+            return
+        }
+        sendRecoveryKey(f, key)
+    }
+
+    private fun sendRecoveryKey(f: Flow.SignIn, key: String) {
+        if (recovering !== f) return
+        flow = f
+        val at = now()
+        if (driver?.send { event("account", "unlockWithRecoveryKey").put("now", at).put("recoveryKey", key.trim()) } != true) {
+            flow = null
+            state = state.copy(signingIn = false, signInError = "failed")
+        }
+    }
+
+    /**
+     * Back from the recovery key, or the sheet closed: the waiting sign-in's session ends
+     * (`dropSignIn`), then the core goes. While another of its flows runs (a link's check), the
+     * drop goes when that one ended ([accountDone]); busy until then.
+     */
+    fun dropRecovery() {
+        if (recovering == null) return
+        recovering = null
+        stopLinkPoll()
+        if (!drops.dropSignIn(flowRunning = flow != null)) {
+            state = state.copy(signingIn = true, signInError = null, recoverKey = null, linkShown = null)
+            return
+        }
+        sendDropSignIn()
+    }
+
+
+    private fun sendDropSignIn() {
+        val d = driver ?: return signInDropped()
+        state = state.copy(signingIn = true, signInError = null)
+        flow = Flow.DropSignIn
+        val at = now()
+        if (!d.send { event("account", "dropSignIn").put("now", at) }) {
+            flow = null
+            signInDropped()
+        }
+    }
+
+    private fun signInDropped() {
+        stopLinkPoll()
+        closeDriver()
+        val error = dropError
+        dropError = null
+        state = state.copy(recoverKey = null, linkShown = null, signingIn = false, signInError = error)
+    }
+
+    /** Why the waiting sign-in is being dropped, when it failed: said once it's gone. */
+    private var dropError: String? = null
+
+    /**
+     * Instead of the recovery key, an unlocked device unlocks this phone (`askLink`): the link and
+     * its QR code, then asking every 2 s whether it answered (`checkLink`); its master key ends the
+     * sign-in as the recovery key would.
+     */
+    // @feature:account.unlock-other-device
+    fun askLink() {
+        val f = recovering ?: return
+        if (state.linkShown?.phase == LinkPhase.Asking) return
+        stopLinkPoll()
+        // Asking at once (the code's place shows it); while another flow runs, it goes after.
+        state = state.copy(linkShown = LinkShown(), signInError = null)
+        if (flow != null) {
+            queuedFlows.remove(Flow.AskLink(f))
+            queuedFlows[Flow.AskLink(f)] = { sendAskLink(f) }
+            return
+        }
+        sendAskLink(f)
+    }
+
+    private fun sendAskLink(f: Flow.SignIn) {
+        if (recovering !== f || state.linkShown?.phase != LinkPhase.Asking) return
+        flow = Flow.AskLink(f)
+        val at = now()
+        if (driver?.send { event("account", "askLink").put("now", at).put("server", f.server) } != true) {
+            flow = null
+            state = state.copy(linkShown = LinkShown(LinkPhase.Failed))
+        }
+    }
+
+    private fun linkAsked(note: AccountNote) {
+        if (state.linkShown == null) return
+        if (note !is AccountNote.LinkAsked) {
+            Log.w(TAG, "device link: ${failure(note)}")
+            state = state.copy(linkShown = LinkShown(LinkPhase.Failed))
+            return
+        }
+        viewModelScope.launch {
+            // The code's modules are made off the main thread.
+            val qr = withContext(Dispatchers.Default) { rust { qrCode(note.url) }?.let { Qr(it.size.toInt(), it.modules.toBooleanArray()) } }
+            if (state.linkShown?.phase != LinkPhase.Asking) return@launch
+            state = state.copy(linkShown = LinkShown(LinkPhase.Waiting, note.url, qr))
+            linkPoll = viewModelScope.launch {
+                while (true) {
+                    delay(LINK_POLL_MS)
+                    val f = recovering ?: break
+                    if (state.linkShown?.phase != LinkPhase.Waiting) break
+                    if (flow != null) continue
+                    flow = Flow.CheckLink(f)
+                    val at = now()
+                    if (driver?.send { event("account", "checkLink").put("now", at) } != true) {
+                        flow = null
+                        state = state.copy(linkShown = state.linkShown?.copy(phase = LinkPhase.Failed))
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun linkChecked(note: AccountNote) {
+        val shown = state.linkShown ?: return
+        val phase = when {
+            note is AccountNote.LinkWaiting && !note.expired -> return
+            note is AccountNote.LinkWaiting -> LinkPhase.Expired
+            // Offline for a moment: asked again on the next round.
+            failure(note) == "unreachable" -> return
+            failure(note) == "wrong_link" -> LinkPhase.Wrong
+            else -> LinkPhase.Failed
+        }
+        Log.w(TAG, "device link: $phase")
+        stopLinkPoll()
+        state = state.copy(linkShown = shown.copy(phase = phase))
+    }
+
+    /** Back from the link to the recovery key: the link goes (`dropLink`), once no other flow runs. */
+    fun dropLink() {
+        if (state.linkShown == null) return
+        stopLinkPoll()
+        state = state.copy(linkShown = null)
+        if (recovering == null) return
+        if (drops.dropLink(flowRunning = flow != null)) sendDropLink()
+    }
+
+    private fun sendDropLink() {
+        val d = driver ?: return
+        flow = Flow.DropLink
+        val at = now()
+        if (!d.send { event("account", "dropLink").put("now", at) }) flow = null
+    }
+
+    private var linkPoll: Job? = null
+
+    private fun stopLinkPoll() {
+        linkPoll?.cancel()
+        linkPoll = null
+    }
+
+    /**
+     * Hands the master key to the device whose link this phone was opened with (`approveLink`), once
+     * the user said yes; signed in and unlocked only.
+     */
+    // @feature:account.unlock-other-device
+    fun approveLink() {
+        val ask = state.deviceLinkAsk ?: return
+        if (ask.busy || ask.result != null) return
+        // Locked (the data isn't open here yet): nothing to hand over; it says to unlock first.
+        if (unlockedAs == null) {
+            state = state.copy(deviceLinkAsk = ask.copy(result = LinkResult.Locked))
+            return
+        }
+        // Another account flow runs: this one goes when it ended, unless the ask was put aside
+        // (or replaced) meanwhile.
+        if (flow != null) {
+            queuedFlows.remove(Flow.ApproveLink)
+            queuedFlows[Flow.ApproveLink] = queuedApprove(ask, { state.deviceLinkAsk }, ::approveLink)
+            return
+        }
+        accountFlow(Flow.ApproveLink, { it }) { at ->
+            event("account", "approveLink").put("now", at).put("server", ask.server).put("home", state.session?.server ?: "")
+                .put("id", ask.id).put("keyHash", ask.keyHash).put("secret", ask.secret ?: JSONObject.NULL)
+        }
+        if (flow == Flow.ApproveLink) state = state.copy(deviceLinkAsk = ask.copy(busy = true))
+    }
+
+    private fun linkApproved(note: AccountNote) {
+        val ask = state.deviceLinkAsk ?: return
+        val result = when {
+            note is AccountNote.LinkApproved && note.approved -> LinkResult.Done
+            note is AccountNote.LinkApproved -> LinkResult.Gone
+            // A link on another server than this account's (the core's check).
+            failure(note) == "other_server" -> LinkResult.Wrong
+            else -> LinkResult.Failed
+        }
+        if (result != LinkResult.Done) Log.w(TAG, "device link: $result ${failure(note)}")
+        state = state.copy(deviceLinkAsk = ask.copy(busy = false, result = result))
+    }
+
+    /** The ask put aside, or its result seen. */
+    fun linkAskDone() {
+        if (state.deviceLinkAsk?.busy == true) return
+        state = state.copy(deviceLinkAsk = null)
+    }
+
     /** Back from the code to the password: the sign-in starts over. */
     fun cancelTwoStep() {
         twoStep = null
@@ -1967,6 +2259,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     fun openLink(url: String, fresh: Boolean = false) {
         viewModelScope.launch {
+            // @feature:account.unlock-other-device
+            // A device link: asked about once this phone is signed in and unlocked.
+            val device = withContext(Dispatchers.Default) { rust { deviceLink(url) } }
+            if (device != null) {
+                // This phone is itself waiting to be unlocked (its own code, scanned with its own
+                // camera): there's nothing here to unlock another device with.
+                if (recovering != null) return@launch
+                state = state.copy(deviceLinkAsk = DeviceLinkAsk(device.server, device.id, device.keyHash, device.secret))
+                return@launch
+            }
             val (link, reset) = withContext(Dispatchers.Default) {
                 rust { joinLink(url)?.let { it to null } ?: (null to resetLink(url)) }
             }
@@ -1977,6 +2279,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 if (ready.phase == Phase.Ready) links.open(url, fresh) else heldLink.hold(url)
                 return@launch
             }
+            // A sign-in waiting for its recovery key gives way: its session ends first.
+            dropRecovery()
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
             // Signed in, or a local profile kept here: an invitation can't sign up over it.
             if (ready.session != null || ready.keptLocal) {
@@ -2262,6 +2566,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * this phone's data, so the reset never meets another account's).
      */
     private suspend fun openReset(server: String, token: String, email: String) {
+        // A sign-in waiting for its recovery key gives way: its session ends first.
+        dropRecovery()
         val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
         if (ready.session != null || ready.keptLocal) {
             state = state.copy(resetSignedIn = true)
@@ -3100,6 +3406,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** Failures of the second step after which the code may be typed again. */
         private val CODE_AGAIN = setOf("wrong_code", "unreachable")
+
+        /** How often a device link asks whether the other device answered (the web's 2 s). */
+        private const val LINK_POLL_MS = 2_000L
+
+        /** What leaves the recovery key's step open to try again. */
+        private val KEY_AGAIN = setOf("wrong_recovery_key", "malformed_recovery_key", "unreachable", "keys_changed")
 
         /** A sign-up's errors that leave the code step for the form (the web's LoginScreen); the rest stay. */
         private val SIGN_UP_BACK_TO_FORM = setOf("email_taken", "signup_disabled", "password_login_disabled")

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_unlock">Mit einem anderen Gerät entsperren</string>
+    <string name="link_title">Scanne das mit einem Gerät, auf dem Ensydo entsperrt ist</string>
+    <string name="link_desc">Auf einem Handy: Richte dessen Kamera auf den Code. Auf einem Computer: Kopiere den Link und öffne ihn dort, wo Ensydo entsperrt ist. Das Gerät fragt nach, bevor es dieses entsperrt.</string>
+    <string name="link_waiting">Warte auf das andere Gerät…</string>
+    <string name="link_expired">Der Code ist abgelaufen. Einen neuen zeigen?</string>
+    <string name="link_new">Neuer Code</string>
+    <string name="link_wrong">Das kam nicht vom anderen Gerät dieses Kontos.</string>
+    <string name="link_ask_title">Ein anderes Gerät entsperren?</string>
+    <string name="link_ask_desc">Ein Gerät, das bei deinem Konto angemeldet ist, hat diesen Code gezeigt. Mach nur weiter, wenn es deins ist und vor dir liegt: Es bekommt vollen Zugriff auf deine Daten.</string>
+    <string name="link_ask_ok">Entsperren</string>
+    <string name="link_done">Das andere Gerät ist entsperrt.</string>
+    <string name="link_gone">Der Code ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen.</string>
+    <!-- Nur Android: das Telefon ist selbst noch gesperrt. -->
+    <string name="link_locked">Entsperre Ensydo zuerst auf diesem Gerät und öffne den Link dann noch einmal.</string>
+</resources>

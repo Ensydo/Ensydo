@@ -73,6 +73,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="app.ensydo.com" android:path="/reset-password" />
             </intent-filter>
+            <!-- A new device's link (the core's device_link): its QR code scanned with the camera, or
+                 the link opened, here on an unlocked phone, which asks before it hands the key over.
+                 Verified as /join is; the link's secret is in the fragment. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/link" />
+            </intent-filter>
             <!-- Links to views and tasks (views.url-links, the web's routes.ts; LinkOpener): a task's
                  /t/<code>, a list's /l/, a saved filter's /f/, a tag's /tag/, Settings, and the views
                  the app has a page for, alone or with /t/<code> (a task open in it). Verified as /join

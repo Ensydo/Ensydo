@@ -238,6 +238,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
 
     /** The white ring of a colour picker's swatch and hue thumb (`ColorSwatches.svelte`'s `border-white`), in both themes. */
     val swatchRing = Color.White
+    /** A device link's QR code, dark on white in both themes (`DeviceLinkPanel.svelte`'s `bg-white`): cameras read that best. */
+    val qrLight = Color.White
+    val qrDark = Color.Black
     val idleInk = Ok.mix(foreground, popover, if (dark) 0.8f else 0.65f)
     val capsule = Ok.mix(foreground, popover, if (dark) 0.10f else 0.05f)
 

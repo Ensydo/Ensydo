@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unlocking with the recovery key at sign-in, when the password doesn't open the data (W3vTuRs0). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="pass_title_recover">Use your recovery key</string>
+    <string name="pass_password_reset">Your password was reset.</string>
+    <string name="pass_passphrase_gone">Your data is still locked with a passphrase from before.</string>
+    <string name="pass_desc_recover_after_reset">Enter your recovery key once: from then on, your password unlocks your data.</string>
+    <string name="pass_unlock_save">Unlock and save</string>
+    <string name="pass_unlocking">Unlocking…</string>
+    <string name="pass_wrong_recovery_key">That recovery key doesn\'t match. Check it and try again.</string>
+    <string name="keys_changed">Your keys were changed on another device in the meantime. Try again.</string>
+</resources>

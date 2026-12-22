@@ -48,6 +48,9 @@ import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.LocalAttachLaunchers
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.ui.account.DeviceLinkActions
+import com.ensydo.nativeapp.ui.account.DeviceLinkAskDialog
+import com.ensydo.nativeapp.ui.account.DeviceLinkBody
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.links.copyLinkEntry
@@ -1097,17 +1100,24 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
         if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
+        // @feature:account.unlock-other-device
+        // A device link this phone was opened with: asked about once it's signed in.
+        state.deviceLinkAsk?.takeIf { state.phase == Phase.Ready && state.session != null }?.let {
+            DeviceLinkAskDialog(it, onApprove = vm::approveLink, onDone = vm::linkAskDone)
+        }
         // @feature:account.logout
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
+            secure = state.recoverKey != null || state.linkShown != null,
             onDismiss = {
                 // Closed without signing in: nothing for the password manager to save.
                 autofill?.cancel()
                 ui.sheet = null
                 // A forgot form or a reset put aside: the sheet signs in when it opens again.
                 vm.leaveForgot()
+                vm.dropRecovery()
             },
         ) {
             val password = remember { mutableStateOf("") }
@@ -1129,6 +1139,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
                     state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
                     state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
+                    // @feature:account.unlock-other-device
+                    state.linkShown != null -> DeviceLinkBody(state.linkShown, remember(vm) { DeviceLinkActions(onNew = vm::askLink, onBack = vm::dropLink) })
+                    // @feature:account.unlock-recovery-key
+                    state.recoverKey != null ->
+                        RecoveryUnlockBody(state, state.recoverKey, onUnlock = vm::unlockWithRecoveryKey, onBack = vm::dropRecovery, onOtherDevice = vm::askLink)
                     // @feature:account.sign-up
                     state.signUpCodeTo != null ->
                         SignUpCodeBody(state, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
