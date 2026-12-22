@@ -7,7 +7,9 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::write::{fresh, key_id_for, update_entries_and, update_fields, update_fields_many};
+use super::write::{
+    fresh, key_id_for, pruned, update_entries_and, update_fields, update_fields_many,
+};
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
@@ -592,7 +594,14 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         true
     };
     // Attachments are files in the old list's space: copied over on the server first. Removed
-    // ones stay behind.
+    // ones' files and names stay behind; a tombstone keeps them removed when another device's
+    // edits reach the copy (`merge_into_moved`).
+    let clock = engine.edit_clock();
+    let mut next = |p: &str| clock(p);
+    let with_removed = |values: &Obj, next: &mut dyn FnMut(&str) -> String| {
+        let entries = values.get("attachments").and_then(Value::as_object);
+        pruned("attachments", entries.unwrap_or(&Obj::new()), next)
+    };
     let attachments = live_entries(&values, "attachments");
     let mut former: Vec<Value> = values
         .get("formerIds")
@@ -602,7 +611,10 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     former.push(json!(id));
     let former: Vec<Value> = former.split_off(former.len().saturating_sub(MAX_FORMER_IDS));
     let mut changes = Obj::new();
-    changes.insert("attachments".into(), Value::Object(attachments.clone()));
+    changes.insert(
+        "attachments".into(),
+        Value::Object(with_removed(&values, &mut next)),
+    );
     // Sections belong to the old list, and so does a parent task.
     changes.insert("section".into(), Value::Null);
     changes.insert("parent".into(), under.map_or(Value::Null, |u| json!(u)));
@@ -660,14 +672,11 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         if f.contains_key("attachments") {
             f.insert(
                 "attachments".into(),
-                Value::Object(live_entries(fields_of(&p), "attachments")),
+                Value::Object(with_removed(fields_of(&p), &mut next)),
             );
         }
         with.insert("fields".into(), Value::Object(f));
-        let clock = engine.edit_clock();
-        let next = set_fields(&with, &[("item".to_owned(), Some(json!(copy)))], &mut |p| {
-            clock(p)
-        })?;
+        let next = set_fields(&with, &[("item".to_owned(), Some(json!(copy)))], &mut next)?;
         let r = RecordRef {
             space_id: list_id.to_owned(),
             id: to.clone(),
