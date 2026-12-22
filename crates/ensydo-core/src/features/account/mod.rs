@@ -41,6 +41,7 @@ use ensydo_kernel::keys::{
 use ensydo_kernel::legacy_labels::AllLoginKeys;
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sodium::Key;
+use ensydo_kernel::sync::engine::unsynced_changes;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component};
@@ -1428,29 +1429,29 @@ fn stop_engine(ctx: &Ctx) {
 /// The web's `end`: sync, refuse while changes haven't reached the server (unless `force`),
 /// stop the engine, end the session, forget the account here.
 async fn sign_out(ctx: &mut Ctx, force: bool) -> Result<Outcome, Failure> {
-    if let Some(engine) = open_engine(ctx).await
-        && let Err(e) = engine.sync().await
-    {
-        let failure = Failure::from_engine(&e);
-        ctx.api
-            .warnings
-            .borrow_mut()
-            .push(format!("sync: {}", failure.code));
+    if let Some(engine) = open_engine(ctx).await {
+        // The activity history that waits on the device goes along (the web's `end`).
+        let mut synced = engine.flush_history().await.map(|_| ());
+        if synced.is_ok() {
+            synced = engine.sync().await;
+        }
+        if let Err(e) = synced {
+            let failure = Failure::from_engine(&e);
+            ctx.api
+                .warnings
+                .borrow_mut()
+                .push(format!("sync: {}", failure.code));
+        }
     }
     if !force {
-        let dirty = ctx
-            .meta
-            .0
-            .dirty()
+        // What the user would miss: not the history, which may not have gone out.
+        let unsynced = unsynced_changes(&ctx.meta.0)
             .await
-            .map_err(|e| Failure::from_engine(&e.into()))?;
-        if !dirty.is_empty() {
+            .map_err(|e| Failure::from_engine(&e))?;
+        if unsynced > 0 {
             return Err(Failure {
-                message: Some(format!(
-                    "{} records haven't reached the server",
-                    dirty.len()
-                )),
-                count: Some(dirty.len() as u64),
+                message: Some(format!("{unsynced} records haven't reached the server")),
+                count: Some(unsynced as u64),
                 ..Failure::code("unsynced")
             });
         }
