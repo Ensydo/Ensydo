@@ -80,6 +80,7 @@ import com.ensydo.nativeapp.screens.invitations.InvitationsViewModel
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.invitations.OpenAccepted
 import com.ensydo.nativeapp.ui.dates.WhenEdit
+import com.ensydo.nativeapp.ui.account.RecoveryCheckHost
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -1029,6 +1030,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:account.forgot-password
         // What a password reset ended besides the sessions, once signed in.
         if (ready) RevokedHost(state.revoked, barBottom + Bar.height(shape) + 8.dp, onGone = vm::revokedSeen)
+        // @feature:backup.recovery-key-check
+        if (ready) RecoveryCheckHost(state.recoveryCheck, barBottom + Bar.height(shape) + 8.dp, remember(vm) { vm.recoveryCheckActions() })
 
         RoutineEditorSheet(vm.routineEditor)
         // @feature:views.saved-filters
@@ -1184,7 +1187,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:account.sign-up
         // Only "I saved it" closes it: a back press or a swipe would lose the one copy of the key.
         EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
-            state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, onDone = vm::recoveryKeyDone) } }
+            state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) } }
         }
     }
 }

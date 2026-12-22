@@ -21,7 +21,6 @@ import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.SITE
 import com.ensydo.nativeapp.ui.SITE_GUIDE
-import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.SafetyCodeSection
@@ -31,6 +30,8 @@ import com.ensydo.nativeapp.ui.account.ReauthPasskeyButton
 import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
 import org.json.JSONObject
+import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.ui.openInBrowser
 
 /** The settings routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.settingsRoutes() {
@@ -135,6 +136,8 @@ fun RouteScope.settingsRoutes() {
                         onLogOutDevice = vm::logOutDevice,
                         onLogOutOthers = vm::logOutOtherDevices,
                         onPrivacyOpened = vm::privacyOpened,
+                        // @feature:backup.recovery-key-new
+                        recovery = remember(vm) { RecoveryKeyActionsVm(vm::newRecoveryKey, vm::saveRecoveryKey, vm::recoveryKeyClosed) },
                         // @feature:account.delete
                         deleteSheet = { close ->
                             DeleteAccountSheet(vm.screens, state.accountSettings, vm::deleteAccount, onCancel = close)
