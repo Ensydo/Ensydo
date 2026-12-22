@@ -17,6 +17,7 @@ import { openRecords } from '@ensydo/kernel';
 import { canonicalJson } from '@ensydo/kernel';
 import type { ItemPayload, Payload, Stamped } from '../../src/types/schema';
 import { Hlc } from '@ensydo/kernel';
+import { HttpError } from '@ensydo/kernel';
 import { mergeIntoMoved, movedIds } from '../internal';
 import { draftFate, drafts, letGoDraft, restoreDraft } from '@ensydo/kernel';
 import {
@@ -395,6 +396,102 @@ describe('SyncEngine', () => {
     const joined = engine.sync();
     fail();
     await Promise.all([expect(first).rejects.toBe(offline), expect(joined).rejects.toBe(offline)]);
+  });
+
+  describe('records the server refuses', () => {
+    /** A device whose server answers 400 to every push with one of `bad` in it */
+    async function refusing(bad: Set<string>) {
+      const server = new FakeServer();
+      const inner = server.transport();
+      const masterKey = await generateKey();
+      let tries = 0;
+      let refusals = 0;
+      const transport: Transport = {
+        ...inner,
+        push: async (req) => {
+          tries++;
+          if (req.records.some((r) => bad.has(r.id))) {
+            refusals++;
+            throw new HttpError(400, 'invalid push');
+          }
+          return inner.push(req);
+        },
+      };
+      const storage = new MemoryStorage();
+      /** `step`: how much later every look at the clock is */
+      const time = { ahead: 0, step: 0 };
+      const clock = () => Date.now() + (time.ahead += time.step);
+      const engine = await SyncEngine.create({ storage, transport, userId, masterKey, clock });
+      return { server, storage, engine, time, tries: () => tries, refusals: () => refusals };
+    }
+
+    it('one doesn’t stop the others, and goes out once the server takes it', async () => {
+      const bad = new Set<string>();
+      const { server, storage, engine, time, tries, refusals } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      await engine.sync();
+      const ids: string[] = [];
+      for (let i = 0; i < 9; i++)
+        ids.push(await createItem(engine, list, { title: `t${i}`, order: `a${i}` }));
+      const refused = ids[4]!;
+      bad.add(refused);
+      const there = (id: string) => server.records.has(`${list}/${id}`);
+
+      time.step = 1;
+      await engine.sync();
+      time.step = 0;
+      expect(ids.filter(there)).toEqual(ids.filter((id) => id !== refused));
+      // Found by halving, once: not sent again in the same sync's later rounds.
+      expect(refusals()).toBeLessThanOrEqual(5);
+      // Kept here, still to be sent, but not tried again on every sync.
+      expect((await storage.get(refused))!.dirty).toBe(true);
+      const before = tries();
+      await engine.sync();
+      expect(tries()).toBe(before);
+
+      // Edited: tried again. The rest goes on meanwhile.
+      await updateItem(engine, refused, { title: 'edited' });
+      await updateItem(engine, ids[0]!, { title: 'other' });
+      await engine.sync();
+      expect((await storage.get(ids[0]!))!.dirty).toBe(false);
+      expect(there(refused)).toBe(false);
+
+      // And after a restart, unedited.
+      bad.clear();
+      time.ahead = 61 * 60 * 1000;
+      await engine.sync();
+      expect(there(refused)).toBe(true);
+      expect((await storage.get(refused))!.dirty).toBe(false);
+    });
+
+    it('one deleted since no longer counts towards the most that are set aside', async () => {
+      const bad = new Set<string>();
+      const { storage, engine } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      const refuse = async (n: number) => {
+        const ids: string[] = [];
+        for (let i = 0; i < n; i++)
+          ids.push(await createItem(engine, list, { title: `t${i}`, order: `a${i}` }));
+        for (const id of ids) bad.add(id);
+        return ids;
+      };
+      const first = await refuse(10);
+      await engine.sync();
+      await engine.purge(first);
+      const [last] = await refuse(1);
+      await engine.sync();
+      expect((await storage.get(last!))!.dirty).toBe(true);
+    });
+
+    it('a server that refuses everything fails the sync', async () => {
+      const bad = new Set<string>();
+      const { storage, engine } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      for (let i = 0; i < 20; i++)
+        bad.add(await createItem(engine, list, { title: `t${i}`, order: `a${i}` }));
+      await expect(engine.sync()).rejects.toMatchObject({ status: 400 });
+      for (const id of bad) expect((await storage.get(id))!.dirty).toBe(true);
+    });
   });
 
   it('the identity generation never goes down, and a fresh device starts at this build’s', async () => {

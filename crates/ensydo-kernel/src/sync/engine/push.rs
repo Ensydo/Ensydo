@@ -21,6 +21,11 @@ use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
 use crate::sync::trash_mark::{trash_mark, trash_parent_id};
 
+/// How many refused records are set aside at most ([`SyncEngine::push_or_split`]).
+const MAX_REFUSED: usize = 10;
+/// How long a refused record waits before it's sent again as it is.
+const REFUSED_MS: i64 = 60 * 60 * 1000;
+
 /// `isOldDerivedId`: a derived record ID of an earlier generation (UUIDv8 with variant bits 10
 /// or 111: `isLegacyDerivedId`, `isOldKeyedId`). Indexed by UTF-16 unit as JS's `id[n]`; an ID
 /// too short for a 20th unit counts too, as TS's `'89ab'.includes(id[19] ?? '')` (`''` is in
@@ -221,13 +226,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `pushRecordRounds`: rounds of encrypting what's dirty and sending it in batches, until a
     /// round has nothing to send (or `MAX_PUSH_ROUNDS`).
     async fn push_record_rounds(&self, flush: bool) -> Result<()> {
-        let now = self.wall();
         let hold = self.history_hold_ms();
         for _ in 0..MAX_PUSH_ROUNDS {
             let mut dirty = self.storage.dirty().await?;
             if self.rekey_dirty(&dirty).await {
                 dirty = self.storage.dirty().await?;
             }
+            // Read in every round: a record refused in the last one was so after this sync began.
+            let now = self.wall();
+            self.forget_refused(&dirty, now);
             let targets = self.push_targets(&dirty).await?;
             if !targets.unsure.is_empty() {
                 // Known to the pull that follows within this sync: it drops them if they're
@@ -243,6 +250,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 dirty.iter().map(|r| (r.id.as_str(), r)).collect();
             for local in &dirty {
                 if self.held(&local.space_id) || !targets.writable(&local.space_id) {
+                    continue;
+                }
+                if self.st().refused.contains_key(&local.id) {
                     continue;
                 }
                 // One rekeyDirty couldn't move: the server would refuse the whole push for it.
@@ -298,7 +308,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 if !batch.is_empty()
                     && (batch.len() >= MAX_PUSH_RECORDS || bytes + size > MAX_PUSH_BYTES)
                 {
-                    self.push_batch(&batch).await?;
+                    self.push_or_split(&batch).await?;
                     batch.clear();
                     bytes = 0;
                 }
@@ -306,7 +316,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 bytes += size;
             }
             if !batch.is_empty() {
-                self.push_batch(&batch).await?;
+                self.push_or_split(&batch).await?;
             }
         }
         Ok(())
@@ -399,6 +409,51 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             create_only: (type_of(r.payload.as_ref()) == Some("key")).then_some(true),
             trashed: trashed.then_some(true),
         }))
+    }
+
+    /// Forgets the refused records that are to be sent again (edited since, or refused more than
+    /// `REFUSED_MS` ago) and those that are gone, so they don't count towards `MAX_REFUSED`.
+    fn forget_refused(&self, dirty: &[LocalRecord], now: i64) {
+        let mut st = self.st();
+        if st.refused.is_empty() {
+            return;
+        }
+        let revs: BTreeMap<&str, u64> = dirty.iter().map(|r| (r.id.as_str(), r.rev)).collect();
+        st.refused.retain(|id, (rev, at)| {
+            revs.get(id.as_str()) == Some(rev) && (0..REFUSED_MS).contains(&now.saturating_sub(*at))
+        });
+    }
+
+    /// Pushes a batch; where the server refuses it as malformed (400), its halves, down to the
+    /// records it refuses, which are set aside (`State::refused`): one of them would stop every
+    /// change on this device from syncing, and the pull after it (z5Xz05bv). Past
+    /// `MAX_REFUSED` of them it isn't about single records: the refusal fails the sync.
+    async fn push_or_split(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<()> {
+        let mut parts = vec![batch];
+        while let Some(part) = parts.pop() {
+            let err = match self.push_batch(part).await {
+                Err(EngineError::Transport(err @ TransportError::Http { status: 400, .. })) => err,
+                Err(err) => return Err(err),
+                Ok(()) => continue,
+            };
+            if let [(_, local)] = part {
+                {
+                    let mut st = self.st();
+                    if st.refused.len() >= MAX_REFUSED {
+                        return Err(err.into());
+                    }
+                    st.refused
+                        .insert(local.id.clone(), (local.rev, self.wall()));
+                }
+                self.shell
+                    .warn(&format!("the server refused record {}: {err}", local.id));
+            } else {
+                let (first, second) = part.split_at(part.len() / 2);
+                parts.push(second);
+                parts.push(first);
+            }
+        }
+        Ok(())
     }
 
     /// `pushBatch`: sends one request and takes the server's answer in: seqs, conflicts, spaces
