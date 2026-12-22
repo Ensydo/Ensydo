@@ -143,7 +143,7 @@ fun ListScreen(
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Page(pageHead(state, place), ui, listState, modifier) {
+    Page(pageHead(state, place), ui, listState, modifier, flat = headerLook()) {
         if (state.phase != Phase.Ready) {
             item(key = "signed-out") { SignedOut(onSignIn) }
         } else {
@@ -154,7 +154,7 @@ fun ListScreen(
 }
 
 /**
- * A page: the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
+ * A page ([flat]: with one of ListHeader.kt's headers instead): the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
  * 10 dp of scroll the title moves into a 52 dp header pill. Every top-level screen is one.
  */
 @Composable
@@ -177,6 +177,8 @@ fun Page(
     onSection: (() -> Unit)? = null,
     /** The sections' menu, anchored to the pill's section row (a `DropdownMenu` its caller keeps open). */
     sectionMenu: (@Composable () -> Unit)? = null,
+    /** A list page's header look ([headerLook]): the header scrolls away and no pill comes; null: the pill. */
+    flat: String? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -199,7 +201,11 @@ fun Page(
     // The header pill: on past 10 dp of scroll, off again under 3 dp.
     var pill by remember { mutableStateOf(false) }
     val pillTState = animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, flat != null) {
+        if (flat != null) {
+            pill = false
+            return@LaunchedEffect
+        }
         val on = with(density) { 10.dp.toPx() }
         val off = with(density) { 3.dp.toPx() }
         snapshotFlow { if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset }
@@ -240,6 +246,10 @@ fun Page(
             contentPadding = PaddingValues(bottom = 180.dp + nav),
         ) {
             item(key = "header") {
+                if (flat != null) {
+                    FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
+                    return@item
+                }
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -283,6 +293,15 @@ fun Page(
         }
 
         overlay()
+
+        if (flat != null) {
+            // Under the status bar's bottom, the header's gone (read as on or off only).
+            val statusPx = with(density) { status.roundToPx() }
+            val gone by remember(listState, statusPx) {
+                derivedStateOf { (listState.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { it.offset + it.size } ?: if (listState.firstVisibleItemIndex > 0) 0 else Int.MAX_VALUE) <= statusPx }
+            }
+            StatusGround { gone }
+        }
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
         if (pillShown) {
