@@ -44,7 +44,7 @@ internal val generalPage: SettingsPage = { a -> general(a.language, a.onLanguage
 
 /**
  * Settings › Language & region (GeneralPage.svelte), one group: the app's language on this device
- * ([language] `null`: no choice, before Android 13, the app speaks the system's), then the synced
+ * ([language] `null` until read), then the synced
  * time format, date format and week start once the core has published them ([synced]); its note
  * says what Automatic follows.
  */

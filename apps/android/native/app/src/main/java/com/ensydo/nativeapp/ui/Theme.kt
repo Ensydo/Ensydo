@@ -572,15 +572,17 @@ fun DrawScope.drawShadowLayers(
 /**
  * The app's look, with this device's [appearance] (Settings › Appearance): the theme, the text
  * size (every sp scaled by it, as the web's root font size scales every rem), the task rows'
- * padding ([LocalRowDensity]) and whether things move ([LocalMotion]).
+ * padding ([LocalRowDensity]) and whether things move ([LocalMotion]). [scaleText] false: the
+ * context scales the text already ([TextScaleContext], the app's, which reaches its sheets and
+ * menus too); previews and tests scale it here.
  */
 @Composable
-fun EnsydoTheme(appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
+fun EnsydoTheme(appearance: Appearance = Appearance(), scaleText: Boolean = true, content: @Composable () -> Unit) {
     val dark = isDark(appearance.theme)
     val page = if (dark) appearance.darkBackground else appearance.lightBackground
     val colors = remember(dark, page) { EnsydoColors(dark, page) }
     val density = LocalDensity.current
-    val scale = appearance.textSize.scale
+    val scale = if (scaleText) appearance.textSize.scale else 1f
     val scaled = remember(density, scale) { scaledText(density, scale) }
     val motion = Motion(reduced = appearance.animations == AnimationsChoice.Off || !systemAnimates())
     CompositionLocalProvider(
