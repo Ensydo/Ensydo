@@ -116,6 +116,7 @@ fun SettingsScreen(
     onDevShown: (Boolean) -> Unit = {},
     account: (@Composable () -> Unit)? = null,
     access: (@Composable () -> Unit)? = null,
+    templates: (@Composable () -> Unit)? = null,
     tags: TagSettingsActions = noTagActions,
     bar: BarModel? = null,
     onBarPick: (Int, String) -> Unit = { _, _ -> },
@@ -166,6 +167,7 @@ fun SettingsScreen(
         onDeleteLocal = onDeleteLocal,
         account = account,
         access = access,
+        templates = templates,
         tags = tags,
         bar = bar,
         onBarPick = onBarPick,
@@ -231,13 +233,15 @@ fun SettingsContent(
     onEmails: (Boolean) -> Unit = {},
     /** Signed in: saves the user's name (Settings › Profile, the core's sharing `updateProfile`). */
     onProfileName: ((String) -> Unit)? = null,
+    /** Settings › Templates (TemplateSettings). */
+    templates: (@Composable () -> Unit)? = null,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     GreyPage { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, templates)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

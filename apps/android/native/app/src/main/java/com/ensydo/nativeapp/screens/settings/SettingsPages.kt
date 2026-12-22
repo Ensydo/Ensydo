@@ -41,6 +41,8 @@ class SettingsPageArgs(
     val onEmails: (Boolean) -> Unit = {},
     /** Saves the user's name (Settings › Profile); null: no account to keep it in. */
     val onProfileName: ((String) -> Unit)? = null,
+    /** Settings › Templates (TemplateSettings.kt); null: none here (a preview). */
+    val templates: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -62,4 +64,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "privacy" to privacyPage,
     "profile" to profilePage,
     "tags" to tagsPage,
+    "templates" to templatesPage,
 )

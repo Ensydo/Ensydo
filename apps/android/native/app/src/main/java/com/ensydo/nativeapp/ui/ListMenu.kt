@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.FileDown
+import com.ensydo.nativeapp.ui.lucide.LayoutTemplate
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** The levels of a shared list's Notifications, in the web's order (`ListMenuItems.svelte`'s `NOTIFY`), with their words. */
@@ -67,11 +68,12 @@ internal fun ListNotifyRow(level: String, onPick: (String) -> Unit) {
 
 /**
  * Copy & export (the web's list ⋯ `list-copies`): Duplicate where [onDuplicate] is given (not an
- * archived list), then Export as JSON and as CSV ([onExport] gets `json` or `csv`).
+ * archived list), Save as template where [onSaveTemplate] is, then Export as JSON and as CSV
+ * ([onExport] gets `json` or `csv`).
  */
-// @feature:lists.menu @feature:lists.duplicate @feature:lists.export
+// @feature:lists.menu @feature:lists.duplicate @feature:lists.export @feature:settings.templates
 @Composable
-internal fun ListCopiesRow(onDuplicate: (() -> Unit)?, onExport: (kind: String) -> Unit) {
+internal fun ListCopiesRow(onDuplicate: (() -> Unit)?, onSaveTemplate: (() -> Unit)? = null, onExport: (kind: String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         MenuRow(LucidePaths.Copy, stringResource(R.string.list_copies), tag = "list-copies") { open = true }
@@ -83,6 +85,7 @@ internal fun ListCopiesRow(onDuplicate: (() -> Unit)?, onExport: (kind: String) 
         ) {
             val pick = { run: () -> Unit -> open = false; run() }
             if (onDuplicate != null) CopiesItem(LucidePaths.Copy, R.string.duplicate, "list-duplicate") { pick(onDuplicate) }
+            if (onSaveTemplate != null) CopiesItem(LucidePaths.LayoutTemplate, R.string.save_as_template, "list-save-template") { pick(onSaveTemplate) }
             CopiesItem(LucidePaths.FileDown, R.string.export_json_as, "list-export-json") { pick { onExport("json") } }
             CopiesItem(LucidePaths.FileDown, R.string.export_csv_as, "list-export-csv") { pick { onExport("csv") } }
         }

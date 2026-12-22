@@ -280,7 +280,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done' },
   { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:this app is the Play build, where the web hides Support too (billing.sells is false: no links to pay)' },
   { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'partial:FBi7xRUQ' },
-  { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'gap:FBi7xRUQ' },
+  { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'done' },
   { id: 'settings.text-size', title: 'Choose text size from extra small to extra large', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.theme', title: 'Choose Light, Dark or System theme', web: 'done', android: 'done' },
   { id: 'settings.tips-reset', title: 'Show all tips again', web: 'done', android: 'done' },

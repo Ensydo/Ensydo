@@ -13,7 +13,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The ⋮ card's Copy & export (the web's Copies ▸ Duplicate, Export as JSON / CSV) and an export's failure's note. */
+/** The ⋮ card's Copy & export (the web's Copies ▸ Duplicate, Save as template, Export as JSON / CSV) and an export's failure's note. */
 class ExportRowsTest : NotesComposeTest() {
     // Copy & export (the web's list ⋯ `list-copies`): Duplicate, then the two exports, worded as
     // the web's, each sending its kind.
@@ -33,6 +33,18 @@ class ExportRowsTest : NotesComposeTest() {
         assertEquals(listOf("csv", "json", "copy"), sent)
     }
 
+    // Save as template sits in Copy & export, after Duplicate (the web's Copies ▸ Save as template).
+    // @feature:settings.templates
+    @Test
+    fun theMenuSavesTheListAsATemplate() {
+        val sent = mutableListOf<String>()
+        rule.setContent { EnsydoTheme { Column { ListCopiesRow({ sent += "copy" }, onSaveTemplate = { sent += "template" }) { sent += it } } } }
+        rule.onNodeWithTag("list-copies").performClick()
+        rule.onNodeWithText("Save as template").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("template"), sent)
+    }
+
     // An archived list has no Duplicate (as on the web), only the exports.
     @Test
     fun anArchivedListHasNoCopy() {
@@ -40,6 +52,8 @@ class ExportRowsTest : NotesComposeTest() {
         rule.onNodeWithTag("list-copies").performClick()
         rule.onNodeWithTag("list-export-json").assertExists()
         assertEquals(0, count("list-duplicate"))
+        // (and no Save as template where none is given)
+        assertEquals(0, count("list-save-template"))
     }
 
     // An export that failed says so (the web's `export_failed`), with nothing to undo.
