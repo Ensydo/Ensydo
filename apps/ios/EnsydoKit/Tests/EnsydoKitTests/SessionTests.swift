@@ -63,7 +63,7 @@ struct SessionTests {
     let other = MemoryKeys()
     let s = Session(keys: other, folder: folder, clock: { Self.now })
     await s.start()
-    #expect(s.phase == .welcome)
+    #expect(s.phase == .failed(Session.noKey))
     var profile = try JSON(text: String(decoding: keys.read("profile")!, as: UTF8.self))
     guard case .object(var o) = profile else { return }
     o["storageKey"] = .string(Data(repeating: 7, count: 32).base64EncodedString())
@@ -78,11 +78,120 @@ struct SessionTests {
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == kept)
   }
 
+  /// A backup restored to another phone: the key stayed on the old one.
+  @Test func startingOverPutsAStoreWithoutItsKeyAside() async throws {
+    _ = try await started()
+    let s = Session(keys: MemoryKeys(), folder: folder, clock: { Self.now })
+    await s.start()
+    s.startOver()
+    await s.startLocal()
+    #expect(s.phase == .open)
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    #expect(files.filter { $0.hasSuffix(".db.unreadable") }.count == 1)
+  }
+
+  @Test func windowsThatStartTogetherOpenOneCore() async throws {
+    _ = try await started()
+    let s = session()
+    async let one: Void = s.start()
+    async let two: Void = s.start()
+    async let three: Void = s.start()
+    _ = await (one, two, three)
+    #expect(s.phase == .open)
+    #expect(s.problem == nil)
+  }
+
+  /// A write is a read and then a write: closing right after the tap must not cut it in half.
+  @Test func closingFinishesTheWriteUnderWay() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Pay the rent today", from: .today))
+    _ = try await screen(s, .today, as: Today.self) { $0.groups.contains { $0.rows.contains { $0.id == id } } }
+    s.complete([id])
+    s.close()
+    try await Task.sleep(for: .milliseconds(300))
+    let again = session()
+    await again.start()
+    let card = try await screen(again, .task(id), as: TaskCard.self)
+    #expect(card.row.done)
+  }
+
+  @Test func aTickIsShownAfterItsMoment() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Water the plants", from: .other))
+    let model = ScreenModel<TaskCard>(.task(id), s.hub)
+    let running = Task { await model.run() }
+    defer { running.cancel() }
+    while model.shown.model == nil { try await Task.sleep(for: .milliseconds(5)) }
+    s.complete([id], showing: .milliseconds(400))
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(model.shown.model?.row.done == false)
+    // A screen opened meanwhile doesn't wait.
+    #expect(try await screen(s, .task(id), as: TaskCard.self) { $0.row.done }.row.done)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(model.shown.model?.row.done == true)
+  }
+
+  /// A flight: the days turn with the phone's zone, without a restart.
+  @Test func aNewTimeZoneIsToldToTheCore() async throws {
+    let zone = Zone()
+    let s = Session(
+      keys: keys, folder: folder,
+      locality: Locality(
+        zone: zone.name, language: "en", dayFirst: true, weekStartsOn: 1, inboxName: "Inbox"),
+      clock: { Self.now })
+    await s.start()
+    await s.startLocal()
+    // 9:41 in Berlin on the 10th is 22:41 in Honolulu on the 9th.
+    let before = try await screen(s, .today, as: Today.self)
+    zone.name = "Pacific/Honolulu"
+    s.tick()
+    let after = try await screen(s, .today, as: Today.self) { $0.today != before.today }
+    #expect(before.today == "2026-11-10")
+    #expect(after.today == "2026-11-09")
+  }
+
+  private final class Zone: @unchecked Sendable { var name = "Europe/Berlin" }
+
+  /// The tour's task: a time and a tag nothing has yet.
+  @Test func aNewTagAndATimeInTheDemo() async throws {
+    let s = try await started()
+    let today = ScreenModel<Today>(.today, s.hub)
+    let running = Task { await today.run() }
+    defer { running.cancel() }
+    await s.fillDemo()
+    #expect(s.undoable == nil)
+    let text = "Water the tomatoes 18:00 #garden"
+    for n in 1...text.count { _ = await s.preview(String(text.prefix(n))) }
+    let id = try #require(await s.add(text, from: .today))
+    let all = try await screen(s, .today, as: Today.self) {
+      ($0.groups.flatMap(\.rows) + $0.evening).contains { $0.id == id }
+    }
+    let row = (all.groups.flatMap(\.rows) + all.evening).first { $0.id == id }
+    #expect(row?.title == "Water the tomatoes")
+    #expect(row?.tags == ["garden"])
+  }
+
   /// iOS keeps a deleted app's Keychain, but not its files.
   @Test func installedAgainStartsAnew() async throws {
     _ = try await started()
     try FileManager.default.removeItem(at: folder)
     _ = try await started()
+  }
+
+  /// The app was killed in its first start, after the keys were made.
+  @Test func aFirstStartCutShortGoesOn() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Kept", from: .today))
+    guard case .object(var profile) = try JSON(
+      text: String(decoding: #require(keys.read("profile")), as: UTF8.self))
+    else { return }
+    profile["begun"] = false
+    keys.write("profile", Data(JSON.object(profile).text.utf8))
+    let again = session()
+    await again.start()
+    #expect(again.phase == .open)
+    let today = try await screen(again, .today, as: Today.self) { $0.open == 1 }
+    #expect(today.groups.first?.rows.first?.id == id)
   }
 
   @Test func aTaskAddedOnTodayIsThereTickedAndBroughtBack() async throws {
@@ -145,5 +254,61 @@ struct SessionTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     Issue.record("not missing: \(model.shown)")
+  }
+
+  @Test func aCardChangesTitleNotesDatesPriorityAndChecklist() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Call Grandma", from: .today))
+    let first = try await screen(s, .task(id), as: TaskCard.self)
+    #expect(first.row.title == "Call Grandma")
+    #expect(first.picker.quick.map(\.kind) == ["today", "evening", "tomorrow", "nextWeek"])
+
+    s.retitle(first.row, "  Call Grandma back ")
+    s.note(first.row, "Ask about **Sunday**")
+    s.when(id, .quick("2026-11-11", evening: false))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip?.start?.word == .tomorrow }
+    s.when(id, .time("18:00", ofDeadline: false))
+    s.when(id, .deadline("2026-11-20"))
+    s.prioritise([id], 3)
+    s.checklist(id, .mode(true))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.checklistMode }
+    s.checklist(id, .add("Buy flowers"))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.checklist.count == 1 }
+    s.checklist(id, .add("Charge the phone"))
+    let card = try await screen(s, .task(id), as: TaskCard.self) { $0.checklist.count == 2 }
+    try #require(card.checklist.count == 2)
+    #expect(card.row.title == "Call Grandma back")
+    #expect(card.body == "Ask about **Sunday**")
+    #expect(card.when.chip?.start?.word == .tomorrow)
+    #expect(card.when.chip?.start?.time == "18:00")
+    #expect(card.when.chip?.deadline?.date == "2026-11-20")
+    #expect(card.row.priority == 3)
+
+    s.checklist(id, .tick(line: card.checklist[0].id, done: true))
+    s.checklist(id, .edit(line: card.checklist[1].id, text: "Charge it"))
+    let ticked = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.checklistDone.count == 1 && $0.checklist.first?.text == "Charge it"
+    }
+    #expect(ticked.checklistDone.map(\.text) == ["Buy flowers"])
+    s.checklist(id, .delete(line: card.checklist[1].id))
+    s.when(id, .clear)
+    let cleared = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.checklist.isEmpty && $0.when.chip == nil
+    }
+    #expect(cleared.when.chip == nil)
+    #expect(s.problem == nil)
+  }
+
+  @Test func upcomingGroupsTheWeekByDay() async throws {
+    let s = try await started()
+    for text in ["Dentist tomorrow 08:30", "Fix the bike light tomorrow", "Taxes in 3 weeks", "No date"] {
+      await s.add(text, from: .other)
+    }
+    let up = try await screen(s, .upcoming, as: Upcoming.self) {
+      $0.groups.reduce(0) { $0 + $1.rows.count } >= 3
+    }
+    #expect(up.groups.map(\.kind) == [.day, .later])
+    #expect(up.groups.first?.days == 1)
+    #expect(up.groups.first?.rows.count == 2)
   }
 }

@@ -36,8 +36,8 @@ public final class Driver: @unchecked Sendable {
   private let storing = DispatchQueue(label: "ensydo.store", qos: .userInitiated)
   /// One computation at a time: each takes the account's Argon2 memory (256 MiB by default).
   private let computing = DispatchQueue(label: "ensydo.compute", qos: .userInitiated)
-  /// On `queue` only.
-  private var closed = false
+  /// On `queue` only: no new events, server answers or computations; what's being written goes on.
+  private var closing = false
 
   public init(
     core: Core, store: SqliteStore, transport: any Transport,
@@ -51,8 +51,13 @@ public final class Driver: @unchecked Sendable {
   }
 
   /// Sends an event. A time in it is the tap's: taken by the caller, not when the core gets to it.
-  public func send(_ event: JSON) {
-    queue.async { [self] in step(id: nil) { try $0.update(json: event.text, bytes: Data()) } }
+  /// `refused` is called when the core can't read it, or the driver is closed: no answer follows.
+  public func send(_ event: JSON, refused: (@Sendable () -> Void)? = nil) {
+    queue.async { [self] in
+      if closing { refused?() } else {
+        step(id: nil, refused: refused) { try $0.update(json: event.text, bytes: Data()) }
+      }
+    }
   }
 
   /// The model the core published for a screen's key, nil until it has one. Any thread may ask
@@ -62,9 +67,10 @@ public final class Driver: @unchecked Sendable {
   /// What quick add reads out of a title being typed. Not on the main thread either.
   func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
 
-  /// Stops: answers that arrive later are dropped. What was asked of the store before is done.
+  /// Stops: what the server or a computation still answers is dropped. A write under way is
+  /// finished: it's a read and then a write, so its answers go in until the store has none open.
   public func close() {
-    queue.async { [self] in closed = true }
+    queue.async { [self] in closing = true }
   }
 
   private struct Call {
@@ -74,8 +80,9 @@ public final class Driver: @unchecked Sendable {
 
   /// One core call and the answers that follow at once. A queue, not recursion: an answer goes in
   /// only after the call that asked has returned.
-  private func step(id: UInt32?, _ first: @escaping (Core) throws -> Message) {
-    if closed { return }
+  private func step(
+    id: UInt32?, refused: (@Sendable () -> Void)? = nil, _ first: @escaping (Core) throws -> Message
+  ) {
     var calls = [Call(id: id, run: first)]
     while !calls.isEmpty {
       let call = calls.removeFirst()
@@ -85,10 +92,13 @@ public final class Driver: @unchecked Sendable {
       } catch CoreError.Decode {
         // Refused before the core read it: the request is still open, so it gets an answer it can
         // read. An event refused is a mistake of ours, and there's nothing to answer.
-        assert(call.id != nil, "the core can't read an event")
-        if let id = call.id { calls.append(Call(id: nil) { try $0.fail(id, "decode") }) }
+        if let id = call.id { calls.append(Call(id: nil) { try $0.fail(id, "decode") }) } else {
+          onNote(.warning("the core can't read an event"))
+          refused?()
+        }
         continue
       } catch {
+        if call.id == nil { refused?() }
         onNote(.warning("the core refused a call: \(type(of: error))"))
         continue
       }
@@ -140,6 +150,7 @@ public final class Driver: @unchecked Sendable {
 
   private func resolve(_ id: UInt32, _ answer: Message) {
     queue.async { [self] in
+      if closing { return }
       step(id: id) { try $0.resolve(id: id, json: answer.json, bytes: answer.bytes) }
     }
   }
@@ -147,10 +158,10 @@ public final class Driver: @unchecked Sendable {
   /// The store reads the request as the core wrote it and keeps the answer in Rust.
   private func carryOut(_ id: UInt32, _ effect: String, _ bytes: Data) {
     storing.async { [self] in
-      let stored = try? store.carryOut(json: effect, bytes: bytes)
+      let answer = try? store.carryOut(json: effect, bytes: bytes)
       queue.async { [self] in
         step(id: id) {
-          if let stored { try $0.resolveStored(id: id, answer: stored) } else { try $0.fail(id, "store") }
+          if let answer { try $0.resolveStored(id: id, answer: answer) } else { try $0.fail(id, "store") }
         }
       }
     }

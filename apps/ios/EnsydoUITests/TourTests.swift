@@ -31,16 +31,32 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["undo"].tap()
     look(1.2)
 
-    // A task typed with its time and tag lands on Today.
+    // A task typed with its day and tag lands on Today.
     app.buttons["add"].firstMatch.tap()
     let field = app.textFields["new task"]
     see(field, "quick add")
-    field.typeText("Water the tomatoes 18:00 #garden")
+    field.typeText("Water the tomatoes tonight #garden")
     look(1.2)
     app.buttons["add it"].tap()
     look(0.8)
     app.swipeDown(velocity: .fast)
     see(app.buttons["check Water the tomatoes"], "the new task on Today")
+    look(1.5)
+
+    // Its card: a new day, then closed.
+    app.descendants(matching: .any)["open Water the tomatoes"].firstMatch.tap()
+    see(app.buttons["when"], "the card")
+    look(1.2)
+    app.buttons["when"].tap()
+    look(0.8)
+    app.buttons["Tomorrow"].tap()
+    look(1.2)
+    app.buttons["close card"].tap()
+    look(0.8)
+
+    // Moved to tomorrow, so it's on Upcoming.
+    app.tabBars.buttons["Upcoming"].tap()
+    see(app.buttons["check Water the tomatoes"], "the task on Upcoming")
     look(1.5)
 
     // The lists, and one of them.

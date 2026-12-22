@@ -4,7 +4,7 @@ extension Color {
   /// One colour for light and one for dark, as 0xAARRGGBB in sRGB.
   init(light: UInt32, dark: UInt32) {
     self.init(
-      uiColor: UIColor { traits in
+      uiColor: UIColor { @Sendable traits in
         UIColor(argb: traits.userInterfaceStyle == .dark ? dark : light)
       })
   }

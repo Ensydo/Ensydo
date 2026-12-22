@@ -35,6 +35,7 @@ struct TaskBox: View {
 /// A task in a list: its box, its title and one line of what matters about it.
 struct TaskRowView: View {
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var card
   @Environment(\.accessibilityReduceMotion) private var still
   let task: TaskRow
   /// Pages that mix lists name each task's.
@@ -58,6 +59,7 @@ struct TaskRowView: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
+      .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
       .accessibilityIdentifier("check \(task.title)")
 
       VStack(alignment: .leading, spacing: 3) {
@@ -69,13 +71,19 @@ struct TaskRowView: View {
           .lineLimit(2)
         TaskDetails(task: task, showList: showList)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(.rect)
+      .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)
-      Spacer(minLength: 0)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityIdentifier("open \(task.title)")
     }
     .padding(.leading, CGFloat(depth) * 26)
     .padding(.vertical, 5)
     .sensoryFeedback(.success, trigger: ticked) { _, now in now }
-    .onChange(of: task.done) { ticked = false }
+    // Any change of it: a repeating task isn't done, it moves on to its next date.
+    .onChange(of: task) { ticked = false }
+    .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .swipeActions(edge: .trailing) {
       Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
     }
@@ -89,11 +97,8 @@ struct TaskRowView: View {
     if task.done { return session.reopen([task.id]) }
     if ticked { return }
     withAnimation(still ? nil : .spring(duration: 0.3, bounce: 0.45)) { ticked = true }
-    // The tick is seen before the row leaves. The time is the tap's either way.
-    Task {
-      if !still { try? await Task.sleep(for: .milliseconds(420)) }
-      session.complete([task.id])
-    }
+    // Written at once; the tick is seen before the row leaves.
+    session.complete([task.id], showing: still ? .zero : .milliseconds(420))
   }
 }
 
@@ -124,6 +129,8 @@ struct TaskDetails: View {
             if when.bell { Image(systemName: "bell") }
             if when.deadline { Image(systemName: "hourglass") }
             Text(Words.when(when))
+              .accessibilityLabel(
+                when.tone == .late ? "Overdue, \(Words.when(when))" : Words.when(when))
           }
           .foregroundStyle(tone)
           .fontWeight(when.tone == .plain ? .regular : .medium)

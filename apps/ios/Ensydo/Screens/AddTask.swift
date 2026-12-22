@@ -49,6 +49,9 @@ struct AddSheet: View {
   @State private var text = ""
   @State private var read: QuickAdd?
   @State private var added = 0
+  @State private var failed = false
+  /// Grows with the text size.
+  @ScaledMetric(relativeTo: .title3) private var height = 136.0
   @FocusState private var typing: Bool
 
   private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -62,7 +65,9 @@ struct AddSheet: View {
         .onSubmit(add)
         .accessibilityIdentifier("new task")
       HStack(spacing: 8) {
-        if blank {
+        if failed {
+          Text("That wasn’t added. Try again.").foregroundStyle(Tone.destructive)
+        } else if blank {
           Text("Try “tomorrow 9:00 #tag !high”").foregroundStyle(Tone.mutedForeground)
         } else {
           chips
@@ -86,10 +91,11 @@ struct AddSheet: View {
     .padding(.top, 24)
     .padding(.bottom, 12)
     .frame(maxHeight: .infinity, alignment: .top)
-    .presentationDetents([.height(136)])
+    .presentationDetents([.height(height)])
     .presentationBackground(Tone.card)
     .sensoryFeedback(.success, trigger: added)
     .onAppear { typing = true }
+    .onChange(of: text) { if !blank { failed = false } }
     .task(id: text) {
       let next = blank ? nil : await session.preview(text)
       if !Task.isCancelled { withAnimation(.snappy) { read = next } }
@@ -113,9 +119,18 @@ struct AddSheet: View {
     guard !blank else { return dismiss() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     text = ""
-    added += 1
     typing = true
-    Task { await session.add(title, from: from) }
+    Task {
+      if await session.add(title, from: from) != nil {
+        added += 1
+        return
+      }
+      // Said here, over the page; what was typed comes back unless there's something new.
+      session.problem = nil
+      if blank { text = title }
+      await Task.yield()
+      failed = true
+    }
   }
 }
 

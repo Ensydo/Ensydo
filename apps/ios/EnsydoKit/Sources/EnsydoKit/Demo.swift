@@ -50,5 +50,8 @@ extension Session {
       }
     }
     complete(done)
+    // Nobody ticked these: no Undo for them.
+    for _ in 0..<200 where undoable == nil { try? await Task.sleep(for: .milliseconds(10)) }
+    if let undoable { forget(undoable) }
   }
 }
