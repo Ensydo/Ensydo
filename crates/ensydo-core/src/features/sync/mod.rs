@@ -169,6 +169,13 @@ pub enum Call {
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
     },
+    /// [`crate::features::reminder::Event::Upload`] (`screens` feature): the server was told the
+    /// reminders' schedule.
+    #[cfg(feature = "screens")]
+    RemindersUploaded {
+        /// It was sent (no: the same as the last one sent, so not again).
+        sent: bool,
+    },
     /// [`crate::features::routine::Event::Set`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSet {

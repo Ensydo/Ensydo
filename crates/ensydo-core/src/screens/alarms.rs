@@ -25,7 +25,9 @@ use std::collections::BTreeSet;
 
 use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::nudge::{candidates, mornings_from, nudge_setting, overdue_head};
-use ensydo_kernel::reminders::{REMINDER_HORIZON_DAYS, Source, TimelineEntry, reminder_timeline};
+use ensydo_kernel::reminders::{
+    REMINDER_HORIZON_DAYS, Scheduled, Source, TimelineEntry, reminder_timeline, scheduled_reminders,
+};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -268,6 +270,69 @@ fn nudges_of(all: &[HabitRecord<'_>], watched: &BTreeSet<String>, cx: &Cx) -> Ve
             }
         })
         .collect()
+}
+
+/// `protocol.ts` `MAX_SCHEDULED_REMINDERS`: the most the server takes of each kind.
+pub const MAX_SCHEDULED: f64 = 2000.0;
+
+/// What the server is told of this user's reminders (`reminders.ts` `uploadReminders`, a1jkqT0O):
+/// when each fires, so it can send them (Web Push, the reminder emails) to the user's other
+/// devices and inbox. The server only gets each one's time and a token made with the reminder
+/// key ([`crate::features::reminder`]), never which task.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Schedule {
+    /// The coming reminders of tasks and routines and the overdue nudges, the nearest
+    /// [`MAX_SCHEDULED`] (`scheduledReminders`): what each is of (the task's, the routine's id,
+    /// `NUDGE_ITEM`) and when (ISO).
+    pub reminders: Vec<Scheduled>,
+    /// The calendars' event reminders this device works out (`storeReminders`' `eventReminders`:
+    /// from a day back by the hour, to the horizon), as `(id, ms)`; `None` while the kept
+    /// calendar files aren't read yet (the server keeps what it has then).
+    pub events: Option<Vec<(String, f64)>>,
+}
+
+impl super::Screens {
+    /// The [`Schedule`] at `now` from the records as they are, as the web's sync loop uploads it
+    /// after each sync (its `reminding` records: those with a part in reminders); `None` before
+    /// every record was read.
+    pub(crate) fn reminder_schedule(&self, now: i64) -> Option<Schedule> {
+        let cx = self.cx.as_ref().filter(|_| self.loaded)?;
+        let v = self.builder.view();
+        let records: Vec<HabitRecord<'_>> = self
+            .reminder_ids
+            .iter()
+            .filter_map(|id| self.builder.get(id))
+            .map(|r| HabitRecord {
+                id: &r.id,
+                space_id: &r.space_id,
+                payload: r.payload.as_ref(),
+            })
+            .collect();
+        #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+        let at = now as f64;
+        let watched = watched_lists(&self.spaces);
+        let reminders = scheduled_reminders(
+            &records,
+            at,
+            MAX_SCHEDULED,
+            cx.week_start,
+            &[],
+            &watched,
+            &cx.tz,
+        )
+        .ok()?;
+        const HOUR_MS: f64 = 3_600_000.0;
+        let events = super::calendars::events_known(&self.calendars, v).then(|| {
+            #[expect(clippy::cast_precision_loss, reason = "a few days")]
+            let days = (REMINDER_HORIZON_DAYS + 1) as f64;
+            let from = (at / HOUR_MS).floor() * HOUR_MS - DAY_MS;
+            super::calendars::event_alarms(&self.calendars, v, cx, from, days)
+                .iter()
+                .filter_map(|r| Some((r.get("id")?.as_str()?.to_owned(), r.get("at")?.as_f64()?)))
+                .collect()
+        });
+        Some(Schedule { reminders, events })
+    }
 }
 
 /// The lists this user only watches (`nudge.ts` `watchedLists`): no nudge for them (6p0xZrPZ).
