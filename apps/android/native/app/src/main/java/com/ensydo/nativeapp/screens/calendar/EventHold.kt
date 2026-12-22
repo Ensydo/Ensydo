@@ -54,9 +54,12 @@ class EventHold(private val screens: ScreenSource, private val scope: CoroutineS
     }
 
     /** Event [key] made a task in the Inbox (`calendar.makeTask`; the core's toast offers its Undo). */
-    fun makeTask(key: String, untitled: String) = screens.send {
-        JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", System.currentTimeMillis())
-            .put("key", key).put("untitled", untitled)
+    fun makeTask(key: String, untitled: String) {
+        // The tap's time: `send`'s block runs later, on the core's thread.
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", now).put("key", key).put("untitled", untitled)
+        }
     }
 
     /** Lets event [key] go, if it's the one held. */
