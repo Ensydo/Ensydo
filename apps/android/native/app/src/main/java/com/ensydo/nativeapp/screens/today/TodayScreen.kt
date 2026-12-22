@@ -205,7 +205,8 @@ fun TodayContent(
     onCycleDone: () -> Unit = {},
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
+    val today = (state as? ScreenState.Ready)?.model?.date
+    val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500, subtitle = longDate(today))
     // Who checked in to today's routines: each list's people, watched once per list.
     val faces = rememberRoutineFaces((state as? ScreenState.Ready)?.model?.routines.orEmpty(), routineTaps.screens)
     // The section under the pill (C3b, 3KkysFsI): each heading's list item, and the part an item on
