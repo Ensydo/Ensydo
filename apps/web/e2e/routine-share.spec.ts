@@ -215,7 +215,13 @@ test('drag a routine into another list: at once when nobody else sees it, else S
 
   // Out of the user's own into Errands, which nobody else is in: moved at once, nothing asked.
   await expect(card(a, 'Stretch')).toBeVisible();
+  const before = (await card(a, 'Stretch').getAttribute('data-habit-id'))!;
   await dragOnto('Stretch', 'Errands');
+  // Moved: a new routine there and the old one gone, two writes. Until both are in, the page shows
+  // the dropped card, then both or the old one alone, each a card of its own: one measured for the
+  // next drag was gone by then (its box null, krpJRd81).
+  await expect(a.locator(`[data-habit-id="${before}"]`)).toHaveCount(0);
+  await expect(card(a, 'Stretch')).toHaveCount(1);
   await expect(inGroup('Errands', 'Stretch')).toBeVisible();
   await expect(sheet).toHaveCount(0);
 
