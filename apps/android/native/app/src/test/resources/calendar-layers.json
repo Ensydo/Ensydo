@@ -68,7 +68,11 @@
           "name": "Personal",
           "mark": {
             "kind": "area",
-            "shared": false
+            "shared": false,
+            "icon": {
+              "kind": "lucide",
+              "name": "list"
+            }
           },
           "shown": true,
           "nested": false,
@@ -150,7 +154,12 @@
           "name": "Work",
           "mark": {
             "kind": "area",
-            "shared": false
+            "shared": false,
+            "icon": {
+              "kind": "lucide",
+              "name": "briefcase"
+            },
+            "color": "blue"
           },
           "shown": false,
           "nested": false,

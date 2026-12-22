@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.lucideGlyph
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -31,7 +32,9 @@ class CalendarLayersModelTest {
         assertTrue((inbox.mark as LayerMark.List).inbox)
         assertFalse((lists.rows[3].mark as LayerMark.List).inbox)
         assertEquals(LayerMark.Deadlines, lists.rows[1].mark)
-        assertEquals(LayerMark.Area(false), lists.rows[2].mark)
+        // An area's heading comes with its icon and colour (Personal has the default icon, none).
+        assertEquals(LayerMark.Area(false, lucideGlyph("list")), lists.rows[2].mark)
+        assertEquals(LayerMark.Area(false, lucideGlyph("briefcase"), "blue"), lists.rows.single { it.key == "area:workarea" }.mark)
         assertNull("an area has no only", lists.rows[2].only)
         assertTrue(lists.rows[3].nested)
         assertEquals(LayerMark.Calendar("green"), model.groups[2].rows[1].mark)

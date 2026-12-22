@@ -41,6 +41,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineIcon
 import com.ensydo.nativeapp.screens.routines.routineInk
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.AreaMark
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -165,7 +166,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (r.mark !is LayerMark.Area) {
+            if (r.mark !is LayerMark.Area || r.mark.glyph != null) {
                 Box(Modifier.size(20.dp).alpha(if (r.shown) 1f else 0.4f), contentAlignment = Alignment.Center) {
                     Mark(r.mark, if (r.shown) null else c.mutedForeground)
                 }
@@ -206,6 +207,9 @@ private fun Mark(mark: LayerMark, grey: Color?) {
         is LayerMark.Routine -> RoutineIcon(mark.icon, grey ?: c.routineInk(mark.color).icon, 20.dp)
         is LayerMark.Calendar ->
             Box(Modifier.size(10.dp).background(grey ?: eventLook(c, mark.color, false).fill, RoundedCornerShape(EnsydoTokens.radius.swatch)))
-        is LayerMark.Area -> Unit
+        // An area's icon as Tasks heads it: on a square in its colour, a legacy heading as a list's.
+        is LayerMark.Area -> mark.glyph?.let {
+            if (mark.legacy) ListMark(false, mark.color, it, 20.dp, mono = grey) else AreaMark(mark.color, it, 20.dp)
+        }
     }
 }

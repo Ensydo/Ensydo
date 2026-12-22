@@ -18,8 +18,12 @@ sealed interface LayerMark {
     /** A list (the [inbox] among them): its icon and colour, as in Browse. */
     data class List(val glyph: ListGlyph, val color: String?, val inbox: Boolean) : LayerMark
 
-    /** An area's heading: its eye is all its lists'. */
-    data class Area(val shared: Boolean) : LayerMark
+    /**
+     * An area's heading: its eye is all its lists'. Its [glyph] and [color] as Tasks heads it (on
+     * an area's square; [legacy], a list heading a group: as a list's); no glyph for "Shared with
+     * you" and "Personal".
+     */
+    data class Area(val shared: Boolean, val glyph: ListGlyph? = null, val color: String? = null, val legacy: Boolean = false) : LayerMark
 
     data object Deadlines : LayerMark
 
@@ -82,7 +86,12 @@ data class CalendarLayersModel(
 
         private fun mark(m: JSONObject): LayerMark = when (val kind = m.getString("kind")) {
             "list" -> LayerMark.List(listGlyph(m.getJSONObject("icon")), m.text("color"), m.getBoolean("inbox"))
-            "area" -> LayerMark.Area(m.getBoolean("shared"))
+            "area" -> LayerMark.Area(
+                m.getBoolean("shared"),
+                m.optJSONObject("icon")?.let(::listGlyph),
+                m.text("color"),
+                m.optBoolean("legacy"),
+            )
             "deadlines" -> LayerMark.Deadlines
             "habit" -> LayerMark.Routine(m.getString("icon"), m.text("color"))
             "calendar" -> LayerMark.Calendar(m.text("color"))

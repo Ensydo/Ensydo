@@ -1066,7 +1066,7 @@ fn the_native_apps_layers_sample_is_the_cores() {
         ),
         listed(
             "workarea",
-            json!({ "name": "Work", "kind": "area", "order": "d" }),
+            json!({ "name": "Work", "kind": "area", "icon": "lucide:briefcase", "color": "blue", "order": "d" }),
         ),
         listed(
             "work",
@@ -1113,6 +1113,24 @@ fn the_native_apps_layers_sample_is_the_cores() {
     let work = row(&l, "area:workarea");
     assert!(!work.shown);
     assert_eq!(keys(&work.toggle), (vec!["list:work"], vec![]));
+    // An area's heading carries its icon and colour, as Tasks heads it (Personal: the default).
+    match &work.mark {
+        Mark::Area {
+            icon: Some(_),
+            color,
+            legacy: false,
+            ..
+        } => assert_eq!(color.as_deref(), Some("blue")),
+        other => panic!("{other:?}"),
+    }
+    assert!(matches!(
+        row(&l, "area:personal").mark,
+        Mark::Area {
+            icon: Some(_),
+            color: None,
+            ..
+        }
+    ));
     // The Inbox says so; a routine's icon comes as the Routines screen draws it.
     assert!(matches!(
         row(&l, "list:u1").mark,

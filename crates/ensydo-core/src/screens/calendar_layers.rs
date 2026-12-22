@@ -67,6 +67,17 @@ pub enum Mark {
     Area {
         /// "Shared with you" (the shell words it, as the area without a name: "Personal").
         shared: bool,
+        /// Its icon, as Tasks heads it (the web's AreaIcon); none for "Shared with you" and
+        /// "Personal", which have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<ListIcon>,
+        /// Its colour as stored; none for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// A plain list heading the group (nesting from before areas): its icon drawn as a
+        /// list's, not on an area's square.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        legacy: bool,
     },
     /// Deadlines (the shell words it).
     Deadlines,
@@ -293,11 +304,18 @@ pub fn build(
             .collect();
         if headings {
             let head = g.area.and_then(|i| area_lists.get(i));
+            let look = |key: &str| {
+                head.and_then(|a| view.all_lists.get(&a.id))
+                    .and_then(|l| text(&l.fields, key))
+            };
             lists.push(Draft {
                 key: format!("area:{}", g.key),
                 name: head.map(|a| a.name.clone()),
                 mark: Mark::Area {
                     shared: g.key == SHARED_WITH_YOU,
+                    icon: head.map(|_| ListIcon::of(look("icon").as_deref(), false)),
+                    color: look("color"),
+                    legacy: g.legacy,
                 },
                 shown: rows.is_empty() || rows.iter().any(|r| r.shown),
                 nested: false,
