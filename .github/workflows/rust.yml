@@ -192,6 +192,19 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # For the server the driver's account tests sign up on.
+    services:
+      postgres:
+        image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ensydo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
+          --health-retries 30
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -209,7 +222,16 @@ jobs:
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
 
+      - name: A server for the account tests
+        env:
+          DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
+        run: |
+          cargo build --locked -p ensydo-server
+          ../apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
+
       - name: The Swift driver's tests
+        env:
+          ENSYDO_TEST_SERVER: http://127.0.0.1:8080
         run: |
           swift --version
           ../apps/ios/scripts/core.sh host

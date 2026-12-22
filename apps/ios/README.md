@@ -29,6 +29,6 @@ keeps the pictures as an artifact. `EnsydoKit` is tested on Linux as well, with 
 apps/ios/scripts/core.sh host && swift test --package-path apps/ios/EnsydoKit
 ```
 
-`AccountTests` sign up and sync against a real server and are skipped without one: set `ENSYDO_TEST_SERVER=http://127.0.0.1:<port>` to a server started from `crates` on an empty database.
+`AccountTests` sign up and sync against a real server and are skipped without one: set `ENSYDO_TEST_SERVER=http://127.0.0.1:<port>` to a server on an empty database (`DATABASE_URL=… apps/ios/inspect/server.sh <dir>` starts one on port 8080). CI does so in rust.yml's `core-swift`.
 
-The colours come from the web's CSS by way of Android's `Tokens.kt`: `node apps/ios/scripts/tokens.ts`.
+The colours, type, corners, sizes and motion come from the native Android app's `Tokens.kt` and `Theme.kt`: `node apps/ios/scripts/tokens.ts`.
