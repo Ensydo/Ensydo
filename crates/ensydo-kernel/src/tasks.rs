@@ -510,7 +510,10 @@ pub fn completed_groups(
     day_of: &dyn Fn(&str) -> String,
 ) -> Vec<(String, Vec<usize>)> {
     let mut picked: Vec<usize> = (0..done.len())
-        .filter(|&i| done.get(i).and_then(|t| t.get("cancelled")) == Some(&Value::Bool(cancelled)))
+        .filter(|&i| {
+            done.get(i)
+                .is_some_and(|t| truthy(t.get("cancelled")) == cancelled)
+        })
         .collect();
     picked.sort_by(|&a, &b| match (done.get(a), done.get(b)) {
         (Some(a), Some(b)) => newest_done(a, b),

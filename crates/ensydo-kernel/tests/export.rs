@@ -39,6 +39,7 @@ fn one_list_exports_as_the_web_exports_it() {
         let id = want["id"].as_str().unwrap();
         let list = &view.all_lists[id];
         let tasks = list_tasks(&view, list);
+        let tasks: Vec<_> = tasks.iter().collect();
         let data = export_one_list(&list.fields, &tasks, now).unwrap();
         assert_eq!(to_json(&data), want["json"].as_str().unwrap(), "{id} json");
         assert!(!to_json(&data).contains("SECRETKEY"));

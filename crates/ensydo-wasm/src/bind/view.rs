@@ -94,6 +94,11 @@ fn record_of(r: &JsValue) -> Result<Record, JsValue> {
     })
 }
 
+/// A task of the kernel's view as JS: with every field (the view leaves the defaults out).
+fn task_out(t: &Obj) -> Result<JsValue, JsValue> {
+    js_sys::JSON::parse(&kernel::whole_task_json(t))
+}
+
 /// JS objects kept by ID with the value they were made from.
 #[derive(Default)]
 struct Objects {
@@ -627,7 +632,7 @@ impl ViewBuilder {
         let text = |o: &Obj, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
         if full {
             for (id, t) in &data.tasks {
-                let js = fields_out(t)?;
+                let js = task_out(t)?;
                 shown.task_map.set(&JsValue::from(id.as_str()), &js);
                 shown.tasks.insert(id.clone(), js);
             }
@@ -646,8 +651,10 @@ impl ViewBuilder {
                     places.push((text(t, "listId"), text(t, "parent")));
                     let js = match (&c.was, shown.tasks.get(&c.id)) {
                         (Some(old), Some(js)) if old == t => js.clone(),
-                        (Some(old), Some(js)) => changed(t, old, js)?,
-                        _ => fields_out(t)?,
+                        (Some(old), Some(js)) => {
+                            changed(&kernel::whole_task(t), &kernel::whole_task(old), js)?
+                        }
+                        _ => task_out(t)?,
                     };
                     if !shown.tasks.get(&c.id).is_some_and(|had| same(had, &js)) {
                         fresh.insert(c.id.clone());
