@@ -398,7 +398,7 @@ fun TaskCardOverlay(
      */
     quickMarks: (suspend (text: String, kept: List<String>) -> List<QuickMark>)? = null,
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
-    onSaveNew: ((title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
+    onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
     /**
      * The id of the next task added (the core's add call's end): a new task's card, confirmed,
      * closes into its row as an open one does (the web's FloatNewCards), when its row is on screen.
@@ -519,24 +519,21 @@ fun TaskCardOverlay(
     val saveNotes = { md: String -> if (task != null) onBody(task, md) }
     SaveNotes(notes, saveNotes)
 
-    // A new task is added; an existing one keeps a changed title (an emptied one keeps its old).
+    // An existing task keeps a changed title (an emptied one keeps its old).
     fun commit() {
         notes.flush()?.let(saveNotes)
         val t = title.trim()
-        if (t.isEmpty()) return
-        if (task == null) {
-            // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
-            val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
-            onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
-        } else if (t != task.title) {
-            onRename(task, t)
-        }
+        if (task != null && t.isNotEmpty() && t != task.title) onRename(task, t)
     }
 
-    /** A new task's [commit], once its notes have caught up with what's typed in them. */
+    /** Adds a new task, once its notes have caught up with what's typed in them; returns once it's sent. */
     suspend fun addNew() {
         notesSettled[0]?.invoke()
-        commit()
+        val t = title.trim()
+        if (t.isEmpty()) return
+        // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
+        val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
+        onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
     }
 
     /** [leaving]: the task goes (Delete), so the card fades rather than riding back into its row. */
