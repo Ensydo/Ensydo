@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 
 /**
  * The ends of the core's adds, matched to the adds sent: the core runs them first in first out
@@ -13,6 +15,9 @@ class AddEnds {
     private var sent = 0L
     private var ended = 0L
     private val ends = MutableSharedFlow<Pair<Long, String?>>(extraBufferCapacity = 16)
+
+    /** The new tasks' ids, as their adds end. */
+    val added: Flow<String> = ends.mapNotNull { it.second }
 
     /** An add was sent to the core. */
     fun sent() {
