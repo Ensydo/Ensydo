@@ -18,6 +18,7 @@
   import { SafeCodeBlock } from '#lib/safe-markdown.js';
   import { MarkdownPaste, markdownSchema, ownMarkdown } from '#lib/markdown-schema.js';
   import { DiagramCodeBlock } from '#lib/diagram-node-view.svelte.js';
+  import { markdownWriter } from '#lib/markdown-writer.js';
   import { diagrams } from '#lib/diagrams.js';
   import { app } from '#lib/app.svelte.js';
   import { setStaticRenderer } from '#lib/markdown-editor.svelte.js';
@@ -287,7 +288,7 @@
   });
 
   function makeEditor(element: HTMLElement) {
-    return new Editor({
+    const ed = new Editor({
       element,
       editable: !readonly,
       // Its label and placeholder as they are now (a task turned into a note: "Note").
@@ -422,6 +423,10 @@
         onblur?.();
       },
     });
+    // On every key: only what the key changed is written again.
+    const write = markdownWriter(ed.markdown!);
+    ed.getMarkdown = () => write(ed.state.doc);
+    return ed;
   }
 
   // A linked task changed (its title, done): its chip shows it.
