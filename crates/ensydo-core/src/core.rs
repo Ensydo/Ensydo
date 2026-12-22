@@ -397,6 +397,20 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// Where a link leads (`screens::link`), in this device's data.
+    #[must_use]
+    pub fn link(&self, input: screens::link::LinkInput) -> screens::link::LinkPlace {
+        self.screens.link(input)
+    }
+
+    #[cfg(feature = "screens")]
+    /// The link to share of a list or task (`screens::link`).
+    #[must_use]
+    pub fn share_link(&self, input: screens::link::ShareInput) -> screens::link::ShareLink {
+        self.screens.share_link(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The routine editor for `input` (`screens::routine_editor`): a routine's draft, or a draft
     /// changed, and what its rows show.
     #[must_use]

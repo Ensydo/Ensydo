@@ -1,6 +1,6 @@
 //! The screens' readers: what a shell asks the core for directly, as it's typed or tapped, with
 //! its input as JSON, outside the screens it shows (quick add's preview, the When picker's
-//! reading, a new task's card, the routine editor). No storage, no requests.
+//! reading, a new task's card, the routine editor, links). No storage, no requests.
 //!
 //! [`screen_readers!`](crate::screen_readers) declares them once, and the bindings are made from
 //! it: `ensydo-core-uniffi`'s `Core` methods, and the Android app's `CoreReaders.kt` (its
@@ -42,6 +42,13 @@ macro_rules! screen_readers {
                 /// its picks after a tap, and the card that shows them.
                 fn draft_card($crate::screens::draft_card::DraftInput),
                     "the draft card couldn't be read";
+                /// Where a link the app was opened with leads (`{"url":…}`): a view, a task in
+                /// it, Settings' section, or a task or list this device doesn't have.
+                fn link($crate::screens::link::LinkInput),
+                    "a link couldn't be read";
+                /// The link to share of a list or task (`{"list":…,"task":…,"server":…}`).
+                fn share_link($crate::screens::link::ShareInput),
+                    "a link to share couldn't be made";
             }
             core_maybe {
                 /// The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
