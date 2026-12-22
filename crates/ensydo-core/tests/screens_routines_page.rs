@@ -192,7 +192,7 @@ fn pages_are_the_webs() {
         let ppl = people(case);
         for want in case["pages"].as_array().unwrap() {
             let look = look(&want["look"]);
-            let p = page(&v, &cx, &look, &|_| ppl.clone());
+            let p = page(&v, &cx, &look, &|_| ppl.clone(), None, &[]);
             let at = format!(
                 "{} me {} ws {}",
                 want["look"], case["me"], case["weekStartsOn"]
@@ -255,6 +255,8 @@ fn archived_routines_are_folded_apart_newest_first() {
         &cx(fx["today"].as_str().unwrap(), &fx["cases"][1]),
         &RoutinesLook::default(),
         &|_| None,
+        None,
+        &[],
     );
     assert_eq!(p.archived.len(), 1);
     assert_eq!(p.archived[0].id, "old");
@@ -336,7 +338,7 @@ fn each_view_carries_the_webs_history_and_only_its_own() {
                 view,
                 ..RoutinesLook::default()
             };
-            page(&v, &cx, &look, &|_| ppl.clone())
+            page(&v, &cx, &look, &|_| ppl.clone(), None, &[])
         };
         let cards = |p: &ensydo_core::screens::routines_page::RoutinesPage| {
             p.groups
@@ -444,7 +446,7 @@ fn a_large_account_in_year_builds_every_card() {
         view: RoutinesView::Year,
         ..RoutinesLook::default()
     };
-    let p = page(&v, &cx, &look, &|_| None);
+    let p = page(&v, &cx, &look, &|_| None, None, &[]);
     let cards: Vec<&RoutineCard> = p.groups.iter().flat_map(|g| &g.routines).collect();
     assert_eq!(cards.len(), 40);
     assert!(
@@ -457,7 +459,7 @@ fn a_large_account_in_year_builds_every_card() {
     v.habits.truncate(1);
     v.habits[0]["data"]["checkins"] = json!({});
     v.habits[0]["data"]["startDate"] = json!("2026-10-01");
-    let p = page(&v, &cx, &look, &|_| None);
+    let p = page(&v, &cx, &look, &|_| None, None, &[]);
     let year = &p
         .groups
         .iter()
@@ -476,7 +478,7 @@ fn a_card_has_the_tables_days() {
     let v = view(&fx);
     let today = fx["today"].as_str().unwrap();
     let cx = cx(today, &fx["cases"][0]);
-    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
     let cards: Vec<&RoutineCard> = p.groups.iter().flat_map(|g| &g.routines).collect();
     assert!(!cards.is_empty());
     for c in cards {
@@ -508,7 +510,7 @@ fn the_table_header_names_the_cards_days() {
     let v = view(&fx);
     let today = fx["today"].as_str().unwrap();
     let cx = cx(today, &fx["cases"][0]);
-    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
     assert_eq!(p.days.len(), usize::try_from(RECENT_DAYS).unwrap());
     let card = p.groups.iter().flat_map(|g| &g.routines).next().unwrap();
     for (d, r) in p.days.iter().zip(&card.recent) {
@@ -517,7 +519,7 @@ fn the_table_header_names_the_cards_days() {
     }
     // 2026-12-16 is a Wednesday, the 16th.
     let cx = self::cx("2026-12-16", &fx["cases"][0]);
-    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
     let last = p.days.last().unwrap();
     assert_eq!((last.weekday, last.day, last.today), (3, 16, true));
     let first = &p.days[0];
@@ -751,4 +753,147 @@ fn a_month_taps_and_hints_by_kind_and_by_whether_the_user_takes_part() {
             "{bad}"
         );
     }
+}
+
+/// Three routines from the fixture's first: Read (the user's own), Floss (Avoid, in Home) and
+/// Water (in Home, filed in Health).
+#[expect(clippy::indexing_slicing, reason = "the fixture's shape is known")]
+fn three() -> (ViewData, Cx) {
+    let fx = fixture();
+    let mut v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let template = v.habits[0].clone();
+    let make = |id: &str, list: Option<&str>, cat: Option<&str>, kind: &str| {
+        let mut h = template.clone();
+        h.insert("id".into(), json!(id));
+        h.insert("name".into(), json!(id));
+        h.insert("listId".into(), json!(list));
+        h.insert("category".into(), json!(cat));
+        h["routine"]["kind"] = json!(kind);
+        h["data"]["routine"]["kind"] = json!(kind);
+        h
+    };
+    v.habits = vec![
+        make("read", None, None, "build"),
+        make("floss", Some("home"), None, "avoid"),
+        make("water", Some("home"), Some("health"), "build"),
+    ];
+    let cx = cx(today, &fx["cases"][0]);
+    (v, cx)
+}
+
+fn names(p: &ensydo_core::screens::routines_page::RoutinesPage) -> Vec<String> {
+    p.groups
+        .iter()
+        .flat_map(|g| &g.routines)
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+// @feature:habits.sidebar
+#[test]
+fn the_switches_say_what_a_tap_changes_and_habits_hidden_comes_from_the_settings() {
+    let (v, cx) = three();
+    let look = RoutinesLook::default();
+    let p = page(&v, &cx, &look, &|_| None, None, &[]);
+    let l = &p.layers;
+    let keys = |rows: &[ensydo_core::screens::routine_layers::LayerRow]| {
+        rows.iter().map(|r| r.key.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&l.kinds), ["kind:build", "kind:avoid"]);
+    assert_eq!(keys(&l.categories), ["cat:health", "cat:"]);
+    assert_eq!(keys(&l.lists), ["mine", "list:home"]);
+    assert!(l.titled && l.hidden == 0 && !l.today_only);
+    // A tap on Home hides it in habitsHidden; nothing of this device's changes.
+    let home = l.lists.iter().find(|r| r.key == "list:home").unwrap();
+    assert_eq!(home.toggle.hidden.hide, ["list:home"]);
+    assert!(home.toggle.solo.is_none() && home.toggle.kinds_hidden.is_none());
+    // Show only this: Only me hides.
+    assert_eq!(home.only.as_ref().unwrap().hidden.hide, ["mine"]);
+    // A kind: this device's.
+    let avoid = &l.kinds[1];
+    assert_eq!(
+        avoid.toggle.kinds_hidden.as_deref(),
+        Some(&["avoid".to_owned()][..])
+    );
+    assert_eq!(
+        avoid.only.as_ref().unwrap().kinds_hidden.as_deref(),
+        Some(&["build".to_owned(), "chore".to_owned()][..])
+    );
+
+    // Home hidden in the settings record: its routines go, the row's off, Show all brings it.
+    let settings = json!({ "habitsHidden": ["list:home"] });
+    let p = page(&v, &cx, &look, &|_| None, settings.as_object(), &[]);
+    assert_eq!(names(&p), ["read"]);
+    let l = &p.layers;
+    assert_eq!(l.hidden, 1);
+    assert!(!l.lists.iter().find(|r| r.key == "list:home").unwrap().shown);
+    assert_eq!(l.show_all.hidden.show, ["list:home"]);
+    assert_eq!(l.show_all.solo.as_deref(), Some(&[][..]));
+    assert_eq!(l.show_all.kinds_hidden.as_deref(), Some(&[][..]));
+    assert_eq!(p.places.iter().filter(|s| !s.shown).count(), 1);
+
+    // Soloing Only me: only it shows, and a tap on Home solos it too, writing nothing.
+    let look = RoutinesLook {
+        solo: vec!["mine".into()],
+        ..RoutinesLook::default()
+    };
+    let p = page(&v, &cx, &look, &|_| None, None, &[]);
+    assert_eq!(names(&p), ["read"]);
+    let home = p
+        .layers
+        .lists
+        .iter()
+        .find(|r| r.key == "list:home")
+        .unwrap();
+    assert!(!home.shown && !home.soloed);
+    assert!(home.toggle.hidden.show.is_empty() && home.toggle.hidden.hide.is_empty());
+    assert_eq!(
+        home.toggle.solo.as_deref(),
+        Some(&["mine".to_owned(), "list:home".to_owned()][..])
+    );
+    // Hide all: the places' solos go, every place off.
+    assert_eq!(p.layers.hide_all.solo.as_deref(), Some(&[][..]));
+    assert_eq!(p.layers.hide_all.hidden.hide, ["mine", "list:home"]);
+
+    // Avoid switched off on this device: Floss goes.
+    let look = RoutinesLook {
+        kinds_hidden: vec!["avoid".into()],
+        ..RoutinesLook::default()
+    };
+    let p = page(&v, &cx, &look, &|_| None, None, &[]);
+    assert_eq!(names(&p).len(), 2);
+    assert!(!p.layers.kinds[1].shown);
+    assert_eq!(p.layers.hidden, 1);
+}
+
+/// The native app's sample of the Layers sheet: `routine-layers.json` (Home hidden in the settings
+/// record, Avoid off on this device).
+// @feature:habits.sidebar
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_layers_sample_is_the_cores() {
+    let (v, cx) = three();
+    let look = RoutinesLook {
+        kinds_hidden: vec!["avoid".into()],
+        ..RoutinesLook::default()
+    };
+    let settings = json!({ "habitsHidden": ["list:home"] });
+    let p = page(&v, &cx, &look, &|_| None, settings.as_object(), &[]);
+    let json = serde_json::to_string_pretty(&p.layers).unwrap() + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/routine-layers.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
+    );
 }

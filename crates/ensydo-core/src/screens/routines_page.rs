@@ -114,8 +114,8 @@ pub struct RoutinesLook {
     /// Relevant today (`prefs.habitsTodayOnly`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub today_only: bool,
-    /// The lists the user doesn't own (the spaces where their role isn't `owner`): their
-    /// routines made by someone else are Shared with me. Empty: every list is the user's.
+    /// Lists the user doesn't own besides those the stored spaces say (a test's; the core reads
+    /// the spaces itself): their routines made by someone else are Shared with me.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_owned: Vec<String>,
 }
@@ -513,6 +513,8 @@ pub struct RoutinesPage {
     pub hidden_count: usize,
     /// There are routines at all (archived ones aside).
     pub any: bool,
+    /// What the switches show and what a tap on one changes (the sidebar, the phone's Layers).
+    pub layers: super::routine_layers::RoutineLayers,
     /// The view the cards' history was filled for.
     pub view: RoutinesView,
     /// Today (`YYYY-MM-DD`): the day ringed in a card's history.
@@ -635,6 +637,14 @@ pub struct RoutineDetails {
     pub shared_with: Vec<super::routine_day::Person>,
     /// Only watched: the name of whose it is (the list's owner), when known.
     pub owner: Option<String>,
+    /// Someone else's routine in a list made for it, which the user does too: Leave routine
+    /// (`habits.svelte.ts` `canLeave`; one only watched has Stop watching instead).
+    #[serde(default)]
+    pub can_leave: bool,
+    /// One only watched: the user's categories to file it in, in their order (its ⋯'s
+    /// Category, as a drag onto a heading on the web's page); empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_in: Vec<CategoryChoice>,
     /// Its people (`HabitPeople.svelte`); `None` outside a list.
     pub people: Option<super::routine_people::RoutinePeople>,
 }
@@ -714,7 +724,13 @@ struct Switches<'a> {
 }
 
 impl<'a> Switches<'a> {
-    fn new(look: &'a RoutinesLook, places: &[String], cats: &[String], habits: &[&Obj]) -> Self {
+    fn new(
+        look: &'a RoutinesLook,
+        synced: &[&'a str],
+        places: &[String],
+        cats: &[String],
+        habits: &[&Obj],
+    ) -> Self {
         let solo: BTreeSet<&str> = look.solo.iter().map(String::as_str).collect();
         let kinds: Vec<&'static str> = ["build", "avoid", "chore"]
             .into_iter()
@@ -722,7 +738,12 @@ impl<'a> Switches<'a> {
             .collect();
         Self {
             look,
-            hidden: look.hidden.iter().map(String::as_str).collect(),
+            hidden: look
+                .hidden
+                .iter()
+                .map(String::as_str)
+                .chain(synced.iter().copied())
+                .collect(),
             place_solo: places.iter().any(|k| solo.contains(k.as_str())),
             cat_solo: cats.iter().any(|k| solo.contains(k.as_str())),
             kind_solo: kinds
@@ -984,17 +1005,36 @@ fn category_name(view: &ViewData, id: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The Routines page. `people`: a list's people for turns, `None` while not known.
+/// The Routines page. `people`: a list's people for turns, `None` while not known; `settings`:
+/// the settings record's fields (its `habitsHidden`); `spaces`: the spaces the user is in (the
+/// lists they don't own, besides the look's).
 #[must_use]
 pub fn page(
     view: &ViewData,
     cx: &Cx,
     look: &RoutinesLook,
     people: &dyn Fn(&str) -> Option<Vec<String>>,
+    settings: Option<&serde_json::Map<String, Value>>,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
 ) -> RoutinesPage {
     let today = cx.today.as_str();
+    let synced: Vec<&str> = settings
+        .and_then(|f| f.get("habitsHidden"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
     let facts = Facts {
-        not_owned: look.not_owned.iter().map(String::as_str).collect(),
+        not_owned: look
+            .not_owned
+            .iter()
+            .map(String::as_str)
+            .chain(
+                spaces
+                    .iter()
+                    .filter(|s| s.role != ensydo_types::protocol::SpaceRole::Owner)
+                    .map(|s| s.id.as_str()),
+            )
+            .collect(),
         marked: view
             .lists
             .iter()
@@ -1034,7 +1074,7 @@ pub fn page(
         .chain(["cat:".to_owned(), "cat:shared".to_owned()])
         .filter(|k| cat_there.contains(k))
         .collect();
-    let sw = Switches::new(look, &places, &cats, &habits);
+    let sw = Switches::new(look, &synced, &places, &cats, &habits);
     // The real lists in the sidebar's order, with their names there ("Garden › Beds").
     let area_lists = super::browse::sidebar_lists(view, &|id| !facts.not_owned.contains(id));
     let shown_name = |id: &str| {
@@ -1190,7 +1230,28 @@ pub fn page(
         .chain(&kinds_sw)
         .filter(|s| !s.shown)
         .count();
+    let shown = |k: &str| sw.shown(k);
+    let kind_shown = |k: &str| sw.kind_shown(k);
+    let layers = super::routine_layers::build(
+        view,
+        &super::routine_layers::State {
+            places: &places,
+            cats: &cats,
+            kinds: &sw.kinds,
+            hidden: &sw.hidden,
+            solo: &look.solo,
+            kinds_hidden: &look.kinds_hidden,
+            place_solo: sw.place_solo,
+            cat_solo: sw.cat_solo,
+            kind_solo: sw.kind_solo,
+            today_only: look.today_only,
+            shown: &shown,
+            kind_shown: &kind_shown,
+        },
+        &|id| !facts.not_owned.contains(id),
+    );
     RoutinesPage {
+        layers,
         by: look.by,
         headed,
         all_hidden,
@@ -1223,6 +1284,16 @@ pub fn page(
             None
         },
     }
+}
+
+/// One of the user's categories, to file a routine in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryChoice {
+    /// Its id.
+    pub id: String,
+    /// Its name (empty: untitled).
+    pub name: String,
 }
 
 /// A routine's details; `None` when it isn't there. `people`: its list's people for turns.
@@ -1282,7 +1353,30 @@ pub fn details<'a>(
     let takes_part = truthy(h.get("takesPart"));
     let year = year_days(&t, today, ws);
     let facts = super::routine_people::facts(view, cx, h, &t, spaces, members);
+    let can_leave = !watching
+        && list_of(h).is_some_and(|l| {
+            view.all_lists
+                .get(l)
+                .is_some_and(|x| truthy(x.fields.get("forRoutine")))
+                && super::routine_move::role_in(spaces, l)
+                    != ensydo_types::protocol::SpaceRole::Owner
+        });
+    let file_in = if watching {
+        view.habit_categories
+            .iter()
+            .filter_map(|c| {
+                Some(CategoryChoice {
+                    id: opt(c, "id")?,
+                    name: opt(c, "name").unwrap_or_default(),
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Some(RoutineDetails {
+        can_leave,
+        file_in,
         shared_with: facts.shared_with,
         owner: facts.owner,
         people: facts.people,

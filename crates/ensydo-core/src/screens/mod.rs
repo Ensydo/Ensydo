@@ -59,6 +59,7 @@ pub mod reminder_other;
 pub mod reminders;
 pub mod routine_day;
 pub mod routine_editor;
+pub mod routine_layers;
 pub mod routine_month;
 pub mod routine_move;
 pub mod routine_people;
@@ -782,9 +783,14 @@ impl Screens {
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }
-            ScreenKey::Routines { look } => {
-                Screen::Routines(Box::new(routines_page::page(v, cx, look, &people)))
-            }
+            ScreenKey::Routines { look } => Screen::Routines(Box::new(routines_page::page(
+                v,
+                cx,
+                look,
+                &people,
+                self.settings_fields(),
+                &self.spaces,
+            ))),
             ScreenKey::Routine { id } => {
                 let members = |list: &str| self.people.get(list)?.data.as_ref();
                 routines_page::details(v, cx, id, &people, &self.spaces, &members)
@@ -1098,7 +1104,8 @@ impl Screens {
 
 /// A screen built with the stored spaces ([`Screens::spaces`]): a routine's Move and Share
 /// sheets, Browse (its areas' owners and people), a list (its Move to area) and a routine's
-/// details (whose a watched one is: its list's owner).
+/// details (whose a watched one is: its list's owner) and the Routines page (the lists the user
+/// doesn't own: their routines are Shared with me).
 fn needs_spaces(key: &ScreenKey) -> bool {
     matches!(
         key,
@@ -1108,6 +1115,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Browse
             | ScreenKey::List { .. }
             | ScreenKey::Routine { .. }
+            | ScreenKey::Routines { .. }
     )
 }
 

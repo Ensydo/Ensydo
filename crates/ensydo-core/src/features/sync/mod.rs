@@ -285,7 +285,8 @@ pub enum Call {
         #[serde(flatten)]
         end: Box<crate::features::routine::ShareEnd>,
     },
-    /// [`crate::features::routine::Event::Save`] (`screens` feature).
+    /// [`crate::features::routine::Event::Save`] and [`crate::features::routine::Event::File`]
+    /// (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSaved {
         /// The routine's id (a new one's once it's made).
@@ -295,6 +296,19 @@ pub enum Call {
         /// The records it wrote: the screens read them again.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         written: Vec<String>,
+    },
+    /// [`crate::features::routine::Event::Leave`] (`screens` feature): with an error when the
+    /// list wasn't left.
+    #[cfg(feature = "screens")]
+    RoutineLeft {
+        /// The habit's id.
+        id: String,
+        /// Its name, for the toast ("You stopped watching …", "Left …").
+        name: String,
+        /// The user only watched it.
+        watched: bool,
+        /// The list was left (none to leave: `false`, with no error).
+        left: bool,
     },
 }
 
