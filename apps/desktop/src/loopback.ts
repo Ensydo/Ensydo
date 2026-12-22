@@ -38,8 +38,10 @@ export async function listenForLogin(
   waitMs = WAIT_MS,
 ): Promise<LoginListener> {
   const server: Server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+    // (`GET //` parses as no URL at all.)
+    const url = URL.parse(req.url ?? '/', `http://127.0.0.1:${port}`);
     if (
+      !url ||
       req.method !== 'GET' ||
       url.pathname !== LOGIN_PATH ||
       url.searchParams.get('state') !== state

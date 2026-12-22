@@ -78,6 +78,10 @@ describe('serving the web build', () => {
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'sha256-abc'");
     expect(csp).toContain("connect-src 'self' https: http:");
     expect(csp).toContain("object-src 'none'");
+    // Pictures and sound are the app's own, or opened on the device: nothing in a task can make
+    // the app call another server for one.
+    expect(csp).toContain("img-src 'self' data: blob:;");
+    expect(csp).toContain("media-src 'self' blob:;");
     // No form sends anywhere else.
     expect(csp).toContain("form-action 'self'");
   });
