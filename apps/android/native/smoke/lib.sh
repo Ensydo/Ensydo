@@ -171,11 +171,18 @@ cli_sees() {
 # Opens the sign-in sheet of a signed-out app: Log in on its start screen, unless the sheet is
 # there already. Up to $1 seconds (default 60); returns 1 when it never came.
 open_sign_in() {
-  local end=$((SECONDS + ${1:-60}))
+  local end=$((SECONDS + ${1:-60})) tapped=-10 at
   while [ "$SECONDS" -lt "$end" ]; do
     dump > "$OUT/ui.xml"
     grep -q 'resource-id="signin-email"' "$OUT/ui.xml" && return 0
-    if grep -q 'resource-id="start-login"' "$OUT/ui.xml"; then tap start-login; fi
+    # From this dump, not through tap: the sheet covers the button while it comes up, and tap would
+    # wait for it in vain. Tapped again only when no sheet came for a while.
+    at=$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" start-login)
+    if [ -n "$at" ] && [ $((SECONDS - tapped)) -ge 10 ]; then
+      # shellcheck disable=SC2086 # "x y"
+      adb shell input tap $at
+      tapped=$SECONDS
+    fi
     sleep 1
   done
   echo "the sign-in sheet never opened" >&2
