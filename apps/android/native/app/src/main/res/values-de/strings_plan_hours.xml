@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plan_hours">Planungszeiten</string>
+    <string name="plan_hours_desc">„Planen“ sucht in diesen Zeiten nach freier Zeit.</string>
+    <string name="plan_hours_from">von</string>
+    <string name="plan_hours_to">bis</string>
+    <string name="plan_hours_off">Keine Planung</string>
+</resources>

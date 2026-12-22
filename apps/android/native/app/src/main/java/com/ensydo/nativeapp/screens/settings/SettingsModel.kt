@@ -56,6 +56,8 @@ data class SettingsModel(
     val search: List<SearchEntry> = emptyList(),
     /** Every tag with its colour and open count (Settings › Tags: the core's `tags`). */
     val tags: List<TagSetting> = emptyList(),
+    /** Plan mode's planning hours, Sunday first, null for a day off (the record's `planHours`). */
+    val planHours: List<PlanDay?> = PlanHours.DEFAULT,
 ) {
     companion object {
         fun parse(json: JSONObject): SettingsModel {
@@ -90,6 +92,7 @@ data class SettingsModel(
                     List(a.length()) { a.getJSONObject(it).let { o -> SearchEntry(o.getString("section"), o.getString("label"), o.getString("words")) } }
                 },
                 tags = parseTagSettings(json),
+                planHours = PlanHours.parse(p.optJSONArray("planHours")),
             )
         }
     }

@@ -1,9 +1,12 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.core.ScreenSource
@@ -114,5 +117,37 @@ class CalendarsComposeTest : NotesComposeTest() {
         tap("calendar-notify-all-day")
         await { screens.sent.any { it.optJSONObject("changes")?.has("notifyAllDay") == true } }
         assertEquals(false, screens.sent.last().getJSONObject("changes").getBoolean("notifyAllDay"))
+    }
+
+    // @feature:calendar.plan-hours
+    @Test
+    fun planning_hours_are_set_per_weekday() {
+        val set = mutableListOf<List<PlanDay?>>()
+        // Monday first; Saturday off.
+        val hours = PlanHours.DEFAULT.mapIndexed { i, d -> if (i == 6) null else d }
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalSynced provides SettingsModel(weekStart = "mon", planHours = hours)) {
+                    CalendarsScreen(CalendarsViewModel(Fake()), onBack = {}, onRemove = {}, colors = colors, onPlanHours = { set.add(it) })
+                }
+            }
+        }
+        await { count("plan-hours") > 0 }
+        rule.onNodeWithTag("calendar-list").performScrollToNode(hasTestTag("plan-day-0"))
+        // Monday comes first; Saturday has no times.
+        assertEquals(0, count("plan-hours-from-6"))
+        rule.onNodeWithTag("plan-hours-from-1", useUnmergedTree = true).performScrollTo().performClick()
+        await { shown("plan-hours-from-1-09:30") }
+        // Nothing at or after its end is offered as its start.
+        assertEquals(0, count("plan-hours-from-1-21:00"))
+        rule.onNodeWithTag("plan-hours-from-1-09:30", useUnmergedTree = true).performScrollTo().performClick()
+        await { set.isNotEmpty() }
+        assertEquals(PlanDay("09:30", "21:00"), set.last()[1])
+        assertEquals(null, set.last()[6])
+        rule.onNodeWithTag("plan-day-switch-6", useUnmergedTree = true).performScrollTo().performClick()
+        await { set.size == 2 }
+        assertEquals(PlanHours.DEFAULT_DAY, set.last()[6])
+        // The day itself keeps the old start: the core's record is what changes it.
+        assertEquals(PlanDay("08:00", "21:00"), set.last()[1])
     }
 }
