@@ -113,7 +113,7 @@ class AccountActions(
  */
 // @feature:account.menu
 @Composable
-fun AccountSheetBody(view: AccountView, actions: AccountActions) {
+fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composable () -> Unit = {}) {
     val c = LocalColors.current
     // Scrolls where the sheet doesn't fit: a phone on its side, a split screen, large text.
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).testTag("account-sheet")) {
@@ -255,6 +255,8 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
             }
         }
         GroupGap()
+        // @feature:onboarding.get-started
+        start()
         MenuRow(LucidePaths.Settings, stringResource(R.string.settings_title), tag = "open-settings", onClick = actions.onSettings)
         GroupGap()
         MenuRow(LucidePaths.CircleQuestionMark, stringResource(R.string.menu_help), tag = "menu-help", onClick = actions.onHelp)

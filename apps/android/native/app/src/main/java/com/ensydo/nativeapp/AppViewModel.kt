@@ -81,7 +81,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -324,6 +327,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _undo.compareAndSet(t, null)
+        // Get started hidden: shown again (settings' startHide).
+        if (t.call == "start") {
+            d.send { event("settings", "startHide").put("now", at).put("hidden", false) }
+            return
+        }
         // A deleted comment's or a removed calendar's Undo restores it (comments.rs, the
         // calendar feature: the shell's toast).
         if (t.restore.isNotEmpty()) {
@@ -412,6 +420,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The web's `export_failed` warning: a note, no Undo. */
     private fun exportFailed() {
         _undo.value = UndoToast(undo = 0, kind = "exportFailed", count = 0, call = "lists", note = true)
+    }
+
+    // @feature:onboarding.get-started
+    /** A sync went through (Get started waits for the account's answers before it shows). */
+    val syncedOnce = MutableStateFlow(false)
+
+    /** This profile is on this device only (local mode). */
+    val localNow: StateFlow<Boolean> = states.map { it.session?.local == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Get started's toasts: hidden (its Undo shows it again) and all set up (a note). */
+    fun startToast(kind: String) {
+        _undo.value = UndoToast(undo = 0, kind = kind, count = 0, call = "start", note = kind != "startHidden")
     }
 
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
@@ -1481,6 +1501,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     SyncNote.Synced -> {
                         syncDone(true)
                         uploadReminders()
+                        syncedOnce.value = true
                     }
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // A new list or area opens once it's written, as the web shows it after New list
