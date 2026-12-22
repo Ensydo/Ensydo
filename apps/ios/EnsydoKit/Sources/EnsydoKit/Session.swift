@@ -153,6 +153,10 @@ public final class Session {
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
   public let browse: ScreenModel<Browse>
   @ObservationIgnored private var browsing: Task<Void, Never>?
+  /// The reminders to come, on show for as long as the session too.
+  @ObservationIgnored private let alarms: ScreenModel<Alarms>
+  @ObservationIgnored private var alarming: Task<Void, Never>?
+  @ObservationIgnored private let reminders: Reminders?
   @ObservationIgnored private let keys: any KeyStore
   @ObservationIgnored private let folder: URL
   /// Read again when the app comes back: a flight or the settings change it.
@@ -178,6 +182,8 @@ public final class Session {
     let id = UUID()
     let continuation: CheckedContinuation<Note, Never>
   }
+  /// The Keychain couldn't be read at the start.
+  @ObservationIgnored private var locked = false
   /// Every window asks for the start; the first one does it.
   @ObservationIgnored private var starting: Task<Void, Never>?
 
@@ -205,7 +211,7 @@ public final class Session {
 
   public init(
     keys: any KeyStore, folder: URL, locality: @autoclosure @escaping @Sendable () -> Locality = .current,
-    clock: @escaping @Sendable () -> Date = { Date() }
+    clock: @escaping @Sendable () -> Date = { Date() }, notices: (any NoticeCenter)? = nil
   ) {
     self.keys = keys
     self.folder = folder
@@ -213,12 +219,24 @@ public final class Session {
     self.clock = clock
     hub = ScreenHub()
     browse = ScreenModel(.browse, hub)
+    alarms = ScreenModel(.alarms, hub)
+    reminders = notices.map { 
+      Reminders(
+        center: $0, clock: clock, zone: { TimeZone(identifier: locality().zone) ?? .current })
+    }
+    alarms.onModel = { [reminders] in reminders?.show($0) }
   }
 
   private var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
 
   /// The app started: opens the profile it has, else asks how to begin. No server is waited for.
   public func start() async {
+    if locked {
+      // A notification's button started the app before the phone was unlocked: again now.
+      locked = false
+      starting = nil
+      phase = .opening
+    }
     let task = starting ?? Task { await self.firstStart() }
     starting = task
     await task.value
@@ -226,6 +244,12 @@ public final class Session {
 
   private func firstStart() async {
     guard phase == .opening else { return }
+    await openKept()
+    // The app was stopped in a sign-out, or its files are gone.
+    if phase == .welcome { await reminders?.clear() }
+  }
+
+  private func openKept() async {
     do {
       if let left = try keys.read(Self.unfinished) {
         let mine = try keys.read(Self.profile).map { try JSONDecoder().decode(Profile.self, from: $0) }
@@ -250,6 +274,7 @@ public final class Session {
       try await open(profile)
     } catch {
       close()
+      locked = error is KeyStoreError
       phase = .failed(Self.name(error))
     }
   }
@@ -430,6 +455,7 @@ public final class Session {
       return .failed(result["code"]?.string ?? "failed")
     }
     close()
+    await reminders?.clear()
     // The core emptied the store.
     remove(profile)
     try? keys.delete(Self.profile)
@@ -458,7 +484,10 @@ public final class Session {
 
   /// The app came on screen or left it.
   public func visible(_ shown: Bool) {
-    if shown { tick() }
+    if shown {
+      tick()
+      reminders?.again()
+    }
     poll?.show(shown)
   }
 
@@ -524,6 +553,7 @@ public final class Session {
     tell(profile.userId)
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
+    if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
   }
 
   private func tell(_ me: String) {
@@ -577,11 +607,8 @@ public final class Session {
 
   /// Waits until Browse shows what was just written, for a second at most: until then the core
   /// would add a task meant for a new list to the Inbox.
-  private func shown(_ there: @escaping (Browse) -> Bool) async {
-    for _ in 0..<100 {
-      if let b = browse.shown.model, there(b) { return }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
+  private func shown(_ there: (Browse) -> Bool) async {
+    await within(.seconds(1)) { browse.shown.model.map(there) ?? false }
   }
 
   enum Failure: Error {
@@ -609,6 +636,7 @@ public final class Session {
     poll = nil
     pushing?.cancel()
     browsing?.cancel()
+    alarming?.cancel()
     hub.attach(nil)
     driver?.close()
     driver = nil
@@ -670,6 +698,62 @@ public final class Session {
 
   public func checklist(_ id: String, _ edit: ChecklistEdit) {
     send("checklist", edit.event, edit.fields.merging(["id": .string(id)]) { $1 })
+  }
+
+  /// A notification's button, which may be what started the app: opens the profile first. Returns
+  /// once it's written and, with an account, sent, or after a while without an answer.
+  public func act(_ action: NoticeAction, on target: NoticeTarget) async {
+    await start()
+    guard phase == .open, let id = target.ids.first else { return }
+    await within(.seconds(3)) { self.alarms.shown.model != nil }
+    let before = alarms.shown.model
+    var event: [String: JSON] = ["feature": "reminder", "now": now]
+    switch action {
+    case .done: event.merge(["event": "done", "id": .string(id), "occ": .string(target.occ)]) { $1 }
+    case .snooze: event.merge(["event": "snooze", "id": .string(id), "until": "short"]) { $1 }
+    case .morning: event.merge(["event": "snooze", "id": .string(id), "until": "morning"]) { $1 }
+    case .seen:
+      event.merge([
+        "event": "seen", "ids": .array(target.ids.map(JSON.string)), "at": .int(Int64(target.at)),
+      ]) { $1 }
+    }
+    guard case .done(_, nil) = await run(.object(event), call: "reminder") else { return }
+    // iOS stops the app again right after this: the snooze or a repeating task's next reminder
+    // must be with iOS by then.
+    if action != .seen, let reminders {
+      await within(.seconds(3)) {
+        guard let now = self.alarms.shown.model, reminders.idle else { return false }
+        return action == .done
+          ? now != before : now.reminders.contains { $0.id == id && $0.source == .snooze }
+      }
+    }
+    guard server != nil else { return }
+    // iOS gives a button about half a minute.
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+      let once = Once(done)
+      Task {
+        await sync()
+        once.end()
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(15))
+        once.end()
+      }
+    }
+  }
+
+  private func within(_ time: Duration, _ there: () -> Bool) async {
+    let end = ContinuousClock.now + time
+    while !there(), .now < end { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  private final class Once {
+    private var waiting: CheckedContinuation<Void, Never>?
+    init(_ waiting: CheckedContinuation<Void, Never>) { self.waiting = waiting }
+    func end() {
+      waiting?.resume()
+      waiting = nil
+    }
   }
 
   public func undo(_ done: Undoable) {

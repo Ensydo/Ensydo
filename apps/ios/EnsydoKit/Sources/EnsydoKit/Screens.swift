@@ -6,6 +6,7 @@ public enum ScreenKey: Hashable, Sendable {
   case today
   case upcoming
   case browse
+  case alarms
   case task(String)
   case list(String)
 
@@ -14,6 +15,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .today: ["screen": "today"]
     case .upcoming: ["screen": "upcoming"]
     case .browse: ["screen": "browse"]
+    case .alarms: ["screen": "alarms"]
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id): ["screen": "list", "id": .string(id)]
     }
@@ -99,6 +101,8 @@ public final class ScreenModel<Model: Decodable & Sendable> {
 
   @ObservationIgnored private let key: String
   @ObservationIgnored private let hub: ScreenHub
+  /// Told of each new model.
+  @ObservationIgnored var onModel: ((Model) -> Void)?
 
   public init(_ key: ScreenKey, _ hub: ScreenHub) {
     self.key = key.json.text
@@ -114,7 +118,11 @@ public final class ScreenModel<Model: Decodable & Sendable> {
       if shown.model != nil { await hub.settled() }
       guard let read = hub.reader(key) else { continue }
       let next = await Self.decode(read)
-      if let next { shown = next }
+      if Task.isCancelled { return }
+      if let next {
+        shown = next
+        if let model = next.model { onModel?(model) }
+      }
     }
   }
 

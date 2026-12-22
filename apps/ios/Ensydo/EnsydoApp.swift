@@ -40,6 +40,8 @@ enum Launch {
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
   /// `-signin YES`: the welcome page with the sign-in open.
   static let signIn = UserDefaults.standard.bool(forKey: "signin")
+  /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
+  static let reminders = UserDefaults.standard.bool(forKey: "reminders")
   /// `-tab lists`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")
@@ -47,12 +49,28 @@ enum Launch {
 
   @MainActor static func session() -> Session {
     if demo || fresh {
-      return Session(
-        keys: MemoryKeys(),
-        folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+      return told { notices in
+        Session(
+          keys: MemoryKeys(),
+          folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+          notices: reminders ? notices : nil)
+      }
     }
-    return Session(
-      keys: Keychain(service: "com.ensydo.ios"),
-      folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"))
+    return told { notices in
+      Session(
+        keys: Keychain(service: "com.ensydo.ios"),
+        folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices)
+    }
   }
+
+  /// The session with iOS's notifications: each has the other.
+  @MainActor private static func told(_ make: (Notices) -> Session) -> Session {
+    let notices = Notices()
+    let session = make(notices)
+    notices.session = session
+    // iOS holds its delegate weakly.
+    kept = notices
+    return session
+  }
+  @MainActor private static var kept: Notices?
 }
