@@ -3,7 +3,8 @@
  * one Chromium profile, one account, builds taking turns on the same origin and data.
  *
  *   TEST_INSTANCE=auto pnpm -C apps/android exec tsx ../web/dev/start-ab.ts <build-dir> <build-dir>… \
- *     [--runs 24] [--rounds 2] [--records 7700] [--throttle 1] [--out results.json] [--profile prefix]
+ *     [--runs 24] [--rounds 2] [--records 7700] [--throttle 1] [--out results.json] [--profile prefix] \
+ *     [--cold 0]
  *
  * Each build dir is a production build (`pnpm build`, then `cp -r build <dir>`). The e2e server
  * serves apps/web/build, which this points at each build in turn (a symlink: the real build/ is
@@ -13,6 +14,9 @@
  * measured reloads. The account: a CLI user with `--records` tasks shaped like a long-used
  * account's (apps/android/test/seed-many.ts: 60 % done long ago, so ~3,300 records read at start
  * for 7,700), logged in once in the browser, which syncs them all before the first round.
+ * `--cold n`: then n starts per round and build in a new browser each (its process, its code and
+ * GPU caches in memory gone; the profile on disk kept), and what the page holds 10 s after each:
+ * its renderer's own memory (/proc's PSS, so on Linux only), workers included.
  * Prints median and p90 of each step (the time from the mark before), per build.
  * Needs Postgres for the e2e server (`pnpm db:up`).
  */
@@ -21,6 +25,7 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -30,7 +35,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { chromium, type Page } from '@playwright/test';
+import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import { leaseTestInstance } from '../../../dev/test-lease';
 import { START_MARKS } from '../src/lib/telemetry-start';
 
@@ -43,6 +48,8 @@ const { values: args, positionals: builds } = parseArgs({
     out: { type: 'string' },
     /** A CPU profile of one more start per build and round: <profile>-<build>-<round>.cpuprofile */
     profile: { type: 'string' },
+    /** Starts in a new browser per build and round, with the page's memory after each */
+    cold: { type: 'string', default: '0' },
   },
   allowPositionals: true,
 });
@@ -51,6 +58,7 @@ const ROUNDS = Number(args.rounds);
 const PER = Math.ceil(Number(args.runs) / ROUNDS);
 const RECORDS = Number(args.records);
 const THROTTLE = Number(args.throttle);
+const COLD = Number(args.cold);
 
 process.env.TEST_INSTANCE ??= 'auto';
 const INSTANCE = leaseTestInstance();
@@ -171,6 +179,50 @@ const entryOf = (dir: string) =>
 
 type Marks = Record<string, number | undefined>;
 
+/** A browser on `profile`, recording the page's long tasks */
+async function browser(profile: string): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await chromium.launchPersistentContext(profile, {
+    viewport: { width: 1280, height: 800 },
+    serviceWorkers: 'allow',
+  });
+  await context.addInitScript(() => {
+    const long: PerformanceEntry[] = ((globalThis as { __long?: PerformanceEntry[] }).__long = []);
+    new PerformanceObserver((l) => long.push(...l.getEntries())).observe({
+      type: 'longtask',
+      buffered: true,
+    });
+  });
+  const page = context.pages()[0] ?? (await context.newPage());
+  if (THROTTLE > 1)
+    await (
+      await context.newCDPSession(page)
+    ).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+  return { context, page };
+}
+
+/** MB (PSS) of the largest renderer of the browser on `profile`: the page's; none off Linux */
+function rendererMemory(profile: string): number | undefined {
+  if (!existsSync('/proc/self/smaps_rollup')) return undefined;
+  const parent = new Map<string, string>();
+  const command = new Map<string, string>();
+  for (const pid of readdirSync('/proc').filter((p) => /^\d+$/.test(p)))
+    try {
+      parent.set(pid, /^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]!);
+      command.set(pid, readFileSync(`/proc/${pid}/cmdline`, 'utf8'));
+    } catch {
+      // gone meanwhile
+    }
+  const ours = (pid: string | undefined): boolean =>
+    pid !== undefined && (!!command.get(pid)?.includes(profile) || ours(parent.get(pid)));
+  const sizes = [...command]
+    .filter(([pid, c]) => c.includes('--type=renderer') && ours(pid))
+    .map(([pid]) => {
+      const kb = /^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))?.[1];
+      return Number(kb ?? 0) / 1024;
+    });
+  return sizes.length ? Math.max(...sizes) : undefined;
+}
+
 async function start(page: Page, how: 'reload' | 'goto' = 'reload'): Promise<Marks> {
   if (how === 'goto') await page.goto(BASE + '/');
   else await page.reload();
@@ -266,18 +318,7 @@ async function main() {
     });
   }
   const profile = mkdtempSync(join(tmpdir(), 'ensydo-start-ab-profile-'));
-  const context = await chromium.launchPersistentContext(profile, {
-    viewport: { width: 1280, height: 800 },
-    serviceWorkers: 'allow',
-  });
-  await context.addInitScript(() => {
-    const long: PerformanceEntry[] = ((globalThis as { __long?: PerformanceEntry[] }).__long = []);
-    new PerformanceObserver((l) => long.push(...l.getEntries())).observe({
-      type: 'longtask',
-      buffered: true,
-    });
-  });
-  const page = context.pages()[0] ?? (await context.newPage());
+  let { context, page } = await browser(profile);
   try {
     await page.goto(BASE + '/');
     const welcome = page.getByRole('button', { name: 'Log in or sign up' });
@@ -307,13 +348,10 @@ async function main() {
     );
     // Settled: the first sync's writes, tagLater and the like after the first screen
     await sleep(15_000);
-    if (THROTTLE > 1)
-      await (
-        await context.newCDPSession(page)
-      ).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
 
     const results = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
     const updates = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
+    const cold = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
     for (let round = 0; round < ROUNDS; round++) {
       for (const dir of builds) {
         const name = basename(dir);
@@ -358,6 +396,15 @@ async function main() {
           writeFileSync(`${args.profile}-${name}-${round + 1}.cpuprofile`, JSON.stringify(profile));
           await cdp.detach();
         }
+        for (let i = 0; i < COLD; i++) {
+          await context.close();
+          ({ context, page } = await browser(profile));
+          const m = deltas(await start(page, 'goto'));
+          // What the start left for later (older records, indexes) is there too by then.
+          await sleep(10_000);
+          m['memory (MB)'] = rendererMemory(profile);
+          cold.get(name)!.push(m);
+        }
         log(`${name} round ${round + 1}: ${PER} starts, rows ${results.get(name)!.at(-1)?.rows}`);
       }
     }
@@ -365,12 +412,17 @@ async function main() {
     console.log(table(results));
     console.log(`\nThe first start of each build (after an update), ${ROUNDS} per build:\n`);
     console.log(table(updates));
+    if (COLD) {
+      console.log(`\nStarts in a new browser, ${COLD * ROUNDS} per build:\n`);
+      console.log(table(cold));
+    }
     if (args.out)
       writeFileSync(
         args.out,
         JSON.stringify({
           results: Object.fromEntries(results),
           updates: Object.fromEntries(updates),
+          cold: Object.fromEntries(cold),
         }),
       );
   } finally {
