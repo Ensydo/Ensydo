@@ -470,6 +470,35 @@ with_db!(
     }
 );
 
+with_db!(
+    sends_what_it_claimed_when_a_later_batch_fails,
+    async |url: String| {
+        let w = world(&url);
+        let (user, session) = w.person("ann@example.com").await;
+        w.subscribe(user, session).await;
+        w.due_rows(user, i32::try_from(CLAIM_BATCH).unwrap()).await;
+        // In the second batch (the newest), one the database refuses to claim.
+        w.reminder(user, "bad", 0).await;
+        w.pool
+            .get()
+            .await
+            .unwrap()
+            .batch_execute(
+                "create function refuse() returns trigger language plpgsql as
+                   $$ begin raise exception 'refused'; end $$;
+                 create trigger refuse before update on reminders for each row
+                   when (new.token = 'bad') execute function refuse()",
+            )
+            .await
+            .unwrap();
+        let push = Arc::new(FakePush::default());
+        let claimed = usize::try_from(CLAIM_BATCH).unwrap();
+        assert_eq!(tick(&w, &push, None).await, claimed);
+        assert_eq!(push.count(), claimed);
+        assert_eq!(w.unsent(user).await, 1);
+    }
+);
+
 with_db!(claims_a_whole_burst_in_one_tick, async |url: String| {
     let w = world(&url);
     let (me, s) = w.person("me@example.com").await;
