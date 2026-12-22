@@ -261,3 +261,39 @@ fn a_change_makes_the_settings_record_and_the_next_merges_into_it() {
     assert_eq!(after["accent"], Value::Null);
     assert_eq!(after["held"], json!(["swipeRight"]));
 }
+
+// @feature:tasks.detail-actions
+#[test]
+fn a_detail_action_switched_on_or_off_keeps_the_others_in_the_rows_order() {
+    let mut w = World::new("u1", NOON);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Settings,
+    }));
+    w.settle();
+    let id = record_ids::settings(derive_id_key(&MASTER).unwrap().as_slice()).unwrap();
+    let switch = |w: &mut World, action: &str, on: bool| {
+        w.event(Event::Settings(SettingsEvent::DetailAction {
+            now: NOON,
+            id: action.to_owned(),
+            on,
+        }));
+        w.settle();
+    };
+    // From the fallback (`due`, `checklist`).
+    switch(&mut w, "pin", true);
+    assert_eq!(
+        w.records[&id].payload.as_ref().unwrap()["fields"]["detailActions"],
+        json!(["due", "checklist", "pin"])
+    );
+    switch(&mut w, "due", false);
+    switch(&mut w, "priority", true);
+    assert_eq!(
+        w.records[&id].payload.as_ref().unwrap()["fields"]["detailActions"],
+        json!(["priority", "checklist", "pin"])
+    );
+    let screen = w.screen(&ScreenKey::Settings);
+    assert_eq!(
+        screen["detailShown"],
+        json!(["priority", "checklist", "pin"])
+    );
+}
