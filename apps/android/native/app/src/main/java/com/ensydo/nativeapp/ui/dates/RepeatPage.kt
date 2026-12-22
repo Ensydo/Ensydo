@@ -24,9 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.SegmentRow
 import com.ensydo.nativeapp.ui.segmentColors
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -149,7 +150,7 @@ internal fun RepeatPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, back: () -> Un
 /** A row of choices, the stock M3 segmented buttons without their tick (the web's segments). */
 @Composable
 private fun Segments(tag: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(tag)) {
+    SegmentRow(options.map { it.second }, MaterialTheme.typography.labelLarge, tag) { style, padding ->
         options.forEachIndexed { i, (value, label) ->
             SegmentedButton(
                 selected = value == current,
@@ -158,7 +159,8 @@ private fun Segments(tag: String, options: List<Pair<String, String>>, current: 
                 icon = {},
                 modifier = Modifier.testTag("$tag-$value"),
                 colors = segmentColors(),
-            ) { Text(label, maxLines = 1) }
+                contentPadding = padding,
+            ) { Text(label, style = style, maxLines = 1) }
         }
     }
 }
