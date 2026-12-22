@@ -74,4 +74,23 @@ class AccountResultTest {
         )
         assertEquals(AccountNote.Failed("locked"), read("""{"outcome":"failed","code":"locked"}"""))
     }
+
+    // @feature:backup.recovery-key-new
+    @Test
+    fun aNewRecoveryKeyAndItsSave() {
+        val note = read("""{"outcome":"recoveryKey","recoveryKey":"K7QM-2P4D"}""")
+        assertTrue(note is AccountNote.NewRecoveryKey)
+        assertEquals("K7QM-2P4D", (note as AccountNote.NewRecoveryKey).key)
+        // The key stays out of logs.
+        assertEquals("NewRecoveryKey", note.toString())
+        assertEquals(AccountNote.RecoveryKeySaved, read("""{"outcome":"recoveryKeySaved"}"""))
+    }
+
+    // @feature:backup.recovery-key-check
+    @Test
+    fun theRecoveryKeyCheckAndItsSchedule() {
+        assertEquals(AccountNote.RecoveryKeyChecked(right = true), read("""{"outcome":"recoveryKeyChecked","right":true}"""))
+        assertEquals(AccountNote.RecoveryKeyChecked(right = false), read("""{"outcome":"recoveryKeyChecked","right":false}"""))
+        assertEquals(AccountNote.RecoveryCheck(due = true), read("""{"outcome":"recoveryCheck","due":true}"""))
+    }
 }

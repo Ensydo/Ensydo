@@ -43,12 +43,12 @@ class SignUpScreenshotTest {
     // @feature:account.sign-up
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun recoveryKeyLight() = capture("signup-recovery-key-light") { RecoveryKeyBody(KEY) {} }
+    fun recoveryKeyLight() = capture("signup-recovery-key-light") { RecoveryKeyBody(KEY, "a@example.com") {} }
 
     // @feature:account.sign-up
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun recoveryKeyDark() = capture("signup-recovery-key-dark") { RecoveryKeyBody(KEY) {} }
+    fun recoveryKeyDark() = capture("signup-recovery-key-dark") { RecoveryKeyBody(KEY, "a@example.com") {} }
 
     // @feature:account.sign-up-invite-only
     @Test

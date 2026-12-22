@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The recovery key in Settings: a new one, saved as text or PDF, and its check (KeySettings.svelte, RecoveryKeyForm.svelte, RecoveryCheckDialog.svelte); words from apps/web/messages. -->
+<resources>
+    <string name="action_download">Herunterladen</string>
+    <string name="status_saving">Wird gespeichert…</string>
+    <string name="settings_backup_ways">Wenn du sonst nichts hast</string>
+    <string name="settings_recovery_desc_password">Entsperrt deine Daten, falls du dein Passwort vergisst.</string>
+    <string name="keys_new">Neuer Schlüssel</string>
+    <string name="keys_recovery_intro">Ein neuer Wiederherstellungsschlüssel ersetzt den, den du hast. Bestätige zuerst, dass du es bist.</string>
+    <string name="keys_recovery_new_desc">Das ist dein neuer Wiederherstellungsschlüssel. Sobald du ihn bestätigst, funktioniert der alte nicht mehr. Ältere Sicherungen lassen sich nur mit dem alten Schlüssel öffnen, bewahr ihn also auf, bis du eine neue Sicherung gemacht hast.</string>
+    <string name="keys_recovery_save">Neuen Schlüssel verwenden</string>
+    <string name="keys_recovery_saved">Neuer Wiederherstellungsschlüssel gespeichert. Der alte entsperrt nichts mehr.</string>
+    <string name="rk_confirm">Wiederherstellungsschlüssel</string>
+    <string name="rk_confirm_title">Gib deinen Wiederherstellungsschlüssel ein</string>
+    <string name="rk_confirm_desc">Damit sicher ist, dass er gespeichert ist. Füge ihn ein oder tippe ihn: Die Bindestriche kommen von selbst.</string>
+    <string name="rk_not_same">Das ist nicht derselbe Schlüssel. Prüfe ihn und versuche es noch einmal.</string>
+    <string name="rk_save_failed">Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Dein Wiederherstellungsschlüssel stimmt weiterhin. Versuch es gleich noch mal.</string>
+    <string name="rk_show_again">Schlüssel wieder anzeigen</string>
+    <string name="rk_save_pdf">Als PDF speichern</string>
+    <string name="rk_pdf_failed">Das PDF ließ sich nicht erstellen. Kopiere den Schlüssel oder lade ihn als Textdatei herunter.</string>
+    <string name="rk_copy_failed">Kopieren hat nicht geklappt. Markiere den Schlüssel und kopiere ihn von Hand.</string>
+    <string name="rk_file_title">Ensydo-Wiederherstellungsschlüssel</string>
+    <string name="rk_file_account">Konto: %1$s</string>
+    <string name="rk_file_created">Erstellt: %1$s</string>
+    <string name="rk_file_only_way">Wenn du deine Passphrase oder dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.</string>
+    <string name="rk_file_only_way_password">Wenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.</string>
+    <string name="rk_file_keep">Bewahre ihn sicher auf, z. B. in einem Passwortmanager.</string>
+    <string name="rk_check_offer_title">Hast du deinen Wiederherstellungsschlüssel noch?</string>
+    <string name="rk_check_offer_text_password">Nur mit ihm kommst du wieder rein, wenn du dein Passwort vergisst.</string>
+    <string name="rk_check_offer_check">Prüfen</string>
+    <string name="rk_check_offer_lost">Ich finde ihn nicht</string>
+    <string name="rk_check_offer_later">Nicht jetzt</string>
+    <string name="rk_check_offer_closed">Wir fragen in einer Woche wieder.</string>
+    <string name="rk_check_title">Wiederherstellungsschlüssel prüfen</string>
+    <string name="rk_check_desc">Füge ihn ein oder tippe ihn ab. Er wird auf diesem Gerät geprüft und nirgendwohin geschickt.</string>
+    <string name="rk_check_label">Wiederherstellungsschlüssel</string>
+    <string name="rk_check_submit">Prüfen</string>
+    <string name="rk_check_wrong">Das ist nicht dein Wiederherstellungsschlüssel. Prüf ihn und versuch es noch mal, oder erstell einen neuen.</string>
+    <string name="rk_check_failed">Gerade ließ er sich nicht prüfen. Versuch es später noch mal.</string>
+    <string name="rk_check_ok">Das ist dein Wiederherstellungsschlüssel. Bewahr ihn gut auf.</string>
+</resources>
