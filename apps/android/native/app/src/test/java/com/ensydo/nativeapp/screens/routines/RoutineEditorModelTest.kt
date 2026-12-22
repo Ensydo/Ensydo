@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.routines
 
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.CustomHue
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.repeatCard
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -182,6 +184,41 @@ class RoutineEditorModelTest {
         val show = synchronized(asked) { asked[1] }
         assertEquals("show", show.getString("op"))
         assertEquals(canon(JSONObject(vm.state.value!!.draft.json)), canon(show.getJSONObject("draft")))
+    }
+
+    /** What the editor asks the core when it opens on [editing], without the time. */
+    private fun askedFor(editing: RoutineEditing): JSONObject = runBlocking {
+        var asked: JSONObject? = null
+        val screens = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {}
+            override fun routineEditor(input: String): String {
+                asked = JSONObject(input)
+                return editors.getJSONObject(3).toString()
+            }
+        }
+        val vm = RoutineEditorViewModel(screens, editing)
+        withTimeout(5000) { vm.state.first { it != null } }
+        asked!!.apply { remove("now") }
+    }
+
+    /** (The core reads these: `given` in crates/ensydo-core/tests/routine.rs.) */
+    // @feature:habits.create
+    @Test
+    fun aNewRoutineStartsWithWhatItsGiven() {
+        val idea = RoutineGiven("Water the plants", icon = "sprout", color = "green", often = GivenTimes(2, "week"))
+        assertEquals(
+            canon(JSONObject("""{"op":"start","id":null,"given":{"name":"Water the plants","icon":"sprout","color":"green",
+                "often":{"type":"times","per":"week","count":2}}}""")),
+            canon(askedFor(RoutineEditing.New(given = idea))),
+        )
+        val repeat = WhenModel.parse(JSONObject(repeatCard)).repeat
+        assertEquals(
+            canon(JSONObject("""{"op":"start","id":null,"given":{"name":"Water the plants",
+                "repeat":{"freq":"weekly","interval":2,"days":[1,3],"ownDays":[1,3],"fromDone":false}}}""")),
+            canon(askedFor(RoutineEditing.New(given = RoutineGiven("Water the plants", repeat = repeat)))),
+        )
     }
 
     @Test
