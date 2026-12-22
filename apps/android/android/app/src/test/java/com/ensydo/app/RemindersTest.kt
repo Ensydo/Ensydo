@@ -329,6 +329,23 @@ class RemindersTest : AppTest() {
     }
 
     @Test
+    fun aSnoozeSetAfterTheDoneStaysWhenItsMarkGoes() {
+        // Done, then the task reopened elsewhere and this occurrence snoozed again here: the
+        // newer snooze isn't the done one's, so the mark going doesn't take it.
+        val tomorrow = now + 24 * hour - minute
+        reminders(reminder("a", now - minute, "2026-10-20"), reminder("a", tomorrow, "2026-10-21"))
+        Reminders.done(c, "a", "2026-10-20")
+        val done = queued().single { it.getString("type") == "done" }.getString("qid")
+        Thread.sleep(5)
+        Reminders.snooze(c, "a", "2026-10-20", "a", "", Reminders.SNOOZE_SHORT)
+        Store.ack(c, JSONArray().put(done))
+        reminders(reminder("a", tomorrow, "2026-10-21"))
+        assertFalse(Reminders.isDone(c, "a", "2026-10-20"))
+        // The snooze, which stands in for the task's later reminders until it fires.
+        assertEquals(listOf("a@2026-10-20"), entries())
+    }
+
+    @Test
     fun theSnoozeOutlivesTheProcess() {
         // Only what's stored counts: a fresh arm (after a kill, a restart) still has it.
         Reminders.snooze(c, "a", "", "Call Anna", "", Reminders.SNOOZE_MORNING)

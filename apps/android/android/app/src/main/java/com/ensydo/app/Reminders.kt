@@ -217,14 +217,14 @@ object Reminders {
         val queued = Store.queue(c).objects().map { it.optString("qid") }.toSet()
         val cutoff = System.currentTimeMillis() - DONE_KEEP_MS
         val keep = JSONObject()
-        val dropped = HashSet<String>()
+        val dropped = HashMap<String, Long>()
         for (k in done.keys()) {
             val m = done.optJSONObject(k)
             val qids = m?.optJSONArray("qids") ?: JSONArray()
             val still = JSONArray()
             for (i in 0 until qids.length()) if (qids.optString(i) in queued) still.put(qids.optString(i))
             if (m == null || m.optLong("at") < cutoff || still.length() == 0) {
-                dropped.add(k)
+                dropped[k] = m?.optLong("at") ?: 0L
                 continue
             }
             keep.put(k, JSONObject().put("qids", still).put("at", m.optLong("at")))
@@ -235,12 +235,17 @@ object Reminders {
         if (dropped.isNotEmpty()) dropLocalDone(c, dropped)
     }
 
-    /** The local snoozes (not the test reminders) of the occurrences [keys] (`id|occ`). */
-    private fun dropLocalDone(c: Context, keys: Set<String>) {
+    /**
+     * The local snoozes (not the test reminders) of the occurrences [marks] (`id|occ` to when it
+     * was marked done) set no later than the Done: one set after it (the task reopened and
+     * snoozed again) stays.
+     */
+    private fun dropLocalDone(c: Context, marks: Map<String, Long>) {
         val all = local(c)
         val keep = JSONArray()
         for (r in all.objects()) {
-            if (!r.optBoolean("test") && doneKey(r.optString("id"), r.optString("occ")) in keys) continue
+            val doneAt = marks[doneKey(r.optString("id"), r.optString("occ"))]
+            if (!r.optBoolean("test") && doneAt != null && r.optLong("set") <= doneAt) continue
             keep.put(r)
         }
         if (keep.length() != all.length()) putLocal(c, keep)
@@ -283,6 +288,8 @@ object Reminders {
             JSONObject()
                 .put("id", e.id)
                 .put("at", e.at)
+                // When it was set: a Done's mark drops only what came before it (dropLocalDone).
+                .put("set", System.currentTimeMillis())
                 .put("title", e.title)
                 .put("body", e.body)
                 .put("habit", e.habit)
