@@ -118,6 +118,9 @@ fun undoText(t: UndoToast): String? {
                 copied + "\n" + stringResource(R.string.list_duplicated_left, items)
             }
         }
+        // @feature:settings.templates
+        "templateSaved" -> stringResource(R.string.toast_template_saved, t.name.ifEmpty { stringResource(R.string.untitled) })
+        "templateDeleted" -> stringResource(R.string.toast_template_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         "dated" -> stringResource(R.string.batch_date)
         // A drop in a sorted list that took its neighbour's date or priority.
         "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) } ?: stringResource(R.string.drop_no_date)
