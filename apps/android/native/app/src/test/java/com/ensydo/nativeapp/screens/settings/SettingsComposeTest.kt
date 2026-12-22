@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -342,5 +343,35 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("bar-slot-3-list-1").performClick()
         rule.waitForIdle()
         assertEquals(listOf(3 to "list-1"), picked)
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun theDetailActionSwitchesGoToTheCore() {
+        val switched = mutableListOf<Pair<String, Boolean>>()
+        rule.setContent {
+            EnsydoTheme {
+                SettingsContent(
+                    Appearance(),
+                    SettingsModel(detailOptions = listOf("due", "deadline", "pin"), detailShown = listOf("due")),
+                    remember { Chrome() },
+                    store::update,
+                    page = "appearance",
+                    onDetailAction = { id, on -> switched += id to on },
+                )
+            }
+        }
+        scrollTo("detail-actions-toggle")
+        rule.onNodeWithText("1 shown").assertExists()
+        rule.onNodeWithTag("detail-action-due").assertDoesNotExist()
+        rule.onNodeWithTag("detail-actions-toggle").performClick()
+        scrollTo("detail-action-pin")
+        rule.onNodeWithTag("detail-action-due").assertIsOn()
+        rule.onNodeWithTag("detail-action-pin").performClick()
+        rule.onNodeWithTag("detail-action-due").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("pin" to true, "due" to false), switched)
+        // Nothing shown ahead of the core.
+        rule.onNodeWithTag("detail-action-due").assertIsOn()
     }
 }
