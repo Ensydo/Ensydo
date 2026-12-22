@@ -44,6 +44,9 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.core.SyncStream
 import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.links.LinkOpener
+import com.ensydo.nativeapp.links.linkServer
+import com.ensydo.nativeapp.links.putOnClipboard
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.reminders.AlarmBook
@@ -437,6 +440,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Where the app is: the back stack. */
     val nav = Nav()
+
+    /** Links to views and tasks: where one leads, and a list's or task's to share. */
+    // @feature:views.url-links
+    val links = LinkOpener(screens, nav) {
+        _undo.value = UndoToast(undo = 0, kind = "linkUnknown", count = 0, call = "links", note = true)
+    }
+
+    /**
+     * Copies the link of list [list], or of its task [task] (the ⋯ menus' Copy link): on the
+     * account's server, the default one for "Just this device"; "Link copied" says it's done.
+     */
+    // @feature:views.url-links
+    fun copyLink(list: String, task: String? = null) {
+        val server = linkServer(state.session)
+        viewModelScope.launch {
+            val url = links.share(list, task, server) ?: return@launch
+            putOnClipboard(getApplication(), url)
+            _undo.value = UndoToast(undo = 0, kind = "linkCopied", count = 0, call = "links", note = true)
+        }
+    }
 
     /** The routine editor's sheet and its draft, kept over a rotation. */
     val routineEditor = RoutineEditorHost(screens)
@@ -1461,15 +1484,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * opens its sign-up once the cold start knows whether an account is signed in; signed in, it
      * says to log out first. A reset link (`account.forgot-password`) opens the reset the same way.
      * One for another server than the app's asks first ([UiState.linkAsk], [answerLink]).
-     * Other links are for later.
+     * Any other is a link to a view or task ([links]), opened once the app is open: on top of
+     * where the user is, or with [fresh] (the app was started with it) in place of the stack.
      */
-    fun openLink(url: String) {
+    fun openLink(url: String, fresh: Boolean = false) {
         viewModelScope.launch {
             val (link, reset) = withContext(Dispatchers.Default) {
                 joinLink(url)?.let { it to null } ?: (null to resetLink(url))
             }
             if (reset != null) return@launch openReset(reset.server, reset.token, reset.email)
-            if (link == null) return@launch
+            // @feature:views.url-links
+            if (link == null) {
+                val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+                if (ready.phase == Phase.Ready) links.open(url, fresh)
+                return@launch
+            }
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
             if (ready.session != null) {
                 state = state.copy(joinSignedIn = true)

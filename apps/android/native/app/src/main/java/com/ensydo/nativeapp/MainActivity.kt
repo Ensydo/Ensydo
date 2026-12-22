@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         // Lucide's whole set, read off the main thread now, so a list's icon the app doesn't bundle draws at once.
         lifecycleScope.launch { Icons.lucide(applicationContext) }
         // A link that opened the app; not again when the activity is only made anew (a rotation).
-        if (savedInstanceState == null) openLink(intent)
+        if (savedInstanceState == null) openLink(intent, started = true)
         // Settings › Language starts the activity again in the new language: the screens follow.
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         setContent {
@@ -128,12 +128,15 @@ class MainActivity : ComponentActivity() {
         openLink(intent)
     }
 
-    /** A VIEW intent's link goes to the view model, which reads it off the main thread. */
-    private fun openLink(intent: Intent?) {
+    /**
+     * A VIEW intent's link goes to the view model, which reads it off the main thread; [started]: the
+     * app started with it (a link to a view then takes the stack's place, so back leaves the app).
+     */
+    private fun openLink(intent: Intent?, started: Boolean = false) {
         // Reopened from Recents, Android hands over the link that first opened the app again: not a new one.
         val fresh = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
         val url = fresh?.dataString ?: return
-        ViewModelProvider(this)[AppViewModel::class.java].openLink(url)
+        ViewModelProvider(this)[AppViewModel::class.java].openLink(url, fresh = started)
     }
 
     // M on a hardware keyboard that no field typed (the web's shortcut): Move to.

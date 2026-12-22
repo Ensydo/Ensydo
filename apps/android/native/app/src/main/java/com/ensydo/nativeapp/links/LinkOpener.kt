@@ -1,0 +1,85 @@
+package com.ensydo.nativeapp.links
+
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.nav.Nav
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * Links to views and tasks the app is opened with (views.url-links, the web's routes.ts): the core
+ * reads where one leads ([LinkPlace]), the place goes on the back stack ([Nav.open]) and its task's
+ * card opens over it ([card], which the app's screens open as a tap on its row does). A task or list
+ * this device doesn't have is said so ([onUnknown]).
+ */
+// @feature:views.url-links
+class LinkOpener(
+    private val screens: ScreenSource,
+    private val nav: Nav,
+    private val onUnknown: () -> Unit,
+) {
+    private val _card = MutableStateFlow<TaskRow?>(null)
+
+    /** The task a link opened, until its card is open ([cardOpened]). */
+    val card: StateFlow<TaskRow?> = _card.asStateFlow()
+
+    /** The card of [card] opened. */
+    fun cardOpened() {
+        _card.value = null
+    }
+
+    /**
+     * Where [url] leads, read off the main thread; null without a core, or when the records
+     * weren't read in time (a start that takes that long: the link is dropped, as on the web
+     * before its data).
+     */
+    suspend fun resolve(url: String): LinkPlace? = withContext(Dispatchers.Default) {
+        val input = JSONObject().put("url", url).toString()
+        repeat(LOAD_TRIES) {
+            val place = screens.link(input)?.let { LinkPlace.parse(JSONObject(it)) } ?: return@withContext null
+            if (!place.loading) return@withContext place
+            // (The core reads every record once at the start: a cold start's link waits for it.)
+            delay(LOAD_WAIT_MS)
+        }
+        null
+    }
+
+    /**
+     * Opens [place]: its routes on top of the stack ([fresh]: in its place, so back leaves the app)
+     * and its task's card. False when it's nothing the app opens (not one of ours, or a view it has
+     * no page for without a task).
+     */
+    fun open(place: LinkPlace, fresh: Boolean): Boolean {
+        if (place.unknown) {
+            onUnknown()
+            return true
+        }
+        val routes = place.routes()
+        if (routes.isEmpty() && place.row == null) return false
+        nav.open(routes, fresh)
+        place.row?.let { _card.value = it }
+        return true
+    }
+
+    /** Reads [url] and opens it ([resolve], [open]); false when nothing opened. */
+    suspend fun open(url: String, fresh: Boolean): Boolean {
+        val place = resolve(url) ?: return false
+        return open(place, fresh)
+    }
+
+    /** The link to share of list [list], or of its task [task], on [server] (null: local data, the default server's). */
+    suspend fun share(list: String, task: String?, server: String?): String? = withContext(Dispatchers.Default) {
+        val input = JSONObject().put("list", list).put("task", task ?: JSONObject.NULL).put("server", server ?: JSONObject.NULL)
+        screens.shareLink(input.toString())?.let { ShareLink.parse(JSONObject(it)).url }
+    }
+
+    private companion object {
+        const val LOAD_TRIES = 200
+        const val LOAD_WAIT_MS = 50L
+    }
+}
