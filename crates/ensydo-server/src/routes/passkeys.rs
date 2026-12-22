@@ -369,13 +369,9 @@ pub(super) async fn delete(
 }
 
 /// Checks a signed challenge against a stored passkey; counts a failure, or starts the count
-/// over and records the use.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the three ceremonies' state, passed as routes/passkeys.ts has it"
-)]
+/// over and records the use. The counter takes a database connection of its own, so the caller
+/// gives its own back first.
 async fn assert(
-    db: &impl GenericClient,
     state: &AppRef,
     limits: &Limits,
     ip: &str,
@@ -406,8 +402,9 @@ async fn assert(
         }
     };
     limits.failures.succeed(ip).await?;
+    let db = state.pool.get().await?;
     passkeys::used(
-        db,
+        &**db,
         &passkey.info.id,
         asserted.new_counter,
         asserted.backed_up,
@@ -464,12 +461,12 @@ pub(super) async fn reauth(
     let passkey = passkeys::find(&**db, &cred_id)
         .await?
         .filter(|p| p.user_id == user_id);
+    drop(db);
     let Some(passkey) = passkey else {
         limits.failures.fail(ip).await?;
         return Err(refused(StatusCode::UNAUTHORIZED, "invalid"));
     };
     assert(
-        &**db,
         &state,
         &limits,
         ip,
@@ -479,6 +476,7 @@ pub(super) async fn reauth(
         "re-authentication",
     )
     .await?;
+    let db = state.pool.get().await?;
     auth::mark_authed(&**db, caller.session.id).await?;
     Ok(no_content())
 }
@@ -557,19 +555,22 @@ pub(super) async fn login(
     if limits.failures.blocked(ip).await? {
         return Err(too_many());
     }
-    let mut db = state.pool.get().await?;
+    let db = state.pool.get().await?;
     let Some(challenge) = passkeys::take_challenge(&**db, &flow, None).await? else {
         return Err(refused(StatusCode::BAD_REQUEST, "expired"));
     };
     let Some(passkey) = passkeys::find(&**db, &cred_id).await? else {
-        limits.failures.fail(ip).await?;
         log_unknown(&**db, credential, &cred_id).await;
+        drop(db);
+        limits.failures.fail(ip).await?;
         return Err(refused(StatusCode::UNAUTHORIZED, "unknown_passkey"));
     };
+    drop(db);
     assert(
-        &**db, &state, &limits, ip, credential, &challenge, &passkey, "sign-in",
+        &state, &limits, ip, credential, &challenge, &passkey, "sign-in",
     )
     .await?;
+    let mut db = state.pool.get().await?;
     // Removed meanwhile (a password reset): no session. The lock holds a removal back until the
     // session is there for the reset to end.
     let tx = tokio_postgres::Client::transaction(&mut db).await?;
