@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -186,7 +186,8 @@ fun TaskRow(
             .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
         // As tall as the title's first line with its 4 dp above and below, so the boxes stand level with it at any font size.
-        val firstLine = with(LocalDensity.current) { Type.rowTitle.lineHeight.toDp() } + 8.dp
+        // (Large sizes don't grow evenly: Compose scales the line with its text's size, not on its own.)
+        val firstLine = with(LocalDensity.current) { Type.rowTitle.run { fontSize.toDp() * (lineHeight.value / fontSize.value) } } + 8.dp
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 Modifier
@@ -390,9 +391,8 @@ private fun RowDetails(items: List<Detail>) {
     val c = LocalColors.current
     val quiet = c.rowDetails
     val meta = Type.rowMeta.copy(fontFeatureSettings = "tnum", lineHeight = Type.rowTitle.lineHeight)
-    Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { i, item ->
-            if (i > 0) Spacer(Modifier.width(10.dp))
+    DetailsLine(gives = { items[it] is Detail.ListName || items[it] is Detail.Tags }) {
+        for (item in items) {
             when (item) {
                 is Detail.When -> Row(verticalAlignment = Alignment.CenterVertically) {
                     for (icon in item.icons) {
@@ -412,17 +412,17 @@ private fun RowDetails(items: List<Detail>) {
                     Spacer(Modifier.width(2.dp))
                     Txt("${item.done}/${item.total}", meta, quiet)
                 }
-                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = 128.dp))
-                is Detail.Tags -> Row(verticalAlignment = Alignment.CenterVertically) {
+                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = 128.dp).testTag("row-list"))
+                is Detail.Tags -> Row(Modifier.testTag("row-tags"), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(6.dp)) { drawCircle(item.color?.let(c::tint) ?: quiet) }
                     Spacer(Modifier.width(4.dp))
-                    Txt(item.first, meta, quiet, Modifier.widthIn(max = 128.dp))
+                    Txt(item.first, meta, quiet, Modifier.weight(1f, fill = false).widthIn(max = 128.dp))
                     if (item.more > 0) {
                         Spacer(Modifier.width(4.dp))
                         Txt("+${item.more}", meta, quiet)
                     }
                 }
-                is Detail.Marks -> Row(verticalAlignment = Alignment.CenterVertically) {
+                is Detail.Marks -> Row(Modifier.testTag("row-marks"), verticalAlignment = Alignment.CenterVertically) {
                     var first = true
                     val gap = @Composable { if (!first) Spacer(Modifier.width(10.dp)); first = false }
                     if (item.unread) {
@@ -448,6 +448,37 @@ private fun RowDetails(items: List<Detail>) {
                         Ico(LucidePaths.TextAlignStart, quiet.copy(alpha = 0.7f), 12.dp)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Parts in a line, 10 dp apart and at least 22 dp tall. When they don't all fit, those that give
+ * way (the list's name, the tags) get shorter, as the web's `min-w-0` parts; the dates, counts and
+ * marks keep their width.
+ */
+@Composable
+private fun DetailsLine(gives: (Int) -> Boolean, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        val gap = 10.dp.roundToPx()
+        val placed = arrayOfNulls<Placeable>(measurables.size)
+        var room = constraints.maxWidth - gap * (measurables.size - 1)
+        measurables.forEachIndexed { i, m ->
+            if (!gives(i)) placed[i] = m.measure(Constraints(maxWidth = room.coerceAtLeast(0))).also { room -= it.width }
+        }
+        // Each gets half of what's left, or all the other one doesn't need (at most two give way).
+        val wants = IntArray(measurables.size) { if (gives(it)) measurables[it].maxIntrinsicWidth(Constraints.Infinity) else 0 }
+        measurables.forEachIndexed { i, m ->
+            if (gives(i)) placed[i] = m.measure(Constraints(maxWidth = maxOf(room / 2, room - (wants.sum() - wants[i]), 0)))
+        }
+        val parts = placed.filterNotNull()
+        val height = maxOf(22.dp.roundToPx(), parts.maxOfOrNull { it.height } ?: 0)
+        layout((parts.sumOf { it.width } + gap * (parts.size - 1)).coerceIn(0, constraints.maxWidth), height) {
+            var x = 0
+            for (p in parts) {
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width + gap
             }
         }
     }

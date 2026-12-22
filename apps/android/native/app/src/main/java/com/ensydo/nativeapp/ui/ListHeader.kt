@@ -184,11 +184,11 @@ private fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composabl
         if (onSearch != null) HeaderAction(LucidePaths.Search, stringResource(R.string.view_search), "page-search", t, shape(first = true, last = false), onSearch)
         if (onView != null) {
             Box {
-                HeaderAction(LucidePaths.Settings2, "View", "view-options", t, shape(first = onSearch == null, last = false), onView)
+                HeaderAction(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", t, shape(first = onSearch == null, last = false), onView)
                 viewMenu?.invoke()
             }
         }
-        HeaderAction(LucidePaths.EllipsisVertical, "More", "more", t, shape(first = onSearch == null && onView == null, last = true), onMore)
+        HeaderAction(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", t, shape(first = onSearch == null && onView == null, last = true), onMore)
     }
 }
 
