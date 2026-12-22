@@ -31,13 +31,19 @@ class CalendarViewModel(
     private val screens: ScreenSource,
     private val store: CalendarRangeStore = CalendarRangeStore.None,
 ) : ViewModel() {
-    private val _range = MutableStateFlow<CalendarRange?>(null)
+    // Known at once when this process read or chose it before: the calendar draws its first frame.
+    private val _range = MutableStateFlow(store.known())
 
-    /** The view chosen last on this device (the web's `ensydo:calendar-phone-range`); null until read. */
+    /**
+     * The view chosen last on this device (the web's `ensydo:calendar-phone-range`); null until read
+     * (only the first time the calendar opens after the app started).
+     */
     val range: StateFlow<CalendarRange?> = _range.asStateFlow()
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { _range.compareAndSet(null, store.range() ?: CalendarRange.Month) }
+        if (_range.value == null) {
+            viewModelScope.launch(Dispatchers.IO) { _range.compareAndSet(null, store.range() ?: CalendarRange.Month) }
+        }
     }
 
     /** The view picked in the view menu: kept for the next time the calendar opens. */
@@ -81,36 +87,48 @@ class CalendarViewModel(
 
     fun releaseLayers() = releaseKey(Route.Calendar.LAYERS_KEY)
 
+    // The events' time is the tap's, taken here: `send`'s block runs later, on the core's thread.
+
     /** Rows shown or hidden: [changes] as the layers screen gave them (a row's, a group's or everything's). */
-    fun layers(changes: LayerChanges) = screens.send {
-        JSONObject().put("feature", "calendar").put("event", "layers").put("now", System.currentTimeMillis())
-            .put("changes", changes.toJson())
+    fun layers(changes: LayerChanges) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "layers").put("now", now).put("changes", changes.toJson())
+        }
     }
 
-    /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
     /** Event [key] made a task in the Inbox (`calendar.makeTask`; the core's toast offers its Undo). */
     // @feature:calendar.events
-    fun makeTask(key: String, untitled: String) = screens.send {
-        JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", System.currentTimeMillis())
-            .put("key", key).put("untitled", untitled)
+    fun makeTask(key: String, untitled: String) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", now).put("key", key).put("untitled", untitled)
+        }
     }
 
     /** Ticks or unticks task [id] (the core's `batch` Done and Not done, as the web's `toggle`). */
     // @feature:calendar.views
-    fun setDone(id: String, done: Boolean) = screens.send {
-        JSONObject().put("feature", "batch").put("event", if (done) "complete" else "reopen").put("now", System.currentTimeMillis())
-            .put("ids", org.json.JSONArray().put(id))
+    fun setDone(id: String, done: Boolean) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "batch").put("event", if (done) "complete" else "reopen").put("now", now)
+                .put("ids", org.json.JSONArray().put(id))
+        }
     }
 
-    fun move(id: String, date: String, minute: Int?) = screens.send {
-        JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())
-            .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL)
+    /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
+    fun move(id: String, date: String, minute: Int?) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "move").put("now", now)
+                .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL)
+        }
     }
 
     /** Task [id]'s bottom edge let go at [end] minutes from midnight (unsnapped). */
-    fun resize(id: String, end: Int) = screens.send {
-        JSONObject().put("feature", "calendar").put("event", "resize").put("now", System.currentTimeMillis())
-            .put("id", id).put("end", end)
+    fun resize(id: String, end: Int) {
+        val now = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "calendar").put("event", "resize").put("now", now).put("id", id).put("end", end) }
     }
 
     private fun <T : Any> holdKey(key: String, parse: (JSONObject) -> T, nextDayAt: (T) -> Long?): StateFlow<ScreenState<*>> {
@@ -174,8 +192,11 @@ class CalendarViewModel(
 
 /** Where the calendar's view is kept between launches (this device only, as the web's). */
 interface CalendarRangeStore {
-    /** The view kept, or null for none (the first time: Month). */
+    /** The view kept, or null for none (the first time: Month). Reads storage: never on the main thread. */
     fun range(): CalendarRange?
+
+    /** The view kept, when it's known without reading storage (read or saved before in this process). */
+    fun known(): CalendarRange? = null
 
     fun save(range: CalendarRange)
 
@@ -187,17 +208,25 @@ interface CalendarRangeStore {
     }
 
     companion object {
-        /** The app's SharedPreferences (read and written off the main thread). */
+        /** The app's SharedPreferences (read and written off the main thread), the last value kept in memory too. */
         fun prefs(context: android.content.Context): CalendarRangeStore = object : CalendarRangeStore {
             private val prefs by lazy { context.getSharedPreferences("calendar", android.content.Context.MODE_PRIVATE) }
 
             override fun range() = prefs.getString(KEY, null)?.let { tag -> CalendarRange.entries.firstOrNull { it.tag == tag } }
+                .also { last = it ?: CalendarRange.Month }
+
+            override fun known() = last
 
             override fun save(range: CalendarRange) {
+                last = range
                 prefs.edit().putString(KEY, range.tag).apply()
             }
         }
 
         private const val KEY = "range"
+
+        /** The calendar's view in this process (a new calendar screen's view model starts with it). */
+        @Volatile
+        private var last: CalendarRange? = null
     }
 }

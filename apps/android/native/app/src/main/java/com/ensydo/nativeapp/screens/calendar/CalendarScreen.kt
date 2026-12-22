@@ -119,7 +119,8 @@ fun CalendarScreen(
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
-    // The view chosen last (kept on the device); nothing is drawn until it's read.
+    // The view chosen last (kept on the device); known at once but for the first open after the
+    // app started, when nothing is drawn until it's read.
     val chosen = vm.range.collectAsState().value ?: return
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
     // A day opened from the month: Day at it, not the calendar's view; Back goes to the month again.
@@ -467,6 +468,19 @@ private fun ViewMenu(
 ) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
+    // Show completed or declined tapped before the layers were read: sent once they are.
+    var pending by remember { mutableStateOf<String?>(null) }
+    // The layers are read while the menu is open (or a tap waits for them).
+    val shows = if (open || pending != null) (layersOf() as? ScreenState.Ready)?.model else null
+    val toggle = { key: String, on: Boolean ->
+        onShow(if (on) LayerChanges(emptyList(), listOf(key)) else LayerChanges(listOf(key), emptyList()))
+    }
+    LaunchedEffect(shows, pending) {
+        val key = pending ?: return@LaunchedEffect
+        val now = shows ?: return@LaunchedEffect
+        pending = null
+        toggle(key, if (key == "completed") now.completed else now.declined)
+    }
     val label = stringResource(R.string.calendar_view_menu)
     Box {
         IconButton(
@@ -493,7 +507,6 @@ private fun ViewMenu(
             }
             HorizontalDivider(color = c.border)
             if (open) {
-                val shows = (layersOf() as? ScreenState.Ready)?.model
                 // @feature:calendar.layers
                 for ((key, label, on) in listOf(
                     Triple("completed", R.string.calendar_show_completed, shows?.completed),
@@ -501,10 +514,9 @@ private fun ViewMenu(
                 )) {
                     DropdownMenuItem(
                         text = { Txt(stringResource(label), Type.row, c.foreground) },
-                        enabled = on != null,
                         onClick = {
                             open = false
-                            onShow(if (on == true) LayerChanges(emptyList(), listOf(key)) else LayerChanges(listOf(key), emptyList()))
+                            if (on == null) pending = key else toggle(key, on)
                         },
                         trailingIcon = if (on == true) {
                             { Ico(LucidePaths.Check, c.foreground, 16.dp) }
