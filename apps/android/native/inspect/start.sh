@@ -143,20 +143,34 @@ if [ "${START_RECORD:-}" = 1 ]; then
   exit 0
 fi
 
-# Which function the main thread is in, and which other threads work meanwhile, for one start.
+# What each of the app's busiest threads does during one start (threads, then stack-<name>-<thread>), and
+# what its main thread waits for (waits-<name>: the time off the processor, by stack).
 trace() {
   adb root > /dev/null && adb wait-for-device
-  leave
-  device simpleperf record -a -e cpu-clock -f 2000 -g --duration 9 -o /data/local/tmp/start.data > "$OUT/simpleperf-$1.log" 2>&1 &
-  local recorder=$!
-  sleep 1.5
-  start
-  wait "$recorder" || { tail -5 "$OUT/simpleperf-$1.log"; return 0; }
-  device simpleperf report -i /data/local/tmp/start.data --sort comm,tid --percent-limit 0.5 > "$OUT/threads-$1.txt" 2>&1 || true
-  local tid
-  tid=$(adb shell pidof "$PKG" | tr -d '\r')
-  device simpleperf report -i /data/local/tmp/start.data --tids "$tid" --children --sort symbol --percent-limit 0.7 > "$OUT/main-$1.txt" 2>&1 || true
-  device simpleperf report -i /data/local/tmp/start.data --tids "$tid" --sort dso --percent-limit 0.5 > "$OUT/main-dso-$1.txt" 2>&1 || true
+  local kind recorder pid tid thread report
+  for kind in busy waits; do
+    leave
+    local how=(-e cpu-clock -f 2000)
+    [ "$kind" = busy ] || how+=(--trace-offcpu)
+    device simpleperf record -a "${how[@]}" -g --duration 9 -o /data/local/tmp/start.data > "$OUT/simpleperf-$kind-$1.log" 2>&1 &
+    recorder=$!
+    sleep 1.5
+    start
+    echo "$kind: $line"
+    pid=$(adb shell pidof "$PKG" | tr -d '\r')
+    wait "$recorder" || { tail -5 "$OUT/simpleperf-$kind-$1.log"; continue; }
+    report=(simpleperf report -i /data/local/tmp/start.data)
+    if [ "$kind" = waits ]; then
+      device "${report[@]}" --tids "$pid" -g caller --sort comm --percent-limit 3 > "$OUT/waits-$1.txt" 2>&1 || true
+      continue
+    fi
+    device "${report[@]}" --pids "$pid" --sort comm,tid --percent-limit 1 > "$OUT/threads-$1.txt" 2>&1 || true
+    device "${report[@]}" --tids "$pid" --children --sort symbol --percent-limit 0.7 > "$OUT/stack-$1-main.txt" 2>&1 || true
+    # The four busiest: the last column is the thread's id.
+    while read -r tid thread; do
+      device "${report[@]}" --tids "$tid" --children --sort symbol --percent-limit 1 > "$OUT/stack-$1-$thread-$tid.txt" 2>&1 || true
+    done < <(tr -d '\r' < "$OUT/threads-$1.txt" | awk '/^[0-9.]+%/ && n++ < 4 { print $NF, $2 }' | tr -c 'A-Za-z0-9 \n' _)
+  done
 }
 
 : > "$OUT/starts.txt"
