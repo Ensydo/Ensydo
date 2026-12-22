@@ -136,12 +136,13 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
                     is InviteAsk.KeyChanged -> {
                         Text(stringResource(R.string.share_key_changed, ask.email))
                         Txt(stringResource(R.string.share_security_code), Type.rowMedium, c.foreground)
-                        Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("$tag-fingerprint"))
-                        Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = 3)
+                        // Whole at any text size: it's there to be compared.
+                        Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("$tag-fingerprint"), maxLines = Int.MAX_VALUE)
+                        Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                     is InviteAsk.NoAccount -> {
                         Text(stringResource(R.string.share_new_none, ask.email))
-                        Txt(stringResource(R.string.share_new_email_desc), Type.xs, c.mutedForeground, maxLines = 4)
+                        Txt(stringResource(R.string.share_new_email_desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                 }
             }

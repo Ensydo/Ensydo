@@ -63,8 +63,8 @@ internal fun SafetyCodeGroup(code: String?, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     Group(stringResource(R.string.settings_fingerprint), modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt(code ?: "…", Type.row.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.testTag("my-fingerprint"))
-            Txt(stringResource(R.string.settings_fingerprint_desc), Type.meta, c.mutedForeground, maxLines = 3)
+            Txt(code ?: "…", Type.row.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.testTag("my-fingerprint"), maxLines = Int.MAX_VALUE)
+            Txt(stringResource(R.string.settings_fingerprint_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
         }
     }
 }
