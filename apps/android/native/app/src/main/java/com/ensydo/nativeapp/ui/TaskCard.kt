@@ -472,6 +472,7 @@ fun TaskCardOverlay(
     // The same card for a new task as for an open one (Xy5okTUc).
     val edge = 6f * px
     val barBottom = Bar.bottom()
+    val barTop = barBottom + Bar.top(LocalBarShape.current)
 
     // The notes are written once typing pauses (the web's editor waits 300 ms) and when the card
     // closes or leaves the screen, so the last change is never lost and a keystroke isn't a record.
@@ -890,7 +891,7 @@ fun TaskCardOverlay(
                 // The card's title line sits on the row's: the row's title centre is 22 below its
                 // top, the card's TITLE_MID below its own.
                 is CardOrigin.Row -> o.rect.top + (22f - TITLE_MID) * px
-                is CardOrigin.Plus -> if (imeB > 0f) bottomLimit - restH else h - (barBottom.value + 66f + 13f + 60f + 12f) * px - restH
+                is CardOrigin.Plus -> if (imeB > 0f) bottomLimit - restH else h - (barTop.value + 12f) * px - restH
                 CardOrigin.None -> (h - restH) / 2.5f
             }
             val top = desiredTop.coerceIn(minTop, max(minTop, bottomLimit - restH))

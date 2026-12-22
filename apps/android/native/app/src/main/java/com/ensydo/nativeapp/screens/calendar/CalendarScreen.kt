@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
+import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,6 +79,7 @@ import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -299,6 +301,12 @@ private fun CalendarPages(
                     .clickable(onClickLabel = jump) { picking = true }
                     .testTag("calendar-title"),
             )
+            LocalPageSearch.current?.let { onSearch ->
+                val label = stringResource(R.string.view_search)
+                IconButton(onClick = onSearch, modifier = Modifier.testTag("page-search").semantics { contentDescription = label }) {
+                    Ico(LucidePaths.Search, c.foreground, 20.dp)
+                }
+            }
             ViewMenu(range, onLayers) { r ->
                 onRange(r)
                 scope.launch { pager.scrollToPage(CENTRE) }
