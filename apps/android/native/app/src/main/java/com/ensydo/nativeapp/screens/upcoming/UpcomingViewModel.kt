@@ -15,7 +15,10 @@ import com.ensydo.nativeapp.screens.smart.SmartView
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import com.ensydo.nativeapp.screens.list.ListLook
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -32,12 +35,21 @@ class UpcomingViewModel(
     private val screens: ScreenSource,
     looks: SmartLookStore? = null,
     io: CoroutineDispatcher = Dispatchers.IO,
+    /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering. */
+    tasksAdded: Flow<String> = emptyFlow(),
 ) : ViewModel() {
     private val screen = LookedScreen(
-        viewModelScope, screens, Route.Upcoming::keyOf, looks?.let { KeptLook(it, SmartView.Upcoming) }, io, { UpcomingModel.parse(it) }, { it.count },
+        viewModelScope, screens, Route.Upcoming::keyOf, looks?.let { KeptLook(it, SmartView.Upcoming) }, io, { UpcomingModel.parse(it) }, { it.count }, tasksAdded,
     )
 
     val state: StateFlow<ScreenState<UpcomingModel>> = screen.state
+
+    /** The look the key carries now (its filter's query is what's typed in the page filter). */
+    val look: StateFlow<ListLook?> = screen.look
+
+    /** What's typed in the page filter: in the key's look, never kept on the device. */
+    // @feature:views.page-filter
+    fun setQuery(query: String) = screen.setQuery(query)
 
     init {
         viewModelScope.tickAtDayEnd(screens, state.map { (it as? ScreenState.Ready)?.model?.events?.nextChangeAt })

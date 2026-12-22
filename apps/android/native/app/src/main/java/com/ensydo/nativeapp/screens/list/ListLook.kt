@@ -124,6 +124,20 @@ data class ListLook(
     /** Resets the filters (the Reset pill): the chips' choices gone, completed tasks hidden again (what's typed stays). */
     fun reset(): ListLook = copy(showDone = false, filter = filter?.withoutChips())
 
+    /** What's typed in the page filter, in the look's filter ([ListFilter.withQuery]); never kept on the device. */
+    // @feature:views.page-filter
+    fun withQuery(query: String): ListLook = copy(filter = (filter ?: ListFilter()).withQuery(query).takeIf { !it.isEmpty })
+
+    /**
+     * Task [id] was added: while the filter's on, it's shown though it may not match
+     * ([ListFilter.added]); with no filter, nothing changes.
+     */
+    // @feature:views.page-filter
+    fun withAdded(id: String): ListLook {
+        val f = filter?.takeIf { !it.isEmpty && id !in it.added } ?: return this
+        return copy(filter = f.copy(added = f.added + id))
+    }
+
     /** The look as the core's key takes it; [keep]: as the device keeps it, without the filter. */
     fun toJson(keep: Boolean = false): JSONObject = JSONObject().also { o ->
         view?.let { o.put("view", it.toJson()) }

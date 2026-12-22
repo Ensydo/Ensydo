@@ -33,6 +33,9 @@ import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.screens.list.PageFilter
+import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.ui.HeaderMenu
 import androidx.compose.runtime.Immutable
@@ -161,6 +164,8 @@ fun TodayScreen(
         }
     }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    // @feature:views.page-filter
+    val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
         TodayContent(
             state,
@@ -179,6 +184,7 @@ fun TodayScreen(
             onAllRoutines = onAllRoutines,
             noneDue = noneDue,
             onCloseHint = { hint?.close() },
+            pageFilter = pageFilter,
         )
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView, overdue = true)
@@ -217,6 +223,8 @@ fun TodayContent(
     /** What the circles say when none is due today, and the hint's ×. */
     noneDue: NoneDue = NoneDue.Hidden,
     onCloseHint: () -> Unit = {},
+    /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
+    pageFilter: PageFilter? = null,
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.date
@@ -260,6 +268,7 @@ fun TodayContent(
         Modifier.testTag(Route.Today.tag),
         flat = headerLook(),
         onView = onView,
+        underHead = pageFilter.underHead(),
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->

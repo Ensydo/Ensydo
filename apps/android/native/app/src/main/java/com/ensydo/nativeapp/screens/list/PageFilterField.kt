@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.X
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The web's pause in typing before a long page is matched again (`filter.svelte.ts`
@@ -128,6 +130,21 @@ fun rememberPageFilter(ui: Chrome, query: String, onQuery: (String) -> Unit, ava
     }
     return filter
 }
+
+/**
+ * [rememberPageFilter] for a page whose view model keeps its [look] (Today, Upcoming, the views):
+ * what's typed is the look's filter's query.
+ */
+// @feature:views.page-filter
+@Composable
+fun rememberPageFilter(ui: Chrome, look: StateFlow<ListLook?>, onQuery: (String) -> Unit, slow: Boolean = false): PageFilter {
+    val now by look.collectAsState()
+    return rememberPageFilter(ui, now?.filter?.query.orEmpty(), onQuery, slow = slow)
+}
+
+/** The page filter's field while it's open, for a [com.ensydo.nativeapp.ui.Page]'s `underHead`; null while it's closed. */
+// @feature:views.page-filter
+fun PageFilter?.underHead(): (@Composable () -> Unit)? = this?.takeIf { it.open }?.let { f -> { PageFilterField(f) } }
 
 /** ⋮'s Filter tasks (the web's `menu-filter`), while a page on screen offers it ([Chrome.pageFilter]); [onPicked] closes ⋮. */
 // @feature:views.page-filter

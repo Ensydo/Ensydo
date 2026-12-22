@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -33,7 +35,9 @@ class KeptLook(val store: SmartLookStore, val view: SmartView)
  * ([keyOf]), so the old one is let go and the new one watched while [state] keeps the last model
  * until the core's next arrives. The window is asked for before a key is watched, around the rows
  * of the last key (a new look keeps the page where it was scrolled); [window] moves it.
- * [count] is a model's item count, -1 when the core sent it whole.
+ * [count] is a model's item count, -1 when the core sent it whole. What's typed in the page filter
+ * ([setQuery]) and the tasks added while it's on ([tasksAdded]) ride in the look's filter for the
+ * session, never kept.
  */
 class LookedScreen<T : Any>(
     private val scope: CoroutineScope,
@@ -43,6 +47,7 @@ class LookedScreen<T : Any>(
     io: CoroutineDispatcher,
     private val parse: (JSONObject) -> T,
     private val count: (T) -> Int,
+    tasksAdded: Flow<String> = emptyFlow(),
 ) {
     /** One at a time, so the last write is the one that stays. */
     private val io = io.limitedParallelism(1)
@@ -54,6 +59,9 @@ class LookedScreen<T : Any>(
     private val _state = MutableStateFlow<ScreenState<T>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<T>> = _state.asStateFlow()
 
+    /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
+    @Volatile private var typed = ""
+
     /** The key shown now and the window asked of it (the core's items, from to before to). */
     private class Asked(val key: String, val from: Int, val to: Int)
 
@@ -61,7 +69,10 @@ class LookedScreen<T : Any>(
     private val asked = AtomicReference<Asked?>(null)
 
     init {
-        if (kept != null) scope.launch(this.io) { _look.value = kept.store.look(kept.view) }
+        // What was typed before the look was read (a restored filter field) isn't dropped.
+        if (kept != null) scope.launch(this.io) { _look.value = kept.store.look(kept.view).withQuery(typed) }
+        // @feature:views.page-filter
+        scope.launch(this.io) { tasksAdded.collect(::keepAdded) }
         scope.launch(Dispatchers.Default) {
             _look.filterNotNull().map(keyOf).distinctUntilChanged().collectLatest { key ->
                 val last = asked.get()
@@ -123,10 +134,10 @@ class LookedScreen<T : Any>(
         }
     }
 
-    /** Sets the look and keeps it on the device. */
+    /** Sets the look and keeps it on the device (without its filter: the session's). */
     fun setLook(next: ListLook) {
         _look.value = next
-        kept?.let { k -> scope.launch(io) { k.store.saveLook(k.view, next) } }
+        kept?.let { k -> scope.launch(io) { k.store.saveLook(k.view, next.copy(filter = null)) } }
     }
 
     /** A View options choice: the full config; null (Reset) clears it, the core's defaults for the view apply. */
@@ -144,6 +155,19 @@ class LookedScreen<T : Any>(
     fun setDoneMode(mode: DoneMode) {
         val look = _look.value ?: return
         setLook(look.withDoneMode(mode))
+    }
+
+    /** What's typed in the page filter: in the look's filter, not written to the device. */
+    // @feature:views.page-filter
+    fun setQuery(query: String) {
+        typed = query
+        _look.update { look -> look?.withQuery(query) }
+    }
+
+    /** Task [id] was added: shown while the filter's on, though it may not match ([ListLook.withAdded]). */
+    // @feature:views.page-filter
+    fun keepAdded(id: String) {
+        _look.update { look -> look?.withAdded(id) }
     }
 
     private companion object {

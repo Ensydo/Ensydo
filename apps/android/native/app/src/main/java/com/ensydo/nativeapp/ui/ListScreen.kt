@@ -192,6 +192,11 @@ fun Page(
     flat: String? = null,
     /** The header stays put, with these in and under it ([flat] is off then); null: it scrolls away. */
     pin: PagePin? = null,
+    /**
+     * Drawn under the title, in the header's item (the page filter's field, while it's open), so
+     * the rows' indices stay put.
+     */
+    underHead: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -303,14 +308,16 @@ fun Page(
             modifier = Modifier.fillMaxSize().testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + nav),
         ) {
-            item(key = "header") {
+            item(key = "header") { Column {
                 if (flat != null && pin == null) {
                     FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
-                    return@item
+                    underHead?.invoke()
+                    return@Column
                 }
                 // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
                 if (pin == null) header() else Spacer(Modifier.height(1.dp))
-            }
+                underHead?.invoke()
+            } }
 
             // A sync a limit held back says so under the title, until it's closed or a sync gets through.
             notice?.let { n -> item(key = "sync-notice") { SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) } }

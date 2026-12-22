@@ -18,7 +18,7 @@ fun RouteScope.todayRoutes() {
         val context = LocalContext.current.applicationContext
         TodayScreen(
             // The routines' fold is kept with the lists' folded sections; Today's look on this device (4jaNp1Lu).
-            vm = LocalContext.current.let { context -> viewModel { TodayViewModel(vm.screens, PrefsListStore(context), PrefsSmartLookStore(context)) } },
+            vm = LocalContext.current.let { context -> viewModel { TodayViewModel(vm.screens, PrefsListStore(context), PrefsSmartLookStore(context), tasksAdded = vm.addEnds.added) } },
             // @feature:habits.today-strip
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
             local = state.session == null,
