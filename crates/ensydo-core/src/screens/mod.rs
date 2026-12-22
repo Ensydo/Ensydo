@@ -1104,9 +1104,10 @@ impl Screens {
 }
 
 /// A screen built with the stored spaces ([`Screens::spaces`]): a routine's Move and Share
-/// sheets, Browse (its areas' owners and people), a list (its Move to area) and a routine's
-/// details (whose a watched one is: its list's owner) and the Routines page (the lists the user
-/// doesn't own: their routines are Shared with me).
+/// sheets, Browse, an area and the calendar's layers (the areas' owners and people), a list (its
+/// Move to area), a routine's details (whose a watched one is: its list's owner), the Routines page
+/// (the lists the user doesn't own: their routines are Shared with me) and the alarms (no nudge for
+/// a list the user only watches).
 fn needs_spaces(key: &ScreenKey) -> bool {
     matches!(
         key,
@@ -1117,6 +1118,9 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::List { .. }
             | ScreenKey::Routine { .. }
             | ScreenKey::Routines { .. }
+            | ScreenKey::Area { .. }
+            | ScreenKey::CalendarLayers
+            | ScreenKey::Alarms
     )
 }
 
