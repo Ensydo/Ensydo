@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's (or an area's) Share sheet, its people (ShareDialog.svelte, share/PendingInvites.svelte, LeaveListDialog.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="share_you">du</string>
+    <string name="share_owner">Besitzer</string>
+    <string name="share_member">Kann bearbeiten</string>
+    <string name="share_pending_watch">Zum Zuschauen eingeladen</string>
+    <string name="share_remove">%1$s entfernen</string>
+    <string name="share_remove_title">%1$s aus „%2$s“ entfernen?</string>
+    <string name="share_remove_desc">Die Person verliert die Aufgaben der Liste. Du kannst sie wieder einladen.</string>
+    <string name="share_area_remove_desc">Die Person verliert die Listen des Bereichs und ihre Aufgaben. Du kannst sie wieder einladen.</string>
+    <string name="share_remove_confirm">Entfernen</string>
+    <string name="share_only_you">Bisher nur du.</string>
+    <string name="share_leave">Liste verlassen</string>
+    <string name="share_make_owner">Zum Besitzer machen</string>
+    <string name="share_make_owner_title">%1$s zum Besitzer machen?</string>
+    <string name="share_make_owner_desc">Er oder sie kann dann Leute entfernen und „%1$s“ löschen. Du bleibst in der Liste und kannst weiter bearbeiten, aber niemanden mehr entfernen und die Liste nicht löschen.</string>
+    <string name="share_area_make_owner_desc">Er oder sie kann dann Leute entfernen und „%1$s“ löschen. Du bleibst im Bereich und kannst weiter bearbeiten, aber niemanden mehr entfernen und den Bereich nicht löschen. Seine Listen, die dir gehören, gehen mit.</string>
+    <string name="share_make_owner_confirm">Zum Besitzer machen</string>
+    <string name="share_withdraw">Zurückziehen</string>
+    <string name="share_details_label">Details zu %1$s</string>
+    <string name="share_key_changed_short">Ihr Schlüssel hat sich seit dem letzten Teilen geändert.</string>
+    <string name="share_leave_more">Liste verlassen…</string>
+    <string name="leave_desc">Ihre Aufgaben verschwinden von deinen Geräten. %1$s kann dich wieder einladen.</string>
+    <string name="leave_desc_owner">Ihre Aufgaben verschwinden von deinen Geräten. Der Besitzer kann dich wieder einladen.</string>
+    <string name="agent_badge">Agent</string>
+    <string name="share_area_desc">Wen du hinzufügst, kann seine Listen und ihre Aufgaben sehen und bearbeiten.</string>
+    <string name="share_area_already_member">Die Person ist schon in dem Bereich.</string>
+    <string name="share_role_label">%1$s: %2$s</string>
+</resources>

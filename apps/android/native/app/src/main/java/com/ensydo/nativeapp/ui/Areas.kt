@@ -47,6 +47,7 @@ import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.UserPlus
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What an area's ⋯ sends (the core's `lists` events, off the main thread). */
@@ -63,6 +64,9 @@ sealed interface AreaPick {
     data class Move(val up: Boolean) : AreaPick
     data object Archive : AreaPick
     data object Delete : AreaPick
+
+    /** Share… (the web's list menu, an area's too): its Share sheet. */
+    data object Share : AreaPick
 }
 
 /** The question an area's Archive or Delete asks when lists are inside it ([inside]: their names). */
@@ -80,6 +84,9 @@ class AreaMenus(val actions: AreaActions) {
     var open by mutableStateOf<String?>(null)
     var ask by mutableStateOf<AreaAsk?>(null)
 
+    /** The area whose Share sheet is open. */
+    var sharing by mutableStateOf<BrowseArea?>(null)
+
     /** The sheet's pick for [area]: a Move goes to the place next to its own (the core's [BrowseArea.movable]). */
     fun pick(area: BrowseArea, p: AreaPick) {
         open = null
@@ -90,6 +97,7 @@ class AreaMenus(val actions: AreaActions) {
             is AreaPick.Move -> area.movable?.let { m -> actions.move(id, if (p.up) m.at - 1 else m.at + 1) }
             AreaPick.Archive -> if (area.inside.isEmpty()) actions.archive(id, false) else ask = asked(trash = false)
             AreaPick.Delete -> if (area.inside.isEmpty()) actions.trash(id, false) else ask = asked(trash = true)
+            AreaPick.Share -> sharing = area
         }
     }
 
@@ -143,11 +151,11 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
 /**
  * An area's ⋯ (the web's area menu in a `MenuSheet`, here the app's stock sheet): its name, then
  * Edit area, Move up and Move down where [BrowseArea.movable] allows, and Archive and Delete when
- * the user owns it ([BrowseArea.mine]; a member's Leave isn't in this app yet).
+ * the user owns it ([BrowseArea.mine]), and Share… when [canShare] (a member leaves from there).
  */
 // @feature:areas.manage
 @Composable
-fun AreaMenu(area: BrowseArea, onPick: (AreaPick) -> Unit) {
+fun AreaMenu(area: BrowseArea, canShare: Boolean = false, onPick: (AreaPick) -> Unit) {
     val c = LocalColors.current
     val movable = area.movable
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("area-menu-sheet")) {
@@ -158,6 +166,9 @@ fun AreaMenu(area: BrowseArea, onPick: (AreaPick) -> Unit) {
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
         Item(LucidePaths.Pencil, stringResource(R.string.area_edit), c.foreground, "area-edit") { onPick(AreaPick.Edit) }
+        // Share… (signed in): inviting to an area shares its lists.
+        // @feature:share.area
+        if (canShare) Item(LucidePaths.UserPlus, stringResource(R.string.share_list), c.foreground, "area-share") { onPick(AreaPick.Share) }
         if (movable != null && !movable.first) {
             Item(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "area-move-up") { onPick(AreaPick.Move(up = true)) }
         }
