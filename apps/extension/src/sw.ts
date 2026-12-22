@@ -200,8 +200,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, respond) => {
-  // Only the extension's own pages.
-  if (sender.id !== chrome.runtime.id) return;
+  // Only the extension's own pages: not its scripts running in a web page either (clip.js), whose
+  // process is that page's.
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
   switch (message.type) {
     case 'run':
       void run();

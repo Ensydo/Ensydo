@@ -43,6 +43,8 @@ flowchart TD
   class A evil
   style B fill:url(https://tracker.example/style.png)
   linkStyle 0 stroke:url(https://tracker.example/link.png)`,
+  'image node': `flowchart TD
+  A@{ img: "https://tracker.example/node.png", label: "Image", w: 60, h: 60 } --> B`,
   'sequence links': `sequenceDiagram
   participant A
   link A: Home @ javascript:alert('link')
@@ -53,7 +55,10 @@ flowchart TD
     child[<script>alert('mind2')</script>]`,
 };
 
-/** Fails the test on any dialog or request leaving the page's origin. */
+/**
+ * Fails the test on any dialog or request leaving the page's origin. (One the content security
+ * policy stopped never left: Mermaid measures an image node's picture while it draws.)
+ */
 function watch(page: Page) {
   const seen: string[] = [];
   page.on('dialog', (d) => {
@@ -64,6 +69,10 @@ function watch(page: Page) {
     const url = new URL(r.url());
     if (url.protocol !== 'data:' && url.host !== new URL(page.url()).host)
       seen.push(`request: ${r.url()}`);
+  });
+  page.on('requestfailed', (r) => {
+    const at = seen.indexOf(`request: ${r.url()}`);
+    if (at >= 0 && r.failure()?.errorText === 'csp') seen.splice(at, 1);
   });
   return seen;
 }

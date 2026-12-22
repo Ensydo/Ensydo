@@ -24,8 +24,9 @@ export function resolveAsset(root: string, url: string): string | null {
 /**
  * The Content-Security-Policy of the app's pages: like the web app's (the server's
  * static_files.rs), only the bundle's own scripts and index.html's inline ones (by hash) run.
- * Unlike there, the API is another origin, chosen by the user: fetches and images may go to any
- * server.
+ * Unlike there, the API is another origin, chosen by the user: fetches may go to any server.
+ * Pictures and sound come from the app or from files opened on the device, so nothing a task
+ * holds makes the app ask another server for one.
  */
 export function contentSecurityPolicy(inlineHashes: string[]): string {
   return [
@@ -33,8 +34,8 @@ export function contentSecurityPolicy(inlineHashes: string[]): string {
     `script-src 'self' 'wasm-unsafe-eval' ${inlineHashes.join(' ')}`.trim(),
     "style-src 'self' 'unsafe-inline'",
     "connect-src 'self' https: http:",
-    "img-src 'self' data: blob: https: http:",
-    "media-src 'self' blob: https: http:",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
