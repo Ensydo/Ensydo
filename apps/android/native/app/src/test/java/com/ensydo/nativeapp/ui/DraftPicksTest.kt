@@ -37,7 +37,10 @@ class DraftPicksTest {
             if (edit != null) fields.put("taps", taps + edit.getString("pick")[0])
             val priority = if (edit?.getString("pick") == "priority") edit.getInt("priority") else 0
             val row = JSONObject().put("id", "").put("title", "").put("done", false).put("priority", priority)
-            return JSONObject().put("picks", fields).put("card", JSONObject().put("row", row)).toString()
+            // A `~garden` in the title sends it there (the core's `goes`).
+            val text = i.optJSONObject("title")?.getJSONObject("input")?.optString("text").orEmpty()
+            return JSONObject().put("picks", fields).put("card", JSONObject().put("row", row))
+                .put("goes", if ("~garden" in text) "garden" else JSONObject.NULL).toString()
         }
     }
 
@@ -80,6 +83,21 @@ class DraftPicksTest {
         picks.close()
         picks.tag("x", true)
         assertEquals(settled, runBlocking { picks.settled() })
+        job.cancel()
+    }
+
+    /** A `~list` in the title: the card's place says where it goes, the note's marks read as a note's. */
+    // @feature:tasks.quick-add-parsing
+    @Test
+    fun theTitlesListIsWhereItGoes() {
+        val core = Core()
+        val job = Job()
+        val picks = DraftPicks(core, "inbox", JSONObject().put("from", "other"), CoroutineScope(job), now = { 1L }, note = true)
+        picks.retitle("Mow ~garden", emptyList())
+        until { picks.goes == "garden" }
+        assertEquals(true, core.inputs.last().getJSONObject("title").getJSONObject("input").getBoolean("note"))
+        picks.retitle("Mow", emptyList())
+        until { core.inputs.size == 3 && picks.goes == null }
         job.cancel()
     }
 }

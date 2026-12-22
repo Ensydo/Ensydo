@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import com.ensydo.nativeapp.ui.AreaMove
+import com.ensydo.nativeapp.ui.Beside
 import com.ensydo.nativeapp.ui.UnshareFailed
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
@@ -2161,10 +2162,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Quick add's marks on a new task's [text] as typed, but for the words kept as text ([ignored]). */
-    suspend fun quickMarks(text: String, ignored: List<String>): List<QuickMark> {
+    suspend fun quickMarks(text: String, ignored: List<String>, note: Boolean = false): List<QuickMark> {
         val at = now()
         return withContext(Dispatchers.Default) {
-            val input = JSONObject().put("text", text).put("ignored", JSONArray(ignored)).put("now", at).put("note", false).toString()
+            val input = JSONObject().put("text", text).put("ignored", JSONArray(ignored)).put("now", at).put("note", note).toString()
             driver?.quickAdd(input)?.let(QuickMark::parse).orEmpty()
         }
     }
@@ -2174,13 +2175,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * (dates, #tags, ~lists), picks the list, the place at its end and the id, writes the task and
      * asks for a push. Added from the open list; the Inbox when none is open.
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null) {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null) {
         if (title.isBlank() || unlockedAs == null) return
-        val from = addedFrom(section, spot)
+        val from = addedFrom(section, spot, beside)
         val at = now()
         addEnds.sent()
         driver?.send {
-            val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", false)
+            val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)
             JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from).put("notebooks", JSONArray())
                 .apply { if (draft != null) put("draft", draft.json()) }
         }
@@ -2191,7 +2192,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Today (the Inbox, starting today), Upcoming (the Inbox, from tomorrow), Someday (the Inbox,
      * put off), a tag's view (the Inbox, with the tag), else the Inbox.
      */
-    fun addedFrom(section: String? = null, spot: CalendarSpot? = null): JSONObject {
+    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null): JSONObject {
         val route = nav.current
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         return when {
@@ -2200,6 +2201,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             space != null -> JSONObject().put("from", "list").put("id", space).apply {
                 // A board's column: at its end (the core's `Place`; "" is no section).
                 if (section != null) put("place", JSONObject().put("section", section.ifEmpty { JSONObject.NULL }))
+                // Right above or below a task (+ dragged in, Shift+Enter's next task), in its section.
+                if (beside != null) put("place", (optJSONObject("place") ?: JSONObject().put("section", JSONObject.NULL)).put("beside", JSONObject().put("id", beside.id).put("before", beside.before)))
             }
             route == Route.Today -> JSONObject().put("from", "today")
             route == Route.Upcoming -> JSONObject().put("from", "upcoming")

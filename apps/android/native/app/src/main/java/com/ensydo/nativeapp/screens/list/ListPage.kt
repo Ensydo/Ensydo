@@ -313,6 +313,8 @@ fun ListContent(
     val menus = remember(sections) { sections?.let(::SectionMenus) }
     // A section added from a column's ⋯ opens for renaming once the core has made it.
     LaunchedEffect(menus) { menus?.let { m -> m.actions.added.collect { m.added(it) } } }
+    // @feature:tasks.add-hold-menu
+    AddSectionHere(ui, menus?.takeIf { model?.canAddSection == true })
     val density = LocalDensity.current
     val inset = pageInset()
     val line = pageLine()

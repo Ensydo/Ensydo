@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -492,6 +493,7 @@ fun BarLayer(
             }
         }
 
+        PlusDropLine(ui.plusDrop)
         if (hold > 0f || ui.holdMenu) {
             HoldMenu(
                 ui = ui,
@@ -992,6 +994,7 @@ private fun PlusButton(
     val top = Ok.mix(Color.White, c.primary, 0.02f)
     val newTask = stringResource(R.string.new_task)
     val barShape = LocalBarShape.current
+    val holdLabel = stringResource(R.string.header_add)
     Box(
         modifier
             .size(Bar.plus(barShape))
@@ -1002,6 +1005,11 @@ private fun PlusButton(
                 contentDescription = newTask
                 onClick(label = newTask) {
                     tap()
+                    true
+                }
+                // A screen reader's long press opens the picks too (the web's contextmenu on +).
+                onLongClick(label = holdLabel) {
+                    ui.holdMenu = true
                     true
                 }
             }
@@ -1035,7 +1043,12 @@ private fun PlusButton(
                         }
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) {
-                            if (!held && !moved) {
+                            // @feature:tasks.add-drag-plus
+                            val drop = ui.plusDrop
+                            ui.plusDrop = null
+                            if (moved && drop != null) {
+                                ui.onPlusDrop(drop.beside)
+                            } else if (!held && !moved) {
                                 tap()
                             } else if (held) {
                                 val key = ui.picks.lit
@@ -1048,6 +1061,13 @@ private fun PlusButton(
                             break
                         }
                         if (!held && (ch.position - down.position).getDistance() > slop) moved = true
+                        // Dragged into the list: the line where its task would go, while it's above +.
+                        if (moved && ui.plusDrops) {
+                            ch.consume()
+                            val root = coords[0]?.localToRoot(ch.position) ?: ch.position
+                            val above = coords[0]?.boundsInRoot()?.top ?: 0f
+                            ui.plusDrop = if (root.y < above) plusDropAt(ui.rowBounds, root) else null
+                        }
                         if (held) {
                             ch.consume()
                             val root = coords[0]?.localToRoot(ch.position) ?: ch.position
@@ -1059,6 +1079,7 @@ private fun PlusButton(
                         }
                     }
                     pressed = false
+                    ui.plusDrop = null
                 }
             },
     ) {
@@ -1085,13 +1106,8 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
     val plusR = Bar.plus(LocalBarShape.current) / 2
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    val rows = listOf(
-        Triple("add:section", stringResource(R.string.add_kind_section), LucidePaths.Rows3),
-        Triple("add:ask", stringResource(R.string.add_kind_ask), LucidePaths.MessageCircleQuestionMark),
-        Triple("add:routine", stringResource(R.string.add_kind_habit), LucidePaths.Repeat),
-        Triple("add:note", stringResource(R.string.add_kind_note), LucidePaths.StickyNote),
-        Triple("add:task", stringResource(R.string.add_kind_task), LucidePaths.Square),
-    )
+    // @feature:tasks.add-hold-menu
+    val rows = holdRows(ui.addSection != null).map { (key, label, icon) -> Triple(key, stringResource(label), icon) }
     Box(
         modifier
             .width(208.dp)
@@ -1130,12 +1146,24 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
                 ) {
                     Ico(icon, c.foreground, 20.dp)
                     Spacer(Modifier.width(12.dp))
-                    Txt(label, Type.rowSemibold.copy(fontSize = Type.input.fontSize), c.foreground)
+                    Txt(label, Type.rowSemibold.copy(fontSize = Type.input.fontSize), c.foreground, Modifier.testTag("hold-" + key.removePrefix("add:")))
                 }
             }
         }
     }
 }
+
+/**
+ * + held's rows, top to bottom (AddHoldMenu.svelte): Section where the list on screen can get one,
+ * Ask, Routine, Note, Task (nearest the thumb). Their keys, labels and icons.
+ */
+internal fun holdRows(section: Boolean): List<Triple<String, Int, List<String>>> = listOfNotNull(
+    if (section) Triple("add:section", R.string.add_kind_section, LucidePaths.Rows3) else null,
+    Triple("add:ask", R.string.add_kind_ask, LucidePaths.MessageCircleQuestionMark),
+    Triple("add:routine", R.string.add_kind_habit, LucidePaths.Repeat),
+    Triple("add:note", R.string.add_kind_note, LucidePaths.StickyNote),
+    Triple("add:task", R.string.add_kind_task, LucidePaths.Square),
+)
 
 /** The hold menu's surface: shadow and fill on the shape morphing from the +'s circle. */
 private fun Modifier.drawBehindRect(g: Float, bounds: Rect, plusCenter: Offset, r0: Float, px: Float, c: EnsydoColors): Modifier =
