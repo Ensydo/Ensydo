@@ -80,5 +80,47 @@
     "checking": false,
     "error": "invalid_url",
     "done": false
-  }
+  },
+  "notifyChoices": [
+    {
+      "value": "off",
+      "before": null
+    },
+    {
+      "value": "alarms",
+      "before": null
+    },
+    {
+      "value": "0",
+      "before": null
+    },
+    {
+      "value": "10",
+      "before": {
+        "kind": "before",
+        "amount": 10,
+        "unit": "minute",
+        "time": null
+      }
+    },
+    {
+      "value": "30",
+      "before": {
+        "kind": "before",
+        "amount": 30,
+        "unit": "minute",
+        "time": null
+      }
+    },
+    {
+      "value": "60",
+      "before": {
+        "kind": "before",
+        "amount": 1,
+        "unit": "hour",
+        "time": null
+      }
+    }
+  ],
+  "allDayAt": "09:00"
 }

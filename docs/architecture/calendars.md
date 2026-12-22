@@ -71,17 +71,28 @@ logging or reading them, and only for calendars the user agreed to
   `time` as `eventTime(e, day)` sees it, found in one pass over the week), their `count` and
   `nextChangeAt` (an event's end or midnight), also in its windowed head. A tick that only ends an
   event works out the events of Today and Upcoming again, not their tasks. The `calendars` screen
-  has Settings' states (each calendar's short link, notify and how long ago it was fetched; the
-  colour a new one gets; the form's `check`); `refreshCalendars` is Refresh.
+  has Settings' states (each calendar's short link, notify, notifyAllDay and how long ago it was
+  fetched; the colour a new one gets; the form's `check`; the notify choices `notifyChoices`, each
+  with its minutes said as a reminder's, and `allDayAt`); `refreshCalendars` is Refresh. The
+  `alarms` screen carries the event reminders (`events`, `alarms::EventAlarm`):
+  `calendars::event_alarms` runs the kernel's `event_reminders` (`eventReminders` as
+  `storeReminders` calls it, the declined events left out) over what's parsed of the shown
+  calendars that notify, 12 h back to `REMINDER_HORIZON_DAYS` ahead as the task reminders, each
+  with its instant (an all-day one's 9:00 also as a floating wall-clock time), its title,
+  calendar, location and start as a day fact from the reminder's day, which the shell words
+  (`eventLine`). Until the kept files are read the alarms aren't published (while a shown calendar
+  notifies), so a cold start doesn't arm past an event. A fetch or a change to a calendar's record
+  works the alarms out again, so a calendar set to off, hidden or removed loses its alarms.
   `tryCalendar` checks a link the way Settings does, through the same `fetch` effect (with
   `id: ""` for a new one): `invalid_url` without asking, `offline`, a fetch's code, `other`
   (the shell failed otherwise) or `not_calendar` as the check's `error`; once it parses, the core writes the calendar (`create`:
   the link with `webcal://` as `https://`, `viaServer: false`, named as on the web, ordered last)
   or the new link, and the check is `done`. An answer after `forgetCalendarCheck` (the form
   closed) or a newer try writes nothing. The `calendar` feature's `update` (name, colour, hidden,
-  inToday, notify; an unchanged name isn't written), `remove` and `restore` (Undo) write the
-  record. Checked against the web
-  by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`).
+  inToday, notify, notifyAllDay; an unchanged name isn't written), `remove` and `restore` (Undo)
+  write the record. Checked against the web
+  by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`:
+  Today's events and, per case, the event reminders `eventReminders` gives).
   The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
   limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
   at `wakeAt` only while it's on screen (no background work); Today and Upcoming draw their
@@ -89,8 +100,11 @@ logging or reading them, and only for calendars the user agreed to
   day's heading), tick at `nextChangeAt` and open an event's details sheet (`EventHold.kt`). The
   Schedule doesn't fold there yet: the web keeps `schedule:today` and `schedule:upcoming` in the
   folded keys, which the core has no view option for. Its Settings › Calendars
-  (`screens/settings/CalendarsScreen.kt`) adds, changes (name, colour, Show, In Today, link),
-  refreshes and removes (Undo) calendars; the notify settings aren't there yet.
+  (`screens/settings/CalendarsScreen.kt`) adds, changes (name, colour, Show, In Today,
+  notifications from a stock M3 menu, all-day events, link), refreshes and removes (Undo)
+  calendars. Event reminders fire through the task reminders' pipeline (`AlarmsModel` parses
+  `events`, `EventNotices` shows them: the title, `eventLine`, the calendar's name; no Done or
+  Snooze, a tap opens the app), so they fire with the app closed.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,
   `{"screen":"calendar","month":"YYYY-MM"}`), swiped month to month; the shell only fits each
   day's chips into its row.

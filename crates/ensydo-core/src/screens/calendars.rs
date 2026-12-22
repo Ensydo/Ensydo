@@ -24,7 +24,10 @@ use std::sync::Arc;
 
 use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
 use ensydo_kernel::dates::add_days;
-use ensydo_kernel::event_reminders::event_notify_of;
+use ensydo_kernel::event_reminders::{
+    ALL_DAY_AT, EVENT_NOTIFY, EventOccurrence, MAX_EVENT_REMINDERS, NotifySetting,
+    NotifyingCalendar, Occurrence, event_notify_of, event_reminders,
+};
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
@@ -1213,6 +1216,97 @@ pub(super) fn between<'a>(
     out
 }
 
+/// Whether the event reminders are known: no shown calendar notifies, or the kept files have been
+/// read (before that, [`event_alarms`] would leave a notifying calendar's events out).
+pub(super) fn events_known(s: &Calendars, view: &ViewData) -> bool {
+    s.cache == Cache::Read
+        || !calendars_of(view)
+            .iter()
+            .any(|c| !c.hidden && c.notify != "off")
+}
+
+/// `Calendars.storeReminders`' `eventReminders` (`event-reminders.ts`, the kernel's
+/// [`event_reminders`]): the event reminders of the shown calendars that notify, from `from` up
+/// to `days` ahead, the nearest [`MAX_EVENT_REMINDERS`], but for the events the user declined
+/// (`Calendars.declined`), as the kernel's JSON (`EventReminder`). From what's parsed (never
+/// parses): a hidden, removed or `off` calendar has none, so its alarms go.
+pub(super) fn event_alarms(
+    s: &Calendars,
+    view: &ViewData,
+    cx: &Cx,
+    from: f64,
+    days: f64,
+) -> Vec<serde_json::Map<String, Value>> {
+    let mut input: Vec<(NotifyingCalendar, Vec<EventOccurrence>)> = Vec::new();
+    let mut declined: Vec<Vec<bool>> = Vec::new();
+    for c in calendars_of(view) {
+        // (The kernel passes these over too: not copied for nothing.)
+        if c.hidden || c.notify == "off" {
+            continue;
+        }
+        let Some(parsed) = s.parsed.get(&c.id) else {
+            continue;
+        };
+        let own = own_of(&c, parsed, cx.email.as_deref());
+        let when = |w: &When| match w {
+            When::Ms(ms) => ensydo_kernel::js::num_value(*ms),
+            When::Date(d) => Value::from(d.as_str()),
+        };
+        let occurrences: Vec<EventOccurrence> = parsed
+            .occurrences
+            .iter()
+            .map(|o| EventOccurrence {
+                key: o.key.clone(),
+                title: Value::from(o.title.as_str()),
+                end: when(&o.end),
+                location: o.location.as_deref().map_or(Value::Null, Value::from),
+                fire: Occurrence {
+                    all_day: o.all_day,
+                    start: when(&o.start),
+                    #[expect(clippy::cast_precision_loss, reason = "minutes, far below 2^53")]
+                    alarms: o.alarms.iter().map(|&m| m as f64).collect(),
+                    status: Some(o.status.to_owned()),
+                },
+            })
+            .collect();
+        declined.push(
+            parsed
+                .occurrences
+                .iter()
+                .map(|o| o.declined_by.iter().any(|a| own.contains(a)))
+                .collect(),
+        );
+        input.push((
+            NotifyingCalendar {
+                setting: NotifySetting {
+                    notify: Some(c.notify.to_owned()),
+                    notify_all_day: c.notify_all_day,
+                },
+                id: c.id,
+                name: c.name,
+                hidden: c.hidden,
+            },
+            occurrences,
+        ));
+    }
+    let mut skip = |ci: usize, oi: usize| {
+        declined
+            .get(ci)
+            .and_then(|d| d.get(oi))
+            .copied()
+            .unwrap_or(false)
+    };
+    event_reminders(
+        &input,
+        from,
+        days,
+        &mut skip,
+        MAX_EVENT_REMINDERS,
+        &cx.tz,
+        &|a, b| collate(a, b),
+    )
+}
+
 /// Today's events, from what's parsed (never parses).
 pub(super) fn today(s: &Calendars, view: &ViewData, cx: &Cx) -> TodayEvents {
     let cals = calendars_of(view);
@@ -1396,6 +1490,37 @@ pub struct CalendarsScreen {
     pub fresh_color: String,
     /// The link tried last in the form (Add calendar, Change link), while the form is open.
     pub check: Option<CalendarCheck>,
+    /// A calendar's notification choices, in Settings' order (`calendarNotifyChoices`).
+    pub notify_choices: Vec<NotifyChoice>,
+    /// When all-day events notify on their first day (`ALL_DAY_AT`, `HH:MM`).
+    pub all_day_at: String,
+}
+
+/// One of a calendar's notification choices (`EVENT_NOTIFY`), as `calendarNotifyLabel` says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyChoice {
+    /// What's stored: `off`, `alarms` (as the calendar sets them) or minutes before as a string
+    /// (`0`: at the start).
+    pub value: String,
+    /// Minutes before, said as a reminder is (`reminderLabel(-minutes, true)`); `None` for `off`,
+    /// `alarms` and `0`, which have words of their own.
+    pub before: Option<super::task::ReminderWord>,
+}
+
+/// [`EVENT_NOTIFY`] with how each is said.
+fn notify_choices() -> Vec<NotifyChoice> {
+    EVENT_NOTIFY
+        .iter()
+        .map(|&value| NotifyChoice {
+            value: value.to_owned(),
+            before: value
+                .parse::<i64>()
+                .ok()
+                .filter(|&m| m > 0)
+                .map(|m| super::task::reminder_word(-m, true)),
+        })
+        .collect()
 }
 
 /// The Settings screen.
@@ -1444,6 +1569,8 @@ pub(super) fn screen(s: &Calendars, view: &ViewData, cx: &Cx) -> CalendarsScreen
         calendars,
         fresh_color,
         check: s.check.clone(),
+        notify_choices: notify_choices(),
+        all_day_at: ALL_DAY_AT.to_owned(),
     }
 }
 

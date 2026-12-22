@@ -4,7 +4,8 @@
 //! `calendar-fetch.ts` (`calendarLink`), and Settings' `normalizeCalendarUrl` and
 //! `shortCalendarUrl` (`calendars.ts`). Today's cases run through the core: started in the
 //! case's zone, the calendar records loaded, their files answered as kept, Today and Upcoming
-//! shown.
+//! shown, and the alarms' event reminders against `eventReminders`
+//! (`@feature:calendars.notifications`).
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -136,7 +137,7 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
         let (id, StorageOp::All) = storage_ask(&out) else {
             panic!("{name}: {out:?}")
         };
-        for key in [ScreenKey::Today, ScreenKey::Upcoming] {
+        for key in [ScreenKey::Today, ScreenKey::Upcoming, ScreenKey::Alarms] {
             core.update(Event::Screens(screens::Event::Show { key }));
         }
         let out = core
@@ -182,5 +183,22 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
         };
         let got = serde_json::to_value(&upcoming.events.days).unwrap();
         assert_eq!(got, case["upcoming"], "{name}: upcoming");
+        // @feature:calendars.notifications
+        let Some(Screen::Alarms(alarms)) = core.screen(&ScreenKey::Alarms) else {
+            panic!("{name}")
+        };
+        let got: Vec<Value> = alarms
+            .events
+            .iter()
+            .map(|e| json!({ "id": e.id, "at": e.at, "title": e.title, "allDay": e.all_day, "calendar": e.calendar }))
+            .collect();
+        let want: Vec<Value> = case["events"]["reminders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| json!({ "id": r["id"], "at": r["at"], "title": r["title"], "allDay": r["allDay"], "calendar": r["calendar"] }))
+            .collect();
+        assert!(!want.is_empty(), "{name}: the fixture names no reminder");
+        assert_eq!(got, want, "{name}: event reminders");
     }
 }

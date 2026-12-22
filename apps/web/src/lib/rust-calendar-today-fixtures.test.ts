@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { describe, expect, it, vi } from 'vitest';
-import { utf8 } from '@ensydo/kernel';
+import { eventReminders, REMINDER_HORIZON_DAYS, utf8 } from '@ensydo/kernel';
 import { parseCalendar } from '@ensydo/kernel/calendar';
 import { calendarLink } from '@ensydo/kernel/calendar-fetch';
 import type { Calendar } from '#lib/tasks.js';
@@ -25,7 +25,9 @@ type Workspace = import('./workspace/workspace.svelte.js').Workspace;
  * shown short (`normalizeCalendarUrl`, `shortCalendarUrl`), and the
  * events Today shows (`Calendars.between` with `inToday`, split by `coversDay` as ScheduleBlock
  * does) with the facts the native app words (`eventTime`'s comparisons and its time, past), in two
- * zones, and Upcoming's week of them by day (`ScheduleBlock` with `days={7}`).
+ * zones, Upcoming's week of them by day (`ScheduleBlock` with `days={7}`), and the event reminders
+ * the phone's alarms carry (`eventReminders` as `storeReminders` calls it, over the alarms' days:
+ * 12 h back to `REMINDER_HORIZON_DAYS` ahead of now).
  * tests/calendar_fixtures.rs checks the core against it. After changing either:
  * `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-calendar-today` in `apps/web`, then `pnpm format`.
  */
@@ -107,20 +109,60 @@ const SPRING = ics(
   at('evening', 'Evening', '20260329T200000', '20260329T210000'),
 );
 
+/** A calendar whose events set their own alarms, one the user declined (as the calendar's name) */
+const alarm = (trigger: string) => [
+  'BEGIN:VALARM',
+  'ACTION:DISPLAY',
+  `TRIGGER:${trigger}`,
+  'END:VALARM',
+];
+const MEET = ics(
+  at(
+    'two',
+    'Two alarms',
+    '20261215T150000',
+    '20261215T160000',
+    ...alarm('-PT15M'),
+    ...alarm('-PT1H'),
+  ),
+  at('none', 'No alarm', '20261215T160000', '20261215T170000'),
+  at(
+    'declined',
+    'Declined',
+    '20261215T170000',
+    '20261215T180000',
+    'ATTENDEE;PARTSTAT=DECLINED:mailto:Meet',
+    ...alarm('-PT10M'),
+  ),
+  at(
+    'weekly',
+    'Weekly',
+    '20261201T100000',
+    '20261201T110000',
+    'RRULE:FREQ=WEEKLY;COUNT=10',
+    ...alarm('-PT5M'),
+  ),
+  allDay('offsite', 'Offsite', '20261216', '20261217', 'LOCATION: Hall 2 ', ...alarm('-PT15H')),
+);
+
 interface Cal {
   id: string;
   body: string;
   color: string;
   hidden?: boolean;
   inToday?: boolean;
+  /** `EVENT_NOTIFY` */
+  notify?: string;
+  notifyAllDay?: boolean;
 }
 
 const CALENDARS: Cal[] = [
-  { id: 'home', body: DECEMBER, color: 'green' },
-  { id: 'work', body: WORK, color: 'blue' },
-  { id: 'hidden', body: WORK, color: 'red', hidden: true },
+  { id: 'home', body: DECEMBER, color: 'green', notify: '10' },
+  { id: 'work', body: WORK, color: 'blue', notify: '0', notifyAllDay: false },
+  { id: 'hidden', body: WORK, color: 'red', hidden: true, notify: '30' },
   { id: 'notToday', body: WORK, color: 'red', inToday: false },
-  { id: 'spring', body: SPRING, color: 'violet' },
+  { id: 'spring', body: SPRING, color: 'violet', notify: '60' },
+  { id: 'meet', body: MEET, color: 'orange', inToday: false, notify: 'alarms' },
 ];
 
 const CASES = [
@@ -141,6 +183,8 @@ const calendar = (c: Cal, i: number) =>
     source: { kind: 'ics', url: `https://cal.example/${c.id}.ics` },
     hidden: !!c.hidden,
     inToday: c.inToday ?? true,
+    notify: c.notify ?? 'off',
+    notifyAllDay: c.notifyAllDay ?? true,
     viaServer: true,
     order: `a${i}`,
   }) as Calendar;
@@ -192,8 +236,8 @@ function schedule(today: string, now: number, days: number) {
   }).filter((d) => d.chips.length || d.rows.length);
 }
 
-/** The events of `day`, seen from that day, with the calendars read on `today` */
-function events(today: string, day: string, now: number) {
+/** The calendars read on `today`, their occurrences parsed */
+function read(today: string) {
   const calendars = CALENDARS.map(calendar);
   const cals = new Calendars({
     data: { view: { calendars } },
@@ -204,6 +248,12 @@ function events(today: string, day: string, now: number) {
   cals.occurrences = new Map(
     CALENDARS.map((c) => [c.id, parseCalendar(c.body, { from, to }).occurrences]),
   );
+  return { cals, calendars };
+}
+
+/** The events of `day`, seen from that day, with the calendars read on `today` */
+function events(today: string, day: string, now: number) {
+  const { cals } = read(today);
   const found = cals.between(day, addDays(day, 1), (c) => c.inToday);
   const row = (e: (typeof found)[number]) => {
     const all = e.allDay;
@@ -235,6 +285,21 @@ function events(today: string, day: string, now: number) {
   };
 }
 
+/** The event reminders the alarms carry at `now`: `storeReminders`' call over the alarms' days */
+function reminders(today: string, now: number) {
+  const { cals, calendars } = read(today);
+  return eventReminders(
+    calendars.map((calendar) => ({
+      calendar,
+      occurrences: cals.occurrences.get(calendar.id) ?? [],
+    })),
+    now - 12 * 3_600_000,
+    // To the horizon from now, as the task reminders
+    REMINDER_HORIZON_DAYS + 0.5,
+    (o, c) => cals.declined(o, c),
+  );
+}
+
 const LINKS = [
   'https://cal.example/home.ics',
   'webcal://cal.example/home.ics',
@@ -263,7 +328,7 @@ describe('the Rust core against calendars.svelte.ts', () => {
         cases.push({
           ...c,
           now,
-          events: events(c.day, c.day, now),
+          events: { ...events(c.day, c.day, now), reminders: reminders(c.day, now) },
           upcoming: schedule(c.day, now, 7),
         });
       }

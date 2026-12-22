@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendars_notify">Benachrichtigungen</string>
+    <string name="calendars_notify_off">Aus</string>
+    <string name="calendars_notify_alarms">Wie im Kalender eingestellt</string>
+    <string name="calendars_notify_start">Zum Beginn</string>
+    <string name="calendars_notify_all_day">Ganztägige Termine</string>
+    <string name="calendars_notify_all_day_at">Um %1$s am selben Tag</string>
+    <string name="notif_event_all_day">%1$s ganztägig</string>
+</resources>

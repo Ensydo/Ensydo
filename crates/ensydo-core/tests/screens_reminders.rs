@@ -187,7 +187,7 @@ fn the_alarms_are_the_webs() {
     let mut sources = std::collections::BTreeSet::new();
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
-        let a = alarms::build(&concerned, &all, &watched, &v, &cx);
+        let a = alarms::build(&concerned, &all, &watched, &v, &cx, &|_, _| Vec::new());
         let got: Vec<Value> = a
             .reminders
             .iter()

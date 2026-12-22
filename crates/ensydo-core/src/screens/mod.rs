@@ -775,6 +775,12 @@ impl Screens {
                 routine_month::build(v, cx, id, month.as_deref(), &members)
                     .map_or(Screen::Missing, |m| Screen::RoutineMonth(Box::new(m)))
             }
+            // Until the kept calendar files are read, a notifying calendar's events aren't known:
+            // the alarms aren't published without them (the shell would arm and move on past an
+            // event due meanwhile), the kept ones stand.
+            ScreenKey::Alarms if !calendars::events_known(&self.calendars, v) => {
+                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
+            }
             ScreenKey::Reminders { .. } | ScreenKey::Alarms => {
                 let records: Vec<HabitRecord<'_>> = self
                     .reminder_ids
@@ -803,7 +809,12 @@ impl Screens {
                             })
                             .collect();
                         let watched = alarms::watched_lists(&self.spaces);
-                        Screen::Alarms(Box::new(alarms::build(&records, &all, &watched, v, cx)))
+                        let events = |from: f64, days: f64| {
+                            calendars::event_alarms(&self.calendars, v, cx, from, days)
+                        };
+                        Screen::Alarms(Box::new(alarms::build(
+                            &records, &all, &watched, v, cx, &events,
+                        )))
                     }
                 }
             }
