@@ -55,18 +55,25 @@ object NotifyAsk {
     private const val PREFS = "ensydo-notify"
     private const val ASKED = "asked"
 
-    /** Android lets the app post notifications, and the reminders' channel isn't turned off. */
+    /** Android lets the app post notifications, and neither reminders' channel (tasks', routines') is turned off. */
     fun allowed(c: Context): Boolean {
         OffMain.check("NotifyAsk.allowed")
         val nm = c.getSystemService(NotificationManager::class.java)
         return runCatching { nm.areNotificationsEnabled() && !channelOff(c) }.getOrDefault(false)
     }
 
-    /** The app may post, but the reminders' channel was turned off in the system's settings. */
-    fun channelOff(c: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 26) return false
+    /** The app may post, but a reminders' channel (or its group) was turned off in the system's settings. */
+    fun channelOff(c: Context): Boolean = offChannel(c) != null
+
+    /** The first reminders' channel that's off (the tasks', then the routines'), or blocked with its group (28 on); null: none. */
+    fun offChannel(c: Context): String? {
+        if (Build.VERSION.SDK_INT < 26) return null
         val nm = c.getSystemService(NotificationManager::class.java)
-        return nm.getNotificationChannel(Alarms.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        return listOf(Alarms.CHANNEL, Alarms.ROUTINES_CHANNEL).firstOrNull { id ->
+            val ch = nm.getNotificationChannel(id) ?: return@firstOrNull false
+            ch.importance == NotificationManager.IMPORTANCE_NONE ||
+                Build.VERSION.SDK_INT >= 28 && ch.group != null && nm.getNotificationChannelGroup(ch.group)?.isBlocked == true
+        }
     }
 
     /** The permission isn't given yet (Android 13 on): turning them on starts with Android's prompt. */
@@ -82,8 +89,9 @@ object NotifyAsk {
 
     /** The system's notification settings: the reminders' channel's when it's the one turned off. */
     fun settings(c: Context): Intent {
-        val i = if (Build.VERSION.SDK_INT >= 26 && channelOff(c)) {
-            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, Alarms.CHANNEL)
+        val off = offChannel(c)
+        val i = if (Build.VERSION.SDK_INT >= 26 && off != null) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, off)
         } else {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         }
