@@ -139,17 +139,11 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         }
         // Where its sync stands, and Sync now (the web's card). A limit says which, and that the
         // changes stay here (the web's sync-limit banner, a problem's: its warning sign in red).
-        val (head, detail) = when (view.limit) {
-            SyncLimit.Storage -> R.string.sync_limit_storage to R.string.sync_limit_storage_detail
-            SyncLimit.Lists -> R.string.sync_limit_lists to R.string.sync_limit_lists_detail
-            SyncLimit.Writes -> R.string.sync_limit_writes to R.string.sync_limit_writes_detail
-            SyncLimit.Update -> R.string.sync_update to R.string.sync_update_detail
-            null -> when (view.sync) {
-                SyncShown.Synced -> R.string.account_synced_head to R.string.account_synced_detail
-                SyncShown.Syncing -> R.string.sync_syncing to R.string.account_syncing_detail
-                SyncShown.Offline -> R.string.sync_offline to R.string.account_offline_detail
-                SyncShown.Error -> R.string.account_error_head to R.string.account_error_detail
-            }
+        val (head, detail) = view.limit?.words() ?: when (view.sync) {
+            SyncShown.Synced -> R.string.account_synced_head to R.string.account_synced_detail
+            SyncShown.Syncing -> R.string.sync_syncing to R.string.account_syncing_detail
+            SyncShown.Offline -> R.string.sync_offline to R.string.account_offline_detail
+            SyncShown.Error -> R.string.account_error_head to R.string.account_error_detail
         }
         // @feature:sync.status
         // @feature:sync.limits
@@ -270,7 +264,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
  * site's Android download; once it has one, its store page goes first, as the Android app's
  * `Installer.storePage` does (Play's app by package, resolved before it's opened).
  */
-private fun openUpdate(context: android.content.Context) = openInBrowser(context, "${SITE}download/#android")
+internal fun openUpdate(context: android.content.Context) = openInBrowser(context, "${SITE}download/#android")
 
 /**
  * Where sync stands as an icon (the web's SyncIcon.svelte): a cloud with a check, arrows turning
