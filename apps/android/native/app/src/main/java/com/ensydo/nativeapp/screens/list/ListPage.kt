@@ -381,7 +381,7 @@ fun ListContent(
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
         val h = lifted?.second ?: 0
-        val next = nearestGap(dropSlots(m, shownFolded, from, items), y, liftedPlace()[1], h)
+        val next = nearestGap(dropSlots(m, shownFolded, from, items, id), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }

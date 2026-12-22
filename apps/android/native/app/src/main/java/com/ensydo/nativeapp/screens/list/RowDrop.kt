@@ -24,12 +24,17 @@ fun takesDrop(model: ListModel, part: String): Boolean =
     model.options.group == "section" && (part == "none" || part.startsWith("sec:"))
 
 /**
- * Whether the row of [id] in [part] can be dragged: a top-level task of a part that takes drops.
+ * Whether the row of [id] in [part] can be dragged: a task of a part that takes drops, top-level
+ * or an open subtask (dragged out of its parent, tasks.unnest: the web's `canDragOut`).
  * A list read by windows too: a slot names the task it goes before, which is always read.
  */
 fun canDrag(model: ListModel, part: String, id: String): Boolean =
     takesDrop(model, part) &&
-        model.parts.firstOrNull { it.key == part }?.rows?.any { it.task.id == id && it.depth == 0 } == true
+        model.parts.firstOrNull { it.key == part }?.rows?.any { it.task.id == id && (it.depth == 0 || !it.task.done) } == true
+
+/** Whether [id]'s row in [part] is a subtask under its parent. */
+private fun nested(model: ListModel, part: String, id: String): Boolean =
+    model.parts.firstOrNull { it.key == part }?.rows?.any { !it.placeholder && it.task.id == id && it.depth > 0 } == true
 
 /**
  * The places a top-level task of part [from] can be let go among [items] on screen:
@@ -39,7 +44,12 @@ fun canDrag(model: ListModel, part: String, id: String): Boolean =
  * offers every place; into another part only the section changes, so only the other parts'
  * tops are offered. Sorted otherwise, a task keeps its place in its own part.
  */
-fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>): List<DropSlot> {
+fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>, id: String? = null): List<DropSlot> {
+    // A subtask dragged out of its parent (tasks.unnest) becomes a task of the part it shows in:
+    // every place there, none in the others (the core's drop takes it out only there).
+    if (id != null && nested(model, from, id)) {
+        return dropSlots(model.copy(options = model.options.copy(sort = "manual")), folded, from, items).filter { it.part == from }
+    }
     val manual = model.options.sort == "manual"
     val adopts = model.options.sort == "due" || model.options.sort == "priority"
     // Every place of a part: in manual order, or its own part when a place takes a neighbour's value.

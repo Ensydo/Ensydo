@@ -32,7 +32,7 @@ class RowDropTest {
     fun aTopLevelTaskOfASectionOrNoneLifts() {
         val m = model()
         assertTrue(canDrag(m, "none", "a"))
-        assertFalse(canDrag(m, "none", "a1"))
+        assertTrue(canDrag(m, "none", "a1"))
         assertFalse(canDrag(m, "pinned", "p"))
         assertFalse(canDrag(model(group = "priority"), "none", "a"))
     }
@@ -87,5 +87,18 @@ class RowDropTest {
     @Test
     fun aListReadByWindowsLiftsToo() {
         assertTrue(canDrag(model().copy(count = 40), "none", "a"))
+    }
+
+    /** A subtask dragged out of its parent becomes a task of the part it shows in: every place there, sorted or not. */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskDraggedOutIsOfferedEveryPlaceOfItsOwnPartOnly() {
+        for (sort in listOf("manual", "title")) {
+            val slots = dropSlots(model(sort = sort), emptySet(), "none", items, "a1")
+            assertEquals(listOf(DropSlot("none", "a", 20), DropSlot("none", "b", 40), DropSlot("none", null, 50, end = true)), slots)
+        }
+        // A done subtask stays where it is.
+        val done = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(row("a"), PartRow(TaskRow("d", "d", true, "l"), 1))) else p }) }
+        assertFalse(canDrag(done, "none", "d"))
     }
 }
