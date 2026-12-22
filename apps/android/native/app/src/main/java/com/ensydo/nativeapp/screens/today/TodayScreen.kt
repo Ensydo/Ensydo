@@ -63,13 +63,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
-import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -260,7 +260,8 @@ private fun LazyListScope.today(
     routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above) {
         RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
     }
-    if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_today), stringResource(R.string.empty_today)) }
+    // @feature:onboarding.empty-states
+    if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
     for (group in model.groups) {
         item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups) } }
         itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->

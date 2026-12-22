@@ -141,6 +141,9 @@ data class TodayModel(
 
     val empty: Boolean get() = routines.isEmpty() && groups.none { it.section != TodaySection.Done }
 
+    /** Empty, and something was ticked off today (the core's Done section has rows): all done, not just empty. */
+    val allDone: Boolean get() = empty && groups.any { it.section == TodaySection.Done }
+
     companion object {
         fun parse(json: JSONObject): TodayModel {
             val linked = linkedTasks(json)

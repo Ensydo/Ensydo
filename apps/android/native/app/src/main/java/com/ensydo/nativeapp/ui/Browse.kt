@@ -198,7 +198,8 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                         Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
                     }
                     Spacer(Modifier.width(10.dp))
-                    Txt(email.substringBefore("@").ifEmpty { "Not signed in" }, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
+                    val name = if (state.session?.local == true) stringResource(R.string.local_this_device) else email.substringBefore("@").ifEmpty { "Not signed in" }
+                    Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(4.dp))
                     Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
                 }
