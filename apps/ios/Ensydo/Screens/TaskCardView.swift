@@ -15,6 +15,7 @@ struct TaskCardView: View {
   @State private var model: ScreenModel<TaskCard>
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var scene
   @State private var title = ""
   @State private var notes = ""
   @State private var newLine = ""
@@ -53,6 +54,12 @@ struct TaskCardView: View {
     }
     .onChange(of: focus) { was, _ in save(was) }
     .onDisappear { save(focus) }
+    // The app may be ended any time after it left the screen, or while someone's typing.
+    .onChange(of: scene) { if scene != .active { save(focus) } }
+    .task(id: title + notes) {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { save(focus) }
+    }
     .sheet(item: $dating) { which in
       if let card = model.shown.model { DateSheet(card: card, which: which) }
     }
