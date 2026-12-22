@@ -286,7 +286,8 @@ fn render_paragraph(node: &Node, parent: Option<&Node>, index: usize, level: usi
     render_children(node, &node.content, "", level)
 }
 
-/// `Heading.renderMarkdown`: `#`s by its level, a space, its inline content.
+/// `MarkdownHeading.renderMarkdown`: `#`s by its level, a space, its inline content. One with a
+/// line break is underlined, which is the only way to write it; else it goes on one line.
 fn render_heading(node: &Node, level: usize) -> String {
     if node.content.is_empty() {
         return String::new();
@@ -296,10 +297,40 @@ fn render_heading(node: &Node, level: usize) -> String {
         _ => 1,
     };
     let hashes = "#".repeat(usize::try_from(depth).unwrap_or(0));
-    format!(
-        "{hashes} {}",
-        render_children(node, &node.content, "", level)
-    )
+    let text = render_children(node, &node.content, "", level);
+    if !text.contains('\n') {
+        return format!("{hashes} {text}");
+    }
+    let lines: Vec<&str> = text.split('\n').map(js_trim).collect();
+    if depth <= 2 && !lines.iter().any(|line| starts_block(line)) {
+        let underline = if depth == 1 { "===" } else { "---" };
+        return format!("{}\n{underline}", lines.join("\n"));
+    }
+    let words: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
+    format!("{hashes} {}", words.join(" "))
+}
+
+/// `BLOCK_START`: whether a line would start a block of its own, not go on with the text above it.
+fn starts_block(line: &str) -> bool {
+    let line = line.trim_start_matches(is_js_space);
+    let ends = |rest: &str| rest.is_empty() || rest.starts_with(is_js_space);
+    let word = line
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(line.len());
+    let hashes = line.chars().take_while(|c| *c == '#').count();
+    line.strip_prefix(['-', '+', '*']).is_some_and(ends)
+        || (word > 0
+            && line
+                .get(word..)
+                .and_then(|rest| rest.strip_prefix(['.', ')']))
+                .is_some_and(ends))
+        || ((1..=6).contains(&hashes) && line.get(hashes..).is_some_and(ends))
+        || line.starts_with(['>', '|'])
+        || line.starts_with("```")
+        || line.starts_with("~~~")
+        || line
+            .chars()
+            .all(|c| matches!(c, '-' | '=' | '_' | '*') || is_js_space(c))
 }
 
 /// `parseInt(text, 10)`, 0 where JavaScript has `NaN` (which `repeat` takes as 0).
@@ -366,12 +397,45 @@ fn render_list_item(node: &Node, parent: Option<&Node>, index: usize, level: usi
         .first()
         .is_some_and(|first| first.kind == "paragraph" && first.content.is_empty());
     // (`isNested`: the item's level is deeper than the first list's.)
-    if !leading_paragraph_empty || level <= 1 {
-        return output;
+    let output = if !leading_paragraph_empty || level <= 1 {
+        output
+    } else {
+        // A bare nested marker is read as a heading underline.
+        let rest = output.strip_prefix(prefix.as_str()).unwrap_or("");
+        format!("{prefix}{NBSP_ENTITY}{rest}")
+    };
+    keep_in_item(node, output, index, level)
+}
+
+/// `MarkdownListItem.renderMarkdown`: what else the item's first lines need to be read as they are.
+fn keep_in_item(node: &Node, output: String, index: usize, level: usize) -> String {
+    let mut lines = output.split('\n');
+    let first = lines.next().unwrap_or("");
+    let marker = first.split_once(' ').filter(|(m, _)| !m.is_empty());
+    // "- " with nothing after the space isn't an item to the parser, "-" is; nor does a numbered
+    // list start with "1. " there.
+    if first == "- " || (index == 0 && marker.is_some_and(|(_, text)| text.is_empty())) {
+        let rest = output.get(first.len()..).unwrap_or("");
+        return format!("{}{rest}", first.trim_end());
     }
-    // A bare nested marker is read as a heading underline.
-    let rest = output.strip_prefix(prefix.as_str()).unwrap_or("");
-    format!("{prefix}{NBSP_ENTITY}{rest}")
+    let Some(text) = node.content.first().filter(|_| output.contains('\n')) else {
+        return output;
+    };
+    // A line of the item's own text that would start a list or a heading stays the item's only
+    // when it's under its text.
+    let more = render_children(node, std::slice::from_ref(text), "", level)
+        .matches('\n')
+        .count();
+    let indent = " ".repeat(marker.map_or(2, |(m, _)| m.chars().count() + 1));
+    let mut out = first.to_owned();
+    for (i, line) in lines.enumerate() {
+        out.push('\n');
+        if i < more && !js_trim(line).is_empty() && starts_block(line) {
+            out.push_str(&indent);
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 /// `ListItem.renderMarkdown`'s `getPrefix`: `- `, or the number, letter or numeral by the ordered list's
@@ -557,7 +621,17 @@ fn render_code_block(node: &Node, level: usize) -> String {
         return format!("```{language}\n\n```");
     }
     let code = render_children(node, &node.content, "", level);
-    format!("```{language}\n{code}\n```")
+    // Code with a fence in it needs a longer one around it.
+    let longest = code
+        .split('\n')
+        .map(|line| {
+            let line = line.trim_start_matches(is_js_space);
+            line.len() - line.trim_start_matches('`').len()
+        })
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat(if longest < 3 { 3 } else { longest + 1 });
+    format!("{fence}{language}\n{code}\n{fence}")
 }
 
 /// `PictureLink.renderMarkdown` (`markdown-schema.ts`): `![alt](src "title")`.

@@ -879,6 +879,7 @@ impl<'a> Reader<'a> {
         if content.first().is_none_or(|n| n.kind != "paragraph") {
             content.insert(0, Node::new("paragraph"));
         }
+        lists::tidy_item(&mut content);
         let node = match checked {
             Some(on) => Node::new("taskItem")
                 .with_attr("checked", Value::from(on))

@@ -45,7 +45,19 @@ export const SafeCodeBlock = CodeBlock.extend({
     };
   },
   parseMarkdown(token, helpers) {
-    return this.parent!({ ...token, lang: codeLanguage(token.lang) ?? undefined }, helpers);
+    // (Without the up to three spaces a fence may have before it: Tiptap took such a block for none
+    // and left it out, so the next edit deleted it, EAlziNGt.)
+    const raw = token.codeBlockStyle === 'indented' ? token.raw : token.raw?.trimStart();
+    const lang = codeLanguage(token.lang) ?? undefined;
+    return this.parent!({ ...token, raw, lang }, helpers);
+  },
+  renderMarkdown(node, helpers, context) {
+    const out = this.parent!(node, helpers, context);
+    // Code with a fence in it needs a longer one around it: it ended there (EAlziNGt).
+    const runs = node.content?.flatMap((text) => text.text?.match(/^\s*`{3,}/gm) ?? []) ?? [];
+    if (!runs.length) return out;
+    const fence = '`'.repeat(Math.max(...runs.map((run) => run.trim().length)) + 1);
+    return fence + out.slice(3, -3) + fence;
   },
   renderHTML({ node, HTMLAttributes }) {
     // (Also for a language set some other way, e.g. a paste or an older client.)
