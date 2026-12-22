@@ -162,6 +162,11 @@ pub struct SettingsScreen {
     pub swipes: BTreeMap<String, Swipes>,
     /// Every tag, by name (`allTags`).
     pub tags: Vec<TagRow>,
+    /// The actions that can show as buttons in a task's details, in the row's order
+    /// ([`DETAIL_ACTIONS`]; Settings › Appearance).
+    pub detail_options: Vec<String>,
+    /// The ones chosen ([`detail_shown`]): in the row's order, a newer app's left out.
+    pub detail_shown: Vec<String>,
     /// Settings › Notifications' pickers: their choices and which is picked.
     pub notify: Notify,
     /// How the default reminder's choices are said (the task card's [`reminder_word`]).
@@ -458,6 +463,52 @@ pub fn notify(prefs: &Prefs) -> (Notify, ReminderWords) {
     (notify, words)
 }
 
+/// `detail-actions.ts` `DETAIL_ACTIONS`: a task's actions that can also show as buttons in the
+/// bottom row of its details, in the row's order. What isn't chosen stays in ⋯.
+pub const DETAIL_ACTIONS: [&str; 14] = [
+    "due",
+    "deadline",
+    "priority",
+    "assign",
+    "tags",
+    "subtask",
+    "checklist",
+    "attach",
+    "comment",
+    "activity",
+    "follow",
+    "pin",
+    "link",
+    "duplicate",
+];
+
+/// `detailActions`: the chosen actions this version knows, in the row's order.
+#[must_use]
+pub fn detail_shown(chosen: &[String]) -> Vec<String> {
+    DETAIL_ACTIONS
+        .iter()
+        .filter(|a| chosen.iter().any(|c| c == *a))
+        .map(|a| (*a).to_owned())
+        .collect()
+}
+
+/// `toggleDetailAction`: `chosen` with `id` turned on or off, in the row's order; names this
+/// version doesn't know (a newer app's) stay, after the known ones.
+#[must_use]
+pub fn toggle_detail_action(chosen: &[String], id: &str, on: bool) -> Vec<String> {
+    let mut set: Vec<String> = chosen.iter().filter(|c| *c != id).cloned().collect();
+    if on {
+        set.push(id.to_owned());
+    }
+    let mut out = detail_shown(&set);
+    for c in set {
+        if !DETAIL_ACTIONS.contains(&c.as_str()) && !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// `PREFS`: each preference's name and fallback, in order.
 fn fallbacks() -> [(&'static str, Value); 28] {
     let day = json!({ "from": "08:00", "to": "21:00" });
@@ -681,6 +732,7 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         .collect();
     let (notify, reminder_words) = notify(&prefs);
     let (sections, search) = sections();
+    let detail = detail_shown(&prefs.detail_actions);
     SettingsScreen {
         notify,
         reminder_words,
@@ -696,5 +748,7 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         swipes,
         tags,
         profile: None,
+        detail_options: DETAIL_ACTIONS.iter().map(|a| (*a).to_owned()).collect(),
+        detail_shown: detail,
     }
 }
