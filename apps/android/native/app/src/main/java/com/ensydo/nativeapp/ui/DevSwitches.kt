@@ -37,7 +37,16 @@ object DevSwitches {
         "6mdGTUh4",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial)
+    /** How bottom sheets look and move between their pages ([SheetLook], in its order). */
+    val Sheets = DevSwitch(
+        "sheets",
+        "Bottom sheets",
+        "A: rows in groups. B: quiet, as on the web. C: tiles on top. In the task card's ⋯ and date, and a routine's ⋯.",
+        "asbqt29T",
+        listOf("A", "B", "C"),
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets)
 }
 
 /**

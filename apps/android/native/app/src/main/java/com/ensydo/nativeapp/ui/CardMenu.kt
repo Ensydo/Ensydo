@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -9,6 +11,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -39,6 +45,8 @@ data class CardMenuEntry(
      * stays open. A [destructive] one's card fades instead of riding back into a row that goes.
      */
     val closesCard: Boolean = false,
+    /** What it opens to pick from, as a page of the same sheet in a [SheetLook]; else [onClick] opens it. */
+    val sub: List<CardMenuEntry> = emptyList(),
     val onClick: () -> Unit,
 )
 
@@ -55,7 +63,17 @@ fun CardMoreSheet(
     /** The heading over the entries, and the heading's test tag. */
     @StringRes heading: Int = R.string.menu_group_task,
     headingTag: String = "more-menu",
+    /** The task's name: the head in a [SheetLook]. */
+    title: String? = null,
 ) {
+    val look = sheetLook()
+    if (look != null) {
+        val held = rememberHeld(visible, entries)
+        EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
+            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag)
+        }
+        return
+    }
     val c = LocalColors.current
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         Txt(
@@ -77,4 +95,72 @@ fun CardMoreSheet(
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+private enum class CardMenuPage { Menu, Sub }
+
+/** The menu in a [SheetLook]: its entries in groups, and what one of them picks from as a page over it. */
+@Composable
+internal fun CardMenuPages(look: SheetLook, entries: List<CardMenuEntry>, onPick: (CardMenuEntry) -> Unit, title: String, headingTag: String) {
+    // The entry whose page is open; it stays while that slides out.
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    var stack by rememberSaveable { mutableStateOf(listOf(CardMenuPage.Menu)) }
+    SheetPages(stack, onBack = { stack = listOf(CardMenuPage.Menu) }) { page ->
+        val c = LocalColors.current
+        val sub = entries.firstOrNull { it.id == shown }
+        if (page == CardMenuPage.Menu) {
+            SheetHead(title, tag = headingTag)
+        } else {
+            SheetHead(sub?.label.orEmpty(), onBack = { stack = listOf(CardMenuPage.Menu) }, tag = sub?.let { it.id + "-menu" })
+        }
+        val listed = if (page == CardMenuPage.Menu) entries else sub?.sub.orEmpty()
+        val rows = List(MENU_GROUPS) { g ->
+            listed.filter { menuGroup(it.id) == g }.map { e ->
+                SheetAction(
+                    "menu-" + e.id,
+                    e.label,
+                    e.icon,
+                    ink = e.tint ?: menuInk(e.id, c),
+                    filled = e.tint != null,
+                    checked = e.checked,
+                    destructive = e.destructive,
+                    opens = e.sub.isNotEmpty(),
+                    quick = e.id in QUICK,
+                ) {
+                    if (e.sub.isEmpty()) {
+                        onPick(e)
+                    } else {
+                        shown = e.id
+                        stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub)
+                    }
+                }
+            }
+        }
+        SheetMenu(look, rows, Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp))
+    }
+}
+
+/** The tiles of [SheetLook.Tiles]. */
+private val QUICK = setOf("done", "pin", "tags", "priority", "move")
+
+private const val MENU_GROUPS = 4
+
+/** What belongs together: the task as it is, what it's marked with, what becomes of it, how it goes. */
+private fun menuGroup(id: String) = when (id) {
+    "done", "pin" -> 0
+    "assign", "tags", "priority" -> 1
+    "wontdo", "delete" -> 3
+    else -> 2
+}
+
+private fun menuInk(id: String, c: EnsydoColors): Color? = when (id) {
+    "done" -> c.success
+    "pin" -> c.violet500
+    "assign" -> c.info
+    "tags" -> c.anytime
+    "priority" -> c.warning
+    "to-note", "to-task" -> c.amber500
+    "move" -> c.primaryText
+    "duplicate" -> c.blue500
+    else -> null
 }

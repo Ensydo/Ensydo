@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
+import androidx.compose.foundation.layout.Column
+import com.ensydo.nativeapp.ui.Looked
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -97,7 +99,10 @@ internal val reminderCard = """{
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-class WhenTest {
+open class WhenTest {
+    /** The sheet's look (DevSwitches.Sheets); null: as it is. */
+    protected open val look: String? = null
+
     private val compose = createComposeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
@@ -116,7 +121,7 @@ class WhenTest {
 
     private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null) {
         val model = WhenModel.parse(JSONObject(card))
-        compose.setContent { EnsydoTheme { WhenContent(model, first, { sent += it }, {}, other = other) } }
+        compose.setContent { Looked(look) { Column { WhenContent(model, first, { sent += it }, {}, other = other) } } }
     }
 
     /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
@@ -384,4 +389,9 @@ class WhenTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
+}
+
+/** The same with the pages sliding (look A). */
+class WhenLookTest : WhenTest() {
+    override val look: String? = "A"
 }

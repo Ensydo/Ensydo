@@ -64,6 +64,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +85,12 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.joinedShape
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.sheetLook
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
@@ -122,8 +128,10 @@ fun WhenSheet(
     /** Works out the "Other…" reminder's wheel (the core's `reminder_other`); null: no "Other…". */
     other: OtherSource? = null,
 ) {
-    EnsydoSheet(visible = visible && model != null, onDismiss = onDismiss) {
-        if (model != null) WhenContent(model, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars), read, other)
+    val open = visible && model != null
+    val held = rememberHeld(open, model)
+    EnsydoSheet(visible = open, onDismiss = onDismiss, look = sheetLook()) {
+        if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier.windowInsetsPadding(WindowInsets.navigationBars), read, other)
     }
 }
 
@@ -140,9 +148,25 @@ internal fun WhenContent(
 ) {
     val motion = LocalMotion.current
     var page by rememberSaveable { mutableStateOf(first) }
-    BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
+    val look = sheetLook()
+    val pages: @Composable (WhenPage) -> Unit = { p ->
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            when (p) {
+                WhenPage.Main -> MainPage(m, onEdit, read, onDismiss) { page = it }
+                WhenPage.Time -> TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
+                WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
+                WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
+                WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
+                WhenPage.Reminders -> ReminderPage(m, deadline = false, onEdit, other) { page = WhenPage.Main }
+                WhenPage.DeadlineReminders -> ReminderPage(m, deadline = true, onEdit, other) { page = WhenPage.Deadline }
+            }
+        }
+    }
+    if (look == null) BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
     Column(modifier.testTag("due-editor")) {
-        AnimatedContent(
+        // The room the bar needs is its own: a long page scrolls above it.
+        if (look != null) SheetPages(stackOf(page), onBack = { page = parentOf(page) }, Modifier.weight(1f, fill = false)) { pages(it) }
+        else AnimatedContent(
             targetState = page,
             transitionSpec = {
                 fadeIn(motion.tween(EnsydoTokens.duration.fade, easing = Ease.Out)) togetherWith
@@ -150,19 +174,7 @@ internal fun WhenContent(
                     SizeTransform(clip = false) { _, _ -> motion.tween(EnsydoTokens.duration.open, easing = Ease.Sheet) }
             },
             label = "when-page",
-        ) { p ->
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                when (p) {
-                    WhenPage.Main -> MainPage(m, onEdit, read, onDismiss) { page = it }
-                    WhenPage.Time -> TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
-                    WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
-                    WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
-                    WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
-                    WhenPage.Reminders -> ReminderPage(m, deadline = false, onEdit, other) { page = WhenPage.Main }
-                    WhenPage.DeadlineReminders -> ReminderPage(m, deadline = true, onEdit, other) { page = WhenPage.Deadline }
-                }
-            }
-        }
+        ) { p -> pages(p) }
         DoneBar(
             page = page,
             model = m,
@@ -175,6 +187,9 @@ internal fun WhenContent(
         )
     }
 }
+
+/** The pages from the first one to [p]. */
+private fun stackOf(p: WhenPage): List<WhenPage> = if (p == WhenPage.Main) listOf(p) else stackOf(parentOf(p)) + p
 
 private fun parentOf(p: WhenPage) = if (p == WhenPage.DeadlineTime || p == WhenPage.DeadlineReminders) WhenPage.Deadline else WhenPage.Main
 
@@ -210,7 +225,9 @@ private fun MainPage(
         if (typed.isNotBlank()) TypedReading(current, apply)
     }
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
-    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val joined = sheetLook()?.joined == true
+    val gap = if (joined) 2.dp else 8.dp
+    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
         m.quick.forEach { q ->
             val (label, icon) = when (q.kind) {
                 "today" -> stringResource(R.string.day_today) to LucidePaths.Sun
@@ -220,19 +237,28 @@ private fun MainPage(
             }
             QuickTile(
                 label = label,
+                shape = tileShape(joined, 0, 1, m.quick.indexOf(q), m.quick.size),
                 on = q.on && q.kind == "evening",
                 tag = "pick-" + when (q.kind) { "nextWeek" -> "next-week"; else -> q.kind },
                 onClick = { onEdit(WhenEdit.Quick(q.date, q.kind == "evening")) },
             ) {
-                Ico(icon, c.mutedForeground, 18.dp)
+                val ink = when (q.kind) {
+                    "today" -> c.amber500
+                    "evening" -> c.violet500
+                    "tomorrow" -> c.warning
+                    else -> c.info
+                }
+                Ico(icon, if (joined) ink else c.mutedForeground, if (joined) 20.dp else 18.dp)
             }
         }
     }
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
         PageTile(
             name = "time",
+            ink = c.info,
+            shape = tileShape(joined, 0, 2, 0, 2),
             icon = LucidePaths.Clock,
             label = stringResource(R.string.start_time),
             value = m.start?.time?.let(words::time),
@@ -243,6 +269,8 @@ private fun MainPage(
         // @feature:tasks.deadline
         PageTile(
             name = "deadline",
+            ink = c.destructive,
+            shape = tileShape(joined, 0, 2, 1, 2),
             icon = LucidePaths.Hourglass,
             label = stringResource(R.string.deadline),
             value = m.deadline?.let { words.deadline(it, m.countdown) },
@@ -251,10 +279,12 @@ private fun MainPage(
             onClick = { show(WhenPage.Deadline) },
         )
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
         // @feature:tasks.repeat
         PageTile(
             name = "repeat",
+            ink = c.success,
+            shape = tileShape(joined, 1, 2, 0, 2),
             icon = LucidePaths.RefreshCw,
             label = stringResource(R.string.repeat_label),
             value = m.repeat?.let { repeatLabel(it) },
@@ -265,6 +295,8 @@ private fun MainPage(
         // @feature:reminders.set
         PageTile(
             name = "reminder",
+            ink = c.warning,
+            shape = tileShape(joined, 1, 2, 1, 2),
             icon = LucidePaths.Bell,
             label = stringResource(R.string.reminder),
             value = reminderMoments(m.reminders, words),
@@ -367,10 +399,12 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
     val c = LocalColors.current
     val words = currentRowWords()
     val locale = locale()
+    val joined = sheetLook()?.joined == true
+    val gap = if (joined) 2.dp else 8.dp
     PageHead(stringResource(R.string.deadline), deadline = true) { show(WhenPage.Main) }
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         m.deadlineQuick.forEach { q ->
             val date = runCatching { LocalDate.parse(q.date) }.getOrNull()
@@ -381,7 +415,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
                 else -> stringResource(R.string.week_monday)
             }
             val note = date?.let { if (q.note == "weekday") it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) else it.format(pattern(locale, "dMMM")) }
-            QuickTile(label = label, on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onEdit(WhenEdit.Deadline(q.date)) }) {
+            QuickTile(label = label, shape = tileShape(joined, 0, 1, m.deadlineQuick.indexOf(q), m.deadlineQuick.size), on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onEdit(WhenEdit.Deadline(q.date)) }) {
                 if (note != null) Txt(note, Type.xs, if (q.on) c.onPrimary.copy(alpha = 0.8f) else c.mutedForeground)
             }
         }
@@ -396,9 +430,11 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
         }
         Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"))
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
         PageTile(
             name = "deadline-time",
+            ink = c.destructive,
+            shape = tileShape(joined, 0, 1, 0, 2),
             icon = LucidePaths.Clock,
             label = stringResource(R.string.time),
             value = m.deadline?.time?.let(words::time),
@@ -410,6 +446,8 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
         // @feature:reminders.set
         PageTile(
             name = "deadline-reminder",
+            ink = c.destructive,
+            shape = tileShape(joined, 0, 1, 1, 2),
             icon = LucidePaths.Bell,
             label = stringResource(R.string.reminder),
             value = m.deadline?.let { reminderMoments(m.deadlineReminders, words) },
@@ -468,6 +506,10 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
 @Composable
 internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
     val c = LocalColors.current
+    if (sheetLook() != null) {
+        SheetHead(title, onBack, icon = if (deadline) ({ Ico(LucidePaths.Hourglass, c.destructive, 18.dp) }) else null)
+        return
+    }
     val back = stringResource(R.string.action_back)
     Row(
         Modifier
@@ -490,9 +532,13 @@ internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
     }
 }
 
+/** A tile's corners: joined to the ones beside and under it, or on its own. */
+private fun tileShape(joined: Boolean, row: Int, rows: Int, col: Int, cols: Int): Shape =
+    if (joined) joinedShape(row, rows, col, cols) else RoundedCornerShape(EnsydoTokens.radius.control)
+
 /** A quick day: its name and an icon or note; [on] it's what the task has. */
 @Composable
-private fun RowScope.QuickTile(label: String, on: Boolean, tag: String, red: Boolean = false, onClick: () -> Unit, extra: @Composable () -> Unit) {
+private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: String, red: Boolean = false, onClick: () -> Unit, extra: @Composable () -> Unit) {
     val c = LocalColors.current
     val fill = when {
         on && red -> c.destructive
@@ -502,7 +548,7 @@ private fun RowScope.QuickTile(label: String, on: Boolean, tag: String, red: Boo
     PressBox(
         onClick = onClick,
         modifier = Modifier.weight(1f).height(56.dp).semantics { selected = on }.testTag(tag),
-        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        shape = shape,
         fill = fill,
         pressed = if (on && red) fill else c.accent,
     ) {
@@ -521,6 +567,9 @@ private fun RowScope.QuickTile(label: String, on: Boolean, tag: String, red: Boo
 @Composable
 private fun RowScope.PageTile(
     name: String,
+    /** Its icon's colour where the tiles are joined ([SheetLook.joined]). */
+    ink: Color,
+    shape: Shape,
     icon: List<String>,
     label: String,
     value: String?,
@@ -531,18 +580,21 @@ private fun RowScope.PageTile(
 ) {
     val c = LocalColors.current
     val clear = stringResource(R.string.clear_named, label)
-    Box(Modifier.weight(1f).height(48.dp)) {
+    val joined = sheetLook()?.joined == true
+    val height = if (joined) 56.dp else 48.dp
+    Box(Modifier.weight(1f).height(height)) {
         PressBox(
             onClick = { if (enabled) onClick() },
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tile-$name").semantics { contentDescription = if (value != null) "$label: $value" else label },
-            shape = RoundedCornerShape(EnsydoTokens.radius.control),
+            modifier = Modifier.fillMaxWidth().height(height).testTag("tile-$name").semantics { contentDescription = if (value != null) "$label: $value" else label },
+            shape = shape,
             fill = c.fillQuiet,
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(Modifier.padding(start = 14.dp, end = if (value != null) 36.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val ink = if (!enabled) c.mutedForeground.copy(alpha = 0.5f) else if (value == null) c.mutedForeground else if (red) c.destructive else c.foreground
-                Ico(icon, ink, 16.dp)
-                Spacer(Modifier.width(10.dp))
+                val own = ink
+                val ink = if (joined && enabled) own else if (!enabled) c.mutedForeground.copy(alpha = 0.5f) else if (value == null) c.mutedForeground else if (red) c.destructive else c.foreground
+                Ico(icon, ink, if (joined) 20.dp else 16.dp)
+                Spacer(Modifier.width(if (joined) 12.dp else 10.dp))
                 if (value != null) {
                     Column {
                         Txt(label, Type.xs, c.mutedForeground, maxLines = 1)

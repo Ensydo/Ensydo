@@ -140,11 +140,13 @@ fun ColumnScope.RoutineShareTabs(
     name: String,
     way: ShareWay,
     onWay: (ShareWay) -> Unit,
+    /** Without it the sheet's page has its own head. */
+    title: Boolean = true,
     people: @Composable ColumnScope.() -> Unit,
     list: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalColors.current
-    Txt(
+    if (title) Txt(
         stringResource(R.string.habit_share_title, name.ifEmpty { stringResource(R.string.untitled) }),
         Type.sheetTitle,
         c.foreground,

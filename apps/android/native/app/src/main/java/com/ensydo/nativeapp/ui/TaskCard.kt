@@ -632,12 +632,18 @@ fun TaskCardOverlay(
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
+    // @feature:tasks.priority
+    val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else listOf(3, 2, 1, 0).map { p ->
+        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) {
+            if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
+        }
+    }
     // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
     // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
     val draftMenu = if (task != null) emptyList() else buildList {
         if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
-        if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag) { priorityOpen = true })
+        if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
     }
     val menu = if (!moreOpen) emptyList() else if (task == null) draftMenu else buildList {
         add(
@@ -650,7 +656,7 @@ fun TaskCardOverlay(
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
         if (facts.assignee == null && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if (facts.tags.isEmpty() && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
-        if (facts.priority == 0 && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag) { priorityOpen = true })
+        if (facts.priority == 0 && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
         if (onConvert != null && !task.done) {
             val note = task.kind == "note"
             add(
@@ -722,6 +728,7 @@ fun TaskCardOverlay(
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
+        title = task?.title,
         onPick = { e ->
             moreOpen = false
             if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
@@ -729,11 +736,6 @@ fun TaskCardOverlay(
         onDismiss = { moreOpen = false },
     )
     // @feature:tasks.priority
-    val priorities = if (!canPriority || !priorityOpen) emptyList() else listOf(3, 2, 1, 0).map { p ->
-        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) {
-            if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
-        }
-    }
     CardMoreSheet(
         visible = priorityOpen && geo.phase != CardPhase.Closing,
         entries = priorities,

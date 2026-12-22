@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.Looked
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
@@ -19,8 +19,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WhenScreenshotTest {
-    private fun capture(name: String, page: WhenPage, card: String = sampleCard) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
+    private fun capture(name: String, page: WhenPage, card: String = sampleCard, look: String? = null) = captureRoboImage("screenshots/$name.png") {
+        Looked(look) {
             val c = LocalColors.current
             val model = WhenModel.parse(JSONObject(card))
             Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {
@@ -28,6 +28,18 @@ class WhenScreenshotTest {
             }
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun looks() = listOf("A", "B").forEach { capture("when-$it-light", WhenPage.Main, look = it) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun looksDark() = listOf("A", "B").forEach { capture("when-$it-dark", WhenPage.Main, look = it) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun lookDeadline() = capture("when-A-deadline-light", WhenPage.Deadline, look = "A")
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

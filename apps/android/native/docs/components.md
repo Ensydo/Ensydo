@@ -11,7 +11,7 @@ Use the stock component and style it, don't rebuild it:
 - the collapsing title bar
 - `SwipeToDismissBox` (its mechanics; the actions drawn behind are ours)
 - `DropdownMenu`, with our Lucide icons (`LucidePaths`, one file per icon in `ui/lucide/`) in `leadingIcon`
-- sheets (`ModalBottomSheet`) and the controls in them
+- sheets (`ModalBottomSheet`) and the controls in them. In the making (Settings › Developer, Bottom sheets): a menu's rows are `SheetMenu`, a page's head `SheetHead` (ui/SheetMenu.kt), and what a sheet opens is a page of it, `SheetPages`, not a second sheet
 - `SnackbarHost`, with our undo pill as its content
 - `FilterChip`
 - the + FAB

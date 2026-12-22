@@ -21,12 +21,15 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetAction
+import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Users
+import com.ensydo.nativeapp.ui.sheetLook
 
 /**
  * A routine's Move to a list… (the "In a list" way of `HabitMoveDialog.svelte`, its `MoveToMenu`
@@ -50,7 +53,19 @@ fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, tit
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
             )
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+        val look = sheetLook()
+        if (look != null) {
+            val me = if (!m.onlyMe) emptyList() else listOf(
+                SheetAction("routine-move-me", stringResource(R.string.habit_only_me), LucidePaths.Lock, ink = c.warning, checked = m.onlyMePicked) { onPick(MovePick(null, m.pick.mode)) },
+            )
+            val untitled = stringResource(R.string.untitled)
+            val lists = m.lists.map { l ->
+                SheetAction("routine-move-list-" + l.id, l.name.ifEmpty { untitled }, if (l.others) LucidePaths.Users else LucidePaths.List, ink = c.info, checked = l.picked) {
+                    onPick(MovePick(l.id, m.pick.mode))
+                }
+            }
+            SheetMenu(look, listOf(me, lists), Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
+        } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
             // (4 dp and the item's own 12: its icon on the sheet's 16 dp edge, as the title and tabs.)
             if (m.onlyMe) {
                 Place(LucidePaths.Lock, stringResource(R.string.habit_only_me), m.onlyMePicked, "routine-move-me") {

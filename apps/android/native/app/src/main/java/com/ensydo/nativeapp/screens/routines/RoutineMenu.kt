@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
@@ -17,6 +19,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SheetAction
+import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
@@ -24,6 +28,7 @@ import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.sheetLook
 
 /**
  * A routine's ⋯ menu on a phone (`HabitDetail.svelte` `menuItems` in a `MenuSheet`, here the app's
@@ -34,6 +39,24 @@ import com.ensydo.nativeapp.ui.lucide.Trash2
 @Composable
 fun RoutineMenu(name: String, archived: Boolean, watching: Boolean, onEdit: () -> Unit, onMove: () -> Unit, onPick: (RoutineSet) -> Unit) {
     val c = LocalColors.current
+    val look = sheetLook()
+    if (look != null) {
+        // A page of the details' sheet, under its own head ([RoutineLayer]).
+        val away = SheetAction(
+            "routine-menu-archive",
+            stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),
+            if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
+            ink = c.warning,
+            quick = true,
+        ) { onPick(RoutineSet.Archived(!archived)) }
+        val change = if (watching) emptyList() else listOf(
+            SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, ink = c.info, quick = true, onClick = onEdit),
+            SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, ink = c.primaryText, opens = true, quick = true, onClick = onMove),
+        )
+        val delete = SheetAction("routine-menu-delete", stringResource(R.string.habit_delete), LucidePaths.Trash2, destructive = true) { onPick(RoutineSet.Deleted(true)) }
+        SheetMenu(look, listOf(change + away, listOf(delete)), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
+        return
+    }
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("routine-menu")) {
         Txt(
             name.ifEmpty { stringResource(R.string.untitled) },

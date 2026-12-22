@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -44,7 +45,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,12 +56,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
@@ -121,14 +127,68 @@ fun EnsydoSheet(
      * scrim tap hides it, and the window is kept out of screenshots and the recents.
      */
     dismissible: Boolean = true,
+    /**
+     * The look being tried ([sheetLook]): its corners, and it rides down when it's done with; until
+     * it's gone, [content] is drawn still, so it keeps what it showed ([rememberHeld]). Null: gone at once.
+     */
+    look: SheetLook? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!visible) return
+    if (look == null) {
+        if (visible) SheetWindow(onDismiss, dismissible, null, rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
+        return
+    }
+    var gone by remember { mutableStateOf(!visible) }
+    if (!visible && gone) return
+    val open by rememberUpdatedState(visible)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || !open || it != SheetValue.Hidden })
+    LaunchedEffect(visible) {
+        if (visible) {
+            gone = false
+            if (state.currentValue != state.targetValue) state.show()
+            return@LaunchedEffect
+        }
+        try {
+            state.hide()
+        } catch (e: CancellationException) {
+            // A finger on it stopped the ride: gone at once. Opened again meanwhile: this effect ends.
+            ensureActive()
+        }
+        gone = true
+    }
+    SheetWindow({ if (open) onDismiss() }, dismissible, look, state) {
+        CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
+            // On its way down a tap does nothing more.
+            Column(
+                Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).let { e -> if (!open) e.changes.forEach { it.consume() } } }
+                },
+                content = content,
+            )
+        }
+    }
+}
+
+/** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
+internal val LocalSheetRides = staticCompositionLocalOf { { false } }
+
+/** [value] while [live], and after that the last one it had then: what a sheet on its way down still shows. */
+@Composable
+internal fun <T> rememberHeld(live: Boolean, value: T): T {
+    val held = remember { arrayOfNulls<Any?>(1).also { it[0] = value } }
+    if (live) held[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return held[0] as T
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalColors.current
-    val r = EnsydoTokens.radius.sheet
+    val r = sheetRadius(look)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || it != SheetValue.Hidden }),
+        sheetState = state,
         properties = if (dismissible) {
             ModalBottomSheetProperties()
         } else {
