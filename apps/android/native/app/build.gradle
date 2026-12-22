@@ -48,8 +48,9 @@ android {
     buildTypes {
         release {
             // R8 (rules: proguard-rules.pro). The mapping is app/build/outputs/mapping/release/mapping.txt.
-            minifyEnabled true
-            shrinkResources true
+            // -PensydoReadable=true leaves it out: only to record the baseline profile (inspect/start.sh).
+            minifyEnabled findProperty('ensydoReadable') != 'true'
+            shrinkResources findProperty('ensydoReadable') != 'true'
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // By default signed with the debug key, so CI's emulator installs it (the cold-start
             // number is taken on this build, not on a debuggable one). The release builds it

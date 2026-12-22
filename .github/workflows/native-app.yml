@@ -34,6 +34,11 @@ on:
       parts:
         type: boolean
         default: false
+      # native-inspect.yml's recording of the baseline profile: the APK without R8, so the profile
+      # names the code as the source does.
+      readable:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 jobs:
@@ -231,9 +236,11 @@ jobs:
       - name: The APK
         timeout-minutes: 20
         working-directory: apps/android/native
+        env:
+          READABLE: ${{ inputs.readable == true }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" :app:assembleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
 
       - name: Upload the APK

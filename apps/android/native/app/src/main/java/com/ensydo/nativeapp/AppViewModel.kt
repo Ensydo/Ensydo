@@ -89,7 +89,9 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.core.StartMarks
 import uniffi.ensydo_core_uniffi.joinLink
+import uniffi.ensydo_core_uniffi.uniffiEnsureInitialized
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
 
@@ -573,7 +575,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // A removal the core did: its toast with the Undo (a failed one says nothing here).
         viewModelScope.launch { files.ended.collect { e -> attachments.removed(e)?.let { _undo.value = it } } }
         viewModelScope.launch {
-            val read = withContext(Dispatchers.IO) { runCatching { keys.session() } }
+            val read = withContext(Dispatchers.IO) { runCatching { keys.session() }.also { StartMarks.mark("session") } }
             val session = read.getOrNull()
             when {
                 session != null -> start(session)
@@ -597,7 +599,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 OffMain.check("core start")
                 // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
                 ReminderActions.gate.withLock {
-                    val store = SqliteStore.open(dbPath(), keys.storageKey(File(dbPath())), DeviceKeys.random32())
+                    val key = keys.storageKey(File(dbPath()))
+                    StartMarks.mark("key")
+                    // The bindings' first use: JNA and the Rust library load here.
+                    uniffiEnsureInitialized()
+                    StartMarks.mark("library")
+                    val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
+                    StartMarks.mark("store")
                     val h = Http(server, token)
                     (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline) to h).also { ReminderActions.live = reminderActions }
                 }
@@ -1464,7 +1472,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        override fun onScreens(changed: JSONArray) = screens.changed(changed)
+        override fun onScreens(changed: JSONArray) {
+            StartMarks.mark("screens")
+            screens.changed(changed)
+        }
         override fun onFiles(note: FilesNote) = files.note(note)
 
         // What a routine's Share asked about, sent again: to the routines' screen, as its writes' ends.
