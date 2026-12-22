@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adding: + held, the web's messages of the same name (its kinds are in strings_bar.xml). -->
+<resources>
+    <string name="header_add">Add</string>
+    <string name="add_hold_ask_soon">Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist.</string>
+</resources>

@@ -73,6 +73,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -166,7 +173,14 @@ data class CardRequest(
     val at: CalendarSpot? = null,
     /** Opens with its ⋯ menu shown (a row swiped to Menu). */
     val more: Boolean = false,
+    /** A new note's card (+ held, Note): added as a note. */
+    val note: Boolean = false,
+    /** A new task's card that goes right above or below a task (+ dragged in, Shift+Enter's next one). */
+    val beside: Beside? = null,
 )
+
+/** Right above ([before]) or below task [id] of the list on screen: the core's add `Place.beside`. */
+data class Beside(val id: String, val before: Boolean)
 
 /** A day tapped on the calendar ([date], `YYYY-MM-DD`), at [minute] from midnight on its hours (unsnapped: the core picks the time), or on its all-day row (null). */
 data class CalendarSpot(val date: String, val minute: Int?)
@@ -400,6 +414,11 @@ fun TaskCardOverlay(
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
     onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
     /**
+     * Shift+Enter in a new task's title (a hardware keyboard): adds it as [onSaveNew] does and the
+     * caller opens the next card right below it. Null where tasks don't chain (Enter's close).
+     */
+    onAddAgain: ((title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
+    /**
      * The id of the next task added (the core's add call's end): a new task's card, confirmed,
      * closes into its row as an open one does (the web's FloatNewCards), when its row is on screen.
      */
@@ -627,6 +646,21 @@ fun TaskCardOverlay(
         }
     }
 
+    // @feature:tasks.add-again
+    // Shift+Enter: added, and the next card follows (once, however often it's pressed); nothing typed: it closes.
+    var again by remember { mutableStateOf(false) }
+    fun addAgain() {
+        val add = onAddAgain
+        if (add == null || task != null || title.isBlank()) return close()
+        if (again) return
+        again = true
+        scope.launch {
+            notesSettled[0]?.invoke()
+            notes.flush()?.let(saveNotes)
+            add(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone))
+        }
+    }
+
     var moreOpen by remember { mutableStateOf(startMore) }
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
@@ -834,7 +868,7 @@ fun TaskCardOverlay(
                     onBody = notes::typed,
                     onWriting = { notes.writing = it },
                     notesRevision = notes.revision,
-                    isNote = task?.kind == "note",
+                    isNote = task?.kind == "note" || (isNew && req.note),
                     notesCore = notesCore,
                     onNotesSettle = { notesSettled[0] = it },
                     links = cardLinks,
@@ -855,6 +889,7 @@ fun TaskCardOverlay(
                         }
                     },
                     onSave = { close() },
+                    onSaveAgain = { addAgain() },
                     dates = dates,
                     onWhen = onWhen,
                     onTags = onTags,
@@ -1036,6 +1071,7 @@ private fun CardContent(
     rowLines: Int,
     titleDx: Float,
     boxDx: Float,
+    onSaveAgain: () -> Unit = {},
     connection: NestedScrollConnection,
     dragState: androidx.compose.foundation.gestures.DraggableState,
     onDragStopped: (Float) -> Unit,
@@ -1181,6 +1217,7 @@ private fun CardContent(
                             isNew = isNew,
                             focus = focus,
                             onSave = onSave,
+                            onSaveAgain = onSaveAgain,
                             modifier = titleMod,
                             keep = keep,
                             geo = geo,
@@ -1495,6 +1532,8 @@ private fun TitleField(
                 // A tap on a mark keeps its words as text (the web's `unmark`); the keyboard stays up.
                 .linkTaps(markFinder) { m, _ -> keep?.keepAsText(title.substring(m.start, m.end)) }
                 .focusRequester(focus)
+                // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
+                .onPreviewKeyEvent { e -> enterKey(e, isNew, onSave, onSaveAgain) }
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {
@@ -1513,6 +1552,15 @@ private fun TitleField(
             )
         }
     }
+}
+
+/** Enter ([onSave]) and, in a new task's title, Shift+Enter ([onAgain]) on a hardware keyboard: true when it's one of them. */
+internal fun enterKey(e: KeyEvent, isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Boolean {
+    if (e.key != Key.Enter && e.key != Key.NumPadEnter) return false
+    // (Its key up too, so no line break gets in.)
+    if (e.type != KeyEventType.KeyDown) return true
+    if (e.isShiftPressed && isNew) onAgain() else onSave()
+    return true
 }
 
 /** A new task's checklist as its card shows it: its open lines, then its ticked ones. */
