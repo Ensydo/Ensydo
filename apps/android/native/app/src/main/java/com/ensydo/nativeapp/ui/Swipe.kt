@@ -57,7 +57,10 @@ import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import kotlin.math.abs
 import kotlin.math.min
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
 
 /** The side a row is swiped to. */
 enum class SwipeSide { Left, Right }
@@ -149,14 +152,26 @@ class RowDrag(
     val start: (String) -> Unit,
     /** The finger, in the root. */
     val move: (Offset) -> Unit,
-    val end: (Boolean) -> Unit,
+    /** Let go: whether it drops, and where the row's layout is in the root (its top). */
+    val end: (Boolean, Float) -> Unit,
     /** Moves a row one place up (true) or down, for TalkBack, which can't drag; null: it has nowhere to go. */
     val step: (String, Boolean) -> (() -> Unit)? = { _, _ -> null },
     /** Takes the row from the finger to its place once it's let go; null: it's there at once. */
     val glide: RowGlide? = null,
     /** After [end]: how far the row then stands from its place in the list (in the gap made for it); null: it has left the page. */
     val rest: () -> Float? = { null },
+    /** Whether a drop still waits for its new order: the row is kept until then, scrolled off or not. */
+    val waits: () -> Boolean = { false },
 )
+
+/** Unpins; the item may have gone meanwhile (moved to another section, deleted), which unpins it itself. */
+private fun PinnableContainer.PinnedHandle.unpin() {
+    try {
+        release()
+    } catch (_: IllegalStateException) {
+        // "Release should only be called once."
+    }
+}
 
 /** A let-go row's way from the finger to where it stands ([RowDrag.glide]), drawn still lifted and sinking. */
 @Stable
@@ -342,7 +357,7 @@ fun SwipeRow(
                 // Lets the lifted row go: from under the finger to where the page puts it.
                 fun letGo(of: RowDrag, dropped: Boolean) {
                     val at = finger - grip - top
-                    of.end(dropped)
+                    of.end(dropped, top)
                     of.rest()?.let { rest -> of.glide?.start(task.id, at - rest) }
                 }
                 val maxTrigger = 110.dp.toPx()
@@ -412,6 +427,16 @@ fun SwipeRow(
                                 if (!change.pressed) {
                                     lifting = null
                                     letGo(onto, dragged && !cancelled)
+                                    // Its place may be scrolled off: it's drawn only while it's pinned, so until it has landed.
+                                    val kept = pin
+                                    pin = null
+                                    if (kept != null) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        try {
+                                            snapshotFlow { onto.waits() || onto.glide?.id == task.id }.first { !it }
+                                        } finally {
+                                            kept.unpin()
+                                        }
+                                    }
                                     // Let go still: the hold's selection.
                                     if (!dragged && !cancelled) hold.value?.invoke(task.id)
                                     break
@@ -455,7 +480,7 @@ fun SwipeRow(
                     } } finally {
                         // Cancelled while lifted: nothing dropped.
                         lifting?.let { letGo(it, false) }
-                        pin?.release()
+                        pin?.unpin()
                         lifted = false
                     }
                     if (followed) {

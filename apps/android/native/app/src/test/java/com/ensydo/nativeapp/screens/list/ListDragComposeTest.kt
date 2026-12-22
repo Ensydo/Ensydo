@@ -131,6 +131,81 @@ class ListDragComposeTest : NotesComposeTest() {
         assertTrue("$path", kotlin.math.abs(path[1] - end) > 2f)
     }
 
+    private fun long(n: Int) = sampleList.copy(
+        parts = listOf(ListPart("none", null, (0 until n).map { PartRow(com.ensydo.nativeapp.TaskRow("r$it", "Row $it", false, "work"), 0) }, n)),
+    )
+
+    /** A frame, and what the main thread has queued (the paused clock doesn't run it). */
+    private fun frame() {
+        rule.mainClock.advanceTimeByFrame()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun place(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
+
+    /** Put back where it was, no new order comes: scrolled right after, the row stays among its neighbours. */
+    // @feature:tasks.move
+    @Test
+    fun aRowPutBackAtItsPlaceScrollsWithItsNeighbours() {
+        shown = long(30)
+        show(height = 400.dp)
+        rule.waitForIdle()
+        val apart = place("task-r3") - place("task-r2")
+        rule.onNodeWithTag("task-r3").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 40f))
+            moveBy(Offset(0f, -38f))
+            up()
+        }
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("screen").performTouchInput {
+            down(Offset(300f, 380f))
+            repeat(12) { moveBy(Offset(0f, -10f), delayMillis = 16) }
+            advanceEventTime(200)
+            up()
+        }
+        val seen = mutableListOf<Float>()
+        repeat(80) {
+            frame()
+            seen += place("task-r3") - place("task-r2")
+        }
+        // (Its first frames are the glide back from the finger.)
+        assertTrue("$apart, seen $seen", seen.drop(20).all { kotlin.math.abs(it - apart) < 1f })
+    }
+
+    /** Dragged until its old place has scrolled off, the row is still drawn once let go, and stands in the gap. */
+    // @feature:tasks.move
+    @Test
+    fun aRowDraggedFarStandsInTheGapUntilTheNewOrder() {
+        shown = long(60)
+        show(height = 400.dp)
+        rule.waitForIdle()
+        val h = place("task-r2") - place("task-r1")
+        rule.onNodeWithTag("task-r1").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 15f))
+        }
+        rule.waitForIdle()
+        // (At the edge the list scrolls on and on: never idle.)
+        rule.mainClock.autoAdvance = false
+        val far = with(rule.density) { (rule.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom - 10.dp - place("task-r1").dp).toPx() }
+        rule.onNodeWithTag("task-r1").performTouchInput { moveBy(Offset(0f, far - 20f)) }
+        repeat(120) { frame() }
+        rule.onNodeWithTag("task-r2").assertDoesNotExist()
+        // Off the edge, so the list stands still.
+        rule.onNodeWithTag("task-r1").performTouchInput { moveBy(Offset(0f, -150f)) }
+        repeat(20) { frame() }
+        rule.onNodeWithTag("task-r1").performTouchInput { up() }
+        val before = drops.single().second.before!!
+        repeat(25) {
+            frame()
+            rule.onNodeWithTag("task-r1").assertExists()
+        }
+        assertEquals("right above the row it was dropped before", place("task-$before") - h, place("task-r1"), 1.5f)
+    }
+
     /**
      * A finger that scrolls slowly stays on the row it touched, which moves along under it: past the
      * long-press timeout that's still a scroll, not a hold (nothing lifts, drops or is selected).
