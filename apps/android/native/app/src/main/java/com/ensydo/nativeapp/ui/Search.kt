@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -399,6 +400,7 @@ fun FloatSearchContent(
                         .fillMaxWidth()
                         .drawShadowBehind(c, 22.dp)
                         .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.popover))
+                        .clip(RoundedCornerShape(EnsydoTokens.radius.popover))
                         .padding(6.dp)
                         .testTag("search-results"),
                 ) {
@@ -431,6 +433,7 @@ fun FloatSearchContent(
                         .fillMaxWidth()
                         .drawShadowBehind(c, 22.dp)
                         .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.popover))
+                        .clip(RoundedCornerShape(EnsydoTokens.radius.popover))
                         .verticalScroll(rememberScrollState())
                         .padding(6.dp)
                         .testTag("search-recents"),
@@ -501,7 +504,21 @@ fun FloatSearchContent(
                         }
                     },
                 )
-                PressBox(onClick = { close() }, modifier = Modifier.size(40.dp).testTag("search-close"), shape = CircleShape) {
+                // With words typed the X empties the field, as the web's; with none it closes the search.
+                val empty = field.text.isEmpty()
+                val xLabel = stringResource(if (empty) R.string.search_close else R.string.action_clear)
+                PressBox(
+                    onClick = {
+                        if (empty) {
+                            close()
+                        } else {
+                            type("")
+                            focus.requestFocus()
+                        }
+                    },
+                    modifier = Modifier.size(40.dp).testTag(if (empty) "search-close" else "search-clear").semantics { contentDescription = xLabel },
+                    shape = CircleShape,
+                ) {
                     Ico(LucidePaths.X, c.mutedForeground, 20.dp)
                 }
             }
@@ -596,7 +613,8 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
             Source.Body -> LucidePaths.NotebookText to stringResource(R.string.search_in_description)
             is Source.Checklist -> LucidePaths.ListChecks to stringResource(R.string.search_in_checklist)
             Source.Tag -> LucidePaths.Tag to stringResource(R.string.search_in_tag)
-            is Source.File -> LucidePaths.Paperclip to s.name
+            // The name found is the text itself: said once.
+            is Source.File -> LucidePaths.Paperclip to s.name.takeIf { it != context.text }
             // Who wrote it, and when (below).
             is Source.Comment -> null to null
         }
@@ -656,12 +674,12 @@ private fun RecentSearches(searches: List<RecentSearch>, onSearch: (RecentSearch
     LazyRow(
         Modifier.fillMaxWidth().padding(top = 8.dp).testTag("search-recent-searches"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
         items(searches, key = { s -> s.chips.joinToString("") { it.token + " " } + s.words }) { s ->
             PressBox(
                 onClick = { onSearch(s) },
-                modifier = Modifier.height(32.dp).testTag("search-recent-search"),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("search-recent-search"),
                 shape = RoundedCornerShape(Radii.radiusPill),
                 fill = c.fillQuiet,
             ) {
@@ -796,16 +814,16 @@ private fun ListHitRow(hit: ListHit, onOpen: () -> Unit) {
 private fun TagChips(tags: List<String>, onTag: (String) -> Unit) {
     val c = LocalColors.current
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("search-tags"),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("search-tags"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (tag in tags) {
             PressBox(
                 onClick = { onTag(tag) },
-                modifier = Modifier.height(32.dp).testTag("search-tag"),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("search-tag"),
                 shape = RoundedCornerShape(Radii.radiusPill),
-                fill = c.muted,
+                fill = c.fillQuiet,
             ) {
                 Txt(tag, Type.meta, c.foreground, Modifier.padding(horizontal = 12.dp))
             }

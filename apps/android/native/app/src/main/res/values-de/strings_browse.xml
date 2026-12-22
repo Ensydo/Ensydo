@@ -2,4 +2,5 @@
 <!-- Browse: the web's messages of the same name. -->
 <resources>
     <string name="tool_calendar">Kalender</string>
+    <string name="browse_signed_out">Nicht angemeldet</string>
 </resources>
