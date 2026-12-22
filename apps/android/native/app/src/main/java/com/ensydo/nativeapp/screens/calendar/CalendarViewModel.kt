@@ -95,6 +95,13 @@ class CalendarViewModel(
             .put("key", key).put("untitled", untitled)
     }
 
+    /** Ticks or unticks task [id] (the core's `batch` Done and Not done, as the web's `toggle`). */
+    // @feature:calendar.views
+    fun setDone(id: String, done: Boolean) = screens.send {
+        JSONObject().put("feature", "batch").put("event", if (done) "complete" else "reopen").put("now", System.currentTimeMillis())
+            .put("ids", org.json.JSONArray().put(id))
+    }
+
     fun move(id: String, date: String, minute: Int?) = screens.send {
         JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())
             .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL)
