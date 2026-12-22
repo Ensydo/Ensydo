@@ -40,6 +40,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.ensydo.nativeapp.core.rust
 import uniffi.ensydo_core_uniffi.colorPicker
 
 /*
@@ -113,7 +114,7 @@ object CoreColorPicker : ColorPicker {
     override suspend fun pick(color: String?, change: ColorPick?): ColorChoice = withContext(Dispatchers.Default) {
         val input = JSONObject().put("color", color ?: JSONObject.NULL)
         if (change != null) input.put("change", change.toJson())
-        val out = JSONObject(colorPicker(input.toString()))
+        val out = JSONObject(rust { colorPicker(input.toString()) })
         ColorChoice(if (out.isNull("color")) null else out.getString("color"), ColorPanel.parse(out.getJSONObject("panel")))
     }
 }

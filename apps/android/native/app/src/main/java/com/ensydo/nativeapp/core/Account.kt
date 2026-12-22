@@ -56,7 +56,7 @@ class DeviceKeys(context: Context) {
      */
     fun storageKey(db: File): String {
         OffMain.check("DeviceKeys.storageKey")
-        return Vault.readSealed(storageFile) ?: newStorageKey(random32()).also {
+        return Vault.readSealed(storageFile) ?: rust { newStorageKey(random32()) }.also {
             for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
             writeStrict(storageFile, it)
         }
