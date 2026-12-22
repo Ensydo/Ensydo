@@ -182,6 +182,7 @@ pub(super) fn build_with(
             depth: r.depth,
             apart: r.apart,
             task: row(laid.get(r.task)?),
+            plus: false,
             // Not yet on a board's cards: there's no native board.
             description: None,
         })
@@ -300,6 +301,7 @@ pub(super) fn build_with(
                                 depth: 0,
                                 apart: None,
                                 task: row(t),
+                                plus: false,
                                 description: None,
                             }],
                         };
