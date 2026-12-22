@@ -137,6 +137,8 @@ class CardChecklistTest {
         compose.waitForIdle()
         compose.onNodeWithTag("checklist").assertDoesNotExist()
         compose.onNodeWithTag("checklist-toggle").performClick()
+        // The toggle waits for the notes' editor, which answers off the main thread.
+        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
     }
@@ -148,6 +150,8 @@ class CardChecklistTest {
         show(CardChecklist(allowed = true), answer = true)
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-toggle").performClick()
+        // The toggle waits for the notes' editor, which answers off the main thread.
+        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-add").assertIsFocused()
     }
@@ -174,6 +178,8 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-add").performClick()
         compose.onNodeWithTag("checklist-add").performTextInput("Butter")
         compose.onNodeWithTag("checklist-toggle").performClick()
+        // The toggle waits for the notes' editor, which answers off the main thread.
+        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Add(text=Butter)", "t1:Mode(on=false, body=)"), heard)
     }

@@ -59,6 +59,9 @@ class NotesEditorState(
     // Main thread: the row the last edit was sent in.
     private var lastPath: List<Int>? = null
 
+    // Main thread: the number of the last answer that came back, shown or not.
+    private var answered = 0
+
     // The core's thread: the last answer, the document the next edit builds on.
     private var last: NotesModel? = null
 
@@ -240,6 +243,7 @@ class NotesEditorState(
 
     private fun publish(m: NotesModel, seq: Int, edited: Boolean) {
         main {
+            answered = seq
             if (seq != sent.get()) return@main
             _model.value = m
             if (edited && m.markdown != known.last()) {
@@ -260,21 +264,26 @@ class NotesEditorState(
         const val DEPTH = 100
     }
 
-    /** Stops the thread. */
     /**
-     * Waits until the edits sent so far have been answered and published ([onChange] called for
-     * them): a new task's card reads its notes as typed when it's added. At once once closed.
+     * Waits until every edit has been answered and published ([onChange] called for it), the ones
+     * sent while it waits too: a new task's card reads its notes as typed when it's added. At once
+     * once closed. (An answer a newer edit overtook isn't published, so waiting for it isn't enough.)
      */
     suspend fun settled() {
-        suspendCancellableCoroutine { c ->
-            try {
-                executor.execute { main { if (c.isActive) c.resume(Unit) } }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                c.resume(Unit)
+        if (answered == sent.get()) return
+        do {
+            val waited = sent.get()
+            suspendCancellableCoroutine { c ->
+                try {
+                    executor.execute { main { if (c.isActive) c.resume(Unit) } }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    c.resume(Unit)
+                }
             }
-        }
+        } while (waited != sent.get())
     }
 
+    /** Stops the thread. */
     fun close() {
         executor.shutdown()
     }

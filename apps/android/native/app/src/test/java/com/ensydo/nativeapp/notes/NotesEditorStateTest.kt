@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -63,6 +64,27 @@ class NotesEditorStateTest {
         assertEquals("edit3", s.model.value?.rows?.single()?.text)
         // The stale answers never showed and never reached the owner.
         assertEquals(listOf("md3"), heard)
+    }
+
+    // An answer a newer edit overtook isn't heard, so who waits for what's typed waits for that one too.
+    // @feature:tasks.description
+    @Test
+    fun settledWaitsForTheEditsSentWhileItWaits() {
+        val s = state()
+        settle()
+        s.send(listOf(0), EditOp.Replace(5, 5, "a"))
+        var settled = false
+        val wait = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { s.settled(); settled = true }
+        s.send(listOf(0), EditOp.Replace(6, 6, "b"))
+        // The first round: "a"'s answer, dropped, and the wait's own turn.
+        repeat(2) { worker.queue.removeFirst().run() }
+        while (mainQueue.isNotEmpty()) mainQueue.removeFirst().run()
+        assertEquals(false, settled)
+        assertEquals(emptyList<String>(), heard)
+        settle()
+        assertEquals(true, settled)
+        assertEquals(listOf("md2"), heard)
+        wait.cancel()
     }
 
     @Test
