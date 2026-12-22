@@ -14,7 +14,8 @@ use super::arrange::{
     sort_tasks,
 };
 use super::browse::ListIcon;
-use super::list_filter::{ListFilter, ListFilters, filters_of};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilter, ListFilters, filters_of, options_of};
 use super::row::{Row, Rows};
 
 /// A section of a list.
@@ -575,17 +576,17 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
 
 /// The filter chips of list `id` laid out plainly (nothing filtered, completed tasks hidden): what
 /// a patched model ([`super::list_patch`]) takes.
-pub(super) fn filters_unfiltered(view: &ViewData, me: Option<&str>, id: &str) -> ListFilters {
-    let open: Vec<&Obj> = view
-        .all_lists
-        .get(id)
-        .map(|l| l.open.iter().filter_map(|t| view.tasks.get(t)).collect())
-        .unwrap_or_default();
-    filters_of(
+pub(super) fn filters_unfiltered(
+    view: &ViewData,
+    me: Option<&str>,
+    id: &str,
+    chips: &Chips,
+) -> ListFilters {
+    options_of(
         view,
         me,
         &ListFilter::default(),
-        &open,
+        chips,
         routines_in(view, id),
     )
 }

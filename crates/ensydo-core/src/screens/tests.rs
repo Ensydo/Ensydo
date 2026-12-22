@@ -135,15 +135,18 @@ fn settings_is_worked_out_again_only_when_its_tags_can_change() {
     // A task without tags, as it was and is now: kept as it was.
     let plain = Touched {
         tasks: vec![task(json!([])), task(json!([]))],
+        ..Touched::default()
     };
     assert!(!refresh(&mut s, Some(&plain)));
     // Tagged now, or as it was: worked out again.
     let tagged = Touched {
         tasks: vec![task(json!([])), task(json!(["work"]))],
+        ..Touched::default()
     };
     assert!(refresh(&mut s, Some(&tagged)));
     let untagged = Touched {
         tasks: vec![task(json!(["work"])), task(json!([]))],
+        ..Touched::default()
     };
     assert!(refresh(&mut s, Some(&untagged)));
     // The settings record (more than tasks): worked out again, with its swipes.

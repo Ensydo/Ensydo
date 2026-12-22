@@ -6,8 +6,18 @@ use super::*;
 /// The tasks a read of changed records touched, each as it was and as it is now, and their
 /// parents and those whose subtasks changed (their rows count them): a shown screen none of them concerns keeps its
 /// model. Only made when nothing else changed (`touched`).
+#[derive(Debug, Default)]
 pub(super) struct Touched {
     pub(super) tasks: Vec<Obj>,
+    /// The tasks read, each once
+    pub(super) read: Vec<Change>,
+}
+
+/// A task read, as it was and as it is now (`None`: it wasn't one, or isn't any more).
+#[derive(Debug)]
+pub(super) struct Change {
+    pub(super) was: Option<Obj>,
+    pub(super) now: Option<Obj>,
 }
 
 /// What a read of changed records (`before`: each as the view had it, `None` when it wasn't a
@@ -30,13 +40,18 @@ pub(super) fn touched(
         return None;
     }
     let mut tasks: Vec<Obj> = Vec::new();
+    let mut changes: Vec<Change> = Vec::new();
     for (id, was) in before {
         let now = view.tasks.get(&id);
         if was.is_none() && now.is_none() {
             return None;
         }
-        tasks.extend(was);
+        tasks.extend(was.clone());
         tasks.extend(now.cloned());
+        changes.push(Change {
+            was,
+            now: now.cloned(),
+        });
     }
     let list_of = |t: &Obj| {
         t.get("listId")
@@ -65,7 +80,10 @@ pub(super) fn touched(
         more.push(view.tasks.get(parent)?.clone());
     }
     tasks.extend(more);
-    Some(Touched { tasks })
+    Some(Touched {
+        tasks,
+        read: changes,
+    })
 }
 
 impl Screens {
@@ -431,18 +449,21 @@ impl Screens {
             };
         }
         let (Some(mut tally), Some(Screen::List(model))) =
-            (self.tallies.get(key).copied(), self.shown.get_mut(key))
+            (self.tallies.remove(key), self.shown.get_mut(key))
         else {
             return list_patch::Patched::Not;
         };
         let view = self.builder.view();
         let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
         let patched = list_patch::patch(model, &mut tally, &touched.tasks, &rows, view);
-        if matches!(patched, list_patch::Patched::Done(true)) {
-            // The chips count the list's tasks: their tags, people and kinds may have changed.
-            model.filters = list::filters_unfiltered(view, cx.me.as_deref(), &model.id);
-        }
-        if matches!(patched, list_patch::Patched::Done(_)) {
+        // (Else the list is laid out again, and tallied with it.)
+        if let list_patch::Patched::Done(told) = patched {
+            tally.count(&touched.read, view, &model.id);
+            if told {
+                // The chips count the list's tasks: their tags, people and kinds may have changed.
+                model.filters =
+                    list::filters_unfiltered(view, cx.me.as_deref(), &model.id, &tally.chips);
+            }
             self.tallies.insert(key.clone(), tally);
         }
         patched

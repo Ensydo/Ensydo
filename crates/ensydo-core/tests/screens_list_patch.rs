@@ -144,7 +144,7 @@ fn changed(d: &mut Dice, ids: &[String], id: &str, old: Option<&Value>) -> (Stri
     let order = |d: &mut Dice| format!("{}{}", ["a", "m", "t"][d.below(3)], d.below(1000));
     let space = |d: &mut Dice| ["l1", "l1", "l1", "l2"][d.below(4)].to_owned();
     let mut list = space(d);
-    match d.below(12) {
+    match d.below(15) {
         0 | 1 => f["title"] = json!(format!("{id} {}", d.next() % 100)),
         2 | 3 => {
             f["completedAt"] = if f["completedAt"].is_string() {
@@ -181,6 +181,20 @@ fn changed(d: &mut Dice, ids: &[String], id: &str, old: Option<&Value>) -> (Stri
                 json!("2026-12-14T10:00:00.000Z")
             }
         }
+        // (The filter chips count these: list_chips.rs. "Home" beside "home" now and then: one
+        // tag, offered as the first task spells it.)
+        11 | 12 => {
+            let tag = |d: &mut Dice| match d.below(40) {
+                0 => "Home",
+                n => ["home", "work", "work/a", "work/b"][n % 4],
+            };
+            f["tags"] = match d.below(3) {
+                0 => json!([]),
+                1 => json!([tag(d)]),
+                _ => json!([tag(d), tag(d)]),
+            }
+        }
+        13 => f["assignee"] = [Value::Null, json!("u1"), json!("u2")][d.below(3)].clone(),
         _ => {
             // (Not without an order: the view's sort of a list's tasks isn't a total order then.)
             if d.one_in(3) {
