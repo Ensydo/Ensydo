@@ -1,11 +1,14 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -59,7 +62,7 @@ class CalendarNavTest {
     private val days = mutableListOf<String>()
     private val shown = mutableListOf<LayerChanges>()
 
-    private fun show() = compose.setContent {
+    private fun show(headerStart: @Composable RowScope.() -> Unit = {}) = compose.setContent {
         EnsydoTheme {
             CalendarContent(
                 rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
@@ -76,6 +79,7 @@ class CalendarNavTest {
                 layersOf = { ScreenState.Ready(layers) },
                 onLayers = { shown += it },
                 onDay = { days += it },
+                headerStart = headerStart,
             )
         }
     }
@@ -141,6 +145,15 @@ class CalendarNavTest {
             val needs = layouts.single().multiParagraph.height
             assertTrue("a chip ${chip.size.height} px tall cuts its $needs px title", needs <= chip.size.height + 0.5f)
         }
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun aHostsControlsSitInTheHeaderBeforeTheViewMenu() {
+        show { androidx.compose.material3.Text("List", androidx.compose.ui.Modifier.testTag("host-switch")) }
+        val host = compose.onNodeWithTag("host-switch").fetchSemanticsNode().boundsInRoot
+        val menu = compose.onNodeWithTag("calendar-view").fetchSemanticsNode().boundsInRoot
+        assertTrue(host.right <= menu.left && host.center.y in menu.top..menu.bottom)
     }
 
     // @feature:calendar.views
