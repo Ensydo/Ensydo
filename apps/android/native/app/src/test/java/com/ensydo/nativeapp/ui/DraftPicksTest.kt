@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.AddFrom
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,7 @@ class DraftPicksTest {
     fun tapsGoInOrderEachFromTheLastAnswer() {
         val core = Core()
         val job = Job()
-        val picks = DraftPicks(core, "l1", JSONObject().put("from", "today"), CoroutineScope(job), now = { 42L })
+        val picks = DraftPicks(core, "l1", AddFrom { JSONObject().put("from", "today") }, CoroutineScope(job), now = { 42L })
         picks.editWhen(WhenEdit.Clear)
         picks.tag("home", true)
         picks.assign("u2")
@@ -74,7 +75,7 @@ class DraftPicksTest {
     fun settledWaitsForTheTapsBeforeIt() {
         val core = Core()
         val job = Job()
-        val picks = DraftPicks(core, null, JSONObject().put("from", "other"), CoroutineScope(job), now = { 1L })
+        val picks = DraftPicks(core, null, AddFrom { JSONObject().put("from", "other") }, CoroutineScope(job), now = { 1L })
         picks.retitle("Shop tomorrow", emptyList())
         picks.priority(3)
         val settled = runBlocking { withTimeout(5_000) { picks.settled() } }
@@ -92,7 +93,7 @@ class DraftPicksTest {
     fun theTitlesListIsWhereItGoes() {
         val core = Core()
         val job = Job()
-        val picks = DraftPicks(core, "inbox", JSONObject().put("from", "other"), CoroutineScope(job), now = { 1L }, note = true)
+        val picks = DraftPicks(core, "inbox", AddFrom { JSONObject().put("from", "other") }, CoroutineScope(job), now = { 1L }, note = true)
         picks.retitle("Mow ~garden", emptyList())
         until { picks.goes == "garden" }
         assertEquals(true, core.inputs.last().getJSONObject("title").getJSONObject("input").getBoolean("note"))
@@ -100,4 +101,5 @@ class DraftPicksTest {
         until { core.inputs.size == 3 && picks.goes == null }
         job.cancel()
     }
+
 }

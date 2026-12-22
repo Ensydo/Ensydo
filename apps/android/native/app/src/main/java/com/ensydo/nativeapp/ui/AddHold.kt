@@ -7,6 +7,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Rows3
+import com.ensydo.nativeapp.ui.lucide.Square
+import com.ensydo.nativeapp.ui.lucide.StickyNote
 
 /**
  * + held's Ask, until Settings › Assist comes (AddHoldMenu.svelte's `hold-ask-soon`): a sheet
@@ -26,3 +31,15 @@ fun AskSoonSheet(visible: Boolean, onDismiss: () -> Unit) {
         )
     }
 }
+
+/**
+ * + held's rows, top to bottom (AddHoldMenu.svelte): Section where the list on screen can get one,
+ * Ask, Routine, Note, Task (nearest the thumb). Their keys, labels and icons.
+ */
+internal fun holdRows(section: Boolean): List<Triple<String, Int, List<String>>> = listOfNotNull(
+    if (section) Triple("add:section", R.string.add_kind_section, LucidePaths.Rows3) else null,
+    Triple("add:ask", R.string.add_kind_ask, LucidePaths.MessageCircleQuestionMark),
+    Triple("add:routine", R.string.add_kind_habit, LucidePaths.Repeat),
+    Triple("add:note", R.string.add_kind_note, LucidePaths.StickyNote),
+    Triple("add:task", R.string.add_kind_task, LucidePaths.Square),
+)

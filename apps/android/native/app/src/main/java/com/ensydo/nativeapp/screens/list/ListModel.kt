@@ -30,7 +30,8 @@ sealed interface PartHead {
  * it, while View options show descriptions and it has one.
  */
 @Immutable
-data class PartRow(val task: TaskRow, val depth: Int, val placeholder: Boolean = false, val description: String? = null)
+/** [plus]: + dragged into the list can add right above or below it (the core's `plus`). */
+data class PartRow(val task: TaskRow, val depth: Int, val placeholder: Boolean = false, val description: String? = null, val plus: Boolean = false)
 
 /**
  * A part's rows of a long list read by windows: [size] rows, of which those from [lo] are
@@ -259,6 +260,7 @@ data class ListModel(
             taskOf(r.getJSONObject("task"), linked),
             r.optInt("depth"),
             description = r.optString("description").ifEmpty { null },
+            plus = r.optBoolean("plus"),
         )
 
         internal fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =
