@@ -700,7 +700,7 @@ export class Navigation {
             ws.sel.selectedId = focus.taskId;
             // (After selectedId: a new selection lets the title's focus go.)
             if (focus.title) ws.sel.titleFocus = focus.taskId;
-            if (focus.fromLink) this.#savedFromLink(focus.taskId);
+            if (focus.fromLink) this.#savedFromLink(focus.taskId, focus.fromLink);
           }
         }),
       );
@@ -708,10 +708,10 @@ export class Navigation {
   }
 
   /**
-   * Any page can open the app's /share link, so what it saved is said, and one tap takes it out
-   * again (osTSPFyK).
+   * Any page can open the app's /share link, so what it saved is shown (`what`), and one tap takes
+   * it out again (osTSPFyK).
    */
-  #savedFromLink(id: string) {
+  #savedFromLink(id: string, what: string) {
     const { data, sel } = this.#ws;
     feedback.undoable(
       m.share_saved(),
@@ -719,7 +719,7 @@ export class Navigation {
         if (sel.selectedId === id) sel.selectedId = null;
         return data.edit(() => purgeItems(data.engine(), [id]));
       },
-      { short: m.undo_task_added() },
+      { short: m.undo_task_added(), detail: what },
     );
   }
 
