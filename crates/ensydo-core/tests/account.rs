@@ -429,6 +429,61 @@ fn setting_reminder_emails_sends_what_the_web_sends() {
     assert_eq!(failed["code"], "unverified", "{failed}");
 }
 
+#[cfg(feature = "screens")]
+#[test]
+fn telemetry_is_read_from_me_and_set_there() {
+    let (fetch, results) = one_fetch(
+        json!({"feature":"account","event":"telemetry","now":1}),
+        200,
+        &json!({"emailVerified":true,"telemetry":{"available":true,"on":false}}),
+    );
+    assert_eq!(fetch, ("GET".to_owned(), "/me".to_owned(), None));
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].0, Call::Telemetry);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"telemetry","available":true,"on":false})
+    );
+    // A server without it says nothing of it: not available.
+    let (_, results) = one_fetch(
+        json!({"feature":"account","event":"telemetry","now":1}),
+        200,
+        &json!({}),
+    );
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"telemetry","available":false,"on":false})
+    );
+    let (fetch, results) = one_fetch(
+        json!({"feature":"account","event":"setTelemetry","now":1,"on":true}),
+        204,
+        &serde_json::Value::Null,
+    );
+    assert_eq!(
+        fetch,
+        (
+            "PUT".to_owned(),
+            "/me/telemetry".to_owned(),
+            Some(json!({"on":true}))
+        )
+    );
+    assert_eq!(results[0].0, Call::SetTelemetry);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap(),
+        json!({"outcome":"telemetry","available":true,"on":true})
+    );
+    let (_, results) = one_fetch(
+        json!({"feature":"account","event":"setTelemetry","now":1,"on":true}),
+        500,
+        &json!({}),
+    );
+    assert_eq!(results.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&results[0].1).unwrap()["outcome"],
+        "failed"
+    );
+}
+
 /// Runs `event` against a device's stored `meta` until nothing is open; its one Done. Local mode
 /// has no server, so any other request fails the test.
 fn on_device(meta: &mut BTreeMap<String, String>, seed: u8, event: serde_json::Value) -> Outcome {

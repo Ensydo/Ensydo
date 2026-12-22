@@ -476,6 +476,22 @@ pub enum Event {
         /// The language the emails are written in: the app's.
         locale: String,
     },
+    /// Whether this server collects diagnostics, and whether about this user (`GET /api/me`'s
+    /// `telemetry`, Settings › Privacy's Send diagnostics); [`Outcome::Telemetry`].
+    #[cfg(feature = "screens")]
+    Telemetry {
+        /// The time.
+        now: i64,
+    },
+    /// Turns diagnostics about this user on or off (`PUT /api/me/telemetry`, the web's
+    /// `setTelemetry`); [`Outcome::Telemetry`] with the choice.
+    #[cfg(feature = "screens")]
+    SetTelemetry {
+        /// The time.
+        now: i64,
+        /// On or off.
+        on: bool,
+    },
     /// Mails a code (`POST /api/auth/email/code`, the web's `requestEmailCode`): to confirm the
     /// account's address, or to the new address of a change. [`Outcome::CodeSent`] says whether
     /// it was mailed; `email_taken`, `same_email` and `already_verified` fail with that code.
@@ -784,6 +800,8 @@ impl Event {
             | Self::RevokeSession { now, .. }
             | Self::RevokeOtherSessions { now, .. }
             | Self::Instance { now, .. }
+            | Self::Telemetry { now }
+            | Self::SetTelemetry { now, .. }
             | Self::ForgetResetPasskey { now } => *now,
             #[cfg(feature = "screens")]
             Self::UnlockWithRecoveryKey { now, .. }
@@ -858,6 +876,10 @@ impl Event {
             Self::ReminderEmails { .. } => Call::ReminderEmails,
             #[cfg(feature = "screens")]
             Self::SetReminderEmails { .. } => Call::SetReminderEmails,
+            #[cfg(feature = "screens")]
+            Self::Telemetry { .. } => Call::Telemetry,
+            #[cfg(feature = "screens")]
+            Self::SetTelemetry { .. } => Call::SetTelemetry,
             Self::EmailCode { .. } => Call::EmailCode,
             Self::ConfirmEmail { .. } => Call::ConfirmEmail,
             #[cfg(feature = "screens")]
@@ -1001,6 +1023,12 @@ pub enum Call {
     /// [`Event::SetReminderEmails`]
     #[cfg(feature = "screens")]
     SetReminderEmails,
+    /// [`Event::Telemetry`]
+    #[cfg(feature = "screens")]
+    Telemetry,
+    /// [`Event::SetTelemetry`]
+    #[cfg(feature = "screens")]
+    SetTelemetry,
     /// [`Event::EmailCode`]
     EmailCode,
     /// [`Event::ConfirmEmail`]
@@ -1365,6 +1393,14 @@ pub enum Outcome {
     #[cfg(feature = "screens")]
     ReminderEmailsSet {
         /// Which.
+        on: bool,
+    },
+    /// [`Event::Telemetry`], [`Event::SetTelemetry`]: diagnostics about this user.
+    #[cfg(feature = "screens")]
+    Telemetry {
+        /// The server collects them.
+        available: bool,
+        /// About this user.
         on: bool,
     },
     /// [`Event::ConfirmEmail`]: the address is confirmed.
@@ -1827,6 +1863,31 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 .ok(Method::Put, "/me/reminder-emails", Some(&body))
                 .await?;
             Ok(Outcome::ReminderEmailsSet { on })
+        }
+        #[cfg(feature = "screens")]
+        Event::Telemetry { .. } => {
+            let me = ctx.api.ok(Method::Get, "/me", None).await?;
+            let t = me.get("telemetry");
+            let flag = |k: &str| t.and_then(|t| t.get(k)).and_then(Value::as_bool);
+            Ok(Outcome::Telemetry {
+                available: flag("available").unwrap_or(false),
+                on: flag("on").unwrap_or(false),
+            })
+        }
+        #[cfg(feature = "screens")]
+        Event::SetTelemetry { on, .. } => {
+            let body = serde_json::json!({ "on": on });
+            match ctx
+                .api
+                .fetch(Method::Put, "/me/telemetry", Some(&body))
+                .await?
+            {
+                (200..300, _) => Ok(Outcome::Telemetry {
+                    available: true,
+                    on,
+                }),
+                (status, json) => Err(Failure::of(status, &json)),
+            }
         }
         Event::EmailCode {
             purpose,
