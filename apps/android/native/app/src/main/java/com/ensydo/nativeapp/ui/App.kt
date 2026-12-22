@@ -66,6 +66,10 @@ import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardViewModel
+import com.ensydo.nativeapp.screens.invitations.InvitationSheets
+import com.ensydo.nativeapp.screens.invitations.InvitationsViewModel
+import com.ensydo.nativeapp.screens.invitations.LocalInvitations
+import com.ensydo.nativeapp.screens.invitations.OpenAccepted
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -122,9 +126,12 @@ fun EnsydoApp(vm: AppViewModel) {
             .semantics { testTagsAsResourceId = true }
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
     ) {
+        // Invitations to shared lists: the banner on top of the pages and Browse's rows.
+        val invitations: InvitationsViewModel = viewModel { InvitationsViewModel(vm.screens, vm::sync) }
         // Starting: the empty chrome, until the keys say whether there is an account.
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
+            LocalInvitations provides invitations,
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Beside else BarShape.Above,
         ) { Screens(vm, state) }
     }
@@ -262,6 +269,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Upcoming reached by tapping Today's place again: only then does that place stay lit there.
     var cycledToUpcoming by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(stack.first()) { if (stack.first() != Route.Upcoming) cycledToUpcoming = false }
+    // @feature:share.invitations
+    val invitations = LocalInvitations.current
+    LaunchedEffect(ready, state.session) { invitations?.active(ready && state.session != null) }
 
     fun openList(id: String) {
         ui.barCard = null
@@ -269,6 +279,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (vm.states.value.spaceId != id) vm.open(id)
         vm.nav.go(Route.List(id))
     }
+    // An accepted invitation opens its list (or Routines, for a routine's) once the sync brought it.
+    if (invitations != null) OpenAccepted(invitations, state.browse, state.syncStatus == "syncing") { if (it.routines) openPlace(Place.Routines) else openList(it.spaceId) }
 
     // A place of the bar tapped: what it opens (Today's again on Today: Upcoming).
     fun openSlot(choice: BarChoice, cycle: Boolean = true) {
@@ -873,6 +885,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         ArrangeSheet(ui.sheet == SheetKind.Arrange, state.browse, vm) { ui.sheet = null }
+        // @feature:share.invitations
+        invitations?.let { InvitationSheets(it) }
 
         // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
         // @feature:areas.manage

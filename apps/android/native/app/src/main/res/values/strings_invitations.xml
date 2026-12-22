@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invitations to shared lists (the banner, Browse's rows) and the name asked before answering; the web's messages of the same name. -->
+<resources>
+    <string name="nav_invitations">Invitations</string>
+    <string name="invite_from">%1$s shared “%2$s”</string>
+    <string name="invite_from_watch">%1$s invites you to watch “%2$s”</string>
+    <string name="invite_from_routine">%1$s shared the routine “%2$s”</string>
+    <string name="invite_accept">Accept</string>
+    <string name="invite_decline">Decline</string>
+    <string name="invite_key_changed">Their key changed since last time: only accept if you\'re sure it\'s them.</string>
+    <string name="invite_unreadable">This invitation can\'t be opened (sent with another key).</string>
+    <string name="invite_banner">%1$s shared “%2$s” with you</string>
+    <string name="invite_banner_watch">%1$s invites you to watch “%2$s”</string>
+    <string name="invite_banner_routine">%1$s shared the routine “%2$s”</string>
+    <string name="invite_banner_many">%1$d invitations to shared lists</string>
+    <string name="invite_banner_show">Show</string>
+    <string name="name_label">Your name</string>
+    <string name="name_prompt">Add your name so %1$s knows it\'s you</string>
+    <string name="name_prompt_they">Add your name so they know it\'s you</string>
+    <string name="name_encrypted">End-to-end encrypted: only people you share lists with see it.</string>
+    <string name="profile_name">Name</string>
+</resources>
