@@ -6,6 +6,7 @@
     <string name="voice_stop">Stop listening</string>
     <string name="voice_explain_title">Speak a task</string>
     <string name="voice_explain_device">Your phone turns what you say into text, right on the phone: what you say doesn\'t leave it.</string>
+    <string name="voice_explain_service">Your phone\'s speech recognition (%1$s) turns what you say into text. Whether that happens on the phone or online depends on your phone\'s settings.</string>
     <string name="voice_explain_phone">Your phone\'s speech recognition turns what you say into text. Whether that happens on the phone or online depends on your phone\'s settings.</string>
     <string name="voice_explain_text_only">Ensydo only gets the text, never the recording.</string>
     <string name="voice_explain_next">Next, you\'ll be asked to allow the microphone.</string>

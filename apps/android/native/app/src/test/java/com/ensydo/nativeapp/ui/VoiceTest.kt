@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -57,5 +58,33 @@ class VoiceTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(0, count("voice-explain"))
         assertFalse(voice!!.explained)
+    }
+
+    // Only the on-device recognizer that has the language says nothing leaves the phone; the
+    // phone's usual one never promises it (the web's `voice.info`).
+    // @feature:tasks.voice-add
+    @Test
+    fun theExplanationPromisesOnlyWhatsTrue() {
+        assertEquals(VoiceInfo(VoiceWhere.Device), voiceInfo(onDevice = true, service = "Google"))
+        assertEquals(VoiceInfo(VoiceWhere.Service, "Google"), voiceInfo(onDevice = false, service = "Google"))
+        assertEquals(VoiceInfo(VoiceWhere.Phone), voiceInfo(onDevice = false, service = null))
+        var said = ""
+        rule.setContent {
+            EnsydoTheme {
+                said = voiceExplanation(null) + "|" + voiceExplanation(VoiceInfo(VoiceWhere.Phone)) + "|" + voiceExplanation(VoiceInfo(VoiceWhere.Service, "Speech"))
+            }
+        }
+        rule.waitForIdle()
+        assertFalse("leave" in said)
+        assertTrue("(Speech)" in said)
+    }
+
+    // The level's bars: a quarter up while quiet, up to 16 with the voice.
+    // @feature:tasks.voice-add
+    @Test
+    fun levelBars() {
+        assertEquals(7f, voiceBar(0f, 1f), 0.001f)
+        assertEquals(16f, voiceBar(1f, 1f), 0.001f)
+        assertEquals(10f, voiceBar(1f, 0.5f), 0.001f)
     }
 }
