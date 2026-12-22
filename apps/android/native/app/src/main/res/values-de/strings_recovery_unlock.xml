@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pass_title_recover">Wiederherstellungsschlüssel verwenden</string>
+    <string name="pass_password_reset">Dein Passwort wurde zurückgesetzt.</string>
+    <string name="pass_passphrase_gone">Deine Daten sind noch mit einer Passphrase von früher gesperrt.</string>
+    <string name="pass_desc_recover_after_reset">Gib einmal deinen Wiederherstellungsschlüssel ein: Danach entsperrt dein Passwort deine Daten.</string>
+    <string name="pass_unlock_save">Entsperren und speichern</string>
+    <string name="pass_unlocking">Wird entsperrt…</string>
+    <string name="pass_wrong_recovery_key">Dieser Wiederherstellungsschlüssel passt nicht. Prüfe ihn und versuch es noch einmal.</string>
+    <string name="keys_changed">Deine Schlüssel wurden inzwischen auf einem anderen Gerät geändert. Versuch es noch einmal.</string>
+</resources>

@@ -137,6 +137,8 @@ fun EnsydoSheet(
      * scrim tap hides it, and the window is kept out of screenshots and the recents.
      */
     dismissible: Boolean = true,
+    /** True while it shows a secret (a recovery key being typed, a device link): kept out of screenshots and the recents. */
+    secure: Boolean = false,
     /**
      * The look being tried ([sheetLook]): its corners, and it rides down when it's done with; until
      * it's gone, [content] is drawn still, so it keeps what it showed ([rememberHeld]). Null: gone at once.
@@ -151,7 +153,7 @@ fun EnsydoSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (look == null) {
-        if (visible) SheetWindow(onDismiss, dismissible, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
+        if (visible) SheetWindow(onDismiss, dismissible, secure, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
         return
     }
     var gone by remember { mutableStateOf(!visible) }
@@ -172,7 +174,7 @@ fun EnsydoSheet(
         }
         gone = true
     }
-    SheetWindow({ if (open) onDismiss() }, dismissible, look, state) {
+    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
             // On its way down a tap does nothing more.
             Column(
@@ -209,7 +211,7 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
+private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)
@@ -222,7 +224,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: Sheet
         onDismissRequest = onDismiss,
         sheetState = state,
         properties = if (dismissible) {
-            ModalBottomSheetProperties()
+            ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
         } else {
             ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false)
         },
