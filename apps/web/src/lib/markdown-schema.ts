@@ -12,6 +12,8 @@ import { ListItem, TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Markdown } from '@tiptap/markdown';
+import { Marked, type marked } from 'marked';
 import { safeHref } from './links.js';
 import { SafeLink } from './safe-markdown.js';
 
@@ -362,6 +364,14 @@ export const MarkdownPaste = Extension.create({
     ];
   },
 });
+
+/**
+ * Tiptap's Markdown with a parser of its own. Without one, every editor adds its rules (lists,
+ * checkboxes, tables) to the one parser the page shares and never takes them off: with 100 tasks
+ * opened, a description took ten times as long to read as with the first (tPOajhXZ).
+ */
+export const ownMarkdown = () =>
+  Markdown.configure({ marked: new Marked() as unknown as typeof marked });
 
 /** The schema of a description's Markdown; `codeBlock` is the caller's (shown, or drawn). */
 export function markdownSchema({ readonly }: { readonly: boolean }): AnyExtension[] {
