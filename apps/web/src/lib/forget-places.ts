@@ -10,13 +10,15 @@ import { VIEW_KEY } from './workspace/views';
  * (navigation.svelte.ts; never a tag's since tb3cyt05, an older version's could be
  * `tag:<name>`), To schedule's filters (calendar-page/plan.svelte.ts; tag names only from an
  * older version) and the folded sections and groups (list-actions.svelte.ts; a group by tag is
- * folded as `<view>:tag:#<name>`, TaskGroups.svelte).
+ * folded as `<view>:tag:#<name>`, TaskGroups.svelte), and the last searches
+ * (mobile-nav/recent-searches.svelte.ts).
  */
 const PLACE_KEYS = [
   VIEW_KEY,
   'ensydo:last-tasks-view',
   'ensydo:calendar-plan-filters',
   'ensydo:collapsed-sections',
+  'ensydo:recent-searches',
 ];
 
 /**
