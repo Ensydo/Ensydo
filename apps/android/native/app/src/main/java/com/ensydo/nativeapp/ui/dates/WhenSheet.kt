@@ -198,6 +198,7 @@ internal fun WhenContent(
                 page = WhenPage.Main
             },
             onDone = { if (page == WhenPage.Main) onDismiss() else page = parentOf(page) },
+            onDismiss = onDismiss,
         )
     }
 }
@@ -692,7 +693,7 @@ internal fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick:
 
 /** Clear (or, on the deadline's page, Remove deadline) on the left; Done at the thumb. */
 @Composable
-private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRemoveDeadline: () -> Unit, onDone: () -> Unit) {
+private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRemoveDeadline: () -> Unit, onDone: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp).testTag("when-bar"),
@@ -709,7 +710,7 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
                 Txt(label, Type.bodyMedium, c.destructive, Modifier.padding(horizontal = 14.dp))
             }
         }
-        Spacer(Modifier.weight(1f))
+        Box(Modifier.weight(1f)) { if (page == WhenPage.Repeat) MakeRoutine(model, onDismiss) }
         val done = stringResource(R.string.action_done)
         PressBox(
             onClick = onDone,

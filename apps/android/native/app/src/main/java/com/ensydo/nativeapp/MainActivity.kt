@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
@@ -25,6 +26,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.routines.RoutineGiven
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
@@ -36,6 +39,7 @@ import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.Icons
+import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -84,8 +88,14 @@ class MainActivity : ComponentActivity() {
                     SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
                 )
             }
+            // A task's Repeat page opens the routine editor filled in.
+            val makeRoutine = remember(vm) { { given: RoutineGiven -> vm.routineEditor.open(RoutineEditing.New(given = given)) } }
             // Around the theme: its row words follow the synced time and date formats.
-            CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel()), LocalDev provides (dev ?: DevState())) {
+            CompositionLocalProvider(
+                LocalSynced provides (settings ?: SettingsModel()),
+                LocalDev provides (dev ?: DevState()),
+                LocalMakeRoutine provides makeRoutine,
+            ) {
                 EnsydoTheme(look) {
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                     LaunchedEffect(Unit) {
