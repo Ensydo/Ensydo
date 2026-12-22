@@ -73,6 +73,7 @@ pub mod row;
 pub mod search;
 pub mod selection;
 pub mod settings;
+pub mod smart_board;
 mod state;
 pub mod tag_picker;
 pub mod task;
@@ -331,6 +332,16 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
         look: list::ListLook,
     },
+    /// A smart view as a board (Sk7dTdLv): Today, Upcoming, a tag's view, ... a column per
+    /// group ([`smart_board`]). Takes the same look as the view's own key; the view shows as one
+    /// or the other.
+    SmartBoard {
+        /// Which view.
+        of: smart_board::SmartOf,
+        /// This device's View options and Completed chip for the view.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// A shared list's people: the core asks the server for them while it's shown.
     Members {
         /// The list.
@@ -496,6 +507,19 @@ impl ScreenKey {
     pub const fn is_today(&self) -> bool {
         matches!(self, Self::Today { .. })
     }
+
+    /// Whether it shows Today's tasks and routines: Today, or Today as a board.
+    #[must_use]
+    pub const fn shows_today(&self) -> bool {
+        matches!(
+            self,
+            Self::Today { .. }
+                | Self::SmartBoard {
+                    of: smart_board::SmartOf::Today,
+                    ..
+                }
+        )
+    }
 }
 
 /// A screen that keeps what it picks from each list ([`views::ViewPicks`]).
@@ -513,7 +537,15 @@ impl Picker {
     fn of(key: &ScreenKey) -> Option<Self> {
         match key {
             ScreenKey::Upcoming { .. } => Some(Self::Upcoming),
-            ScreenKey::View { view, .. } => Some(Self::View(view.clone())),
+            ScreenKey::View { view, .. }
+            | ScreenKey::SmartBoard {
+                of: smart_board::SmartOf::View { view },
+                ..
+            } => Some(Self::View(view.clone())),
+            ScreenKey::SmartBoard {
+                of: smart_board::SmartOf::Upcoming,
+                ..
+            } => Some(Self::Upcoming),
             ScreenKey::Calendar { month } => Some(Self::Calendar(month.clone())),
             ScreenKey::CalendarDays { from, count } => {
                 Some(Self::CalendarDays(from.clone(), *count))
@@ -581,6 +613,8 @@ pub enum Screen {
     Search(Box<search::SearchResults>),
     /// [`ScreenKey::View`].
     View(Box<views::ViewScreen>),
+    /// [`ScreenKey::SmartBoard`].
+    SmartBoard(Box<smart_board::SmartBoard>),
     /// [`ScreenKey::Members`].
     Members(Box<members::MembersScreen>),
     /// [`ScreenKey::DeleteAccount`].
@@ -780,6 +814,30 @@ pub struct Screens {
 }
 
 impl Screens {
+    /// The tasks Today shows from every shown list: picked by `refresh_telling` beforehand; a
+    /// list not picked is walked here, and every list when the picks are of another start or day
+    /// (Today shown again).
+    fn today_picks_of(&self, v: &ViewData, cx: &Cx) -> today::TodayPicks {
+        let current = self
+            .today_picked
+            .as_ref()
+            .is_some_and(|(generation, day)| *generation == self.generation && *day == cx.today);
+        let mut picks = today::TodayPicks::default();
+        for id in &v.lists {
+            let fresh;
+            let (open, done) = match self.today_picks.get(id).filter(|_| current) {
+                Some(p) => p,
+                None => {
+                    fresh = today::picks_of(v, cx, id);
+                    &fresh
+                }
+            };
+            picks.open.extend(open.iter().cloned());
+            picks.done.extend(done.iter().cloned());
+        }
+        picks
+    }
+
     fn compute(&self, key: &ScreenKey) -> Screen {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return self.kept.get(key).cloned().unwrap_or(Screen::Loading);
@@ -792,24 +850,7 @@ impl Screens {
         };
         match key {
             ScreenKey::Today { look } => {
-                // (Picked by `refresh_telling` beforehand; a list not picked is walked here, and
-                // every list when the picks are of another start or day: Today shown again.)
-                let current = self.today_picked.as_ref().is_some_and(|(generation, day)| {
-                    *generation == self.generation && *day == cx.today
-                });
-                let mut picks = today::TodayPicks::default();
-                for id in &v.lists {
-                    let fresh;
-                    let (open, done) = match self.today_picks.get(id).filter(|_| current) {
-                        Some(p) => p,
-                        None => {
-                            fresh = today::picks_of(v, cx, id);
-                            &fresh
-                        }
-                    };
-                    picks.open.extend(open.iter().cloned());
-                    picks.done.extend(done.iter().cloned());
-                }
+                let picks = self.today_picks_of(v, cx);
                 let mut t = today::build_from(&rows, v, cx, &people, &picks, look);
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
@@ -1011,6 +1052,38 @@ impl Screens {
                 views::build_from(&rows, v, cx, view, look, &picks)
                     .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
             }
+            ScreenKey::SmartBoard { of, look } => {
+                let board = match of {
+                    smart_board::SmartOf::Today => {
+                        let picks = self.today_picks_of(v, cx);
+                        smart_board::build_from(
+                            &rows,
+                            v,
+                            cx,
+                            of,
+                            look,
+                            &smart_board::Picked::Today(&picks),
+                            routines::today_routines(v, cx, &people),
+                        )
+                    }
+                    smart_board::SmartOf::Upcoming | smart_board::SmartOf::View { .. } => {
+                        let picker = Picker::of(key).unwrap_or(Picker::Upcoming);
+                        let picks = self.picks(&picker, v, cx);
+                        let picks: Vec<&views::ViewPicks> =
+                            picks.iter().map(AsRef::as_ref).collect();
+                        smart_board::build_from(
+                            &rows,
+                            v,
+                            cx,
+                            of,
+                            look,
+                            &smart_board::Picked::Views(&picks),
+                            Vec::new(),
+                        )
+                    }
+                };
+                board.map_or(Screen::Missing, |b| Screen::SmartBoard(Box::new(b)))
+            }
             ScreenKey::Search { query, opened } => {
                 Screen::Search(Box::new(search::build_from(&rows, v, cx, query, opened)))
             }
@@ -1107,6 +1180,18 @@ impl Screens {
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
+            ScreenKey::SmartBoard { of, .. } => match of {
+                // (A card's subtasks are the board's too: a subtask's change reaches its parent's.)
+                smart_board::SmartOf::Today => {
+                    any(&|t| today::concerns(cx, t) || smart_board::is_subtask(t))
+                }
+                smart_board::SmartOf::Upcoming => {
+                    any(&|t| upcoming::concerns(cx, t) || smart_board::is_subtask(t))
+                }
+                smart_board::SmartOf::View { view } => {
+                    any(&|t| views::concerns(v, cx, view, t) || smart_board::is_subtask(t))
+                }
+            },
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
             // Words only: no task changes it.
             ScreenKey::SettingsSearch { .. } => false,

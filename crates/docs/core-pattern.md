@@ -609,7 +609,18 @@ add's parser for nothing).
   carries its subtasks' rows. Completed tasks are only the Completed column's (`done`; the
   column shows unless the view's `done` is `hidden`, and with the chip on anyway); the shell
   keeps the column width, the cards' look, the habits column and the completed tasks not read
-  yet. Smart views' and areas' boards aren't here yet.
+  yet. Areas' boards aren't here yet.
+- A smart view's board (`{"screen":"smartBoard","of":{"kind":"today"|"upcoming"|"view","view":…},"look":{…}}`,
+  `screens/smart_board.rs`, Sk7dTdLv; the view's own look) is the web's smart board: a column
+  per group of the view's list layout, in its order, only those with cards (Today's: Pinned,
+  Overdue, the day's groups, This Evening, `evening`; the others' as `arrange` makes them); the
+  groupings are `SMART_BOARD_GROUPINGS` and an ungrouped view is by list (`options.group`, while
+  `options.view` stays as stored). Each card carries its subtasks' rows (completed ones only
+  while the chip is on). There's no Completed column: with the chip on, completed tasks are in
+  the columns (`options.doneMode` is `section`, else `off`; `doneCount`, `offersDone`). Today's
+  routines are its first column (`routines`); `today` and `nextDayAt` as Today's. The shell
+  keeps the layout (`list` or `board`) in the view's look and watches this key in place of the
+  view's while it's a board; the day's events above the columns aren't here yet.
 - An area's page (`{"screen":"area","id":…}`, `screens/area.rs`) is the web's
   `SublistSections`: a part per list of the area in the sidebar's order (as `sidebarAreas`
   files them, with the stored roles; archived lists, the Inbox and lists the user only watches

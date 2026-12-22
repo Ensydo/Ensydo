@@ -964,7 +964,7 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
                 .find(|c| match &c.key {
                     ColumnKey::NoSection => part == "none",
                     ColumnKey::Section { id } => part.strip_prefix("sec:") == Some(id.as_str()),
-                    ColumnKey::Group { .. } => false,
+                    ColumnKey::Group { .. } | ColumnKey::Evening => false,
                 })?
                 .rows;
             Some(Shown {
