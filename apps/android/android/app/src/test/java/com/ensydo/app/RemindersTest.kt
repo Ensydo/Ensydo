@@ -278,6 +278,20 @@ class RemindersTest : AppTest() {
     }
 
     @Test
+    fun doneFromTheNotificationArmsTheNextOccurrence() {
+        // Today's fired and shows; Done on it (x9r0Vqk6): tomorrow's alarm is armed by the Done
+        // itself, with no background run, though a snooze of today's is still stored.
+        val tomorrow = now + 24 * hour - minute
+        reminders(reminder("a", now - minute, "2026-10-20"), reminder("a", tomorrow, "2026-10-21"))
+        Reminders.arm(c)
+        Reminders.snooze(c, "a", "2026-10-20", "a", "", Reminders.SNOOZE_SHORT)
+        Reminders.done(c, "a", "2026-10-20")
+        assertEquals(tomorrow, Store.prefs(c).getLong("nextAlarm", 0))
+        assertEquals("done", queued().last().getString("type"))
+        assertFalse(Reminders.entries(c).any { it.occ == "2026-10-20" })
+    }
+
+    @Test
     fun theSnoozeOutlivesTheProcess() {
         // Only what's stored counts: a fresh arm (after a kill, a restart) still has it.
         Reminders.snooze(c, "a", "", "Call Anna", "", Reminders.SNOOZE_MORNING)
