@@ -8,12 +8,16 @@ tap open-settings
 wait 1200
 swipe 50%,80% 50%,20%
 wait 700
+swipe 50%,80% 50%,20%
+wait 700
 tap settings-section-about
 wait 1200
 tap about-version 5
 wait 900
 back
 wait 900
+swipe 50%,80% 50%,20%
+wait 700
 swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
@@ -50,13 +54,17 @@ shot today-one-done
 tap routine-circle-new
 wait 1200
 fill routine-editor-name "Water the balcony plants"
-wait 300
+# The keyboard is over the button.
+back
+wait 900
 tap routine-editor-save
 wait 1500
 tap routine-circle-new
 wait 1200
 fill routine-editor-name "Stretch"
-wait 300
+# The keyboard is over the button.
+back
+wait 900
 tap routine-editor-save
 wait 1500
 shot today-three
