@@ -153,6 +153,9 @@ pub struct MembersScreen {
     pub assignees: Vec<PersonRow>,
     /// The list is shared (two members or more): Assign is offered for its tasks.
     pub can_assign: bool,
+    /// Follow is offered on its tasks' cards (the web's `members.length > 1 && !draft`): the list
+    /// is shared. A new task's card, a draft, offers it nowhere.
+    pub can_follow: bool,
 }
 
 /// The screen for `list`, from what the server gave (`None` before its first answer).
@@ -247,6 +250,7 @@ pub fn build(
         people,
         pending,
         can_assign: assignees.len() >= 2,
+        can_follow: assignees.len() > 1,
         assignees,
     }
 }
