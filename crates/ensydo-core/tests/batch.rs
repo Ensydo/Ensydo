@@ -2755,7 +2755,7 @@ fn drop_without_its_list_shown_writes_nothing() {
 }
 
 #[test]
-fn drop_takes_no_subtask_under_its_parent_nor_a_task_of_another_list() {
+fn drop_takes_no_subtask_into_another_part_nor_a_task_of_another_list() {
     let mut w = world(
         &[
             list("l1"),
@@ -2769,6 +2769,90 @@ fn drop_takes_no_subtask_under_its_parent_nor_a_task_of_another_list() {
     );
     assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", Place::Start)).is_empty());
     assert!(wrote(&drop_in(&mut w, "o", "sec:s1", Place::Start)).is_empty());
+}
+
+// @feature:tasks.unnest
+#[test]
+fn drop_of_a_subtask_among_the_tasks_of_its_part_makes_it_a_task_there_with_undo() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({ "title": "Plan [it](https://x.org)" })),
+            ordered("a1", "a0", &json!({ "parent": "a" })),
+            ordered(
+                "a2",
+                "a1",
+                &json!({ "parent": "a1", "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            ordered("b", "a1", &json!({})),
+            ordered("c", "a2", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    // Before c: a task of its own between b and c, its parent named plain in the toast.
+    let notes = drop_in(&mut w, "a1", "none", Place::Before("c".into()));
+    let u = undoable(&notes);
+    assert_eq!(
+        u.toast,
+        Toast::Unnested {
+            count: 1,
+            under: Some("Plan it".into())
+        }
+    );
+    assert_eq!(field(&w, "a1", "parent"), json!(null));
+    let o = order_of(&w, "a1");
+    assert!("a1" < o.as_str() && o.as_str() < "a2", "{o}");
+    // Its own subtask stays under it.
+    assert_eq!(field(&w, "a2", "parent"), json!("a1"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a1", "parent"), json!("a"));
+    assert_eq!(order_of(&w, "a1"), "a0");
+    // A grandchild comes out unpinned; into another part it stays a subtask.
+    assert!(wrote(&drop_in(&mut w, "a2", "sec:s1", Place::Start)).is_empty());
+    let notes = drop_in(&mut w, "a2", "none", Place::Start);
+    undoable(&notes);
+    assert_eq!(field(&w, "a2", "parent"), json!(null));
+    assert_eq!(field(&w, "a2", "pinnedAt"), json!(null));
+    assert!(order_of(&w, "a2").as_str() < "a0");
+}
+
+// Only out of an open task of this list (the web's `canDragOut`).
+// @feature:tasks.unnest
+#[test]
+fn drop_takes_no_subtask_out_of_a_completed_pinned_or_other_lists_task_nor_a_done_one() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            ordered(
+                "a",
+                "a0",
+                &json!({ "completedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            ordered("a1", "a0", &json!({ "parent": "a" })),
+            ordered("b", "a1", &json!({})),
+            ordered(
+                "b1",
+                "a0",
+                &json!({ "parent": "b", "completedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            item("o", "l2", &json!({ "order": "a0" })),
+            ordered("o1", "a0", &json!({ "parent": "o" })),
+            ordered(
+                "p",
+                "a2",
+                &json!({ "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+            ordered("p1", "a0", &json!({ "parent": "p" })),
+        ],
+        &json!("unset"),
+    );
+    // Nor one under a pinned task, which shows under Pinned.
+    for id in ["a1", "b1", "o1", "p1"] {
+        drop_in(&mut w, id, "none", Place::Start);
+        assert_ne!(field(&w, id, "parent"), json!(null), "{id}");
+    }
 }
 
 #[test]
