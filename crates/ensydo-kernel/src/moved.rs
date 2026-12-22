@@ -303,23 +303,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T
     }
 }
 
-/// `newest`: an entry's newest time (its own, or one of its values').
-fn newest(e: &Value) -> String {
-    let mut best = e
-        .get("t")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    if let Some(Value::Object(ts)) = e.get("ts") {
-        for t in ts.values().filter_map(Value::as_str) {
-            if cmp_utf16(t, &best).is_gt() {
-                t.clone_into(&mut best);
-            }
-        }
-    }
-    best
-}
-
 /// `copyFiles`: copies files to another list's space (under `item` there); leaves out those the
 /// server no longer has (purged with their task a day ago), fails on other failures. Returns the
 /// IDs copied.
@@ -369,8 +352,8 @@ fn with_attachments(p: &Obj, keep: impl Fn(&str) -> bool) -> Obj {
     out
 }
 
-/// `bringFiles`: a kept record's attachments that the copy (`to`) lacks and that were added here:
-/// their files are in the old list's space. Copied over to the copy's (under `item`); those that
+/// `bringFiles`: a kept record's attachments that the copy (`to`) lacks: their files are in the
+/// old list's space. Copied over to the copy's (under `item`); those that
 /// can't be are left out of what's merged.
 async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
@@ -378,16 +361,13 @@ async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     from: &str,
     to: &LocalRecord,
     item: &str,
-    since: &str,
 ) -> crate::repo::Result<Obj> {
     let mine = attachments_of(kept);
     let there = to.payload.as_ref().map(attachments_of).unwrap_or_default();
     let added: Vec<String> = mine
         .iter()
         .filter(|(id, a)| {
-            !there.contains_key(*id)
-                && !truthy(a.get("fields").and_then(|f| f.get("deletedAt")))
-                && cmp_utf16(&newest(a), since).is_gt()
+            !there.contains_key(*id) && !truthy(a.get("fields").and_then(|f| f.get("deletedAt")))
         })
         .map(|(id, _)| id.clone())
         .collect();
@@ -408,14 +388,7 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
     to: &LocalRecord,
 ) -> crate::repo::Result<()> {
     let kind = type_of(&kept.payload).to_owned();
-    let since = kept
-        .synced
-        .as_ref()
-        .filter(|s| s.get("type").and_then(Value::as_str) == Some(kind.as_str()))
-        .and_then(|s| s.get("t"))
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let ready = bring_files(engine, &kept.payload, &kept.space_id, to, &to.id, since).await?;
+    let ready = bring_files(engine, &kept.payload, &kept.space_id, to, &to.id).await?;
     let key_id = engine
         .current_key_id(&to.space_id)
         .await?

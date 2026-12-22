@@ -5098,6 +5098,47 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     for (const e of engines) expect(await e.rescued()).toEqual([]);
   });
 
+  it('brings a file added before a pull along to where the task was moved', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of [a, b]) await e.sync();
+    // B adds a file, A renames the task after that; B's pull works, its push doesn't.
+    await updateItem(b, x, {
+      attachments: {
+        f1: {
+          t: b.now(),
+          fields: { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' },
+        },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    await updateItem(a, x, { title: 'renamed' });
+    await a.sync();
+    const copied: string[] = [];
+    const net = {
+      ...server.transport(),
+      files: {
+        copy: async (file: { space: string; id: string }, to: { space: string }) => {
+          copied.push(`${file.space}/${file.id} to ${to.space}`);
+        },
+      } as unknown as NonNullable<Transport['files']>,
+    };
+    const setNet = (t: Transport) => {
+      (b as unknown as { transport: Transport }).transport = t;
+    };
+    setNet({ ...net, push: () => Promise.reject(new Error('offline')) });
+    await expect(b.sync()).rejects.toThrow('offline');
+    expect((await fieldsOf(b, x)).title).toBe('renamed');
+
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    setNet(net);
+    await b.sync();
+    expect(Object.keys((await fieldsOf(b, copy)).attachments ?? {})).toEqual(['f1']);
+    expect(copied).toEqual([`${from}/f1 to ${to}`]);
+  });
+
   it('a move that fails halfway leaves the task and its subtasks where they were', async () => {
     const { server, engines, from, to } = await devices();
     const [a] = engines as [SyncEngine];
