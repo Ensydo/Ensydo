@@ -112,10 +112,11 @@ record() {
       wait "$recorder" || true
       sleep 1
       adb pull "/sdcard/$name.mp4" "$OUT/$name.mp4" > /dev/null || return 1
-      # The video as pictures, for who can't play it: ten a second, in reading order.
+      # The video as pictures, for who can't play it: ten a second, in reading order,
+      # without the ones where nothing moved.
       if command -v ffmpeg > /dev/null; then
         ffmpeg -nostdin -loglevel error -y -i "$OUT/$name.mp4" \
-          -vf "fps=10,scale=270:-2,tile=8x4:padding=6:color=gray" "$OUT/$name-frames-%02d.png" || return 1
+          -vf "fps=10,scale=270:-2,mpdecimate=hi=512:lo=200:frac=0.02,setpts=N/10/TB,tile=8x4:padding=6:color=gray" "$OUT/$name-frames-%02d.png" || return 1
       fi
       ;;
   esac
