@@ -288,6 +288,10 @@ pub(crate) struct State {
     pub paused_spaces: BTreeSet<String>,
     pub held_purges: BTreeSet<String>,
     pub full_spaces: BTreeSet<String>,
+    /// Records the server refused by themselves, by ID: their `rev` and when (ms). Left out of
+    /// pushes until they're edited, for an hour at most (`REFUSED_MS`), so they don't hold up
+    /// the rest. Still dirty.
+    pub refused: BTreeMap<String, (u64, i64)>,
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
