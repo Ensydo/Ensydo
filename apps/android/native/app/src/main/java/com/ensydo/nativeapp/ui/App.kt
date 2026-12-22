@@ -150,6 +150,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
     val ready = state.phase == Phase.Ready
     val signedOut = state.phase == Phase.SignedOut
+    // The start screen waits behind the switch (or opens a local profile kept here); without it a
+    // signed-out app opens the sign-in sheet.
+    val startScreen = signedOut && (state.keptLocal || devOn(DevSwitches.LocalMode))
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.go(Route.Inbox) }
 
@@ -190,12 +193,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.listDrop.open()
     }
     val autofill = LocalAutofillManager.current
-    LaunchedEffect(signedOut) {
+    LaunchedEffect(signedOut, startScreen) {
         if (signedOut) {
             ui.barCard = null
             ui.card = null
             // The start screen offers the ways in; its links open the sign-in sheet.
-            ui.sheet = null
+            ui.sheet = if (startScreen) null else SheetKind.SignIn
         } else if (ui.sheet == SheetKind.SignIn) {
             // Signed in: the password manager offers to save the email and password now.
             autofill?.commit()
@@ -909,12 +912,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val cardItem = ui.card?.task?.id
         LaunchedEffect(cardItem) { vm.viewer.cardIs(cardItem) }
 
-        // Signed out: the start screen, Get started or the ways with an account (onboarding.start-choice).
-        if (signedOut) {
+        // The start screen, Get started or the ways with an account (onboarding.start-choice).
+        if (startScreen) {
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
-                local = state.keptLocal || devOn(DevSwitches.LocalMode),
                 accounts = !state.keptLocal,
                 actions = remember(vm) {
                     StartActions(
