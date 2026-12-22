@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use ensydo_core::features::reminder::Event as ReminderEvent;
 use ensydo_core::features::sync::host::MODIFY_PART;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
@@ -55,6 +56,11 @@ fn obj(v: Value) -> Obj {
 /// A task for today another device wrote, as the server hands it over: encrypted with the master
 /// key, in the personal space.
 fn incoming(n: usize, stamp: &str) -> ServerRecord {
+    incoming_with(n, stamp, &[])
+}
+
+/// [`incoming`] with `more` fields.
+fn incoming_with(n: usize, stamp: &str, more: &[(&str, Value)]) -> ServerRecord {
     struct Counter(u8);
     impl Random for Counter {
         fn fill(&mut self, dest: &mut [u8]) {
@@ -66,7 +72,7 @@ fn incoming(n: usize, stamp: &str) -> ServerRecord {
     }
     let id = format!("r{n:04}");
     let base = obj(json!({"type": "item", "schema": 4, "t": stamp, "fields": {}}));
-    let fields = [
+    let mut fields = vec![
         ("title".into(), Some(json!(format!("Task {n}")))),
         ("order".into(), Some(json!(format!("a{n:04}")))),
         (
@@ -74,6 +80,10 @@ fn incoming(n: usize, stamp: &str) -> ServerRecord {
             Some(json!({ "date": "2026-12-15", "time": null })),
         ),
     ];
+    for (k, v) in more {
+        fields.retain(|(f, _): &(String, Option<Value>)| f != k);
+        fields.push(((*k).to_owned(), Some(v.clone())));
+    }
     let payload = set_fields(&base, &fields, &mut |_| stamp.to_owned()).unwrap();
     let address = RecordAddress {
         space_id: USER,
@@ -128,6 +138,8 @@ struct Shell {
     records: BTreeMap<String, LocalRecord>,
     meta: BTreeMap<String, String>,
     incoming: Vec<ServerRecord>,
+    /// The reminder schedules sent (`PUT /reminders`), their bodies.
+    schedules: Vec<Value>,
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     /// Each `Screens` notification that named Today: its tasks then, and whether the sync was
@@ -146,6 +158,7 @@ impl Shell {
             // Moved to keyed ids already: no rekey of the personal space.
             meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
             incoming: Vec::new(),
+            schedules: Vec::new(),
             open: Vec::new(),
             notes: Vec::new(),
             today_told: Vec::new(),
@@ -315,9 +328,16 @@ impl Shell {
 
     /// The server: one pull brings `incoming`; nothing is dirty, so nothing is pushed.
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, .. } = op else {
+        let ServerOp::Fetch { path, body, .. } = op else {
             panic!("not a fetch: {op:?}")
         };
+        if path == "/reminders" {
+            self.schedules.push(serde_json::from_slice(body).unwrap());
+            return Answer::Response {
+                status: 204,
+                body: Vec::new(),
+            };
+        }
         assert_eq!(path, "/sync/pull");
         let records = std::mem::take(&mut self.incoming);
         let seq = u64::try_from(records.len()).unwrap();
@@ -446,4 +466,64 @@ fn a_small_pull_is_told_once() {
         [&vec!["r0000".to_owned(), "r0001".into(), "r0002".into()]]
     );
     assert_eq!(s.today_told, [(3, false)]);
+}
+
+/// a1jkqT0O: a task done on another device comes in with a sync; the reminder upload the shell
+/// asks for at the sync's end (`Synced`) waits for the screens to read the records again, so
+/// the server isn't told the done task's reminder.
+#[test]
+fn the_reminder_upload_after_a_sync_has_what_the_sync_brought() {
+    let mut s = Shell::new();
+    let clock = |ms: i64| {
+        Hlc::new("remote0001")
+            .unwrap()
+            .now(u64::try_from(ms).unwrap())
+    };
+    let reminded = [
+        ("start", json!({ "date": "2026-12-15", "time": "15:00" })),
+        ("reminders", json!([0])),
+    ];
+    s.incoming = vec![incoming_with(0, &clock(T0), &reminded)];
+    s.update(Event::Sync(SyncEvent::Sync { now: T0 }));
+    s.settle();
+    s.update(Event::Reminder(ReminderEvent::Upload { now: T0 }));
+    s.settle();
+    let fires = |body: &Value| -> Vec<String> {
+        body["reminders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["fire_at"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(s.schedules.len(), 1);
+    assert!(
+        fires(&s.schedules[0]).contains(&"2026-12-15T14:00:00.000Z".to_owned()),
+        "{}",
+        s.schedules[0]
+    );
+
+    // Done elsewhere, pulled: the shell asks for the upload once the sync ended, while the
+    // screens' read of every record is still on its way.
+    let mut done = reminded.to_vec();
+    done.push(("completedAt", json!("2026-12-15T11:30:00.000Z")));
+    let mut record = incoming_with(0, &clock(T0 + 60_000), &done);
+    record.seq = 2;
+    s.incoming = vec![record];
+    s.notes.clear();
+    s.update(Event::Sync(SyncEvent::Sync { now: T0 + 60_000 }));
+    while !s.synced(&Call::Sync) {
+        let id = s
+            .open
+            .iter()
+            .filter_map(|r| r.id)
+            .find(|id| !s.is_screens(*id))
+            .unwrap_or_else(|| panic!("the sync waits on nothing: {:?}", s.open));
+        s.answer(id);
+    }
+    assert!(!s.screens_open().is_empty(), "the screens read again");
+    s.update(Event::Reminder(ReminderEvent::Upload { now: T0 + 60_000 }));
+    s.settle();
+    assert_eq!(s.schedules.len(), 2, "{:?}", s.notes);
+    assert!(fires(&s.schedules[1]).is_empty(), "{}", s.schedules[1]);
 }
