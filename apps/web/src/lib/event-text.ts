@@ -60,9 +60,60 @@ const BLOCK_END = /^\/(p|div|li|ul|ol|h[1-6]|tr|table|blockquote)$/i;
 const TAGS =
   'a|abbr|b|blockquote|body|br|code|div|em|font|h[1-6]|head|hr|html|i|img|li|meta|ol|p|pre|s|small|span|strike|strong|style|script|sub|sup|table|tbody|td|th|thead|title|tr|u|ul';
 const KNOWN_TAG = new RegExp(`^(${TAGS})$`, 'i');
-const HAS_TAG = new RegExp(`<\\/?(${TAGS})(?=[\\s/>])[^>]*>`, 'i');
-/** What's inside these never shows */
-const HIDDEN = /<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+/** A tag's start; it's one when a `>` follows (`<\/?(TAGS)(?=[\s/>])[^>]*>`) */
+const TAG_START = new RegExp(`<\\/?(${TAGS})(?=[\\s/>])`, 'i');
+
+/**
+ * Whether a description is HTML. The first tag's start decides: a `>` after it is one after
+ * every later one too (the last `>` is checked, not a scan to the end at every `<`).
+ */
+function hasTag(s: string): boolean {
+  const m = TAG_START.exec(s);
+  return !!m && s.lastIndexOf('>') >= m.index + m[0].length;
+}
+
+/** What's inside these never shows (`<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>`) */
+const HIDDEN_OPEN = /<(style|script|head|title)\b/iy;
+const HIDDEN_CLOSE: Record<string, RegExp> = {
+  style: /<\/style\s*>/gi,
+  script: /<\/script\s*>/gi,
+  head: /<\/head\s*>/gi,
+  title: /<\/title\s*>/gi,
+};
+
+/**
+ * The description without what's hidden, as `html.replace(HIDDEN, '')` with each scan done once:
+ * an open tag needs a `>` (none past the last one), and a name whose closing tag wasn't found
+ * after one isn't after a later one either.
+ */
+function withoutHidden(html: string): string {
+  const lastGt = html.lastIndexOf('>');
+  const unclosed = new Set<string>();
+  let out = '';
+  let from = 0;
+  for (let at = html.indexOf('<'); at !== -1 && at < lastGt; at = html.indexOf('<', at + 1)) {
+    HIDDEN_OPEN.lastIndex = at;
+    const open = HIDDEN_OPEN.exec(html);
+    const name = open?.[1]?.toLowerCase();
+    if (!name || unclosed.has(name)) continue;
+    const openEnd = html.indexOf('>', HIDDEN_OPEN.lastIndex);
+    if (openEnd === -1) continue;
+    const close = HIDDEN_CLOSE[name]!;
+    close.lastIndex = openEnd + 1;
+    if (!close.exec(html)) {
+      unclosed.add(name);
+      continue;
+    }
+    out += html.slice(from, at);
+    from = close.lastIndex;
+    at = from - 1;
+  }
+  return out + html.slice(from);
+}
+
+/** A tag or a comment at a `<` (`<\s*(\/?)\s*([a-z][a-z0-9]*)(?=[\s/>])([^>]*)>|<!--[\s\S]*?-->`) */
+const TAG_AT = /<\s*(\/?)\s*([a-z][a-z0-9]*)(?=[\s/>])([^>]*)>/iy;
+const COMMENT_AT = /<!--[\s\S]*?-->/y;
 
 /**
  * An HTML description (Google writes them) as parts: tags dropped, line breaks for <br> and
@@ -76,12 +127,25 @@ function htmlParts(html: string): DescPart[] {
     if (link) link.text += t;
     else out.push({ text: t });
   };
-  const TAG = /<\s*(\/?)\s*([a-z][a-z0-9]*)(?=[\s/>])([^>]*)>|<!--[\s\S]*?-->/gi;
-  html = html.replace(HIDDEN, '');
+  html = withoutHidden(html);
+  // Each `<` tried once, as matchAll would; both end on a `>`, a comment on a `-->`: past the last
+  // one there's none (not a scan to the end at every `<`).
+  const lastGt = html.lastIndexOf('>');
+  const lastCommentEnd = html.lastIndexOf('-->');
   let last = 0;
-  for (const m of html.matchAll(TAG)) {
-    text(decodeEntities(html.slice(last, m.index)).replace(/[ \t]*\n[ \t]*/g, ' '));
-    last = m.index + m[0].length;
+  for (let at = html.indexOf('<'); at !== -1 && at < lastGt; at = html.indexOf('<', at)) {
+    TAG_AT.lastIndex = at;
+    COMMENT_AT.lastIndex = at;
+    const m =
+      TAG_AT.exec(html) ??
+      (lastCommentEnd >= at + 4 && html.startsWith('<!--', at) ? COMMENT_AT.exec(html) : null);
+    if (!m) {
+      at++;
+      continue;
+    }
+    text(decodeEntities(html.slice(last, at)).replace(/[ \t]*\n[ \t]*/g, ' '));
+    last = at + m[0].length;
+    at = last;
     const [, close, name = '', attrs = ''] = m;
     const tag = `${close}${name.toLowerCase()}`;
     // Not a tag we know: text ("<https://…>" in a mixed description)
@@ -105,25 +169,54 @@ function htmlParts(html: string): DescPart[] {
   return out;
 }
 
-// A web or mail link, an address, or a phone number in international form
-const PLAIN_LINK =
-  /\b((?:https?:\/\/|mailto:|tel:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]])|\b([\w.+-]+@[\w-]+(?:\.[\w-]+)+)\b|(\+\d[\d ()/-]{6,}\d)/gi;
+// A web or mail link, an address, or a phone number in international form: together
+// `\b(URL)|\b(MAIL)\b|(PHONE)` (gi), tried in this order at each position
+const URL_AT = /\b(?:https?:\/\/|mailto:|tel:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]]/iy;
+const MAIL_AT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/iy;
+const MAIL_RUN = /[\w.+-]*/y;
+const PHONE_AT = /\+\d[\d ()/-]{6,}\d/y;
 
-/** Plain text as parts, its links found */
+const isWord = (c: string | undefined) => !!c && /\w/.test(c);
+
+/**
+ * Plain text as parts, its links found (what `matchAll` of the three together finds). An address
+ * is tried once per run of `[\w.+-]`: every start inside the run fails as its first does (same
+ * `@`, same host), so it isn't tried again at each word boundary (that was quadratic).
+ */
 function linkify(text: string): DescPart[] {
   const out: DescPart[] = [];
   let last = 0;
-  for (const m of text.matchAll(PLAIN_LINK)) {
-    const [whole, url, mail, phone] = m;
-    const href = url
-      ? eventHref(url)
-      : mail
-        ? eventHref(`mailto:${mail}`)
-        : eventHref(`tel:${phone}`);
-    if (!href) continue;
-    if (m.index > last) out.push({ text: text.slice(last, m.index) });
-    out.push({ text: whole, href });
-    last = m.index + whole.length;
+  let noMailBefore = 0;
+  const at = (re: RegExp, i: number) => {
+    re.lastIndex = i;
+    return re.exec(text)?.[0];
+  };
+  for (let i = 0; i < text.length;) {
+    let href: string | null = null;
+    let whole = at(URL_AT, i);
+    if (whole) href = eventHref(whole);
+    else {
+      // The address's \b: tried (and its run skipped) only where one is
+      if (i >= noMailBefore && isWord(text[i - 1]) !== isWord(text[i])) {
+        whole = at(MAIL_AT, i);
+        if (whole) href = eventHref(`mailto:${whole}`);
+        else noMailBefore = i + Math.max(1, at(MAIL_RUN, i)!.length);
+      }
+      if (!whole) {
+        whole = at(PHONE_AT, i);
+        if (whole) href = eventHref(`tel:${whole}`);
+      }
+    }
+    if (!whole) {
+      i++;
+      continue;
+    }
+    if (href) {
+      if (i > last) out.push({ text: text.slice(last, i) });
+      out.push({ text: whole, href });
+      last = i + whole.length;
+    }
+    i += whole.length;
   }
   if (last < text.length) out.push({ text: text.slice(last) });
   return out;
@@ -163,7 +256,7 @@ export function descriptionParts(
 ): DescPart[] | null {
   const source = raw?.replace(/\r\n?/g, '\n').trim();
   if (!source) return null;
-  const isHtml = HAS_TAG.test(source);
+  const isHtml = hasTag(source);
   let parts = isHtml ? htmlParts(source) : [{ text: source }];
   // The join block works on the text: links inside it go with it.
   if (joinUrl) {
@@ -189,14 +282,16 @@ export function descriptionParts(
   }
   // Plain text gets its links found
   parts = parts.flatMap((p) => (p.href ? [p] : linkify(p.text)));
-  // Tidy: no blank runs, no space at the ends
+  // Tidy: no blank runs, no space at the ends. Blank runs are shortened once a run of text is
+  // whole: the same as after each join (shortening twice changes nothing), in one pass.
   const tidy: DescPart[] = [];
   for (const p of parts) {
-    const text = p.href ? p.text : p.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+    const text = p.href ? p.text : p.text.replace(/[ \t]+\n/g, '\n');
     const prev = tidy.at(-1);
-    if (prev && !prev.href && !p.href) prev.text = (prev.text + text).replace(/\n{3,}/g, '\n\n');
+    if (prev && !prev.href && !p.href) prev.text += text;
     else tidy.push({ ...p, text });
   }
+  for (const p of tidy) if (!p.href) p.text = p.text.replace(/\n{3,}/g, '\n\n');
   if (tidy[0] && !tidy[0].href) tidy[0].text = tidy[0].text.trimStart();
   const end = tidy.at(-1);
   if (end && !end.href) end.text = end.text.trimEnd();

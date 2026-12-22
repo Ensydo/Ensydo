@@ -116,6 +116,30 @@ describe('descriptionParts (Rv6Ratd8)', () => {
       descriptionText('<a href="https://x.example/a">Doc</a> and https://y.example/', null),
     ).toBe('[Doc](https://x.example/a) and https://y.example/');
   });
+
+  // Each took seconds at 50 KB (an address tried again at every word boundary, the HTML scans
+  // searched to the end at every <): 200 KB of each now takes milliseconds (1GSQVFon).
+  it('reads 200 KB of the worst text in linear time, links still found', () => {
+    const units = ['a.', '<b ', '<p><!--', '<style>', '<a href="', '<b>a</b>\n\n\n', '<p>a.'];
+    for (const unit of units) {
+      const text = unit.repeat((200 * 1024) / unit.length);
+      const start = performance.now();
+      descriptionParts(text, JOIN);
+      expect(performance.now() - start, unit).toBeLessThan(1500);
+    }
+    const long = `${'a. '.repeat(70_000)}mail a.b@c.de or call +49 30 1234567 at www.x.example`;
+    expect(descriptionParts(long, null)?.filter((p) => p.href)).toEqual([
+      { text: 'a.b@c.de', href: 'mailto:a.b@c.de' },
+      { text: '+49 30 1234567', href: 'tel:+49301234567' },
+      { text: 'www.x.example', href: 'https://www.x.example/' },
+    ]);
+    // An address is still found after a phone number ends inside its run (no word boundary there)
+    expect(descriptionParts('+49 30 1234567x.y@b.cd', null)).toEqual([
+      { text: '+49 30 1234567', href: 'tel:+49301234567' },
+      { text: 'x' },
+      { text: '.y@b.cd', href: 'mailto:.y@b.cd' },
+    ]);
+  });
 });
 
 describe('the rest of the card (Rv6Ratd8)', () => {
