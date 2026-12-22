@@ -118,6 +118,9 @@ import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.PlusSpot
+import com.ensydo.nativeapp.ui.plusSpotOf
+import com.ensydo.nativeapp.ui.plusTarget
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -710,7 +713,7 @@ private fun LazyListScope.list(
         )
     }
     if (isEmpty(model)) {
-        item(key = "empty") { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) }
+        item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End)) { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) } }
     }
     var bare = false
     for (part in model.parts) {
@@ -720,7 +723,7 @@ private fun LazyListScope.list(
         if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
+                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head))) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
                     }

@@ -170,6 +170,8 @@ data class CardRequest(
     val note: Boolean = false,
     /** A new task's card that goes right above or below a task (+ dragged in, Shift+Enter's next one). */
     val beside: Beside? = null,
+    /** A new task's card in the list's Pinned (+ dragged onto it): added pinned (the core's `Place.pinned`). */
+    val pinned: Boolean = false,
 )
 
 /** Right above ([before]) or below task [id] of the list on screen: the core's add `Place.beside`. */
