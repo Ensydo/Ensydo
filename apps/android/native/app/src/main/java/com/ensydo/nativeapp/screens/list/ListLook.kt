@@ -169,6 +169,12 @@ fun listKey(id: String, look: ListLook): String = key("list", id, look)
 /** The core's screen key for list [id]'s board shown as [look] (`ScreenKey::Board`). */
 fun boardKey(id: String, look: ListLook): String = key("board", id, look)
 
+/** The core's screen key for area [id]'s page shown as [look] (`ScreenKey::Area`). */
+fun areaKey(id: String, look: ListLook): String = key("area", id, look)
+
+/** The core's screen key for area [id]'s board shown as [look] (`ScreenKey::AreaBoard`). */
+fun areaBoardKey(id: String, look: ListLook): String = key("areaBoard", id, look)
+
 private fun key(screen: String, id: String, look: ListLook): String {
     val o = JSONObject().put("screen", screen).put("id", id)
     if (!look.isEmpty) o.put("look", look.toJson())

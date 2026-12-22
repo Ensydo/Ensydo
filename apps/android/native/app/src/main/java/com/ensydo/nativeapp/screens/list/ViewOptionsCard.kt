@@ -88,6 +88,8 @@ internal fun ViewOptionsCard(
     onColumnWidthDrag: (Int) -> Unit = {},
     smart: Boolean = false,
     overdue: Boolean = false,
+    /** A board's Completed column to choose (an area's board has none). */
+    offersDone: Boolean = true,
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
@@ -158,7 +160,7 @@ internal fun ViewOptionsCard(
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
                 if (!smart) DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
-                if (board) {
+                if (board && offersDone) {
                     // @feature:board.completed-column
                     Field(stringResource(R.string.board_done)) {
                         val column = stringResource(R.string.board_done_column)
@@ -171,6 +173,8 @@ internal fun ViewOptionsCard(
                             label = { if (it == "hidden") hidden else column },
                         ) { onView(o.view.copy(done = it)) }
                     }
+                }
+                if (board) {
                     if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidthDrag, onColumnWidth)
                 }
             }
