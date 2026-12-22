@@ -216,7 +216,7 @@ export const FEATURES: Feature[] = [
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
-  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'gap:VGdZPQAR' },
+  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },

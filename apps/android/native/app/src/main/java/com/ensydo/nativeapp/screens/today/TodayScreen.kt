@@ -80,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.onboarding.GetStartedSlot
 import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
 import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
@@ -328,6 +329,8 @@ fun TodayContent(
             // @feature:lists.loading
             state == ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
             model != null -> {
+                // @feature:onboarding.get-started
+                item(key = "start", contentType = "start") { GetStartedSlot(ui.start) }
                 // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
                 if (model.doneChip) {
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
@@ -620,8 +623,8 @@ internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, 
     val heads = HashMap<String, Int>()
     val rowsAt = HashMap<String, Int>()
     val order = ArrayList<String>()
-    // The page's header, and the Completed chip under it.
-    var i = 1 + if (model.doneChip) 1 else 0
+    // The page's header, Get started's place, and the Completed chip under it.
+    var i = 2 + if (model.doneChip) 1 else 0
     val ev = model.events
     if (ev.count > 0) {
         heads[SCHEDULE] = i
