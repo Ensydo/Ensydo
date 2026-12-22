@@ -50,6 +50,7 @@ use crate::features::{sharing, when};
 use crate::screens::arrange::{Grouping, Sorting, plain_title};
 use crate::screens::board::ColumnKey;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
+use crate::screens::today as today_screen;
 use crate::screens::zone::Tz;
 use crate::screens::{Screen, Screens};
 
@@ -184,6 +185,22 @@ pub enum Event {
         id: String,
         /// The day it was let go on.
         day: DropDay,
+    },
+    /// Drop on Today: task `id`, dragged on Today, let go on This Evening or a list's group
+    /// (the web's `groupChanges` with Today's grouping by list). This Evening: it's this
+    /// evening's, on today when it's on another day (`dayChanges`, keeping its time). A list's
+    /// group: out of This Evening it's no longer the evening's, out of Overdue it's today's; of
+    /// another list it's moved there as a Move is (the web's `toList`, and nothing else). The
+    /// part it came from is the one Today shows it in (Pinned, Overdue, This Evening, its
+    /// list's). Toast `drop_evening`, `drop_not_evening`, `drop_day` with its Undo; one where
+    /// it is already, or a note on This Evening, stays as it is.
+    DropToday {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// Where it was let go.
+        to: TodayDrop,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -332,6 +349,16 @@ pub enum DropDay {
     None,
 }
 
+/// Where an [`Event::DropToday`] lets a task go on Today (`"evening"`, `{"list": id}`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TodayDrop {
+    /// This Evening.
+    Evening,
+    /// The group of this list.
+    List(String),
+}
+
 /// Where a [`Event::Drop`] lets a task go among a part's top-level tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -392,6 +419,14 @@ pub enum Toast {
     /// `drop_no_date`.
     DroppedDay {
         /// The new date.
+        day: Option<DateFact>,
+    },
+    /// A drop on Today: `drop_evening` (`evening` true), `drop_not_evening` (false), then
+    /// `drop_day` (`day` said as `dueLabel`) when it's on today now, joined by " · ".
+    DroppedToday {
+        /// Into This Evening (true) or out of it (false).
+        evening: Option<bool>,
+        /// The new date, when it changed.
         day: Option<DateFact>,
     },
     /// A drop that took its neighbour's priority: `drop_priority`.
@@ -588,6 +623,7 @@ pub fn update(
         | Event::Move { now, .. }
         | Event::Drop { now, .. }
         | Event::DropDay { now, .. }
+        | Event::DropToday { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
@@ -634,6 +670,30 @@ pub fn update(
         #[expect(clippy::cast_precision_loss, reason = "a swipe's day or two")]
         let date = add_days(&today, days as f64);
         *start = serde_json::json!({ "date": date, "time": null });
+    }
+    // A drop on another list's group on Today is a Move there (the web's `toList`).
+    if let Event::DropToday {
+        now,
+        id,
+        to: TodayDrop::List(list_id),
+    } = &event
+    {
+        let view = screens.view();
+        let of = view
+            .tasks
+            .get(id)
+            .and_then(|t| t.get("listId"))
+            .and_then(Value::as_str);
+        if of.is_some_and(|of| of != list_id) {
+            event = Event::Move {
+                now: *now,
+                ids: vec![id.clone()],
+                list_id: list_id.clone(),
+                section: None,
+                notebook: false,
+                members: None,
+            };
+        }
     }
     // The list a Move goes to, as its toast names it.
     let target = match &event {
@@ -1576,6 +1636,58 @@ async fn run(
             let day = date.as_deref().and_then(|d| fact_on(d, None, at.today));
             write(engine, vec![(id, changes)], wrote).await?;
             Some((back, Toast::DroppedDay { day }))
+        }
+        Event::DropToday { id, to, .. } => {
+            let Some(task) = fields(engine, &id).await? else {
+                return Ok(None);
+            };
+            let today = at.today;
+            let note = text(&task, "kind") == Some("note");
+            // The part Today shows it in: Pinned, Overdue, This Evening, its list's.
+            let part = today_screen::part_of(&task, today);
+            let (overdue, evening) = (
+                part == today_screen::Part::Overdue,
+                part == today_screen::Part::Evening,
+            );
+            let mut changes = Obj::new();
+            let mut into = None;
+            let mut day = false;
+            match to {
+                TodayDrop::Evening => {
+                    if note || evening {
+                        return Ok(None);
+                    }
+                    changes.insert("evening".into(), Value::Bool(true));
+                    into = Some(true);
+                    let on = task
+                        .get("start")
+                        .and_then(|s| s.get("date"))
+                        .and_then(Value::as_str);
+                    if on != Some(today) {
+                        changes.extend(day_changes(&task, Some(today)));
+                        day = true;
+                    }
+                }
+                TodayDrop::List(_) => {
+                    if evening {
+                        changes.insert("evening".into(), Value::Bool(false));
+                        into = Some(false);
+                    }
+                    if overdue && !note {
+                        changes.extend(day_changes(&task, Some(today)));
+                        day = true;
+                    }
+                }
+            }
+            if changes.is_empty() {
+                return Ok(None);
+            }
+            let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+            let changes = when::written(&when::as_viewed(&task), changes, &reminder);
+            let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
+            let day = day.then(|| fact_on(today, None, today)).flatten();
+            write(engine, vec![(id, changes)], wrote).await?;
+            Some((back, Toast::DroppedToday { evening: into, day }))
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();

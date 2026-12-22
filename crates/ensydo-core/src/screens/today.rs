@@ -21,6 +21,7 @@ use super::browse::ListIcon;
 use super::list::text;
 use super::routines::{self, RoutineRow};
 use super::row::{TaskRow, list_name, task_row_on};
+use crate::features::batch::TodayDrop;
 
 /// Today's tasks of one list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +39,23 @@ pub struct ListGroup {
     pub inbox: bool,
     /// Its tasks.
     pub rows: Vec<TaskRow>,
+    /// What a task let go on it gets (batch `dropToday`).
+    pub drop: TodayDrop,
+}
+
+/// A group of Today without tasks, shown while a task is dragged so it can be dropped there
+/// (`groupSlots` with This Evening, `withEmptyGroups`): a shown list's, or This Evening.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmptyGroup {
+    /// The list's heading (without rows); `None`: This Evening.
+    pub list: Option<ListGroup>,
+    /// What a task let go on it gets (batch `dropToday`).
+    pub drop: TodayDrop,
+    /// It goes before the part at `before`, the parts being those Today shows (Pinned, Overdue,
+    /// the lists', This Evening, each when it has tasks): after the last one when that's how
+    /// many there are.
+    pub before: u32,
 }
 
 /// What Today shows.
@@ -63,6 +81,10 @@ pub struct Today {
     /// The external calendars' events of the day (those with `inToday`).
     #[serde(default)]
     pub events: super::calendars::TodayEvents,
+    /// The groups a drag shows besides the others: every shown list without tasks today, and
+    /// This Evening when it has none, each with where it goes.
+    #[serde(default)]
+    pub empty: Vec<EmptyGroup>,
 }
 
 /// `{ date: today, time: null }`.
@@ -221,6 +243,36 @@ fn day_of(cx: &Cx, iso: &str) -> String {
     cx.tz.local_date(ms)
 }
 
+/// The part of Today an open task in it shows in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Pinned (before the others).
+    Pinned,
+    /// Overdue.
+    Overdue,
+    /// This Evening.
+    Evening,
+    /// Its list's group.
+    Day,
+}
+
+/// Which part of Today task `t` shows in on `today`: Pinned, then Overdue, then This Evening,
+/// else its list's group (`arrangeToday`).
+pub(crate) fn part_of(t: &Obj, today: &str) -> Part {
+    if truthy(t.get("pinnedAt")) {
+        Part::Pinned
+    } else if overdue_task(t, today) {
+        Part::Overdue
+    } else if is_evening(
+        &json!({ "evening": t.get("evening"), "start": t.get("start") }),
+        today,
+    ) {
+        Part::Evening
+    } else {
+        Part::Day
+    }
+}
+
 /// Today's model: `tasks.ts` `todayTasks` and `todayDone` (collected from every shown list as
 /// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with the default config, and
 /// the routines due today. `people`: a list's people for turns ([`routines::list_people`]).
@@ -292,16 +344,12 @@ pub(super) fn build_from(
     let mut late: Vec<&Obj> = Vec::new();
     let mut day: Vec<&Obj> = Vec::new();
     let mut evening: Vec<&Obj> = Vec::new();
-    for t in open.iter().copied().filter(|t| !truthy(t.get("pinnedAt"))) {
-        if overdue_task(t, today) {
-            late.push(t);
-        } else if is_evening(
-            &json!({ "evening": t.get("evening"), "start": t.get("start") }),
-            today,
-        ) {
-            evening.push(t);
-        } else {
-            day.push(t);
+    for t in open.iter().copied() {
+        match part_of(t, today) {
+            Part::Pinned => {}
+            Part::Overdue => late.push(t),
+            Part::Evening => evening.push(t),
+            Part::Day => day.push(t),
         }
     }
 
@@ -318,29 +366,46 @@ pub(super) fn build_from(
             .map(|t| task_row_on(view, t, today, cx.me.as_deref(), Some(today)))
             .collect()
     };
-    // Grouped by list, in the lists' order (the sorted order already puts lists in it).
-    let groups = view
-        .lists
-        .iter()
-        .filter_map(|id| {
-            let of_list: Vec<&Obj> = day
-                .iter()
-                .copied()
-                .filter(|t| t.get("listId").and_then(Value::as_str) == Some(id.as_str()))
-                .collect();
-            let fields = view.all_lists.get(id.as_str()).map(|l| &l.fields);
-            let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
-            let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
-            (!of_list.is_empty()).then(|| ListGroup {
-                list_id: id.clone(),
-                name: list_name(view, id),
-                icon: ListIcon::of(stored("icon").as_deref(), inbox),
-                color: stored("color"),
-                inbox,
-                rows: rows(&of_list),
-            })
-        })
-        .collect();
+    // Grouped by list, in the lists' order (the sorted order already puts lists in it). The
+    // lists without tasks today are the empty groups a drag shows, before the next list's.
+    let base = usize::from(!pinned.is_empty()) + usize::from(!late.is_empty());
+    let mut groups: Vec<ListGroup> = Vec::new();
+    let mut empty = Vec::new();
+    for id in &view.lists {
+        let of_list: Vec<&Obj> = day
+            .iter()
+            .copied()
+            .filter(|t| t.get("listId").and_then(Value::as_str) == Some(id.as_str()))
+            .collect();
+        let fields = view.all_lists.get(id.as_str()).map(|l| &l.fields);
+        let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
+        let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
+        let group = ListGroup {
+            list_id: id.clone(),
+            name: list_name(view, id),
+            icon: ListIcon::of(stored("icon").as_deref(), inbox),
+            color: stored("color"),
+            inbox,
+            rows: rows(&of_list),
+            drop: TodayDrop::List(id.clone()),
+        };
+        if group.rows.is_empty() {
+            empty.push(EmptyGroup {
+                drop: group.drop.clone(),
+                list: Some(group),
+                before: before(base + groups.len()),
+            });
+        } else {
+            groups.push(group);
+        }
+    }
+    if evening.is_empty() {
+        empty.push(EmptyGroup {
+            list: None,
+            drop: TodayDrop::Evening,
+            before: before(base + groups.len()),
+        });
+    }
     Today {
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
@@ -352,5 +417,11 @@ pub(super) fn build_from(
         routines: routines::today_routines(view, cx, people),
         // The screens add them: they're kept beside the view.
         events: super::calendars::TodayEvents::default(),
+        empty,
     }
+}
+
+/// A part's index as [`EmptyGroup::before`] has it.
+fn before(at: usize) -> u32 {
+    u32::try_from(at).unwrap_or(u32::MAX)
 }

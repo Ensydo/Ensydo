@@ -160,5 +160,12 @@
     ],
     "count": 7,
     "nextChangeAt": 1797336000000
-  }
+  },
+  "empty": [
+    {
+      "list": null,
+      "drop": "evening",
+      "before": 0
+    }
+  ]
 }
