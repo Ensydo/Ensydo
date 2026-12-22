@@ -1636,6 +1636,38 @@ export async function inNewList(page: Page, name = 'Project') {
 }
 
 /**
+ * Where a raw touch (CDP) goes to land on `target`: near its left edge, in its middle, once that
+ * is `target` itself and hasn't moved for 3 frames. Unlike Playwright's tap, a raw touch waits for
+ * nothing: as a phone's width comes (`setViewportSize`) the rows are drawn up to 200 px off for a
+ * frame, and a touch aimed at such a place misses its row (the likely cause of LKMfg3MQ and
+ * cVU7idqo).
+ */
+export async function stillPoint(target: Locator) {
+  let point: { x: number; y: number } | null = null;
+  await expect
+    .poll(
+      async () =>
+        (point = await target.evaluate(async (el) => {
+          let was = '';
+          for (let frame = 0, same = 0; frame < 30; frame++) {
+            const r = el.getBoundingClientRect();
+            const p = { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 };
+            const now = JSON.stringify(r);
+            const there = el.contains(document.elementFromPoint(p.x, p.y));
+            same = there && now === was ? same + 1 : 0;
+            if (same === 3) return p;
+            was = now;
+            await new Promise((next) => requestAnimationFrame(next));
+          }
+          return null;
+        })),
+      { message: 'the touch’s target is still, with nothing over it' },
+    )
+    .not.toBeNull();
+  return point!;
+}
+
+/**
  * A finger held still on `target` until letting go selects it (HOLD_TO_SELECT_MS in
  * workspace/drag.svelte.ts), lifted, and its drop landed. How long is the app's to say: the drag
  * buzzes as it starts and again once held long enough, and the finger lifts after that second
@@ -1651,8 +1683,7 @@ export async function holdToSelect(page: Page, target: Locator) {
       value: () => (w.__buzzes++, true),
     });
   });
-  const box = (await target.boundingBox())!;
-  const point = [{ x: box.x + Math.min(20, box.width / 2), y: box.y + box.height / 2 }];
+  const point = [await stillPoint(target)];
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
   await expect
