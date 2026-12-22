@@ -1,7 +1,16 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { Selection } from './affected.ts';
 import type { Tree } from './motion-gating.ts';
-import { outputs, parseArgs, plan, shardsFor, verdict, verdictMain } from './pr-gates.ts';
+import {
+  NEXT_SPECS,
+  outputs,
+  parseArgs,
+  plan,
+  shardsFor,
+  verdict,
+  verdictMain,
+} from './pr-gates.ts';
 
 const none: Tree = { importers: () => [] };
 const sel = (specs: string[], all: string[] = []): Selection => ({
@@ -221,6 +230,29 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(plan([], sel([]), none, { push: true, full: true }).e2e).toBe('all');
   });
 
+  it("next's push: the core specs, the Rust workspace, the native app's units, whatever changed (cnQ53ipW)", () => {
+    const p = plan(['docs/x.md'], sel([]), none, { next: true });
+    expect(p).toMatchObject({
+      next: true,
+      e2e: 'some',
+      e2eSpecs: NEXT_SPECS,
+      shards: [1],
+      rust: true,
+      native: true,
+      screenshots: false,
+      android: false,
+    });
+    expect(p.motion.run).toBe(false);
+    expect(outputs(p).next).toBe('true');
+    // A renamed spec would leave the shard empty and green.
+    for (const f of NEXT_SPECS)
+      expect(existsSync(new URL(`../../../apps/web/${f}`, import.meta.url)), f).toBe(true);
+    // Every other run is planned as before.
+    for (const opts of [{}, { push: true }, { full: true }, { next: true, full: true }])
+      expect(outputs(plan(['docs/x.md'], sel([]), none, opts)).next).toBe('false');
+    expect(plan([], sel([]), none, { next: true, full: true }).e2e).toBe('all');
+  });
+
   it('arguments: an empty base (a full run), the map, flags anywhere', () => {
     expect(parseArgs(['', 'abc', '--map', 'm.gz', '--full'])).toEqual({
       base: '',
@@ -228,6 +260,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       map: 'm.gz',
       full: true,
       push: false,
+      next: false,
     });
     expect(parseArgs(['--push', 'b', 'h', '--map', '--odd.gz'])).toEqual({
       base: 'b',
@@ -235,7 +268,9 @@ describe('pr-gates (bCYc3fwG)', () => {
       map: '--odd.gz',
       full: false,
       push: true,
+      next: false,
     });
+    expect(parseArgs(['b', 'h', '--next'])).toMatchObject({ next: true, push: false });
     expect(parseArgs([])).toMatchObject({ base: '', head: 'HEAD' });
   });
 

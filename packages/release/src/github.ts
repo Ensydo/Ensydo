@@ -43,6 +43,8 @@ export interface GhRun {
   path: string;
   event: string;
   head_sha: string;
+  /** The branch it ran for (a push: the one pushed to) */
+  head_branch?: string | null;
   /** queued, in_progress, completed, … */
   status: string;
   /** success, failure, cancelled, skipped, neutral, timed_out, action_required, … or null */
