@@ -4,8 +4,9 @@
 //! release may use comes in a later release than the code that stopped using it.
 //!
 //! This flags such a statement in a new migration (no database needed: it reads the files): a
-//! table or column dropped, a table or column renamed, a column's type changed or made
-//! `not null`, rows deleted or a table truncated. Each migration that has one is listed in
+//! table, column, default, type, view, function or trigger dropped, a table or column renamed, a
+//! column's type changed, one made `not null` or added so without a default, values set to
+//! null, rows deleted or a table truncated. Each migration that has one is listed in
 //! [`CONTRACTS`] with why it's safe: which release stopped using what it removes (or why nothing
 //! did). Adding a line there is the review: the reviewer checks the claim against the previous
 //! release's code. What it loses is checked by ts-tests/migration-data.test.ts, against a database.
@@ -28,6 +29,10 @@ const CONTRACTS: &[(u32, &str)] = &[
     ),
     (3, "v0: the records' format reset, before any user"),
     (
+        6,
+        "hashes of plain passwords, which no longer match once clients send login keys; only test accounts had one",
+    ),
+    (
         32,
         "the reminders' ids, unused since 027's tokens; the migration refuses while any is set (jYtSILhM)",
     ),
@@ -42,6 +47,10 @@ const CONTRACTS: &[(u32, &str)] = &[
     (
         37,
         "the identity reset (M51bVT2d): apps register their keys again, shares are sent again",
+    ),
+    (
+        52,
+        "049's triggers for the release before it, and the lookup of a second account with one address, which nobody can sign in to (NWWMJxDP)",
     ),
     (
         53,
@@ -119,6 +128,22 @@ fn statements(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The comma-separated parts of a statement, commas in parentheses left alone.
+fn actions(statement: &str) -> Vec<&str> {
+    let mut depth = 0_i32;
+    statement
+        .split(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            c == ',' && depth == 0
+        })
+        .map(str::trim)
+        .collect()
+}
+
 /// What in `statement` contracts the schema, if anything. A function's body (a trigger's) runs
 /// later, on rows the app writes, so it isn't the migration's own doing.
 fn contracts(statement: &str) -> Option<&'static str> {
@@ -132,9 +157,60 @@ fn contracts(statement: &str) -> Option<&'static str> {
         matches!(words.next(), Some("type"))
             || rest.split(' ').nth(1) == Some("set") && rest.contains(" data type ")
     });
+    // `add column x … not null` without a default: the previous release's inserts don't name it.
+    // Each action of an `alter table` ends at a comma outside parentheses.
+    let required = actions(&s).iter().any(|a| {
+        // The first action still has its `alter table t` in front.
+        let Some(added) = a.strip_prefix("add ").or_else(|| {
+            a.split_once("alter table ")
+                .and_then(|(_, rest)| rest.split_once(" add "))
+                .map(|(_, added)| added)
+        }) else {
+            return false;
+        };
+        let first = added.split(' ').next().unwrap_or("");
+        ![
+            "constraint",
+            "check",
+            "primary",
+            "unique",
+            "foreign",
+            "exclude",
+        ]
+        .contains(&first)
+            && added.replace(" is not null", "").contains(" not null")
+            && ![" default ", " generated "]
+                .iter()
+                .any(|w| added.contains(w))
+    });
+    // `column` is optional: `alter table t drop x`, but not `drop constraint c`.
+    let dropped = s.contains(" alter table ")
+        && s.split(" drop ").skip(1).any(|rest| {
+            !["constraint", "not", "default", "expression", "identity"]
+                .contains(&rest.split(' ').next().unwrap_or(""))
+        });
+    let cleared = s.contains(" update ")
+        && s.split_once(" set ").is_some_and(|(_, set)| {
+            let set = set.split(" where ").next().unwrap_or("");
+            set.contains(" = null")
+        });
     [
         (s.contains(" drop table "), "drops a table"),
-        (s.contains(" drop column "), "drops a column"),
+        (dropped, "drops a column"),
+        (s.contains(" drop default"), "drops a default"),
+        (
+            [
+                " drop type ",
+                " drop view ",
+                " drop function ",
+                " drop trigger ",
+            ]
+            .iter()
+            .any(|d| s.contains(d)),
+            "drops a type, view, function or trigger",
+        ),
+        (required, "adds a column old inserts leave out"),
+        (cleared, "sets values to null"),
         (s.contains(" rename "), "renames"),
         (retyped, "changes a column's type"),
         (s.contains(" set not null"), "makes a column not null"),
@@ -225,6 +301,20 @@ fn reads_what_contracts_and_not_what_adds() {
         Vec::<&str>::new()
     );
     assert_eq!(hits("create type kind as enum ('a');"), Vec::<&str>::new());
+    for required in [
+        "alter table t add x text not null;",
+        "alter table t add column x text not null check (x in ('a'));",
+        "alter table t add y text, add x text constraint c not null;",
+    ] {
+        assert_eq!(hits(required), ["adds a column old inserts leave out"]);
+    }
+    for fine in [
+        "alter table t add constraint c check (x is not null);",
+        "alter table t add column x text check (x is null or y is not null);",
+        "alter table t add x text not null default 'a';",
+    ] {
+        assert_eq!(hits(fine), Vec::<&str>::new());
+    }
     assert_eq!(hits("alter table t drop column x;"), ["drops a column"]);
     assert_eq!(hits("ALTER TABLE t\n  DROP COLUMN x;"), ["drops a column"]);
     assert_eq!(hits("drop table t;"), ["drops a table"]);
@@ -240,6 +330,37 @@ fn reads_what_contracts_and_not_what_adds() {
     );
     assert_eq!(hits("delete from t where x;"), ["deletes rows"]);
     assert_eq!(hits("truncate t;"), ["truncates a table"]);
+    assert_eq!(hits("alter table t drop x;"), ["drops a column"]);
+    assert_eq!(
+        hits("alter table t alter column a drop default;"),
+        ["drops a default"]
+    );
+    assert_eq!(
+        hits("drop trigger x on t;"),
+        ["drops a type, view, function or trigger"]
+    );
+    assert_eq!(
+        hits("alter table t add column a text not null;"),
+        ["adds a column old inserts leave out"]
+    );
+    assert_eq!(
+        hits("alter table t add column a numeric(4, 2) default 1, add b text not null;"),
+        ["adds a column old inserts leave out"]
+    );
+    assert_eq!(
+        hits("update t set a = null where b;"),
+        ["sets values to null"]
+    );
+    for adds in [
+        "alter table t add column a text not null default 'x';",
+        "alter table t add column a numeric(4, 2) not null default 1;",
+        "alter table t alter column a drop not null;",
+        "alter table t drop constraint c, add constraint c check (a is not null);",
+        "update t set a = 1 where b = null;",
+        "create table t (a text not null);",
+    ] {
+        assert_eq!(hits(adds), Vec::<&str>::new(), "{adds}");
+    }
     // Comments and a trigger's body aren't the migration's doing; a DO block is.
     assert_eq!(hits("-- drop table t;\nselect 1;"), Vec::<&str>::new());
     assert_eq!(
@@ -257,4 +378,19 @@ fn reads_what_contracts_and_not_what_adds() {
         hits("comment on table t is 'we never drop table t';"),
         Vec::<&str>::new()
     );
+}
+
+/// Every pending migration runs in one transaction (`db::migrate_with`), where Postgres refuses
+/// `create index concurrently`: the server wouldn't start.
+#[test]
+fn no_migration_builds_an_index_concurrently() {
+    for (name, text) in migrations().into_values() {
+        let found = statements(&text)
+            .into_iter()
+            .find(|s| s.contains(" concurrently "));
+        assert_eq!(
+            found, None,
+            "{name}: migrations run in a transaction, which can't build an index concurrently"
+        );
+    }
 }
