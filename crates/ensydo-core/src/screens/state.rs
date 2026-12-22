@@ -359,7 +359,8 @@ impl Screens {
             let mut next = self.compute(&key);
             if let (Some(id), Some(cx)) = (&self.held, self.cx.as_ref().filter(|_| self.loaded)) {
                 let v = self.builder.view();
-                let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.rows);
+                let rows =
+                    row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
                 held::apply(
                     self.shown.get(&key),
                     &mut next,
@@ -461,7 +462,7 @@ impl Screens {
             });
             let picks = picks_in(&self.view_picks, current, &picker, view, cx);
             let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-            let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+            let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
             return match self.shown.get_mut(key) {
                 Some(Screen::View(model)) => {
                     views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
@@ -478,7 +479,7 @@ impl Screens {
             return list_patch::Patched::Not;
         };
         let view = self.builder.view();
-        let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.rows);
+        let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
         let patched = list_patch::patch(model, &mut tally, &touched.tasks, &rows, view);
         // (Else the list is laid out again, and tallied with it.)
         if let list_patch::Patched::Done(told) = patched {

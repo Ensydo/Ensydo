@@ -785,7 +785,7 @@ impl Screens {
             return self.kept.get(key).cloned().unwrap_or(Screen::Loading);
         };
         let v = self.builder.view();
-        let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.rows);
+        let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
         let people = |list: &str| {
             let data = self.people.get(list)?.data.as_ref()?;
             routines::list_people(&data.members, cx.me.as_deref())
@@ -810,7 +810,7 @@ impl Screens {
                     picks.open.extend(open.iter().cloned());
                     picks.done.extend(done.iter().cloned());
                 }
-                let mut t = today::build_from(v, cx, &people, &picks, look);
+                let mut t = today::build_from(&rows, v, cx, &people, &picks, look);
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }

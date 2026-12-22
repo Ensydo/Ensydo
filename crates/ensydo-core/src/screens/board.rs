@@ -148,7 +148,8 @@ pub(super) fn build_with(
                 .filter(|t| text(t, "parent").is_some() && !parent_done(t)),
         );
     }
-    let row = |t: &Obj| rows.row(t);
+    // A board's cards don't name their section (`BoardView.svelte`).
+    let row = |t: &Obj| rows.row_bare(t);
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
         Some(ListRow {
             section: r.section,

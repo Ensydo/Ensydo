@@ -1122,3 +1122,54 @@ fn the_alarms_follow_writes_and_the_clock() {
     assert!(told(&out).contains(&ScreenKey::Alarms));
     assert_eq!(alarms(&core), [("r".into(), four, "snooze".into())]);
 }
+
+/// A row says its list's area by who owns it: once the spaces are read, a list someone else
+/// shared with the user alone is in Shared with you, and the rows kept so far are made again.
+#[test]
+fn rows_say_shared_with_you_once_the_spaces_are_read() {
+    use ensydo_core::screens::row::{AreaName, RowArea};
+    let mut core = loaded();
+    let home = record(
+        "l2",
+        "l2",
+        json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Home", "order": "a1" } }),
+        1,
+    );
+    changed(&mut core, "l2", home);
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    let out = core.update(ev(screens::Event::Show { key: key.clone() }));
+    let area = |core: &Core| {
+        let Some(Screen::List(l)) = core.screen(&key) else {
+            panic!()
+        };
+        let row = l.rows.iter().find(|r| r.task.id == "a").unwrap();
+        assert!(row.task.list_mark.is_some());
+        row.task.area.clone()
+    };
+    // Both lists the user's: one place for lists, no area said.
+    assert_eq!(area(&core), None);
+    let id = asked(&out)
+        .iter()
+        .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+        .unwrap()
+        .0;
+    let spaces = json!([{ "id": "l1", "kind": "list", "role": "editor", "members": 2 }]);
+    core.resolve(
+        id,
+        Answer::Meta {
+            value: Some(spaces.to_string()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        area(&core),
+        Some(RowArea {
+            area: AreaName::SharedWithYou,
+            list_name: None,
+        })
+    );
+}

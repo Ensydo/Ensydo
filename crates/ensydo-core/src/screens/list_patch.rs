@@ -289,7 +289,8 @@ fn apply(
             pinned: false,
             depth: 0,
             apart: None,
-            task: rows.row(t),
+            // Under its section's heading: without its name, as laid out.
+            task: rows.row_bare(t),
             description: None,
         };
         part_insert(&mut model.parts, at, &row)?;

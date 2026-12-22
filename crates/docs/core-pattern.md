@@ -419,7 +419,16 @@ add's parser for nothing).
   change to a linked task tells that screen alone (`screens/title_links.rs`). The card's title
   field, edited as it's shown, asks for its links as it is typed (`title_links`, uniffi
   `markdown.rs`, the same shape) and rewrites one through `title_replace_link`; the card's
-  `linked` holds the tasks its title links to as well as its notes'. **Tested** by
+  `linked` holds the tasks its title links to as well as its notes'. A row says where its task
+  lives as `TaskRow.svelte` does after its facts (6mdGTUh4): `listMark` (`{icon,color,inbox}`,
+  search's `ListMark`), `area` where `areaLabel` says one (`{"kind":"named","name"}`,
+  `{"kind":"sharedWithYou"}` or `{"kind":"default"}`, the shell words those two; `listName` when
+  the label names the list otherwise, "Beds › Roses"), and `sectionName` (`sectionNameOf`: not
+  for a pinned task; empty for an untitled section) on screens not grouped by section, not on a
+  list's sections or a board's cards, nor in search. The lists' looks and labels are worked out
+  once per view and spaces (`row::Looks`, kept in the row cache until more than tasks change or
+  the spaces are read again), not per row; rows made without the screens' cache (`task_row`, the
+  card's subtasks, Notes) leave the three out. **Tested** by
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
   (random changes, compared with a fresh layout, Upcoming's too);
   `tests/screens_title_links.rs`; `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks,

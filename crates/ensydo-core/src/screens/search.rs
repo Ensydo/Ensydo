@@ -29,7 +29,7 @@ pub use crate::ago::{Ago, AgoUnit, ago};
 
 use super::Cx;
 use super::browse::ListIcon;
-use super::row::{Rows, TaskRow, task_row};
+use super::row::{Rows, TaskRow};
 
 /// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
 const MOST_TASKS: usize = 50;
@@ -146,7 +146,7 @@ pub struct ListMark {
 
 impl ListMark {
     /// List `id`'s mark, from its record.
-    fn of(view: &ViewData, id: &str) -> Self {
+    pub(super) fn of(view: &ViewData, id: &str) -> Self {
         let fields = view.all_lists.get(id).map(|l| &l.fields);
         let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
         let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
@@ -918,7 +918,8 @@ pub(super) fn build_from(
     let collate = |a: &str, b: &str| cmp_utf16(a, b);
     let counted = all_tags(&slices, &collate);
     let tags: Vec<String> = counted.iter().map(|t| t.0.clone()).collect();
-    let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
+    // With its list's look, not its section (the web's search names only the list).
+    let row = |t: &Obj| rows.make(t, None, false);
 
     let (filters, words) = read_query(view, cx, &tags, query);
     let on: Vec<FilterOption> = filters.iter().map(|f| option_of(view, cx, f)).collect();
