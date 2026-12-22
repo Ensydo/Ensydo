@@ -113,11 +113,14 @@ private fun IconLine(icon: List<String>, modifier: Modifier = Modifier, content:
     }
 }
 
-/** Hands the event to a calendar app (the web's phone "Add to calendar", which shares its .ics). */
-private fun addToCalendar(context: Context, a: AddToCalendar) {
+/**
+ * Hands the event to a calendar app (the web's phone "Add to calendar", which shares its .ics),
+ * titled [untitled] without a title of its own.
+ */
+private fun addToCalendar(context: Context, a: AddToCalendar, untitled: String) {
     val description = listOfNotNull(a.description, a.url?.takeIf { a.description?.contains(it) != true }).joinToString("\n\n")
     val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-        .putExtra(CalendarContract.Events.TITLE, a.title)
+        .putExtra(CalendarContract.Events.TITLE, a.title.ifEmpty { untitled })
         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, a.begin)
         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, a.end)
         .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, a.allDay)
@@ -145,6 +148,10 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
     val uri = LocalUriHandler.current
     val context = LocalContext.current
     val link = linkStyle(c)
+    val untitled = stringResource(R.string.untitled)
+    // No app for the link (no browser): nothing happens, as a link in a task's notes
+    // (AndroidUriHandler throws IllegalArgumentException then).
+    val open = { href: String -> runCatching { uri.openUri(href) } }
     Column(modifier.fillMaxWidth().testTag("event-details"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             val dot = eventLook(c, e.color, false).fill
@@ -152,7 +159,7 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
                 Box(Modifier.size(10.dp).background(dot, RoundedCornerShape(2.dp)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(e.title.ifEmpty { stringResource(R.string.untitled) }, Type.sheetTitle, c.foreground, maxLines = 4)
+                Txt(e.title.ifEmpty { untitled }, Type.sheetTitle, c.foreground, maxLines = 4)
                 Txt("${dayLabel(e.date, e.days, e.thisYear)} · ${timeText(e.time)}", Type.body, c.mutedForeground)
                 val facts = buildList {
                     add(e.calendar)
@@ -164,7 +171,7 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
             }
         }
         e.joinUrl?.let { join ->
-            Button({ uri.openUri(join) }, Modifier.fillMaxWidth().testTag("event-join")) {
+            Button({ open(join) }, Modifier.fillMaxWidth().testTag("event-join")) {
                 Ico(LucidePaths.Video, LocalContentColor.current, 16.dp, modifier = Modifier.padding(end = 8.dp))
                 Text(e.joinService?.let { stringResource(R.string.calendar_event_join_service, it) } ?: stringResource(R.string.calendar_event_join))
             }
@@ -201,8 +208,8 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
         HorizontalDivider(color = c.border)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onMakeTask != null) Action(LucidePaths.SquareCheck, stringResource(R.string.calendar_event_make_task), "event-make-task", onMakeTask)
-            Action(LucidePaths.CalendarPlus, stringResource(R.string.calendar_event_add_to_calendar), "event-add-to-calendar") { addToCalendar(context, e.add) }
-            e.url?.let { href -> Action(LucidePaths.ExternalLink, stringResource(R.string.calendar_event_open_link), "event-link") { uri.openUri(href) } }
+            Action(LucidePaths.CalendarPlus, stringResource(R.string.calendar_event_add_to_calendar), "event-add-to-calendar") { addToCalendar(context, e.add, untitled) }
+            e.url?.let { href -> Action(LucidePaths.ExternalLink, stringResource(R.string.calendar_event_open_link), "event-link") { open(href) } }
         }
     }
 }
