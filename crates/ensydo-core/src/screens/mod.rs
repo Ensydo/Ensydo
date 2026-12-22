@@ -76,6 +76,7 @@ pub mod settings;
 mod state;
 pub mod tag_picker;
 pub mod task;
+pub mod tiles;
 #[cfg(feature = "markdown")]
 mod title_links;
 pub mod today;
@@ -273,6 +274,8 @@ pub enum ScreenKey {
     Browse,
     /// How far each list is, for the pies beside Browse's lists ([`list_progress`]).
     ListProgress,
+    /// What the phone's Browse says on its Routines and Calendar tiles ([`tiles`]).
+    Tiles,
     /// The phone bar's four places and its place picker ([`bar`]).
     Bar {
         /// The places as this device stores them (`ensydo:bar-slots`); missing ones take their
@@ -550,6 +553,8 @@ pub enum Screen {
     Browse(Box<browse::Browse>),
     /// [`ScreenKey::ListProgress`].
     ListProgress(Box<list_progress::ListProgress>),
+    /// [`ScreenKey::Tiles`].
+    Tiles(Box<tiles::Tiles>),
     /// [`ScreenKey::Bar`].
     Bar(Box<bar::Bar>),
     /// [`ScreenKey::Archive`].
@@ -957,6 +962,9 @@ impl Screens {
             }
             ScreenKey::Browse => Screen::Browse(Box::new(browse::build_with(v, cx, &self.spaces))),
             ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
+            ScreenKey::Tiles => {
+                Screen::Tiles(Box::new(tiles::build(v, cx, &self.calendars, &people)))
+            }
             ScreenKey::Bar {
                 slots,
                 opens,
@@ -1107,7 +1115,7 @@ impl Screens {
             // Its calendar's records and files, never a task.
             ScreenKey::CalendarEvent { .. } => false,
             // Lists, routines and calendars: never a task.
-            ScreenKey::CalendarLayers => false,
+            ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
             _ => true,
         }
     }

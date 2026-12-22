@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
@@ -67,9 +68,12 @@ class BrowseRowsScope(
     val onOpenFilter: (String) -> Unit = {},
     /** How far each list is, for its pie; null: no pies. */
     val progress: ListProgress? = null,
+    /** What the Routines and Calendar tiles say; null until the core has it. */
+    val tiles: BrowseTiles? = null,
 ) {
     val browse = state.browse
     val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
+    val routinesOpen = place == Place.Routines && !calendar && !reminders && bin == null && openArea == null && view == null
     val inboxOpen = open != null && (open == state.inboxId || open == state.session?.userId)
 }
 
@@ -79,6 +83,7 @@ typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 /**
  * Browse's rows in its head, under search: the tools, as the desktop sidebar has them under
  * its search (Routines, then the calendar). The Reminders tool is the head's bell.
+ * In the new navigation the two are tiles ([tilesRow]).
  */
 internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
 
@@ -95,7 +100,7 @@ private val routinesRow: BrowseRows = {
         stringResource(R.string.view_habits),
         { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.Repeat), mono ?: c.foreground) },
         0,
-        place == Place.Routines && !calendar && !reminders && bin == null && openArea == null && view == null,
+        routinesOpen,
         tag = "browse-routines",
     ) { onOpenPlace(Place.Routines) }
 }
