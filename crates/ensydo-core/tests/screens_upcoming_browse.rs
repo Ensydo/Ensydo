@@ -474,6 +474,32 @@ fn spaces(v: &Value) -> Vec<SpaceInfo> {
     serde_json::from_value(v.clone()).unwrap()
 }
 
+// The bar's places group the lists as Browse does: one someone else shared isn't the user's.
+// @feature:areas.manage
+#[test]
+fn the_bars_places_tell_shared_lists_apart() {
+    use ensydo_core::screens::bar::{self, Recent};
+    let mut r = base();
+    r.push(area("home", "b1"));
+    let v = view_of(r);
+    let spaces = spaces(&json!([{ "id": "work", "kind": "list", "role": "editor", "members": 2 }]));
+    let bar = |spaces| {
+        let recent = Recent {
+            ids: &[],
+            current: None,
+        };
+        serde_json::to_value(bar::build(&v, &cx(), spaces, &[], &[], &recent)).unwrap()
+    };
+    let browse = browse::build_with(&v, &cx(), &spaces);
+    let recent = Recent {
+        ids: &[],
+        current: None,
+    };
+    let want = bar::from_browse(&browse, Some(&v), &[], &[], &recent);
+    assert_eq!(bar(&spaces), serde_json::to_value(want).unwrap());
+    assert_ne!(bar(&spaces), bar(&[]));
+}
+
 // A member's area between the user's own: it can't be moved or archived by them, and the own
 // areas' places skip it, as the core's `moveArea` counts them; the loose lists go to the first
 // own area no one else is in.

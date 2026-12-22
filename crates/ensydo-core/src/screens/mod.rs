@@ -675,6 +675,14 @@ pub struct Screens {
     spaces: Vec<ensydo_types::protocol::SpaceInfo>,
     /// [`Self::spaces`] were read since the start.
     spaces_read: bool,
+    /// The first read of every record failed: the end of a sync, a write, a tick or a screen
+    /// shown tries it again (a profile without an account never syncs).
+    load_failed: bool,
+    /// The error the failed first read left, which is over when a later one works.
+    load_error: Option<ViewError>,
+    /// A sync ended while the first read was on its way, which may have missed what it removed:
+    /// every record is read again after it.
+    behind: bool,
     /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.
@@ -956,6 +964,7 @@ impl Screens {
             } => Screen::Bar(Box::new(bar::build(
                 v,
                 cx,
+                &self.spaces,
                 slots,
                 opens,
                 &bar::Recent {
@@ -1104,10 +1113,10 @@ impl Screens {
 }
 
 /// A screen built with the stored spaces ([`Screens::spaces`]): a routine's Move and Share
-/// sheets, Browse, an area and the calendar's layers (the areas' owners and people), a list (its
-/// Move to area), a routine's details (whose a watched one is: its list's owner), the Routines page
-/// (the lists the user doesn't own: their routines are Shared with me) and the alarms (no nudge for
-/// a list the user only watches).
+/// sheets, Browse, the bar's places, an area and the calendar's layers (the areas' owners and
+/// people), a list (its Move to area), a routine's details (whose a watched one is: its list's
+/// owner), the Routines page (the lists the user doesn't own: their routines are Shared with me)
+/// and the alarms (no nudge for a list the user only watches).
 fn needs_spaces(key: &ScreenKey) -> bool {
     matches!(
         key,
@@ -1115,6 +1124,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::RoutineShare { .. }
             | ScreenKey::DeleteAccount { .. }
             | ScreenKey::Browse
+            | ScreenKey::Bar { .. }
             | ScreenKey::List { .. }
             | ScreenKey::Routine { .. }
             | ScreenKey::Routines { .. }
