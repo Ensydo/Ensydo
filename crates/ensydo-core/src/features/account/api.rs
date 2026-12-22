@@ -224,6 +224,25 @@ impl Api {
         }
     }
 
+    /// A passkey ceremony, run by the shell ([`Effect::Passkey`]): the authenticator's answer as
+    /// WebAuthn's JSON.
+    ///
+    /// # Errors
+    /// The shell's code (`cancelled`, `none`, `exists`, `failed`).
+    pub async fn passkey(
+        &self,
+        op: crate::features::account::passkeys::PasskeyOp,
+    ) -> Result<Sensitive, Failure> {
+        match self.bridge.ask(Effect::Passkey(op), Expects::Passkey).await {
+            Answer::Passkey { response } => Ok(response),
+            Answer::PasskeyFailed { code } => Err(Failure::code(match code.as_str() {
+                "cancelled" | "none" | "exists" => code.as_str(),
+                _ => "failed",
+            })),
+            _ => Err(Failure::code("failed")),
+        }
+    }
+
     /// Sends a request; the status and the JSON body (`null` when empty or not JSON).
     ///
     /// # Errors
