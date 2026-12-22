@@ -180,7 +180,10 @@ struct AccountView: View {
   }
 
   private var status: String {
-    switch session.syncStatus {
+    if session.sessionEnded {
+      return String(localized: "Your login ended. Log out and in again to sync.")
+    }
+    return switch session.syncStatus {
     case "syncing": String(localized: "Syncing…")
     case "offline": String(localized: "Offline")
     case "error": String(localized: "Didn’t work, trying again")

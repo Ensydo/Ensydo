@@ -312,9 +312,9 @@ export const FEATURES: Feature[] = [
   { id: 'share.withdraw', title: 'Withdraw a pending invitation', web: 'done', android: 'done' },
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },
   { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done' },
-  { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'gap:a1jkqT0O' },
-  { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'gap:a1jkqT0O' },
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.

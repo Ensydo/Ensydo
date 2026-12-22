@@ -18,7 +18,7 @@ struct EnsydoApp: App {
             await session.fillDemo()
           }
         }
-        .onChange(of: scene) { if scene != .inactive { session.visible(scene == .active) } }
+        .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
         // Midnight, a flight, the clock set: days are told anew.
         .onReceive(
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)

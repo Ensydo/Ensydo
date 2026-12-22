@@ -171,9 +171,20 @@ public final class Session {
   public private(set) var signingIn = false
   /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
   public private(set) var syncStatus = "idle"
+  /// The server doesn't know this device's login any more (ended from another device, or run out):
+  /// nothing syncs until the user logs out and in again. What's on the device stays.
+  public private(set) var sessionEnded = false
+  /// The server's event stream is up: another device's changes come at once.
+  var listening: Bool { poll?.live == true }
   @ObservationIgnored private var poll: SyncPoll?
+  /// Tells `poll` when another device pushed; open while the app is on screen.
+  @ObservationIgnored private(set) var stream: SyncStream?
+  @ObservationIgnored private var http: Http?
+  /// On screen: false until a window says so (a notification's button starts the app without one).
+  @ObservationIgnored private var onScreen = false
   @ObservationIgnored private var pushing: Task<Void, Never>?
   @ObservationIgnored private var hasInbox = false
+  @ObservationIgnored private var makingInbox: Task<Void, Never>?
   /// Counts the cores opened: which one a note is from.
   @ObservationIgnored private var opened = 0
   /// Who waits for a call's end, in the order asked: the core ends calls of a kind in that order.
@@ -427,6 +438,7 @@ public final class Session {
     }
   }
 
+  private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
   /// Where the login-device token of an email's last sign-in is kept.
@@ -445,10 +457,13 @@ public final class Session {
   /// server stop it, unless `force` drops them: the result says how many (`unsynced`).
   public func signOut(force: Bool = false) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
+    // The core syncs once more itself; nothing else may in between.
+    stopSync()
     let end = await run(
       ["feature": "account", "event": "signOut", "now": now, "force": .bool(force)], call: "signOut")
     guard case .account(_, let result) = end else { return .failed("closed") }
     guard result["outcome"]?.string == "signedOut" else {
+      startSync()
       if result["code"]?.string == "unsynced" {
         return .unsynced(result["count"]?.int.map(Int.init) ?? 1)
       }
@@ -488,11 +503,19 @@ public final class Session {
       tick()
       reminders?.again()
     }
+    onScreen = shown
+    // Off screen the stream closes: no radio kept awake for a screen nobody sees.
+    if !shown {
+      stream?.close()
+      poll?.down()
+    } else if stream?.started == false {
+      stream?.start()
+    }
     poll?.show(shown)
   }
 
   /// The network came back.
-  public func online() { poll?.run() }
+  public func online() { poll?.online() }
 
   // MARK: Opening
 
@@ -516,6 +539,7 @@ public final class Session {
     let folder = folder
     let file = store(profile).path
     let hub = hub
+    http = transport as? Http
     opened += 1
     let mine = opened
     let onNote: @Sendable (Note) -> Void = { note in
@@ -577,14 +601,8 @@ public final class Session {
       call: "open")
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
-      let poll = SyncPoll { [weak self] in
-        guard let self, await self.sync() else { return false }
-        await self.ensureInbox()
-        return true
-      }
-      self.poll = poll
       if firstSync, await sync() { await ensureInbox() }
-      poll.run()
+      startSync()
     } else {
       // Every start makes sure of it: a first one stopped halfway has none yet.
       try await expect(["feature": "lists", "event": "ensureInbox", "now": now], call: "lists")
@@ -598,11 +616,46 @@ public final class Session {
     phase = .open
   }
 
+  /// The app syncs by itself from here on.
+  private func startSync() {
+    let poll = SyncPoll(
+      sync: { [weak self] in
+        guard let self, await self.sync() else { return false }
+        await self.ensureInbox()
+        return true
+      }, reconnect: { [weak self] in self?.stream?.start() })
+    self.poll = poll
+    if let http {
+      // @feature:sync.live
+      stream = SyncStream(
+        connect: { http.events() }, onEvent: { [weak poll] in poll?.heard($0) },
+        onDrop: { [weak poll] in poll?.down() })
+    }
+    if onScreen { stream?.start() } else { poll.show(false) }
+    poll.run()
+  }
+
+  private func stopSync() {
+    poll?.stop()
+    poll = nil
+    stream?.close()
+    stream = nil
+    pushing?.cancel()
+  }
+
+  /// One at a time: two at once would both find no Inbox and make one each.
   private func ensureInbox() async {
     if hasInbox { return }
-    if case .done(_, nil) = await run(
-      ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists")
-    { hasInbox = true }
+    if let makingInbox { return await makingInbox.value }
+    let mine = opened
+    let making = Task {
+      if case .done(_, nil) = await run(
+        ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists"), opened == mine
+      { hasInbox = true }
+    }
+    makingInbox = making
+    await making.value
+    if opened == mine { makingInbox = nil }
   }
 
   /// Waits until Browse shows what was just written, for a second at most: until then the core
@@ -632,9 +685,8 @@ public final class Session {
   }
 
   func close() {
-    poll?.stop()
-    poll = nil
-    pushing?.cancel()
+    stopSync()
+    http = nil
     browsing?.cancel()
     alarming?.cancel()
     hub.attach(nil)
@@ -642,6 +694,8 @@ public final class Session {
     driver = nil
     opened += 1
     hasInbox = false
+    makingInbox = nil
+    sessionEnded = false
     told = nil
     // Its answers are dropped from here on, so nobody waits for one.
     let left = waiting.values.flatMap { $0 }
@@ -843,7 +897,11 @@ public final class Session {
       if let error { problem = error } else if let done = Undoable(call: call) { undoable = done }
       answer(name, note)
     case .account(let call, _): answer(call, note)
-    case .status(let status, _, _): syncStatus = status
+    case .status(let status, _, let code):
+      syncStatus = status
+      // Offline afterwards it's still ended; only a sync that works says otherwise.
+      if status == "idle" { sessionEnded = false }
+      else if Self.sessionGone.contains(code ?? "") { sessionEnded = true }
     // The screens follow by themselves.
     case .received: break
     case .pushSoon:
