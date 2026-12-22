@@ -723,7 +723,7 @@ private fun LazyListScope.list(
         if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head))) {
+                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded))) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
                     }
