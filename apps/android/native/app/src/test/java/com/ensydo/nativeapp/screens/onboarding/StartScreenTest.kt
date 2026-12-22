@@ -76,6 +76,57 @@ class StartScreenTest : NotesComposeTest() {
         assertEquals(listOf("start"), taps)
     }
 
+    /** A profile's tasks kept aside by Start syncing: no backup restored over them, only Get started back or their Delete. */
+    // @feature:sync.start
+    @Test
+    fun noRestoreWhileAProfilesTasksAreKeptAside() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, restore = false) } }
+        assertEquals(0, rule.onAllNodesWithTag("start-restore").fetchSemanticsNodes().size)
+    }
+
+    /** Get started back from the kept tasks that didn't work for now: said, not a silent tap (round 4, M-a). */
+    // @feature:sync.start
+    @Test
+    fun aProfileThatDidntComeBackSaysTryAgain() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "back", actions = actions) } }
+        rule.onNodeWithTag("start-error").assertTextEquals("Your tasks didn't come back just now. They're still kept on this phone: try again.")
+    }
+
+    /**
+     * Kept tasks that can't come back because the store holds another's key: not "try again in a
+     * moment" (that never helps), but their Delete, or a log-in where one is offered (round 5, L5).
+     */
+    // @feature:sync.start
+    @Test
+    fun keptTasksTheStoreWontTakeSayWhatHelps() {
+        var accounts by mutableStateOf(true)
+        rule.setContent {
+            EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, accounts = accounts, keptMove = com.ensydo.nativeapp.KeptMove(broken = false, open = false, bound = true)) }
+        }
+        rule.onNodeWithTag("start-error").assertTextEquals("This phone holds another profile now, so your kept tasks can't come back into it. Delete them, or log in to add them to an account.")
+        rule.onNodeWithTag("start-delete-kept").assertExists()
+        rule.onNodeWithTag("start-login").assertExists()
+        rule.runOnIdle { accounts = false }
+        rule.onNodeWithTag("start-error").assertTextEquals("This phone holds another profile now, so your kept tasks can't come back into it. Delete them to go on.")
+        rule.onNodeWithTag("start-delete-kept").assertExists()
+    }
+
+    /**
+     * Kept tasks that can't be read for now: "try again in a moment", and no Delete beside it;
+     * Delete only for ones that never will be read (round 6, L-e).
+     */
+    // @feature:sync.start
+    @Test
+    fun keptTasksThatCantBeReadForNowOfferNoDelete() {
+        var kept by mutableStateOf(com.ensydo.nativeapp.KeptMove(broken = false, open = true))
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, keptMove = kept) } }
+        rule.onNodeWithTag("start-error").assertTextEquals("Your tasks are kept on this phone, but they can't be read right now. Try again in a moment.")
+        rule.onNodeWithTag("start-delete-kept").assertDoesNotExist()
+        rule.onNodeWithTag("start-open-as-is").assertExists()
+        rule.runOnIdle { kept = com.ensydo.nativeapp.KeptMove(broken = true, open = false) }
+        rule.onNodeWithTag("start-delete-kept").assertExists()
+    }
+
     // A session kept here that the Keystore couldn't read for now, a local profile's or an
     // account's: the start says so without calling it a local profile, and Get started tries again.
     // @feature:onboarding.local-mode

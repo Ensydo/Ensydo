@@ -404,6 +404,30 @@ class Driver(
     /** One computation at a time: each takes the account's Argon2 memory (256 MiB by default). */
     private val computing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-compute").apply { isDaemon = true } }
 
+    /** [hold]'s, on the core's thread only. */
+    private var refuse: ((JSONObject) -> Boolean)? = null
+
+    /**
+     * From the events sent after this on (those sent before still run), one [refuse] says yes to
+     * is dropped on the core's thread before the core sees it; null: none is any more. A local
+     * profile leaving its store (LocalMove): a write then would be lost with the store. The
+     * app's policy, not the driver's.
+     */
+    fun hold(refuse: ((JSONObject) -> Boolean)?) {
+        if (closing) return
+        try {
+            thread.execute { this.refuse = refuse }
+        } catch (_: RejectedExecutionException) {
+            // Closed: nothing is sent any more.
+        }
+    }
+
+    /** A held event's end ([hold]): an account flow's failure, else the sync call's it would have ended as. On the core's thread. */
+    private fun refused(json: JSONObject) {
+        if (json.optString("feature") == "account") return listener.onAccount(AccountNote.Failed(HELD))
+        listener.onSync(SyncNote.Failed(heldCall(json), HELD))
+    }
+
     /**
      * Sends an event. [event] runs on the core's thread (building and encoding JSON isn't the main
      * thread's work), so values that must be those of the tap (the time) are taken by the caller.
@@ -413,6 +437,14 @@ class Driver(
         return try {
             thread.execute {
                 val json = event()
+                if (refuse?.invoke(json) == true) {
+                    Log.w(TAG, "refused while held: ${nameOf(json)}")
+                    // Ended as a failure, as the core ends a call it can't make: whoever waits for
+                    // it (an account flow, a quick add, a reminder's button) goes on, and says it
+                    // wasn't saved.
+                    refused(json)
+                    return@execute
+                }
                 step(Call(null, if (trace) nameOf(json) else "") { core.update(json.toString(), ByteArray(0)) })
             }
             true
@@ -863,6 +895,19 @@ class Driver(
         private const val SLOW_MS = 50L
 
         /** An event's kind for the trace: its feature, event and screen, never what's in it. */
+        /** What a held event fails with ([hold]): a local profile's tasks are moving. */
+        const val HELD = "moving"
+
+        /**
+         * The call a held event's failure names: the sync engine's and the screens' by their event
+         * (`write`), the others by their feature (`add`, `reminder`, `batch`, `lists`, …), as
+         * their waits look for them.
+         */
+        internal fun heldCall(event: JSONObject): String = when (val feature = event.optString("feature")) {
+            "sync", "screens" -> event.optString("event")
+            else -> feature
+        }
+
         private fun nameOf(event: JSONObject): String =
             listOf(event.optString("feature"), event.optString("event"), event.optJSONObject("key")?.optString("screen").orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -1025,6 +1070,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     )
     in com.ensydo.nativeapp.ui.account.PasskeyEnd.OUTCOMES ->
         AccountNote.Passkeys(com.ensydo.nativeapp.ui.account.PasskeyEnd.parse(result))
+    in LOCAL_OUTCOMES -> localNote(result)
     in com.ensydo.nativeapp.ui.account.TwoStepEnd.OUTCOMES ->
         AccountNote.TwoStepSettings(com.ensydo.nativeapp.ui.account.TwoStepEnd.parse(result))
     else -> AccountNote.Other

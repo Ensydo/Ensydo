@@ -209,4 +209,33 @@ class ReminderActionsTest {
             holder.join()
         }
     }
+
+    /**
+     * Which local profile's store a core of the reminders' own may open while a Start syncing's
+     * move is kept ([ReminderActions.ownStore], round 5): with none kept, or the profile's own
+     * added back (only what didn't open kept); not over one that can't be read, one not added
+     * back yet, or another profile's.
+     */
+    // @feature:sync.start
+    @Test
+    fun aCoreOfItsOwnOpensOnlyAProfilesOwnStore() {
+        val keys = com.ensydo.nativeapp.core.DeviceKeys(c)
+        val profile = com.ensydo.nativeapp.core.Session("", "", "profile-1", "", local = true)
+        val moves = com.ensydo.nativeapp.core.LocalMoves(keys.localMoveFile)
+        fun keep(userId: String, added: Boolean) = offMain {
+            moves.write(com.ensydo.nativeapp.core.PendingMove("{}", com.ensydo.nativeapp.core.LocalCounts(1, emptyList(), 0, 0), userId, added = added))
+        }
+        fun own() = offMain { ReminderActions.ownStore(keys, profile) }
+        offMain { moves.delete() }
+        assertTrue("no move kept", own())
+        keep("profile-1", added = true)
+        assertTrue("its own, added back", own())
+        keep("profile-1", added = false)
+        assertEquals("its own, not back yet", false, own())
+        keep("profile-2", added = true)
+        assertEquals("another profile's", false, own())
+        offMain { keys.localMoveFile.writeText("not sealed") }
+        assertEquals("one that can't be read", false, own())
+        offMain { moves.delete() }
+    }
 }

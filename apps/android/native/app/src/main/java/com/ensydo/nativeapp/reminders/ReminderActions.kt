@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.Http
+import com.ensydo.nativeapp.core.LocalMoves
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
@@ -428,6 +429,14 @@ object ReminderActions {
      */
     internal fun open(c: Context, session: Session, notes: Notes, files: Boolean = false): Driver? {
         val keys = DeviceKeys(c)
+        // A local profile while a Start syncing's move is kept: its store may be the one the move
+        // cleared (the session not gone yet: a kill, or this run beside the app's leave), whose
+        // tasks are only in the move. Not opened (the action stays on disk) until the move is
+        // over, unless it's this profile's own, back in its store already.
+        if (session.local && !ownStore(keys, session)) {
+            Log.w(TAG, "a core of its own: not over a profile whose tasks are kept aside")
+            return null
+        }
         val db = File(c.noBackupFilesDir, AppViewModel.DB)
         // The app's store, if it's still closing: never two cores over it. Waited for only until
         // [notes]' deadline (a receiver's ~10 s, never an ANR; a job's budget): then nothing
@@ -450,12 +459,30 @@ object ReminderActions {
         return d.takeIf { ready }
     }
 
+    /**
+     * Whether the store is the local profile [session]'s own for sure: no move kept, or its own
+     * move, added back into its store (only what didn't open is kept). One that can't be read
+     * counts as not.
+     */
+    internal fun ownStore(keys: DeviceKeys, session: Session): Boolean {
+        val moves = LocalMoves(keys.localMoveFile)
+        if (!moves.exists()) return true
+        val move = runCatching { moves.read() }.getOrNull() ?: return false
+        return move.userId == session.userId && move.added
+    }
+
     /** Starts [d]'s screens with the alarms shown, unlocks it and opens its engine; false when one step didn't end well. */
     private fun ready(c: Context, d: Driver, session: Session, notes: Notes): Boolean {
         val at = System.currentTimeMillis()
         d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
-        d.send { AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
+        // A local profile's: only the key its store holds (`kept`), never a new one. A store with
+        // none is one a Start syncing cleared (its tasks kept aside): `not_bound`, and the action
+        // waits on disk. Only the app's Get started makes a profile.
+        d.send {
+            AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId)
+                .apply { if (session.local) put("kept", true) }
+        }
         val unlocked = notes.await(STEP_MS) { it as? AccountNote }
         if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
             Log.w(TAG, "a core of its own: not unlocked ($unlocked)")

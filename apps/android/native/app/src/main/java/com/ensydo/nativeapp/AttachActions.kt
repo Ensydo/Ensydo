@@ -335,6 +335,12 @@ class AttachActions(
     }
 
     /**
+     * Whether a photo or scan taken here isn't attached yet (its upload failed, or never ran: a
+     * local profile has no server), the capture under way's included. Off the main thread.
+     */
+    fun unsent(): Boolean = taken.leftovers().isNotEmpty()
+
+    /**
      * Signed out: the photos and scans kept on this device go (their task was the signed-out
      * account's), and so does a capture under way; the cards offer none of them any more.
      */

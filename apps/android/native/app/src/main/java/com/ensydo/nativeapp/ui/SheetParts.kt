@@ -235,7 +235,15 @@ internal fun PrimaryButton(
 
 /** The button beside or under a [PrimaryButton] (Cancel, the other way): its size and corners, outlined, its words in the foreground. */
 @Composable
-internal fun SecondaryButton(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = SHEET_BUTTON, onClick: () -> Unit) {
+internal fun SecondaryButton(
+    text: String,
+    tag: String,
+    enabled: Boolean = true,
+    modifier: Modifier = SHEET_BUTTON,
+    /** Up to this many lines for long words (a big font, German), centred; else one, cut. */
+    lines: Int = 1,
+    onClick: () -> Unit,
+) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(EnsydoTokens.radius.item)
     PressBox(
@@ -248,7 +256,7 @@ internal fun SecondaryButton(text: String, tag: String, enabled: Boolean = true,
         shape = shape,
         fill = c.fillQuiet,
     ) {
-        Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp))
+        Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
     }
 }
 
