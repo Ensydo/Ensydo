@@ -74,6 +74,8 @@ internal fun SheetField(
     placeholder: String? = null,
     /** An icon before what's typed (a search's). */
     leading: List<String>? = null,
+    /** On the page itself, with an outline instead of the grey (a search, as the web's). */
+    outlined: Boolean = false,
     /** A button at its end (a search's clear). */
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -103,7 +105,9 @@ internal fun SheetField(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                            .then(
+                                RoundedCornerShape(EnsydoTokens.radius.control).let { if (outlined) Modifier.border(1.dp, c.outline, it) else Modifier.background(c.fillQuiet, it) },
+                            )
                             .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -134,6 +138,7 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
         inset = 0.dp,
         placeholder = placeholder,
         leading = LucidePaths.Search,
+        outlined = true,
         trailing = if (query.isEmpty()) null else ({
             Box(
                 Modifier.size(ControlsTouch.control).tap { onQuery("") }.testTag("$tag-clear").semantics { contentDescription = clear },
