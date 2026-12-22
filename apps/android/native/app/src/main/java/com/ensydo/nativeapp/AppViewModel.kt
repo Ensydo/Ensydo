@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
 import com.ensydo.nativeapp.core.syncLimit
@@ -412,6 +413,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Its folder is resolved on first use, off the main thread.
             TakenFiles { TakenFiles.dirOf(app) },
             share = { f -> FileProvider.getUriForFile(app, "${app.packageName}.files", f) },
+            // A kept photo or scan's Save: the viewer's Downloads code.
+            toDownloads = { f, name, mime -> Downloads.direct && Downloads.save(app, f, name, mime) != null },
+            copyTo = { f, to -> Downloads.copyTo(app, f, to) },
+            // A capture's result after a new start: once the core is unlocked, like the other writes (else it's kept, with Try again).
+            ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
         ) { e -> driver?.send(e) ?: false }
     }
 
@@ -478,6 +484,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Each list's look on this device (read and written on Dispatchers.IO): a Duplicate's copy gets the original's.
     private val listStore by lazy { com.ensydo.nativeapp.screens.list.PrefsListStore(app) }
     private var driver: Driver? = null
+
+    /** [unlockedAs] as a flow, for a write that waits for the unlock (a capture's result after a new start). Before `init`, which may read it. */
+    private val unlockedNow = MutableStateFlow<Session?>(null)
     private var http: Http? = null
     private var pushSoon: Job? = null
 
@@ -543,7 +552,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         // Opened files left from before (handed to other apps, or shown when the app went): gone.
         viewModelScope.launch(Dispatchers.IO) { openedFiles.sweep() }
-        // Photos and scans left from a run that ended while they uploaded: gone.
+        // Photos and scans left from an earlier run: empty ones go, ones whose upload never succeeded are offered again.
         attachments.sweep(System.currentTimeMillis())
         // What the attach button offers on this phone, once (package manager and Play services calls).
         viewModelScope.launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
@@ -1266,7 +1275,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lockedSession: Session? = null
 
     /** Set once the core unlocked: writes and syncs go to the engine only then. */
-    private var unlockedAs: Session? = null
+    private var unlockedAs: Session?
+        get() = unlockedNow.value
+        set(value) {
+            unlockedNow.value = value
+        }
+
 
     private fun closeDriver() {
         ReminderActions.live = null
@@ -2433,6 +2447,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "Ensydo"
+
+        /** How long a capture's result waits for the core after a new start (then it's kept, with Try again). */
+        private const val START_WAIT = 60_000L
 
         /** The store's file, in `noBackupFilesDir`. */
         const val DB = "ensydo.db"

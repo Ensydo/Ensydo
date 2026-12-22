@@ -45,6 +45,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    // @feature:attachments.camera-scan
+    /** The attach button's other apps, registered as the activity is made, so their results come back to a new one too. */
+    private val launchers = AttachLaunchers(this) { ViewModelProvider(this)[AppViewModel::class.java].attachments }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
         // app's theme; it goes as the first frame draws (holdFirstFrame).
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 LocalSynced provides (settings ?: SettingsModel()),
                 LocalDev provides (dev ?: DevState()),
                 LocalMakeRoutine provides makeRoutine,
+                LocalAttachLaunchers provides launchers,
             ) {
                 EnsydoTheme(look) {
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.

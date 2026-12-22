@@ -74,19 +74,59 @@ class TakenFilesTest {
         assertTrue(fresh.exists())
     }
 
+    // A photo whose upload never succeeded is the only copy: the start's sweep leaves it, however old.
+    @Test
+    fun theSweepSparesAPhotoWhoseUploadNeverSucceeded() {
+        val unfinished = taken.create("Unfinished.jpg", "task-1")!!.apply { writeText("jpeg") }
+        val empty = taken.create("Empty.jpg", "task-1")!!
+        val stray = taken.create("Stray.jpg")!!
+        listOf(unfinished, empty, stray).forEach { it.parentFile!!.setLastModified(1_000) }
+        assertEquals(2, taken.sweep(olderThan = System.currentTimeMillis()))
+        assertTrue(unfinished.exists())
+        assertFalse(empty.exists() || stray.exists())
+        // And it's offered again, for its task.
+        assertEquals(listOf(unfinished to "task-1"), taken.leftovers())
+        assertEquals(emptyList<Pair<File, String>>(), taken.leftovers(except = unfinished.path))
+        // Once it's uploaded, it goes with its folder.
+        taken.discard(unfinished)
+        assertFalse(unfinished.parentFile!!.exists())
+        assertEquals(emptyList<File>(), dir.listFiles()!!.toList())
+    }
+
+    // What the camera was started for outlives the process: a new TakenFiles over the same folder reads it, once.
+    @Test
+    fun aCaptureUnderWayIsKeptOnDisk() {
+        val photo = taken.create("Photo.jpg", "task-7")!!
+        taken.expect(TakenFiles.Pending(TakenFiles.Pending.Kind.Photo, "task-7", photo.path))
+        val again = TakenFiles(dir)
+        assertEquals("task-7", again.itemOf(photo))
+        assertNull(again.taken(TakenFiles.Pending.Kind.Scan))
+        assertEquals(TakenFiles.Pending(TakenFiles.Pending.Kind.Photo, "task-7", photo.path), again.taken(TakenFiles.Pending.Kind.Photo))
+        assertNull(again.taken(TakenFiles.Pending.Kind.Photo))
+        // The record isn't a taken file, and no sweep takes it.
+        taken.expect(TakenFiles.Pending(TakenFiles.Pending.Kind.Files, "task-8"))
+        taken.sweep(olderThan = Long.MAX_VALUE)
+        assertEquals(TakenFiles.Pending(TakenFiles.Pending.Kind.Files, "task-8"), TakenFiles(dir).pending())
+    }
+
     @Test
     fun aTakenFilesAttachEndRunsItsCleanupOnce() {
         val hub = FilesHub()
         var ran = 0
-        hub.whenEnded("t1", { ran++ })
+        val attached = mutableListOf<Boolean>()
+        hub.whenEnded("t1", { ran++; attached += it })
         hub.note(FilesNote.Done("attach", "task", "t2", null, "attached", null, null, null, null, null))
         assertEquals(0, ran)
         hub.note(FilesNote.Done("attach", "task", "t1", "a1", "attached", null, null, null, null, null))
         hub.note(FilesNote.Done("attach", "task", "t1", "a1", "attached", null, null, null, null, null))
         assertEquals(1, ran)
-        // One no core took: at once.
-        hub.whenEnded("t3", { ran++ })
+        // One no core took: at once, not attached.
+        hub.whenEnded("t3", { ran++; attached += it })
         hub.dropped("t3")
         assertEquals(2, ran)
+        // One that failed: not attached.
+        hub.whenEnded("t4", { ran++; attached += it })
+        hub.note(FilesNote.Done("attach", "task", "t4", null, "failed", "unreachable", null, null, null, null))
+        assertEquals(listOf(true, false, false), attached)
     }
 }

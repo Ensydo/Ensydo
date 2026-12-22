@@ -5,12 +5,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Upload
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,6 +33,14 @@ class AttachActions(
     private val taken: TakenFiles,
     /** A taken file as the app's FileProvider shares it (`content:`, which the camera app writes and the core reads). */
     private val share: (File) -> Uri,
+    /** Keeps a copy of a file in Downloads as named (Android 10 on, no question asked); false when that failed. Blocking. */
+    private val toDownloads: (file: File, name: String, mime: String) -> Boolean = { _, _, _ -> false },
+    /** Copies a file to where the user picked (the system's "Save as", before Android 10); false when that failed. Blocking. */
+    private val copyTo: (file: File, to: Uri) -> Boolean = { _, _ -> false },
+    /** Waits until a core can take events (a capture's result may come in while the app is starting again); returns at once when it can. */
+    private val ready: suspend () -> Unit = {},
+    /** The taken files' work, one at a time and in order, off the main thread. */
+    private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -38,76 +48,187 @@ class AttachActions(
     /** Attaches the picked [uris] to [item] (a task or comment), in the order picked. */
     fun attach(item: String, uris: List<Uri>, now: Long) {
         if (uris.isEmpty()) return
-        scope.launch(Dispatchers.IO) { uris.forEachIndexed { i, uri -> attachOne(item, uri, now, i, null) } }
+        scope.launch(Dispatchers.IO) { uris.forEachIndexed { i, uri -> attachOne(item, uri, now, i) } }
     }
 
     // @feature:attachments.camera-scan
-    /** A new file for the camera app to write a photo into ("Photo 2026-10-29 14.05.jpg"): its path and its URI; null when it can't be made. */
-    suspend fun newPhoto(now: Long): Pair<String, Uri>? = withContext(Dispatchers.IO) {
-        val file = taken.create(TakenFiles.photoName(now)) ?: return@withContext null
-        runCatching { file.path to share(file) }.getOrElse { taken.discard(file); null }
+    /**
+     * The camera, the scanner or a picker starts for [item] ([kind]); for the camera, the new file
+     * it writes the photo into ("Photo 2026-10-29 14.05.jpg"): its URI, or null when it can't be made.
+     * Kept on disk, so the result reaches [item] after the activity or the process was made anew.
+     * For the others, [Uri.EMPTY] once noted; null when it couldn't be noted (don't start it then).
+     */
+    suspend fun expect(item: String, kind: TakenFiles.Pending.Kind, now: Long): Uri? = withContext(io) {
+        if (kind != TakenFiles.Pending.Kind.Photo) {
+            // Not noted: the result couldn't find its task, so the picker or the scanner doesn't start.
+            return@withContext if (runCatching { taken.expect(TakenFiles.Pending(kind, item)) }.isSuccess) Uri.EMPTY else null
+        }
+        val file = taken.create(TakenFiles.photoName(now), item) ?: return@withContext null
+        runCatching {
+            val uri = share(file)
+            taken.expect(TakenFiles.Pending(kind, item, file.path))
+            uri
+        }.getOrElse { taken.discard(file); null }
     }
 
     /**
-     * The camera app is back: its photo at [path] ([newPhoto]'s) attaches to [item] when [ok] and
-     * it wrote one; otherwise it goes, and a photo said taken but empty says so on the card.
+     * The camera app is back: the photo it wrote ([expect]'s file) attaches to the task it was
+     * taken for. A photo said taken but empty says so on the card; one left without a photo goes.
      */
-    fun photoTaken(item: String, path: String, ok: Boolean, now: Long) {
-        scope.launch(Dispatchers.IO) {
-            val file = taken.own(path) ?: return@launch
+    fun photoTaken(ok: Boolean, now: Long) {
+        scope.launch(io) {
+            val pending = taken.taken(TakenFiles.Pending.Kind.Photo) ?: return@launch
+            val file = pending.path?.let(taken::own) ?: return@launch
+            ready()
             when {
-                ok && file.length() > 0 -> attachTaken(item, file, now)
-                ok -> cameraFailed(item, path)
+                // Even when the camera app says it was left: a photo it wrote is the only copy.
+                file.length() > 0 -> attachTaken(pending.item, file, now)
+                ok -> cameraFailed(pending.item, file)
                 // Left without a photo: nothing to say.
                 else -> taken.discard(file)
             }
         }
     }
 
-    /** The camera app didn't start or gave no photo: [path]'s file ([newPhoto]'s, if any) goes and the card says so. */
-    fun cameraFailed(item: String, path: String?) {
-        scope.launch(Dispatchers.IO) {
-            path?.let { taken.own(it) }?.let(taken::discard)
-            files.takeFailed(item, FilesHub.CAMERA_FAILED)
+    /** No file could be made for the camera app to write into (a full disk): it doesn't start, and [item]'s card says so. */
+    fun photoFileFailed(item: String) = files.takeFailed(item, FilesHub.CAMERA_FAILED)
+
+    /** The camera app didn't start: [expect]'s file, empty, goes and the card says so. */
+    fun cameraFailed() {
+        scope.launch(io) {
+            val pending = taken.taken(TakenFiles.Pending.Kind.Photo) ?: return@launch
+            cameraFailed(pending.item, pending.path?.let(taken::own))
         }
     }
 
-    /** The scanner's document ([pdf], in its own cache) attaches to [item] as "Scan 2026-10-29 14.05.pdf", as the Capacitor app's does. */
-    fun scanned(item: String, pdf: Uri, now: Long) {
-        scope.launch(Dispatchers.IO) {
-            val file = taken.copy(TakenFiles.scanName(now)) { resolver.openInputStream(pdf) }
+    /** No photo: [file] (empty) goes and [item]'s card says so. */
+    private fun cameraFailed(item: String, file: File?) {
+        file?.takeIf { it.length() == 0L }?.let(taken::discard)
+        files.takeFailed(item, FilesHub.CAMERA_FAILED)
+    }
+
+    /** The scanner's document ([pdf], in its own cache) attaches to the task it was started for as "Scan 2026-10-29 14.05.pdf", as the Capacitor app's does. */
+    fun scanned(pdf: Uri, now: Long) {
+        scope.launch(io) {
+            val item = taken.taken(TakenFiles.Pending.Kind.Scan)?.item ?: return@launch
+            val file = taken.copy(TakenFiles.scanName(now), item) { resolver.openInputStream(pdf) }
+            if (file == null) return@launch files.unreadable(item)
             // The scanner's own copy: ours now.
             if (pdf.scheme == "file") pdf.path?.let { runCatching { File(it).delete() } }
-            if (file == null) files.unreadable(item) else attachTaken(item, file, now)
+            ready()
+            attachTaken(item, file, now)
         }
     }
 
-    /** The document scanner didn't start or failed: the card says so (the web's attach_scan_failed). */
-    fun scanFailed(item: String) = files.takeFailed(item, FilesHub.SCAN_FAILED)
-
-    /** Deletes the taken files left from an earlier run. */
-    fun sweep(now: Long) {
-        scope.launch(Dispatchers.IO) { taken.sweep(now - DAY) }
+    /** The document scanner didn't start or failed: the card it was started from says so (the web's attach_scan_failed). */
+    fun scanFailed() {
+        scope.launch(io) { taken.taken(TakenFiles.Pending.Kind.Scan)?.let { files.takeFailed(it.item, FilesHub.SCAN_FAILED) } }
     }
 
-    /** A taken file: attached as a picked one, deleted once its attach has ended. */
+    /** The scanner couldn't start for [item] (its start couldn't be noted): the card says so. */
+    fun scanFailedFor(item: String) = files.takeFailed(item, FilesHub.SCAN_FAILED)
+
+    /** A picker couldn't start for [item] (its start couldn't be noted): the card says so, as for files it couldn't read. */
+    fun unreadable(item: String) = files.unreadable(item)
+
+    /** The scanner was left without a scan: nothing to say. */
+    fun scanLeft() {
+        scope.launch(io) { taken.taken(TakenFiles.Pending.Kind.Scan) }
+    }
+
+    // @feature:attachments.add
+    /** The Photo Picker ([photos]) or Files gave [uris]: they attach to the task they were picked for. */
+    fun picked(photos: Boolean, uris: List<Uri>, now: Long) {
+        scope.launch(io) {
+            val kind = if (photos) TakenFiles.Pending.Kind.Photos else TakenFiles.Pending.Kind.Files
+            val item = taken.taken(kind)?.item ?: return@launch
+            if (uris.isEmpty()) return@launch
+            ready()
+            attach(item, uris, now)
+        }
+    }
+
+    /**
+     * At start: deletes the taken folders left from an earlier run that hold nothing, and offers
+     * the photos and scans whose upload never succeeded again on their task's card ([FilesHub.kept]).
+     */
+    fun sweep(now: Long) {
+        scope.launch(io) {
+            taken.sweep(now - DAY)
+            // Not the photo the camera app may still be writing for a capture under way.
+            val writing = taken.pending()?.path
+            taken.leftovers(except = writing).forEach { (file, item) -> files.keep(KeptFile(file.path, item, file.name)) }
+        }
+    }
+
+    // @feature:attachments.camera-scan
+    /** Tries the kept file at [path] again ([FilesHub.kept]); once it's attached, it's deleted. A second tap while it uploads does nothing. */
+    fun retry(path: String, now: Long) {
+        // Claimed at once, on the tap's thread: only one upload of it at a time.
+        val kept = files.claim(path) ?: return
+        scope.launch(io) {
+            val file = taken.own(kept.path)?.takeIf { it.isFile } ?: return@launch
+            ready()
+            attachTaken(kept.item, file, now)
+        }
+    }
+
+    /** Deletes the kept file at [path] without uploading it (the card's Discard, once confirmed). */
+    fun discard(path: String) {
+        val kept = files.claim(path) ?: return
+        scope.launch(io) { taken.own(kept.path)?.let(taken::discard) }
+    }
+
+    /** Keeps a copy of the kept file at [path] in Downloads (Android 10 on); it stays kept until its upload succeeds. */
+    fun save(path: String) {
+        scope.launch(io) {
+            val file = taken.own(path)?.takeIf { it.isFile } ?: return@launch files.keptSaved(path, false)
+            files.keptSaved(path, runCatching { toDownloads(file, file.name, mimeOf(file.name)) }.getOrDefault(false))
+        }
+    }
+
+    /** The kept file a "Save as" was started for ([AttachLaunchers.save], before Android 10); here so it outlives a rotation. */
+    @Volatile
+    var savingAs: String? = null
+
+    /** Saving the kept file at [path] couldn't start: its card says so. */
+    fun saveFailed(path: String) = files.keptSaved(path, false)
+
+    /** Copies the kept file at [path] to [to], where the user picked with the system's "Save as" (before Android 10). */
+    fun saveTo(path: String, to: Uri) {
+        scope.launch(io) {
+            val file = taken.own(path)?.takeIf { it.isFile } ?: return@launch files.keptSaved(path, false)
+            files.keptSaved(path, runCatching { copyTo(file, to) }.getOrDefault(false))
+        }
+    }
+
+    /**
+     * A taken file: attached as a picked one, deleted only once it's attached. When it isn't (the
+     * upload failed, there's no server or no core) it's kept, and its card offers to try again.
+     */
     private fun attachTaken(item: String, file: File, now: Long) {
+        // Not a file that's gone meanwhile (discarded): no row for it.
+        val keep = { scope.launch(io) { if (file.isFile) files.keep(KeptFile(file.path, item, file.name)) } }
         val uri = runCatching { share(file) }.getOrNull()
         if (uri == null) {
-            taken.discard(file)
+            keep()
             files.unreadable(item)
             return
         }
-        attachOne(item, uri, now, 0) { scope.launch(Dispatchers.IO) { taken.discard(file) } }
+        val size = file.length()
+        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, 0) { attached ->
+            if (attached) scope.launch(io) { taken.discard(file) } else keep()
+        }
     }
 
-    /** Sends one file's attach (the [i]th picked); [after] runs once it has ended, or when it couldn't start. On the IO thread. */
-    private fun attachOne(item: String, uri: Uri, now: Long, i: Int, after: (() -> Unit)?) {
-        val (name, size) = describe(uri) ?: run {
-            after?.invoke()
-            return files.unreadable(item)
-        }
-        val kind = resolver.getType(uri).orEmpty()
+    /** Sends one picked file's attach (the [i]th picked). On the IO thread. */
+    private fun attachOne(item: String, uri: Uri, now: Long, i: Int) {
+        val (name, size) = describe(uri) ?: return files.unreadable(item)
+        sendAttach(item, uri, name, size, resolver.getType(uri).orEmpty(), now, i, null)
+    }
+
+    /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?) {
         val transfer = files.transferName()
         if (after != null) files.whenEnded(transfer, after)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
@@ -176,6 +297,9 @@ class AttachActions(
 
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
+
+        /** A taken file's type: a photo is a JPEG, a scan a PDF. */
+        internal fun mimeOf(name: String) = if (name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/jpeg"
 
         private fun event(name: String) = JSONObject().put("feature", "files").put("event", name)
 
