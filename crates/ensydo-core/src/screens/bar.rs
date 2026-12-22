@@ -525,6 +525,7 @@ mod tests {
             sections: Vec::new(),
             reach: browse::Reach::Own,
             asks: Vec::new(),
+            leaves: None,
         }
     }
 
