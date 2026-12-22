@@ -1,6 +1,8 @@
 <script lang="ts">
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import EmptyState from './EmptyState.svelte';
   import { scrollFade } from '#lib/scroll-fade.js';
+  import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -26,8 +28,14 @@
           <span class="truncate">{l.name || m.untitled()}</span>
           <span class="text-muted-foreground text-xs">{l.open.length || ''}</span>
         </button>
-        <Button variant="ghost" size="sm" onclick={() => void lists.archiveList(l, false)}>
-          {m.unarchive_list()}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          {...tip(m.unarchive_list())}
+          aria-label={m.unarchive_list()}
+          onclick={() => void lists.archiveList(l, false)}
+        >
+          <Undo2 />
         </Button>
       </li>
     {/each}
