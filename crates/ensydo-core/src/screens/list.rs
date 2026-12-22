@@ -111,7 +111,7 @@ pub enum Layout {
 
 impl Layout {
     /// The record's `layout` (`list` unless it's `board`).
-    fn of_record(v: Option<&Value>) -> Self {
+    pub(super) fn of_record(v: Option<&Value>) -> Self {
         if v.and_then(Value::as_str) == Some("board") {
             Self::Board
         } else {
