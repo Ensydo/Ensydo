@@ -78,6 +78,7 @@ import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.screens.search.FilterKind
 import com.ensydo.nativeapp.screens.search.FilterOption
 import com.ensydo.nativeapp.screens.search.Hit
+import com.ensydo.nativeapp.screens.search.HitMark
 import com.ensydo.nativeapp.screens.search.ListHit
 import com.ensydo.nativeapp.screens.search.Mark
 import com.ensydo.nativeapp.screens.search.RecentSearch
@@ -779,12 +780,17 @@ private fun OptionRow(option: FilterOption, onPick: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(kindIcon(option.kind), c.mutedForeground, 16.dp)
+            FoundMark(option.mark, kindIcon(option.kind))
             Spacer(Modifier.width(12.dp))
             Txt(filterName(option), Type.row, c.foreground, maxLines = 1)
         }
     }
 }
+
+/** A list's own icon in its colour; [fallback], quiet, for what has none. */
+@Composable
+private fun FoundMark(mark: HitMark?, fallback: List<String>) =
+    if (mark == null) Ico(fallback, LocalColors.current.mutedForeground, 16.dp) else ListMark(mark.inbox, mark.color, mark.glyph, 16.dp)
 
 /** A found list; the section whose name matched, when it was a section's. */
 @Composable
@@ -797,7 +803,7 @@ private fun ListHitRow(hit: ListHit, onOpen: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(LucidePaths.List, c.mutedForeground, 16.dp)
+            FoundMark(hit.mark, LucidePaths.List)
             Spacer(Modifier.width(12.dp))
             Column {
                 Txt(hit.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground)
