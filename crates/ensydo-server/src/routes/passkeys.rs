@@ -557,7 +557,7 @@ pub(super) async fn login(
     if limits.failures.blocked(ip).await? {
         return Err(too_many());
     }
-    let db = state.pool.get().await?;
+    let mut db = state.pool.get().await?;
     let Some(challenge) = passkeys::take_challenge(&**db, &flow, None).await? else {
         return Err(refused(StatusCode::BAD_REQUEST, "expired"));
     };
@@ -570,8 +570,21 @@ pub(super) async fn login(
         &**db, &state, &limits, ip, credential, &challenge, &passkey, "sign-in",
     )
     .await?;
+    // Removed meanwhile (a password reset): no session. The lock holds a removal back until the
+    // session is there for the reset to end.
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    if tx
+        .query_opt(
+            "select 1 from passkeys where id = $1 for share",
+            &[&cred_id],
+        )
+        .await?
+        .is_none()
+    {
+        return Err(refused(StatusCode::UNAUTHORIZED, "unknown_passkey"));
+    }
     let token = auth::create_session(
-        &**db,
+        &tx,
         passkey.user_id,
         client.user_agent.as_deref(),
         auth::from_extension(client.origin.as_deref()),
@@ -579,6 +592,7 @@ pub(super) async fn login(
         true,
     )
     .await?;
+    tx.commit().await?;
     // Read again: `last_used_at` is the database's now, as `used` set it.
     let info = passkeys::find(&**db, &cred_id)
         .await?

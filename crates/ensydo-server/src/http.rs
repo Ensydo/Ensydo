@@ -171,11 +171,16 @@ impl AppState {
     #[must_use]
     pub fn client_ip(&self, parts: &Parts) -> Option<String> {
         let peer = peer(&parts.extensions);
+        // Every line of it: a proxy may add its own after the client's.
         let forwarded = parts
             .headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok());
-        net::client_ip(peer.as_deref(), forwarded, &self.trusted())
+            .get_all("x-forwarded-for")
+            .iter()
+            .map(latin1)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let forwarded = (!forwarded.is_empty()).then_some(forwarded);
+        net::client_ip(peer.as_deref(), forwarded.as_deref(), &self.trusted())
     }
 }
 

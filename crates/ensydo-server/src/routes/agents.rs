@@ -403,6 +403,8 @@ async fn sign_out(
     }
     match session {
         None => {
+            // An open pairing code would sign it in again.
+            drop_pairings(&db, agent).await?;
             // Its keys too (and their sessions with them), so no machine signs in again with one.
             db.execute("delete from api_keys where user_id = $1", &[&agent])
                 .await?;
@@ -565,8 +567,11 @@ pub(super) async fn login(
     schema::key32(&body.auth, "auth")?;
     take_attempt(&state, "agent-pairing", &client).await?;
     let invalid_code = || refused(StatusCode::NOT_FOUND, "invalid_code");
-    let db = state.pool.get().await?;
-    let Some(row) = db
+    let mut db = state.pool.get().await?;
+    // One transaction, so signing the agent out everywhere, which drops the code first, waits for
+    // this session and ends it.
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    let Some(row) = tx
         .query_opt(
             "delete from handshakes
              where kind = 'pairing' and id = $1
@@ -584,18 +589,11 @@ pub(super) async fn login(
     let owner: Uuid = row.try_get("user_id")?;
     let sealed: Value = row.try_get("data")?;
     // Still the owner's agent (not removed meanwhile)?
-    if !is_agent_of(&db, agent, owner).await? {
+    if !is_agent_of(tx.client(), agent, owner).await? {
         return Err(invalid_code());
     }
-    let token = create_session(
-        &**db,
-        agent,
-        client.user_agent.as_deref(),
-        false,
-        None,
-        true,
-    )
-    .await?;
+    let token = create_session(&tx, agent, client.user_agent.as_deref(), false, None, true).await?;
+    tx.commit().await?;
     sign_in_added(&state, owner, Added::Agent, client.user_agent.as_deref());
     Ok(no_store_json(
         StatusCode::OK,

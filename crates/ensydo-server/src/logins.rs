@@ -53,9 +53,26 @@ async fn replace_blob(
     Ok(n > 0)
 }
 
+/// Whether the session is still there, read once the caller has locked the user's row: a
+/// password change that held the lock before has ended it.
+async fn still_signed_in(
+    tx: &impl GenericClient,
+    user_id: Uuid,
+    session: Uuid,
+) -> Result<bool, ApiError> {
+    Ok(tx
+        .query_opt(
+            "select 1 from sessions where id = $1 and user_id = $2",
+            &[&session, &user_id],
+        )
+        .await?
+        .is_some())
+}
+
 /// Sets a new password and ends the user's other sessions (all of them without `keep`). With
 /// `keys`, the key blob changes in the same transaction if its `rev` still matches; false (and
-/// nothing changed) if it doesn't: `setPassword`.
+/// nothing changed) if it doesn't, or if `keep` was ended meanwhile (a reset or another change
+/// came first, and this one is from before it): `setPassword`.
 ///
 /// # Errors
 /// The database fails.
@@ -74,11 +91,22 @@ pub async fn set_password(
         &[&password_hash, &stored_kdf(kdf)?, &user_id],
     )
     .await?;
+    if let Some(keep) = keep
+        && !still_signed_in(&tx, user_id, keep).await?
+    {
+        return Ok(false);
+    }
     if let Some(keys) = keys
         && !replace_blob(&tx, user_id, keys).await?
     {
         return Ok(false);
     }
+    // Logins waiting for their second step proved the old password.
+    tx.execute(
+        "delete from totp_challenges where user_id = $1",
+        &[&user_id],
+    )
+    .await?;
     tx.execute(
         "delete from sessions where user_id = $1 and id is distinct from $2",
         &[&user_id, &keep],
@@ -214,6 +242,14 @@ async fn revoke(
             &[&user_id, &keep, &RESET_TTL_MS, &passkeys],
         )
         .await?;
+    // Again: a sign-in with one of these that was under way held its removal back, and the
+    // statement above didn't see its session yet.
+    db.execute(
+        "delete from sessions where user_id = $1
+           or user_id in (select id from users where owner_id = $1)",
+        &[&user_id],
+    )
+    .await?;
     Ok(Revoked {
         api_keys: row.try_get("api_keys")?,
         agents: row.try_get("agents")?,
@@ -339,7 +375,8 @@ pub struct NewLogin<'a> {
 }
 
 /// Moves the account to `email` with its new login in one transaction; pending shares sent to
-/// the old address follow only when that one was confirmed: `replaceEmail`.
+/// the old address follow only when that one was confirmed: `replaceEmail`. Refused when
+/// `session`, which asked, was ended meanwhile.
 ///
 /// # Errors
 /// The database fails.
@@ -350,6 +387,7 @@ pub async fn replace_email(
     email: &str,
     login: NewLogin<'_>,
     verified: bool,
+    session: Uuid,
 ) -> Result<Result<(), MoveRefused>, ApiError> {
     let tx = tokio_postgres::Client::transaction(&mut *db).await?;
     let Some(row) = tx
@@ -361,6 +399,9 @@ pub async fn replace_email(
     else {
         return Ok(Err(MoveRefused::KeysChanged));
     };
+    if !still_signed_in(&tx, user_id, session).await? {
+        return Ok(Err(MoveRefused::KeysChanged));
+    }
     let old_enc: Option<Vec<u8>> = row.try_get("email_enc")?;
     let old_verified: bool = row.try_get("email_verified")?;
     let old = match old_enc {
