@@ -3,23 +3,29 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.LocalRowSelection
+import com.ensydo.nativeapp.ui.RowSelection
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.List
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,10 +35,10 @@ import org.junit.Test
 class ListDragComposeTest : NotesComposeTest() {
     private val drops = mutableListOf<Pair<String, DropSlot>>()
 
-    private fun show(ui: Chrome = Chrome()) = rule.setContent {
-        EnsydoTheme {
-            CompositionLocalProvider(LocalListDrop provides ui.listDrop) {
-                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+    private fun show(ui: Chrome = Chrome(), height: Dp = Dp.Unspecified, selection: RowSelection = RowSelection()) = rule.setContent {
+        PhoneTouch { EnsydoTheme {
+            CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides selection) {
+                Box(Modifier.fillMaxSize().testTag("screen").heightIn(max = height).background(LocalColors.current.background)) {
                     ListContent(
                         ScreenState.Ready(sampleList),
                         emptySet(),
@@ -45,7 +51,7 @@ class ListDragComposeTest : NotesComposeTest() {
                     )
                 }
             }
-        }
+        } }
     }
 
     // @feature:tasks.move
@@ -70,6 +76,33 @@ class ListDragComposeTest : NotesComposeTest() {
         assertEquals(1, drops.size)
         assertEquals("n1", drops[0].first)
         assertTrue(drops[0].second.part, drops[0].second.part.startsWith("sec:"))
+    }
+
+    /**
+     * A finger that scrolls slowly stays on the row it touched, which moves along under it: past the
+     * long-press timeout that's still a scroll, not a hold (nothing lifts, drops or is selected).
+     */
+    // @feature:tasks.move
+    @Test
+    fun aListScrolledVerySlowlyLiftsNoRow() {
+        val held = mutableListOf<String>()
+        show(height = 260.dp, selection = RowSelection(hold = { held += it }))
+        rule.waitForIdle()
+        val was = rule.onNodeWithTag("task-n1").getUnclippedBoundsInRoot().top
+        val x = 300f
+        val y = with(rule.density) { was.toPx() } + 20f
+        rule.onNodeWithTag("screen").performTouchInput {
+            down(Offset(x, y))
+            repeat(80) { moveBy(Offset(0f, -1f), delayMillis = 16) }
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis)
+        }
+        rule.waitForIdle()
+        val now = rule.onNodeWithTag("task-n1").getUnclippedBoundsInRoot().top
+        assertTrue("the list scrolled: $was to $now", now < was - 15.dp)
+        rule.onNodeWithTag("screen").performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue("nothing dropped: $drops", drops.isEmpty())
+        assertTrue("nothing selected: $held", held.isEmpty())
     }
 
     // @feature:tasks.move

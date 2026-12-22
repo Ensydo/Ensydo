@@ -43,6 +43,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -215,8 +217,8 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
 /**
  * Lets a task row follow a horizontal touch swipe (web: swipeable, TaskRow.svelte): the row
  * moves over a full-row layer in the action's colour, 60 % until letting go would act, then 100 %.
- * Vertical moves scroll as usual; a touch that starts on the checkbox, or while a card is open,
- * isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
+ * Vertical moves scroll as usual, and a touch the list has taken stays a scroll, however slow; a
+ * touch that starts on the checkbox, or while a card is open, isn't a swipe; a swipe's click is swallowed (its moves are consumed, so the row's tap cancels).
  * A touch held still for the long-press timeout buzzes; let go without moving, the task is
  * selected (`onhold`), moved, it isn't (dZMelzwY: one rule for every row, never selected while the
  * finger is down); its up is swallowed too, so the card doesn't open. On a page that takes drops
@@ -289,6 +291,9 @@ fun SwipeRow(
                     var still = (hold.value != null || drag.value?.can?.invoke(task.id) == true) && !onPickBox
                     var held = false
                     var last = down.uptimeMillis
+                    // How far the finger went on screen: its moves summed up, not its place in the row, which
+                    // stays the same while a scrolling list carries the row along under it.
+                    var d = Offset.Zero
                     // Held on a page that takes drops: lifted, and whether the finger has moved since.
                     var lifting: RowDrag? = null
                     var dragged = false
@@ -303,16 +308,16 @@ fun SwipeRow(
                             // Held: the rest of this touch is the hold's (no swipe, no tap); a row that can be dragged lifts.
                             still = false
                             held = true
-                            val d = drag.value
-                            if (d != null && d.can(task.id)) {
+                            val takes = drag.value
+                            if (takes != null && takes.can(task.id)) {
                                 // Kept composed while the list scrolls under it.
                                 pin = pinnable.value?.pin()
-                                lifting = d
+                                lifting = takes
                                 grip = down.position.y
                                 finger = top + grip
                                 lifted = true
-                                d.start(task.id)
-                                d.move(Offset(left + down.position.x, finger))
+                                takes.start(task.id)
+                                takes.move(Offset(left + down.position.x, finger))
                             }
                             // One rule for every row (dZMelzwY), as the web's touch: the hold buzzes;
                             // let go without moving, the task is selected; moved, it's a drag (a row
@@ -326,14 +331,14 @@ fun SwipeRow(
                             // An up that is already consumed is a cancelled pointer: nothing dropped or selected.
                             val cancelled = change.isConsumed
                             change.consume()
-                            val d = lifting
-                            if (d != null) {
+                            val onto = lifting
+                            if (onto != null) {
                                 if ((change.position - down.position).getDistance() > slop) dragged = true
                                 finger = top + change.position.y
-                                d.move(Offset(left + change.position.x, finger))
+                                onto.move(Offset(left + change.position.x, finger))
                                 if (!change.pressed) {
                                     lifting = null
-                                    d.end(dragged && !cancelled)
+                                    onto.end(dragged && !cancelled)
                                     // Let go still: the hold's selection.
                                     if (!dragged && !cancelled) hold.value?.invoke(task.id)
                                     break
@@ -349,7 +354,7 @@ fun SwipeRow(
                         }
                         if (ui.card != null) break
                         val consumedBefore = change.isConsumed
-                        val d = change.position - down.position
+                        d += change.positionChangeIgnoreConsumed()
                         if (still && (d.getDistance() > slop || consumedBefore)) still = false
                         val m = tracker.move(d.x, d.y)
                         if (m.cancel) break
@@ -366,6 +371,12 @@ fun SwipeRow(
                             // An up that is already consumed is a cancelled pointer: back, no action.
                             acted = if (consumedBefore) null else tracker.release()
                             break
+                        }
+                        // The list (or anything else around the row) took this move: the touch is its scroll
+                        // from now on, however slow, so no hold and no swipe.
+                        if (!followed) {
+                            val after = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                            if (after == null || (after.isConsumed && after.positionChangedIgnoreConsumed())) break
                         }
                     } } finally {
                         // Cancelled while lifted: nothing dropped.
