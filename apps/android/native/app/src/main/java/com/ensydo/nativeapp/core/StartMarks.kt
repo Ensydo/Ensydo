@@ -20,6 +20,15 @@ object StartMarks {
         synchronized(reached) { if (step !in reached) reached[step] = now() }
     }
 
+    /** Whether [step] was reached (tests). */
+    internal fun reached(step: String): Boolean = synchronized(reached) { step in reached }
+
+    /** As in a new process (tests). */
+    internal fun clear() {
+        synchronized(reached) { reached.clear() }
+        done = false
+    }
+
     /** Ms since the process began. */
     fun now(): Long = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
 
