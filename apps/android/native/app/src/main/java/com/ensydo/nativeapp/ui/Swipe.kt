@@ -145,6 +145,8 @@ class RowDrag(
     /** The finger, in the root. */
     val move: (Offset) -> Unit,
     val end: (Boolean) -> Unit,
+    /** Moves a row one place up (true) or down, for TalkBack, which can't drag; null: it has nowhere to go. */
+    val step: (String, Boolean) -> (() -> Unit)? = { _, _ -> null },
 )
 
 val LocalRowDrag = compositionLocalOf<RowDrag?> { null }
