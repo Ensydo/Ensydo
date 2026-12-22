@@ -75,6 +75,8 @@ struct World {
     files: Vec<(Call, Outcome)>,
     progress: Vec<(String, u64, u64)>,
     sync_done: Vec<(SyncCall, Option<String>)>,
+    /// How many times a push was asked for.
+    pushes: usize,
     now: i64,
 }
 
@@ -98,6 +100,7 @@ impl World {
             files: Vec::new(),
             progress: Vec::new(),
             sync_done: Vec::new(),
+            pushes: 0,
             now: T0,
         }
     }
@@ -144,6 +147,7 @@ impl World {
                 (None, Effect::Sync(SyncOp::Done { call, error })) => {
                     self.sync_done.push((call.clone(), error.clone()));
                 }
+                (None, Effect::Sync(SyncOp::PushSoon)) => self.pushes += 1,
                 (None, _) => {}
             }
         }
@@ -710,6 +714,75 @@ fn a_small_file_is_sealed_uploaded_recorded_and_the_temporary_discarded() {
     assert!(w.seen.contains(&Seen::Discard("t1.sealed".into())));
     // The source is the shell's: the core never deletes it.
     assert!(w.disk.contains_key(SRC));
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn a_shown_card_follows_its_files_and_each_change_is_pushed() {
+    use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+    let mut w = World::with_task();
+    let key = ScreenKey::Task { id: TASK.into() };
+    for e in [
+        screens::Event::Start {
+            now: T0,
+            zone: "Europe/Berlin".into(),
+            me: Some(USER.into()),
+            inbox_name: "Inbox".into(),
+            language: Language::default(),
+            week_starts_on: None,
+            server: None,
+            email: None,
+        },
+        screens::Event::Show { key: key.clone() },
+    ] {
+        let requests = w.core.update(Event::Screens(e));
+        w.take(requests);
+        w.settle();
+    }
+    let files = |w: &World| match w.core.screen(&key) {
+        Some(Screen::Task(card)) => card.attachments.len(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(files(&w), 0);
+    let before = w.pushes;
+    w.attach(b"the code for the gate is 4711");
+    w.upload(200, b"");
+    let id = attached(&w);
+    assert_eq!((files(&w), w.pushes), (1, before + 1));
+    let item = TASK.to_owned();
+    w.files_event(FilesEvent::Remove {
+        now: T0,
+        item: item.clone(),
+        id: id.clone(),
+    });
+    assert_eq!((files(&w), w.pushes), (0, before + 2));
+    w.files_event(FilesEvent::Restore { now: T0, item, id });
+    assert_eq!((files(&w), w.pushes), (1, before + 3));
+    // One that wrote nothing asks for no push.
+    w.files_event(FilesEvent::Cancel {
+        now: T0,
+        transfer: "none".into(),
+    });
+    assert_eq!(w.pushes, before + 3);
+}
+
+#[test]
+fn a_moved_tasks_old_and_new_ids_were_written() {
+    let pair = |from: &str, to: &str| MovedTask {
+        from: from.into(),
+        to: to.into(),
+    };
+    let done = |result| FilesOp::Done {
+        call: Call::MoveItem { item: "a".into() },
+        result,
+    };
+    let moved = Outcome::Moved {
+        id: "b".into(),
+        moved: vec![pair("a", "b"), pair("s", "t")],
+    };
+    assert_eq!(done(moved).wrote(), ["a", "b", "s", "t"]);
+    let failed = Outcome::Failed(Failure::code("not_open"));
+    assert!(done(failed).wrote().is_empty());
 }
 
 #[test]
