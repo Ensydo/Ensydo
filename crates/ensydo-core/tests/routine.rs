@@ -4605,6 +4605,197 @@ fn file_puts_a_routine_in_a_category_of_the_users_last_there_and_out_again() {
     );
 }
 
+/// At a start the page waits for the stored spaces before it shows: a routine in someone else's
+/// list is under Shared with me from the first model, never under No category first.
+// @feature:habits.page
+#[test]
+fn the_page_shows_shared_routines_under_shared_with_me_from_its_first_model() {
+    let mut w = World::over(vec![
+        stored(
+            "theirs",
+            "theirs",
+            "list",
+            &json!({ "name": "Run", "order": "a1", "forRoutine": true }),
+        ),
+        stored("h", "theirs", "habit", &plain()),
+    ]);
+    let there = "h".to_owned();
+    w.pulled(&[("theirs", "editor", 2)]);
+    let key = ScreenKey::Routines {
+        look: RoutinesLook::default(),
+    };
+    let group_of = |w: &World| match w.core.screen(&key) {
+        Some(Screen::Routines(p)) => p
+            .groups
+            .iter()
+            .find(|g| g.routines.iter().any(|r| r.id == there))
+            .map(|g| g.key.clone()),
+        _ => None,
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    assert_eq!(group_of(&w).as_deref(), Some("shared"));
+    // Started again: every answer at a time, the page looked at after each.
+    w.event(Event::Screens(ScreensEvent::Start {
+        now: NOW,
+        zone: "UTC".into(),
+        me: Some(ME.into()),
+        email: None,
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_starts_on: None,
+        server: None,
+    }));
+    let mut seen = Vec::new();
+    while !w.open.is_empty() {
+        let r = w.open.remove(0);
+        let answer = match &r.effect {
+            Effect::Storage(op) => w.store(op),
+            Effect::Server(op) => w.serve(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = w.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
+        w.take(requests);
+        if let Some(g) = group_of(&w) {
+            seen.push(g);
+        }
+    }
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|g| g == "shared"), "{seen:?}");
+}
+
+/// Someone else's list the user only watches (a viewer), with their routine `w`, and one of the
+/// user's categories, `cat`.
+fn watching() -> World {
+    let mut w = World::over(vec![
+        stored(
+            "theirs",
+            "theirs",
+            "list",
+            &json!({ "name": "Theirs", "order": "a1" }),
+        ),
+        stored("w", "theirs", "habit", &plain()),
+        stored(
+            "cat",
+            ME,
+            "habitCategory",
+            &json!({ "name": "Health", "order": "a0" }),
+        ),
+    ]);
+    w.pulled(&[("theirs", "viewer", 2)]);
+    w
+}
+
+// @feature:habits.watch
+#[test]
+fn file_writes_only_the_users_own_part_of_a_watched_routine() {
+    let mut w = watching();
+    let key = ScreenKey::Routine { id: "w".into() };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    let Some(Screen::Routine(d)) = w.core.screen(&key) else {
+        panic!("no details")
+    };
+    assert!(d.card.watching, "a viewer's routine is watched");
+    let habit = w.records["w"].clone();
+    let calls = w.routine(RoutineEvent::File {
+        id: "w".into(),
+        category: Some("cat".into()),
+        now: NOW,
+    });
+    let prefs = record_ids::habit_prefs(derive_id_key(&MASTER).unwrap().as_slice(), "w").unwrap();
+    assert_eq!(
+        calls,
+        [(
+            Call::RoutineSaved {
+                id: Some("w".into()),
+                created: false,
+                written: vec![prefs.clone()]
+            },
+            None
+        )]
+    );
+    // Their routine as it was; the user's habitPrefs, in the user's own space, has the category.
+    assert_eq!(w.records["w"], habit);
+    assert_eq!(w.records[&prefs].space_id, ME);
+    assert_eq!(
+        w.records[&prefs].payload.as_ref().unwrap()["fields"]["category"],
+        json!("cat")
+    );
+}
+
+/// The member removals the server was sent.
+fn removals(w: &mut World) -> Vec<String> {
+    w.server()
+        .changed
+        .iter()
+        .filter(|(m, _, _)| *m == Method::Delete)
+        .map(|(_, path, _)| path.clone())
+        .collect()
+}
+
+// @feature:habits.watch
+#[test]
+fn stop_watching_takes_the_user_out_of_their_list_and_nothing_else() {
+    let mut w = watching();
+    // (Its details are open: its ⋯ has Stop watching.)
+    assert_eq!(w.archived("w"), Some(false));
+    w.server = Some(Server::default());
+    let calls = w.routine(RoutineEvent::Leave {
+        id: "w".into(),
+        now: NOW,
+    });
+    assert_eq!(
+        calls,
+        [(
+            Call::RoutineLeft {
+                id: "w".into(),
+                name: "Read".into(),
+                watched: true,
+                left: true
+            },
+            None
+        )]
+    );
+    assert_eq!(removals(&mut w), [format!("/spaces/theirs/members/{ME}")]);
+}
+
+// @feature:habits.share
+#[test]
+fn leave_routine_takes_the_user_out_of_a_list_made_for_it_they_dont_own() {
+    let mut w = World::over(vec![
+        stored(
+            "made",
+            "made",
+            "list",
+            &json!({ "name": "Run", "order": "a1", "forRoutine": true }),
+        ),
+        stored("h", "made", "habit", &plain()),
+    ]);
+    w.pulled(&[("made", "editor", 2)]);
+    assert_eq!(w.archived("h"), Some(false));
+    w.server = Some(Server::default());
+    let calls = w.routine(RoutineEvent::Leave {
+        id: "h".into(),
+        now: NOW,
+    });
+    assert!(
+        matches!(
+            &calls[..],
+            [(
+                Call::RoutineLeft {
+                    watched: false,
+                    left: true,
+                    ..
+                },
+                None
+            )]
+        ),
+        "{calls:?}"
+    );
+    assert_eq!(removals(&mut w), [format!("/spaces/made/members/{ME}")]);
+}
+
 // @feature:habits.watch
 #[test]
 fn leave_refuses_a_routine_of_the_users_own() {

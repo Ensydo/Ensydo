@@ -684,7 +684,17 @@ impl Screens {
         before: Option<BTreeMap<String, Option<Obj>>>,
     ) -> Option<Touched> {
         let cx = self.cx.as_ref()?;
-        let watched = IndexMap::new();
+        // (6p0xZrPZ) The lists this user only watches (a viewer) and their owners: their
+        // routines show, not to do (the web's `data.svelte.ts` `#watched`).
+        let watched: IndexMap<String, Option<String>> = self
+            .spaces
+            .iter()
+            .filter(|s| {
+                s.kind == ensydo_types::protocol::SpaceKind::List
+                    && s.role == ensydo_types::protocol::SpaceRole::Viewer
+            })
+            .map(|s| (s.id.clone(), s.owner.clone()))
+            .collect();
         let guess = self.builder.personal_guess().map(str::to_owned);
         let delta = self.builder.update(&ViewOptions {
             inbox_name: &cx.inbox_name,
