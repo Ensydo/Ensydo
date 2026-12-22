@@ -139,15 +139,7 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
     } else {
         arrange(view, &notes, config, today)
     };
-    let row = |t: &Obj| NoteRow {
-        row: task_row(view, t, today, me),
-        preview: note_preview(
-            t.get("body")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default(),
-            PREVIEW_LINES,
-        ),
-    };
+    let row = |t: &Obj| note_row(view, t, today, me);
     NotesScreen {
         options: ListOptions::of(
             config,
@@ -167,6 +159,19 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
             })
             .collect(),
         next_change_at,
+    }
+}
+
+/// Task `t`'s row on Notes.
+pub(super) fn note_row(view: &ViewData, t: &Obj, today: &str, me: Option<&str>) -> NoteRow {
+    NoteRow {
+        row: task_row(view, t, today, me),
+        preview: note_preview(
+            t.get("body")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default(),
+            PREVIEW_LINES,
+        ),
     }
 }
 

@@ -8,6 +8,7 @@
     reason = "the helpers outside #[test] fns; a panic fails the test"
 )]
 
+use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -544,6 +545,54 @@ fn the_task_in_the_card_stays_in_today_until_the_card_closes() {
     );
     change(&mut core, done);
     assert!(in_today(&core).is_empty());
+}
+
+/// A note made a task while its card is open (7JqWeKJ3): Notes keeps it where it was, up to date,
+/// until the card closes.
+#[test]
+fn a_note_made_a_task_in_its_card_stays_in_notes_until_the_card_closes() {
+    let note = |id: &str, kind: &str, body: &str, rev: u64| {
+        record(
+            id,
+            "l1",
+            json!({ "type": "item", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "title": id, "order": "a0", "kind": kind, "body": body } }),
+            rev,
+        )
+    };
+    let key = ScreenKey::Notes {
+        look: ListLook::default(),
+    };
+    let shown = |core: &Core| -> Vec<(String, Vec<String>)> {
+        let Some(Screen::Notes(n)) = core.screen(&key) else {
+            panic!("no Notes")
+        };
+        n.groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .map(|r| (r.row.id.clone(), r.preview.clone()))
+            .collect()
+    };
+    let mut core = loaded();
+    for id in ["n1", "n2", "n3"] {
+        change(&mut core, note(id, "note", "Old", 2));
+    }
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    let before = shown(&core);
+    assert_eq!(before.len(), 3);
+    let (id, _) = before[1].clone();
+    core.update(ev(screens::Event::CardTask {
+        id: Some(id.clone()),
+    }));
+    change(&mut core, note(&id, "task", "New", 3));
+    let held = shown(&core);
+    assert_eq!(held.len(), 3);
+    assert_eq!(held[1], (id.clone(), vec!["New".to_owned()]));
+    // Changed again, a task by now: no change of Notes' own, still up to date there.
+    change(&mut core, note(&id, "task", "Newer", 4));
+    assert_eq!(shown(&core)[1], (id, vec!["Newer".to_owned()]));
+    core.update(ev(screens::Event::CardTask { id: None }));
+    assert_eq!(shown(&core).len(), 2);
 }
 
 /// The ids Upcoming shows, in its order, and the title of `id` there.
