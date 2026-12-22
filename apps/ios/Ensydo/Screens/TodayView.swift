@@ -49,7 +49,8 @@ struct TodayView: View {
     ForEach(today.groups) { group in
       rows(
         group.rows,
-        heading: Heading(title: group.name, icon: group.icon, color: Tints.color(group.color)))
+        heading: Heading(
+          title: group.list?.name ?? "", icon: group.list?.icon, color: Tints.color(group.list?.color)))
     }
     rows(today.evening, heading: Heading(title: String(localized: "This Evening")), showList: true)
     rows(today.done, heading: Heading(title: String(localized: "Done today")), showList: true)
