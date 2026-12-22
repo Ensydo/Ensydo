@@ -88,7 +88,7 @@ struct TaskRowView: View {
       Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
     }
     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-      Button(done ? "Reopen" : "Done", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
+      Button(done ? "Reopen" : "Complete", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
         .tint(Tone.success)
     }
   }
@@ -130,7 +130,7 @@ struct TaskDetails: View {
             if when.deadline { Image(systemName: "hourglass") }
             Text(Words.when(when))
               .accessibilityLabel(
-                when.tone == .late ? "Overdue, \(Words.when(when))" : Words.when(when))
+                when.tone == .late ? String(localized: "Overdue, \(Words.when(when))") : Words.when(when))
           }
           .foregroundStyle(tone)
           .fontWeight(when.tone == .plain ? .regular : .medium)

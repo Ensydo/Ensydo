@@ -68,7 +68,7 @@ struct SignInView: View {
       .scrollContentBackground(.hidden)
       .background(Tone.background)
       .disabled(session.signingIn)
-      .navigationTitle("Sign in")
+      .navigationTitle("Log in")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -82,7 +82,7 @@ struct SignInView: View {
           if session.signingIn {
             ProgressView()
           } else {
-            Button("Sign in", action: go).disabled(!ready).accessibilityIdentifier("sign in now")
+            Button("Log in", action: go).disabled(!ready).accessibilityIdentifier("sign in now")
           }
         }
       }
@@ -128,7 +128,7 @@ struct SignInView: View {
     case "invalid_credentials": String(localized: "The email or the password is wrong.")
     case "wrong_code": String(localized: "That code doesn’t match. Try the next one.")
     case "unreachable": String(localized: "Can’t reach the server.")
-    case "too_many_attempts": String(localized: "Too many tries. Wait a few minutes.")
+    case "too_many_attempts": String(localized: "Too many attempts. Wait 15 minutes, then try again.")
     default: String(localized: "That didn’t work. (\(code))")
     }
   }
@@ -151,7 +151,7 @@ struct AccountView: View {
             Button("Sync now") { Task { await session.sync() } }
           }
           Section {
-            Button("Sign out", role: .destructive) { signOut(force: false) }.disabled(leaving)
+            Button("Log out", role: .destructive) { signOut(force: false) }.disabled(leaving)
           } footer: {
             Text("Takes your tasks off this phone. They stay in your account.")
           }
@@ -173,7 +173,7 @@ struct AccountView: View {
         isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),
         titleVisibility: .visible
       ) {
-        Button("Sign out and lose them", role: .destructive) { signOut(force: true) }
+        Button("Log out and lose them", role: .destructive) { signOut(force: true) }
       }
     }
     .presentationDetents([.medium, .large])
@@ -184,7 +184,7 @@ struct AccountView: View {
     case "syncing": String(localized: "Syncing…")
     case "offline": String(localized: "Offline")
     case "error": String(localized: "Didn’t work, trying again")
-    default: String(localized: "Up to date")
+    default: String(localized: "Synced")
     }
   }
 

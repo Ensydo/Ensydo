@@ -12,7 +12,7 @@ struct UpcomingView: View {
       if let up = model.shown.model {
         if !up.pinned.isEmpty { group(up.pinned, Heading(title: String(localized: "Pinned"))) }
         ForEach(up.groups) { g in group(g.rows, heading(g)) }
-        if !up.done.isEmpty { group(up.done, Heading(title: String(localized: "Done"))) }
+        if !up.done.isEmpty { group(up.done, Heading(title: String(localized: "Completed"))) }
       }
     }
     .page()
