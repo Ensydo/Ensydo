@@ -90,7 +90,6 @@ async fn put_file(
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok());
-    let mut db = state.pool.get().await?;
     let upload = Upload {
         space,
         id,
@@ -98,7 +97,7 @@ async fn put_file(
         user: caller.session.user.id,
         length,
     };
-    files::put_file(&mut db, cfg, upload, body).await?;
+    files::put_file(&state.pool, cfg, upload, body).await?;
     Ok(no_content())
 }
 
