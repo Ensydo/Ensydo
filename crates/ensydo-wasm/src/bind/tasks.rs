@@ -426,7 +426,8 @@ pub fn assigned_tasks(
     let key = format!("{today}\n{user_id}");
     let order = sorter(|a, b| kernel::by_due(a, b, &today));
     let mut keep = |t: &JsValue, _l: &JsValue| -> Result<bool, JsValue> {
-        Ok(get(t, "assignee")?.as_string().as_deref() == Some(user_id) && is_member(&get(t, "listId")?)?.is_truthy())
+        Ok(get(t, "assignee")?.as_string().as_deref() == Some(user_id)
+            && is_member(&get(t, "listId")?)?.is_truthy())
     };
     let list_key = |l: &JsValue| string_of(&is_member(&get(l, "id")?)?);
     ASSIGNED.with(|p| {
