@@ -909,6 +909,54 @@ fn changed(core: &mut Core, id: &str, now: LocalRecord) -> Vec<Request> {
 }
 
 #[test]
+fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
+    let keys = [
+        ScreenKey::Alarms,
+        ScreenKey::CalendarLayers,
+        ScreenKey::Area { id: "l1".into() },
+    ];
+    for key in keys {
+        let mut core = loaded();
+        let out = core.update(ev(screens::Event::Show { key: key.clone() }));
+        assert!(
+            asked(&out)
+                .iter()
+                .any(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces")),
+            "{key:?}: {out:?}"
+        );
+    }
+}
+
+/// The nudge leaves out a list the user only watches, though no other screen read the spaces.
+#[test]
+fn no_nudge_for_a_watched_list() {
+    let mut core = loaded();
+    let out = core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    let nudges = |core: &Core| match core.screen(&ScreenKey::Alarms) {
+        Some(Screen::Alarms(a)) => a.nudges.len(),
+        other => panic!("{other:?}"),
+    };
+    // The task `a` was due on the 15th: overdue the mornings after.
+    assert!(nudges(&core) > 0);
+    let id = asked(&out)
+        .iter()
+        .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+        .unwrap()
+        .0;
+    let spaces = json!([{ "id": "l1", "kind": "list", "role": "viewer", "members": 2 }]);
+    core.resolve(
+        id,
+        Answer::Meta {
+            value: Some(spaces.to_string()),
+        },
+    )
+    .unwrap();
+    assert_eq!(nudges(&core), 0);
+}
+
+#[test]
 fn the_alarms_follow_writes_and_the_clock() {
     let mut core = loaded();
     core.update(ev(screens::Event::Show {
