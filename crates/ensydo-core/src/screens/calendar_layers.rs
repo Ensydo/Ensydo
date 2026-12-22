@@ -139,6 +139,10 @@ pub struct CalendarLayers {
     pub show_everything: Changes,
     /// What Hide all (everything) changes.
     pub hide_everything: Changes,
+    /// Whether done tasks show (the view menu's Show completed; key `completed`).
+    pub completed: bool,
+    /// Whether events the user declined show (Show declined; key `declined`).
+    pub declined: bool,
 }
 
 fn text(o: &Map<String, Value>, key: &str) -> Option<String> {
@@ -376,6 +380,8 @@ pub fn build(
         hidden: u32::try_from(count).unwrap_or(u32::MAX),
         show_everything,
         hide_everything,
+        completed: shown("completed"),
+        declined: shown("declined"),
     }
 }
 

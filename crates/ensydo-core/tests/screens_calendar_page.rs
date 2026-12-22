@@ -531,7 +531,7 @@ fn the_native_apps_sample_is_the_cores_month() {
         "VERSION:2.0",
         "X-WR-CALNAME:Team",
         "BEGIN:VEVENT\r\nUID:sync\r\nSUMMARY:Team sync\r\nDTSTART:20261201T100000\r\nDTEND:20261201T103000\r\nRRULE:FREQ=WEEKLY;COUNT=5\r\nEND:VEVENT",
-        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch with Sam\r\nSTATUS:TENTATIVE\r\nLOCATION:Café Luna\\, Main Street 4\r\nDESCRIPTION:Table for two. Menu: https://example.com/menu\r\nURL:https://example.com/lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch with Sam\r\nSTATUS:TENTATIVE\r\nLOCATION:Café Luna\\, Main Street 4\r\nDESCRIPTION:Table for two. Menu: https://example.com/menu\r\nURL:https://example.com/lunch\r\nORGANIZER;CN=Sam:mailto:sam@example.com\r\nATTENDEE;CN=Sam;PARTSTAT=ACCEPTED:mailto:sam@example.com\r\nATTENDEE;CN=Kim;PARTSTAT=TENTATIVE:mailto:kim@example.com\r\nATTACH;FILENAME=menu.pdf:https://example.com/menu.pdf\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:ski\r\nSUMMARY:Ski trip\r\nDTSTART;VALUE=DATE:20261226\r\nDTEND;VALUE=DATE:20261230\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:party\r\nSUMMARY:Holiday party\r\nDTSTART:20261218T190000\r\nDTEND:20261218T230000\r\nEND:VEVENT",
         "BEGIN:VEVENT\r\nUID:dentist\r\nSUMMARY:Dentist\r\nDTSTART:20261209T150000\r\nDTEND:20261209T160000\r\nEND:VEVENT",
@@ -705,6 +705,26 @@ fn a_run_of_days_has_spans_untimed_and_placed_blocks() {
     assert_eq!(trek, vec!["2026-12-21", "2026-12-22", "2026-12-23"]);
 }
 
+// @feature:calendar.views
+#[test]
+fn a_run_of_seven_days_is_the_week_it_is_in() {
+    // Monday first: Thursday the 17th's week starts on the 14th, a page is a week.
+    let mut core = loaded(base(), false);
+    let w = days(&mut core, Some("2026-12-17"), 7);
+    assert_eq!(
+        (w.from.as_str(), w.prev.as_str(), w.next.as_str()),
+        ("2026-12-14", "2026-12-07", "2026-12-21")
+    );
+    assert_eq!(w.days.len(), 7);
+    assert_eq!(w.days[6].date, "2026-12-20");
+    // Today's week without a day; Sunday first when the region has it.
+    let mut core = loaded(base(), true);
+    let w = days(&mut core, None, 7);
+    assert_eq!((w.from.as_str(), w.days[0].weekday), ("2026-12-13", 0));
+    // Other runs start where they're asked to.
+    assert_eq!(days(&mut core, Some("2026-12-17"), 3).from, "2026-12-17");
+}
+
 #[test]
 fn a_task_elsewhere_leaves_the_run_alone() {
     let mut core = loaded(base(), false);
@@ -770,6 +790,7 @@ fn an_events_details_are_its_calendar_time_answer_and_text() {
         "END:VCALENDAR",
         [
             "BEGIN:VEVENT\r\nUID:call\r\nSUMMARY:Call\r\nSTATUS:TENTATIVE\r\nLOCATION:Room 4\r\nDESCRIPTION:Bring notes\r\nURL:https://example.com/agenda\r\nDTSTART:20261215T080000Z\r\nDTEND:20261215T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:Me@example.com\r\nEND:VEVENT",
+            "BEGIN:VEVENT\r\nUID:meet\r\nSUMMARY:Plan\r\nLOCATION:Main St 1\r\nDESCRIPTION:<p>See <a href=\"https://docs.example.com/plan\">the plan</a></p>\r\nX-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\r\nORGANIZER;CN=Ann:mailto:ann@example.com\r\nATTENDEE;CN=Ann;PARTSTAT=ACCEPTED:mailto:ann@example.com\r\nATTENDEE;CN=Bo;PARTSTAT=TENTATIVE:mailto:bo@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:cy@example.com\r\nATTACH;FILENAME=notes.pdf:https://files.example.com/notes.pdf\r\nATTACH:ftp://files.example.com/x\r\nDTSTART;VALUE=DATE:20261217\r\nDTEND;VALUE=DATE:20261218\r\nEND:VEVENT",
             "BEGIN:VEVENT\r\nUID:ping\r\nSUMMARY:Ping\r\nLOCATION:  \r\nURL:mailto:sam@example.com\r\nDTSTART:20261215T100000Z\r\nDTEND:20261215T100000Z\r\nEND:VEVENT",
             "END:VCALENDAR",
         ]
@@ -800,8 +821,76 @@ fn an_events_details_are_its_calendar_time_answer_and_text() {
     assert!(call.days == 0 && call.this_year);
     assert_eq!(call.answer.as_deref(), Some("yes"));
     assert_eq!(call.location.as_deref(), Some("Room 4"));
-    assert_eq!(call.description.as_deref(), Some("Bring notes"));
+    assert_eq!(call.description.len(), 1);
+    assert_eq!(call.description[0].text, "Bring notes");
     assert_eq!(call.url.as_deref(), Some("https://example.com/agenda"));
+    // A place opens a map search; Add to calendar gets its instants.
+    assert_eq!(
+        call.location_url.as_deref(),
+        Some("https://www.openstreetmap.org/search?query=Room%204")
+    );
+    assert_eq!(
+        (call.add.all_day, call.add.end - call.add.begin),
+        (false, 3_600_000)
+    );
+    assert_eq!(call.add.description.as_deref(), Some("Bring notes"));
+
+    // @feature:calendar.events
+    // An invitation: the call's service, the organizer and guests with their answers, the
+    // HTML description's links, the attachments that open, and its days for a calendar app.
+    let plan = event(&mut core, "home/meet").unwrap();
+    assert_eq!(plan.join_service.as_deref(), Some("Google Meet"));
+    let org = plan.organizer.unwrap();
+    assert_eq!(
+        (
+            org.name.as_str(),
+            org.mail.as_deref(),
+            org.status.as_deref()
+        ),
+        ("Ann", Some("mailto:ann@example.com"), Some("yes"))
+    );
+    let guests: Vec<(&str, Option<&str>)> = plan
+        .guests
+        .iter()
+        .map(|g| (g.name.as_str(), g.status.as_deref()))
+        .collect();
+    assert_eq!(
+        guests,
+        vec![("Bo", Some("maybe")), ("cy@example.com", Some("pending"))]
+    );
+    assert_eq!(
+        (plan.answers.yes, plan.answers.maybe, plan.answers.no),
+        (1, 1, 0)
+    );
+    let parts: Vec<(&str, Option<&str>)> = plan
+        .description
+        .iter()
+        .map(|p| (p.text.as_str(), p.href.as_deref()))
+        .collect();
+    assert_eq!(
+        parts,
+        vec![
+            ("See ", None),
+            ("the plan", Some("https://docs.example.com/plan"))
+        ]
+    );
+    assert_eq!(
+        plan.attachments
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["notes.pdf"]
+    );
+    assert!(plan.add.all_day);
+    // 2026-12-17 and the day after, at midnight UTC.
+    assert_eq!(
+        (plan.add.begin, plan.add.end),
+        (1_797_465_600_000, 1_797_552_000_000)
+    );
+    assert_eq!(
+        plan.add.description.as_deref(),
+        Some("See [the plan](https://docs.example.com/plan)")
+    );
     // A point in time; whole days up to the 16th; on into the next day.
     // A blank place and a link that isn't the web's: none.
     let ping = event(&mut core, "home/ping").unwrap();
@@ -987,7 +1076,7 @@ fn the_native_apps_layers_sample_is_the_cores() {
         habit("read", "Read", Some("emoji:📚"), "violet"),
         named_calendar("Team"),
         holidays,
-        settings(&["list:work"]),
+        settings(&["list:work", "declined"]),
     ];
     let mut mixed = records.clone();
     mixed.retain(|r| r.payload.as_ref().is_none_or(|p| p["type"] != "settings"));
@@ -1010,6 +1099,8 @@ fn the_native_apps_layers_sample_is_the_cores() {
         "the native app's sample calendar-layers.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
     assert_eq!(l.hidden, 2);
+    // The view menu's switches: done tasks show, declined events are hidden.
+    assert!(l.completed && !l.declined);
     let row = |l: &CalendarLayers, key: &str| {
         l.groups
             .iter()
@@ -1048,6 +1139,7 @@ fn the_native_apps_layers_sample_is_the_cores() {
     let m = layers(&mut loaded(mixed, false));
     let personal = row(&m, "area:personal");
     assert!(personal.shown);
+    assert!(m.completed && m.declined);
     assert_eq!(
         keys(&personal.toggle),
         (vec![], vec!["list:house", "list:garden"])
