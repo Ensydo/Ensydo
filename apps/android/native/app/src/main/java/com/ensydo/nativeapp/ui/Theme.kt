@@ -109,6 +109,9 @@ internal fun pageTokens(dark: Boolean, page: String?): com.ensydo.nativeapp.ui.t
 /** One layer of a CSS box-shadow (no spread). */
 data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
 
+/** How much nearer the text the quiet texts are on a tint ([EnsydoColors.onTint]). */
+private const val TINT_QUIET = 0.25f
+
 /**
  * The colours the screens read, light or dark. Every colour that has a CSS token comes from the generated
  * [LightColors] / [DarkColors] (tokens/Tokens.kt, from the web app's CSS); what has none is composed from
@@ -116,8 +119,11 @@ data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
  * (priorities), never a hand-copied value.
  */
 @Immutable
-class EnsydoColors(val dark: Boolean, page: String? = null) {
+class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: Boolean = false) {
     private val t = pageTokens(dark, page)
+
+    /** These colours on a tinted surface (ListGroups): the quiet texts a step stronger, as readable there as on the page. */
+    fun onTint() = EnsydoColors(dark, page, onTint = true)
 
     val background = t.background
     val foreground = t.foreground
@@ -130,7 +136,7 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
     val muted = t.muted
     // The picked segment of a segmented control (`.segment-on`).
     val segmentOn = t.segmentOn
-    val mutedForeground = t.mutedForeground
+    val mutedForeground = if (onTint) Ok.mix(t.foreground, t.mutedForeground, TINT_QUIET) else t.mutedForeground
     val subtleForeground = t.subtleForeground
     val border = t.border
     /** A task's fill when its list has no colour (`bg-neutral-solid`). */
@@ -156,7 +162,7 @@ class EnsydoColors(val dark: Boolean, page: String? = null) {
     val success = t.success
     val info = t.info
     /** A row's details, a step quieter than other secondary text (`.row-details`, layout.css). */
-    val rowDetails = t.rowDetails
+    val rowDetails = if (onTint) Ok.mix(t.foreground, t.rowDetails, TINT_QUIET) else t.rowDetails
 
     /** Bottom sheets' scrim. */
     val sheetScrim = t.scrim
@@ -307,6 +313,8 @@ val LocalColors = staticCompositionLocalOf { EnsydoColors(false) }
  */
 object EnsydoTokens {
     object radius {
+        /** Where two rows of a group meet (ui/ListGroups.kt). */
+        val segment = Radii.radiusItem
         val row = Radii.radiusMd
         val tile = Radii.radiusLg
         val control = Radii.radiusControl

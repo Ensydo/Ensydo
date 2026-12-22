@@ -46,7 +46,27 @@ object DevSwitches {
         listOf("A", "B", "C"),
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets)
+    /** The list pages' header: large, flat and scrolling away (ui/ListHeader.kt). */
+    val ListHeader = DevSwitch(
+        "list-header",
+        "List header",
+        "A large header that scrolls away instead of shrinking into the island. " +
+            "A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
+        "P8CiNqqg",
+        options = listOf("A", "B", "C"),
+    )
+
+    /** Lists as groups of rounded rows (ui/ListGroups.kt). */
+    val ListGroups = DevSwitch(
+        "list-groups",
+        "List groups",
+        "Each section is a rounded group in its colour. " +
+            "A: tinted segments, the heading above. B: the heading caps the group in a deeper tint. C: one unbroken surface with hairlines.",
+        "P8CiNqqg",
+        options = listOf("A", "B", "C"),
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups)
 }
 
 /**
