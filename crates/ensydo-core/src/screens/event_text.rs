@@ -222,6 +222,9 @@ fn tag_at(s: &str) -> Option<(bool, &str, &str, usize)> {
 
 /// `HAS_TAG`: a tag the description being HTML is told by.
 fn has_tag(s: &str) -> bool {
+    let Some(last_gt) = s.rfind('>') else {
+        return false;
+    };
     s.match_indices('<').any(|(at, _)| {
         let t = cut(s, at, s.len());
         let after = cut(t, 1, t.len())
@@ -237,7 +240,8 @@ fn has_tag(s: &str) -> bool {
                 .chars()
                 .next()
                 .is_some_and(|c| c.is_whitespace() || c == '/' || c == '>')
-            && cut(after, n, after.len()).contains('>')
+            // A `>` after the name: the last one is, not a scan to the end at every `<`.
+            && last_gt >= at + (t.len() - after.len()) + n
     })
 }
 
@@ -247,6 +251,9 @@ fn without_hidden(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut from = 0;
     let mut search = 0;
+    let last_gt = lower.rfind('>');
+    // The names whose closing tag isn't anywhere after a failed search: none comes later either.
+    let mut unclosed: Vec<&str> = Vec::new();
     while let Some(rel) = cut(&lower, search, lower.len()).find('<') {
         let at = search + rel;
         search = at + 1;
@@ -257,7 +264,10 @@ fn without_hidden(html: &str) -> String {
             continue;
         };
         let after = at + 1 + name.len();
-        if cut(&lower, after, lower.len()).starts_with(word) {
+        if cut(&lower, after, lower.len()).starts_with(word)
+            || unclosed.contains(&name)
+            || last_gt.is_none_or(|g| g < after)
+        {
             continue;
         }
         let Some(open_end) = cut(&lower, after, lower.len())
@@ -279,7 +289,10 @@ fn without_hidden(html: &str) -> String {
             }
             look = c;
         }
-        let Some(end) = end else { continue };
+        let Some(end) = end else {
+            unclosed.push(name);
+            continue;
+        };
         out.push_str(cut(html, from, at));
         from = end;
         search = end;
@@ -381,10 +394,20 @@ fn html_parts(html: &str) -> Vec<DescPart> {
     };
     let mut last = 0;
     let mut i = 0;
+    // A tag or comment ends on a `>`: past the last one there's none, and a comment needs a `-->`
+    // after it (not a scan to the end at every `<`).
+    let last_gt = html.rfind('>');
+    let last_comment_end = html.rfind("-->");
     while let Some(k) = cut(&html, i, html.len()).find('<') {
         let at = i + k;
+        if last_gt.is_none_or(|g| g < at) {
+            break;
+        }
         let (len, tag) = if cut(&html, at, html.len()).starts_with("<!--") {
-            match cut(&html, at + 4, html.len()).find("-->") {
+            match last_comment_end
+                .filter(|e| *e >= at + 4)
+                .and_then(|_| cut(&html, at + 4, html.len()).find("-->"))
+            {
                 Some(e) => (4 + e + 3, None),
                 None => {
                     i = at + 1;
@@ -477,13 +500,15 @@ fn url_at(s: &str) -> Option<usize> {
     (!body.is_empty()).then(|| prefix.len() + body.len())
 }
 
-/// An address at the start of `s` (`[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b`).
-fn mail_at(s: &str) -> Option<usize> {
+/// An address at the start of `s` (`[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b`), or where the run of
+/// `[\w.+-]` it would start ends: every start inside that run fails as this one does (same `@`,
+/// same host), so the caller tries none of them (linear, not a rescan at each word boundary).
+fn mail_at(s: &str) -> Result<usize, usize> {
     let local = s
         .find(|c: char| !(word(c) || ".+-".contains(c)))
         .unwrap_or(s.len());
     if local == 0 || !cut(s, local, s.len()).starts_with('@') {
-        return None;
+        return Err(local.max(1));
     }
     let host = cut(s, local + 1, s.len());
     let n = host
@@ -495,13 +520,15 @@ fn mail_at(s: &str) -> Option<usize> {
         cand = cand.trim_end_matches(['.', '-']);
         let labels: Vec<&str> = cand.split('.').collect();
         if labels.len() < 2 {
-            return None;
+            return Err(local);
         }
         if labels.iter().all(|l| !l.is_empty()) {
-            return Some(local + 1 + cand.len());
+            return Ok(local + 1 + cand.len());
         }
         // An empty label: up to the dots before it.
-        let first_empty = labels.iter().position(|l| l.is_empty())?;
+        let Some(first_empty) = labels.iter().position(|l| l.is_empty()) else {
+            return Err(local);
+        };
         let keep: usize = labels
             .iter()
             .take(first_empty)
@@ -524,26 +551,48 @@ fn phone_at(s: &str) -> Option<usize> {
     (last > 6).then_some(last + 2)
 }
 
-/// `linkify`: plain text as parts, its links found.
+/// How many of an HTML description's links are put back after its join block went (each looks
+/// through all the text, so thousands would hold up the core thread); the rest stay text.
+pub const JOIN_LINKS_MAX: usize = 200;
+
+/// How much of a text run gets its links found (bytes): past it the run stays plain text, so a
+/// huge description can't hold up the core thread.
+pub const LINKIFY_MAX: usize = 32 * 1024;
+
+/// `linkify`: plain text as parts, its links found (in the first [`LINKIFY_MAX`] bytes).
 fn linkify(text: &str) -> Vec<DescPart> {
     let mut out = Vec::new();
     let mut last = 0;
     let mut i = 0;
-    while i < text.len() {
+    // No address starts before this: the run of `[\w.+-]` it's in was tried already.
+    let mut no_mail_before = 0;
+    let mut end = LINKIFY_MAX.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    while i < end {
         let s = cut(text, i, text.len());
         let prev = cut(text, 0, i).chars().next_back();
         let cur = s.chars().next().unwrap_or(' ');
         let boundary = prev.is_some_and(word) != word(cur);
+        let mut mail = || {
+            if !boundary || i < no_mail_before {
+                return None;
+            }
+            match mail_at(s) {
+                Ok(n) => Some(n),
+                Err(run) => {
+                    no_mail_before = i + run;
+                    None
+                }
+            }
+        };
         let found = boundary
             .then(|| url_at(s).map(|n| (n, event_href(cut(s, 0, n)))))
             .flatten()
             .or_else(|| {
                 // The address ends on a word boundary too (it ends on a word character).
-                boundary
-                    .then(|| {
-                        mail_at(s).map(|n| (n, event_href(&format!("mailto:{}", cut(s, 0, n)))))
-                    })
-                    .flatten()
+                mail().map(|n| (n, event_href(&format!("mailto:{}", cut(s, 0, n)))))
             })
             .or_else(|| phone_at(s).map(|n| (n, event_href(&format!("tel:{}", cut(s, 0, n))))));
         match found {
@@ -652,7 +701,8 @@ pub fn description_parts(raw: Option<&str>, join_url: Option<&str>) -> Option<Ve
             let kept = without_join_block(&joined);
             let links: Vec<DescPart> = parts.iter().filter(|p| p.href.is_some()).cloned().collect();
             parts = vec![DescPart::text(kept)];
-            for l in links {
+            // Each link looks through all the text: past a few hundred, the rest stay text.
+            for l in links.into_iter().take(JOIN_LINKS_MAX) {
                 parts = parts
                     .into_iter()
                     .flat_map(|p| {
@@ -690,14 +740,17 @@ pub fn description_parts(raw: Option<&str>, join_url: Option<&str>) -> Option<Ve
         let text = if p.href.is_some() {
             p.text
         } else {
-            two_breaks(&no_trailing_space(&p.text))
+            no_trailing_space(&p.text)
         };
         match tidy.last_mut() {
-            Some(prev) if prev.href.is_none() && p.href.is_none() => {
-                prev.text = two_breaks(&format!("{}{text}", prev.text));
-            }
+            Some(prev) if prev.href.is_none() && p.href.is_none() => prev.text.push_str(&text),
             _ => tidy.push(DescPart { text, href: p.href }),
         }
+    }
+    // Blank runs shortened once a run of text is whole: the same as after each join (shortening
+    // twice changes nothing), without going over all of it again at every part.
+    for p in tidy.iter_mut().filter(|p| p.href.is_none()) {
+        p.text = two_breaks(&p.text);
     }
     if let Some(first) = tidy.first_mut().filter(|p| p.href.is_none()) {
         first.text = first.text.trim_start().to_owned();
@@ -713,18 +766,23 @@ pub fn description_parts(raw: Option<&str>, join_url: Option<&str>) -> Option<Ve
 /// it).
 #[must_use]
 pub fn description_text(raw: Option<&str>, join_url: Option<&str>) -> String {
-    description_parts(raw, join_url)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|p| match p.href {
-            None => p.text,
+    parts_text(&description_parts(raw, join_url).unwrap_or_default())
+}
+
+/// [`description_text`] of parts [`description_parts`] gave already (not parsed again).
+#[must_use]
+pub fn parts_text(parts: &[DescPart]) -> String {
+    parts
+        .iter()
+        .map(|p| match &p.href {
+            None => p.text.clone(),
             Some(h) => {
                 let bare = h
                     .strip_prefix("mailto:")
                     .or_else(|| h.strip_prefix("tel:"))
-                    .unwrap_or(&h);
-                if h == p.text || bare == p.text || !h.starts_with("http") {
-                    p.text
+                    .unwrap_or(h);
+                if *h == p.text || bare == p.text || !h.starts_with("http") {
+                    p.text.clone()
                 } else {
                     format!("[{}]({h})", p.text)
                 }
@@ -994,5 +1052,51 @@ mod tests {
             Some("https://www.openstreetmap.org/search?query=Main%20St%201")
         );
         assert_eq!(location_href(None, None), None);
+    }
+
+    /// Text that once took seconds a run (an address tried again at every word boundary).
+    fn pathological(len: usize) -> String {
+        ["a.", "a@", "a-", "+1 ", "www.", "x@y."]
+            .iter()
+            .map(|unit| unit.repeat(len / unit.len() / 6))
+            .collect()
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        reason = "a timing test: the clock is what it measures"
+    )]
+    fn long_text_is_linear() {
+        for len in [200 * 1024, 1024 * 1024] {
+            let text = pathological(len);
+            let start = std::time::Instant::now();
+            let parts = description_parts(Some(&text), None).unwrap();
+            // Seconds before (8 s for 100 KB of "a."); milliseconds now, even unoptimized.
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(2),
+                "{len} bytes took {:?}",
+                start.elapsed()
+            );
+            assert_eq!(
+                parts.iter().map(|p| p.text.len()).sum::<usize>(),
+                text.trim().len()
+            );
+        }
+        // Also the worst case of the old one alone, past the cap's reach in one run.
+        let text = "a.".repeat(LINKIFY_MAX);
+        let start = std::time::Instant::now();
+        assert_eq!(description_parts(Some(&text), None), Some(vec![t(&text)]));
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    #[test]
+    fn links_past_the_cap_stay_text() {
+        let pad = "x ".repeat(LINKIFY_MAX / 2);
+        let parts = description_parts(Some(&format!("a@b.de {pad}c@d.de")), None).unwrap();
+        assert_eq!(parts[0], l("a@b.de", "mailto:a@b.de"));
+        assert_eq!(parts.len(), 2);
+        assert!(parts[1].text.ends_with("c@d.de"));
     }
 }
