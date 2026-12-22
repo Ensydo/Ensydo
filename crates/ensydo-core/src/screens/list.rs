@@ -676,13 +676,23 @@ pub(super) fn build_with(
         &[]
     };
     let row = |t: &Obj| rows.row(t);
+    // By section, a row under its section's heading doesn't name it (`SectionListView.svelte`);
+    // pinned ones and the completed ones in their own part do (`showSection`).
+    let by_section = config.group == Grouping::Section;
+    let placed = |t: &Obj, pinned: bool| {
+        if by_section && !pinned {
+            rows.row_bare(t)
+        } else {
+            rows.row(t)
+        }
+    };
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
         Some(ListRow {
+            task: placed(laid.get(r.task)?, r.pinned),
             section: r.section,
             pinned: r.pinned,
             depth: r.depth,
             apart: r.apart,
-            task: row(laid.get(r.task)?),
             description: None,
         })
     };
@@ -691,12 +701,12 @@ pub(super) fn build_with(
         pinned,
         depth: 0,
         apart: None,
-        task: row(t),
+        task: placed(t, pinned),
         description: None,
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
 
-    let (rows, groups) = if config.group == Grouping::Section {
+    let (rows, groups) = if by_section {
         let section_ids: Vec<&str> = sections.iter().map(|s| s.id.as_str()).collect();
         let laid_rows: Vec<ListRow> = list_rows(&section_ids, &laid)
             .into_iter()

@@ -338,6 +338,8 @@ pub fn resolve(
                 if spaces != s.spaces || !s.spaces_read {
                     s.spaces = spaces;
                     s.spaces_read = true;
+                    // Rows say their lists' areas, which follow who owns and shares them.
+                    s.rows.get_mut().clear();
                     s.refresh(fx);
                 }
             }

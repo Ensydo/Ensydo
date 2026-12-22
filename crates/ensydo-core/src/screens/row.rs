@@ -15,7 +15,16 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use ensydo_kernel::areas::{
+    AreaList, DEFAULT_AREA, LabelGroup, SHARED_WITH_YOU, area_groups, list_labels,
+};
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
+
+use super::browse::listed_lists;
+use super::list::sections_of;
 use super::members::auto_tag_color;
+use super::routine_move::{role_in, shared_in};
+use super::search::ListMark;
 
 /// A date of a task (`start` or `deadline`: `{ date, time }`), with its distance from today.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,6 +198,138 @@ pub struct TaskRow {
     #[cfg(feature = "markdown")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub title_links: Vec<crate::markdown::TitleLink>,
+    /// Its list's icon and colour, for the list after the task's facts (`TaskRow.svelte`'s
+    /// `ListIcon` in views that mix lists); `None` where the screen doesn't give it, or the list
+    /// isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_mark: Option<ListMark>,
+    /// The area its list is in, said before the list's name where it isn't obvious which one
+    /// ("Personal › Groceries", `areas.svelte.ts` `areaLabel`): `None` while there's one place
+    /// for lists, for the Inbox, or where the screen doesn't give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<RowArea>,
+    /// Its section's name (empty: untitled, the shell says so), on screens not grouped by
+    /// section (`TaskRows.svelte`'s `showSection`, `model.svelte.ts` `sectionNameOf`): `None` for
+    /// a pinned task, one without a known section, and on a list's own sections or a board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_name: Option<String>,
+}
+
+/// The area a row's list is in (`areas.svelte.ts` `areaLabel`): one of the user's, or one of
+/// the two the app names itself, which the shell words (`area_shared_with_you`, `area_default`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AreaName {
+    /// An area of theirs (or a list from before areas that lists live in), by its name.
+    Named {
+        /// Its name.
+        name: String,
+    },
+    /// Lists shared with the user alone, not filed into an area of theirs (`SHARED_WITH_YOU`).
+    SharedWithYou,
+    /// The first area while the user has none ("Personal", `DEFAULT_AREA`).
+    Default,
+}
+
+/// Where a row's list lives, for its label ("Personal › Groceries", `areaLabel`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowArea {
+    /// The area.
+    #[serde(flatten)]
+    pub area: AreaName,
+    /// The list's name as the label says it after the area, when that isn't the row's
+    /// `listName`: a list inside a list from before areas ("Garden › Beds", `ListLabel.name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_name: Option<String>,
+}
+
+/// What rows say of their lists and sections, worked out once for every list of a view (the
+/// area labels need all of them, `listLabels`), not row by row.
+#[derive(Debug, Default)]
+pub(super) struct Looks {
+    /// Each list's mark and area, by its id.
+    lists: BTreeMap<String, (ListMark, Option<RowArea>)>,
+    /// Each section's name by its id, over the shown lists (`model.svelte.ts` `sectionNames`:
+    /// a repeated id keeps the last).
+    sections: BTreeMap<String, String>,
+}
+
+/// The [`Looks`] of `view`'s lists: their areas as the sidebar groups them
+/// (`areas.svelte.ts` `sidebarAreas`: not a routine's list, nor one the user only watches;
+/// `spaces` say which they own and which others are in) and labelled (`listLabels`).
+pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
+    let area_lists: Vec<AreaList> = listed_lists(view)
+        .into_iter()
+        .filter(|l| role_in(spaces, &l.id) != SpaceRole::Viewer)
+        .collect();
+    let groups = area_groups(
+        &area_lists,
+        &mut |id| role_in(spaces, id) == SpaceRole::Owner,
+        &mut |id| shared_in(spaces, id),
+    );
+    let label_groups: Vec<LabelGroup> = groups
+        .iter()
+        .map(|g| LabelGroup {
+            key: g.key.clone(),
+            area_name: g
+                .area
+                .and_then(|i| area_lists.get(i))
+                .map(|a| a.name.clone()),
+            lists: g
+                .lists
+                .iter()
+                .filter_map(|(i, name)| area_lists.get(*i).map(|l| (l.id.clone(), name.clone())))
+                .collect(),
+        })
+        .collect();
+    let labels = list_labels(&label_groups);
+    let lists = view
+        .all_lists
+        .keys()
+        .map(|id| {
+            let area = labels.get(id.as_str()).and_then(|label| {
+                // `areaLabel`: an area without a name is none.
+                let area = match label.area.as_deref().filter(|a| !a.is_empty())? {
+                    SHARED_WITH_YOU => AreaName::SharedWithYou,
+                    DEFAULT_AREA => AreaName::Default,
+                    name => AreaName::Named {
+                        name: name.to_owned(),
+                    },
+                };
+                let own = list_name(view, id);
+                Some(RowArea {
+                    area,
+                    list_name: Some(label.name.clone()).filter(|n| !n.is_empty() && *n != own),
+                })
+            });
+            (id.clone(), (ListMark::of(view, id), area))
+        })
+        .collect();
+    let mut sections = BTreeMap::new();
+    for l in view.lists.iter().filter_map(|id| view.all_lists.get(id)) {
+        for s in sections_of(&l.fields) {
+            sections.insert(s.id, s.name);
+        }
+    }
+    Looks { lists, sections }
+}
+
+/// Gives `row` (of task `t`) its list's look and area from `looks`, and with `sections` its
+/// section's name (`sectionNameOf`: none for a pinned task).
+fn dress(row: &mut TaskRow, t: &Obj, looks: &Looks, sections: bool) {
+    if let Some((mark, area)) = looks.lists.get(&row.list_id) {
+        row.list_mark = Some(mark.clone());
+        row.area.clone_from(area);
+    }
+    if sections && !truthy(t.get("pinnedAt")) {
+        row.section_name = row
+            .section
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .and_then(|s| looks.sections.get(s))
+            .cloned();
+    }
 }
 
 /// Days from `today` to `date` (both `YYYY-MM-DD`); `None` when either isn't a date.
@@ -397,6 +538,9 @@ pub fn task_row_on(
         attachments: count(t.get("attachments")),
         id,
         list_id,
+        list_mark: None,
+        area: None,
+        section_name: None,
     }
 }
 
@@ -407,7 +551,8 @@ pub type Row = Arc<TaskRow>;
 /// Each task's row, kept between computes until its task changes (iwSTm6K1): the screens forget
 /// the tasks a change touched (their parents among them: a row counts its subtasks), and every
 /// row when it touched more or the day or the user is another. With them, each task's text as
-/// search reads it (folded), so a letter typed doesn't fold every task's text again.
+/// search reads it (folded), so a letter typed doesn't fold every task's text again, and what
+/// rows say of their lists ([`Looks`]), until more than tasks changed.
 #[derive(Debug, Default)]
 pub(super) struct RowCache {
     /// The day and the user the rows are of.
@@ -415,8 +560,12 @@ pub(super) struct RowCache {
     rows: BTreeMap<String, Row>,
     /// Rows in a group about a day (Upcoming's days: [`task_row_on`]), with the day.
     on_days: BTreeMap<String, (String, Row)>,
+    /// Rows on a page grouped by section, which don't name theirs ([`Rows::row_bare`]).
+    bare: BTreeMap<String, Row>,
     /// The tasks' texts for search (of neither the day nor the user).
     texts: BTreeMap<String, Arc<SearchText>>,
+    /// The lists' looks, made when first asked (of neither the day nor the user).
+    looks: Option<Arc<Looks>>,
 }
 
 impl RowCache {
@@ -425,16 +574,28 @@ impl RowCache {
         for id in ids {
             self.rows.remove(id);
             self.on_days.remove(id);
+            self.bare.remove(id);
             self.texts.remove(id);
         }
     }
 
-    /// Forgets every row.
+    /// Forgets every row, and the lists' looks.
     pub(super) fn clear(&mut self) {
         self.rows.clear();
         self.on_days.clear();
+        self.bare.clear();
         self.texts.clear();
+        self.looks = None;
     }
+}
+
+/// Which row of a task: as most screens show it, in a group about a day, or on a page grouped by
+/// section.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind<'d> {
+    Plain,
+    On(&'d str),
+    Bare,
 }
 
 /// Where a screen gets its tasks' rows: made each time, or kept in a [`RowCache`].
@@ -442,48 +603,96 @@ pub(super) struct Rows<'a> {
     view: &'a ViewData,
     today: &'a str,
     me: Option<&'a str>,
+    /// The stored spaces: which lists the user owns and which others are in ([`looks_of`]).
+    spaces: &'a [SpaceInfo],
     cache: Option<&'a RefCell<RowCache>>,
+    /// The lists' looks without a cache, made when first asked.
+    looks: std::cell::OnceCell<Arc<Looks>>,
 }
 
 impl<'a> Rows<'a> {
-    /// Rows made each time.
+    /// Rows made each time (as if the user owned every list and shared none: no spaces).
     pub(super) const fn fresh(view: &'a ViewData, today: &'a str, me: Option<&'a str>) -> Self {
         Self {
             view,
             today,
             me,
+            spaces: &[],
             cache: None,
+            looks: std::cell::OnceCell::new(),
         }
     }
 
-    /// Rows kept in `cache`.
+    /// Rows kept in `cache`; `spaces` as stored.
     pub(super) const fn kept(
         view: &'a ViewData,
         today: &'a str,
         me: Option<&'a str>,
+        spaces: &'a [SpaceInfo],
         cache: &'a RefCell<RowCache>,
     ) -> Self {
         Self {
             view,
             today,
             me,
+            spaces,
             cache: Some(cache),
+            looks: std::cell::OnceCell::new(),
         }
+    }
+
+    /// The lists' looks: the cache's, else made once for these rows.
+    fn looks_in(&self, cache: Option<&mut RowCache>) -> Arc<Looks> {
+        let make = || Arc::new(looks_of(self.view, self.spaces));
+        match cache {
+            Some(c) => Arc::clone(c.looks.get_or_insert_with(make)),
+            None => Arc::clone(self.looks.get_or_init(make)),
+        }
+    }
+
+    /// Task `t`'s row made now, not kept, with its list's look and (`sections`) its section's
+    /// name: Today's rows, a search's.
+    pub(super) fn make(&self, t: &Obj, on: Option<&str>, sections: bool) -> TaskRow {
+        let looks = match self.cache.map(RefCell::try_borrow_mut) {
+            Some(Ok(mut c)) => self.looks_in(Some(&mut c)),
+            _ => self.looks_in(None),
+        };
+        let mut row = task_row_on(self.view, t, self.today, self.me, on);
+        dress(&mut row, t, &looks, sections);
+        row
     }
 
     /// Task `t`'s row.
     pub(super) fn row(&self, t: &Obj) -> Row {
-        self.row_on(t, None)
+        self.kind(t, Kind::Plain)
     }
 
     /// Task `t`'s row in a group about day `on` ([`task_row_on`]): kept apart from its plain row.
     pub(super) fn row_on(&self, t: &Obj, on: Option<&str>) -> Row {
-        let make = || Arc::new(task_row_on(self.view, t, self.today, self.me, on));
+        self.kind(t, on.map_or(Kind::Plain, Kind::On))
+    }
+
+    /// Task `t`'s row on a page grouped by section (a list's sections, a board), whose heading
+    /// says the section: without its name.
+    pub(super) fn row_bare(&self, t: &Obj) -> Row {
+        self.kind(t, Kind::Bare)
+    }
+
+    fn kind(&self, t: &Obj, kind: Kind<'_>) -> Row {
+        let on = match kind {
+            Kind::On(day) => Some(day),
+            Kind::Plain | Kind::Bare => None,
+        };
+        let make = |looks: &Looks| {
+            let mut row = task_row_on(self.view, t, self.today, self.me, on);
+            dress(&mut row, t, looks, kind != Kind::Bare);
+            Arc::new(row)
+        };
         let (Some(cache), Some(id)) = (self.cache, t.get("id").and_then(Value::as_str)) else {
-            return make();
+            return make(&self.looks_in(None));
         };
         let Ok(mut cache) = cache.try_borrow_mut() else {
-            return make();
+            return make(&self.looks_in(None));
         };
         let at = (self.today, self.me);
         if cache
@@ -493,11 +702,13 @@ impl<'a> Rows<'a> {
         {
             cache.rows.clear();
             cache.on_days.clear();
+            cache.bare.clear();
             cache.at = Some((self.today.to_owned(), self.me.map(str::to_owned)));
         }
-        let kept = match on {
-            None => cache.rows.get(id),
-            Some(day) => cache
+        let kept = match kind {
+            Kind::Plain => cache.rows.get(id),
+            Kind::Bare => cache.bare.get(id),
+            Kind::On(day) => cache
                 .on_days
                 .get(id)
                 .filter(|(d, _)| d == day)
@@ -506,10 +717,11 @@ impl<'a> Rows<'a> {
         if let Some(row) = kept {
             return Arc::clone(row);
         }
-        let row = make();
-        match on {
-            None => cache.rows.insert(id.to_owned(), Arc::clone(&row)),
-            Some(day) => cache
+        let row = make(&self.looks_in(Some(&mut cache)));
+        match kind {
+            Kind::Plain => cache.rows.insert(id.to_owned(), Arc::clone(&row)),
+            Kind::Bare => cache.bare.insert(id.to_owned(), Arc::clone(&row)),
+            Kind::On(day) => cache
                 .on_days
                 .insert(id.to_owned(), (day.to_owned(), Arc::clone(&row)))
                 .map(|(_, r)| r),
@@ -655,5 +867,344 @@ mod tests {
         assert_eq!(days_between("2026-12-31", "2027-01-01"), Some(1));
         assert_eq!(days_between("2026-03-01", "2026-02-28"), Some(-1));
         assert_eq!(days_between("2026-03-01", "later"), None);
+    }
+}
+
+/// What rows say of their lists and sections: the mark, the area (`areaLabel`) and the section's
+/// name only where the screen isn't grouped by section.
+#[cfg(test)]
+mod looks_tests {
+    use std::cell::RefCell;
+
+    use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+    use ensydo_types::protocol::SpaceInfo;
+    use indexmap::IndexMap;
+    use serde_json::{Value, json};
+
+    use super::{AreaName, RowArea, RowCache, Rows, TaskRow, looks_of};
+    use crate::screens::arrange::{Grouping, ViewConfig};
+    use crate::screens::browse::ListIcon;
+    use crate::screens::list::ListLook;
+    use crate::screens::search::ListMark;
+    use crate::screens::zone::Tz;
+    use crate::screens::{Cx, Language, board, list, search, today};
+
+    const TODAY: &str = "2026-12-15";
+
+    fn rec(id: &str, space: &str, kind: &str, fields: &Value) -> Record {
+        let payload = json!({ "type": kind, "schema": 4, "t": "00000000100aa", "fields": fields });
+        Record {
+            id: id.into(),
+            space_id: space.into(),
+            payload: payload.as_object().cloned(),
+        }
+    }
+
+    fn list_rec(id: &str, order: &str, extra: &Value) -> Record {
+        let mut fields = json!({ "name": id, "order": order, "deletedAt": null });
+        for (k, v) in extra.as_object().unwrap() {
+            fields[k] = v.clone();
+        }
+        rec(id, id, "list", &fields)
+    }
+
+    fn task(id: &str, list: &str, extra: &Value) -> Record {
+        let mut fields = json!({ "kind": "task", "title": id, "order": id });
+        for (k, v) in extra.as_object().unwrap() {
+            fields[k] = v.clone();
+        }
+        rec(id, list, "item", &fields)
+    }
+
+    fn view_of(records: Vec<Record>) -> ViewData {
+        let watched = IndexMap::new();
+        project(
+            records,
+            &ViewOptions {
+                inbox_name: "Inbox",
+                me: Some("u1"),
+                watched: &watched,
+            },
+        )
+    }
+
+    fn cx() -> Cx {
+        Cx {
+            now: 1_765_796_400_000.0,
+            today: TODAY.into(),
+            tz: Tz::named("Europe/Berlin"),
+            me: Some("u1".into()),
+            inbox_name: "Inbox".into(),
+            language: Language::default(),
+            week_start: 1,
+            email: None,
+        }
+    }
+
+    fn spaces(v: &Value) -> Vec<SpaceInfo> {
+        serde_json::from_value(v.clone()).unwrap()
+    }
+
+    /// The Inbox, the areas Home and Work, Groceries in Home (sections Errands and Dairy), Gym
+    /// in Work, and Club, someone else's, in none.
+    fn records() -> Vec<Record> {
+        vec![
+            list_rec("inbox", "a0", &json!({ "inbox": true })),
+            list_rec("home", "b0", &json!({ "name": "Home", "kind": "area" })),
+            list_rec("work", "b1", &json!({ "name": "Work", "kind": "area" })),
+            list_rec(
+                "groceries",
+                "c0",
+                &json!({
+                    "name": "Groceries", "parent": "home", "icon": "lucide:carrot",
+                    "color": "green"
+                }),
+            ),
+            rec(
+                "s1",
+                "groceries",
+                "section",
+                &json!({ "name": "Errands", "order": "a0" }),
+            ),
+            rec(
+                "s2",
+                "groceries",
+                "section",
+                &json!({ "name": "", "order": "a1" }),
+            ),
+            list_rec("gym", "c1", &json!({ "name": "Gym", "parent": "work" })),
+            list_rec("club", "c2", &json!({ "name": "Club" })),
+            task(
+                "t1",
+                "groceries",
+                &json!({ "section": "s1", "start": { "date": TODAY, "time": null } }),
+            ),
+            task(
+                "t2",
+                "groceries",
+                &json!({ "section": "s1", "pinnedAt": 5, "start": { "date": TODAY, "time": null } }),
+            ),
+            task("t3", "groceries", &json!({ "section": "s2" })),
+            task(
+                "t4",
+                "inbox",
+                &json!({ "start": { "date": TODAY, "time": null } }),
+            ),
+            task("t5", "club", &json!({})),
+            task("t6", "gym", &json!({ "section": "gone" })),
+        ]
+    }
+
+    fn rows_of<'a>(
+        view: &'a ViewData,
+        spaces: &'a [SpaceInfo],
+        cache: &'a RefCell<RowCache>,
+    ) -> Rows<'a> {
+        Rows::kept(view, TODAY, Some("u1"), spaces, cache)
+    }
+
+    fn row(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> TaskRow {
+        let cache = RefCell::default();
+        let rows = rows_of(view, spaces, &cache);
+        (*rows.row(view.tasks.get(id).unwrap())).clone()
+    }
+
+    fn named(name: &str) -> Option<RowArea> {
+        Some(RowArea {
+            area: AreaName::Named { name: name.into() },
+            list_name: None,
+        })
+    }
+
+    #[test]
+    fn a_row_names_its_lists_look_and_its_area_where_there_are_several() {
+        let v = view_of(records());
+        let r = row(&v, &[], "t1");
+        assert_eq!(
+            r.list_mark,
+            Some(ListMark {
+                icon: ListIcon::Lucide {
+                    name: "carrot".into()
+                },
+                color: Some("green".into()),
+                inbox: false,
+            })
+        );
+        assert_eq!(r.area, named("Home"));
+        assert_eq!(row(&v, &[], "t6").area, named("Work"));
+        // Club has no area: it shows in the user's first one.
+        assert_eq!(row(&v, &[], "t5").area, named("Home"));
+        // The Inbox is in no area: its mark, no area.
+        let inbox = row(&v, &[], "t4");
+        assert_eq!(inbox.area, None);
+        assert_eq!(
+            inbox.list_mark,
+            Some(ListMark {
+                icon: ListIcon::of(None, true),
+                color: None,
+                inbox: true,
+            })
+        );
+        let json = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            json["listMark"],
+            json!({ "icon": { "kind": "lucide", "name": "carrot" }, "color": "green", "inbox": false })
+        );
+        assert_eq!(json["area"], json!({ "kind": "named", "name": "Home" }));
+        assert_eq!(json["sectionName"], json!("Errands"));
+        // And back.
+        assert_eq!(serde_json::from_value::<TaskRow>(json).unwrap(), r);
+    }
+
+    #[test]
+    fn with_one_place_for_lists_no_area_is_said() {
+        let mut r = records();
+        r.retain(|x| !["work", "gym", "t6"].contains(&x.id.as_str()));
+        let v = view_of(r);
+        assert_eq!(row(&v, &[], "t1").area, None);
+        assert_eq!(row(&v, &[], "t5").area, None);
+        assert!(row(&v, &[], "t1").list_mark.is_some());
+        // No areas at all: lists are in Personal, the one place.
+        let v = view_of(vec![
+            list_rec("a", "a1", &json!({})),
+            list_rec("b", "a2", &json!({})),
+            task("t", "a", &json!({})),
+        ]);
+        assert_eq!(row(&v, &[], "t").area, None);
+    }
+
+    #[test]
+    fn a_list_shared_with_you_alone_is_in_shared_with_you() {
+        let v = view_of(records());
+        let s = spaces(&json!([{ "id": "club", "kind": "list", "role": "editor", "members": 2 }]));
+        let r = row(&v, &s, "t5");
+        assert_eq!(
+            r.area,
+            Some(RowArea {
+                area: AreaName::SharedWithYou,
+                list_name: None
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(&r).unwrap()["area"],
+            json!({ "kind": "sharedWithYou" })
+        );
+        // Without areas, the user's own lists are in Personal, said as the default area.
+        let v = view_of(vec![
+            list_rec("mine", "a1", &json!({})),
+            list_rec("club", "a2", &json!({})),
+            task("t", "mine", &json!({})),
+        ]);
+        let r = row(&v, &s, "t");
+        assert_eq!(r.area.as_ref().map(|a| &a.area), Some(&AreaName::Default));
+        assert_eq!(
+            serde_json::to_value(&r).unwrap()["area"],
+            json!({ "kind": "default" })
+        );
+    }
+
+    #[test]
+    fn a_list_inside_a_list_from_before_areas_says_its_way() {
+        let v = view_of(vec![
+            list_rec("garden", "a1", &json!({ "name": "Garden" })),
+            list_rec("beds", "a2", &json!({ "name": "Beds", "parent": "garden" })),
+            list_rec("roses", "a3", &json!({ "name": "Roses", "parent": "beds" })),
+            list_rec("home", "a4", &json!({ "name": "Home", "kind": "area" })),
+            task("t1", "beds", &json!({})),
+            task("t2", "roses", &json!({})),
+        ]);
+        assert_eq!(row(&v, &[], "t1").area, named("Garden"));
+        let r = row(&v, &[], "t2");
+        assert_eq!(r.list_name, "Roses");
+        assert_eq!(
+            r.area,
+            Some(RowArea {
+                area: AreaName::Named {
+                    name: "Garden".into()
+                },
+                list_name: Some("Beds › Roses".into()),
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(&r).unwrap()["area"],
+            json!({ "kind": "named", "name": "Garden", "listName": "Beds › Roses" })
+        );
+        assert_eq!(looks_of(&v, &[]).lists.len(), 4);
+    }
+
+    #[test]
+    fn section_names_show_only_where_the_screen_isnt_grouped_by_section() {
+        let v = view_of(records());
+        let c = cx();
+        // Today: the section's name, not a pinned task's.
+        let t = today::build(&v, &c, &|_| None, &ListLook::default());
+        let all: Vec<&TaskRow> = t
+            .pinned
+            .iter()
+            .chain(t.groups.iter().flat_map(|g| &g.rows))
+            .collect();
+        let by = |id: &str| all.iter().find(|r| r.id == id).copied().unwrap();
+        assert_eq!(by("t1").section_name.as_deref(), Some("Errands"));
+        assert_eq!(by("t1").area, named("Home"));
+        assert_eq!(by("t2").section_name, None);
+        assert_eq!(by("t4").section_name, None);
+        // A plain row: an untitled section is said as empty, an unknown one not at all.
+        assert_eq!(row(&v, &[], "t3").section_name.as_deref(), Some(""));
+        assert_eq!(row(&v, &[], "t6").section_name, None);
+        // The list by section: its sections' headings say it.
+        let l = list::build(&v, &c, "groceries", &ListLook::default()).unwrap();
+        assert!(!l.rows.is_empty());
+        assert!(l.rows.iter().all(|r| r.task.section_name.is_none()));
+        assert!(l.rows.iter().all(|r| r.task.list_mark.is_some()));
+        // Grouped otherwise, its rows say their section.
+        let by_priority = ListLook {
+            view: Some(ViewConfig {
+                group: Grouping::Priority,
+                ..ViewConfig::LIST
+            }),
+            ..ListLook::default()
+        };
+        let l = list::build(&v, &c, "groceries", &by_priority).unwrap();
+        let rows: Vec<_> = l.groups.iter().flat_map(|g| &g.rows).collect();
+        let r1 = rows.iter().find(|r| r.task.id == "t1").unwrap();
+        assert_eq!(r1.task.section_name.as_deref(), Some("Errands"));
+        // A board's cards don't.
+        let b = board::build(&v, &c, "groceries", &ListLook::default()).unwrap();
+        assert!(
+            b.columns
+                .iter()
+                .flat_map(|c| &c.rows)
+                .all(|r| r.task.section_name.is_none())
+        );
+        // Search names the list, not the section.
+        let s = search::build(&v, &c, "t1", &[]);
+        let hit = s.tasks.iter().find(|h| h.row.id == "t1").unwrap();
+        assert_eq!(
+            (hit.row.area.clone(), hit.row.section_name.clone()),
+            (named("Home"), None)
+        );
+    }
+
+    #[test]
+    fn looks_are_kept_until_the_cache_is_cleared() {
+        let v = view_of(records());
+        let cache = RefCell::<RowCache>::default();
+        let rows = rows_of(&v, &[], &cache);
+        let _ = rows.row(v.tasks.get("t1").unwrap());
+        assert!(cache.borrow().looks.is_some());
+        cache.borrow_mut().forget(["t1"]);
+        assert!(cache.borrow().looks.is_some());
+        cache.borrow_mut().clear();
+        assert!(cache.borrow().looks.is_none());
+    }
+
+    #[test]
+    fn rows_without_looks_keep_their_json() {
+        let v = view_of(records());
+        let plain = super::task_row(&v, v.tasks.get("t1").unwrap(), TODAY, Some("u1"));
+        let json = serde_json::to_value(&plain).unwrap();
+        for key in ["listMark", "area", "sectionName"] {
+            assert!(json.get(key).is_none(), "{key}");
+        }
     }
 }
