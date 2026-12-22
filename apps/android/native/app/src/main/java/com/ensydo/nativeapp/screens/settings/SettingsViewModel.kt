@@ -39,4 +39,10 @@ class SettingsViewModel(screens: ScreenSource) : ScreenViewModel<SettingsModel>(
             JSONObject().put("feature", "settings").put("event", "update").put("now", at).put("changes", fields)
         }
     }
+
+    /** Settings › Appearance: the detail action [id] shown as a button in a task's details ([on]) or only in ⋯ (the core's `detailAction`). */
+    fun detailAction(id: String, on: Boolean) {
+        val at = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "settings").put("event", "detailAction").put("now", at).put("id", id).put("on", on) }
+    }
 }

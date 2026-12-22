@@ -118,6 +118,10 @@ import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.StickyNote
@@ -672,7 +676,10 @@ fun TaskCardOverlay(
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
     }
-    val menu = if (!moreOpen) emptyList() else if (task == null) draftMenu else buildList {
+    val attachOpen = remember { CardAttachOpen() }
+    val shown = LocalSynced.current.detailShown
+    attachOpen.shown = "attach" in shown
+    val fullMenu = if (task == null) draftMenu else buildList {
         add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
                 if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
@@ -697,6 +704,10 @@ fun TaskCardOverlay(
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
         addAll(moreEntries)
+        if (checklist.allowed && "checklist" !in shown) {
+            add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(task, ChecklistTap.Mode(!checklist.on)) })
+        }
+        if (attachButton != null && !attachOpen.shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attachOpen.open.value = true })
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
@@ -705,6 +716,17 @@ fun TaskCardOverlay(
         }
         add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
+    val menu = if (moreOpen) fullMenu else emptyList()
+    // @feature:tasks.detail-actions
+    val quick = CardQuick.of(
+        shown,
+        listOfNotNull(
+            if (canPriority) CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(facts.priority).takeIf { facts.priority > 0 }) { priorityOpen = true } else null,
+            onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
+            onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
+        ) + fullMenu,
+        done = task?.done == true,
+    )
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
     val cardLinks = remember(links) { links.withOpenTask { openThroughClose.value(it) } }
@@ -905,6 +927,9 @@ fun TaskCardOverlay(
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = if (isNew) null else attachButton,
+                    quick = quick,
+                    onQuick = { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() },
+                    attachOpen = attachOpen,
                     attachments = if (isNew) null else attachments,
                     onChecklist = { tap ->
                         if (task == null) {
@@ -1098,6 +1123,9 @@ private fun CardContent(
     attachButton: (@Composable () -> Unit)?,
     attachments: (@Composable (Modifier) -> Unit)?,
     comments: (@Composable (Modifier) -> Unit)?,
+    quick: CardQuick = CardQuick(emptyList(), emptyList()),
+    onQuick: (CardMenuEntry) -> Unit = {},
+    attachOpen: CardAttachOpen? = null,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -1340,10 +1368,14 @@ private fun CardContent(
                     onMoved(send)
                 }
             }
+            // @feature:tasks.detail-actions
+            // The actions chosen for the band (Settings › Appearance), in the web's order.
+            val shown = LocalSynced.current.detailShown
             if (dates != null) {
-                WhenButtons(dates, onWhen)
+                WhenButtons(dates, onWhen, due = "due" in shown, deadline = "deadline" in shown)
             }
-            if (checklist.allowed) {
+            CardQuickButtons(quick.before, onQuick)
+            if (checklist.allowed && "checklist" in shown) {
                 ChecklistToggle(checklist.on, {
                     // The line being typed is added first (its field's blur), before the mode changes (the web's order).
                     focusManager.clearFocus()
@@ -1351,7 +1383,8 @@ private fun CardContent(
                     onChecklist(ChecklistTap.Mode(it))
                 })
             }
-            attachButton?.invoke()
+            CompositionLocalProvider(LocalCardAttach provides attachOpen) { attachButton?.invoke() }
+            CardQuickButtons(quick.after, onQuick)
             if (onMore != null) {
                 // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
                 Box(

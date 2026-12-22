@@ -41,6 +41,8 @@ class SettingsPageArgs(
     val onEmails: (Boolean) -> Unit = {},
     /** Saves the user's name (Settings › Profile); null: no account to keep it in. */
     val onProfileName: ((String) -> Unit)? = null,
+    /** Settings › Appearance: a detail action switched on or off. */
+    val onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
 )
 
 /** A Settings page's rows, added to the page's list. */
