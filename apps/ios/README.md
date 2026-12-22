@@ -27,4 +27,6 @@ keeps the pictures as an artifact. `EnsydoKit` is tested on Linux as well, with 
 apps/ios/scripts/core.sh host && swift test --package-path apps/ios/EnsydoKit
 ```
 
+`AccountTests` sign up and sync against a real server and are skipped without one: set `ENSYDO_TEST_SERVER=http://127.0.0.1:<port>` to a server started from `crates` on an empty database.
+
 The colours come from the web's CSS by way of Android's `Tokens.kt`: `node apps/ios/scripts/tokens.ts`.

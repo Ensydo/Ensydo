@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It's a first version that runs in the simulator: local mode only (no sign-in, no sync), Today, the lists, one list, ticking off with Undo, quick add. It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
+`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It's a first version that runs in the simulator: local mode or an account with sync, Today, Upcoming, the lists, one list, the task card, ticking off with Undo, quick add. It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
 
 ## The parts
 
@@ -15,15 +15,23 @@ Part of [the architecture](../architecture.md).
 
 ## Local mode
 
-"Get started" makes a profile: a random user id and a random key for the store, kept in the Keychain (`Keys.swift`: only this device, readable after the first unlock since a restart, never in a backup), then `account.startLocal`, which makes the profile's keys in the core, and `lists.ensureInbox`. Every later start opens the store with that key and sends `account.unlock`. **Losing the Keychain entry loses the data**, as in the Android app's local mode: there's no backup file yet.
+"Get started" makes a profile: a random user id and a random key for the store, kept in the Keychain (`Keys.swift`: only this device, readable after the first unlock since a restart, never in a backup), then `account.startLocal`, which makes the profile's keys in the core, and `lists.ensureInbox`. Every later start opens the store with that key and sends `account.unlock`; one that never finished is done again (the core keeps the keys it finds). The Keychain outlives the app on iOS and its files don't, so a profile without its store counts as none. **Losing the Keychain entry loses the data**, as in the Android app's local mode: there's no backup file yet.
 
-A profile that doesn't open (a wrong or missing key) is kept and shown as such, never replaced by a new one.
+A profile that doesn't open (a wrong or missing key) is kept and shown as such, never replaced by a new one. A store without a key (a backup restored to another phone) can be put aside to start anew; it isn't deleted.
+
+## With an account
+
+The password goes to the core, which derives the login keys; the server never gets it. The store is made before the server answers, so a sign-in keeps its profile under `unfinished` in the Keychain until it went through: a start that finds one removes its store. The session's token is in the Keychain with the profile.
+
+Later starts unlock with what's on the device and open the app; the sync runs behind it (`SyncPoll`: at once, then with a growing pause while the app is on screen, 0.8 s after a change, and when the network is back). Signing out syncs first and asks before it drops changes the server doesn't have, then removes the store. Making an account is only on the web so far.
+
+`close()` lets a write that's under way finish (it's a read and then a write), and drops what the server still answers.
 
 ## What a phone still needs
 
 - An Apple developer account, a bundle id and signing; the core for `aarch64-apple-ios` (`scripts/core.sh` builds the simulator's only).
 - An app icon without transparency for the App Store, a privacy manifest, the texts in German.
-- Reminders, sign-in and sync, the task card, Upcoming, widgets.
+- Reminders, making an account, attachments, comments, sharing, widgets, German.
 
 ## CI
 
