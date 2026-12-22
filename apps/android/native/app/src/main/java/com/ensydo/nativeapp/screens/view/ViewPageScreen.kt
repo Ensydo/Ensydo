@@ -54,6 +54,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.lucide.Layers
@@ -156,8 +157,13 @@ fun ViewPageContent(
             }
         },
     ) {
-        // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) view(model, empty, ui, onOpenTask, onCheck)
+        if (model != null) {
+            view(model, empty, ui, onOpenTask, onCheck)
+        } else if (state is ScreenState.Loading) {
+            // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
+            // @feature:lists.loading
+            item(key = "loading", contentType = "loading") { PageLoading() }
+        }
     }
 }
 

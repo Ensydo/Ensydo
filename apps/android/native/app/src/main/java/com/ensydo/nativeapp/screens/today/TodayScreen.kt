@@ -80,6 +80,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -214,8 +215,10 @@ fun TodayContent(
         },
     ) {
         when (state) {
-            // Nothing until the core's first model: no spinner for the few ms it takes.
-            ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
+            // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
+            // @feature:lists.loading
+            ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
+            ScreenState.Missing, ScreenState.Failed -> Unit
             is ScreenState.Ready -> {
                 schedule(state.model.events, now, onOpenEvent)
                 today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines)
