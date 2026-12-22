@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -223,6 +225,7 @@ fun NotifyExplainDialog(onAllow: () -> Unit, onSkip: () -> Unit) {
         dismissButton = {
             TextButton(onSkip, Modifier.testTag("notify-explain-skip")) { Text(stringResource(R.string.start_skip)) }
         },
-        modifier = Modifier.testTag("notify-explain"),
+        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("notify-explain"),
     )
 }
