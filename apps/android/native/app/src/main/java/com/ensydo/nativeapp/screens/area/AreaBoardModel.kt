@@ -14,7 +14,8 @@ import org.json.JSONObject
  * An area as a board as the core publishes it (crates/ensydo-core/src/screens/area.rs
  * `AreaBoardScreen`, the web's `AreaBoardView.svelte`): a column per list, in the sidebar's
  * order, each with that list's sections inside as its own board's columns. Nothing is cut,
- * sorted or grouped here.
+ * sorted or grouped here: the core cuts a column at its first `COLUMN_CARDS` cards and counts
+ * the rest ([AreaColumn.more]).
  */
 @Immutable
 data class AreaBoardModel(
@@ -42,6 +43,7 @@ data class AreaBoardModel(
                         c.getInt("open"),
                         hasSections,
                         parts,
+                        c.optInt("more"),
                     )
                 },
             )
@@ -52,7 +54,8 @@ data class AreaBoardModel(
 /**
  * A list's column on an area's board: its heading (which opens it, with its open count) over its
  * [parts], the tasks without a section first while there are any, then its sections; a part's
- * heading shows while the list [hasSections].
+ * heading shows while the list [hasSections]. [more]: the cards the core left out past its cap,
+ * which a "Show n more" row at the column's end opens the list for.
  */
 @Immutable
 data class AreaColumn(
@@ -63,4 +66,5 @@ data class AreaColumn(
     val open: Int,
     val hasSections: Boolean,
     val parts: List<BoardColumn>,
+    val more: Int = 0,
 )
